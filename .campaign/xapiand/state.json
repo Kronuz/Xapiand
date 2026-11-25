@@ -4864,6 +4864,21 @@
         "todo": "65b022ec"
       },
       "text": "to do, critical path first:\ntodo: finish track-c (nothing moved it for 2 h: ready for review (strata:be00906f); to land: CI at be00906f2212: failed: CI (failure) (--no-ci REASON to land without it); listed 52 min): `campaign status track-c`\ntodo: finish consensus-recover-gate (nothing moved it for 4 h: ready for review; to land: main changed 6 files since quest/xapiand/consensus-recover-gate branched (e.g. CMakeLists.txt): merge main into it (`campaign land consensus-recover-gate --merge-main`); new): `campaign land consensus-recover-gate --merge-main`\ntodo: resume strata-journal-behind (its journal waits on jobs 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261125-033120-14f397, 261125-033123-d47653, 261125-033134-b6ba15, 261125-035701-f909a8 and 261125-040332-16209b, which passed 14 min ago; listed 11 min): `campaign status strata-journal-behind`, read them, or park it with a reason\ntodo: resume rocksdb-parity (its journal waits on jobs 261125-044001-59906a, 261125-043931-f778e3, 261125-041712-dedde3 and 261125-041728-c7bab8, which ended (cancelled, done) 31 min ago; new): `campaign status rocksdb-parity`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-25T08:08:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-25T08:08:43",
+      "by": "campaign",
+      "closed": "parked with reasons until the reset; track-c parked on the owner's call",
+      "id": "msg-398",
+      "settles": {
+        "todo": "ae47a582"
+      },
+      "text": "to do, critical path first:\ntodo: finish track-c (nothing moved it for 2 h: ready for review (strata:be00906f); to land: CI at be00906f2212: failed: CI (failure) (--no-ci REASON to land without it); listed 58 min): `campaign status track-c`\ntodo: resume strata-journal-behind (its journal waits on jobs 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261125-033120-14f397, 261125-033123-d47653, 261125-033134-b6ba15, 261125-035701-f909a8 and 261125-040332-16209b, which passed 19 min ago; listed 16 min): `campaign status strata-journal-behind`, read them, or park it with a reason\ntodo: resume rocksdb-parity (its journal waits on jobs 261125-044001-59906a, 261125-043931-f778e3, 261125-041712-dedde3 and 261125-041728-c7bab8, which ended (cancelled, done) 36 min ago; listed 5 min): `campaign status rocksdb-parity`, read them, or park it with a reason"
     }
   ],
   "quests": {
