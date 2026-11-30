@@ -36406,6 +36406,8 @@
     "strata-applied-term": {
       "accepted": {},
       "after": [],
+      "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
+      "branch": "quest/xapiand/strata-applied-term",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSTRATA_BUILD_TESTS=ON >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -36426,6 +36428,7 @@
         "docs/mechanisms/applied-term.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-applied-term",
       "landed": [],
       "lenses": [
         "durability"
@@ -36435,11 +36438,13 @@
       "provides": [
         "strata:applied-term"
       ],
+      "reason": "started by force: builds ahead of rocksdb-parity's step-2 increment landing (reviewed and measured; blocked only by a tool gap, campaign-v3 msg-116); the branch merges quest/xapiand/rocksdb-parity first and lands after it",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata: the index records the term of the entry it applied last",
-      "updated": "2026-11-25T03:31:10"
+      "updated": "2026-11-30T10:43:36",
+      "worktree": "../strata-wt/xapiand/strata-applied-term"
     },
     "strata-engine-callbacks": {
       "accepted": {},
