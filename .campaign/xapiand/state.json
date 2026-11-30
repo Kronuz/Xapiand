@@ -36527,10 +36527,16 @@
         "include/strata/core/index_checkpoint.hh",
         "include/strata/core/index_open.hh",
         "include/strata/core/manifest*",
-        "include/strata/files/**",
         "test/index_*",
         "test/manifest*",
         "docs/mechanisms/applied-term.md",
+        "CHANGELOG.md",
+        "include/strata/core/files.hh",
+        "include/strata/core/index_apply.hh",
+        "include/strata/core/index_commit.hh",
+        "test/fixtures/manifest_log/**",
+        "docs/mechanisms/manifest-log-codec.md",
+        "test/defer_io_test.cc",
         "CHANGELOG.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-applied-term",
@@ -36543,12 +36549,11 @@
       "provides": [
         "strata:applied-term"
       ],
-      "reason": "started by force: builds ahead of rocksdb-parity's step-2 increment landing (reviewed and measured; blocked only by a tool gap, campaign-v3 msg-116); the branch merges quest/xapiand/rocksdb-parity first and lands after it",
       "repo": "../strata",
       "risk": "high",
       "status": "active",
       "title": "strata: the index records the term of the entry it applied last",
-      "updated": "2026-11-30T10:43:36",
+      "updated": "2026-11-30T12:05:53",
       "worktree": "../strata-wt/xapiand/strata-applied-term"
     },
     "strata-engine-callbacks": {
