@@ -31499,7 +31499,35 @@
         "docs/perf/**"
       ],
       "journal": "../Xapiand-wt/xapiand/rocksdb-parity",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-30T14:11:29",
+          "ci": {
+            "commit": "60e6cf55a3cbd26c9aa07e1ec5ff844329662004",
+            "runs": [
+              45615962435
+            ]
+          },
+          "commit": "f564509486206d2622f9dfb891e9ed3364cd255c",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "f564509486206d2622f9dfb891e9ed3364cd255c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-133923-972609",
+              "level": "light",
+              "seconds": 1724.1,
+              "state": "done",
+              "what": "rocksdb-parity check build-test at f56450948620"
+            }
+          ],
+          "final": false,
+          "from": "539fa10e52848dfd0b37278150af26c9a8b8524e",
+          "reason": "task 7 step 2 and the per-layout run cap as an increment (quest file: May land early, each task whose rows do not regress); durability review approved at f5645094; deciding 5-trial exclusive A/B 261130-083235-1ce080: fillrandom ties (1.009 [0.89, 1.13], 0.990 [0.87, 1.14]); wamp 56% lower, load about 1.26x faster",
+          "tested": "f564509486206d2622f9dfb891e9ed3364cd255c"
+        }
+      ],
       "lenses": [
         "durability"
       ],
@@ -31512,7 +31540,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata matches or beats RocksDB on every gate row",
-      "updated": "2026-11-30T10:06:21",
+      "updated": "2026-11-30T14:11:30",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {
