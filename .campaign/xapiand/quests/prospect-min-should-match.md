@@ -5,32 +5,43 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+prospect gains a minimum-match disjunction: given subqueries and a count m (1 <= m <= n), it matches a
+document when at least m subqueries match and scores it as the OR scores the matching ones. m = 1 is
+the plain OR, and m = n matches exactly the AND's documents. It serves Elasticsearch's
+`minimum_should_match` (absolute counts, percentages, and the default "30%" of `more_like_this`),
+which Xapiand's more-like-this and bool queries need. It skips with the subqueries' block bounds (no
+document-at-a-time scan of every posting when m > 1), so a selective m is cheaper than the OR.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Value tests against a brute-force model over random postings (n from 1 to 64, every m): the same
+  documents and scores. m = 1 equals OR and m = n equals AND exactly. A mutant that counts one
+  subquery twice is killed (`--fails-without`): the `build-test` check.
+- A2 Top-k with block skipping: equal to the exhaustive result for top 10 and top 1000 on the bench
+  corpus, and at m >= 2 it reads fewer postings than the OR. Before and after numbers at named commits
+  from one `strict` job (`docs/mechanisms/query-operators.md` states the honest magnitude).
+- A3 [artifact] `docs/mechanisms/query-operators.md` states the operator, its scoring and its skipping;
+  `CHANGELOG.md` names the API.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides `prospect:min-should-match`; consumed by Xapiand's more-like-this (its `minimum_should_match`)
+and, later, bool queries.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-11-30: more-like-this's contributor found prospect has no OR with a minimum count; ES's
+  `more_like_this` defaults to "30%", so A3 there needs it. Its own quest in prospect.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Nothing.
 
 ## Tasks
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+## Review
+
+One `correctness` review, strong tier at high effort: the skip bounds when m > 1, ties at m = n, and scoring of partial matches.
