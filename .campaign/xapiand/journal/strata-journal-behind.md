@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: waiting on jobs 261130-150130-c62cfd 261130-150141-a52fae 261130-150146-380b3a 261130-150152-356d6c 261130-150157-887a3f 261130-150202-b575c9
+State: waiting on jobs 261130-155243-173b02
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,6 +70,24 @@ measures the chore's CPU (D5's extra pin read and commit), not fsync. Local dry 
 unheld, not evidence): base p50 90 us p99 787 us, fix p50 91 us p99 907 us; 15 checkpoints
 published per side, 8 refused learner fetches, 0 installs. Smoke 261125-035701-f909a8 (strict) and
 A/B 261125-040332-16209b (exclusive, after the smoke) queued.
+
+Session 7, lead's message (c62cfd failed): group_catalog_test failed-open, "P_H = 0 (term 0) is
+below the recovered log's base (4, term 1), last 4: the index is older than the journal", twice.
+Not hunt.md's flake (that one says "two pins opened the group and failed: 3"). Attributed: base
+strata:98834302 passes catalog and lifetime failed-open (job 261130-152247-a96b42); the head
+928e595e fails both, deterministically (c62cfd; local repro: lifetime failed-open fails the same
+way, base (2, term 1), last 3). Cause: both tests lose the index under a published bundle (P_b >
+P_H = 0), the design's "index older" (D2), which the now-unstubbed gate refuses before Start, as
+it should; the tests asserted adopt's text "P_b > P_H", the old site. No ordering defect: the
+refusal fires before Start whether or not the group ever committed, and P_H = 0 is not the term-0
+branch (it needs P_H > 0). Fix: both tests assert the gate's index-older refusal with its value
+(P_H = 0 (term 0) below the base); group-open.md's index-older row, its example text and
+replication-group.md step 1 say the gate refuses it (strata:aa94bf0a). Class: every test that asserts a refusal
+text the gate now owns; git grep "P_b > P_H" in test/ finds only these two (install_test's own
+`P_b > P_H` is its harness's, not the group's); a local group ctest run checks the rest. Rerun of
+c62cfd's command plus group_lifetime_test: 261130-155243-173b02 at aa94bf0a. Mutants at 928e595e
+all killed (exit 1): 702335, a52fae, 380b3a, 356d6c, 887a3f, b575c9; aa94bf0a changes only the
+two failed-open tests and docs, none of the mutants' targets.
 
 Session 7 (2026-11-30): strata-applied-term landed (strata:988343021861). At strata:928e595e:
 - Merged strata main (merge 65ea3668; CHANGELOG conflict: both entries kept under 2026-11-30).
@@ -229,14 +247,14 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Read jobs c62cfd, 702335, a52fae, 380b3a, 356d6c, 887a3f, b575c9; paste the brief's table; then
-   State ready for review, which reruns build-test (A2).
+1. Read 173b02 and the local group ctest run; paste the brief's table; then State ready for
+   review, which reruns build-test (A2).
 2. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
 
 ## Blocked on
 
-9. Answered by the landing: applied-term landed and the stub is gone (msg-3). Still for the lead:
-   A4's journal clause read as "equal to an idle restart's" (option (a) below). Was: A4's final
+9. Answered: applied-term landed and the stub is gone (msg-3); A4's reading is the quest file's
+   (lead, 2026-11-30: option (a)). Was: A4's final
    evidence needs strata:applied-term (it waits on rocksdb-parity): on this
    branch the gate runs only under mutants.py's applied-term-stub overlay (term 1, memory only),
    so jobs 491bd7, 7fbee1 and d623d9 prove the wiring, not the persisted term. And A4's "every
@@ -328,7 +346,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
 | A2 | 261125-062417-e243ee (the build-test check at 888d24b5; reruns at 265e046e on ready for review) |
-| A4 | pending: c62cfd (stable, leftover-stage, predates-term); fails-without 702335, 356d6c, b575c9 |
+| A4 | pending: 173b02 (stable, leftover-stage, predates-term; c62cfd failed on catalog failed-open, see session 7); fails-without 702335, 356d6c, b575c9 |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
 Examined this round (the review's probes, all at strata:31821753, failing as F1 and F2 say):
