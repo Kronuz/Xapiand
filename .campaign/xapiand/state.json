@@ -36438,9 +36438,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "updated": "2026-11-30T08:20:39",
+      "updated": "2026-11-30T09:02:05",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
