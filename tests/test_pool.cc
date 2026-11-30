@@ -63,6 +63,7 @@
 #include "pool_support.h"
 #include "database/shard.h"
 #include "database/shard_group.h"
+#include "engine/strata/freshness.h"   // for engine::strata::Freshness
 #include "engine/callbacks.h"
 #include "engine/chores.h"
 #include "engine/document.h"
@@ -628,6 +629,28 @@ void test_a_lone_voter_reads_its_writes() {
 	}
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
+}
+
+// A refresh in flight leaves the shard dirty until its view is published, so a read that finds it clean (with no
+// turn, ShardEndpoint::fresh) reads a view holding its own write; an apply after the refresh began stays owed, and a
+// late overlapping refresh lowers nothing (stall_load's light pairs: a GET right after its PUT).
+void test_a_refresh_in_flight_leaves_the_shard_dirty() {
+	engine::strata::Freshness fresh;
+	CHECK_FALSE(fresh.dirty());
+	fresh.applied();
+	CHECK_TRUE(fresh.dirty());
+	const auto first = fresh.target();
+	CHECK_TRUE(fresh.owes(first));
+	CHECK_TRUE(fresh.dirty());             // the refresh's view is not published yet
+	fresh.applied();                       // lands while it runs
+	fresh.published(first);
+	CHECK_TRUE(fresh.dirty());             // the later apply is still owed
+	const auto second = fresh.target();
+	fresh.published(second);
+	CHECK_FALSE(fresh.dirty());
+	fresh.published(first);                // an overlapping refresh that began earlier ends last
+	CHECK_FALSE(fresh.dirty());
+	CHECK_FALSE(fresh.owes(second));
 }
 
 // A request body in pieces of `piece` bytes.
@@ -2781,6 +2804,99 @@ void test_a_reopen_aborts_an_upload_left_open() {
 	std::filesystem::remove_all(path);
 }
 
+// A body that fails after `pieces` pieces of `piece` bytes, as a client that leaves mid-upload.
+class Leaver final : public DatabaseHandler::BodyChunks {
+	std::size_t piece_;
+	std::size_t left_;
+
+public:
+	Leaver(std::size_t piece, std::size_t pieces) : piece_(piece), left_(pieces) { }
+	task::task<bool> next(std::string& chunk) override {
+		if (left_ == 0) {
+			throw std::runtime_error("the client left");
+		}
+		--left_;
+		chunk.assign(piece_, 'l');
+		co_return true;
+	}
+};
+
+// The files in `dir` whose name holds `prefix` (a volume is `app.vol-N`).
+std::size_t files_named(const std::string& dir, const std::string& prefix) {
+	std::size_t n = 0;
+	for (const auto& f : std::filesystem::recursive_directory_iterator(dir)) {
+		n += f.path().filename().string().find(prefix) != std::string::npos ? 1 : 0;
+	}
+	return n;
+}
+
+// An upload whose client left is aborted, and its volume is unlinked by the next commit: the abort's apply marks the
+// shard as owing a checkpoint, even on a shard clean before it.
+void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
+	Watchdog watchdog("an aborted upload frees its volume", 60s);
+	const auto journal = fresh("journal_leaver");
+	const auto path = fresh("group_leaver");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_FALSE(shard.endpoint().is_modified());
+		const auto before = files_named(path, "vol-");
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
+		Leaver body(1 << 20, 3);
+		bool left = false;
+		try {
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+		} catch (const std::runtime_error&) {
+			left = true;   // the chunks proposed so far, then the abort
+		}
+		CHECK_TRUE(left);
+		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));   // the abort applied and owes a checkpoint
+		CHECK_EQ(files_named(path, "vol-"), before + 1);                       // retired, not yet unlinked
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// The catalog's commit chore (a demotion's engine commit) does not unlink a freed volume, so it keeps the mark: the
+// next request commit runs the group's checkpoint, which does.
+void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
+	using A = PoolTestAccess;
+	Watchdog watchdog("the catalog's commit keeps a freed volume owed", 60s);
+	const auto journal = fresh("journal_leaver_demoted");
+	const auto path = fresh("group_leaver_demoted");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		const auto before = files_named(path, "vol-");
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
+		Leaver body(1 << 20, 3);
+		try {
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+		} catch (const std::runtime_error&) {
+		}
+		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
+		A::commit_blocking(shard.endpoint());
+		CHECK_TRUE(shard.endpoint().is_modified());                 // the engine's commit unlinked nothing
+		CHECK_EQ(files_named(path, "vol-"), before + 1);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // Bytes zstd does not shrink, `n` of them from `seed`.
 std::string noise(std::size_t n, std::uint32_t seed) {
 	std::string out(n, '\0');
@@ -2790,6 +2906,89 @@ std::string noise(std::size_t n, std::uint32_t seed) {
 	}
 	return out;
 }
+
+// A writer waiting on the checkpoint a full log needs wakes when its group closes meanwhile and answers 503
+// (not_available), never waits on: the close refuses its next proposal (the 2 MiB bound is the least the open takes).
+void test_a_full_log_waiter_fails_when_its_group_closes() {
+	Watchdog watchdog("a full-log waiter and a close", 120s);
+	const auto journal = fresh("journal_full_close");
+	const auto path = fresh("group_full_close");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		constexpr std::size_t bound = 2 * COMMAND_ENTRY_BYTES;
+		pool.groups()->log_bytes(bound);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		REQUIRE_EQ(group->bound_bytes, bound);
+		std::atomic<int> checkpoints{0};
+		std::thread closer;
+		group->on_checkpoint = [&, hook = group->on_checkpoint] {
+			if (checkpoints.fetch_add(1) == 0) {
+				// The waiter's checkpoint published: the group closes before it proposes again.
+				closer = std::thread([group] { group->group.close_blocking(); });
+				std::this_thread::sleep_for(300ms);
+			}
+			hook();
+		};
+		auto kind = engine::errc::internal;
+		{
+			ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 4 * bound);
+			Pieces body(noise(4 * bound, 21), 256 << 10);
+			kind = error_kind([&] { engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body)); });
+		}
+		closer.join();
+		CHECK_GE(checkpoints.load(), 1);   // the upload met the full log and waited on a checkpoint
+		CHECK_TRUE(kind == engine::errc::not_available);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// Uploads at once into one shard, each five times the log's bound (shrunk to 4 MiB), all stream through: a chunk
+// refused for a full log the others keep refilling waits for a checkpoint that frees it (t2_stored_asan's par3).
+void test_concurrent_uploads_into_one_shard_all_stream() {
+	Watchdog watchdog("concurrent uploads into one shard", 180s);
+	const auto journal = fresh("journal_par");
+	const auto path = fresh("group_par");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		constexpr std::size_t bound = 4 * COMMAND_ENTRY_BYTES;
+		pool.groups()->log_bytes(bound);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		REQUIRE_EQ(group->bound_bytes, bound);
+		constexpr std::size_t uploads = 3;
+		constexpr std::size_t size = 5 * bound;
+		std::atomic<std::size_t> refused{0};
+		std::vector<std::thread> threads;
+		for (std::size_t u = 0; u < uploads; ++u) {
+			threads.emplace_back([&, u] {
+				Shard mine(pin(pool, path), WRITE);
+				ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), size);
+				Pieces body(noise(size, static_cast<std::uint32_t>(100 + u)), 256 << 10);
+				try {
+					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+				} catch (const engine::Error& error) {
+					std::fprintf(stderr, "  upload %zu was refused: %s\n", u, error.description().c_str());
+					++refused;
+				}
+			});
+		}
+		for (auto& t : threads) {
+			t.join();
+		}
+		CHECK_EQ(refused.load(), 0u);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 
 // The engine error a call raises: its kind and description (internal and empty when it raises none).
 template <typename F>
@@ -3306,11 +3505,16 @@ int main(int argc, char** argv) {
 		{"test_an_index_is_a_lone_voter_group", test_an_index_is_a_lone_voter_group},
 		{"test_an_acknowledged_write_survives_a_kill", test_an_acknowledged_write_survives_a_kill},
 		{"test_a_lone_voter_reads_its_writes", test_a_lone_voter_reads_its_writes},
+		{"test_a_refresh_in_flight_leaves_the_shard_dirty", test_a_refresh_in_flight_leaves_the_shard_dirty},
 		{"test_stored_blobs_survive_a_kill", test_stored_blobs_survive_a_kill},
 		{"test_a_restore_slice_is_batch_commands", test_a_restore_slice_is_batch_commands},
 		{"test_a_commit_is_the_groups_checkpoint", test_a_commit_is_the_groups_checkpoint},
 		{"test_the_id_counter_is_in_the_log", test_the_id_counter_is_in_the_log},
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
+		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
+		{"test_the_catalogs_commit_keeps_a_freed_volume_owed", test_the_catalogs_commit_keeps_a_freed_volume_owed},
+		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
+		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},
 		{"test_a_checkpoint_holds_the_turn", test_a_checkpoint_holds_the_turn},
 		{"test_an_index_inside_the_journal_is_refused", test_an_index_inside_the_journal_is_refused},

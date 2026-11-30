@@ -5283,6 +5283,44 @@
         "todo": "29ce511c"
       },
       "text": "to do, critical path first:\ntodo: resume master-rows-after-jrw (its journal waits on jobs 261130-132923-46b3a4, which passed 6 min ago; new): `campaign status master-rows-after-jrw`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-25T07:38:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-25T07:38:17",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-393",
+      "items": {
+        "cluster": "cluster (until journal-replaces-wal, consensus-join-v2 met: `campaign set cluster status=active`)",
+        "format-freeze": "frees test/** for format-freeze",
+        "index-delete": "frees src/server/search_views.cc, src/database/shard_group.*, src/database/pool.*, tests/test_pool.cc for index-delete",
+        "more-like-this": "frees src/server/search_views.cc for more-like-this"
+      },
+      "settles": {
+        "start": [
+          "cluster",
+          "format-freeze",
+          "index-delete",
+          "more-like-this"
+        ]
+      },
+      "text": "journal-replaces-wal landed: unlocks cluster (until journal-replaces-wal, consensus-join-v2 met: `campaign set cluster status=active`); frees src/server/search_views.cc, src/database/shard_group.*, src/database/pool.*, tests/test_pool.cc for index-delete; frees src/server/search_views.cc for more-like-this; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T14:50:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T14:50:57",
+      "by": "kronuz",
+      "closed": "noted. pmset keeps no history here, so earlier holds can't be checked after the fact. rocksdb-parity's deciding A/B 1ce080 ran at 08:32, before the 14:49 reading; its write-amplification number is a count, and its load ratio comes from interleaved runs, so a confirming rerun follows thermal-gate. prospect's exclusive A/B 22ae49 (13:30 to 14:xx) is suspect and reruns once thermal-gate lands; nothing cites it until then",
+      "id": "msg-429",
+      "text": "From campaign-v3's lead: the host is thermally throttled (pmset -g therm: CPU_Speed_Limit=60 at 14:49, load 16), and quiet's strict/exclusive holds don't check it yet (quest thermal-gate, started). Treat strict or exclusive numbers measured this afternoon as suspect, rocksdb-parity's A/Bs included: check pmset -g therm against the job's time before citing one."
     }
   ],
   "quests": {
@@ -23206,7 +23244,46 @@
       "worktree": ""
     },
     "master-rows-after-jrw": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-11-30T14:49:57",
+          "base": "f42b8d79c30039f873fbaa1e9136db297cfedae2",
+          "blobs": {
+            "docs/mechanisms/journal-durability.md": "100644:31d93a982484c16721b2fd56348d6a340323c121",
+            "harness/gate7c_rows.sh": "100755:2b5f47fac0e8546777c54d9577919b0ead3012c3",
+            "harness/stored_stream.sh": "100755:cc3a77d328ea41ac12a8b8dd8b67e3d0d6a7fcb9",
+            "src/database/pool.h": "100644:efa079bbb494dbe059fd3521e0c98e89114cdd66",
+            "src/database/shard.cc": "100644:bd95a1d5366c6c1758bd24000c16bbb5d0eb1227",
+            "src/database/shard_group.cc": "100644:a32d71bccec987f564e81d099ab91430fccbc034",
+            "src/database/shard_group.h": "100644:7966b6e31134c580ac10c6df7ad5b09da7658b8b",
+            "src/engine/strata/freshness.h": "100644:f685a1fb70914e59589c21026bcef2d0ac7ed78b",
+            "src/engine/strata/shard.cc": "100644:a33deb179a6001bd6af03f6fa58d006c246ac6c3",
+            "tests/test_pool.cc": "100644:3e2ec90e7680c8e31116320490a52dc871a2ad6c",
+            "tests/test_shard_group.cc": "100644:c08aecd5508b55bab0d7abace94ed59b99987dc0"
+          },
+          "by": "review",
+          "commit": "c0eae01d583546ce626862f66b29acd7aa501724",
+          "criteria": "11c155d3c5419c9e",
+          "diffs": {
+            "docs/mechanisms/journal-durability.md": "c1cbf40012cdff7b",
+            "harness/gate7c_rows.sh": "f8e1adfdaa537db1",
+            "harness/stored_stream.sh": "b65859d8ba0c3379",
+            "src/database/pool.h": "00c27773915673fd",
+            "src/database/shard.cc": "cad25d9f80e278aa",
+            "src/database/shard_group.cc": "e2cfb3fa0d6772af",
+            "src/database/shard_group.h": "e5a2bda1a25d4e24",
+            "src/engine/strata/freshness.h": "37e816648dff929f",
+            "src/engine/strata/shard.cc": "62f6f7e9e679d48e",
+            "tests/test_pool.cc": "e791b73c772d582e",
+            "tests/test_shard_group.cc": "0a98987a206bb668"
+          },
+          "findings": {},
+          "note": "",
+          "review": "647a3a9ad696c4295b05e65fc7527c23d8bf2566",
+          "reviewed": "c0eae01d583546ce626862f66b29acd7aa501724",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "71b268dcbf3590a1400ffc1155919ea460c24e28",
       "branch": "quest/xapiand/master-rows-after-jrw",
@@ -23233,18 +23310,53 @@
         "docs/mechanisms/journal-durability.md",
         "harness/stored_stream.sh"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-30T15:10:55",
+          "ci": {
+            "carried": true,
+            "commit": "8046fb3cada7da1da4c3b1ef9382aab33880450c",
+            "runs": [
+              46517381464
+            ]
+          },
+          "commit": "e7c7bf85e1cdda56f99229b1b6c2eeecb5d8b873",
+          "criteria": {
+            "A1": "261130-145008-73aeea (passed at c0eae01d5835; only 1 merge from main since, none touching its files), 261130-132918-150eae (passed at 3a7b0fb7f189; only 2 merges from main since, none touching its files); fails without: 261130-093517-9b021e, 261130-093518-ec9c52, 261130-093538-068009, 261130-110026-73b68a, 261130-110043-cfa808, 261130-113447-4be5bd, 261130-132923-46b3a4",
+            "A2": "`ci:arm64 Release + tests + 7c rows` (run 46517376114 at 8046fb3ca, every 7c row green, t1_census included)",
+            "A3": "261130-145455-a64c99 (the build-test check)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "5a78912286e165d3bf245d076c977e1999129b4b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-145455-a64c99",
+              "level": "light",
+              "seconds": 748.2,
+              "state": "done",
+              "what": "master-rows-after-jrw check build-test at 5a78912286e1"
+            }
+          ],
+          "final": true,
+          "from": "dad985ec145c2a834a38f5f0680bf287e9347a51",
+          "reason": "",
+          "tested": "5a78912286e165d3bf245d076c977e1999129b4b"
+        }
+      ],
       "lenses": [
         "durability"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T11:01:42",
+      "updated": "2026-11-30T15:11:06",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
@@ -23590,9 +23702,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T11:15:21",
+      "updated": "2026-11-30T14:43:42",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
@@ -36681,7 +36793,73 @@
       "worktree": ""
     },
     "strata-applied-term": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-11-30T14:47:22",
+          "base": "f564509486206d2622f9dfb891e9ed3364cd255c",
+          "blobs": {
+            "CHANGELOG.md": "100644:36204be94519a5d34047a88df7ca07140925f6e9",
+            "docs/mechanisms/applied-term.md": "100644:cc1e6ab7484808613ffd5cb13c6caf6cbfa8d084",
+            "docs/mechanisms/manifest-log-codec.md": "100644:34086d829355a23027ca0c015277a272aa46fa90",
+            "include/strata/core/files.hh": "100644:c92ebe7746ee4dc6417803114f79029785dba275",
+            "include/strata/core/index.hh": "100644:a77fcef3f6685798581f0dbf087d395371d3262a",
+            "include/strata/core/index_apply.hh": "100644:794132da7b15b5191734782ea4480a4d6a1e9b99",
+            "include/strata/core/index_checkpoint.hh": "100644:4b8ca94bb80a23a17b1844654c189e8f11b2bf72",
+            "include/strata/core/index_commit.hh": "100644:60b4030d07d3871aa557f9ebc18ad5f04a40d94f",
+            "include/strata/core/index_open.hh": "100644:9064a33427529a8040574cf8ae0ca78af00ecca2",
+            "include/strata/core/manifest_log.hh": "100644:0adad292f73be01447262229b0b11dfa2764ac79",
+            "test/defer_io_test.cc": "100644:62681a9e3146d73ccfb514f64b9d489aa05c5e23",
+            "test/fixtures/manifest_log/edit-deletes.bin": "100644:0fe506eec0f22f205cb49de09cf636b06188db6c",
+            "test/fixtures/manifest_log/edit-flush.bin": "100644:470b7bf5c7d5861008e45161589c408374142116",
+            "test/fixtures/manifest_log/edit-merge.bin": "100644:8622ac93f9d37b395713fafa4d6f36409d3a555f",
+            "test/fixtures/manifest_log/edit-scalars.bin": "100644:021497af1f2dc1afe4aa5ae7023f025e22d96895",
+            "test/fixtures/manifest_log/pre-term/edit-attributes.bin": "100644:58740edcf8dc309fff3782a338c791e361d1aca5",
+            "test/fixtures/manifest_log/pre-term/edit-deletes.bin": "100644:91cd7db65b5ecb5289f6083a57f07ae53f1a23fd",
+            "test/fixtures/manifest_log/pre-term/edit-fields.bin": "100644:de75883de3b8737242ca603ce2993ff3f3369ae8",
+            "test/fixtures/manifest_log/pre-term/edit-flush.bin": "100644:296efb8883ed7a36c93082422cb263c0cb800fae",
+            "test/fixtures/manifest_log/pre-term/edit-merge.bin": "100644:926583e4a7b8887f82831fddaf0ff8eaafc6f4cd",
+            "test/fixtures/manifest_log/pre-term/edit-metadata.bin": "100644:01a6cb0f0f163e9f168f9a3f8c091a6ae74f7949",
+            "test/fixtures/manifest_log/pre-term/edit-pins.bin": "100644:a6de040ddec557a50e2c13701d65a77a497146dc",
+            "test/fixtures/manifest_log/pre-term/edit-scalars.bin": "100644:44bfc4e6d221188df2dd46fdeec7739ea7071e60",
+            "test/fixtures/manifest_log/pre-term/edit-segment-attributes.bin": "100644:5e7d57f03f66c13a5a4e90e20c77d648b4cd31ea",
+            "test/fixtures/manifest_log/pre-term/snapshot.bin": "100644:58732d1f7f4a8decb5fad1c7e2f0bc87788cb03a",
+            "test/fixtures/manifest_log/snapshot.bin": "100644:bf7315c071917151c887df1fd724e01df94bc8fd",
+            "test/index_applied_term_mutants.py": "100755:0d4fa5805f35fbd1cb83a89453f49a5ef23f73c3",
+            "test/index_test.cc": "100644:dc93d045a364b2895e21895d656caf333a80a4e4",
+            "test/manifest_log_mutants.py": "100755:3af208530757d71775e0ff69b7704215d5ea4116",
+            "test/manifest_log_test.cc": "100644:3d008cfcec87f776e62a1d68cc27e0de168fa5cf"
+          },
+          "by": "review",
+          "commit": "988343021861d5dc8ad9255afbcce027470a08a4",
+          "criteria": "c1f56ada460657ae",
+          "diffs": {
+            "": "5e1a179552a4afe3",
+            "CHANGELOG.md": "91c6ba17a602f8df",
+            "docs/mechanisms/applied-term.md": "dc9d98842965d7a3",
+            "docs/mechanisms/manifest-log-codec.md": "883d668e45e88ddd",
+            "include/strata/core/files.hh": "06238ff25f057cba",
+            "include/strata/core/index.hh": "62c720bed07f56d7",
+            "include/strata/core/index_apply.hh": "897120a218ad813d",
+            "include/strata/core/index_checkpoint.hh": "194035c15a3257f7",
+            "include/strata/core/index_commit.hh": "12e525d9acdb6a4b",
+            "include/strata/core/index_open.hh": "f0c8827426e698b4",
+            "include/strata/core/manifest_log.hh": "778e9c831c1f9939",
+            "test/defer_io_test.cc": "3c156446b60fada3",
+            "test/fixtures/manifest_log/edit-deletes.bin": "6189be2a5ec5b35d",
+            "test/fixtures/manifest_log/pre-term/edit-deletes.bin": "8e8d72c769509072",
+            "test/fixtures/manifest_log/pre-term/edit-metadata.bin": "c958007a288c78f0",
+            "test/index_applied_term_mutants.py": "038cfa938e79c649",
+            "test/index_test.cc": "d639aea951a34b3e",
+            "test/manifest_log_mutants.py": "7d53dcabcb88e945",
+            "test/manifest_log_test.cc": "da6672d9eea8c209"
+          },
+          "findings": {},
+          "note": "",
+          "review": "510807aab57d31948d67a1536d440ac10a4cc04b",
+          "reviewed": "988343021861d5dc8ad9255afbcce027470a08a4",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
       "branch": "quest/xapiand/strata-applied-term",
@@ -36711,11 +36889,45 @@
         "test/defer_io_test.cc",
         "CHANGELOG.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-applied-term",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-11-30T14:47:43",
+          "ci": {
+            "commit": "988343021861d5dc8ad9255afbcce027470a08a4",
+            "runs": [
+              46506778432
+            ]
+          },
+          "commit": "988343021861d5dc8ad9255afbcce027470a08a4",
+          "criteria": {
+            "A1": "261130-123012-8a6c50, 261130-123037-c28886; fails without: 261130-123039-833c60, 261130-123042-82ac97, 261130-123044-5a70c2, 261130-123046-4f2156, 261130-123048-96c019, 261130-123050-4fb310, 261130-123052-4a70e0, 261130-123055-efd5ac, 261130-123057-581d20, 261130-123059-cfdf8a, 261130-123101-537419, 261130-123104-153135",
+            "A2": "261130-123012-8a6c50 (the build-test check); build-test 261130-123012-8a6c50; CI on the pushed branch",
+            "A3": "docs/mechanisms/applied-term.md; CHANGELOG.md (created: strata had none)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSTRATA_BUILD_TESTS=ON >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "988343021861d5dc8ad9255afbcce027470a08a4",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-123012-8a6c50",
+              "level": "light",
+              "seconds": 2202.0,
+              "state": "done",
+              "what": "strata-applied-term check build-test at 988343021861"
+            }
+          ],
+          "final": true,
+          "from": "f564509486206d2622f9dfb891e9ed3364cd255c",
+          "reason": "",
+          "tested": "988343021861d5dc8ad9255afbcce027470a08a4"
+        }
+      ],
       "lenses": [
         "durability"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [
@@ -36723,10 +36935,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata: the index records the term of the entry it applied last",
-      "updated": "2026-11-30T12:06:17",
-      "worktree": "../strata-wt/xapiand/strata-applied-term"
+      "updated": "2026-11-30T14:47:51",
+      "worktree": ""
     },
     "strata-engine-callbacks": {
       "accepted": {},
@@ -36942,15 +37154,11 @@
       "provides": [
         "strata:journal-behind"
       ],
-      "reason": "waits on strata-applied-term (A4 and G1 evidence need the real applied term); branch code-complete at strata:fb562472",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "until": [
-        "strata-applied-term"
-      ],
-      "updated": "2026-11-30T10:30:42",
+      "updated": "2026-11-30T14:48:28",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {

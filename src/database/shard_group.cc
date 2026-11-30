@@ -27,6 +27,7 @@
 #include <condition_variable>      // for std::condition_variable
 #include <cstring>                 // for std::memcpy
 #include <filesystem>              // for std::filesystem::create_directories
+#include <format>                  // for std::format
 #include <random>                  // for std::random_device
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error
@@ -46,6 +47,7 @@
 #include "repr.hh"                 // for repr
 #include "reserved/fields.h"       // for VERSION_FIELD_NAME
 #include "serialize.h"             // for Serialize::version
+#include "thread.hh"               // for set_thread_name
 #include "varint.hh"               // for varint::leb128
 
 
@@ -245,6 +247,7 @@ ShardApplication::effects(const state& s, const strata::group::entry& e, strata:
 	// An open chunked command of a lower term fails at the first entry of a higher one (D12): its files retire.
 	for (const auto& [id, open] : s.open) {
 		if (chunked_term(id) < e.term) {
+			resolved_.freed = true;
 			files.retire(staging_name(id), e.index);
 			if (open.upload != 0) {
 				files.retire(volume_name(open.upload), e.index);
@@ -305,6 +308,7 @@ ShardApplication::effects(const state& s, const strata::group::entry& e, strata:
 		files.seal(volume_name(volume));
 	}
 	if (id != 0) {
+		resolved_.freed = resolved_.freed || command.writes.empty();   // an abort
 		files.retire(staging_name(id), e.index);
 		if (const auto upload = s.open.at(id).upload; upload != 0) {
 			// Complete and named: immutable from here. Named by no blob (an abort): its space is freed.
@@ -445,6 +449,9 @@ ShardApplication::advance(state& s, const strata::group::entry& e)
 		}
 	}
 	std::erase_if(s.open, [&](const auto& open) { return chunked_term(open.first) < e.term; });
+	if (r.freed && freed) {
+		freed();
+	}
 	if (chunk) {
 		auto& open = s.open[chunk->id];
 		if (chunk->stream == CommandStream::upload && open.upload == 0) {
@@ -514,7 +521,7 @@ namespace jn = kronuz::journal;
 
 // A lone voter (D2): this node, the group's only voter, with the D12 frame for its entries.
 kronuz::consensus::GroupOptions
-lone_voter_options()
+lone_voter_options(std::size_t log_bytes)
 {
 	kronuz::consensus::GroupOptions o;
 	o.configuration.local = 1;
@@ -524,7 +531,7 @@ lone_voter_options()
 	o.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
 	o.limits.command_bytes = COMMAND_ENTRY_BYTES;
 	o.limits.rpc_bytes = 2 * COMMAND_ENTRY_BYTES;
-	o.limits.log_bytes = LOG_BYTES;
+	o.limits.log_bytes = log_bytes;
 	o.limits.log_entries = LOG_ENTRIES;
 	o.timing = kronuz::consensus::Timing{20, 40, 100, 200, 60000};
 	return o;
@@ -534,9 +541,12 @@ lone_voter_options()
 
 
 void
-ShardGroups::Driven::begin()
+ShardGroups::Driven::begin(std::string name)
 {
-	thread = std::thread([this] { scheduler.drive([this] { return quit.load(); }, [] { return true; }); });
+	thread = std::thread([this, name = std::move(name)] {
+		set_thread_name(name);
+		scheduler.drive([this] { return quit.load(); }, [] { return true; });
+	});
 }
 
 
@@ -591,9 +601,9 @@ ShardGroups::ShardGroups(const std::string& directory, std::size_t chores) :
 	for (std::size_t i = 0; i < std::max<std::size_t>(1, chores); ++i) {
 		chores_.push_back(std::make_unique<Driven>());
 	}
-	loop_thread_.begin();
-	for (auto& chore : chores_) {
-		chore->begin();
+	loop_thread_.begin("JL");
+	for (std::size_t i = 0; i < chores_.size(); ++i) {
+		chores_[i]->begin(std::format("JC{:02}", i));
 	}
 }
 
@@ -656,7 +666,7 @@ ShardGroups::config(const std::array<char, 16>& uuid)
 {
 	group_type::config c;
 	c.id = group_id(uuid);
-	c.options = lone_voter_options();
+	c.options = lone_voter_options(log_bytes_);
 	c.identity = uuid;
 	std::lock_guard<std::mutex> lk(closed_mtx_);
 	if (auto it = closed_.find(c.id); it != closed_.end()) {
@@ -790,7 +800,8 @@ checkpoint(ShardGroup& shard_group)
 ShardGroup::ShardGroup(ShardGroups& groups, kronuz::journal::IO& directory_, prospect::index& index) :
 	app(index),
 	group(groups.loop(), groups.config(index.manifest().uuid), directory_, index, app, groups.chore(ShardGroups::group_id(index.manifest().uuid))),
-	directory(&directory_)
+	directory(&directory_),
+	bound_bytes(groups.log_bytes())
 {
 }
 
@@ -814,10 +825,6 @@ reject_reason(kronuz::consensus::RejectReason reason) noexcept
 		default: return "refused";
 	}
 }
-
-// Attempts at one entry while its proposal meets a full log: the first after a checkpoint, the rest each retire
-// a command's worth of the cut log (consensus retires 1 MiB per step), so the bound's entries all drain.
-constexpr std::size_t LOG_FULL_ATTEMPTS = 2 + LOG_BYTES / COMMAND_ENTRY_BYTES;
 
 }  // namespace
 
@@ -845,14 +852,17 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		shard_group.placed_bytes.fetch_add(bytes);
 		shard_group.placed_entries.fetch_add(1);
 	};
-	for (std::size_t attempt = 0;; ++attempt) {
+	// A proposal refused for a full log waits on a checkpoint that cuts it, run in the turn (T1) and taking the turn
+	// when it holds only a pin, then proposes again: other writers may refill what the cut freed, so it waits on as
+	// many as it meets. Each step retires a command's worth of the cut log, so the next proposal fits once one cut.
+	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(attempt + 1 < LOG_FULL_ATTEMPTS ? entry : std::move(entry), level, {}, placed));
+			out.emplace(co_await shard_group.group.propose(entry, level, {}, placed));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
-			if (rejected.reason == cs::RejectReason::LogFull && attempt + 1 < LOG_FULL_ATTEMPTS) {
+			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;
 			} else {
 				error = std::make_exception_ptr(engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the write: ") + reject_reason(rejected.reason)));
@@ -863,17 +873,14 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		if (!full) {
 			break;
 		}
-		if (attempt == 0) {
-			// The proposer checkpoints in the turn (T1), taking it when it holds only a pin, and proposes again.
-			co_await task::schedule_on{home};
-			try {
-				co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn());
-			} catch (...) {
-				error = std::current_exception();
-				break;
-			}
-			co_await task::schedule_on{shard_group.group.owner().scheduler()};
+		co_await task::schedule_on{home};
+		try {
+			co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn());
+		} catch (...) {
+			error = std::current_exception();
+			break;
 		}
+		co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	}
 	co_await task::schedule_on{home};
 	if (error) {
