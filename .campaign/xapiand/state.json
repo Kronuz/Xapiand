@@ -5183,6 +5183,21 @@
         "todo": "74fc2d2f"
       },
       "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 4 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 2 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:21:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:21:53",
+      "by": "campaign",
+      "closed": "more-like-this resumed on CI's test_loop_yield failures; rocksdb-parity waits on agent-campaign:4067b51's install",
+      "id": "msg-421",
+      "settles": {
+        "todo": "7f160764"
+      },
+      "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-110329-f577f2, 261130-110332-2a3c70, 261130-110335-51eb25 and 261130-110338-2b2b8f, which passed 2 min ago; new): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
