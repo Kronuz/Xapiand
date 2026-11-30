@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: waiting on jobs 261125-033050-247c98 261125-033054-178f63 261125-033057-a58c2b 261125-033101-eb5028 261125-033120-14f397 261125-033123-d47653 261125-033134-b6ba15 261125-035701-f909a8 261125-040332-16209b
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -71,6 +71,28 @@ unheld, not evidence): base p50 90 us p99 787 us, fix p50 91 us p99 907 us; 15 c
 published per side, 8 refused learner fetches, 0 installs. Smoke 261125-035701-f909a8 (strict) and
 A/B 261125-040332-16209b (exclusive, after the smoke) queued.
 
+Session 4 (2026-11-30, after the quota reset; the lead's message). Every job finished green:
+- Mutants, each failing only its named case: no-busy-retry 247c98 (busy, seeds 77/3/11: "the
+  learner installs", 6 flights); pin-at-head 178f63 (restart kill/power/close with 5 writes past
+  the bundle: "the learner activates an install"; the 0-past cases pass); repair-epoch-dropped
+  a58c2b (simulation_group_corruption manifest seed 1: "the cluster settles"); stage-head-unchecked
+  eb5028 (stage-head: "check_stage refuses a staged head past its bundle").
+- Probes passed at D5: b11e3f's install restart (9af144), 0ee55a's sim trace (14f397), 991b02's
+  busy probe (d47653), 1b8f9a's model with the retry, 54 of 54 (adce3d).
+- Reruns at 888d24b5: journal-behind af5eae, D5 tests e5c703, build-test e243ee; verify b6ba15 at
+  e084e32d.
+- C5: smoke f909a8 (strict), A/B 16209b (exclusive). Results in strata bench/group/README.md: p99
+  median base 1931 us vs fix 2208 us (+14%), p50 97.2 vs 92.7 us (-5%). A run's p99 (its 20th
+  slowest write) spans 1.73-2.72 ms on base alone, the A/A differences reach 0.43 ms against a 10%
+  step of 0.19 ms: the bench cannot resolve 10%. The pairs still lean: fix above the base before
+  it in 9 of 10 (sign test p = 0.02), median +0.27 ms. Honest cost: about +14% p99 (unresolved
+  against the A/A), none on p50; likely D5's pin (every checkpoint while a peer awaits reads and
+  CRC32Cs each pinned file), unmeasured. What would resolve it: 20000 writes per run over 10+
+  rounds, first round dropped, and the no-learner A/B. Note to the lead: your read "inside the A/A
+  noise" holds for the medians; the paired order says the cost is probably real.
+- consensus pin bumped to deb12f7b (recover-gate, consensus main): strata:265e046e; the whole tree builds and the group suite passes 33 of 33 locally (quiet light); A1 reruns 4531ef and cac12a at 265e046e, build-test reruns at ready for review.
+- The gate's accept list is not wired: see Blocked on 8.
+
 Session 2 notes follow.
 
 Session 2 (2026-11-25), design round after the durability review (CHANGES: F1, F2, N1-N4). The
@@ -131,13 +153,22 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Read the C5 A/B 16209b: p99 fix vs base within 10% across rounds, with base-base's spread as
-   the noise floor; else name the cost. Record it under Evidence.
-2. Read the mutants, confirmations and verify above; on green, ready for review (durability
-   re-review of D5).
-3. Step 3 once consensus:recover-gate and strata:applied-term land (other quests).
+1. Review: durability re-review of D5 and the C5 cost (bench/group/README.md).
+2. Step 3 once strata:applied-term lands (it waits on rocksdb-parity): the binding read before
+   `recover`, H in the gate's accept list, D2's remedies on recover_refused, D4, C1, C3, C4, C6.
+3. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
 
 ## Blocked on
+
+8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must
+   accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata
+   persists no T_H (group.hh keeps applied_term_ in memory only, :915). A non-empty accept without
+   H refuses sound opens; an empty one is no gate. Options: (a) wire it with applied-term in step
+   3, keeping 31821753's position check meanwhile (recommend: no dead path, and the gate's test,
+   C1, needs a real refusal); (b) pass `{}` through the gated overload now: plumbing with nothing
+   to test. Done here: the pin moved to deb12f7b, so step 3 needs no pin change. docs/perf: the
+   C5 result went to bench/group/README.md because docs/perf/** is outside the file set; widen it
+   to docs/perf/group-checkpoint-latency.md if you want it there.
 
 6. Answered: the file set gained both docs; fixed at strata:0b3d0092. Was: group-install.md and
    replication-group.md said the pin is "at or past" the bundle (D16). Options: (a) widen the file set to them and I
@@ -211,8 +242,8 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | test 261125-004551-0bc60c (journal_behind_test: clean-stop, crash, missing, sound); mutant journal-behind-unchecked 261125-004553-aab292 (--fails-without, clean-stop); superseded by the design's C1-C4 at the next code round |
-| A2 | build-test 261125-004550-50832e at strata:31821753: failed, simulation_group_corruption (F1) |
+| A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
+| A2 | 261125-062417-e243ee (the build-test check at 888d24b5; reruns at 265e046e on ready for review) |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
 Examined this round (the review's probes, all at strata:31821753, failing as F1 and F2 say):
@@ -226,6 +257,13 @@ run 45579169240 at strata:31821753: red on freebsd-x86_64 and linux-tsan, simula
 only (the same F1 refusal, "P_H = 3 ... E = 2"); strata:786f7102 adds docs only.
 
 ## Result
+
+D5 at strata:888d24b5 plus the consensus pin at deb12f7b: include/strata/group/{group.hh,install.hh},
+test/group/install_bundle_test.cc (C2), install_test.cc stage-head (C7), the mutants above;
+docs/design/journal-binding.md, docs/mechanisms/{group-install,replication-group,group-open}.md;
+bench/group/{checkpoint_latency.cc,ab.sh,README.md} (C5). The gate and applied-term half wait
+(Blocked on 8).
+
 
 Design: strata docs/design/journal-binding.md at strata:786f7102 (D1-D7, the states table, contracts
 consensus:recover-gate and strata:applied-term, checks C1-C6, Q1-Q3, steps). The code at
