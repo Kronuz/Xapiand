@@ -18541,15 +18541,14 @@
       ],
       "milestone": "",
       "needs": [
-        "strata-journal-pin"
+        "master-rows-after-jrw"
       ],
       "provides": [],
-      "reason": "",
       "repo": ".",
       "risk": "high",
       "status": "planned",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-11-30T08:30:29"
+      "updated": "2026-11-30T08:31:05"
     },
     "index-restructure": {
       "accepted": {
