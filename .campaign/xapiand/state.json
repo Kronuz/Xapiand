@@ -23590,9 +23590,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T11:15:21",
+      "updated": "2026-11-30T14:43:42",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
