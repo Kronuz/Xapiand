@@ -1,9 +1,42 @@
 # cluster: journal
 
-State: waiting on jobs 261130-143046-edef63 (A4 cluster_node_*, cluster_server_*, cluster_process_*, rpc_methods at Xapiand:349229200), control 261130-143050-cf9e59 (server-no-start: process three), verify cluster 261130-143102-688141 (expected red: read, search, aggregations, failover, replay need B4; membership needs GET / to list the directory, B8) and no-walk 261130-143102-1fd791 (expected red), CI on this push; B4, B7 and B8 for the lead
+State: waiting on jobs 261130-154814-db18d2 (A2 shard map, at Xapiand:b9cdd672c), controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop), 261130-154817-e85d06 (A4 node, server, process, rpc_methods), verify cluster 261130-154911-adceae and no-walk 261130-154912-16d2b9 (both expected red: B4, B8, the search task) and CI on this push; B4, B8 and B9 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (5): fresh contributor (the last one ended at its budget). Recorded last round: A4 tests
+261130-143046-edef63 passed; controls 261130-140228-d3e099, 261130-140232-9f175d and 261130-143050-cf9e59 killed
+(exit 8). Merged master (Xapiand:b9d3e3ed5, clean: master-rows-after-jrw at Xapiand:e7c7bf85e, B7's rows).
+
+CI at Xapiand:92eccd4aa (run 46527984950), root-caused:
+- "Build + unit + smoke": `async_check --strict` had 15 unclassified; master's B7 rows cover 14. The 15th,
+  `src/cluster/server.cc:80`, was B6's second read of the certificate PEM with `fopen`. Fixed at the cause
+  (Xapiand:98860f142): the server reads node and cluster from the leaf the TLS context already loaded
+  (`SSL_CTX_get0_certificate`); one read. Locally `--strict`: unclassified 0 at Xapiand:b9cdd672c.
+- "Unit tests under TSan": `cluster_server_forged` failed on a data race inside libcrypto (memcpy under two
+  OpenSSL-global rwlocks on one loop thread, memcmp with none on another node's loop thread, both inside
+  `Connection::want`'s handshake step). Both sides are in uninstrumented OpenSSL 3.0; the locks are
+  OpenSSL's own, created by `CRYPTO_THREAD_run_once`. No Xapiand object is shared unsafely: each node has its
+  own SSL_CTX; OpenSSL documents its shared state as thread-safe and TSan cannot see its atomics. Passed in
+  the run before (flaky). B9.
+
+Built (Next 2, the part inside the file set; Xapiand:1e9fbd04b, b9cdd672c): `RootRecords` proposes and reads
+`strata::placement` namespace records: `create_index` (an existing path answers its record), `index_at`,
+`paths(prefix)` (a key range: keys store `/` as byte 0), `set_leaving` (strata's `drain`). `src/cluster/shard_map.*`:
+`RootShardMap` (the `ShardMapView` over them on the root's node, liveness from `up`), `replicas_of` (witnesses
+out, preferred leader first), `install_of`/`installs_of` (what a node opens of a shard's group: founder with
+the record's voters, joiner for a learner or witness, none). `tests/cluster/test_shard_map.cc`: place (rf 3 on
+three nodes: all voters, each node one preferred leadership; rf 2: two voters and a witness, search reads two;
+rf 5 runs short at three, rf kept; a second create answers the first record), join (node 4 takes the next
+shard), leave (a leaving node takes none of 8 later shards; its own stays), restart (four records and paths
+equal after the root group reopens; the next group id unused), install. Local under `quiet light`: 49, 12,
+17, 21, 19 checks; with process single/three and server root/forged all green. Mutants
+`mutant/xapiand/cluster-{map-keeps-witness,paths-raw-slash,leaving-noop}`. Mechanism note: shard-groups.md
+"The shard map".
+
+Lead's note on pushes (unnumbered): this round had pushed nothing before it (origin was at Xapiand:7c7b73265);
+one push at the end of the round, as asked.
 
 2026-11-30 (4): read last round. A4 tests 261130-130315-081641 passed; controls multicast-no-dial and root-forgets
 killed; standing-any-answer 261130-130322-cbd06b SURVIVED (the test only checked `down` within 2 s, which the
@@ -133,13 +166,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read this round's jobs (State) and CI at the pushed head (B7's rows decide "Build + unit + smoke").
-2. The shard map over the root's placement records (`strata::placement::namespace_record`) replacing
-   `StaticShardMap`, groups on `rf` nodes through `strata:group-install`, and the HTTP write path calling
-   `route_write`: needs the lead's ruling on Blocked on B4 (the write path's files).
-3. The token join (M4, A7-A9) against strata's consensus pin once strata-journal-behind moves it to
-   consensus:deb12f7, replacing the certificate options; the cluster check's membership item (B8).
+1. Read this round's jobs (State) and CI at the pushed head.
+2. The map from nodes without the root: a `placement` RPC method (record by path, paths by prefix) asked of
+   the root leader, and D5's cache (own groups from local metadata, an LRU filled on a miss, dropped on a
+   redirect, an unknown group or an incarnation mismatch); create on first write through the root leader.
+3. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
+   group by `install_of` in `ShardGroups` (voters instead of the lone voter), and calls `route_write`.
 4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
+5. The token join (M4) last; the cluster check's membership item (B8).
 
 ## Dependencies at 2026-11-30
 
@@ -156,7 +190,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B7 (lead): CI's `async_check --strict` red on 14 unclassified hits in `src/cluster/membership_root.*`, `node.*`
+- B9 (lead): TSan's `cluster_server_forged` race inside libcrypto (above). CI's TSan jobs run OpenSSL 3.0
+  uninstrumented, so its lock-free reads are invisible to TSan; any multi-node test racing handshakes may
+  flag. Options: (a) a TSan suppression `called_from_lib:libcrypto.so` (and libssl) for the cluster tests,
+  through `tests/cluster/CMakeLists.txt`'s `ENVIRONMENT_MODIFICATION` `TSAN_OPTIONS=string_append:...` so CI's
+  own options stay (in the file set, but a gate change: needs your yes); (b) leave it flaky and rerun.
+  Recommendation (a).
+- B7 closed: the rows landed on master (Xapiand:71f521028), merged here; the 15th hit fixed at its cause.
+- Was B7 (lead): CI's `async_check --strict` red on 14 unclassified hits in `src/cluster/membership_root.*`, `node.*`
   (Node's start and stop on the server's main thread: the root group's loop join, `blocking()`'s promise,
   directory creation, the election and drain polls). Rows checked locally (`--allowlist` on a copy: unclassified 0):
   ```
@@ -208,9 +249,9 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | Criterion | Evidence |
 |---|---|
 | A1 | none yet |
-| A2 | at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
+| A2 | at Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -225,6 +266,15 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R27: a create of an existing index path answers the record it has, whatever shards and rf it asks: two
+  nodes creating one index on first write agree on one placement. Reads answer only at the root leader after
+  its read barrier; elsewhere they answer none (the RPC and cache are Next 2).
+- R28: a shard's group is founded by its recorded voters with one configuration id per incarnation (`G`, the
+  group id, the incarnation's low 56 bits); learners and witnesses open as joiners and are added by
+  placement-repair's membership change, since consensus admits a new member only as a learner.
+- R29: `paths(prefix)` answers string-prefix matches sorted as strings (`twitter`, `twitter-a`, `twitter/user`),
+  as `StaticShardMap` did, not the records' key order.
 
 - R23: Node's start and stop block the calling thread (the root's election, drains, loop joins) and run on the
   server's main thread only, before the loop and in `join()`; the async check's rows say so (B7).
