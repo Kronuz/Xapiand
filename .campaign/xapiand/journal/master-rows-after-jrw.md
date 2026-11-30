@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd (R3 fails-without at mutant/mrj-demotion-drops-freed), 261130-113450-7a3944 (A1 at 9d47ffc2e), 261130-110043-cfa808 (par3 fails-without), 261130-110026-73b68a (close fails-without), the reviewer's probe 261130-111005-490300 (R2); CI and arm64/FreeBSD at the pushed head
+State: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd, 261130-113450-7a3944, 261130-110043-cfa808, 261130-110026-73b68a, probe 261130-111005-490300 (R2); CI 46496827214 and arm64 46496916416 at 2f3f7a6b0. FreeBSD rows: see Blocked on
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,6 +36,13 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
    re-dispatched there). c8e906 (A1 at 5537c8206) was cancelled for 7a3944.
 
 ## Blocked on
+
+Lead: the FreeBSD 7c rows never run on a dispatch. freebsd.yml's rows job ("FreeBSD 14 Release + tests + 7c
+rows") has `if: github.event_name == 'push' && github.ref_type == 'branch'` and push triggers only on master;
+a dispatch runs only the .pkg job (46478108666: rows "skipped"). Options: (1) a gate change letting
+workflow_dispatch run the rows job (needs the owner's yes; not my file set), (2) accept FreeBSD on master after
+landing as D166's deferred check. Recommendation: (1). I did not dispatch FreeBSD at 2f3f7a6b0; a dispatch with
+`publish` at its default (true) would attach a package to the tag's release.
 
 Nothing. The lead's answers: stored_stream.sh joined the file set (now prints a failing par PUT's body and the
 node log's last 60 lines); arm64/FreeBSD dispatched at 13608d700 (46477230695, 46477236758); the lifecycle
