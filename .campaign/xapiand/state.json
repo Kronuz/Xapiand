@@ -37068,15 +37068,11 @@
       "provides": [
         "strata:journal-behind"
       ],
-      "reason": "waits on strata-applied-term (A4 and G1 evidence need the real applied term); branch code-complete at strata:fb562472",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "until": [
-        "strata-applied-term"
-      ],
-      "updated": "2026-11-30T10:30:42",
+      "updated": "2026-11-30T14:48:28",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
