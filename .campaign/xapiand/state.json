@@ -23052,7 +23052,7 @@
     "more-like-this": {
       "accepted": {},
       "after": [
-        "cjk-words"
+        "prospect-min-should-match"
       ],
       "base": "fd670739565412cfe494e2d5bb92e43e93331299",
       "branch": "quest/xapiand/more-like-this",
@@ -23246,7 +23246,7 @@
       "risk": "normal",
       "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T09:50:05",
+      "updated": "2026-11-30T09:51:09",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
