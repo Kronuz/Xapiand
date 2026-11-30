@@ -5213,6 +5213,21 @@
         "todo": "482eeb01"
       },
       "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-110329-f577f2, 261130-110332-2a3c70, 261130-110335-51eb25 and 261130-110338-2b2b8f, which passed 7 min ago; listed 5 min): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish master-rows-after-jrw (nothing moved it for 2 h: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd, 261130-113450-7a3944, 261130-110043-cfa808, 261130-110026-73b68a, probe 261130-111005-490300 (R2); CI 46496827214 and arm64 46496916416 at 2f3f7a6b0. FreeBSD rows: see Blocked on; to land: master changed 1 file since quest/xapiand/master-rows-after-jrw branched (e.g. harness/async_allowlist.tsv): merge master into it (`campaign land master-rows-after-jrw --merge-main`); new): `campaign land master-rows-after-jrw --merge-main`\ntodo: resume prospect-min-should-match (its journal waits on jobs 261130-102909-209fe0, 261130-104839-cf4a59, 261130-104842-17e98b, 261130-104847-9639e5, 261130-104853-8ae39b and 261130-104919-ab2972, which passed 1 min ago; new): `campaign status prospect-min-should-match`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:32:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:32:26",
+      "by": "campaign",
+      "closed": "retried; see land result",
+      "id": "msg-423",
+      "settles": {
+        "todo": "308bb532"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
