@@ -71,3 +71,4 @@ src/database/shard_group.cc	mutex	lk\(mtx\)	allow	4	run_blocking's and holds()'s
 src/database/shard_group.cc	wait	cv\.wait	allow	2	run_blocking and holds(): the catalog's open chore waits on its WorkPool worker for the group's catch-up, ready-point aborts or the journal's status read on the group loop's thread (D169, A9, J2), never a reactor
 src/database/shard_group.cc	wait	thread\.join\(\)	allow	1	a chore thread of the groups ends with the pool, on the main thread after the loops stopped
 src/database/shard_group.cc	sleep	sleep_for	allow	1	~ShardGroups polls its loop's two drivers to their end, with the pool, on the main thread after the loops stopped
+src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock; route_write takes it on the loops (cluster R14)

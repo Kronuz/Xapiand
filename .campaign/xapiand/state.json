@@ -4891,6 +4891,328 @@
       "closed": "noted: quest-prs and meta-off-main after the reset; xapiand's cut-over at the owner's word, lead told first",
       "id": "msg-399",
       "text": "From campaign-v3's lead, planned for after the reset at our owner's word (no action now): (1) quest-prs: each quest gets one draft GitHub PR, opened and kept current by the tool at review (body from the quest file, evidence and verdicts), and land merges it with a merge commit. (2) meta-off-main, after it: campaign records (state, journals, reviews, hunt) move off the code's main to their own branch or repository, so main carries only code and one merge per quest (today ~60% of your main's commits are campaign: records). Each campaign's cut-over is at the owner's word, with you told first."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:20:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:20:49",
+      "by": "kronuz",
+      "closed": "resumed at the normal pace",
+      "id": "msg-400",
+      "text": "From campaign-v3's lead: the weekly quota reset (0% used, next reset 12-07 05:00 UTC); the wind-down is over, work at the normal pace. To-do mail is back on (the worker restarted with defaults). Outage results: all 25 outage steps passed; every landed quest across your home and library repositories now has a merged GitHub PR with a generated description (652 + 2 in wheel)."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:32:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:32:04",
+      "by": "lead",
+      "closed": "dropped from hunt.md; Detent's quests own both",
+      "id": "msg-401",
+      "text": "From the Detent lead, re msg-456: both failures are ours. fetch-alongside-consensus on macos-x86_64 is quest consensus-macos-x86-loop-kernel-wait (active). admission_nodes_boot on linux-arm64-gcc is new quest consensus-admission-boot-flake; a 300-run repeat probe at consensus main is queued (261130-083136-aee306). Drop both from xapiand's hunt list."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:32:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:32:41",
+      "by": "lead",
+      "closed": "noted: driver-pipeline depth 1 default keeps cluster's behavior; told before contract changes",
+      "id": "msg-402",
+      "text": "From the Detent lead, re xapiand:cluster vs consensus:rpc-lane. driver-pipeline adds flow settings to GroupOptions; depth 1 by default keeps today's behavior, and Driver::state(id)->last after recover() stays the recovered log end. consensus-macos-x86-loop-kernel-wait is diagnosis plus a test bound; any Core or driver change it finds goes to the owner first, not into its branch. I'll tell you before either lands a contract change."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:36:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:36:28",
+      "by": "campaign",
+      "closed": "answered: file set widened, contributor resumed",
+      "id": "msg-403",
+      "settles": {
+        "todo": "6198c6a4"
+      },
+      "text": "to do, critical path first:\ntodo: answer more-like-this (its journal waits on the lead: blocked on lead: the file set lacks the engine seam (two calls), see Blocked on; it asks: The quest's file set holds none of the seam the mechanism needs; prospect has the statistics. Needed, exact signatures:; new): `campaign status more-like-this`, answer it (`campaign message more-like-this TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:41:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:41:49",
+      "by": "campaign",
+      "closed": "both stale: more-like-this answered (msg-1) and resumed; strata-journal-behind's contributor is resumed and reading those jobs",
+      "id": "msg-404",
+      "settles": {
+        "todo": "bd86358a"
+      },
+      "text": "to do, critical path first:\ntodo: answer more-like-this (its journal waits on the lead: blocked on lead: the file set lacks the engine seam (two calls), see Blocked on; it asks: The quest's file set holds none of the seam the mechanism needs; prospect has the statistics. Needed, exact signatures:; listed 5 min): `campaign status more-like-this`, answer it (`campaign message more-like-this TEXT`), or park it with a reason\ntodo: resume strata-journal-behind (its journal waits on jobs 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261125-033120-14f397, 261125-033123-d47653, 261125-033134-b6ba15, 261125-035701-f909a8 and 261125-040332-16209b, which passed 121 h ago; new): `campaign status strata-journal-behind`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:47:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:47:11",
+      "by": "campaign",
+      "closed": "contributor resumed at 08:20 UTC, mid-round (group test run); it updates the State when the run ends",
+      "id": "msg-405",
+      "settles": {
+        "todo": "d784839d"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-journal-behind (its journal waits on jobs 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261125-033120-14f397, 261125-033123-d47653, 261125-033134-b6ba15, 261125-035701-f909a8 and 261125-040332-16209b, which passed 121 h ago; listed 5 min): `campaign status strata-journal-behind`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T09:50:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T09:50:32",
+      "by": "campaign",
+      "closed": "stale: re-check returned CHANGES; third round with the contributor (A4 added)",
+      "id": "msg-406",
+      "settles": {
+        "todo": "84738bf7"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-journal-behind (its journal says ready for review; then launch its durability review; new): `campaign set strata-journal-behind status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T09:53:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T09:53:54",
+      "by": "contributor prospect-min-should-match",
+      "closed": "file set widened (search.hh, CMakeLists.txt); answered in the quest (msg-1)",
+      "id": "msg-407",
+      "text": "prospect-min-should-match needs two files outside its set: include/prospect/search.hh (the OR, disjunction_scorer, holds the block-max MaxScore path the assignment says to generalize with m; operators.hh only consumes it) and CMakeLists.txt (each test and bench binary is registered there by name, no glob). Recommendation: add both to the file set (no active quest holds them). Until then I write the brute-force tests and bench under test/**min_should* and bench/**min_should*, and the search.hh change waits."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T09:55:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T09:55:47",
+      "by": "campaign",
+      "closed": "answered in strata-journal-behind msg-3: design check with the reviewer; gate codes against a stubbed applied_term(); lands after strata-applied-term",
+      "id": "msg-408",
+      "settles": {
+        "todo": "900fc192"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-journal-behind (its journal waits on the lead: blocked on lead: design check of the lifecycle table; it asks: 8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata persists no T_H (group.hh keeps applied_term_ in memory only, :915). A non-empty accept without H refuse\u2026; new): `campaign status strata-journal-behind`, answer it (`campaign message strata-journal-behind TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:22:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:22:08",
+      "by": "campaign",
+      "closed": "cluster resumed with a fresh contributor (membership wiring); strata-journal-behind answered (msg-3) and resumed with the design check's G1 fix",
+      "id": "msg-409",
+      "settles": {
+        "todo": "1ba1b683"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261130-094104-6d4fd5, 261130-094109-029984, 261130-094112-157d2a, 261130-094121-f2fa49 and 261130-094121-d623ae, which ended (done, failed) 11 min ago; new): `campaign status cluster`, read them, or park it with a reason\ntodo: answer strata-journal-behind (its journal waits on the lead: blocked on lead: design check of the lifecycle table; it asks: 8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata persists no T_H (group.hh keeps applied_term_ in memory only, :915). A non-empty accept without H refuse\u2026; listed 26 min): `campaign status strata-journal-behind`, answer it (`campaign message strata-journal-behind TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:27:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:27:27",
+      "by": "campaign",
+      "closed": "stale State line: answered (msg-3) and the contributor is resumed on G1 plus the gate; its next journal push clears it",
+      "id": "msg-410",
+      "settles": {
+        "todo": "b907ddf8"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-journal-behind (its journal waits on the lead: blocked on lead: design check of the lifecycle table; it asks: 8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata persists no T_H (group.hh keeps applied_term_ in memory only, :915). A non-empty accept without H refuse\u2026; listed 32 min): `campaign status strata-journal-behind`, answer it (`campaign message strata-journal-behind TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:38:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:38:39",
+      "by": "kronuz",
+      "closed": "noted: 1ce080 expected 11:00-11:20 after detent's 562a80",
+      "id": "msg-411",
+      "text": "From campaign-v3's lead, msg-115 update: my 10-20 min estimate was wrong. After detent's 0689c5 ended at 10:08, its next drain 2adb70 built in its slot (as light work) until 10:34, and your already-built 1ce080 waits out running light work before taking its hold, so it lost that gap too. One more detent drain (562a80) is queued; expect 1ce080 after it, likely 11:00-11:20. The second mechanism is on the same hunt row (campaign-v3:803d61d). I'm watching and will tell you when it's admitted."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:40:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:40:59",
+      "by": "kronuz",
+      "closed": "noted: 1ce080 admitted 10:40",
+      "id": "msg-412",
+      "text": "From campaign-v3's lead, msg-115: 1ce080 was admitted at 10:40 (phase run), ahead of my revised 11:00-11:20 estimate; it went right after detent's 2adb70, before 562a80's build. Total wait from due: 108 min."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:43:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:43:12",
+      "by": "campaign",
+      "closed": "more-like-this resumed (fresh contributor, E2E fix); rocksdb-parity step 2 is reviewed and measured, its increment landing is blocked by a tool gap (campaign-v3 msg-116)",
+      "id": "msg-413",
+      "settles": {
+        "todo": "bf2e3335"
+      },
+      "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-094142-adbb7d, 261130-094145-ec1b13, 261130-094148-2d731f, 261130-094151-0d89ed, 261130-094154-bd4be0, 261130-094158-e10d3c and 261130-094201-bdc519, which passed 23 min ago; new): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 2 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); new): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:48:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:48:32",
+      "by": "campaign",
+      "closed": "step-2 increment is ready; the land is blocked by the --upto-at-head tool gap (campaign-v3 msg-116); strata-applied-term builds on it meanwhile",
+      "id": "msg-414",
+      "settles": {
+        "todo": "b9021e51"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 2 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 5 min): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T11:15:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T11:15:01",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "waiting for campaign-v3's install notice before landing rocksdb-parity's increment",
+      "id": "msg-415",
+      "notice": "skill landed 4067b51f1bb58233615af4a9ab8507fe630daba3",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:4067b51 land --upto: a planned increment may be the branch head"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T11:20:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T11:20:06",
+      "by": "campaign",
+      "closed": "increment refused until agent-campaign:4067b51 is installed (campaign-v3 installing)",
+      "id": "msg-417",
+      "settles": {
+        "todo": "a61a5279"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 3 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 37 min): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T11:51:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T11:51:59",
+      "by": "campaign",
+      "closed": "still refused: agent-campaign:4067b51 not installed yet; campaign-v3 notifies on install",
+      "id": "msg-418",
+      "settles": {
+        "todo": "d127c54c"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 3 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 69 min): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T11:16:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T11:16:59",
+      "by": "strata-applied-term",
+      "closed": "strata-applied-term's file set widened",
+      "id": "msg-416",
+      "text": "strata-applied-term: the file set misses paths the change needs (include/strata/files/** does not exist; files.hh is in core). Please widen it with: include/strata/core/files.hh (pre_freeze bump the contract names), include/strata/core/index_apply.hh (apply's body), include/strata/core/index_commit.hh (the scalar in the commit's edit), test/fixtures/manifest_log/** (regenerated goldens; old ones kept under pre-term/), docs/mechanisms/manifest-log-codec.md (scalar count). The suite may add test/defer_io_test.cc (a hash over the logs' bytes); I will name it if so."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T12:23:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T12:23:33",
+      "by": "campaign",
+      "closed": "waiting on agent-campaign:4067b51's install; asked campaign-v3 for its status",
+      "id": "msg-419",
+      "settles": {
+        "todo": "4a17cdad"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 4 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 2 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T12:55:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T12:55:33",
+      "by": "campaign",
+      "closed": "waiting on agent-campaign:4067b51's install (its macOS CI job queued on the shared runners)",
+      "id": "msg-420",
+      "settles": {
+        "todo": "74fc2d2f"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 4 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 2 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:21:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:21:53",
+      "by": "campaign",
+      "closed": "more-like-this resumed on CI's test_loop_yield failures; rocksdb-parity waits on agent-campaign:4067b51's install",
+      "id": "msg-421",
+      "settles": {
+        "todo": "7f160764"
+      },
+      "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-110329-f577f2, 261130-110332-2a3c70, 261130-110335-51eb25 and 261130-110338-2b2b8f, which passed 2 min ago; new): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:27:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:27:15",
+      "by": "campaign",
+      "closed": "more-like-this resumed on CI's loop_yield failure; rows fix on its last row (t1_census), merge-main at landing; prospect close-out launched; rocksdb-parity waits on the tool install",
+      "id": "msg-422",
+      "settles": {
+        "todo": "482eeb01"
+      },
+      "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-110329-f577f2, 261130-110332-2a3c70, 261130-110335-51eb25 and 261130-110338-2b2b8f, which passed 7 min ago; listed 5 min): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish master-rows-after-jrw (nothing moved it for 2 h: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd, 261130-113450-7a3944, 261130-110043-cfa808, 261130-110026-73b68a, probe 261130-111005-490300 (R2); CI 46496827214 and arm64 46496916416 at 2f3f7a6b0. FreeBSD rows: see Blocked on; to land: master changed 1 file since quest/xapiand/master-rows-after-jrw branched (e.g. harness/async_allowlist.tsv): merge master into it (`campaign land master-rows-after-jrw --merge-main`); new): `campaign land master-rows-after-jrw --merge-main`\ntodo: resume prospect-min-should-match (its journal waits on jobs 261130-102909-209fe0, 261130-104839-cf4a59, 261130-104842-17e98b, 261130-104847-9639e5, 261130-104853-8ae39b and 261130-104919-ab2972, which passed 1 min ago; new): `campaign status prospect-min-should-match`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
@@ -7246,12 +7568,9 @@
     "cluster": {
       "accepted": {},
       "after": [
-        "journal-replaces-wal",
-        "group-heal",
-        "placement",
-        "multicast-seeds"
+        "master-rows-after-jrw"
       ],
-      "base": "b9de2ed4233a6be0a121a05c915a0a57e6d973b7",
+      "base": "6e56d3055d1d8e8e7c5442f29b9e34c089e75f7e",
       "branch": "quest/xapiand/cluster",
       "checks": [
         {
@@ -7319,15 +7638,21 @@
         "site/src/content/docs/installation.md",
         "site/src/content/docs/architecture.md",
         "site/src/content/docs/faq.md",
-        "site/src/content/docs/changelog.md",
-        "site/src/content/docs/upgrade.md",
-        "site/src/content/docs/reference-guide/**",
         "site/src/content/docs/tutorials/**",
         "CMakeLists.txt",
         "cmake/**",
         "docs/design/cluster-membership.md",
         "docs/design/cluster-membership/**",
-        "src/engine/strata/expand.*"
+        "src/engine/strata/expand.*",
+        "site/src/content/docs/reference-guide/api.md",
+        "site/src/content/docs/reference-guide/indexes/**",
+        "site/src/content/docs/reference-guide/indexes.md",
+        "site/src/content/docs/reference-guide/schemas/**",
+        "site/src/content/docs/reference-guide/schemas.md",
+        "site/src/content/docs/reference-guide/documents.md",
+        "site/src/content/docs/reference-guide/search.md",
+        "src/manager.*",
+        "src/opts.*"
       ],
       "history": [
         {
@@ -7597,10 +7922,9 @@
         "xapiand:search-fanout",
         "xapiand:cluster-routes"
       ],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); unpark at the reset with a fresh contributor (journal-replaces-wal landed)",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "tasks": {
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
@@ -7626,10 +7950,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "until": [
-        "2026-11-30T05:00"
-      ],
-      "updated": "2026-11-25T07:42:53",
+      "updated": "2026-11-30T13:14:38",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -9423,6 +9744,45 @@
       "status": "dropped",
       "title": "Node hello carries Limits and a wire version range; host transport reports PeerLimits",
       "updated": "2026-11-20T05:27:03"
+    },
+    "consensus-join-token": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/admission*.h",
+        "include/consensus/admission.h",
+        "src/transport/admission*",
+        "fuzz/join_fuzz.cc",
+        "test/fixtures/c1/join/**",
+        "test/transport/admission*",
+        "docs/mechanisms/admission.md",
+        "docs/mechanisms/host-connection.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "consensus:join-token"
+      ],
+      "reason": "additions 1-3 already on consensus main (166327d token v2 and DTJN0002, 45f2309 join on the transport port and boot in the hello, 0dce2e1 saved key); only strata's consensus pin (6e1122cc) predates them",
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "dropped",
+      "title": "consensus: token v2, saved-key join and the join exchange on the transport port (cluster-membership additions 1-3)",
+      "updated": "2026-11-30T11:01:25"
     },
     "consensus-join-v2": {
       "accepted": {
@@ -18535,18 +18895,14 @@
       ],
       "milestone": "",
       "needs": [
-        "strata-journal-pin"
+        "master-rows-after-jrw"
       ],
       "provides": [],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); start at the reset with a fresh contributor, critical path first",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "Index DELETE closes and deletes the index's group",
-      "until": [
-        "2026-11-30T05:00"
-      ],
-      "updated": "2026-11-25T07:42:42"
+      "updated": "2026-11-30T08:31:05"
     },
     "index-restructure": {
       "accepted": {
@@ -22782,6 +23138,8 @@
     "master-rows-after-jrw": {
       "accepted": {},
       "after": [],
+      "base": "71b268dcbf3590a1400ffc1155919ea460c24e28",
+      "branch": "quest/xapiand/master-rows-after-jrw",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -22802,7 +23160,8 @@
         "harness/stall_load*",
         "harness/t8_*",
         "harness/t2_*",
-        "docs/mechanisms/journal-durability.md"
+        "docs/mechanisms/journal-durability.md",
+        "harness/stored_stream.sh"
       ],
       "landed": [],
       "lenses": [
@@ -22813,9 +23172,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T08:19:05"
+      "updated": "2026-11-30T11:01:42",
+      "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
       "accepted": {},
@@ -22962,8 +23322,11 @@
     "more-like-this": {
       "accepted": {},
       "after": [
-        "cjk-words"
+        "prospect-min-should-match",
+        "master-rows-after-jrw"
       ],
+      "base": "fd670739565412cfe494e2d5bb92e43e93331299",
+      "branch": "quest/xapiand/more-like-this",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -22989,8 +23352,20 @@
         "src/server/search_views.cc",
         "src/server/info_views.*",
         "docs/mechanisms/more-like-this.md",
-        "docs/src/content/docs/**",
-        "tests/test_more_like_this*"
+        "tests/test_more_like_this*",
+        "src/engine/document.h",
+        "src/engine/shard.h",
+        "src/engine/strata/document.*",
+        "src/engine/strata/shard.*",
+        "src/database/shard.*",
+        "src/database/handler.*",
+        "tests/test_engine_*",
+        "harness/async_allowlist.tsv",
+        "site/src/content/docs/changelog.md",
+        "site/src/content/docs/upgrade.md",
+        "site/src/content/docs/reference-guide/documents/**",
+        "site/src/content/docs/reference-guide/search/**",
+        "docs_to_postman.py"
       ],
       "history": [
         {
@@ -23143,15 +23518,12 @@
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); start at the reset with a fresh contributor, critical path first",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "until": [
-        "2026-11-30T05:00"
-      ],
-      "updated": "2026-11-25T07:42:39"
+      "updated": "2026-11-30T11:15:21",
+      "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
@@ -28643,6 +29015,45 @@
       "title": "prospect callers off key_prefix (F3)",
       "updated": "2026-11-08T15:41:07"
     },
+    "prospect-min-should-match": {
+      "accepted": {},
+      "after": [],
+      "base": "c99e6bed2854c560be6de5cf09797c4af1bcf34a",
+      "branch": "quest/xapiand/prospect-min-should-match",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/prospect/operators.hh",
+        "include/prospect/min_should*.hh",
+        "test/**min_should*",
+        "bench/**min_should*",
+        "docs/mechanisms/query-operators.md",
+        "CHANGELOG.md",
+        "include/prospect/search.hh",
+        "CMakeLists.txt"
+      ],
+      "journal": "../Xapiand-wt/xapiand/prospect-min-should-match",
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "prospect:min-should-match"
+      ],
+      "repo": "/Users/kronuz/code/Kronuz/prospect",
+      "risk": "normal",
+      "status": "active",
+      "title": "prospect: an OR that matches documents with at least N of its subqueries",
+      "updated": "2026-11-30T09:54:32",
+      "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
+    },
     "prospect-perf-phrases": {
       "accepted": {},
       "after": [],
@@ -30911,7 +31322,76 @@
       "updated": "2026-11-08T15:39:24"
     },
     "rocksdb-parity": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-11-30T10:06:21",
+          "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
+          "blobs": {
+            "bench/kv/ab.py": "100755:b251b95f754c19a84555c18d9901e6ca4110bec2",
+            "bench/kv/probes/rocksdb-parity/runs-readall.sh": "100755:78e0cfdb54049e2cd45e7168a4c6b769c8bceeb5",
+            "bench/kv/probes/rocksdb-parity/search-runs.sh": "100755:20a61af2f71fbed7a57e748c103f9f41de04e113",
+            "bench/kv/probes/rocksdb-parity/search_runs.py": "100755:68e8998297e0bf83a9e56805f0f2e218df0e0078",
+            "docs/design/rocksdb-parity.md": "100644:24c867f0c5ab7940cde24a43824068747b2f0df9",
+            "docs/mechanisms/sorted-runs.md": "100644:2c3fda594b7dc9e0db83e703c191584bf5b9232d",
+            "docs/perf/search-runs.md": "100644:3481687ad5216458b1206159d9f509752d144943",
+            "include/strata/core/index.hh": "100644:180727d251a082ae4ba1cae79ef7df578df19114",
+            "include/strata/core/index_buffer.hh": "100644:cdc8d3d81e1a025bb1130df5526d26fa7b9ffab5",
+            "include/strata/core/index_checkpoint.hh": "100644:61b48daaba90c51c0903900caf30573fea3be592",
+            "include/strata/core/index_flush.hh": "100644:eca5c3a42f3ded0731afb3bd95975968e09dbd62",
+            "include/strata/core/index_merge.hh": "100644:dc25d88e07ee56c459998cbb3a61c7c11e16e715",
+            "include/strata/core/index_open.hh": "100644:a464c06fade4039f83b5f31a608bd44cc389a9c5",
+            "include/strata/core/index_read.hh": "100644:27910c6db7e44441ca61219be7c3c6f09588cc85",
+            "include/strata/core/key_ranges.hh": "100644:370aacf98a5713ed2cea84f2e8b9a8855753fc84",
+            "include/strata/core/merge_policy.hh": "100644:b6d45716fa4c421c16e2c78a63373e2d18a773eb",
+            "include/strata/core/reader.hh": "100644:fdcd038f04bc40f43e08e083b65c77aac0432f2d",
+            "test/background_merge_test.cc": "100644:6787615e82b6b0d35ad2457e1d5c1af931e031a8",
+            "test/catalog_host_test.cc": "100644:a7dc7737fc7ac31293e344ba2076b8315dbd3ee0",
+            "test/cold_hooks.hh": "100644:794821655fa4f226c173bafa9abd09802850ce96",
+            "test/defer_io_test.cc": "100644:2e49d43aec0f3912e2ae6b375edae27cb74afa51",
+            "test/index_test.cc": "100644:756c6e5f5b2eec32fab60ebcefcc741379601221",
+            "test/merge_policy_test.cc": "100644:0f83c74d774c82018ffac33645231b06758e6633",
+            "test/reclaim_backlog_test.cc": "100644:73bddc66fc4bfa57630e987b93bac67d5722a9f5",
+            "test/shared_read_test.cc": "100644:d665278f3d7cee405fea2d766c40c0cad767af04",
+            "test/write_buffer_test.cc": "100644:31eb8ff53e748369bb99a3211ec546b567291cbd"
+          },
+          "by": "review",
+          "commit": "f564509486206d2622f9dfb891e9ed3364cd255c",
+          "criteria": "567ad225bce33fd1",
+          "diffs": {
+            "bench/kv/ab.py": "5143465c576dcbeb",
+            "bench/kv/probes/rocksdb-parity/runs-readall.sh": "ff8d214b652d0e62",
+            "bench/kv/probes/rocksdb-parity/search-runs.sh": "bbda466f20985553",
+            "bench/kv/probes/rocksdb-parity/search_runs.py": "ee1042cb4db0fdc2",
+            "docs/design/rocksdb-parity.md": "3b405e30e7407136",
+            "docs/mechanisms/sorted-runs.md": "9342c5ab9065fe3e",
+            "docs/perf/search-runs.md": "7d85b01a85361c7b",
+            "include/strata/core/index.hh": "a741df97b8d0bfee",
+            "include/strata/core/index_buffer.hh": "6eec3c22093529c2",
+            "include/strata/core/index_checkpoint.hh": "8e0f2c17c12015e9",
+            "include/strata/core/index_flush.hh": "d6b12df700af0e24",
+            "include/strata/core/index_merge.hh": "757ce542d1fa37ab",
+            "include/strata/core/index_open.hh": "5e9a0877ec8388ca",
+            "include/strata/core/index_read.hh": "3d57dc1da0a4aebb",
+            "include/strata/core/key_ranges.hh": "6f9ab3d4442f3ed1",
+            "include/strata/core/merge_policy.hh": "c7e8567c25352669",
+            "include/strata/core/reader.hh": "5b76f6d8eab541d9",
+            "test/background_merge_test.cc": "560863e7d436fe79",
+            "test/catalog_host_test.cc": "754196918fb18dbb",
+            "test/cold_hooks.hh": "c10b773cff2df035",
+            "test/defer_io_test.cc": "8f70b411c8f390a1",
+            "test/index_test.cc": "2d46a7f6d570d610",
+            "test/merge_policy_test.cc": "38a41fc7c95bd73e",
+            "test/reclaim_backlog_test.cc": "75200bfa0aa5829e",
+            "test/shared_read_test.cc": "13eac1c13e552e3e",
+            "test/write_buffer_test.cc": "bb1e5171b8ec5f19"
+          },
+          "findings": {},
+          "note": "",
+          "review": "c02615dca3ba0941f2975c110cbfe767acb6598c",
+          "reviewed": "f564509486206d2622f9dfb891e9ed3364cd255c",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "detent:journal-turn-sector-checks",
         "detent:journal-bound-first-open"
@@ -30958,15 +31438,11 @@
         "turn-log-parity"
       ],
       "provides": [],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); results wait for the lead at the reset (resume-2026-11-30.md)",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "review",
       "title": "strata matches or beats RocksDB on every gate row",
-      "until": [
-        "2026-11-30T05:00"
-      ],
-      "updated": "2026-11-25T08:08:51",
+      "updated": "2026-11-30T10:06:21",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {
@@ -36109,6 +36585,8 @@
     "strata-applied-term": {
       "accepted": {},
       "after": [],
+      "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
+      "branch": "quest/xapiand/strata-applied-term",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSTRATA_BUILD_TESTS=ON >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -36123,12 +36601,19 @@
         "include/strata/core/index_checkpoint.hh",
         "include/strata/core/index_open.hh",
         "include/strata/core/manifest*",
-        "include/strata/files/**",
         "test/index_*",
         "test/manifest*",
         "docs/mechanisms/applied-term.md",
+        "CHANGELOG.md",
+        "include/strata/core/files.hh",
+        "include/strata/core/index_apply.hh",
+        "include/strata/core/index_commit.hh",
+        "test/fixtures/manifest_log/**",
+        "docs/mechanisms/manifest-log-codec.md",
+        "test/defer_io_test.cc",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-applied-term",
       "landed": [],
       "lenses": [
         "durability"
@@ -36140,9 +36625,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "strata: the index records the term of the entry it applied last",
-      "updated": "2026-11-25T03:31:10"
+      "updated": "2026-11-30T12:06:17",
+      "worktree": "../strata-wt/xapiand/strata-applied-term"
     },
     "strata-engine-callbacks": {
       "accepted": {},
@@ -36302,7 +36788,6 @@
     "strata-journal-behind": {
       "accepted": {},
       "after": [
-        "consensus-recover-gate",
         "strata-applied-term"
       ],
       "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
@@ -36359,15 +36844,15 @@
       "provides": [
         "strata:journal-behind"
       ],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); results wait for the lead at the reset (resume-2026-11-30.md)",
+      "reason": "waits on strata-applied-term (A4 and G1 evidence need the real applied term); branch code-complete at strata:fb562472",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "strata: a group whose journal is behind its index refuses at open",
       "until": [
-        "2026-11-30T05:00"
+        "strata-applied-term"
       ],
-      "updated": "2026-11-25T08:08:53",
+      "updated": "2026-11-30T10:30:42",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
