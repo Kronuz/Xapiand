@@ -65,6 +65,7 @@ std::string_view name(Method m) noexcept {
 		case Method::count: return "count";
 		case Method::info: return "info";
 		case Method::keepalive: return "keepalive";
+		case Method::directory: return "directory";
 	}
 	return "unknown";
 }

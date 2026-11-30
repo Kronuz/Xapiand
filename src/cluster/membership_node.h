@@ -1,0 +1,164 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// Membership over the transport (docs/mechanisms/cluster-membership.md): seeds dialed over TLS and
+// authenticated against the node pins, the keepalive to the root leader, the leader's liveness
+// table and sweep, and the node directory applied to the transport (M5).
+
+#pragma once
+
+#include <chrono>      // for std::chrono::milliseconds
+#include <cstdint>     // for std::uint64_t
+#include <functional>  // for std::function
+#include <map>         // for std::map
+#include <memory>      // for std::shared_ptr
+#include <optional>    // for std::optional
+#include <stdexcept>   // for std::runtime_error
+#include <string>      // for std::string
+#include <vector>      // for std::vector
+
+#include <asio/steady_timer.hpp>
+#include <consensus/transport/host_transport.h>  // for HostTransport, NodePins, PeerAddress
+
+#include "cluster/membership_liveness.h"  // for LivenessTable, Transition
+#include "cluster/rpc_methods.h"          // for rpc::Client, rpc::Service
+#include "task.hh"                         // for task::task, task::scheduler_ref
+
+namespace cluster::membership {
+
+using kronuz::consensus::NodeId;
+using kronuz::consensus::transport::Fingerprint;
+using kronuz::consensus::transport::NodePins;
+using kronuz::consensus::transport::PeerAddress;
+
+// The root group's side of membership, on a node holding a root replica: the leader, and at the
+// leader the node directory's records (M1's Node record: id, cluster port, pin). Called on the
+// membership's loop.
+class Root {
+  public:
+	virtual ~Root() = default;
+	virtual NodeId leader() const = 0;  // 0 while there is none
+	virtual std::uint64_t version() const = 0;
+	virtual std::vector<rpc::DirectoryAnswer::Member> members() const = 0;
+	// At the leader: records `node`, first heard or at a new cluster port, with the pin its first
+	// join recorded; `done` runs on the membership's loop with the new version, or nullopt when the
+	// record did not commit.
+	virtual void record(NodeId node, std::string peer, Fingerprint pin,
+						std::function<void(std::optional<std::uint64_t>)> done) = 0;
+};
+
+// Why a seed dial found no node of this cluster: a PinFault's name (unverified, unpinned, cluster,
+// repinned, removed, own, another), or unresolved, unreachable, timeout, tls.
+struct Refusal {
+	PeerAddress seed;
+	std::string reason, text;
+};
+
+struct Options {
+	std::string name, http, peer;      // this node's, as its keepalive reports them; peer: host:port
+	std::vector<PeerAddress> seeds;    // --seed; multicast adds more through dial()
+	Timing timing;                     // the keepalive interval and the liveness thresholds
+	std::chrono::milliseconds sweep{250};
+	std::chrono::milliseconds dial{2000};  // a seed's connect and TLS handshake
+	std::uint64_t boot = 0;                // this process start's random id
+};
+
+class Membership {
+  public:
+	// `home` runs every membership step: its loop is the transport's loop 0. `pins` is a copy of
+	// the transport's, `tls` its context. `root` is null on a node holding no root replica.
+	Membership(kronuz::consensus::transport::HostTransport& transport, rpc::Client& client, rpc::Service& service,
+			   task::scheduler_ref home, rpc::Executors loops, NodePins pins, std::shared_ptr<asio::ssl::context> tls,
+			   Root* root, Options options);
+	Membership(const Membership&) = delete;
+	Membership& operator=(const Membership&) = delete;
+
+	// Before the transport serves: the keepalive and directory handlers.
+	void serve();
+	// From any thread: starts the keepalive, dialing seeds until a node of this cluster answers.
+	void start();
+	// On the home loop, before the transport stops: no step runs after it. Destroy it once the
+	// transport's loops stopped.
+	void stop();
+	// On the home loop: dials one more seed (a multicast announcement); `done` gets the node, or 0.
+	void dial(PeerAddress seed, std::function<void(NodeId)> done = {});
+
+	// Set before start(); they run on the home loop.
+	std::function<void(const Transition&)> on_transition;  // the leader's sweep: up, suspect, down
+	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
+
+	// On the home loop.
+	NodeId leader() const noexcept { return leader_; }
+	std::uint64_t version() const noexcept { return version_; }
+	const std::map<NodeId, rpc::DirectoryAnswer::Member>& directory() const noexcept { return directory_; }
+	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
+
+  private:
+	bool leading() const;
+	void tick();
+	void keepalive(NodeId to);
+	void answered(NodeId from, const rpc::KeepaliveAnswer& answer);
+	void missed(NodeId to);
+	void fetch(NodeId from, std::uint64_t known);
+	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members);
+	void sweep();
+	void lead();
+	void heard(NodeId node, const rpc::Keepalive& k);
+	void post(std::function<void()> f);
+	void dial_next();
+	void route(const rpc::DirectoryAnswer::Member& m);
+
+	kronuz::consensus::transport::HostTransport& transport_;
+	rpc::Client& client_;
+	rpc::Service& service_;
+	task::scheduler_ref home_;
+	rpc::Executors loops_;
+	NodePins pins_;
+	std::shared_ptr<asio::ssl::context> tls_;
+	Root* root_;
+	Options options_;
+	NodeId self_;
+	asio::steady_timer ticker_, sweeper_;
+	bool running_ = false, dialing_ = false, fetching_ = false, inflight_ = false;
+	std::size_t next_seed_ = 0;
+	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
+	unsigned misses_ = 0;
+	std::uint64_t version_ = 0;
+	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
+	std::optional<LivenessTable> liveness_;    // while this node leads the root
+	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
+	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+// The node a TLS dial to `seed` authenticates against `pins`, within `limit`; throws Refused.
+struct Refused : std::runtime_error {
+	std::string reason;
+	Refused(std::string r, const std::string& what) : std::runtime_error(what), reason(std::move(r)) {}
+};
+task::task<NodeId> dial_seed(task::scheduler_ref loop, asio::any_io_executor executor,
+							 std::shared_ptr<asio::ssl::context> tls, NodePins pins, PeerAddress seed,
+							 std::chrono::milliseconds limit);
+
+// "host:port" as a PeerAddress (an IPv6 host in brackets), nullopt when malformed.
+std::optional<PeerAddress> parse_peer(const std::string& peer);
+
+} // namespace cluster::membership

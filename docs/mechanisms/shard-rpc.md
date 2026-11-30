@@ -17,6 +17,7 @@ the caller as its certificate names it.
 | `0x58530005` | `count` | a count's per-node part |
 | `0x58530006` | `info` | `:info` and health |
 | `0x58530007` | `keepalive` | a node's 500 ms keepalive to the root leader (D6) |
+| `0x58530008` | `directory` | the node directory as the answering node applied it (M5) |
 
 The ids start at `0x58530000` ("XS") so other users of the same transport keep their own.
 
@@ -54,6 +55,7 @@ add fields), and throws `Malformed` on anything else; `request<T>(call)` answers
 | `search_partial`, `count` | groups, the query DSL, options, merged statistics | the engine's serialized partial, matches, groups not served; a count |
 | `info` | groups | a map by group id |
 | `keepalive` | name, HTTP and peer addresses, boot id, groups held | the root leader this node knows, the directory's version |
+| `directory` | the version the caller applied | the version and each member's node id and cluster port, in node order |
 
 `forward_write` and `get` relay the HTTP request itself, so the node that serves it runs the same
 handler a local request runs, and `hops` counts relays for D8's bound.

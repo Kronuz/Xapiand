@@ -60,6 +60,10 @@ void test_codec() {
 	const rpc::Keepalive k{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12};
 	CHECK(rpc::Keepalive::decode(k.encode()) == k);
 	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99}.encode()) == rpc::KeepaliveAnswer{3, 99}));
+	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
+	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a')}, {max64, "[::1]:9880", std::string(32, '\0')}}};
+	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
+	CHECK(rpc::DirectoryAnswer::decode(rpc::DirectoryAnswer{3, {}}.encode()).members.empty());
 }
 
 template <class T> bool malformed(std::string_view bytes) {
@@ -102,13 +106,19 @@ void test_malformed() {
 	stats["g"].at(0)["t"]["text"]["hello"] = MsgPack({1});  // df without cf
 	CHECK(malformed<rpc::StatsAnswer>(stats.serialize()));
 	CHECK(malformed<rpc::InfoAnswer>(MsgPack({{"i", 1}}).serialize()));
+	// Directory members: node 0, a repeated node, descending order and a short pin are malformed.
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{0, "a:1", std::string(32, 'p')}}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{3, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(31, 'p')}}}.encode()));
 	// A newer sender's extra key is ignored.
 	auto newer = MsgPack::unserialize(good);
 	newer["zz"] = "later";
 	CHECK(rpc::Relayed::decode(newer.serialize()) == relayed());
 
 	const std::string seeds[] = {good, answer().encode(), stats_request().encode(), stats_answer().encode(),
-								 search_request().encode(), search_answer().encode(), rpc::Keepalive{}.encode()};
+								 search_request().encode(), search_answer().encode(), rpc::Keepalive{}.encode(),
+								 rpc::DirectoryAnswer{7, {{1, "a:1", std::string(32, 'p')}, {2, "b:2", std::string(32, 'q')}}}.encode()};
 	std::mt19937_64 random(20261120);
 	std::size_t escaped = 0;
 	for (int i = 0; i < 20000; ++i) {
@@ -126,7 +136,8 @@ void test_malformed() {
 				   !decodes_or_malformed<rpc::SearchRequest>(b) + !decodes_or_malformed<rpc::SearchAnswer>(b) +
 				   !decodes_or_malformed<rpc::CountAnswer>(b) + !decodes_or_malformed<rpc::InfoRequest>(b) +
 				   !decodes_or_malformed<rpc::InfoAnswer>(b) + !decodes_or_malformed<rpc::Keepalive>(b) +
-				   !decodes_or_malformed<rpc::KeepaliveAnswer>(b);
+				   !decodes_or_malformed<rpc::KeepaliveAnswer>(b) + !decodes_or_malformed<rpc::DirectoryRequest>(b) +
+				   !decodes_or_malformed<rpc::DirectoryAnswer>(b);
 	}
 	CHECK_EQ(escaped, 0u);
 }

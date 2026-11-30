@@ -60,6 +60,18 @@ foreach(c admission histories cold liveness duplicate)
 	set_tests_properties(cluster_membership_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# Membership over the transport (src/cluster/membership_node*): seeds, keepalives, the directory.
+add_library(xapiand_cluster_node STATIC "${CLUSTER_SRC}/membership_node.cc")
+target_link_libraries(xapiand_cluster_node PUBLIC xapiand_cluster_rpc xapiand_cluster_membership)
+add_executable(xapiand_cluster_test_node test_node.cc)
+target_include_directories(xapiand_cluster_test_node PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_node PRIVATE xapiand_cluster_node)
+add_dependencies(check xapiand_cluster_test_node)
+foreach(c form refused retired down)
+	add_test(NAME cluster_node_${c} COMMAND xapiand_cluster_test_node ${c})
+	set_tests_properties(cluster_node_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
 # shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
 # server's msgpack and rapidjson definitions back on.

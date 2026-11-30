@@ -145,6 +145,28 @@ struct KeepaliveAnswer {
 	bool operator==(const KeepaliveAnswer&) const = default;
 };
 
+// directory: the node directory as the answering node applied it (M5), fetched when a keepalive
+// answer names a newer version.
+struct DirectoryRequest {
+	std::uint64_t known = 0;  // the version the caller applied
+	std::string encode() const;
+	static DirectoryRequest decode(std::string_view bytes);
+	bool operator==(const DirectoryRequest&) const = default;
+};
+struct DirectoryAnswer {
+	struct Member {
+		std::uint64_t node = 0;
+		std::string peer;  // host:port of its cluster port
+		std::string pin;   // its certificate's SHA-256, 32 bytes (M5)
+		bool operator==(const Member&) const = default;
+	};
+	std::uint64_t version = 0;
+	std::vector<Member> members;  // by node, each once, never node 0
+	std::string encode() const;
+	static DirectoryAnswer decode(std::string_view bytes);
+	bool operator==(const DirectoryAnswer&) const = default;
+};
+
 // A served call's envelope as T, or nullopt once the call is answered bad_request.
 template <class T> std::optional<T> request(ServerCall& call) {
 	try {

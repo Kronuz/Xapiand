@@ -340,4 +340,49 @@ KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
 	});
 }
 
+std::string DirectoryRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["k"] = known;
+	return m.serialize();
+}
+DirectoryRequest DirectoryRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		DirectoryRequest r;
+		r.known = u64(at(m, "k"));
+		return r;
+	});
+}
+
+std::string DirectoryAnswer::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["v"] = version;
+	MsgPack a = MsgPack::ARRAY();
+	for (const auto& member : members) {
+		MsgPack e = MsgPack::MAP();
+		e["i"] = member.node;
+		e["p"] = member.peer;
+		e["k"] = member.pin;
+		a.push_back(std::move(e));
+	}
+	m["m"] = std::move(a);
+	return m.serialize();
+}
+DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		DirectoryAnswer r;
+		r.version = u64(at(m, "v"));
+		for (const auto& e : array(at(m, "m"))) {
+			Member member{u64(at(e, "i")), str(at(e, "p")), str(at(e, "k"))};
+			if (member.pin.size() != 32)
+				throw Malformed("shard rpc: a directory pin is not 32 bytes");
+			if (!member.node || (!r.members.empty() && member.node <= r.members.back().node))
+				throw Malformed("shard rpc: directory members not in ascending node order");
+			r.members.push_back(std::move(member));
+		}
+		return r;
+	});
+}
+
 } // namespace cluster::rpc

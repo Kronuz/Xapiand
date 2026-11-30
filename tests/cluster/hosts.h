@@ -57,21 +57,23 @@ using steady = std::chrono::steady_clock;
 // rogue.pem, which no host pins.
 class Certificates {
   public:
-	Certificates(std::filesystem::path dir, NodeId nodes) : dir_(std::move(dir)) {
+	// With `uri`, each node's certificate names `URI:<uri><n>` (the cluster CA policy's prefix).
+	Certificates(std::filesystem::path dir, NodeId nodes, std::string uri = {})
+		: dir_(std::move(dir)), ca_key_(key()), ca_(make(ca_key_.get(), nullptr, ca_key_.get(), "Xapiand-Test-CA", true, {})),
+		  rogue_ca_key_(key()), rogue_ca_(make(rogue_ca_key_.get(), nullptr, rogue_ca_key_.get(), "Rogue-CA", true, {})) {
 		std::filesystem::create_directories(dir_);
-		auto ca_key = key();
-		auto ca = make(ca_key.get(), nullptr, ca_key.get(), "Xapiand-Test-CA", true);
-		write(ca.get(), nullptr, "ca");
-		for (NodeId n = 1; n <= nodes; ++n) {
-			auto k = key();
-			auto leaf = make(k.get(), ca.get(), ca_key.get(), "node" + std::to_string(n), false);
-			write(leaf.get(), k.get(), "node" + std::to_string(n));
-		}
-		auto rogue_ca_key = key();
-		auto rogue_ca = make(rogue_ca_key.get(), nullptr, rogue_ca_key.get(), "Rogue-CA", true);
-		auto rogue_key = key();
-		auto rogue = make(rogue_key.get(), rogue_ca.get(), rogue_ca_key.get(), "rogue", false);
-		write(rogue.get(), rogue_key.get(), "rogue");
+		write(ca_.get(), nullptr, "ca");
+		for (NodeId n = 1; n <= nodes; ++n)
+			issue("node" + std::to_string(n), uri.empty() ? std::string() : uri + std::to_string(n));
+		issue("rogue", {}, true);
+	}
+	// One more leaf, `name`.pem and `name`.key, naming `uri` when given: signed by the CA, or with
+	// `rogue` by a CA no host trusts.
+	void issue(const std::string& name, const std::string& uri, bool rogue = false) {
+		auto k = key();
+		auto leaf = rogue ? make(k.get(), rogue_ca_.get(), rogue_ca_key_.get(), name, false, uri)
+						  : make(k.get(), ca_.get(), ca_key_.get(), name, false, uri);
+		write(leaf.get(), k.get(), name);
 	}
 	std::filesystem::path path(const std::string& name) const { return dir_ / name; }
 	Fingerprint pin(const std::string& name) const {
@@ -105,7 +107,7 @@ class Certificates {
 			throw std::runtime_error("certificates: extension");
 		X509_EXTENSION_free(ext);
 	}
-	Cert make(EVP_PKEY* key, X509* issuer, EVP_PKEY* issuer_key, const std::string& cn, bool ca) {
+	Cert make(EVP_PKEY* key, X509* issuer, EVP_PKEY* issuer_key, const std::string& cn, bool ca, const std::string& uri) {
 		Cert owned(X509_new(), X509_free);
 		X509* cert = owned.get();
 		X509_set_version(cert, 2);
@@ -125,7 +127,7 @@ class Certificates {
 			extension(cert, issuer, NID_basic_constraints, "critical,CA:FALSE");
 			extension(cert, issuer, NID_key_usage, "critical,digitalSignature");
 			extension(cert, issuer, NID_ext_key_usage, "serverAuth,clientAuth");
-			extension(cert, issuer, NID_subject_alt_name, "DNS:localhost");
+			extension(cert, issuer, NID_subject_alt_name, ("DNS:localhost" + (uri.empty() ? std::string() : ",URI:" + uri)).c_str());
 			extension(cert, issuer, NID_authority_key_identifier, "keyid");
 		}
 		if (!X509_sign(cert, issuer_key, EVP_sha256()))
@@ -143,6 +145,10 @@ class Certificates {
 	}
 	std::filesystem::path dir_;
 	long serial_ = 0;
+	Key ca_key_;
+	Cert ca_;
+	Key rogue_ca_key_;
+	Cert rogue_ca_;
 };
 
 struct Loop {
@@ -174,6 +180,7 @@ struct Host {
 	std::vector<std::unique_ptr<Loop>> loops;
 	asio::ip::tcp::acceptor acceptor;
 	std::unique_ptr<HostTransport> transport;
+	std::shared_ptr<asio::ssl::context> tls;
 	bool running = false;
 	Host(NodeId n, std::uint32_t L = 1) : node(n), loops(make(L)), acceptor(loops[0]->io, {asio::ip::address_v4::loopback(), 0}) {}
 	static std::vector<std::unique_ptr<Loop>> make(std::uint32_t L) {
@@ -209,6 +216,24 @@ struct Host {
 		Identity cluster{};
 		cluster.fill('X');
 		transport = std::make_unique<HostTransport>(at, tls, NodePins(node, pins, tls->native_handle()), cluster, addresses, options);
+	}
+	// The cluster CA policy alone: this node knows only its own pin and no address (membership's).
+	NodePins open_alone(const Certificates& certs, const std::string& name, Identity cluster, HostTransportOptions options = {}) {
+		tls = certs.context(name);
+		NodePins pins(node, {{node, certs.pin(name)}}, tls->native_handle());
+		options.member_of = [](GroupId, NodeId) -> std::optional<Member> { return std::nullopt; };
+		options.open_of = [](GroupId) {
+			GroupOpen o;
+			o.cluster.fill('X');
+			o.group.fill('G');
+			o.epoch.fill('E');
+			return o;
+		};
+		std::vector<HostLoop> at;
+		for (auto& l : loops)
+			at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
+		transport = std::make_unique<HostTransport>(at, tls, pins, cluster, std::map<NodeId, PeerAddress>{}, options);
+		return pins;
 	}
 	void start() {
 		transport->serve(acceptor);

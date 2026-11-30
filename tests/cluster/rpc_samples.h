@@ -75,7 +75,7 @@ inline cluster::rpc::SearchRequest search_request() {
 inline cluster::rpc::SearchAnswer search_answer() { return {std::string("\x00\x01partial\xff", 10), 40, {8}}; }
 
 // The decoders the fuzz target picks among by its first byte, and one encoded envelope of each.
-constexpr unsigned decoders = 11;
+constexpr unsigned decoders = 13;
 inline std::vector<std::string> envelopes() {
 	return {relayed().encode(),
 			answer().encode(),
@@ -87,7 +87,9 @@ inline std::vector<std::string> envelopes() {
 			cluster::rpc::InfoRequest{{9}}.encode(),
 			cluster::rpc::InfoAnswer{MsgPack({{"7", {{"docs", 40}, {"leader", 2}}}})}.encode(),
 			cluster::rpc::Keepalive{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12}.encode(),
-			cluster::rpc::KeepaliveAnswer{3, 99}.encode()};
+			cluster::rpc::KeepaliveAnswer{3, 99}.encode(),
+			cluster::rpc::DirectoryRequest{max64}.encode(),
+			cluster::rpc::DirectoryAnswer{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a')}, {max64, "[::1]:9880", std::string(32, '\0')}}}.encode()};
 }
 
 } // namespace rpc_samples
