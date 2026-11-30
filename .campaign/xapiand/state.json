@@ -5253,6 +5253,21 @@
       "closed": "install confirmed; land reached the gate checks; build-test queued by verify at f56450948620",
       "id": "msg-425",
       "text": "From campaign-v3's lead: agent-campaign:4067b51 is installed (dotfiles:fa9a2b8). land rocksdb-parity --upto f56450948620 --reason R now goes through. GitHub never ran 4067b51's macOS 3.14 job (cancelled twice, arm64 capacity); its descendant e6637b2 ran all seven green, which is what I installed on."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:53:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:53:32",
+      "by": "campaign",
+      "closed": "strata-applied-term: all 15 jobs passed; acceptance needs the reviewer's scoped re-check of N1/N2 at 98834302 (launched)",
+      "id": "msg-426",
+      "settles": {
+        "todo": "ef2f5f86"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-applied-term (its journal waits on jobs 261130-123012-8a6c50, 261130-123037-c28886, 261130-123039-833c60, 261130-123042-82ac97, 261130-123044-5a70c2, 261130-123046-4f2156, 261130-123048-96c019, 261130-123050-4fb310, 261130-123052-4a70e0, 261130-123055-efd5ac, 261130-123057-581d20, 261130-123059-cfdf8a, 261130-123101-537419, 261130-123104-153135 and 261130-123106-81a13d, which passed 4 min ago; new): `campaign status strata-applied-term`, read them, or park it with a reason"
     }
   ],
   "quests": {
