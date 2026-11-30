@@ -491,6 +491,7 @@ quest fixes them (2 of 5 on 11-20).
 | Target | Evidence | Start in | Repo | Status |
 |---|---|---|---|---|
 | group_catalog_failed_open fails once on main ("two pins opened the group and failed: 3") | strata main run 45204145143 at 93d10446; next run at 757c00ab green | test/group/group_catalog_test.cc:731 (strata-journal-pin holds test/group/**: after it lands) | strata | open |
+| test_loop_yield :703 `chores_ms < on_loop_ms * 0.2` fails when the restore fan-out runs one child on a CI runner (0.202: 71.5 vs 353.3 ms; 0.35: 1444.3 vs 4136.1 ms) | Xapiand CI job 142118258427 at c6898dba9 (more-like-this); run 45418513453 (journal-replaces-wal, 2026-11-24) | tests/test_loop_yield.cc:703 (the bound assumes a pool of 5+; find why the pool is 1 on the runner, or what the loop does per object that a single child can't hide) | Xapiand | open |
 
 
 ## strata-journal-pin findings (2026-11-24)
