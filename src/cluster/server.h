@@ -77,12 +77,4 @@ class Server {
 	std::unique_ptr<Impl> impl_;
 };
 
-// The node and cluster a certificate's URI names (as ServerOptions::cert says), or a message why not.
-struct CertificateNames {
-	std::uint64_t node = 0;
-	std::string cluster;  // 32 hex digits
-	std::string error;
-};
-CertificateNames certificate_names(const std::string& pem_path);
-
 } // namespace cluster

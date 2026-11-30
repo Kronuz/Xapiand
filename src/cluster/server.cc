@@ -24,12 +24,11 @@
 
 #include <algorithm>    // for std::count, std::all_of
 #include <charconv>     // for std::from_chars
-#include <cstdio>       // for std::FILE, std::fopen
 #include <stdexcept>    // for std::runtime_error
 #include <string_view>  // for std::string_view
 #include <utility>      // for std::move
 
-#include <openssl/pem.h>
+#include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 
 #include "cluster/node.h"   // for Node
@@ -73,21 +72,21 @@ std::size_t asn1_length(const ASN1_STRING* s) {
 #endif
 }
 
-} // namespace
+// The node and cluster a certificate's URI names (as ServerOptions::cert says), or a message why not;
+// `pem_path` only names it in the message.
+struct CertificateNames {
+	std::uint64_t node = 0;
+	std::string cluster;  // 32 hex digits
+	std::string error;
+};
 
-CertificateNames certificate_names(const std::string& pem_path) {
+CertificateNames certificate_names(const X509* cert, const std::string& pem_path) {
 	CertificateNames r;
-	std::unique_ptr<std::FILE, int (*)(std::FILE*)> file(std::fopen(pem_path.c_str(), "r"), std::fclose);
-	if (!file) {
-		r.error = "cannot read " + pem_path;
-		return r;
-	}
-	std::unique_ptr<X509, void (*)(X509*)> cert(PEM_read_X509(file.get(), nullptr, nullptr, nullptr), X509_free);
 	if (!cert) {
-		r.error = pem_path + " holds no PEM certificate";
+		r.error = pem_path + " holds no certificate";
 		return r;
 	}
-	auto* names = static_cast<GENERAL_NAMES*>(X509_get_ext_d2i(cert.get(), NID_subject_alt_name, nullptr, nullptr));
+	auto* names = static_cast<GENERAL_NAMES*>(X509_get_ext_d2i(cert, NID_subject_alt_name, nullptr, nullptr));
 	for (int i = 0; names && i < sk_GENERAL_NAME_num(names); ++i) {
 		const GENERAL_NAME* n = sk_GENERAL_NAME_value(names, i);
 		if (n->type != GEN_URI)
@@ -123,6 +122,8 @@ CertificateNames certificate_names(const std::string& pem_path) {
 	return r;
 }
 
+} // namespace
+
 struct Server::Impl {
 	ServerOptions options;
 	std::uint64_t node = 0;
@@ -130,19 +131,20 @@ struct Server::Impl {
 };
 
 Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
-	const auto names = certificate_names(o.cert);
-	if (!names.error.empty())
-		throw std::runtime_error("cluster: " + names.error);
 	NodeOptions n;
-	n.node = names.node;
-	for (std::size_t i = 0; i != n.cluster.size(); ++i)
-		n.cluster[i] = static_cast<char>(hex_digit(names.cluster[2 * i]) * 16 + hex_digit(names.cluster[2 * i + 1]));
 	n.tls = std::make_shared<asio::ssl::context>(asio::ssl::context::tls);
 	try {
 		reactor::tls::configure(*n.tls, {o.cert, o.key, o.ca}, reactor::tls::Role::Peer);
 	} catch (const std::exception& e) {
 		throw std::runtime_error(std::string("cluster: TLS: ") + e.what());
 	}
+	// The leaf the context loaded names this node: one read of the certificate.
+	const auto names = certificate_names(SSL_CTX_get0_certificate(n.tls->native_handle()), o.cert);
+	if (!names.error.empty())
+		throw std::runtime_error("cluster: " + names.error);
+	n.node = names.node;
+	for (std::size_t i = 0; i != n.cluster.size(); ++i)
+		n.cluster[i] = static_cast<char>(hex_digit(names.cluster[2 * i]) * 16 + hex_digit(names.cluster[2 * i + 1]));
 	n.bind = o.bind;
 	n.port = o.port;
 	n.name = o.name;
