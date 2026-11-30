@@ -17,6 +17,9 @@ docs/design/journal-binding.md, Contracts, at the strata-journal-behind branch.
   an install (adopted from the source); a term change writes one scalar, an unchanged term none; an
   old manifest without the scalar opens with term 0. A mutant that drops the scalar on reopen is
   killed (`--fails-without`).
+- A1b The term recorded with an applied position is the term of the log entry at that position, including a
+  checkpoint's empty transaction at a NoOp (strata-journal-behind design check W2); a value test, else the
+  recover gate refuses a sound pair at a NoOp position.
 - A2 The suite passes: the `build-test` check, and CI on every platform.
 - A3 [artifact] `docs/mechanisms/applied-term.md`; `CHANGELOG.md` names the API and the manifest change.
 

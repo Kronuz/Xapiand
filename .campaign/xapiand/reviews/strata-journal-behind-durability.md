@@ -180,3 +180,81 @@ run).
   the activation through `sg::resume`, not through group.hh's adopt and its E check.
 - A replicated member voting between Start and its refusal.
 - Linux, FreeBSD, TSan, Debug. This job ran on macOS, Release.
+
+## Design check (third round)
+
+Commit: strata:60c8ff00 (docs/design/journal-binding.md, "The open's lifecycle"); journal at Xapiand:620615325
+Verdict: CHANGES
+Date: 2026-11-30
+
+The lifecycle table matches the code at strata:265e046e and consensus:deb12f7b, and the sweep finds
+every open path. The gate refuses both erosion cases on the first open and on every retry, and it
+accepts the sound pairs I traced. One blocking hole remains. The table adds "a complete stage's
+bundle boundary" to `accept` unconditionally, and a stage left over from an install consensus
+never persisted can then admit a journal older than its index (G1). The fix is one condition.
+This check is a read of the design against code; nothing was run for it.
+
+### Q1: is the table true to the code?
+
+- Steps 4-7 match the gated `recover` (consensus driver.h:362-377). It runs `decode_closed_state`
+  (memory), `w.recover` (Store::recover and the restore callback, worker.h:154-180), `w.reopen`
+  (memory), then `refuse(accept)`.
+- `refuse` fences the Worker in memory. Worker::fail (worker.h:1208) calls `fence_storage` and
+  steps Core with a StorageFault. `opened` is still set after a refusal, but the next
+  `step` → `turn` returns Fenced before inventory, typed initialization, the reclaim branch in
+  `run_one` and `admit`'s Start (worker.h:183, 511-536; driver.h:820-833, 924-926). Steps 8-10
+  therefore cannot run on a refused row, so the claim that only Store::recover writes before the
+  refusal holds.
+- Byte-equality on refusal is consensus's to prove, and its tests assert it.
+  `recover_gate_lone` (driver_test.cc at deb12f7b) refuses a lone voter three times across
+  restarts, with the turn log and host table byte-equal to an idle restart's and no term or NoOp.
+  `recover_gate_closed` covers a closed lone voter. The only write is the closed group's table
+  entry, which the owner accepted as Q1.
+- strata's side after a refusal writes nothing to the index directory. `fence_local`
+  (group.hh:~800) is memory only. `tear_down` closes the file set, and my first review showed the
+  directory byte-equal after `close`.
+- Steps 11-12 match today's code: E is read at group.hh:271 after Start, and the check is at :1255.
+
+### Q2: does the sweep miss an open path?
+
+There are no other callers: `git grep` at 60c8ff00 finds `driver.recover`/`create` only at
+group.hh:263/268 and witness.hh:47/49.
+
+1. Bounded: right. It is journal damage, not a refusal. The next open finds `none`, and D4 then
+   refuses it whenever H != (0, 0), so a bounded journal over an index with state stays refused.
+   That is correct, and worth one line in the doc.
+2. `none`: right. D4 runs before `create`.
+3. Witness: right that it is ungated, since it has no index. Note that D3's vote reason applies to
+   a witness whose journal was put back, and nothing here detects it (W1).
+4. `activate_image`: right. The image replaces the index, and check_stage pins its head to B
+   (install.hh:612-617).
+5. Missing from the table: D6's in-place repair loop. After `recover_refused`, a learner, or a
+   member whose index is older, marks its replica damaged and opens again with `{}`. The refused
+   row is fenced, so a second recover on it fails at `begin` (driver.h:540). The loop must close
+   the row and restart at step 1. The marker write is the one post-refusal write D7 exempts (G2).
+
+### Q3: does accept = {H} plus the stage boundary give the right answer?
+
+- Erosion, both cases: refused on every open. With E = 3 and H = (4, 1) or (5, 1), P_H > last,
+  so `retains_suffix` fails, and there is no stage. Nothing is appended (recover_gate_lone), so
+  every retry recovers the same log and refuses the same way.
+- Sound pairs P_b <= P_H <= E: accepted. The base is the last published bundle, so base <= P_H.
+  A crash tail, a clean stop, a closed record or a checkpoint plus tail holds H in the log at T_H.
+- Install restart past the bundle: accepted. Under D5, H = (B, T_B) is the base.
+- A persisted install, crashed before strata's install: accepted through the stage boundary,
+  which consensus made the base. That holds for a cleared log and for a requested repair that
+  retains its suffix.
+- This assumes T_H is the term of the log entry at P_H at every position strata commits. That
+  includes the empty transaction `capture_work` writes at a NoOp or chunk position
+  (group.hh:1102-1104). It holds if that write passes `applied_term_`, which the apply loop sets
+  for every delivered entry (group.hh:915) (W2).
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Fix |
+|---|---|---|---|---|
+| G1 | yes | defect | **A leftover complete stage admits a journal older than its index.** Step 3 adds the stage's boundary S without knowing the restored bundle R (it arrives at step 5). A stage validated but never persisted, because of a crash between `validated` and PersistInstall, stays when S > R (install.hh:690-698: "waits for consensus to retry"). The replica can then catch up past S by log, for example from a new leader whose base is lower, and its index reaches P_H > S. Put its journal back to an E with S <= E < P_H: the log retains S, so the gate passes, `resume` keeps the stage (S != R), the position check is gone (step 12), and replay skips at or below P_H: S1's corruption. Derived from code, not run. It needs the fault this quest refuses plus a leftover stage. | Options: **(a)** Add S only when S.position > P_H (recommended, no API change). Every legitimate case satisfies it or holds H itself. A cleared install has P_H_old <= commit < S. A retained requested repair keeps E >= old last >= P_H_old with committed terms, so H is held. In G1's case S < P_H, so S is left out and H refuses. Residual: a leftover stage with S > P_H over a log holding S but another history at P_H; option (b) closes it. **(b)** A base-only accept in consensus (S matches only as the recovered base, which is exactly "consensus persisted this install"): a small consensus:recover-gate change. Test: a leftover complete stage above the restored bundle, the replica applied past S, the journal put back between S and P_H: refused on every open, files byte-equal. A mutant that adds S unconditionally must fail it. |
+| G2 | no | gap | The table omits D6's repair-in-place loop: after recover_refused, close the fenced row, write the damage marker (D7's exemption), reopen from step 1 with `{}`. | One row, or a note under step 7. |
+| W1 | no | nit | A witness, and a marked replica that passes `{}`, is ungated, so a journal put back there can still vote with lost state (D3's second reason). This is by design here: no index to bind. | State it in D3 or the States table. |
+| W2 | no | nit | T_H at a capture's empty transaction must be `applied_term_`, the term of the entry at P_b. Otherwise a sound pair at a NoOp position is refused. | Say it in strata:applied-term's contract, and test a checkpoint taken right after an election's NoOp, then a restart. |
+| W3 | no | nit | Bounded, then `none`: D4 refuses the retry. That is correct, and the doc should say so. | One line in the sweep. |
