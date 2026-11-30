@@ -62,6 +62,14 @@ case $mutant in
 		mutate src/database/handler.cc \
 			'	info[mlt::INFO_TERMS] = mlt::to_info(co_await mlt::document_terms(*this, document_id));' \
 			'	info[mlt::INFO_TERMS] = MsgPack::MAP();' ;;
+	msm-bound-exclusive)   # a condition applies at its own N
+		mutate src/more_like_this.cc \
+			'			if (n <= bound) {' \
+			'			if (n < bound) {' ;;
+	msm-negative-truncates)   # "-25%" of 3 leaves none instead of all
+		mutate src/more_like_this.cc \
+			'	return simple.value < 0 ? n + m : m;' \
+			'	return m < 0 ? n + m : m;' ;;
 	*) echo "unknown mutant $mutant"; exit 1 ;;
 esac
 
