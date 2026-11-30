@@ -116,12 +116,20 @@ Launch 1 (2026-11-24): first commit, gap table, one strata-only task.
    - msg-1 answered: the search row is measured (exclusive 261130-082027-ed2478, above); 64 runs
      costs postings queries 2.8x to 6.1x per query, so postings layouts keep no runs (step 7) and
      the cap's mechanism is named in sorted-runs.md "Why 64".
-   - Docs: strata:da6611f4 (search-runs.md exclusive section and per-run cost; sorted-runs.md
+   - Step-2 A/B at the head's code, 261125-064621-f029b4 (5f3ec344; A/A 0-6.4%; counts at
+     da6611f4+, docs only since): tenx1 fillseq 1.17x [1.14, 1.47], wamp 1.29 -> 0.57, CPU 2.13 ->
+     1.25; twox1 fillseq 1.17x, wamp 1.62 -> 0.58; readall same digest. Open: tenx1 fillrandom
+     0.90 [0.88, 1.00] (CPU 3.52 -> 4.01) where 610311 tied (3.97/3.93): B stable across jobs, A
+     moved 13%, write amp equal. Five-trial exclusive rerun queued: 261130-083235-1ce080.
+   - Docs: strata:da6611f4, f5645094 (the f029b4 rows and the open fillrandom row) (search-runs.md exclusive section and per-run cost; sorted-runs.md
      "Measured" step 2 and "Why 64" on the exclusive rows). Docs only after the suite's 5f3ec344;
      not pushed (a push restarts CI).
 
 ## Next
 
+0. Read 261130-083235-1ce080 (runs set, 5 trials, at the head): tenx1 fillrandom within its A/A ->
+   no regression; past it -> investigate `lookup_key` through `key_ranges` on overlapping
+   segments (the only per-upsert change for random keys) before landing.
 1. Review (durability lens per brief). After landing: task 7's remaining open item is none; the
    same-session RocksDB rows (261124-231353-1ad1c6, unread) and every other row wait for A1's
    exclusive rerun at the quest's end.
@@ -209,7 +217,7 @@ fixes merged at strata:7ba472a4; the cap follows the layout, step 7.)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row, main merged). Task 7's rows: tenx1 fillseq write amp 2.08 -> 1.31 (261124-231350-d66cf1) -> 0.57 (261125-020727-610311), CPU 2.84 -> 1.37 us/op; twox1 fillseq 1.62 -> 0.58; no row of the runs set regresses past its A/A. Search cost bounded by the layout cap (261130-082027-ed2478). Lands as an increment under "May land early". |
+| A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row, main merged). Task 7's rows: tenx1 fillseq write amp 2.08 -> 1.31 (261124-231350-d66cf1) -> 0.57 (261125-064621-f029b4 at the head's code; 261125-020727-610311 before the layout cap), CPU 2.84 -> 1.25 us/op; twox1 fillseq 1.62 -> 0.58. tenx1 fillrandom open: 0.90 [0.88, 1.00] in f029b4, tie in 610311; 261130-083235-1ce080 decides. Search cost bounded by the layout cap (261130-082027-ed2478). Lands as an increment under "May land early". |
 | A2 | No log or record format changes in task 7 (merge policy, in-memory range index), so no crash test is owed; suite 261125-064610-50f941 (139/139 at 5f3ec344); mutants fail only at their named lines: 261124-231315-48aa2b, 261125-020620-96fc88, 261125-020622-cd1920, 261125-020625-245609, 261125-043931-f778e3. |
 | A3 | Whole quest: the gate table at the landed commit is A1's. This increment's rows are in strata `docs/mechanisms/sorted-runs.md` "Measured" and `docs/perf/search-runs.md` (strata:da6611f4). |
 
