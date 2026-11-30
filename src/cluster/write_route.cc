@@ -171,7 +171,7 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 			routed.unknown_outcome = !failure.retry_safe();
 			co_return routed;
 		}
-		if (tried.size() == max_attempts || std::find(tried.begin(), tried.end(), next) != tried.end()) {
+		if (std::find(tried.begin(), tried.end(), next) != tried.end()) {
 			break;
 		}
 		target = next;
