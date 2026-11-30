@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at Xapiand:6512e5a2e)
+State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at the pushed head, Xapiand:29915bc4d or its journal commit)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,6 +19,11 @@ Xapiand:342541560: `mlt::Similar` holds both `Expansion`s, the examples write `n
 `fuzzy=true`, the third example shows both together (200) and the 400 example is the n_eset cap.
 msm conditional forms (lead's ask, msg-2) at the same commit. Local: select 442 checks,
 more_like_this 534, docs E2E GREEN (`harness/run_all.sh e2e` at the build of 342541560).
+Then (lead's message after round 3) the cause in the converter, at Xapiand:29915bc4d:
+`docs_to_postman.py` reads each query part in order and sends a bare flag bare; the examples are
+back to the bare `&nearest`/`&fuzzy` the docs teach. Its collection now sends 6 bare flags beyond
+commit/volatile/echo (nearest, fuzzy, pretty); local docs E2E GREEN with it. CI's Functional E2E
+decides the rest.
 
 ## Next
 
@@ -45,12 +50,8 @@ more_like_this 534, docs E2E GREEN (`harness/run_all.sh e2e` at the build of 342
 
 ## Blocked on
 
-Nothing. The quest lands after prospect-min-should-match (lead, msg-2). For the lead, outside my
-file set: (1) `docs_to_postman.py` drops a bare query flag (`parse_qs` without
-`keep_blank_values`); every other bare flag in the docs is `commit` or `pretty`, which it adds or
-which change nothing, so only these examples noticed. (2) The brief says site/changelog.md,
-info-api.md, search-api.md and upgrade.md are outside the set: its glob reads
-`site/src/content/docs/content/docs/**`, likely meant `site/src/content/docs/**`.
+Nothing. Lands after prospect-min-should-match and master-rows-after-jrw (merge master when it
+lands; both change shard.cc).
 
 ## Messages
 
@@ -64,6 +65,9 @@ info-api.md, search-api.md and upgrade.md are outside the set: its glob reads
   test_minimum_should_match_conditions; a negative share that truncates to none now leaves all
   clauses ("-25%" of 3 is 3), as Elasticsearch's calculateMinShouldMatch. Mutants
   msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f.
+
+- Lead's message after round 3 (file set widened; fix docs_to_postman.py; bare examples): done at
+  Xapiand:29915bc4d, see Doing; `=true` examples reverted.
 
 - Lead's round-3 assignment (CI red on 3 docs assertions): answered under Doing; mutants read: all
   10 earlier ones killed (jobs 261130-094132-f096d5 ... 261130-094201-bdc519, at Xapiand:dd8dc3cbb and
@@ -101,7 +105,7 @@ None yet.
 - ?nearest/?fuzzy take the best min(n_eset, n_term) terms by Lucene's classic tf-idf over the top
   n_rset hits (the elite set picked n_term of the n_eset best); both at once compose as alpha.10's
   Xapian search did (round 3 replaced an earlier 400).
-- The docs examples write `nearest=true`/`fuzzy=true` (the documented flags still work bare); the
-  converter fix is outside the set and named under Blocked on.
+- The converter keeps an explicit empty value (`k=`) as an empty value, where parse_qs dropped it;
+  only a part without `=` is a bare flag.
 - A schema script runs again when a stored document is rebuilt (as PATCH does); a script that is
   not idempotent gives other terms. Listed in the mechanism note.
