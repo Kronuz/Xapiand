@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: ready for review (the lead's call); pending: jobs 261130-110043-cfa808 (par3 fails-without at c60938ca5), 261130-110026-73b68a (close fails-without at mutant/mrj-close-waits), 261130-110030-c8e906 (A1 at 5537c8206); CI 46487479727, arm64 46487674731 and FreeBSD 46487679719 at 61b4a7433 (code as at the head)
+State: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd (R3 fails-without at mutant/mrj-demotion-drops-freed), 261130-113450-7a3944 (A1 at 9d47ffc2e), 261130-110043-cfa808 (par3 fails-without), 261130-110026-73b68a (close fails-without), the reviewer's probe 261130-111005-490300 (R2); CI and arm64/FreeBSD at the pushed head
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -31,10 +31,9 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
 
 ## Next
 
-1. Read jobs cfa808 (must fail), 73b68a (must fail: the mutant hangs to the watchdog) and c8e906, CI 46487479727,
-   arm64 46487674731 and FreeBSD 46487679719. Heads after 61b4a7433 change tests, docs and the journal only;
-   46478103011 (arm64 at 146d5ad91) was cancelled by the new dispatch, 46478108666 (FreeBSD there) still runs.
-2. Fold in the durability review's findings by id.
+1. Read jobs 4be5bd, 7a3944, cfa808, 73b68a (the three fails-without must fail) and the probe 490300 (R2: if it
+   fails, root-cause it first); CI, arm64 and FreeBSD at the pushed head (shard.cc changed, so both rows
+   re-dispatched there). c8e906 (A1 at 5537c8206) was cancelled for 7a3944.
 
 ## Blocked on
 
