@@ -5068,6 +5068,21 @@
       "closed": "noted: 1ce080 admitted 10:40",
       "id": "msg-412",
       "text": "From campaign-v3's lead, msg-115: 1ce080 was admitted at 10:40 (phase run), ahead of my revised 11:00-11:20 estimate; it went right after detent's 2adb70, before 562a80's build. Total wait from due: 108 min."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:43:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:43:12",
+      "by": "campaign",
+      "closed": "more-like-this resumed (fresh contributor, E2E fix); rocksdb-parity step 2 is reviewed and measured, its increment landing is blocked by a tool gap (campaign-v3 msg-116)",
+      "id": "msg-413",
+      "settles": {
+        "todo": "bf2e3335"
+      },
+      "text": "to do, critical path first:\ntodo: resume more-like-this (its journal waits on jobs 261130-094142-adbb7d, 261130-094145-ec1b13, 261130-094148-2d731f, 261130-094151-0d89ed, 261130-094154-bd4be0, 261130-094158-e10d3c and 261130-094201-bdc519, which passed 23 min ago; new): `campaign status more-like-this`, read them, or park it with a reason\ntodo: finish rocksdb-parity (nothing moved it for 2 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); new): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
