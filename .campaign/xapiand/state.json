@@ -28743,6 +28743,8 @@
     "prospect-min-should-match": {
       "accepted": {},
       "after": [],
+      "base": "c99e6bed2854c560be6de5cf09797c4af1bcf34a",
+      "branch": "quest/xapiand/prospect-min-should-match",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -28760,6 +28762,7 @@
         "docs/mechanisms/query-operators.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/prospect-min-should-match",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28767,11 +28770,13 @@
       "provides": [
         "prospect:min-should-match"
       ],
+      "reason": "started by force: phase4-gate is parked until the release (D39) with no writer; its branch merges main when it resumes",
       "repo": "/Users/kronuz/code/Kronuz/prospect",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "prospect: an OR that matches documents with at least N of its subqueries",
-      "updated": "2026-11-30T09:50:49"
+      "updated": "2026-11-30T09:51:32",
+      "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
     },
     "prospect-perf-phrases": {
       "accepted": {},
