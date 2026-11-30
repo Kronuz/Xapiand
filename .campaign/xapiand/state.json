@@ -23232,7 +23232,46 @@
       "worktree": ""
     },
     "master-rows-after-jrw": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-11-30T14:49:57",
+          "base": "f42b8d79c30039f873fbaa1e9136db297cfedae2",
+          "blobs": {
+            "docs/mechanisms/journal-durability.md": "100644:31d93a982484c16721b2fd56348d6a340323c121",
+            "harness/gate7c_rows.sh": "100755:2b5f47fac0e8546777c54d9577919b0ead3012c3",
+            "harness/stored_stream.sh": "100755:cc3a77d328ea41ac12a8b8dd8b67e3d0d6a7fcb9",
+            "src/database/pool.h": "100644:efa079bbb494dbe059fd3521e0c98e89114cdd66",
+            "src/database/shard.cc": "100644:bd95a1d5366c6c1758bd24000c16bbb5d0eb1227",
+            "src/database/shard_group.cc": "100644:a32d71bccec987f564e81d099ab91430fccbc034",
+            "src/database/shard_group.h": "100644:7966b6e31134c580ac10c6df7ad5b09da7658b8b",
+            "src/engine/strata/freshness.h": "100644:f685a1fb70914e59589c21026bcef2d0ac7ed78b",
+            "src/engine/strata/shard.cc": "100644:a33deb179a6001bd6af03f6fa58d006c246ac6c3",
+            "tests/test_pool.cc": "100644:3e2ec90e7680c8e31116320490a52dc871a2ad6c",
+            "tests/test_shard_group.cc": "100644:c08aecd5508b55bab0d7abace94ed59b99987dc0"
+          },
+          "by": "review",
+          "commit": "c0eae01d583546ce626862f66b29acd7aa501724",
+          "criteria": "11c155d3c5419c9e",
+          "diffs": {
+            "docs/mechanisms/journal-durability.md": "c1cbf40012cdff7b",
+            "harness/gate7c_rows.sh": "f8e1adfdaa537db1",
+            "harness/stored_stream.sh": "b65859d8ba0c3379",
+            "src/database/pool.h": "00c27773915673fd",
+            "src/database/shard.cc": "cad25d9f80e278aa",
+            "src/database/shard_group.cc": "e2cfb3fa0d6772af",
+            "src/database/shard_group.h": "e5a2bda1a25d4e24",
+            "src/engine/strata/freshness.h": "37e816648dff929f",
+            "src/engine/strata/shard.cc": "62f6f7e9e679d48e",
+            "tests/test_pool.cc": "e791b73c772d582e",
+            "tests/test_shard_group.cc": "0a98987a206bb668"
+          },
+          "findings": {},
+          "note": "",
+          "review": "647a3a9ad696c4295b05e65fc7527c23d8bf2566",
+          "reviewed": "c0eae01d583546ce626862f66b29acd7aa501724",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "71b268dcbf3590a1400ffc1155919ea460c24e28",
       "branch": "quest/xapiand/master-rows-after-jrw",
@@ -23270,7 +23309,7 @@
       "risk": "high",
       "status": "review",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T11:01:42",
+      "updated": "2026-11-30T14:49:57",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
