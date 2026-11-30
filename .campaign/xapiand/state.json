@@ -30990,9 +30990,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata matches or beats RocksDB on every gate row",
-      "updated": "2026-11-30T08:20:36",
+      "updated": "2026-11-30T08:33:38",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {
