@@ -1627,6 +1627,28 @@ Shard::get_view(engine::docid shard_did)
 }
 
 
+task::task<engine::TermStatisticsResult>
+Shard::get_term_statistics(std::span<const engine::TermName> terms)
+{
+	L_CALL("Shard::get_term_statistics({})", terms.size());
+
+	engine::TermStatisticsResult result;
+
+	for (int t = DB_RETRIES; t >= 0; --t) {
+		try {
+			auto* eng = co_await engine_for_read();
+			result = co_await eng->term_statistics(terms);
+			break;
+		} catch (const engine::Error& error) {
+			retry_read(error, t);
+		}
+		co_await reopen();
+	}
+
+	co_return result;
+}
+
+
 task::task<std::string>
 Shard::get_metadata(const std::string& key)
 {

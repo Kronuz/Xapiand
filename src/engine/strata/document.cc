@@ -563,21 +563,18 @@ StrataDocument::unserialize_from(std::string_view serialized)
 }
 
 
-#ifdef ENGINE_CENSUS
 void
-StrataDocument::census_terms(const std::function<void(std::string_view, termcount, std::size_t)>& visit) const
+StrataDocument::terms(const TermSink& sink) const
 {
-	// Diagnostic only: a field's name followed by the term.
-	std::map<std::string, const DocTerm*> sorted;
+	std::vector<termpos> positions;
 	for (const auto& info : terms_) {
-		sorted.emplace(fields_[info.field].name + std::string(term_bytes(info)), &info);
-	}
-	for (const auto& [spelled, info] : sorted) {
-		visit(spelled, info->wdf, positions_of(*info).size());
+		positions_into(info, positions);
+		sink(fields_[info.field].name, term_bytes(info), info.wdf, positions);
 	}
 }
 
 
+#ifdef ENGINE_CENSUS
 std::size_t
 StrataDocument::census_values() const
 {

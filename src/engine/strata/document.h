@@ -24,9 +24,6 @@
 
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t
-#ifdef ENGINE_CENSUS
-#include <functional>              // for std::function
-#endif
 #include <map>                     // for std::map
 #include <memory>                  // for std::unique_ptr
 #include <string>                  // for std::string
@@ -73,8 +70,8 @@ public:
 	void set_data(std::string data) override;
 	std::string get_data() const override;
 	std::string serialize() const override;
+	void terms(const TermSink& sink) const override;
 #ifdef ENGINE_CENSUS
-	void census_terms(const std::function<void(std::string_view, termcount, std::size_t)>& visit) const override;
 	std::size_t census_values() const override;
 #endif
 

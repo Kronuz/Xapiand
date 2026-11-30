@@ -30,6 +30,7 @@
 #include <exception>              // for std::exception_ptr
 #include <memory>                 // for std::shared_ptr
 #include <optional>               // for std::optional
+#include <span>                   // for std::span
 #include <string>                 // for std::string
 #include <unordered_set>          // for std::unordered_set
 #include <utility>                // for std::pair
@@ -189,6 +190,9 @@ public:
 	task::task<engine::termcount> remove_spelling(const std::string& word, engine::termcount freqdec, bool commit_ = false);
 
 	task::task<std::unique_ptr<engine::DocView>> get_view(engine::docid shard_did);
+
+	// The terms' frequencies and the document count as this shard's relevance weights read them.
+	task::task<engine::TermStatisticsResult> get_term_statistics(std::span<const engine::TermName> terms);
 
 	task::task<std::vector<std::string>> get_metadata_keys();
 	task::task<std::string> get_metadata(const std::string& key);

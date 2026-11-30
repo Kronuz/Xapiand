@@ -45,6 +45,7 @@
 #include "completion/posix.h"      // for kronuz::journal::PosixIO
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "prospect/index.hh"       // for prospect::index
+#include "prospect/searcher.hh"    // for prospect::snapshot_statistics, prospect::snapshot_term_statistics
 
 #include "log.h"                   // for L_ERR
 #include "serialize.h"             // for Serialize::version
@@ -1325,6 +1326,31 @@ Shard::stats()
 		stats.avlength = stats.doc_count ? static_cast<double>(stats.total_length) / stats.doc_count : 0;
 		stats.has_positions = true;
 		co_return stats;
+	} catch (...) {
+		rethrow_translated(handle_->core);
+	}
+}
+
+
+// The statistics prospect's weights read over the view's segments (deleted documents included).
+task::task<TermStatisticsResult>
+Shard::term_statistics(std::span<const TermName> terms)
+{
+	try {
+		const auto viewed = view();
+		std::vector<prospect::segment_snapshot> segments;
+		segments.reserve(viewed.segments().size());
+		for (const auto& segment : viewed.segments()) {
+			segments.push_back({segment.seg(), segment.deleted, segment.dead, &viewed.fields()});
+		}
+		TermStatisticsResult result;
+		result.doc_count = static_cast<doccount>(prospect::snapshot_statistics(segments).doc_count);
+		result.terms.reserve(terms.size());
+		for (const auto& name : terms) {
+			const auto found = prospect::snapshot_term_statistics(segments, name.field, name.term);
+			result.terms.push_back({static_cast<doccount>(found.df), found.cf});
+		}
+		co_return result;
 	} catch (...) {
 		rethrow_translated(handle_->core);
 	}

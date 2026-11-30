@@ -26,10 +26,12 @@
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t, std::uint8_t
 #include <deque>                   // for std::deque
-#ifdef ENGINE_CENSUS
 #include <functional>              // for std::function
+#ifdef ENGINE_CENSUS
+#include <map>                     // for std::map
 #endif
 #include <memory>                  // for std::unique_ptr
+#include <span>                    // for std::span
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <unordered_map>          // for std::unordered_map
@@ -66,6 +68,11 @@ struct FieldRef {
 	std::uint32_t id = 0;
 };
 
+// Called for each term of a document: its field's name, its bytes, its within-document frequency and
+// its positions (increasing, without repeats; empty for a term without them). The views are valid only
+// during the call. The key is not a term (set_key).
+using TermSink = std::function<void(std::string_view field, std::string_view term, termcount wdf, std::span<const termpos> positions)>;
+
 // A document under construction: its terms, values and stored data, owned by the caller. A term
 // is a field and the bytes under it.
 //
@@ -88,10 +95,20 @@ public:
 		virtual void set_data(std::string data) = 0;
 		virtual std::string get_data() const = 0;
 		virtual std::string serialize() const = 0;
+		// Calls the sink for each term, in the order the terms first arrived.
+		virtual void terms(const TermSink& sink) const = 0;
 
 #ifdef ENGINE_CENSUS
-		// Calls visit(term, wdf, positions) for each term in term order; the number of values set.
-		virtual void census_terms(const std::function<void(std::string_view, termcount, std::size_t)>& visit) const = 0;
+		// Calls visit(field name + term, wdf, positions) for each term in that order; the number of values set.
+		void census_terms(const std::function<void(std::string_view, termcount, std::size_t)>& visit) const {
+			std::map<std::string, std::pair<termcount, std::size_t>> sorted;
+			terms([&](std::string_view field, std::string_view term, termcount wdf, std::span<const termpos> positions) {
+				sorted.emplace(std::string(field).append(term), std::pair{wdf, positions.size()});
+			});
+			for (const auto& [spelled, counts] : sorted) {
+				visit(spelled, counts.first, counts.second);
+			}
+		}
 		virtual std::size_t census_values() const = 0;
 #endif
 	};
@@ -142,6 +159,11 @@ public:
 
 	std::string get_data() const {
 		return native_->get_data();
+	}
+
+	// Calls the sink for each term, in the order the terms first arrived.
+	void terms(const TermSink& sink) const {
+		native_->terms(sink);
 	}
 
 	// The engine's own form of the document, for the engine that made it.
