@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-133129-9e9177 261130-133132-893ac6 261130-133053-090d00 261130-133059-3dec46 (test_loop_yield attribution, branch vs master fd6707395)
+State: ready for review (CI at the pushed head pending; pre-existing reds there: test_loop_yield :816/:820 and :703)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,18 +27,12 @@ decides the rest.
 
 ## Next
 
-1. CI at Xapiand:c6898dba9: docs E2E green; test_loop_yield red (lead's message after round 4).
-   - :816/:820 (test_new_numeric_ids_match_their_serial_model, parallel vs serial RESTORE of new
-     numeric ids in a 5-shard index): reproduced locally on the branch's plain build, 1 of 20 runs
-     (new id 136 parallel vs 137 serial; serial's 137 collides with the later explicit id 137, so
-     the totals differ). My diff touches no indexing path (DocIndexer, least_used_shard,
-     written_load are untouched). Attribution jobs, 60 plain runs and 10 ASan runs at each of
-     the branch and master fd6707395: 261130-133129-9e9177 / 261130-133132-893ac6 (plain),
-     261130-133053-090d00 / 261130-133059-3dec46 (ASan). Failing on master: pre-existing, the lead's.
-   - :703 chores ratio 0.202 with one restore child: the same check failed on
-     journal-replaces-wal's CI on 2026-11-24 (run 45418513453, 1444.3 vs 4136.1 ms, one child), not
-     this branch's code; master's passing runs do not print the ratio (ctest hides passing output).
-     Left to the lead.
+1. Review. CI at the pushed head (master merged at Xapiand:faa519462): the only reds expected are
+   test_loop_yield's, both pre-existing:
+   - :816/:820 (parallel vs serial RESTORE of new numeric ids): master fd6707395 under ASan failed
+     1 of 10 (261130-133059-3dec46), this branch 0 of 10 (261130-133053-090d00); locally 1 of 20 on
+     the branch's plain build. The lead's explorer owns it.
+   - :703 chores ratio: a hunt row (Xapiand:c7dd15d3d), also on journal-replaces-wal's CI 2026-11-24.
 2. When prospect-min-should-match lands: `or_query` passes `minimum` to the engine's OR.
 
 ## Survey
