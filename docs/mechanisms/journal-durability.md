@@ -73,10 +73,11 @@ the same bytes) and never unlinked by apply: the group unlinks a retired file on
 publishes. A write owes that checkpoint anyway (its commit or autocommit); an entry that retires a file no write
 names does not, so the application reports it (`ShardApplication::freed`) and the shard owes one:
 
-| Event | Where | Endpoint's `applied_`, `modified` | Autocommit |
+| Event | Where | Endpoint's `freed_`, `applied_`, `modified` | Autocommit |
 |---|---|---|---|
-| an abort (a final with no writes: a client that left mid-upload, a failed final, a failed chunked command, A9's ready point) or an open command of an earlier term retires its files | the group's chore, after the entry applied | +1, true | touched |
-| a commit's checkpoint publishes | the turn's holder | `modified` stays true when `applied_` moved during the checkpoint | |
+| an abort (a final with no writes: a client that left mid-upload, a failed final, a failed chunked command, A9's ready point) or an open command of an earlier term retires its files | the group's chore, after the entry applied | +1, +1, true | touched |
+| a commit's checkpoint publishes (`commit_group`) | the turn's holder | `freed_covered_` rises to `freed_` as read before it; `modified` stays true when `applied_` moved during the checkpoint | |
+| the catalog's commit chore commits the engine (`commit_blocking`, a demotion) | a catalog worker, no pin | unlinks nothing: `modified` stays true while `freed_` is past `freed_covered_` | |
 | the autocommit fires | the control loop, then the turn | the checkpoint omits the retired file, which the group unlinks | |
 
 ## The group of an index
@@ -177,8 +178,9 @@ None refuses a write at its buffer, and neither does the group:
    and do not checkpoint at half, or applies behind) waits on a checkpoint that cuts the log, run in the turn and
    taking it when it holds only a pin (`ShardGroup::checkpoint_in_turn`), and proposes again. Concurrent writers
    may refill what a cut freed, so a refused writer waits on as many checkpoints as it meets, never on a count of
-   attempts or a timeout; each consensus step retires a command's worth of the cut log, so a proposal fits right
-   after its cut. It ends placed, or with the checkpoint's own error. Why the wait ends:
+   attempts or a timeout. Each consensus step retires about a command's worth of the cut log (one entry of about
+   1 MiB), so a proposal may meet a full log again right after a cut; it proposes again after each checkpoint
+   until it fits. It ends placed, or with the checkpoint's own error. Why the wait ends:
    - **Every waiting entry fits an empty log.** Consensus refuses an entry over `command_bytes` (1 MiB) as
      `TooLarge` before it checks the log's room, and its open refuses a bound under `rpc_bytes` (2 MiB), which is
      at least `command_bytes` (consensus `core.h`, `handle(Propose)` and the core's constructor). So only an entry
@@ -311,7 +313,8 @@ landing meanwhile marks it again, and set again on a failure.
   (`test_a_lone_voter_reads_its_writes`): a get and a search right after each write see it.
 - `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
   `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume is
-  unlinked by it), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
+  unlinked by it), `test_the_catalogs_commit_keeps_a_freed_volume_owed` (the catalog's engine commit
+  keeps the mark), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
   log waits on a checkpoint, above), `test_a_full_log_waiter_fails_when_its_group_closes` (a close wakes it with 503), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),
   `test_an_index_inside_the_journal_is_refused` (paths inside the journal answer `invalid` and create nothing; a

@@ -2864,6 +2864,39 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 	std::filesystem::remove_all(path);
 }
 
+// The catalog's commit chore (a demotion's engine commit) does not unlink a freed volume, so it keeps the mark: the
+// next request commit runs the group's checkpoint, which does.
+void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
+	using A = PoolTestAccess;
+	Watchdog watchdog("the catalog's commit keeps a freed volume owed", 60s);
+	const auto journal = fresh("journal_leaver_demoted");
+	const auto path = fresh("group_leaver_demoted");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		const auto before = files_named(path, "vol-");
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
+		Leaver body(1 << 20, 3);
+		try {
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+		} catch (const std::runtime_error&) {
+		}
+		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
+		A::commit_blocking(shard.endpoint());
+		CHECK_TRUE(shard.endpoint().is_modified());                 // the engine's commit unlinked nothing
+		CHECK_EQ(files_named(path, "vol-"), before + 1);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // Bytes zstd does not shrink, `n` of them from `seed`.
 std::string noise(std::size_t n, std::uint32_t seed) {
 	std::string out(n, '\0');
@@ -3479,6 +3512,7 @@ int main(int argc, char** argv) {
 		{"test_the_id_counter_is_in_the_log", test_the_id_counter_is_in_the_log},
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
 		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
+		{"test_the_catalogs_commit_keeps_a_freed_volume_owed", test_the_catalogs_commit_keeps_a_freed_volume_owed},
 		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
 		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},

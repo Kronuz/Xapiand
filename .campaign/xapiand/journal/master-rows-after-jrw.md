@@ -42,6 +42,26 @@ Nothing. The lead's answers: stored_stream.sh joined the file set (now prints a 
 node log's last 60 lines); arm64/FreeBSD dispatched at 13608d700 (46477230695, 46477236758); the lifecycle
 tables go to the quest's durability review, not a separate design round.
 
+## Review findings (durability, APPROVE at 65e8b8b35)
+
+- R1 (gap): left. A Core-level order test needs a hook inside engine::strata::Core between `target()` and
+  `index->refresh()`, an engine seam, not a few lines; the rows prove the order (068009 vs 66fca4).
+- R2 (gap): waits on the reviewer's crash probe 261130-111005-490300; if it fails, root-cause first.
+- R3 (leak-only defect): fixed. `freed_`/`freed_covered_` on the endpoint: `commit_group` records the freed count
+  its checkpoint covered; `commit_blocking` (the catalog's engine commit, a demotion) keeps `modified` and leaves
+  `committed_` while a freed file is not yet covered, so the next request commit or autocommit checkpoints and
+  unlinks it. Class (clears of `modified` without the group's checkpoint): `commit_blocking` (new test
+  `test_the_catalogs_commit_keeps_a_freed_volume_owed`), `commit_group` (`covers` check,
+  `test_an_aborted_upload_frees_its_volume_at_the_next_commit`), the open's reset before the group opens
+  (replay re-fires `freed`: R2's probe). Mutant: branch mutant/mrj-demotion-drops-freed.
+- R4 (nit): reworded "The log's bound" item 2: a proposal may meet a full log again right after a cut and
+  proposes again after each checkpoint until it fits.
+- R5: see Decisions.
+
+## Decisions
+
+- Lead, 2026-11-30: R5 kept; bounded by the in-flight cap, the turn deadline and consensus Busy.
+
 ## Invariants for the durability review
 
 1. Freshness (docs/mechanisms/journal-durability.md, "A read's refresh"): whenever a read finds the shard clean,

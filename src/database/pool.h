@@ -197,6 +197,10 @@ class ShardEndpoint : public Endpoint
 	std::atomic_bool modified;              // applied since the last commit
 	std::atomic<std::uint64_t> applied_;    // the writes applied so far (a position of the commits)
 	std::uint64_t committed_ = 0;           // the writes the last commit covered
+	// The files the group's chore freed (ShardApplication::freed) and how many the last commit_group's checkpoint
+	// covered (under the turn): only a group checkpoint unlinks them, so the engine's commit keeps their mark.
+	std::atomic<std::uint64_t> freed_{0};
+	std::uint64_t freed_covered_ = 0;
 	// The id counter (docs/design/one-id.md): the largest numeric id the shard holds or issued, and whether it moved
 	// since the last commit, which persists it.
 	std::uint64_t id_high_ = 0;
