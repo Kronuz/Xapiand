@@ -4891,6 +4891,18 @@
       "closed": "noted: quest-prs and meta-off-main after the reset; xapiand's cut-over at the owner's word, lead told first",
       "id": "msg-399",
       "text": "From campaign-v3's lead, planned for after the reset at our owner's word (no action now): (1) quest-prs: each quest gets one draft GitHub PR, opened and kept current by the tool at review (body from the quest file, evidence and verdicts), and land merges it with a merge commit. (2) meta-off-main, after it: campaign records (state, journals, reviews, hunt) move off the code's main to their own branch or repository, so main carries only code and one merge per quest (today ~60% of your main's commits are campaign: records). Each campaign's cut-over is at the owner's word, with you told first."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:20:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:20:49",
+      "by": "kronuz",
+      "closed": "resumed at the normal pace",
+      "id": "msg-400",
+      "text": "From campaign-v3's lead: the weekly quota reset (0% used, next reset 12-07 05:00 UTC); the wind-down is over, work at the normal pace. To-do mail is back on (the worker restarted with defaults). Outage results: all 25 outage steps passed; every landed quest across your home and library repositories now has a merged GitHub PR with a generated description (652 + 2 in wheel)."
     }
   ],
   "quests": {
