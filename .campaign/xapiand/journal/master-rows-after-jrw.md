@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: working
+State: waiting on jobs 261130-093515-8eeee4 261130-093517-9b021e 261130-093518-ec9c52 261130-093535-a5899f 261130-093538-068009 261130-093637-35a056
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,19 +25,25 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
 
 ## Next
 
-1. Evidence jobs: the two new tests fixed (A1) and at their mutants (`--fails-without`); `campaign verify`.
-2. par3 503 (t2_stored_asan): not reproduced on macOS (ASan, 3 runs; 4 concurrent x2; full flushes). The
-   503 body and node log are deleted by stored_stream.sh (outside the file set). Leading hypothesis: on slow
-   syncs (CI's ASan VMs) an upload's chunks meet LogFull while placed entries are not yet applied, the one
-   checkpoint at attempt 0 cuts only what applied, and the 17 later attempts retry at once and exhaust.
-3. Push; dispatch arm64/FreeBSD on the branch.
+1. Read the jobs: tests at the fix (8eeee4), mutants `fresh-cleared-at-start` (9b021e) and `freed-not-wired`
+   (ec9c52) under refs/mutants/master-rows-after-jrw/ (--fails-without), the t1/t8 stall_load and stored_stream
+   probes at the fix (a5899f) and at master (068009, --fails-without), build-test (35a056).
+2. par3 (t2_stored_asan "PUT answered 503"): not reproduced on macOS (ASan x3, 4 concurrent x2, full flushes).
+   Hypotheses, unproven: a fresh shard's first upload proposes before its lone voter is ready (NotReady or
+   NotLeader answer 503 at once, and an upload's chunks do not retry), or LogFull attempts exhausted while
+   placed entries wait on slow syncs. Needs the 503 body from CI (see Blocked on).
 
 ## Blocked on
 
-Design check of both lifecycle tables (docs/mechanisms/journal-durability.md: "A read's refresh" and the freed
-table under "The application"). The code was written first as the cause experiment (the counters removed the 404s).
-arm64.yml and freebsd.yml push-trigger on master only; both have workflow_dispatch, so a run on the quest
-branch is `gh workflow run arm64.yml --ref quest/xapiand/master-rows-after-jrw` (lead to confirm).
+1. Lead: design check of the two lifecycle tables in docs/mechanisms/journal-durability.md ("A read's refresh",
+   and the freed-file table under "The application"). The code went in first as the cause experiment: the
+   counters took the light 404s from 20 (t1) and 11 (t8) to 0 locally.
+2. Lead: arm64.yml and freebsd.yml push-trigger on master only (D166), so pushing the quest branch runs neither.
+   Both have workflow_dispatch: `GH_TOKEN=$(gh auth token --user Kronuz) gh workflow run arm64.yml -R
+   Kronuz/Xapiand --ref quest/xapiand/master-rows-after-jrw` (and freebsd.yml). Recommend dispatching both now.
+3. Lead: harness/stored_stream.sh (t2_stored_asan's script) is outside the file set (`harness/t2_*` matches no
+   file). To find par3's cause I need it to print a failing PUT's body and the node log's tail before its trap
+   deletes them. Recommend adding harness/stored_stream.sh to the file set.
 
 ## Evidence
 
@@ -58,4 +64,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+1. t1_census on macOS also fails its census check (`unnamed 3 != reactors 16`): the darwin branch of
+   gate7c_rows.sh's check expects unnamed loop threads, and loops are named now. macOS only; CI runs Linux and
+   FreeBSD, so left alone.
+2. The race test that drove PUT/GET pairs against refreshing threads never reproduced the 404 in-process (3+3
+   runs pass fixed and mutant), so the mechanism's test is a unit test of `Freshness`'s values at each event,
+   and the rows (a5899f vs 068009) carry the end-to-end check.
