@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: ready for review
+State: blocked on lead: design check of the lifecycle table
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,6 +70,27 @@ measures the chore's CPU (D5's extra pin read and commit), not fsync. Local dry 
 unheld, not evidence): base p50 90 us p99 787 us, fix p50 91 us p99 907 us; 15 checkpoints
 published per side, 8 refused learner fetches, 0 installs. Smoke 261125-035701-f909a8 (strict) and
 A/B 261125-040332-16209b (exclusive, after the smoke) queued.
+
+Session 5 (2026-11-30), third round on the open's check (durability re-check: F2 open, F1 closed;
+quest A4 new, lands after strata-applied-term). Before code, at strata:60c8ff00:
+- Lifecycle table: docs/design/journal-binding.md "The open's lifecycle": steps 0-14 from the
+  catalog's index open to the first append, reads, writes, where E and P_H are read, today vs
+  gated. Writes before today's check: Store::recover (step 4), typed init (8), reclaim (9), Start's
+  term, vote and NoOp (10); step 10 moves E, which is F2's erosion. Gated: only step 4 precedes the
+  refusal, and it keeps the recovered state (D7).
+- Sweep, every open path: group::open stored/closed/bounded (bounded loses the group in
+  Store::recover, the journal's damage path); group::open none (create's bootstrap before E: D4
+  refuses before create); witness::open (ungated by design); activate_image (no E, D5).
+- Class: every write before the refusal. Its transitions and their tests once code starts: the
+  gate refusal (A4, 10 opens byte-equal, mutant recover-ungated), D4's refusal before create
+  (missing: no group after 10 opens), a closed group's refusal (Q1: state equal, bytes may change
+  once), the stage boundary accepted (install resume still activates).
+- N1 closed: journal_behind_test missing asserts E == 0 (5 local runs ok). N3: group-open.md says E
+  is read after Start. N3b: the install-restart row is inside its table; a requested repair keeps
+  its suffix.
+- Plan once the table passes: a helper reads T_H via `index.applied_term()` when strata's core has
+  it (requires check), else none: accept {} and today's check, A4's test reports skipped (exit 77).
+  The A4 test is the reviewer's erosion probe (gap 1 and 2) opened 10 times.
 
 Session 4 (2026-11-30, after the quota reset; the lead's message). Every job finished green:
 - Mutants, each failing only its named case: no-busy-retry 247c98 (busy, seeds 77/3/11: "the
@@ -153,7 +174,8 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Review: durability re-review of D5 and the C5 cost (bench/group/README.md).
+1. Lead: design check of the open's lifecycle table (journal-binding.md). Then the gate wiring
+   with the applied-term stub, D4, the A4 test from the erosion probe, mutant recover-ungated.
 2. Step 3 once strata:applied-term lands (it waits on rocksdb-parity): the binding read before
    `recover`, H in the gate's accept list, D2's remedies on recover_refused, D4, C1, C3, C4, C6.
 3. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
