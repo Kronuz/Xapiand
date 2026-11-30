@@ -1,9 +1,37 @@
 # cluster: journal
 
-State: waiting on jobs 261130-094104-6d4fd5 (A2 cluster_route_*), 261130-094109-029984 (A2 control: mutant/xapiand/cluster-route-redirects must fail cluster_route_election), 261130-094112-157d2a (A5 rpc and membership at the merge), 261130-094121-f2fa49 (cluster check, expected red: no shard map), 261130-094121-d623ae (no-walk, expected red: the walk is in search_views.cc); CI on the push of Xapiand:d0a3ab212
+State: waiting on jobs 261130-104641-5cd801 (A4 cluster_node_* and rpc_methods at Xapiand:c077fd580), controls 261130-104648-ee5fd4 (no-fetch, form), 261130-104655-9ccea6 (trust-first-use, refused), 261130-104703-100f57 (no-sweep, down), 261130-104709-fc49d3 (keeps-removed, retired), the round's `campaign verify cluster` jobs and CI on the push; B5 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (2): read the round. A2 route tests 261130-094104-6d4fd5 passed; control 261130-094109-029984
+failed as required (mutant killed); A5 at the merge 261130-094112-157d2a passed. Expected reds:
+cluster check 261130-094121-f2fa49 (membership, read, search, aggregations, failover, replay: nodes 2 and 3
+answer 404 for node 1's index, since nothing routes a write or a read across nodes; green needs the
+shard map and the write-path hook, Next 2 and B4, and this round's membership wired into the server);
+no-walk 261130-094121-d623ae (`src/server/search_views.cc:2361` still calls `expand(Endpoint::cwd`;
+green once the search task's B1 (a) takes `search_views.cc` and replaces the walk with the root's
+records). CI at Xapiand:d0a3ab212 (run 46476061485): TSan, ASan+UBSan, unit under ASan+UBSan,
+TSan unit, docs E2E green; Build + unit + smoke red at `async_check --strict`: 4 unclassified
+`std::lock_guard` in `src/cluster/write_route.cc` (`LeaderHints`), this quest's; the row it needs is in
+`harness/async_allowlist.tsv`, outside the file set (B5).
+
+Built this round (Next 3, first slice, A4): `src/cluster/membership_node.*` (`Membership`: seed dials
+over TLS authenticated by the pins under the cluster CA policy, keepalives to the root leader, the
+leader's liveness table and sweep, the directory fetched on a newer version and applied with its pins),
+the `directory` RPC method, `tests/cluster/test_node.cc` (form, refused, retired, down) and the
+mechanism note's wiring section. Local, under `quiet light` at Xapiand:c077fd580: form 44 checks,
+refused 15, retired 7 (refused everywhere in 491 ms), down 7 (logged 1742 ms after the kill),
+rpc_methods codec/malformed/wire 188, all green. Mutant branches
+`mutant/xapiand/cluster-membership-{no-fetch,trust-first-use,no-sweep,keeps-removed}`, one per claim.
+Not built: the token join exchange (M4; consensus additions 1 to 3 exist on no consensus branch),
+multicast `Seeds` wiring (`dial()` is its hook), the `Root` over the root group's records, and the
+server running `Membership` (needs the root group and the opts; with the shard map, Next 2).
+
+msg-1 (lead, B3 and B4): B3 closed by PLAN D149; this round builds on it (the cluster CA is the trust
+anchor, a CA-signed node is pinned at first join, then the directory's pin is applied everywhere).
+B4 left as the lead wrote: nothing built in `handler.*`, `shard_group.*` or `pool.*`.
 
 2026-11-30: merged master (1314 commits: journal-replaces-wal, consensus-join-v2, consensus-recover-gate,
 placement, group-heal, node-admission, multicast-seeds) at Xapiand:cc8f51ffe. One conflict,
@@ -55,8 +83,11 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 2. The shard map over the root's placement records (`strata::placement::namespace_record`) replacing
    `StaticShardMap`, groups on `rf` nodes through `strata:group-install`, and the HTTP write path calling
    `route_write`: needs the lead's ruling on Blocked on B4 (the write path's files).
-3. `membership` wiring: every consensus piece is at strata's pin now (transport admission, `Seeds`); the
-   keepalive handler feeding `LivenessTable`, admission over the hello, the join exchange.
+3. `membership` wiring, next slices: `Root` over the root group's node records
+   (`strata::placement` node_record: addresses, pin), the server starting `Membership` with `--seed`
+   and multicast `Seeds` (`on_dial` to `Membership::dial`, A4's multicast clause), then the cluster
+   check's membership item. The token join (M4, A7-A9) waits on consensus additions 1 to 3 (no
+   branch has them): ask the lead to open that consensus quest.
 4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 
 ## Dependencies at 2026-11-30
@@ -84,10 +115,13 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
   (b) a seam master owns: one hook in `handler.cc` that a cluster build fills, the rest in `src/cluster`.
   Recommendation: (b), a hook of a few lines plus (a) for `shard_group.*`'s leader answer, after
   master-rows-after-jrw lands, so the two never edit the same file at once.
-- B3 (owner via lead, open since 2026-11-21): how a joiner's pin reaches the cluster; recommendation
-  (b) the cluster CA as trust anchor, pinned at first join. The membership design (revision 3, D157,
-  D158) uses tokens with the CA fingerprint, which may answer it: lead, confirm.
-- B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
+- B5 (lead): CI's `async_check --strict` needs a row for `LeaderHints`' mutex, in
+  `harness/async_allowlist.tsv` (not in the file set). Proposed row (tab separated):
+  `src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections
+  over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock,
+  taken by route_write on the loops (R14)`. Options: (a) the lead adds the row; (b) widen the file set
+  to that file for the one row. Recommendation (a).
+- B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
 
@@ -96,7 +130,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | none yet |
+| A4 | partial, at Xapiand:c077fd580: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -111,6 +145,18 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R16: under D149, a node with a CA-signed certificate joins by its first keepalive: the root leader
+  records it (cluster port, the pin its first join recorded) and every node pins it from the
+  directory (M5), so only the node it first contacts trusts the CA alone. The token exchange (M4)
+  replaces how a node gets its certificate, not this path. The keepalive's node is the caller's
+  certificate's, never the body's; the reported cluster port is trusted (trusted-cluster model).
+- R17: every node answers `keepalive` and `directory` from what it applied, so any member names the
+  leader; a missed keepalive to the leader, `suspect_after` (2) times, moves to the next member in the
+  directory, then the seeds. The directory answer is whole (not changes since), at most 16 MiB: about
+  200,000 members at 80 bytes each; changes-since waits for the root's records.
+- R18: a directory pin that differs from the one recorded here wins: the node is removed and admitted
+  again with the directory's pin (M5).
 
 - R15: `tests/cluster` sets `CMAKE_NO_SYSTEM_FROM_IMPORTED`: on this host the compiler adds
   `-I/usr/local/include` (Homebrew's OpenSSL 4.1 headers) ahead of every `-isystem`, so OpenSSL::SSL's
