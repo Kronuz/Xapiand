@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: building the merge at Xapiand:cc8f51ffe and write routing; jobs not yet queued
+State: waiting on jobs 261130-094104-6d4fd5 (A2 cluster_route_*), 261130-094109-029984 (A2 control: mutant/xapiand/cluster-route-redirects must fail cluster_route_election), 261130-094112-157d2a (A5 rpc and membership at the merge), 261130-094121-f2fa49 (cluster check, expected red: no shard map), 261130-094121-d623ae (no-walk, expected red: the walk is in search_views.cc); CI on the push of Xapiand:d0a3ab212
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -12,6 +12,11 @@ placement, group-heal, node-admission, multicast-seeds) at Xapiand:cc8f51ffe. On
 before strata makes consensus available, with reactor declared ahead so Xapiand's reactor pin wins (R13).
 Built A2's routing core: `src/cluster/write_route.*` (`route_write`, `serve_forward_write`, `LeaderHints`,
 `RpcWritePeers`), `tests/cluster/test_route.cc` (7 cases over three TLS hosts), `docs/mechanisms/shard-groups.md`.
+
+Local, under `quiet light` at Xapiand:d0a3ab212 (Ninja, build/): all 28 `cluster_*` tests pass
+(rpc 9, rpc_methods 3, route 7, membership 5, search 4); route cases 11, 18, 11, 6, 10, 6, 12 checks.
+Consensus at strata's pin needed two test fixes (Xapiand:d0a3ab212): `HostTransportOptions::open_of`
+is required now, and OpenSSL's headers must come as user includes (R15).
 
 Old jobs at Xapiand:ff4ca20e7, stale (master changed underneath: the shard path is now strata::group):
 261121-172909-58037c (cluster_* tests) passed; 261121-172931-6d32fb (admission control) passed as required;
@@ -89,7 +94,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | Criterion | Evidence |
 |---|---|
 | A1 | none yet |
-| A2 | none yet |
+| A2 | at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
 | A4 | none yet |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
@@ -106,6 +111,13 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R15: `tests/cluster` sets `CMAKE_NO_SYSTEM_FROM_IMPORTED`: on this host the compiler adds
+  `-I/usr/local/include` (Homebrew's OpenSSL 4.1 headers) ahead of every `-isystem`, so OpenSSL::SSL's
+  3.6 headers lost and consensus's `admission.h` called `ASN1_STRING_get_length` (4.1 only), which
+  libcrypto 3.6 lacks. Hazard for the lead, not this quest's: master's `XAPIAND_OBJ` compiles its TLS
+  code against the same 4.1 headers while linking 3.6 on this host; it links today only because it
+  calls nothing version-gated.
 
 - R13: one consensus in the build, strata's pin (consensus:6e1122cc), replacing this branch's
   consensus:e1f249d declaration (which came after strata's and was ignored). `CONSENSUS_TRANSPORT` is set
