@@ -3,8 +3,9 @@
 How nodes find each other, how the root leader tracks which nodes are alive, and how a node's
 process start is admitted. The design is `docs/design/cluster-membership.md` (M5, M7) and
 `docs/design/cluster-release.md` (D6); this note describes what `src/cluster/membership_node.*`,
-`src/cluster/membership_admission.*` and `src/cluster/membership_liveness.*` do. The token join
-exchange (M4) waits on consensus's additions 1 to 3; the server does not run `Membership` yet.
+`src/cluster/membership_root.*`, `src/cluster/node.*`, `src/cluster/membership_admission.*` and
+`src/cluster/membership_liveness.*` do. The token join exchange (M4) is not built; `cluster::Node`
+is what the server runs, and the server's startup does not construct it yet.
 
 ## Wiring: seeds, keepalives and the directory
 
@@ -23,6 +24,8 @@ recording its pin at that first join.
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
 | root leader | a root version above the applied one | the root's members applied, as any node applies a fetched directory |
+| root leader | tick, its own entry missing or at another cluster port | records itself, as it records a node it hears |
+| any | a multicast seed announced | `dial()` as for a `--seed`; the node found becomes the contact when there is none |
 
 A directory member carries its pin (M5), so a node pins each member from the directory before it
 ever connects to it: a re-keyed certificate for a listed node is refused `repinned` even by a node
@@ -32,8 +35,51 @@ that never met it. A refused seed is named by the dialer's view (`cluster`, `unp
 and `directory` from what it applied, so any member names the leader and the members it knows.
 
 The `Root` interface is the root group's side: the leader, its version and members, and the record
-command. `tests/cluster/test_node.cc` runs it as a fake that commits each record at once; the root
-group's records (`strata::placement` node records) implement it in the server.
+command. `tests/cluster/test_node.cc` runs it as a fake that commits each record at once.
+
+## The root's records
+
+`RootRecords` implements `Root` over `strata::placement`'s node records in the root group, a lone
+voter on the node that holds it, in a directory of its own (`journal/` and the records' index under
+`records/`), with a loop thread and a chore thread. A node record holds the keepalive's name, its
+addresses (the cluster port, then the HTTP port) and its pin; the directory record's strata version,
+which every node record write bumps, is the directory's version. Members are the nodes not
+`retired`.
+
+| Event | What happens |
+|---|---|
+| `open()` | the group recovers what its journal holds and elects itself; the records are read once, so the first tick answers from them |
+| `record(node)` | prepared at the leader through `strata::group::writer` from the records plus its own pending commands: a new node at its own id, the directory's counter moved past it, with a zero load record; a known one updated in place; a retired one refused; an unchanged one skipped. A full log takes a checkpoint and one more try |
+| every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version |
+| `close()` | the group closes at a checkpoint covering everything committed, then its index |
+
+Root's calls answer from that copy on the home loop, so a tick never waits on the group.
+
+## This node's own liveness
+
+Each node judges itself as the leader's table judges it: `up` while it leads the root or the root
+leader answered a keepalive within `suspect_after` intervals, `suspect` past that, `down` past
+`down_after`, judged at every tick and sweep (250 ms), so a node cut off from the root leader knows it within 2 s.
+Only the leader's answer counts: every member answers keepalives, and one naming a dead leader is
+no proof of the cluster. Changes go to `on_standing`.
+
+## The node
+
+`cluster::Node` (`src/cluster/node.*`) is what the server runs: its own loops, the transport on the
+cluster port with only its own pin (the cluster CA admits the rest), the shard RPC, `Membership`,
+and on the node holding the root, `RootRecords`.
+
+| Step | `start()` | `stop()` |
+|---|---|---|
+| 1 | the root's records open | membership stops on the home loop, and the multicast seeds, which then drain |
+| 2 | the transport, the RPC and membership's handlers | the transport stops and drains on every loop |
+| 3 | the cluster port served, the loops started | the loops end |
+| 4 | the root's refresh, membership, then multicast | the root closes, then the RPC and the transport go |
+
+Multicast is consensus's `Seeds` (its `docs/mechanisms/seeds.md`) on the home loop, announcing the
+service `xapiand` at the cluster port and seeding the same: each announced seed is dialed by
+`Membership::dial` over TLS and answered `joined` or `failed`, so a forged announcement costs a dial
+per backoff and adds no member. An announcement of another cluster is dropped by its cluster id.
 
 ## Admission: three steps per boot
 
@@ -93,3 +139,10 @@ The table is linear in nodes at the leader (cluster-release section 10) and owne
 cluster under the same CA, another CA, and a re-keyed certificate), `retired` (a node the root
 removes is refused and its calls end on every node within 2 s), `down` (a killed node is logged
 `suspect`, then `down`, within 2 s).
+
+`tests/cluster/test_cluster_node.cc` runs `cluster::Node`: `multicast` (three nodes with no seed form
+by announcements), `forged` (another cluster's announcement naming a genuine node and this
+cluster's naming another CA's node add no member; the second fails the TLS handshake, `tls`), `root` (node 1
+restarted reopens its records at the version and members it stopped with, and nothing is rewritten),
+`standing` (with the root leader stopped, nodes 2 and 3 are `down` within 2 s, and `up` again after
+its restart). The multicast cases skip (77) where no interface carries multicast, except under CI.

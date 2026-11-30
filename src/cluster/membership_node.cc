@@ -151,6 +151,7 @@ void Membership::serve() {
 void Membership::start() {
 	post([this] {
 		running_ = true;
+		answered_at_ = Clock::now();
 		tick();
 		sweep();
 	});
@@ -175,6 +176,13 @@ void Membership::tick() {
 		if (root_->version() > version_) {
 			apply(root_->version(), root_->members());
 		}
+		// The leader records itself as it records every node it hears.
+		const auto mine = directory_.find(self_);
+		if (mine == directory_.end() || mine->second.peer != options_.peer) {
+			if (const auto pin = pins_.pin(self_)) {
+				record(self_, {options_.name, options_.http, options_.peer, *pin});
+			}
+		}
 	} else {
 		liveness_.reset();
 		if (leader_ == self_) {
@@ -190,6 +198,7 @@ void Membership::tick() {
 			keepalive(to);
 		}
 	}
+	judge();
 	ticker_.expires_after(options_.timing.interval);
 	ticker_.async_wait([this, alive = alive_](asio::error_code e) {
 		if (!e && *alive) {
@@ -198,26 +207,43 @@ void Membership::tick() {
 	});
 }
 
+void Membership::judge() {
+	auto next = Liveness::up;
+	if (!leading()) {
+		const auto silent = Clock::now() - answered_at_;
+		const auto interval = options_.timing.interval;
+		if (silent >= interval * options_.timing.down_after) {
+			next = Liveness::down;
+		} else if (silent >= interval * options_.timing.suspect_after) {
+			next = Liveness::suspect;
+		}
+	}
+	// From up to down it passes suspect, as the leader's table does, whatever a late tick skipped.
+	while (next != standing_) {
+		const auto to = standing_ == Liveness::up && next == Liveness::down ? Liveness::suspect : next;
+		const Transition t{self_, standing_, to};
+		standing_ = to;
+		if (on_standing) {
+			on_standing(t);
+		}
+	}
+}
+
 void Membership::dial_next() {
-	if (dialing_ || options_.seeds.empty()) {
+	if (seeding_ || options_.seeds.empty()) {
 		return;
 	}
+	seeding_ = true;
 	const auto seed = options_.seeds[next_seed_++ % options_.seeds.size()];
-	dial(seed, [this](NodeId node) {
-		if (node && !leader_ && !contact_) {
-			contact_ = node;
-		}
-	});
+	dial(seed, [this](NodeId) { seeding_ = false; });
 }
 
 void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
-	dialing_ = true;
 	task::spawn(home_, dial_seed(home_, loops_[0], tls_, pins_, seed, options_.dial),
 				[this, alive = alive_, seed, done = std::move(done)](std::exception_ptr e, std::optional<NodeId> node) {
 					if (!*alive) {
 						return;
 					}
-					dialing_ = false;
 					NodeId found = 0;
 					if (e) {
 						try {
@@ -236,6 +262,9 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 						// The handshake recorded its pin (D149); from now on its dials go to the seed.
 						asio::post(loops_[transport_.loop_of_node(found)],
 								   [this, found, seed] { transport_.admit_node(found, seed); });
+						if (!leader_ && !contact_) {
+							contact_ = found;
+						}
 					}
 					if (done) {
 						done(found);
@@ -268,6 +297,9 @@ void Membership::keepalive(NodeId to) {
 
 void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	misses_ = 0;
+	if (answer.leader == from) {
+		answered_at_ = Clock::now();
+	}
 	if (answer.leader && answer.leader != self_) {
 		leader_ = answer.leader;
 	}
@@ -389,8 +421,15 @@ void Membership::heard(NodeId node, const rpc::Keepalive& k) {
 	if (!pin) {
 		return;  // removed since the call authenticated it
 	}
-	recording_[node] = k.peer;
-	root_->record(node, k.peer, *pin, [this, alive = alive_, node](std::optional<std::uint64_t> version) {
+	record(node, {k.name, k.http, k.peer, *pin});
+}
+
+void Membership::record(NodeId node, Root::Record r) {
+	if (recording_.count(node)) {
+		return;
+	}
+	recording_[node] = r.peer;
+	root_->record(node, std::move(r), [this, alive = alive_, node](std::optional<std::uint64_t> version) {
 		if (!*alive) {
 			return;
 		}
@@ -412,6 +451,7 @@ void Membership::sweep() {
 			}
 		}
 	}
+	judge();
 	sweeper_.expires_after(options_.sweep);
 	sweeper_.async_wait([this, alive = alive_](asio::error_code e) {
 		if (!e && *alive) {

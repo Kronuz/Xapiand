@@ -5,8 +5,8 @@
 # The cluster code builds against msgpack as the library ships it: its own exception seam and rapidjson flags.
 get_directory_property(cluster_definitions COMPILE_DEFINITIONS)
 set(server_definitions ${cluster_definitions})
-list(FILTER server_definitions INCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS)=")
-list(FILTER cluster_definitions EXCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS)=")
+list(FILTER server_definitions INCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS|COMPRESSORS_EXCEPTION_HEADER)=")
+list(FILTER cluster_definitions EXCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS|COMPRESSORS_EXCEPTION_HEADER)=")
 set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${cluster_definitions}")
 
 set(CLUSTER_SRC "${PROJECT_SOURCE_DIR}/src/cluster")
@@ -75,6 +75,19 @@ endforeach()
 # Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
 # shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
 # server's msgpack and rapidjson definitions back on.
+add_library(xapiand_cluster_server STATIC "${CLUSTER_SRC}/membership_root.cc" "${CLUSTER_SRC}/node.cc")
+target_link_libraries(xapiand_cluster_server PUBLIC xapiand_cluster_node strata::group)
+# compressors (through strata) throws msgpack's located exceptions: one Error and THROW.
+target_compile_definitions(xapiand_cluster_server PUBLIC COMPRESSORS_EXCEPTION_HEADER="msgpack_exception.h")
+add_executable(xapiand_cluster_test_server test_cluster_node.cc)
+target_include_directories(xapiand_cluster_test_server PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_server PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_server)
+foreach(c multicast forged root standing)
+	add_test(NAME cluster_server_${c} COMMAND xapiand_cluster_test_server ${c})
+	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+endforeach()
+
 add_executable(xapiand_cluster_test_search test_search.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 	"${CLUSTER_SRC}/search.cc" "${CLUSTER_SRC}/shard_map_view.cc")
 target_compile_definitions(xapiand_cluster_test_search PRIVATE ${server_definitions})

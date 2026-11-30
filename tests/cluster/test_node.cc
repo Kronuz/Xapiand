@@ -71,9 +71,9 @@ class FakeRoot final : public membership::Root {
 			r.push_back(m);
 		return r;
 	}
-	void record(NodeId node, std::string peer, Fingerprint pin, std::function<void(std::optional<std::uint64_t>)> done) override {
-		asio::post(home_, [this, node, peer = std::move(peer), pin, done = std::move(done)] {
-			members_[node] = {node, peer, bytes(pin)};
+	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override {
+		asio::post(home_, [this, node, r = std::move(r), done = std::move(done)] {
+			members_[node] = {node, r.peer, bytes(r.pin)};
 			++records;
 			done(++version_);
 		});

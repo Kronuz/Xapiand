@@ -1,0 +1,92 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The root group's node records as membership's Root (docs/mechanisms/cluster-membership.md):
+// strata::placement's node records (M1, M5) in a lone voter's root group, kept in a directory of
+// its own: the journal under journal/ and the records' index under records/.
+
+#pragma once
+
+#include <atomic>      // for std::atomic
+#include <chrono>      // for std::chrono::milliseconds
+#include <cstdint>     // for std::uint64_t
+#include <filesystem>  // for std::filesystem::path
+#include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <optional>    // for std::optional
+#include <string>      // for std::string
+#include <thread>      // for std::thread
+#include <vector>      // for std::vector
+
+#include <asio/steady_timer.hpp>
+
+#include "cluster/membership_node.h"  // for Root
+
+namespace cluster::membership {
+
+// Root's answers, a copy of the records the home loop reads.
+struct RootSnapshot {
+	NodeId leader = 0;
+	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
+	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
+};
+
+// strata::placement's view as Root's answer: retired nodes are no members.
+class RootRecords final : public Root {
+  public:
+	// `home` is the membership's loop: Root's calls and `done` run there. `cluster` names the group.
+	RootRecords(std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
+				asio::any_io_executor home, std::chrono::milliseconds refresh = std::chrono::milliseconds(250));
+	~RootRecords() override;
+	RootRecords(const RootRecords&) = delete;
+	RootRecords& operator=(const RootRecords&) = delete;
+
+	// Blocking, before start() and before the membership starts: opens the group, recovering what
+	// the directory holds, and reads its records once, so Root answers from them at once.
+	void open();
+	// From any thread: refreshes the copy every `refresh` on the home loop until close().
+	void start();
+	// Blocking, from a thread that is not the home loop, once the home loop runs no more
+	// membership steps: closes the group at a checkpoint covering everything committed.
+	void close();
+
+	NodeId leader() const override { return snapshot_.leader; }
+	std::uint64_t version() const override { return snapshot_.version; }
+	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
+	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
+
+  private:
+	struct Group;
+	void refresh();
+	void arm();
+	void take(RootSnapshot s);
+
+	std::unique_ptr<Group> group_;
+	NodeId self_;
+	asio::any_io_executor home_;
+	std::chrono::milliseconds every_;
+	asio::steady_timer timer_;
+	RootSnapshot snapshot_;  // the home loop's
+	bool refreshing_ = false;
+	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+};
+
+} // namespace cluster::membership

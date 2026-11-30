@@ -59,11 +59,15 @@ class Root {
 	virtual NodeId leader() const = 0;  // 0 while there is none
 	virtual std::uint64_t version() const = 0;
 	virtual std::vector<rpc::DirectoryAnswer::Member> members() const = 0;
-	// At the leader: records `node`, first heard or at a new cluster port, with the pin its first
-	// join recorded; `done` runs on the membership's loop with the new version, or nullopt when the
-	// record did not commit.
-	virtual void record(NodeId node, std::string peer, Fingerprint pin,
-						std::function<void(std::optional<std::uint64_t>)> done) = 0;
+	// What a node's record holds: its keepalive's name, HTTP and cluster ports, and the pin its first
+	// join recorded.
+	struct Record {
+		std::string name, http, peer;
+		Fingerprint pin{};
+	};
+	// At the leader: records `node`, first heard or at a new cluster port; `done` runs on the
+	// membership's loop with the new version, or nullopt when the record did not commit.
+	virtual void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) = 0;
 };
 
 // Why a seed dial found no node of this cluster: a PinFault's name (unverified, unpinned, cluster,
@@ -105,12 +109,16 @@ class Membership {
 	// Set before start(); they run on the home loop.
 	std::function<void(const Transition&)> on_transition;  // the leader's sweep: up, suspect, down
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
+	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }
 	std::uint64_t version() const noexcept { return version_; }
 	const std::map<NodeId, rpc::DirectoryAnswer::Member>& directory() const noexcept { return directory_; }
 	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
+	// This node's own liveness: `up` while it leads the root or the root leader answered its
+	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
+	Liveness standing() const noexcept { return standing_; }
 
   private:
 	bool leading() const;
@@ -126,6 +134,8 @@ class Membership {
 	void post(std::function<void()> f);
 	void dial_next();
 	void route(const rpc::DirectoryAnswer::Member& m);
+	void judge();
+	void record(NodeId node, Root::Record r);
 
 	kronuz::consensus::transport::HostTransport& transport_;
 	rpc::Client& client_;
@@ -138,7 +148,7 @@ class Membership {
 	Options options_;
 	NodeId self_;
 	asio::steady_timer ticker_, sweeper_;
-	bool running_ = false, dialing_ = false, fetching_ = false, inflight_ = false;
+	bool running_ = false, seeding_ = false, fetching_ = false, inflight_ = false;
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
 	unsigned misses_ = 0;
@@ -146,6 +156,8 @@ class Membership {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
+	Clock::time_point answered_at_;            // the root leader's last answer, or this node's start
+	Liveness standing_ = Liveness::up;
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

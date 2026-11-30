@@ -1,0 +1,195 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+#include "cluster/node.h"
+
+#include <stdexcept>  // for std::runtime_error
+#include <utility>    // for std::move
+
+namespace cluster {
+
+namespace transport = kronuz::consensus::transport;
+
+Node::Node(NodeOptions options)
+	: options_(std::move(options)),
+	  loops_([n = std::max<std::uint32_t>(1, options_.loops)] {
+		  std::vector<std::unique_ptr<Loop>> loops;
+		  for (std::uint32_t k = 0; k != n; ++k)
+			  loops.push_back(std::make_unique<Loop>());
+		  return loops;
+	  }()),
+	  acceptor_(loops_[0]->io, {asio::ip::make_address(options_.bind), options_.port}) {
+	if (!options_.node || !options_.tls) {
+		throw std::invalid_argument("cluster node: no node id or no TLS context");
+	}
+	port_ = acceptor_.local_endpoint().port();
+}
+
+Node::~Node() {
+	stop();
+}
+
+rpc::Executors Node::executors() const {
+	rpc::Executors r;
+	for (const auto& l : loops_)
+		r.push_back(l->io.get_executor());
+	return r;
+}
+
+void Node::start() {
+	if (started_) {
+		throw std::logic_error("cluster node: started once");
+	}
+	started_ = true;
+	const auto home = loops_[0]->io.get_executor();
+	if (!options_.root.empty()) {
+		root_ = std::make_unique<membership::RootRecords>(options_.root, options_.node, options_.cluster, home);
+		root_->open();
+	}
+	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
+	transport::NodePins pins(options_.node, {{options_.node, transport::certificate_fingerprint(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
+							 options_.tls->native_handle());
+	transport::HostTransportOptions t;
+	t.member_of = [](transport::GroupId, NodeId) -> std::optional<kronuz::consensus::Member> { return std::nullopt; };
+	t.open_of = [cluster = options_.cluster](transport::GroupId) {  // no group rides the transport yet
+		transport::GroupOpen o;
+		o.cluster = cluster;
+		o.group.fill('G');
+		o.epoch.fill('E');
+		return o;
+	};
+	std::vector<transport::HostLoop> at;
+	for (auto& l : loops_)
+		at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
+	transport_ = std::make_unique<transport::HostTransport>(at, options_.tls, pins, options_.cluster,
+															std::map<NodeId, PeerAddress>{}, t);
+	client_ = std::make_unique<rpc::Client>(*transport_, executors());
+	service_ = std::make_unique<rpc::Service>(*transport_, executors());
+	membership::Options m;
+	m.name = options_.name;
+	m.http = options_.http;
+	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" + std::to_string(port_);
+	m.seeds = options_.seeds;
+	m.timing = options_.timing;
+	m.dial = options_.dial;
+	m.boot = options_.boot;
+	membership_ = std::make_unique<membership::Membership>(*transport_, *client_, *service_, task::scheduler_ref::of(loops_[0]->scheduler),
+														   executors(), pins, options_.tls, root_.get(), m);
+	membership_->on_transition = [this](const membership::Transition& x) {
+		if (on_transition)
+			on_transition(x);
+	};
+	membership_->on_standing = [this](const membership::Transition& x) {
+		if (on_standing)
+			on_standing(x);
+	};
+	membership_->on_refused = [this](const membership::Refusal& x) {
+		if (on_refused)
+			on_refused(x);
+	};
+	membership_->serve();
+	transport_->serve(acceptor_);
+	for (auto& l : loops_)
+		l->thread = std::thread([l = l.get()] { l->io.run(); });
+	running_ = true;
+	if (root_) {
+		root_->start();
+	}
+	membership_->start();
+	if (options_.multicast) {
+		at_home([this] { multicast(); });
+	}
+}
+
+// On the home loop: announces the cluster port, and dials each announced one as a seed.
+void Node::multicast() {
+	seeds_ = std::make_unique<transport::Seeds>(loops_[0]->io.get_executor(), options_.cluster,
+												std::vector<transport::SeedService>{{seed_service, port_}},
+												std::set<std::string>{seed_service}, *options_.multicast);
+	seeds_->on_unavailable = [this](const std::string& reason) {
+		if (on_multicast_unavailable)
+			on_multicast_unavailable(reason);
+	};
+	seeds_->on_dial = [this](const transport::Seed& seed) {
+		const auto id = seed.id;
+		membership_->dial({seed.address.to_string(), seed.port(seed_service)}, [this, id](NodeId node) {
+			if (!seeds_)
+				return;
+			if (node)
+				seeds_->joined(id);
+			else
+				seeds_->failed(id);
+		});
+	};
+	seeds_->start();
+}
+
+void Node::stop() {
+	if (!running_) {
+		if (root_) {
+			root_->close();
+			root_.reset();
+		}
+		return;
+	}
+	at_home([this] {
+		membership_->stop();
+		if (seeds_)
+			seeds_->stop();
+	});
+	for (int i = 0; seeds_ && !at_home([this] { return seeds_->drained(); }); ++i) {
+		if (i > 2000)
+			throw std::runtime_error("cluster node: multicast seeds did not drain");
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	transport_->stop();
+	for (std::uint32_t k = 0; k != loops_.size(); ++k)
+		for (int i = 0; ![&] {
+				 std::packaged_task<bool()> call([&] { return transport_->drained(k); });
+				 auto r = call.get_future();
+				 asio::post(loops_[k]->io, [&call] { call(); });
+				 return r.get();
+			 }();
+			 ++i) {
+			if (i > 2000)
+				throw std::runtime_error("cluster node: the transport did not drain");
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+	for (auto& l : loops_) {
+		l->work.reset();
+		l->io.stop();
+		if (l->thread.joinable())
+			l->thread.join();
+	}
+	running_ = false;
+	seeds_.reset();
+	membership_.reset();
+	if (root_) {
+		root_->close();
+		root_.reset();
+	}
+	service_.reset();
+	client_.reset();
+	transport_.reset();
+}
+
+} // namespace cluster
