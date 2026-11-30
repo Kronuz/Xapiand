@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-094142-adbb7d 261130-094145-ec1b13 261130-094148-2d731f 261130-094151-0d89ed 261130-094154-bd4be0 261130-094158-e10d3c 261130-094201-bdc519 (and CI at the pushed head)
+State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at Xapiand:6512e5a2e)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,14 +9,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 2 done at Xapiand:7f3d753f7: minimum_should_match in ES's forms behind `mlt::or_query`
-(Xapiand:a49e62d71), allowlist row 25 to 26 after checking the claim (Xapiand:a33e1b658), docs E2E for
-INFO's terms, ?nearest and ?fuzzy, changelog and upgrade note (Xapiand:7f3d753f7). Local: select 424
-checks, more_like_this 531, `async_check.sh --strict` clean (276 hits, unclassified 0).
+Round 3 done at Xapiand:6512e5a2e (pushed). CI at cb0f4e7c9 failed the docs E2E (and the
+sanitizer jobs' E2E) on 3 assertions, one cause: `docs_to_postman.py` builds the query with
+`parse_qs` without `keep_blank_values`, so a bare `&nearest` or `&fuzzy` was dropped and CI searched
+without them (the logged requests carry neither). The server was right for 1-2; for 3, alpha.10
+(src/engine/xapian/search.cc at v1.0.0-alpha.10) composed both: nearest's elite set instead of the
+query, OR fuzzy's, each from the query's own top hits, so the 400 was the bug. Fixed at
+Xapiand:342541560: `mlt::Similar` holds both `Expansion`s, the examples write `nearest=true` and
+`fuzzy=true`, the third example shows both together (200) and the 400 example is the n_eset cap.
+msm conditional forms (lead's ask, msg-2) at the same commit. Local: select 442 checks,
+more_like_this 534, docs E2E GREEN (`harness/run_all.sh e2e` at the build of 342541560).
 
 ## Next
 
-1. Read the remaining mutant jobs; a survivor gets a test.
+1. Read the four mutant jobs and CI at Xapiand:6512e5a2e; fill A3/A4 rows.
 2. When prospect-min-should-match lands: `or_query` passes `minimum` to the engine's OR (one line),
    and test_more_like_this_dsl checks the "30%" default filters.
 
@@ -39,7 +45,12 @@ checks, more_like_this 531, `async_check.sh --strict` clean (276 hits, unclassif
 
 ## Blocked on
 
-Nothing. The quest lands after prospect-min-should-match (lead, msg-2).
+Nothing. The quest lands after prospect-min-should-match (lead, msg-2). For the lead, outside my
+file set: (1) `docs_to_postman.py` drops a bare query flag (`parse_qs` without
+`keep_blank_values`); every other bare flag in the docs is `commit` or `pretty`, which it adds or
+which change nothing, so only these examples noticed. (2) The brief says site/changelog.md,
+info-api.md, search-api.md and upgrade.md are outside the set: its glob reads
+`site/src/content/docs/content/docs/**`, likely meant `site/src/content/docs/**`.
 
 ## Messages
 
@@ -48,17 +59,25 @@ Nothing. The quest lands after prospect-min-should-match (lead, msg-2).
 
 - msg-2 (lead: msm full ES forms behind one call, allowlist bump after checking, docs under site/):
   done at Xapiand:a49e62d71, a33e1b658 (get_term_statistics: lock_shard and engine_for_read as
-  find_docid_term, no turn; in-memory dictionary reads, no I/O), 7f3d753f7.
+  find_docid_term, no turn; in-memory dictionary reads, no I/O), 7f3d753f7. Conditional forms
+  ("3<90%", "2<-25% 9<-3", spaces around '<') at Xapiand:342541560 instead of the 400, with
+  test_minimum_should_match_conditions; a negative share that truncates to none now leaves all
+  clauses ("-25%" of 3 is 3), as Elasticsearch's calculateMinShouldMatch. Mutants
+  msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f.
+
+- Lead's round-3 assignment (CI red on 3 docs assertions): answered under Doing; mutants read: all
+  10 earlier ones killed (jobs 261130-094132-f096d5 ... 261130-094201-bdc519, at Xapiand:dd8dc3cbb and
+  a33e1b658's code); fuzzy-is-nearest is rewritten for the new shape and queued again.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | ci:Build + unit + smoke (pending at the head); mutants killed: no-positions 261130-094132-f096d5, keep-version 261130-094135-176732; queued: first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
-| A2 | handler test test_info_terms; mutant no-info-terms 261130-094201-bdc519; docs E2E: info-api.md "the terms with their frequencies" (ci:Functional E2E, pending) |
-| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_more_like_this_dsl); msm forms test_minimum_should_match; mutants killed: idf 261130-094138-4d6a22; queued: no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed |
-| A4 | handler test test_nearest_and_fuzzy; mutant fuzzy-is-nearest 261130-094148-2d731f; docs E2E: search-api.md "Similar documents" (ci:Functional E2E, pending) |
-| A5 | caps: test_document_cap, DSL and nearest caps; mutant no-cap 261130-094145-ec1b13; async_check --strict clean locally at Xapiand:a33e1b658 |
+| A1 | ci:Build + unit + smoke at Xapiand:6512e5a2e (pending); mutants killed: no-positions 261130-094132-f096d5, keep-version 261130-094135-176732, first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
+| A2 | handler test test_info_terms; mutant killed: no-info-terms 261130-094201-bdc519; docs E2E info-api.md "the terms with their frequencies" (ci:Functional E2E at 6512e5a2e, pending; local GREEN) |
+| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_minimum_should_match(_conditions), test_more_like_this_dsl); mutants killed: idf 261130-094138-4d6a22, no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed; queued: msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f |
+| A4 | handler test test_nearest_and_fuzzy (both together included); docs E2E search-api.md "Similar documents" (ci:Functional E2E at 6512e5a2e, pending; local GREEN); queued: fuzzy-is-nearest 261130-110329-f577f2, no-nearest-with-fuzzy 261130-110332-2a3c70 (earlier fuzzy-is-nearest 261130-094148-2d731f killed on the old shape) |
+| A5 | caps: test_document_cap, DSL and nearest caps, docs E2E n_eset past the cap; mutant killed: no-cap 261130-094145-ec1b13; async_check --strict clean locally at Xapiand:a33e1b658 |
 | A6 | docs/mechanisms/more-like-this.md; site/src/content/docs/changelog.md (Unreleased, Added) |
 
 ## Result
@@ -80,6 +99,9 @@ None yet.
 - Statistics count deleted documents until a merge drops them, as prospect's scoring does, so the
   weights equal what the search weighs.
 - ?nearest/?fuzzy take the best min(n_eset, n_term) terms by Lucene's classic tf-idf over the top
-  n_rset hits (the elite set picked n_term of the n_eset best); both at once is a 400.
+  n_rset hits (the elite set picked n_term of the n_eset best); both at once compose as alpha.10's
+  Xapian search did (round 3 replaced an earlier 400).
+- The docs examples write `nearest=true`/`fuzzy=true` (the documented flags still work bare); the
+  converter fix is outside the set and named under Blocked on.
 - A schema script runs again when a stored document is rebuilt (as PATCH does); a script that is
   not idempotent gives other terms. Listed in the mechanism note.
