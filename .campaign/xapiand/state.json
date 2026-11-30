@@ -23260,7 +23260,8 @@
         "site/src/content/docs/changelog.md",
         "site/src/content/docs/upgrade.md",
         "site/src/content/docs/reference-guide/documents/**",
-        "site/src/content/docs/reference-guide/search/**"
+        "site/src/content/docs/reference-guide/search/**",
+        "docs_to_postman.py"
       ],
       "history": [
         {
@@ -23417,7 +23418,7 @@
       "risk": "normal",
       "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T10:59:15",
+      "updated": "2026-11-30T11:15:21",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
