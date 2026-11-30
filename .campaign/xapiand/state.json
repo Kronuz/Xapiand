@@ -22779,6 +22779,44 @@
       "updated": "2026-11-11T11:21:34",
       "worktree": ""
     },
+    "master-rows-after-jrw": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/**",
+        "src/engine/**",
+        "src/server/**",
+        "src/http/**",
+        "tests/test_pool.cc",
+        "tests/test_shard_group.cc",
+        "harness/gate7c_rows.sh",
+        "harness/stall_load*",
+        "harness/t8_*",
+        "harness/t2_*",
+        "docs/mechanisms/journal-durability.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
+      "updated": "2026-11-30T08:19:05"
+    },
     "merge-stream": {
       "accepted": {},
       "after": [],
