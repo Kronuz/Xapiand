@@ -17,6 +17,11 @@ today.
   group after a crash replays (P_H, E] and serves every acknowledged write. A mutant without the check
   fails the first test (`--fails-without`).
 - A2 The suite passes: the `build-test` check.
+- A4 Value test, stable refusal (durability re-check F2, job 261130-090540-263d6e): the open refuses
+  through consensus's gated `Driver::recover(..., accept, ...)` with the index's head and applied term
+  (strata:applied-term) before Start, so no election can append. Opening a refused group 10 times in a
+  row refuses every time with the same P_H and E, and every journal, index and volume file stays
+  byte-equal across all 10. A mutant that recovers ungated is killed (`--fails-without`).
 - A3 [artifact] `docs/mechanisms/` states the open's three refusals (index older, journal older, journal
   missing) and what each leaves on disk; `CHANGELOG.md` names it.
 
@@ -28,6 +33,13 @@ and consensus pins to these and confirms with the reviewer's stalejournal probe 
 - Lead, 2026-11-24: journal-replaces-wal's durability review round 3, S1, blocking. The check lives in
   strata (one place), not in Xapiand decoding consensus's and strata's formats (the contributor's Blocked
   on 13 rules that out).
+
+- Lead, 2026-11-30, third round (re-check F2 open at strata:265e046e): the after-Start check cannot
+  refuse stably; a lone voter's election appends before E is read, so each retry erodes the gap and the
+  next open corrupts. The refusal moves to consensus's recover gate, which needs the applied term:
+  this quest lands after strata-applied-term and wires the gate (A4). Before code, the contributor
+  writes the open's lifecycle table (every step from recover to the first append, which reads and
+  which writes) and sweeps every open path for other writes before the check. Owner informed.
 
 ## May land early
 Nothing: the refusal and its tests land together.
