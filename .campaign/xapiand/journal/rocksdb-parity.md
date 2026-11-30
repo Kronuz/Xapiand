@@ -1,6 +1,6 @@
 # rocksdb-parity: journal
 
-State: waiting on jobs 261125-044001-59906a 261125-043931-f778e3 261125-041712-dedde3 261125-041728-c7bab8
+State: ready for review
 Quest: .campaign/xapiand/quests/rocksdb-parity.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -100,31 +100,31 @@ Launch 1 (2026-11-24): first commit, gap table, one strata-only task.
    the follow-up that could lift the postings cap; search-runs.md points at it (strata:5f3ec344,
    docs only, not pushed: the push would cancel 60e6cf55's CI).
 
+8. Jobs read (after the outage):
+   - Suite 261125-064610-50f941 at strata:5f3ec344: 139 of 139 pass.
+   - Mutant 261125-043931-f778e3 (`mutant/rocksdb-parity/layout-cap`, 7c197c60): exactly two
+     failing CHECKs, index_test.cc:1862 and 1889, as named.
+   - Search smoke 261125-064615-6fb846 done; exclusive 261130-082027-ed2478 (the lead's rerun of
+     c7bab8, skipped when its smoke was cancelled in the outage) at strata:5f3ec344: A/A per query
+     0.995-1.058; 58 runs vs the tiers' 3 segments, per query: TOP_10 term 6.13x [5.63, 6.66]
+     (p99 2.18x), phrase 2.83x, AND 4.50x, COUNT term 15.6x; 16 runs: 2.20x, 1.67x, 2.06x, 4.23x;
+     0 mismatches. Per run: TOP_10 term 3.2 us, AND 5.7, phrase 6.7, COUNT term 0.78.
+   - Step-2 A/B 261125-020727-610311 (A = 31fcb7b3, B = 54b4c043): tenx1 fillseq wamp 1.30 -> 0.57,
+     CPU 2.27 -> 1.37 us/op, 1.15x [1.06, 1.27]; twox1 fillseq wamp 1.62 -> 0.58, 1.08x; random-key
+     rows within the A/A (2.6-17.5%; twox1 fillrandom 0.93 [0.90, 0.99] inside it); readall after
+     fillseq unchanged, digest eb2a3ad93b05aafe on both.
+   - msg-1 answered: the search row is measured (exclusive 261130-082027-ed2478, above); 64 runs
+     costs postings queries 2.8x to 6.1x per query, so postings layouts keep no runs (step 7) and
+     the cap's mechanism is named in sorted-runs.md "Why 64".
+   - Docs: strata:da6611f4 (search-runs.md exclusive section and per-run cost; sorted-runs.md
+     "Measured" step 2 and "Why 64" on the exclusive rows). Docs only after the suite's 5f3ec344;
+     not pushed (a push restarts CI).
+
 ## Next
 
-00. Read suite 261125-044001-59906a and mutant 261125-043931-f778e3.
-0. msg-1: read 261125-041712-dedde3 and 261125-041728-c7bab8 (still at strata:3292724f: the probe
-   sets max_runs explicitly, so the layout default does not change it); put the exclusive table (A, A2, B,
-   C) in `docs/perf/search-runs.md` "Exclusive A/B" and the note's "Why 64" numbers; answer msg-1
-   with them. Light numbers already pass 10% p99 on every TOP_10 row (see Blocked on).
-0a. Full suite 261125-035437-7398ae at strata:7ba472a4 (the lead merged
-   pending/rocksdb-parity/tier-tests into the quest branch and widened the file set; the earlier
-   261125-035316-b8b4f2 is cancelled). Mutants/tests/smoke read: size-gate failed only at 387, no-cap only at
-   345 416, no-key-ranges only at 437-441, tests 9f6c9c pass; smoke 4543a9: tenx1 fillseq
-   1.33x, wamp 1.25 -> 0.57; twox1 fillseq wamp 1.63 -> 0.58; readrandom 0.88 (1 trial).
-0b. Read jobs: tests 261125-020618-9f6c9c (e2c18e42); mutants 261125-020620-96fc88 (size-gate,
-   must fail only at merge_policy_test:387), 261125-020622-cd1920 (no-cap, only 345 and 416),
-   261125-020625-245609 (no-key-ranges, only 437-441); strict smoke 261125-020725-4543a9; exclusive
-   A/B with A/A 261125-020727-610311 (A = strata:31fcb7b3, B = 54b4c043; runs set 3 trials plus
-   readall over runs 3 trials); full suite 261125-020751-9cf6ff (tests outside the file set may
-   count on sequential keyed segments merging: a failure there is "Blocked on"). Keep or revert
-   step 2 on the exclusive rows; put them in `sorted-runs.md` "Measured" and Result.
-
-1. Read build-test 261125-013258-77d915 at strata:31fcb7b3 and the RocksDB rows
-   261124-231353-1ad1c6 (tenx1, twox1 at strata:19ddcbd0); put the fillseq rows against RocksDB in
-   `sorted-runs.md` and Result.
-2. Task 7 step 2: the runs' range index for gets and the run-count cap (N13); then settle flushes
-   under `run_bytes` (write amp 1.31 -> ~0.6 needs it; RocksDB's is 0.64).
+1. Review (durability lens per brief). After landing: task 7's remaining open item is none; the
+   same-session RocksDB rows (261124-231353-1ad1c6, unread) and every other row wait for A1's
+   exclusive rerun at the quest's end.
 
 ## Jobs read (launch 1)
 
@@ -202,51 +202,26 @@ journal test, before it lands):
 
 ## Blocked on
 
-File set: six test paths outside it carry `max_runs = 0` (commit strata:ff7b4d97 on
-`pending/rocksdb-parity/tier-tests`, patch also at ~/.scratch/rocksdb-parity/step2/outside-file-set.patch):
-test/catalog_host_test.cc, test/cold_hooks.hh, test/defer_io_test.cc, test/reclaim_backlog_test.cc,
-test/shared_read_test.cc, test/write_buffer_test.cc. Widen to them, then the quest branch
-fast-forwards to ff7b4d97.
-
-Resolved by the lead's decision (step 7). Was: msg-1's verdict (light probe; exclusive pending): 64 runs costs search more than 10% p99 on every
-TOP_10 row (term 2.5x, AND 1.5x, phrase 1.17x) on a sequentially keyed text index, against the
-tiers' 4 segments. `merge_policy::max_runs` is strata's default for every layout, prospect's search
-layout included (prospect's `basic_index_options<search_layout>` takes the default policy), so
-prospect inherits this when it next moves its strata pin. Options, none taken in this step (it
-changes the mechanism): (a) per-layout default: 64 for `document_layout` (keys and stored: no
-postings, only maps and the range index pay), 0 (tiers) for layouts with postings; (b) a lower cap
-for all (C = 16 in the exclusive job shows its cost); (c) merge adjacent runs when the index is
-idle (background work under load is not free); (d) a per-run skip by term bounds: no help on text
-(every run holds the common terms), only fields that follow the key. Recommendation: (a) before
-step 2 lands, a one-line default in `segment_policy` or the layout's options plus a test; prospect
-keeps the tiers it has measured. Lead's call: it changes prospect-visible behavior.
-
-Earlier question, superseded by the numbers above: the run cap trades search
-cost for bytes written. An index of text documents keyed in order (auto-increment ids) now holds
-up to 64 segments where the tiers held about 16, and each segment costs a query its setup
-(query-gap H20: 16 segments cost 1.03-1.58x before P6). Options: (a) keep 64 (KV parity: tenx1
-fillseq writes each byte once); (b) cap by layout, high for keys-and-stored layouts, the tier
-budget where postings exist; (c) lower the cap to 16 and accept rewrites past it. Recommendation:
-(a) now, (b) when a query row on a sequentially keyed text index is measured.
+Nothing. (The file-set widening and the run-cap question were settled by the lead: tier-test
+fixes merged at strata:7ba472a4; the cap follows the layout, step 7.)
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
+| A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row, main merged). Task 7's rows: tenx1 fillseq write amp 2.08 -> 1.31 (261124-231350-d66cf1) -> 0.57 (261125-020727-610311), CPU 2.84 -> 1.37 us/op; twox1 fillseq 1.62 -> 0.58; no row of the runs set regresses past its A/A. Search cost bounded by the layout cap (261130-082027-ed2478). Lands as an increment under "May land early". |
+| A2 | No log or record format changes in task 7 (merge policy, in-memory range index), so no crash test is owed; suite 261125-064610-50f941 (139/139 at 5f3ec344); mutants fail only at their named lines: 261124-231315-48aa2b, 261125-020620-96fc88, 261125-020622-cd1920, 261125-020625-245609, 261125-043931-f778e3. |
+| A3 | Whole quest: the gate table at the landed commit is A1's. This increment's rows are in strata `docs/mechanisms/sorted-runs.md` "Measured" and `docs/perf/search-runs.md` (strata:da6611f4). |
 
 ## Result
 
-Task 7 step 1 (D9 wired), strata:19ddcbd0, note `docs/mechanisms/sorted-runs.md` (strata:31fcb7b3):
-the index passes each segment's key range to the merge policy, so a sequential load's segments
-settle as runs instead of merging by size. tenx1 fillseq: 37% fewer bytes written (write amp 2.08
--> 1.31), 1.35x less CPU per op (2.84 -> 2.10 us), 34% less peak RSS (134 -> 89 MiB); every other
-row in the runs set ties (job 261124-231350-d66cf1). Against the gate's RocksDB (wamp 0.64, CPU
-1.68 us): bytes written 3.2x -> about 2.0x, CPU 1.97x -> about 1.25x, pending the same-session
-rows of 261124-231353-1ad1c6. Open: step 2 (range index, run cap, settling flushes under
-`run_bytes`).
+Task 7 (D9 sorted runs), steps 1-2 and the layout cap, strata:19ddcbd0..da6611f4. A segment whose
+key range overlaps no other is a run and never merges for size; past the layout's cap the smallest
+key-adjacent runs merge; `key_ranges` lets `lookup_key` and `get` probe one run. The cap is the
+layout's (`segment_policy::max_runs`): 64 for `document_layout`, 0 (the tiers) for postings layouts.
+tenx1 fillseq: write amp 2.08 -> 0.57, CPU 2.84 -> 1.37 us/op, peak RSS 134 -> 64 MiB; random keys
+unchanged. Notes: `docs/mechanisms/sorted-runs.md`, `docs/perf/search-runs.md`; probes
+`bench/kv/probes/rocksdb-parity/runs-readall.sh`, `search-runs.sh`.
 
 ## Rulings I made
 
