@@ -10,6 +10,10 @@ list(FILTER cluster_definitions EXCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJ
 set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${cluster_definitions}")
 
 set(CLUSTER_SRC "${PROJECT_SOURCE_DIR}/src/cluster")
+# Imported targets' headers (OpenSSL's) as user includes: as -isystem they come after a compiler's
+# configured -I/usr/local/include, which on Homebrew may hold another OpenSSL's headers (consensus's
+# admission.h picks its calls by OPENSSL_VERSION_NUMBER).
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 
 add_library(xapiand_cluster_rpc STATIC "${CLUSTER_SRC}/rpc.cc" "${CLUSTER_SRC}/rpc_methods.cc")
 target_include_directories(xapiand_cluster_rpc PUBLIC "${PROJECT_SOURCE_DIR}/src")

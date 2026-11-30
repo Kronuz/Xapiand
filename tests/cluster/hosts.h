@@ -196,6 +196,13 @@ struct Host {
 			pins[n] = certs.pin("node" + std::to_string(n));
 		HostTransportOptions options;
 		options.member_of = [](GroupId, NodeId) -> std::optional<Member> { return std::nullopt; };
+		options.open_of = [](GroupId) {  // no group is stored: required, never sent
+			GroupOpen o;
+			o.cluster.fill('X');
+			o.group.fill('G');
+			o.epoch.fill('E');
+			return o;
+		};
 		std::vector<HostLoop> at;
 		for (auto& l : loops)
 			at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
