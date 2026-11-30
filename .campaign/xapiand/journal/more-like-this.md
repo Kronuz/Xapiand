@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: ready for review (CI at the pushed head pending; pre-existing reds there: test_loop_yield :816/:820 and :703)
+State: working: review round (L1-L3 done at Xapiand:114f9e80b, mutant jobs 261130-145757-a40229 261130-145801-b0132a; overlap@10 run pending the Xapian-only build)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,22 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Lead's diff read, L1-L3 (Xapiand:114f9e80b). L1: `Liked` (src/more_like_this.cc) merges the liked
+terms per (field, term) as each document is read, no positions, and refuses with the 400 the moment the
+distinct terms pass the cap, in `_more_like_this` and in ?nearest/?fuzzy (which had no cap);
+`more_like_this_query` and `similar_query` take the cap as a defaulted parameter (as
+`document_terms` does), no knob in a production path. L2: a term counts once however many documents
+hold it, and statistics are read once per distinct term (unliked terms read none). L3: `_fields`,
+`nearest.field`, `fuzzy.field` refuse a path no document has through `field_prefix`; the earlier
+`_fields` test (`prefix.field.empty()`) never failed, as every path has a prefix (the lead's belief
+that `_fields` refused was not so), so both paths now use `schema_has`, a walk of the schema's
+properties (a namespace accepts any name). Tests: `test_liked_terms_cap` (at the cap accepted, one
+less refused for "distinct terms" before a later missing id is read, the same document three times
+counts once, ?nearest and ?fuzzy at and under the cap), `test_similar_unknown_field` (nearest,
+fuzzy, `_fields`); local 545 checks. Mutants (tests/test_more_like_this_mutants.sh): no-gather-cap
+261130-145757-a40229 (A5), unknown-field-ok 261130-145801-b0132a (A4). Class swept: every path
+that reads liked terms (DSL ids, DSL texts, unlike, ?nearest, ?fuzzy) goes through `Liked`.
 
 Round 3 done at Xapiand:6512e5a2e (pushed). CI at cb0f4e7c9 failed the docs E2E (and the
 sanitizer jobs' E2E) on 3 assertions, one cause: `docs_to_postman.py` builds the query with
