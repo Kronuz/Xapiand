@@ -1,9 +1,45 @@
 # cluster: journal
 
-State: waiting on jobs 261130-130315-081641 (A4 cluster_node_*, cluster_server_*, rpc_methods at Xapiand:baf25b9d3), controls 261130-130318-01f64e (multicast-no-dial: multicast), 261130-130320-472179 (root-forgets: root), 261130-130322-cbd06b (standing-any-answer: standing), cluster check 261130-130330-ed723b (expected red: the server's startup does not run cluster::Node, B6, and no token join, M4), no-walk 261130-130330-f864e4 (expected red: the search task), CI on the push of this journal's commit; B4 and B6 for the lead
+State: waiting on jobs 261130-143046-edef63 (A4 cluster_node_*, cluster_server_*, cluster_process_*, rpc_methods at Xapiand:349229200), controls 261130-140228-d3e099 (standing-any-answer-2: standing), 261130-140232-9f175d (standing-no-rotate: standing), 261130-143050-cf9e59 (server-no-start: process three), verify cluster 261130-143102-688141 (expected red: read, search, aggregations, failover, replay need B4; membership needs GET / to list the directory, B8) and no-walk 261130-143102-1fd791 (expected red), CI on this push; B4, B7 and B8 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (4): read last round. A4 tests 261130-130315-081641 passed; controls multicast-no-dial and root-forgets
+killed; standing-any-answer 261130-130322-cbd06b SURVIVED (the test only checked `down` within 2 s, which the
+mutant still reached between answers). CI at Xapiand:2add77b9d (run 46512759538): docs E2E and TSan green;
+"Unit tests under TSan" and "under ASan + UBSan" red on `cluster_server_standing` (nodes 2 and 3 never `up` again
+after node 1's restart); "Build + unit + smoke" red at `async_check --strict`: 14 unclassified hits in
+`src/cluster/membership_root.*` and `node.*` (start/stop paths on the main thread), rows outside the file set (B7).
+
+(a) The standing gap, and the bug it hid: the test now holds node 1 stopped 3 s after `down` and checks no `up`
+or `suspect` follows and `standing()` stays `down`. At the old code that failed the restart check
+(locally 2 of 20, as CI's sanitizers did): once nodes 2 and 3 lost the root leader, each answered the other naming
+no leader, and an answer with no leader kept the same contact, so neither asked node 1 again. Fix
+(Xapiand:089a5cb13): an answer naming no leader (or this node) moves the contact to the next other member in the
+directory (the same contact when there is none, which multicast's first contact needs). Class (the keepalive
+target's transitions on an answer): names its sender (stays, refreshes standing), names another node (follows
+it), names none (rotates, the fix), a miss from the leader (rotates after `suspect_after`), a miss from a contact
+(rotates). Tests: `standing` (hold, then restart) for none-and-miss, `form`/`down`/`multicast` for the rest.
+Locally: server 4 cases x3 and node 4 cases green; standing-any-answer-2 mutant fails 6 and 8 of 20.
+Controls: `mutant/xapiand/cluster-standing-any-answer-2` (Xapiand:3a5b6a355) and
+`mutant/xapiand/cluster-standing-no-rotate` (Xapiand:3b9a39569).
+
+(b) B6 built (Xapiand:349229200), msg-3: `--cluster-cert/--cluster-key/--cluster-ca` (PEM, until M4),
+`--cluster-port` (9880), `--seed HOST[:PORT]`, `--no-multicast`; `XapiandManager::run` starts the node on the main
+thread before setup, `join()` stops it first; node 1 holds the root in `.xapiand/root` (R24). The server sees only
+`src/cluster/server.h` (std types); the libraries moved to `src/cluster/CMakeLists.txt`, linked into
+XAPIAND_OBJ under TLS (consensus's transport on with TLS, not only with tests). Without the options a server is
+as before: `tests/cluster/test_cluster_process.py single` (HTTP port alone, no UDP socket, no root directory, no
+cluster log line, exit 0). `three`: three processes from one seed apply a directory of three, node 1 holds the root,
+node 3 killed is logged `down` at node 1 in 1111, 1194, 1373 ms, all exit 0 on SIGTERM. Control
+`mutant/xapiand/cluster-server-no-start` (Xapiand:ce7144870). Notes: mechanism note "The server", site
+`options.md` "Cluster".
+
+The cluster check cannot turn green this round: read, search, aggregations, failover and replay need the shard map
+and write path (B4), and its membership item reads `GET /`'s `nodes`, which `node_obj` in
+`src/server/search_views.cc` (not in the file set) does not list (B8); its nodes also need the cluster options
+(the harness's `--node-args`, B8).
 
 2026-11-30 (3): msg-2 answered: master merged (Xapiand:3c1074cdb, clean; it brings `harness/async_allowlist.tsv`'s
 `LeaderHints` row, B5); `harness/async_check.sh --strict` exits 0 there (279 hits: allow 263, owed 0,
@@ -96,13 +132,12 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read this round's jobs (State) and CI at the pushed head.
+1. Read this round's jobs (State) and CI at the pushed head (B7's rows decide "Build + unit + smoke").
 2. The shard map over the root's placement records (`strata::placement::namespace_record`) replacing
    `StaticShardMap`, groups on `rf` nodes through `strata:group-install`, and the HTTP write path calling
    `route_write`: needs the lead's ruling on Blocked on B4 (the write path's files).
 3. The token join (M4, A7-A9) against strata's consensus pin once strata-journal-behind moves it to
-   consensus:deb12f7, then the server's startup running `cluster::Node` (B6), then the cluster check's
-   membership item.
+   consensus:deb12f7, replacing the certificate options; the cluster check's membership item (B8).
 4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 
 ## Dependencies at 2026-11-30
@@ -120,7 +155,28 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B6 (lead): the server's startup and shutdown running `cluster::Node` need `src/manager.*` and `src/opts.*`,
+- B7 (lead): CI's `async_check --strict` red on 14 unclassified hits in `src/cluster/membership_root.*`, `node.*`
+  (Node's start and stop on the server's main thread: the root group's loop join, `blocking()`'s promise,
+  directory creation, the election and drain polls). Rows checked locally (`--allowlist` on a copy: unclassified 0):
+  ```
+  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	2	the root group's own loop thread is joined, and blocking() waits on its work, from Node::start and Node::stop on the server's main thread, never on a cluster or HTTP loop (cluster R23)
+  src/cluster/membership_root.cc	file	.	allow	4	the root group's directories are made and opened by RootRecords' constructor, from Node::start on the server's main thread before any loop runs (cluster R23)
+  src/cluster/membership_root.cc	sleep	.	allow	3	open() waits for the lone voter's election (at most 2 s) and close() and ~Group for the group's last turns, from Node::start and Node::stop on the server's main thread (cluster R23)
+  src/cluster/membership_root.h	file	.	allow	1	RootRecords takes the root group's directory, opened in its constructor on the server's main thread (cluster R23)
+  src/cluster/node.cc	sleep	.	allow	2	Node::stop polls the seeds' and the transport's drain from the server's main thread, never a loop's (cluster R23)
+  src/cluster/node.cc	wait	thread\.join	allow	1	Node::stop joins the cluster's loop threads from the server's main thread, after they stopped (cluster R23)
+  src/cluster/node.h	file	.	allow	1	NodeOptions names the root group's directory, a path only (cluster R23)
+  ```
+  Options: (a) the lead adds the rows to `harness/async_allowlist.tsv`; (b) widen the file set to it.
+  Recommendation (a), as for B5.
+- B8 (lead): the cluster check's membership item. (1) `GET /` must list the directory (`nodes`: name, leader),
+  from `node_obj` in `src/server/search_views.cc`, which is the `api` task's / outside this file set; the
+  directory's members carry node, cluster port and pin, and names come from the root's records. (2) The check's
+  command starts nodes with no cluster options; `harness/cluster/run.sh check` needs a CA and per-node
+  certificates and `--node-args`/`--join-args` with the cluster options (in this file set; I can do it with (1)).
+  Options: (a) widen the file set to `src/server/search_views.cc` for `node_obj`'s `nodes` only; (b) leave it to
+  the `api` task. Recommendation (a) after B4, so read and membership go green together.
+- B6 closed (msg-3): built at Xapiand:349229200. Was: B6 (lead): the server's startup and shutdown running `cluster::Node` need `src/manager.*` and `src/opts.*`,
   outside the file set. The hook: at startup, with a cluster port configured, build `NodeOptions` (node id and
   cluster from the certificate, `--seed`, multicast on by default per Q7 (b), root directory
   `<data>/.xapiand/root` on the founder) and `start()`; at shutdown `stop()` before the HTTP side drains. Its
@@ -153,7 +209,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -168,6 +224,17 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R23: Node's start and stop block the calling thread (the root's election, drains, loop joins) and run on the
+  server's main thread only, before the loop and in `join()`; the async check's rows say so (B7).
+- R24: until the token join places the root's replicas, the node whose certificate names id 1 holds the root
+  group (a lone voter in `.xapiand/root`): ids come from the root's counter (M1), so 1 is the founder's; nodes
+  2 and up join through `--seed` or multicast. The cluster id is the URI's 32 hex digits (M1's 16-byte id);
+  any other URI is refused at start (`EX_CONFIG`), naming it.
+- R25: cluster events log at forced notice (as the listening lines), so a default-verbosity server shows joins,
+  directory versions and `down`.
+- R26: the cluster port binds `--bind-address`, else the detected node address, which it also reports; one
+  address for both until a separate advertise address is needed.
 
 - R19: the root group is a lone voter on the node given a root directory, its own journal host (not the shards'
   `ShardGroups`, which is `src/database`'s), syncing in `FlushMode::full`: node records are rare and are the
