@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: waiting on jobs 261130-132918-150eae, 261130-132923-46b3a4 and arm64 at the pushed head (t1_census fix 3a7b0fb7f); FreeBSD rows: see Blocked on
+State: waiting on jobs 261130-132918-150eae, 261130-132923-46b3a4 and arm64 46517376114 at 8046fb3ca (t1_census fix 3a7b0fb7f); FreeBSD rows: see Blocked on
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,7 +38,7 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
 
 ## Next
 
-1. Read 150eae (passes) and 46b3a4 (must fail); arm64 dispatch at the pushed head: t1_census must PASS.
+1. Read 150eae (passes) and 46b3a4 (must fail); arm64 46517376114 at 8046fb3ca: t1_census must PASS.
 2. Read jobs 4be5bd, 7a3944, cfa808, 73b68a (the three fails-without must fail) and the probe 490300 (R2: if it
    fails, root-cause it first); CI, arm64 and FreeBSD at the pushed head (shard.cc changed, so both rows
    re-dispatched there). c8e906 (A1 at 5537c8206) was cancelled for 7a3944.
