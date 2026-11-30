@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: working: review round (L1-L3 done at Xapiand:114f9e80b, mutant jobs 261130-145757-a40229 261130-145801-b0132a; overlap@10 run pending the Xapian-only build)
+State: waiting on jobs 261130-145757-a40229 261130-145801-b0132a (L1/L3 mutants), 261130-150724-c56426 (overlap@10 vs the Xapian-only release, cfc2a5b80), 261130-151542-c60666 (test_loop_yield at the merged head 4f2b9059e); then write the "Against the Xapian-only release" section of docs/mechanisms/more-like-this.md from .scratch/xapiand/mlt-overlap/run1
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,11 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Master merged (Xapiand:4f2b9059e, master-rows-after-jrw at e7c7bf85e). Overlap run: the script is
+.scratch/xapiand/mlt-overlap/overlap.py (outside the file set: harness/ is not in it, uncommitted);
+ours = this worktree's build/bin/xapiand at Xapiand:114f9e80b's code, theirs = `origin/xapiand` at
+Xapiand:cfc2a5b80 built in ../xapian-only (cmake -G Ninja, RelWithDebInfo; it prints 1.0.0-alpha.10).
 
 Lead's diff read, L1-L3 (Xapiand:114f9e80b). L1: `Liked` (src/more_like_this.cc) merges the liked
 terms per (field, term) as each document is read, no positions, and refuses with the 400 the moment the
