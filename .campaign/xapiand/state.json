@@ -22970,6 +22970,8 @@
       "after": [
         "cjk-words"
       ],
+      "base": "fd670739565412cfe494e2d5bb92e43e93331299",
+      "branch": "quest/xapiand/more-like-this",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -23149,12 +23151,13 @@
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
-      "reason": "",
+      "reason": "started by force: overlap with master-rows-after-jrw is only its broad src/engine/** and src/server/** globs (set before the cause is known); its fix is expected in the shard/turn path; it lands first",
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T08:30:33"
+      "updated": "2026-11-30T08:31:14",
+      "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
