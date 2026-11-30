@@ -36356,15 +36356,11 @@
       "provides": [
         "strata:journal-behind"
       ],
-      "reason": "weekly quota exhausted (campaign-v3 msg-384); results wait for the lead at the reset (resume-2026-11-30.md)",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "until": [
-        "2026-11-30T05:00"
-      ],
-      "updated": "2026-11-25T08:08:53",
+      "updated": "2026-11-30T08:20:39",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
