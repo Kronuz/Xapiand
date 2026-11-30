@@ -104,14 +104,12 @@ What differs, measured (the Xapian side by its answers only):
    ours takes the rarest strong term (1 to 4 matches in the five sources probed; "frank", df 3,
    for account 780), the release one of 20 to 34 matches. Across five sources and `n_term` 1, 2, 3, 5, 10
    the two servers' matched sets were never equal.
-2. How the top ten of the same weight class is ordered. Both rank by BM25, with this engine's
-   statistics (deleted documents counted, shard-local lengths) against Xapian's; the sets differ
-   before the order does (point 1), so the order alone is not measured.
+2. How the same terms are ranked is not measured: the matched sets differ first (point 1), so any
+   difference between this engine's weights and the release's is mixed into it.
 3. `total` is exact here. The release's `total` with `limit=10` is an estimate (multiples of 10: 100,
    200, 300); with `limit=1000` it equals the matches.
-4. Field weighting: neither side weights fields; `field=personality` takes the field's stemmed and
-   plain terms alike on both. Without `field` the overlap rises to 0.45 as the numeric and date terms
-   of the source (shared by the same few documents) dominate both.
+4. Without `field` (every field) the overlap rises to 0.45; the cause is not examined. Neither side
+   was given field weights.
 
 The causes in 1 are inferred from the matches and the terms' document frequencies (INFO), not from the
 release's code. The overlap would rise by taking terms as the release does (no term from more than
