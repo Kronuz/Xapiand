@@ -70,13 +70,22 @@ its proposer's term in its high 32 bits (`chunked_id`). Every function reads the
 
 Files live in the index's directory under the file set's `app.` prefix, written positionally (a retry rewrites
 the same bytes) and never unlinked by apply: the group unlinks a retired file once a bundle that omits it
-publishes.
+publishes. A write owes that checkpoint anyway (its commit or autocommit); an entry that retires a file no write
+names does not, so the application reports it (`ShardApplication::freed`) and the shard owes one:
+
+| Event | Where | Endpoint's `freed_`, `applied_`, `modified` | Autocommit |
+|---|---|---|---|
+| an abort (a final with no writes: a client that left mid-upload, a failed final, a failed chunked command, A9's ready point) or an open command of an earlier term retires its files | the group's chore, after the entry applied | +1, +1, true | touched |
+| a commit's checkpoint publishes (`commit_group`) | the turn's holder | `freed_covered_` rises to `freed_` as read before it; `modified` stays true when `applied_` moved during the checkpoint | |
+| the catalog's commit chore commits the engine (`commit_blocking`, a demotion) | a catalog worker, no pin | unlinks nothing: `modified` stays true while `freed_` is past `freed_covered_` | |
+| the autocommit fires | the control loop, then the turn | the checkpoint omits the retired file, which the group unlinks | |
 
 ## The group of an index
 
 `src/database/shard_group.h`, `ShardGroups` and `ShardGroup`. The process keeps one journal host over
 `.xapiand/journal` in the data directory (Xapiand's own namespace, beside its system indexes) (`DatabasePool::set_journal`, called by the manager), its group loop on a
-thread of its own, and two chore threads the groups apply on. The journal's IO completes inline on the loop's
+thread of its own (`Xapiand:JL`), and two chore threads the groups apply on (`Xapiand:JC00`, `Xapiand:JC01`); T1's
+thread census allows both names. The journal's IO completes inline on the loop's
 thread, and its `PosixIO` takes `engine::strata::posix_io_options()`, as the indexes' do: the flush mode is
 completion's `FlushMode::plain` by default and `FlushMode::full` under `--full-flush-ordering` (D177). On macOS plain
 syncs with `fsync` and orders with the barrier, full with `F_FULLFSYNC` at both; the per-volume barrier warning
@@ -167,11 +176,28 @@ None refuses a write at its buffer, and neither does the group:
    meet a full log. A checkpoint raises the cut to what was placed before it began, never lowers it, so
    checkpoints that overlap never subtract twice.
 2. **A full log.** A proposal that consensus still refuses as `LogFull` (an upload's chunks, which hold no turn
-   and do not checkpoint at half, or applies behind) runs a checkpoint in the turn, taking it when it holds only a
-   pin (`ShardGroup::checkpoint_in_turn`), and proposes again; consensus retires the cut log's entries a
-   command's worth per step, so the following attempts drain it. A log still full after that, or a refusal
-   that passes with time (busy, not the leader, not ready), answers 503 naming consensus's reason; an entry
-   too large or a duplicate request is a proposer's bug and answers 500.
+   and do not checkpoint at half, or applies behind) waits on a checkpoint that cuts the log, run in the turn and
+   taking it when it holds only a pin (`ShardGroup::checkpoint_in_turn`), and proposes again. Concurrent writers
+   may refill what a cut freed, so a refused writer waits on as many checkpoints as it meets, never on a count of
+   attempts or a timeout. Each consensus step retires about a command's worth of the cut log (one entry of about
+   1 MiB), so a proposal may meet a full log again right after a cut; it proposes again after each checkpoint
+   until it fits. It ends placed, or with the checkpoint's own error. Why the wait ends:
+   - **Every waiting entry fits an empty log.** Consensus refuses an entry over `command_bytes` (1 MiB) as
+     `TooLarge` before it checks the log's room, and its open refuses a bound under `rpc_bytes` (2 MiB), which is
+     at least `command_bytes` (consensus `core.h`, `handle(Propose)` and the core's constructor). So only an entry
+     that fits once the log is cut meets `LogFull`; larger commands are chunked (D12).
+   - **Each wait frees the log.** A checkpoint cuts all the group applied before it began, and each consensus step
+     it drives retires at least one cut entry, so the log empties unless other writers refill it, and then each
+     refusal is their placement: the shard makes progress, though no writer is promised the next room.
+   - **A close wakes it.** A group closing refuses every proposal from its start, and a checkpoint racing the close
+     answers `closed`: the waiter ends with 503 (`not_available`), at its next proposal or its checkpoint
+     (`test_a_full_log_waiter_fails_when_its_group_closes`), whether the catalog closes the index or replaces a
+     fenced one. A pinned writer waiting for the turn has the turn's own deadline (`turn_timeout`, 503).
+
+   A refusal that passes with time (busy, not the leader, not ready) answers 503 naming consensus's reason; an
+   entry too large or a duplicate request is a proposer's bug and answers 500. `ShardGroups::log_bytes` sets the
+   bound groups open with, so a test shrinks it (`test_concurrent_uploads_into_one_shard_all_stream`: three uploads of
+   five times a 4 MiB bound at once into one shard, none refused).
 3. **RESTORE.** An object the server left unwritten (any 5xx in its result) makes the RESTORE's own answer that
    status; its items say which objects. A client's object refused for itself (a 4xx) leaves the answer 200, as
    before.
@@ -236,10 +262,28 @@ The HTTP levels (D4) are flags of a request's use of an index (`src/database/fla
 | `read=linearizable`, `?volatile` | `DB_LINEARIZABLE` | `Shard::engine_for_read` awaits `caught_up` (the group's `read_applied` barrier) before its refresh. |
 | `?commit` | `DB_REFRESH` | `ack=quorum&refresh=true`; any other level beside it answers 400. |
 
-`read=prefix` reads what has applied, refreshing first when the shard is dirty. The engine's marks are atomic and
-cleared before their work (`Core::refresh`, `Core::commit`), so an apply on the chore that lands meanwhile marks
-the shard again. A metadata write (a schema's, a setting's) is always at `quorum`. A RESTORE's refresh levels ask
-nothing more of its closing commit, which refreshes.
+`read=prefix` reads what has applied, refreshing first when the shard is dirty. A metadata write (a schema's, a
+setting's) is always at `quorum`. A RESTORE's refresh levels ask nothing more of its closing commit, which refreshes.
+
+### A read's refresh
+
+The engine's `Core` counts what reads owe in a `Freshness` (`src/engine/strata/freshness.h`): the visible applies,
+and the applies the published view holds. `dirty()` is the second below the first. A read
+(`ShardEndpoint::fresh`) checks it with no turn: clean, it reads the published view; dirty, it takes the turn and
+refreshes. A refresh lowers nothing before its view is published, so a read that finds the shard clean reads a
+view holding every apply counted before its check, its own write's among them.
+
+| Event | Where | Applies | Published | `dirty()` after |
+|---|---|---|---|---|
+| a visible apply (`applied_by_group`; a transaction that changed what reads see) | the group's chore; the turn's holder | +1, once the index holds it | | true |
+| a refresh begins (`Core::refresh`, `Core::commit`, `reclaim`, an owed flush in `apply_t`, `checkpointed`) | the turn's holder; the group's chore under the turn; the merge chore | read once: its `target` | | unchanged |
+| its `index->refresh()` publishes | same | | raised to `target`, never lowered | true only when an apply landed after `target` was read |
+| its `index->refresh()` throws | same | | unchanged | unchanged: the applies stay owed |
+| the index opens, or closes after its commit | the catalog, the close | | raised to the applies | false |
+
+Overlapping refreshes (the merge chore's `reclaim` beside the turn) each raise the published count to their own
+`target`, and the larger stands. A commit's `pending` mark stays a flag, cleared before its work, so an apply
+landing meanwhile marks it again, and set again on a failure.
 
 ## Proof
 
@@ -268,7 +312,11 @@ nothing more of its closing commit, which refreshes.
   is clean after `refresh=true` and `?commit`, `wait_for` at `none` waits for the apply, unknown levels answer
   400), `test_a_restore_at_ack_none_reports_no_versions`. `tests/test_pool.cc`
   (`test_a_lone_voter_reads_its_writes`): a get and a search right after each write see it.
-- `tests/test_pool.cc`: `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
+- `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
+  `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume is
+  unlinked by it), `test_the_catalogs_commit_keeps_a_freed_volume_owed` (the catalog's engine commit
+  keeps the mark), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
+  log waits on a checkpoint, above), `test_a_full_log_waiter_fails_when_its_group_closes` (a close wakes it with 503), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),
   `test_an_index_inside_the_journal_is_refused` (paths inside the journal answer `invalid` and create nothing; a
   stray directory is moved aside), `test_an_index_without_its_journal_refuses_and_keeps_its_volumes` and

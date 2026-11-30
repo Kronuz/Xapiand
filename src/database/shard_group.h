@@ -133,6 +133,10 @@ public:
 	// (engine::strata::Shard::applied_by_group), whatever level the command was proposed at.
 	std::function<void()> applied;
 
+	// Called on the group's chore once an entry retired a file no write names (an abort, an open command of an
+	// earlier term): its space is freed only by the next checkpoint, which the shard then owes.
+	std::function<void()> freed;
+
 private:
 	// The command an entry applies, its staged bytes read by its effects (they read the file set; the
 	// transaction, which follows them at the same entry, cannot).
@@ -140,6 +144,7 @@ private:
 		std::uint64_t index = 0;
 		std::optional<Command> command;   // none: not a command, or a final whose chunks were retired
 		std::uint64_t id = 0;             // a final's
+		bool freed = false;               // it retired a file no write names
 	};
 
 	const Resolved& resolved(const state& s, const strata::group::entry& e) const;
@@ -193,6 +198,10 @@ public:
 	// The journal's directory, as constructed: the pool refuses an index path inside it.
 	const std::string& directory() const noexcept { return directory_; }
 
+	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
+	std::size_t log_bytes() const noexcept { return log_bytes_; }
+	void log_bytes(std::size_t bytes) noexcept { log_bytes_ = bytes; }
+
 	// The options the journal's IO was built with (engine::strata::posix_io_options()): `--full-flush-ordering`
 	// reaches the turn log's ordering barrier, and its per-volume warning names the switch (D10).
 	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
@@ -200,18 +209,19 @@ public:
 	kronuz::journal::IO& journal_io() noexcept { return host_->io(); }
 
 private:
-	// A task scheduler driven by a thread of its own until end().
+	// A task scheduler driven by a thread of its own, named `name` (Xapiand:JL the loop, Xapiand:JC<i> a chore), until end().
 	struct Driven {
 		task::blocking_scheduler scheduler;
 		std::atomic<bool> quit{false};
 		std::thread thread;
-		void begin();
+		void begin(std::string name);
 		void wake();
 		void end();
 		task::scheduler_ref ref() { return task::scheduler_ref::of(scheduler); }
 	};
 
 	std::string directory_;
+	std::size_t log_bytes_ = LOG_BYTES;
 	kronuz::journal::PosixIOOptions io_options_;
 	kronuz::journal::InlineCompletion io_;
 	std::unique_ptr<kronuz::journal::Host> host_;
@@ -231,6 +241,7 @@ struct ShardGroup {
 	ShardApplication app;
 	ShardGroups::group_type group;
 	kronuz::journal::IO* directory;   // the slot's, where the file set lives; blobs are read through it
+	const std::size_t bound_bytes;   // the log's bound in bytes it opened with (ShardGroups::log_bytes)
 	std::optional<ChunkedIds> ids;   // this leader's chunked-command ids, on the loop
 	std::atomic<std::uint64_t> checkpointed{0};   // the log index the last checkpoint() published through
 	// Run on the chore after every checkpoint() publishes, with the index as it committed it: the engine's view
@@ -251,7 +262,7 @@ struct ShardGroup {
 	~ShardGroup();
 
 	// A placement left the log at or past half its bound in bytes or entries: the pressure trigger (L1).
-	bool pressed() const noexcept { return log_bytes() >= LOG_BYTES / 2 || log_entries() >= LOG_ENTRIES / 2; }
+	bool pressed() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.

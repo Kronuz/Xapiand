@@ -259,6 +259,13 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		group_ = std::make_unique<ShardGroup>(*groups, directory, index);
 		auto* eng = &dynamic_cast<engine::strata::Shard&>(*engine_);
 		group_->app.applied = [eng] { eng->applied_by_group(); };
+		group_->app.freed = [this] {
+			// A position of the commits with no turn: the next commit's checkpoint unlinks the freed file.
+			freed_.fetch_add(1);
+			applied_.fetch_add(1);
+			modified.store(true);
+			XapiandManager::schedule_autocommit(*this);
+		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
@@ -413,6 +420,10 @@ ShardEndpoint::commit_blocking()
 	} unlock{*this, locked};
 	InlineEngine inline_engine(*this, "the catalog's commit chore runs on a worker");
 	engine::sync_wait(do_commit(*engine_));
+	if (freed_.load() != freed_covered_) {
+		modified.store(true);   // a freed file waits for the group's checkpoint, which commit_group runs
+		return;
+	}
 	committed_ = applied_.load();
 }
 
@@ -499,12 +510,15 @@ ShardEndpoint::commit_group()
 		co_return false;
 	}
 	auto& eng = dynamic_cast<engine::strata::Shard&>(*engine_);
+	const auto covers = applied_.load();
+	const auto freed = freed_.load();
 	try {
 		co_await checkpoint(*group_);
 	} catch (...) {
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
 	}
-	modified.store(false, std::memory_order_relaxed);
+	freed_covered_ = freed;
+	modified.store(applied_.load() != covers);   // a file freed meanwhile (app.freed) owes the next checkpoint
 	set_revision(eng.revision());
 	co_return true;
 }
