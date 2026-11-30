@@ -158,14 +158,40 @@ static void test_minimum_should_match() {
 	CHECK_EQ(m(MsgPack("-2"), 10), 8u);
 	CHECK_EQ(m(MsgPack("-25%"), 9), 7u);       // 9 * 25 / 100 = 2, all but 2
 	CHECK_EQ(m(MsgPack("75%"), 9), 6u);
+	CHECK_EQ(m(MsgPack("-25%"), 3), 3u);       // 3 * 25 / 100 = 0 left out: all 3
 	CHECK_EQ(m(MsgPack(20), 10), 10u);         // more than there are: all of them
 	CHECK_EQ(m(MsgPack(-20), 10), 0u);
 	CHECK_EQ(m(MsgPack("250%"), 4), 4u);
 	CHECK_EQ(m(MsgPack("100%"), 0), 0u);
 	CHECK_THROW(m(MsgPack("thirty"), 10), ClientError);
 	CHECK_THROW(m(MsgPack("%"), 10), ClientError);
-	CHECK_THROW(m(MsgPack("2<90%"), 10), ClientError);
 	CHECK_THROW(m(MsgPack(true), 10), ClientError);
 }
 
-TEST_MAIN(test_select_matches_brute_force, test_select_values, test_minimum_should_match)
+// Conditions, as Elasticsearch's Queries.calculateMinShouldMatch: up to the first N all clauses,
+// past each N its spec.
+static void test_minimum_should_match_conditions() {
+	const auto m = [](MsgPack value, std::size_t clauses) {
+		return mlt::minimum_should_match(mlt::parse_minimum_should_match(value), clauses);
+	};
+	CHECK_EQ(m(MsgPack("3<90%"), 3), 3u);      // up to 3: all
+	CHECK_EQ(m(MsgPack("3<90%"), 2), 2u);
+	CHECK_EQ(m(MsgPack("3<90%"), 4), 3u);      // 4 * 90 / 100 = 3
+	CHECK_EQ(m(MsgPack("3<90%"), 10), 9u);
+	CHECK_EQ(m(MsgPack("2<-25% 9<-3"), 2), 2u);
+	CHECK_EQ(m(MsgPack("2<-25% 9<-3"), 3), 3u);    // 3 - 0
+	CHECK_EQ(m(MsgPack("2<-25% 9<-3"), 8), 6u);    // 8 - 2
+	CHECK_EQ(m(MsgPack("2<-25% 9<-3"), 9), 7u);    // 9 - 2: the second applies past 9
+	CHECK_EQ(m(MsgPack("2<-25% 9<-3"), 10), 7u);   // 10 - 3
+	CHECK_EQ(m(MsgPack("2 < -25%  9 <-3"), 10), 7u);  // spaces around '<'
+	CHECK_EQ(m(MsgPack("1<-5"), 3), 0u);           // never below zero
+	CHECK_EQ(m(MsgPack("1<5"), 3), 3u);            // never above the clauses
+	CHECK_THROW(m(MsgPack("3<"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("<90%"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("3%<90%"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("-3<90%"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("3<90% 5"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("3<<90%"), 10), ClientError);
+}
+
+TEST_MAIN(test_select_matches_brute_force, test_select_values, test_minimum_should_match, test_minimum_should_match_conditions)

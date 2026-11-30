@@ -25,9 +25,11 @@
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint64_t
 #include <limits>                  // for std::numeric_limits
+#include <optional>                // for std::optional
 #include <string>                  // for std::string
 #include <unordered_map>           // for std::unordered_map
 #include <string_view>             // for std::string_view
+#include <utility>                 // for std::pair
 #include <vector>                  // for std::vector
 
 #include "engine/document.h"       // for engine::Document
@@ -97,17 +99,22 @@ double idf(engine::doccount df, engine::doccount doc_count);
 // field, then term.
 std::vector<Selected> select_terms(const std::vector<Term>& liked, const std::vector<Term>& unliked, engine::doccount doc_count, const Selection& selection);
 
-// ?nearest and ?fuzzy (alpha.10): the best `n_term` of the `n_eset` best terms of the query's top `n_rset`
-// results, from the fields named (a field and everything under it) or of the types named (their type
-// characters); none named: every field. ?nearest searches with them; ?fuzzy adds them to the query.
-struct Similar {
-	enum class Mode { nearest, fuzzy };
-	Mode mode = Mode::nearest;
+// One expansion of ?nearest or ?fuzzy (alpha.10): the best `n_term` of the `n_eset` best terms of the
+// query's top `n_rset` results, from the fields named (a field and everything under it) or of the types
+// named (their type characters); none named: every field.
+struct Expansion {
 	unsigned n_rset = 5;
 	unsigned n_eset = 32;
 	unsigned n_term = 10;
 	std::vector<std::string> field;
 	std::vector<std::string> type;
+};
+
+// ?nearest searches with its expansion instead of the query; ?fuzzy adds its own to that, both
+// expanded from the query's own top results, as alpha.10 did.
+struct Similar {
+	std::optional<Expansion> nearest;
+	std::optional<Expansion> fuzzy;
 };
 
 // The most terms a query may take from more_like_this, ?nearest or ?fuzzy (max_query_terms, n_eset):
@@ -121,11 +128,16 @@ task::task<engine::Query> similar_query(DatabaseHandler& handler, engine::Query 
 engine::Query or_query(const std::vector<Selected>& selected, std::size_t minimum = 1);
 
 // Elasticsearch's minimum_should_match: an integer (a count; negative, all but that many), a
-// percentage of the clauses rounded down (negative, all but that share), or such a number as a
-// string; "30%" is more_like_this's default. Raises ClientError (a 400) for anything else.
+// percentage of the clauses rounded down (negative, all but that share), such a number as a string,
+// or conditions "N<spec ..." (more than N clauses: spec; up to the first N: all of them); "30%" is
+// more_like_this's default. Raises ClientError (a 400) for anything else.
 struct MinimumShouldMatch {
-	std::int64_t value = 30;
-	bool percent = true;
+	struct Simple {
+		std::int64_t value = 30;
+		bool percent = true;
+	};
+	Simple simple;                                          // without conditions
+	std::vector<std::pair<std::int64_t, Simple>> conditions;  // (N, spec), in the order given
 };
 MinimumShouldMatch parse_minimum_should_match(const MsgPack& value);
 

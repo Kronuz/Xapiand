@@ -45,7 +45,8 @@ engine::Document --Document::terms--> (field, term, wdf, positions)          mlt
 7. `?nearest` and `?fuzzy` (`mlt::similar_query`): the query's top `n_rset` hits are liked, their
    terms filtered to `field` (a field's prefix) and `type` (its type character), and the best
    min(`n_eset`, `n_term`) selected as above with no frequency floors. `?nearest` searches with
-   their OR; `?fuzzy` ORs them with the query.
+   their OR; `?fuzzy` ORs them with the query, or with `?nearest`'s OR when both are given (each
+   expanded from the query's own top hits, as alpha.10's Xapian search did).
 
 ## Bounds
 
@@ -55,10 +56,9 @@ engine::Document --Document::terms--> (field, term, wdf, positions)          mlt
 
 ## Differences
 
-- `_minimum_should_match` takes Elasticsearch's integer and percentage forms (default "30%");
-  `mlt::minimum_should_match` computes m, and `mlt::or_query` takes it. Until the engine's OR of
-  at least m clauses lands (prospect-min-should-match) the OR matches any one; the combination
-  form ("2<90%") is a 400.
-- `?nearest` and `?fuzzy` together are a 400.
+- `_minimum_should_match` takes Elasticsearch's integer, percentage and conditional forms
+  (default "30%"; "3<90%", "2<-25% 9<-3"); `mlt::minimum_should_match` computes m, and
+  `mlt::or_query` takes it. Until the engine's OR of at least m clauses lands
+  (prospect-min-should-match) the OR matches any one.
 - A schema with a script runs it again on the stored object; a script that is not idempotent
   gives other terms than indexing wrote.

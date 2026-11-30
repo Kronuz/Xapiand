@@ -26,6 +26,7 @@
 #include <cmath>                   // for std::log
 #include <limits>                  // for std::numeric_limits
 #include <map>                     // for std::map
+#include <optional>                // for std::optional
 #include <set>                     // for std::set
 #include <utility>                 // for std::pair
 #include <span>                    // for std::span
@@ -146,30 +147,91 @@ select_terms(const std::vector<Term>& liked, const std::vector<Term>& unliked, e
 }
 
 
+// A simple form, "3", "-2", "30%" or "-25%"; nothing when `text` is not one.
+static std::optional<MinimumShouldMatch::Simple>
+parse_simple_minimum(std::string_view text)
+{
+	MinimumShouldMatch::Simple simple;
+	simple.percent = !text.empty() && text.back() == '%';
+	if (simple.percent) {
+		text.remove_suffix(1);
+	}
+	const bool negative = !text.empty() && text.front() == '-';
+	const auto digits = negative ? text.substr(1) : text;
+	if (digits.empty() || digits.size() > 18 || !std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+		return std::nullopt;
+	}
+	simple.value = std::stoll(std::string(digits));
+	simple.value = negative ? -simple.value : simple.value;
+	return simple;
+}
+
+
+// Conditions "N<spec ...", spaces allowed around '<' (Elasticsearch's Queries.calculateMinShouldMatch).
+static bool
+parse_minimum_conditions(std::string_view text, MinimumShouldMatch& msm)
+{
+	std::string spec;
+	for (std::size_t i = 0; i < text.size(); ++i) {
+		if (text[i] == '<') {
+			while (!spec.empty() && spec.back() == ' ') { spec.pop_back(); }
+			spec.push_back('<');
+			while (i + 1 < text.size() && text[i + 1] == ' ') { ++i; }
+		} else {
+			spec.push_back(text[i]);
+		}
+	}
+	std::size_t pos = 0;
+	while (pos < spec.size()) {
+		if (spec[pos] == ' ') { ++pos; continue; }
+		const auto end = std::min(spec.find(' ', pos), spec.size());
+		const std::string_view part(spec.data() + pos, end - pos);
+		pos = end;
+		const auto lt = part.find('<');
+		if (lt == std::string_view::npos) {
+			return false;
+		}
+		const auto bound = parse_simple_minimum(part.substr(0, lt));
+		const auto then = parse_simple_minimum(part.substr(lt + 1));
+		if (!bound || bound->percent || bound->value < 0 || !then) {
+			return false;
+		}
+		msm.conditions.emplace_back(bound->value, *then);
+	}
+	return !msm.conditions.empty();
+}
+
+
 MinimumShouldMatch
 parse_minimum_should_match(const MsgPack& value)
 {
 	MinimumShouldMatch msm;
 	if (value.is_integer()) {
-		msm.value = value.as_i64();
-		msm.percent = false;
+		msm.simple = {value.as_i64(), false};
 		return msm;
 	}
 	if (value.is_string()) {
-		auto text = value.str_view();
-		msm.percent = !text.empty() && text.back() == '%';
-		if (msm.percent) {
-			text.remove_suffix(1);
-		}
-		const bool negative = !text.empty() && text.front() == '-';
-		const auto digits = negative ? text.substr(1) : text;
-		if (!digits.empty() && digits.size() <= 18 && std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; })) {
-			msm.value = std::stoll(std::string(digits));
-			msm.value = negative ? -msm.value : msm.value;
+		const auto text = value.str_view();
+		if (text.find('<') != std::string_view::npos) {
+			if (parse_minimum_conditions(text, msm)) {
+				return msm;
+			}
+		} else if (auto simple = parse_simple_minimum(text)) {
+			msm.simple = *simple;
 			return msm;
 		}
 	}
-	THROW(ClientError, "{} is an integer or a percentage (\"30%\", \"-2\"), not {}", RESERVED_QUERYDSL_MINIMUM_SHOULD_MATCH, repr(value.to_string()));
+	THROW(ClientError, "{} is an integer, a percentage (\"30%\", \"-2\") or conditions (\"3<90%\"), not {}", RESERVED_QUERYDSL_MINIMUM_SHOULD_MATCH, repr(value.to_string()));
+}
+
+
+static std::int64_t
+simple_minimum(const MinimumShouldMatch::Simple& simple, std::int64_t n)
+{
+	// A share truncates toward zero, as Elasticsearch's does; past 100% it is all of them. A negative
+	// spec leaves out that many, even when the share truncates to none ("-25%" of 3 is all 3).
+	const auto m = simple.percent ? n * std::clamp<std::int64_t>(simple.value, -100, 100) / 100 : simple.value;
+	return simple.value < 0 ? n + m : m;
 }
 
 
@@ -177,10 +239,17 @@ std::size_t
 minimum_should_match(const MinimumShouldMatch& msm, std::size_t clauses)
 {
 	const auto n = static_cast<std::int64_t>(clauses);
-	// A share truncates toward zero, as Elasticsearch's does; past 100% it is all of them.
-	auto m = msm.percent ? n * std::clamp<std::int64_t>(msm.value, -100, 100) / 100 : msm.value;
-	if (m < 0) {
-		m += n;
+	auto m = n;
+	if (msm.conditions.empty()) {
+		m = simple_minimum(msm.simple, n);
+	} else {
+		// Up to a condition's N clauses, the previous answer holds (all of them before the first).
+		for (const auto& [bound, simple] : msm.conditions) {
+			if (n <= bound) {
+				break;
+			}
+			m = std::max<std::int64_t>(simple_minimum(simple, n), 0);
+		}
 	}
 	return static_cast<std::size_t>(std::clamp<std::int64_t>(m, 0, n));
 }
@@ -201,8 +270,9 @@ or_query(const std::vector<Selected>& selected, std::size_t minimum)
 }
 
 
-task::task<engine::Query>
-similar_query(DatabaseHandler& handler, engine::Query query, const Similar& similar)
+// The OR of `similar`'s best terms of the top results of `query`.
+static task::task<engine::Query>
+expansion_query(DatabaseHandler& handler, const engine::Query& query, const Expansion& similar)
 {
 	if (similar.n_eset > MAX_QUERY_TERMS || similar.n_term > MAX_QUERY_TERMS) {
 		THROW(ClientError, "A query may take at most {} terms", MAX_QUERY_TERMS);
@@ -253,11 +323,22 @@ similar_query(DatabaseHandler& handler, engine::Query query, const Similar& simi
 	selection.max_query_terms = std::min(similar.n_eset, similar.n_term);
 	selection.min_term_freq = 1;
 	selection.min_doc_freq = 1;
-	auto expansion = or_query(select_terms(liked, {}, doc_count, selection));
-	if (similar.mode == Similar::Mode::nearest) {
-		co_return expansion;
+	co_return or_query(select_terms(liked, {}, doc_count, selection));
+}
+
+
+task::task<engine::Query>
+similar_query(DatabaseHandler& handler, engine::Query query, const Similar& similar)
+{
+	auto result = query;
+	if (similar.nearest) {
+		result = co_await expansion_query(handler, query, *similar.nearest);
 	}
-	co_return engine::Query::combine(engine::Op::OR, std::move(query), std::move(expansion));
+	if (similar.fuzzy) {
+		auto expansion = co_await expansion_query(handler, query, *similar.fuzzy);
+		result = engine::Query::combine(engine::Op::OR, std::move(result), std::move(expansion));
+	}
+	co_return result;
 }
 
 

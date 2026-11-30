@@ -194,14 +194,15 @@ e2e:end -->
 
 ## Similar documents
 
-`nearest` searches with the best terms of the query's top hits instead of the query; `fuzzy` adds
-them to the query. Their settings, all optional, are `nearest.n_rset` (the top hits read, 5),
+`nearest=true` searches with the best terms of the query's top hits instead of the query;
+`fuzzy=true` adds them to the query. Their settings, all optional, are `nearest.n_rset` (the top hits read, 5),
 `nearest.n_eset` and `nearest.n_term` (the terms kept: the fewer of the two, 32 and 10),
 `nearest.field` (a field whose terms count, repeatable) and `nearest.type` (a field type whose
 terms count, repeatable), and the same under `fuzzy.`. A term's weight is its frequency in the top
 hits times its rarity in the index; see `_more_like_this` in the
 [Query DSL](/Xapiand/reference-guide/search/query-dsl) for the same selection over chosen documents
-or texts. A search takes one of the two.
+or texts. With both, the search is `nearest`'s terms or `fuzzy`'s, each taken from the query's own
+top hits.
 
 The account below is the only one with its number:
 
@@ -227,7 +228,7 @@ e2e:end -->
 `nearest` finds the accounts whose personality reads like it:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&nearest&nearest.field=personality&limit=5
+SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.field=personality&limit=5
 ```
 
 <!-- e2e:begin
@@ -249,7 +250,7 @@ e2e:end -->
 `fuzzy` keeps the query's own hits and adds the similar ones:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&fuzzy&fuzzy.field=personality&fuzzy.n_term=3&limit=5
+SEARCH /bank/?q=accountNumber:121931&fuzzy=true&fuzzy.field=personality&fuzzy.n_term=3&limit=5
 ```
 
 <!-- e2e:begin
@@ -267,19 +268,40 @@ pm.test("fuzzy keeps the account first and adds others", function() {
 ```
 e2e:end -->
 
-`nearest` and `fuzzy` together answer `400`, and so do `n_rset`, `n_eset` or `n_term` past 65,536.
+Both together search with the two sets of terms:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&nearest&fuzzy
+SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.field=personality&fuzzy=true&fuzzy.field=personality&fuzzy.n_term=3&limit=5
 ```
 
 <!-- e2e:begin
 ---
-description: Similar documents: nearest with fuzzy is refused
+description: Similar documents: nearest with fuzzy searches with both sets of terms
 ---
 
 ```js
-pm.test("nearest and fuzzy together answer 400", function() {
+pm.test("nearest and fuzzy together find the similar accounts", function() {
+  pm.response.to.be.success;
+  var jsonData = pm.response.json();
+  pm.expect(jsonData.total).to.be.above(1);
+  pm.expect(jsonData.hits[0]._id).to.equal(1);
+});
+```
+e2e:end -->
+
+`n_rset`, `n_eset` or `n_term` past 65,536 answer `400`:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.n_eset=65537
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: too many terms are refused
+---
+
+```js
+pm.test("n_eset past the cap answers 400", function() {
   pm.response.to.have.status(400);
 });
 ```

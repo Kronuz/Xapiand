@@ -40,8 +40,12 @@ case $mutant in
 			'		if (false) {' ;;
 	fuzzy-is-nearest)   # ?fuzzy drops the query
 		mutate src/more_like_this.cc \
-			'	if (similar.mode == Similar::Mode::nearest) {' \
-			'	if (true) {' ;;
+			'	auto result = query;' \
+			'	auto result = engine::Query();' ;;
+	no-nearest-with-fuzzy)   # with ?fuzzy, ?nearest's terms are lost
+		mutate src/more_like_this.cc \
+			'	if (similar.nearest) {' \
+			'	if (similar.nearest && !similar.fuzzy) {' ;;
 	always-include) # the liked documents match too
 		mutate src/more_like_this.cc \
 			'	if (!mlt.include && !mlt.like_ids.empty()) {' \

@@ -387,24 +387,34 @@ static void test_nearest_and_fuzzy(RunningNode& node) {
 	index_corpus(handler);
 	CHECK_TRUE((ids_of(handler, nullptr, {"t:xylophone"}) == std::vector<std::string>{"d5"}));
 	mlt::Similar nearest;
+	nearest.nearest.emplace();
 	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:xylophone"}, &nearest)) == std::vector<std::string>{"d4", "d5"}));
 	mlt::Similar fuzzy;
-	fuzzy.mode = mlt::Similar::Mode::fuzzy;
+	fuzzy.fuzzy.emplace();
 	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:cherry"}, &fuzzy)) == std::vector<std::string>{"d1", "d2", "d3"}));
 	// One term of the top hit: its rarest, xylophone, which finds d5 alone.
-	nearest.n_term = 1;
+	nearest.nearest->n_term = 1;
 	CHECK_TRUE((ids_of(handler, nullptr, {"t:xylophone"}, &nearest) == std::vector<std::string>{"d5"}));
 	// A type no term has selects nothing: a nearest search of no terms finds nothing.
 	mlt::Similar typed_nearest;
-	typed_nearest.type = {"integer"};
+	typed_nearest.nearest.emplace().type = {"integer"};
 	CHECK_TRUE(ids_of(handler, nullptr, {"t:xylophone"}, &typed_nearest).empty());
 	// ?fuzzy keeps the query's own hits when the expansion has no terms.
 	mlt::Similar typed_fuzzy;
-	typed_fuzzy.mode = mlt::Similar::Mode::fuzzy;
-	typed_fuzzy.type = {"integer"};
+	typed_fuzzy.fuzzy.emplace().type = {"integer"};
 	CHECK_TRUE((ids_of(handler, nullptr, {"t:xylophone"}, &typed_fuzzy) == std::vector<std::string>{"d5"}));
+	// Both, as alpha.10: nearest's terms instead of the query, OR fuzzy's, each from the query's top hits.
+	mlt::Similar both;
+	both.nearest.emplace().n_term = 1;                  // cherry: d1
+	both.fuzzy.emplace();                               // apple, banana, cherry: d1, d2, d3
+	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:cherry"}, &both)) == std::vector<std::string>{"d1", "d2", "d3"}));
+	both.nearest->n_term = 10;                          // zebra, yak, xylophone: d4, d5
+	both.fuzzy->n_term = 1;                             // xylophone: d5
+	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:xylophone"}, &both)) == std::vector<std::string>{"d4", "d5"}));
+	both.nearest->type = {"integer"};                   // nearest has no terms: fuzzy's xylophone alone
+	CHECK_TRUE((ids_of(handler, nullptr, {"t:xylophone"}, &both) == std::vector<std::string>{"d5"}));
 	mlt::Similar capped;
-	capped.n_eset = 65537;
+	capped.nearest.emplace().n_eset = 65537;
 	CHECK_THROW(ids_of(handler, nullptr, {"t:xylophone"}, &capped), ClientError);
 }
 

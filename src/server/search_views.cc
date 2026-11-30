@@ -2411,29 +2411,20 @@ write_levels(Request& request, const query_field_t& query_field)
 }
 
 
-// ?nearest or ?fuzzy and their parameters (alpha.10's): none when neither is asked for.
+// ?nearest and ?fuzzy and their parameters (alpha.10's): none when neither is asked for.
 static std::optional<mlt::Similar>
 similar_maker(Request& request)
 {
-	std::optional<mlt::Similar> similar;
-	for (const auto mode : {mlt::Similar::Mode::nearest, mlt::Similar::Mode::fuzzy}) {
-		const std::string name = mode == mlt::Similar::Mode::nearest ? "nearest" : "fuzzy";
+	mlt::Similar similar;
+	for (const std::string name : {"nearest", "fuzzy"}) {
 		request.query_parser.rewind();
 		if (request.query_parser.next(name.data(), name.size()) == -1) {
 			continue;
 		}
-		bool on = true;
-		if (request.query_parser.len != 0u) {
-			on = Serialize::boolean(request.query_parser.get()) == "t";
-		}
-		if (!on) {
+		if (request.query_parser.len != 0u && Serialize::boolean(request.query_parser.get()) != "t") {
 			continue;
 		}
-		if (similar) {
-			THROW(ClientError, "A search takes nearest or fuzzy, not both");
-		}
-		auto& one = similar.emplace();
-		one.mode = mode;
+		auto& one = (name == "nearest" ? similar.nearest : similar.fuzzy).emplace();
 		const auto number = [&](const char* parameter, unsigned& out) {
 			request.query_parser.rewind();
 			const auto key = name + "." + parameter;
@@ -2454,6 +2445,9 @@ similar_maker(Request& request)
 		while (request.query_parser.next(type_key.data(), type_key.size()) != -1) {
 			one.type.emplace_back(request.query_parser.get());
 		}
+	}
+	if (!similar.nearest && !similar.fuzzy) {
+		return std::nullopt;
 	}
 	return similar;
 }
