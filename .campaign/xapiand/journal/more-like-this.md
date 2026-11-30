@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-094132-f096d5 261130-094135-176732 261130-094138-4d6a22 261130-094142-adbb7d 261130-094145-ec1b13 261130-094148-2d731f 261130-094151-0d89ed 261130-094154-bd4be0 261130-094158-e10d3c 261130-094201-bdc519
+State: waiting on jobs 261130-094142-adbb7d 261130-094145-ec1b13 261130-094148-2d731f 261130-094151-0d89ed 261130-094154-bd4be0 261130-094158-e10d3c 261130-094201-bdc519 (and CI at the pushed head)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,19 +9,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code done and pushed at Xapiand:dd8dc3cbb: seam (Xapiand:3485e5a3f), `src/more_like_this.*`,
-handler read path (`rebuild_document`, `analyze`, `get_term_statistics`, INFO terms, `get_mset`
-hook), `_more_like_this` in the DSL, `?nearest`/`?fuzzy` in search and count. Local runs (quiet
-light, build/run.sh): test_more_like_this 530 checks, test_more_like_this_select 406,
-test_engine_term_statistics 12, test_engine_document 7737, all pass. CI (verify) runs the suite on
-the push; ten mutant jobs queued (`tests/test_more_like_this_mutants.sh`, exit 0 = killed).
+Round 2 done at Xapiand:7f3d753f7: minimum_should_match in ES's forms behind `mlt::or_query`
+(Xapiand:a49e62d71), allowlist row 25 to 26 after checking the claim (Xapiand:a33e1b658), docs E2E for
+INFO's terms, ?nearest and ?fuzzy, changelog and upgrade note (Xapiand:7f3d753f7). Local: select 424
+checks, more_like_this 531, `async_check.sh --strict` clean (276 hits, unclassified 0).
 
 ## Next
 
-1. Read the mutant jobs; a survivor gets a test (keep-version may be equivalent: `_version` may
-   not be indexed).
-2. After rulings on Blocked on 2-4: A2/A4 docs E2E examples, upgrade note, A6 changelog; the async
-   allowlist row.
+1. Read the remaining mutant jobs; a survivor gets a test.
+2. When prospect-min-should-match lands: `or_query` passes `minimum` to the engine's OR (one line),
+   and test_more_like_this_dsl checks the "30%" default filters.
 
 ## Survey
 
@@ -42,40 +39,27 @@ the push; ten mutant jobs queued (`tests/test_more_like_this_mutants.sh`, exit 0
 
 ## Blocked on
 
-1. A3's `minimum_should_match` (Elasticsearch's default "30%"): neither `engine::Query` nor prospect
-   has an OR that requires a count of its subqueries (prospect/include/prospect/*.hh has no
-   min-should-match; `Op` has no such operator), and a host rewrite is exponential. Needed in
-   prospect, then the seam: `Query::combine(Op::OR, subqueries, parameter)` reading `parameter` as
-   the minimum count of matching subqueries (0 or 1: a plain OR), compiled to prospect's
-   disjunction with a minimum. Options: (a) a prospect quest for it, then A3 takes the parameter
-   (recommended: Elasticsearch's default needs it); (b) A3 lands without it, refusing any
-   `minimum_should_match` other than 1 with a 400, and the default is a plain OR. Until a ruling
-   I build A3 as (b) so the rest proceeds.
-2. `harness/async_check.sh --strict` (A5) fails at Xapiand:dd8dc3cbb on one row:
-   `harness/async_allowlist.tsv:5` allows 25 `lock_shard` hits in src/database/handler.cc and
-   `get_term_statistics` adds the 26th (a read-path pin, the row's own reason). harness/** is not in
-   the set. Options: (a) add the row to the set and bump it to 26 (recommended); (b) fold
-   `get_term_statistics` and `get_database_info` into one shard loop, a larger handler diff beside
-   master-rows-after-jrw.
-3. File set: the docs moved to `site/src/content/docs/**` (D176 site move); the set still names
-   `docs/src/content/docs/**`. A2 and A4's E2E examples (reference-guide/documents/info-api.md,
-   the search parameters page), the upgrade note (upgrade.md:85) and A6's changelog are all there.
+Nothing. The quest lands after prospect-min-should-match (lead, msg-2).
 
 ## Messages
 
 - msg-1 (lead: file set widened, build Document::terms and Shard::term_statistics, no CHECK_ALL
   fallback): done at Xapiand:3485e5a3f (seam) and Xapiand:dd8dc3cbb (mechanism, A1-A5); no fallback.
 
+- msg-2 (lead: msm full ES forms behind one call, allowlist bump after checking, docs under site/):
+  done at Xapiand:a49e62d71, a33e1b658 (get_term_statistics: lock_shard and engine_for_read as
+  find_docid_term, no turn; in-memory dictionary reads, no I/O), 7f3d753f7.
+
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | ci:Build + unit + smoke at Xapiand:dd8dc3cbb (pending); mutants no-positions 261130-094132-f096d5, keep-version 261130-094135-176732, first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
-| A2 | handler test test_info_terms; mutant no-info-terms 261130-094201-bdc519; docs E2E blocked (Blocked on 3) |
-| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_more_like_this_dsl); mutants idf 261130-094138-4d6a22, no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed |
-| A4 | handler test test_nearest_and_fuzzy; mutant fuzzy-is-nearest 261130-094148-2d731f; docs E2E blocked (Blocked on 3) |
-| A5 | caps: test_document_cap, DSL and nearest caps; mutant no-cap 261130-094145-ec1b13; async_check --strict blocked (Blocked on 2) |
-| A6 | docs/mechanisms/more-like-this.md (draft); changelog blocked (Blocked on 3) |
+| A1 | ci:Build + unit + smoke (pending at the head); mutants killed: no-positions 261130-094132-f096d5, keep-version 261130-094135-176732; queued: first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
+| A2 | handler test test_info_terms; mutant no-info-terms 261130-094201-bdc519; docs E2E: info-api.md "the terms with their frequencies" (ci:Functional E2E, pending) |
+| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_more_like_this_dsl); msm forms test_minimum_should_match; mutants killed: idf 261130-094138-4d6a22; queued: no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed |
+| A4 | handler test test_nearest_and_fuzzy; mutant fuzzy-is-nearest 261130-094148-2d731f; docs E2E: search-api.md "Similar documents" (ci:Functional E2E, pending) |
+| A5 | caps: test_document_cap, DSL and nearest caps; mutant no-cap 261130-094145-ec1b13; async_check --strict clean locally at Xapiand:a33e1b658 |
+| A6 | docs/mechanisms/more-like-this.md; site/src/content/docs/changelog.md (Unreleased, Added) |
 
 ## Result
 
