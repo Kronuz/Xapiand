@@ -28739,6 +28739,39 @@
       "title": "prospect callers off key_prefix (F3)",
       "updated": "2026-11-08T15:41:07"
     },
+    "prospect-min-should-match": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/prospect/operators.hh",
+        "include/prospect/min_should*.hh",
+        "test/**min_should*",
+        "bench/**min_should*",
+        "docs/mechanisms/query-operators.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "prospect:min-should-match"
+      ],
+      "repo": "/Users/kronuz/code/Kronuz/prospect",
+      "risk": "normal",
+      "status": "planned",
+      "title": "prospect: an OR that matches documents with at least N of its subqueries",
+      "updated": "2026-11-30T09:50:49"
+    },
     "prospect-perf-phrases": {
       "accepted": {},
       "after": [],
