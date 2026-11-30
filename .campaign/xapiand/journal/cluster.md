@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261130-143046-edef63 (A4 cluster_node_*, cluster_server_*, cluster_process_*, rpc_methods at Xapiand:349229200), controls 261130-140228-d3e099 (standing-any-answer-2: standing), 261130-140232-9f175d (standing-no-rotate: standing), 261130-143050-cf9e59 (server-no-start: process three), verify cluster 261130-143102-688141 (expected red: read, search, aggregations, failover, replay need B4; membership needs GET / to list the directory, B8) and no-walk 261130-143102-1fd791 (expected red), CI on this push; B4, B7 and B8 for the lead
+State: waiting on jobs 261130-143046-edef63 (A4 cluster_node_*, cluster_server_*, cluster_process_*, rpc_methods at Xapiand:349229200), control 261130-143050-cf9e59 (server-no-start: process three), verify cluster 261130-143102-688141 (expected red: read, search, aggregations, failover, replay need B4; membership needs GET / to list the directory, B8) and no-walk 261130-143102-1fd791 (expected red), CI on this push; B4, B7 and B8 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,8 +22,9 @@ target's transitions on an answer): names its sender (stays, refreshes standing)
 it), names none (rotates, the fix), a miss from the leader (rotates after `suspect_after`), a miss from a contact
 (rotates). Tests: `standing` (hold, then restart) for none-and-miss, `form`/`down`/`multicast` for the rest.
 Locally: server 4 cases x3 and node 4 cases green; standing-any-answer-2 mutant fails 6 and 8 of 20.
-Controls: `mutant/xapiand/cluster-standing-any-answer-2` (Xapiand:3a5b6a355) and
-`mutant/xapiand/cluster-standing-no-rotate` (Xapiand:3b9a39569).
+Controls killed (exit 8): 261130-140228-d3e099 at `mutant/xapiand/cluster-standing-any-answer-2`
+(Xapiand:3a5b6a355; lines 310-312: nodes came back up while node 1 was stopped) and 261130-140232-9f175d at
+`mutant/xapiand/cluster-standing-no-rotate` (Xapiand:3b9a39569; line 317: never up after the restart).
 
 (b) B6 built (Xapiand:349229200), msg-3: `--cluster-cert/--cluster-key/--cluster-ca` (PEM, until M4),
 `--cluster-port` (9880), `--seed HOST[:PORT]`, `--no-multicast`; `XapiandManager::run` starts the node on the main
