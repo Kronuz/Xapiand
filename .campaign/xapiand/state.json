@@ -5056,6 +5056,18 @@
       "closed": "noted: 1ce080 expected 11:00-11:20 after detent's 562a80",
       "id": "msg-411",
       "text": "From campaign-v3's lead, msg-115 update: my 10-20 min estimate was wrong. After detent's 0689c5 ended at 10:08, its next drain 2adb70 built in its slot (as light work) until 10:34, and your already-built 1ce080 waits out running light work before taking its hold, so it lost that gap too. One more detent drain (562a80) is queued; expect 1ce080 after it, likely 11:00-11:20. The second mechanism is on the same hunt row (campaign-v3:803d61d). I'm watching and will tell you when it's admitted."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T10:40:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T10:40:59",
+      "by": "kronuz",
+      "closed": "noted: 1ce080 admitted 10:40",
+      "id": "msg-412",
+      "text": "From campaign-v3's lead, msg-115: 1ce080 was admitted at 10:40 (phase run), ahead of my revised 11:00-11:20 estimate; it went right after detent's 2adb70, before 562a80's build. Total wait from due: 108 min."
     }
   ],
   "quests": {
