@@ -2628,6 +2628,31 @@ static std::uint64_t post(const std::string& path, const std::string& n) {
 	return id.is_number() ? id.u64() : 0;
 }
 
+// The same ids written into two indexes, one flushing after every write and one holding the second write of id 1
+// buffered (strata counts a buffered document once per write), give the same new id: a new id is a function of the
+// ids written, never of when a buffer flushed.
+static std::uint64_t new_id_after_ids_written(const std::string& index, bool flushed) {
+	const auto path = "/" + index + "/";
+	create_index(index, 5, R"({"_type":"object","_id":{"_type":"positive"}})");
+	for (const int id : {2, 3, 4, 5}) {   // buckets 1 to 4: shards 1 to 4, one document each
+		CHECK_EQ(call("PUT", path + std::to_string(id) + "?commit", R"({"n":"x"})").status, 204);
+	}
+	const std::string commit = flushed ? "?commit" : "";
+	for (int i = 0; i < 2; ++i) {   // shard 0 (bucket 0): one document, written twice
+		CHECK_EQ(call("PUT", path + "1" + commit, R"({"n":"x"})").status, 204);
+	}
+	return post(path, "new");
+}
+
+static void test_a_new_numeric_id_does_not_depend_on_when_a_buffer_flushed() {
+	Watchdog watchdog("a new numeric id does not depend on when a buffer flushed", 120s);
+	const auto flushed = new_id_after_ids_written("flush_s5_flushed", true);
+	const auto buffered = new_id_after_ids_written("flush_s5_buffered", false);
+	std::fprintf(stderr, "  new id after ids 1 to 5: %llu flushed, %llu buffered\n", static_cast<unsigned long long>(flushed), static_cast<unsigned long long>(buffered));
+	CHECK_EQ(flushed, buffered);
+	CHECK_EQ(buffered, 6u);   // the id after the largest, as every shard holds one document
+}
+
 // Every segment file of a shard's index: its docids kind (strata docids.hh: 0 contiguous, 1 monotone, 2 permuted),
 // documents and docid bounds, read from its footer and table of contents (strata format.hh).
 struct SegmentDocids {
@@ -4040,6 +4065,7 @@ int main(int argc, char** argv) {
 		{"test_a_replace_by_term_of_an_id_erased_since_its_lookup_places_it_afresh", test_a_replace_by_term_of_an_id_erased_since_its_lookup_places_it_afresh},
 		{"test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document", test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document},
 		{"test_new_numeric_ids_spread_over_the_shards_while_buffered", test_new_numeric_ids_spread_over_the_shards_while_buffered},
+		{"test_a_new_numeric_id_does_not_depend_on_when_a_buffer_flushed", test_a_new_numeric_id_does_not_depend_on_when_a_buffer_flushed},
 		{"test_far_ids_keep_the_docids_dense", test_far_ids_keep_the_docids_dense},
 		{"test_new_numeric_ids_keep_their_stride_across_a_reopen", test_new_numeric_ids_keep_their_stride_across_a_reopen},
 		{"test_a_lookup_by_id_reads_one_shard", test_a_lookup_by_id_reads_one_shard},
