@@ -27,6 +27,7 @@
 #include <condition_variable>      // for std::condition_variable
 #include <cstring>                 // for std::memcpy
 #include <filesystem>              // for std::filesystem::create_directories
+#include <format>                  // for std::format
 #include <random>                  // for std::random_device
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error
@@ -46,6 +47,7 @@
 #include "repr.hh"                 // for repr
 #include "reserved/fields.h"       // for VERSION_FIELD_NAME
 #include "serialize.h"             // for Serialize::version
+#include "thread.hh"               // for set_thread_name
 #include "varint.hh"               // for varint::leb128
 
 
@@ -539,9 +541,12 @@ lone_voter_options(std::size_t log_bytes)
 
 
 void
-ShardGroups::Driven::begin()
+ShardGroups::Driven::begin(std::string name)
 {
-	thread = std::thread([this] { scheduler.drive([this] { return quit.load(); }, [] { return true; }); });
+	thread = std::thread([this, name = std::move(name)] {
+		set_thread_name(name);
+		scheduler.drive([this] { return quit.load(); }, [] { return true; });
+	});
 }
 
 
@@ -596,9 +601,9 @@ ShardGroups::ShardGroups(const std::string& directory, std::size_t chores) :
 	for (std::size_t i = 0; i < std::max<std::size_t>(1, chores); ++i) {
 		chores_.push_back(std::make_unique<Driven>());
 	}
-	loop_thread_.begin();
-	for (auto& chore : chores_) {
-		chore->begin();
+	loop_thread_.begin("JL");
+	for (std::size_t i = 0; i < chores_.size(); ++i) {
+		chores_[i]->begin(std::format("JC{:02}", i));
 	}
 }
 

@@ -84,7 +84,8 @@ names does not, so the application reports it (`ShardApplication::freed`) and th
 
 `src/database/shard_group.h`, `ShardGroups` and `ShardGroup`. The process keeps one journal host over
 `.xapiand/journal` in the data directory (Xapiand's own namespace, beside its system indexes) (`DatabasePool::set_journal`, called by the manager), its group loop on a
-thread of its own, and two chore threads the groups apply on. The journal's IO completes inline on the loop's
+thread of its own (`Xapiand:JL`), and two chore threads the groups apply on (`Xapiand:JC00`, `Xapiand:JC01`); T1's
+thread census allows both names. The journal's IO completes inline on the loop's
 thread, and its `PosixIO` takes `engine::strata::posix_io_options()`, as the indexes' do: the flush mode is
 completion's `FlushMode::plain` by default and `FlushMode::full` under `--full-flush-ordering` (D177). On macOS plain
 syncs with `fsync` and orders with the barrier, full with `F_FULLFSYNC` at both; the per-volume barrier warning

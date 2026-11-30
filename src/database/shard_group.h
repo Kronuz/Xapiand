@@ -209,12 +209,12 @@ public:
 	kronuz::journal::IO& journal_io() noexcept { return host_->io(); }
 
 private:
-	// A task scheduler driven by a thread of its own until end().
+	// A task scheduler driven by a thread of its own, named `name` (Xapiand:JL the loop, Xapiand:JC<i> a chore), until end().
 	struct Driven {
 		task::blocking_scheduler scheduler;
 		std::atomic<bool> quit{false};
 		std::thread thread;
-		void begin();
+		void begin(std::string name);
 		void wake();
 		void end();
 		task::scheduler_ref ref() { return task::scheduler_ref::of(scheduler); }

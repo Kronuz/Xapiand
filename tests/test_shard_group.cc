@@ -28,13 +28,20 @@
 #include "test_harness.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include <pthread.h>               // for pthread_getname_np
+#if defined(__FreeBSD__)
+#include <pthread_np.h>            // for pthread_getname_np
+#endif
 
 #include "completion/posix.h"      // for kronuz::journal::PosixIO
 #include "database/command.h"
@@ -518,9 +525,45 @@ void test_the_journal_io_takes_the_io_options() {
 	std::filesystem::remove_all(dir);
 }
 
+// The journal's threads carry their own names (the census, harness/gate7c_rows.sh): the loop Xapiand:JL and each
+// chore Xapiand:JC<i>, not the name of the thread that built ShardGroups.
+std::string os_thread_name(task::scheduler_ref scheduler) {
+	std::mutex mtx;
+	std::condition_variable cv;
+	std::optional<std::string> name;
+	auto read = [&]() -> task::task<void> {
+		char buf[64] = {};
+		pthread_getname_np(pthread_self(), buf, sizeof(buf));
+		std::lock_guard<std::mutex> lk(mtx);
+		name = buf;
+		cv.notify_one();
+		co_return;
+	};
+	task::spawn(scheduler, read());
+	std::unique_lock<std::mutex> lk(mtx);
+	cv.wait(lk, [&] { return name.has_value(); });
+	return *name;
+}
+
+void test_the_journal_threads_carry_their_names() {
+	const auto dir = std::filesystem::current_path() / "shard_group_thread_names";
+	std::filesystem::remove_all(dir);
+	{
+		ShardGroups groups(dir.string(), 2);
+		const auto loop = os_thread_name(groups.loop().scheduler());
+		const auto chore0 = os_thread_name(groups.chore(0));
+		const auto chore1 = os_thread_name(groups.chore(1));
+		std::fprintf(stderr, "  journal threads: %s, %s, %s\n", loop.c_str(), chore0.c_str(), chore1.c_str());
+		CHECK(loop == "Xapiand:JL");
+		CHECK(chore0 == "Xapiand:JC00");
+		CHECK(chore1 == "Xapiand:JC01");
+	}
+	std::filesystem::remove_all(dir);
+}
+
 }  // namespace
 
 TEST_MAIN(test_blobs_at_the_offsets_the_state_names, test_rotation_in_log_order, test_chunked_command_applies_at_its_final_entry,
 	test_upload_into_its_own_volume, test_higher_term_retires_open_commands, test_entries_outside_their_term_apply_nothing,
 	test_abort_retires_its_upload_volume, test_a_seal_reads_its_volume_in_bounded_pieces, test_a_flush_leaves_its_locators_on_its_bytes, test_place_stored_keeps_the_other_locators,
-	test_state_bytes, test_the_journal_io_takes_the_io_options)
+	test_state_bytes, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)
