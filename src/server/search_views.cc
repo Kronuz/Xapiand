@@ -48,6 +48,7 @@
 #include "engine/census.h"                  // for ENGINE_CENSUS_REQUEST
 #include "engine/error.h"                   // for engine::Error
 #include "database/utils.h"                 // for query_field_t
+#include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
 #include "database/schema.h"                // for Schema
 #include "endpoint.h"                       // for Endpoints, Endpoint
@@ -136,6 +137,7 @@ static const ct_type_t& get_acceptable_type(Request& request, const T& ct);
 // definitions (e.g. prepare(), write_http_response).
 static void url_resolve(Request& request);
 static query_field_t query_field_maker(Request& request, int flags);
+static std::optional<mlt::Similar> similar_maker(Request& request);
 static int write_levels(Request& request, const query_field_t& query_field);
 
 // The DB-bound prep helpers lifted off HttpClient `this` (Leg 2 stage 3a). They
@@ -1967,6 +1969,7 @@ search_view(Request& request)
 	std::string selector_string_holder;
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
@@ -1990,7 +1993,7 @@ search_view(Request& request)
 		}
 
 		if (request.body_view().empty()) {
-			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr);
+			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
 		} else {
 			auto& decoded_body = request.decoded_body();
 			if (!decoded_body.is_map()) {
@@ -2009,7 +2012,7 @@ search_view(Request& request)
 				}
 			}
 
-			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, &aggs);
+			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, &aggs, similar ? &*similar : nullptr);
 			aggregations = aggs.get_aggregation().at(RESERVED_AGGS_AGGREGATIONS);
 		}
 	} catch (const engine::Error& error) {
@@ -2123,6 +2126,7 @@ count_view(Request& request)
 	L_CALL("count_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
@@ -2143,13 +2147,13 @@ count_view(Request& request)
 		}
 
 		if (request.body_view().empty()) {
-			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr);
+			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
 		} else {
 			auto& decoded_body = request.decoded_body();
 			if (!decoded_body.is_map()) {
 				THROW(ClientError, "Invalid request body");
 			}
-			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, nullptr);
+			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, nullptr, similar ? &*similar : nullptr);
 		}
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) { throw; }
@@ -2404,6 +2408,54 @@ write_levels(Request& request, const query_field_t& query_field)
 		flags |= DB_REFRESH;
 	}
 	return flags;
+}
+
+
+// ?nearest or ?fuzzy and their parameters (alpha.10's): none when neither is asked for.
+static std::optional<mlt::Similar>
+similar_maker(Request& request)
+{
+	std::optional<mlt::Similar> similar;
+	for (const auto mode : {mlt::Similar::Mode::nearest, mlt::Similar::Mode::fuzzy}) {
+		const std::string name = mode == mlt::Similar::Mode::nearest ? "nearest" : "fuzzy";
+		request.query_parser.rewind();
+		if (request.query_parser.next(name.data(), name.size()) == -1) {
+			continue;
+		}
+		bool on = true;
+		if (request.query_parser.len != 0u) {
+			on = Serialize::boolean(request.query_parser.get()) == "t";
+		}
+		if (!on) {
+			continue;
+		}
+		if (similar) {
+			THROW(ClientError, "A search takes nearest or fuzzy, not both");
+		}
+		auto& one = similar.emplace();
+		one.mode = mode;
+		const auto number = [&](const char* parameter, unsigned& out) {
+			request.query_parser.rewind();
+			const auto key = name + "." + parameter;
+			if (request.query_parser.next(key.data(), key.size()) != -1) {
+				out = strict_stou(nullptr, request.query_parser.get());
+			}
+		};
+		number("n_rset", one.n_rset);
+		number("n_eset", one.n_eset);
+		number("n_term", one.n_term);
+		request.query_parser.rewind();
+		const auto field_key = name + ".field";
+		while (request.query_parser.next(field_key.data(), field_key.size()) != -1) {
+			one.field.emplace_back(request.query_parser.get());
+		}
+		request.query_parser.rewind();
+		const auto type_key = name + ".type";
+		while (request.query_parser.next(type_key.data(), type_key.size()) != -1) {
+			one.type.emplace_back(request.query_parser.get());
+		}
+	}
+	return similar;
 }
 
 

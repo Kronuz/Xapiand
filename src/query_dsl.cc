@@ -39,6 +39,7 @@
 #include "engine/text.h"                          // for engine::parse_text, engine::TextConfig
 #include "exception_engine.h"                     // for QueryParserError, TermsOnlyRangeError
 #include "xapiand_exception.h"                            // for THROW, QueryDslError
+#include "more_like_this.h"                                // for mlt::resolved
 #include "field_parser.h"                         // for FieldParser
 #include "geospatial/geospatial.h"                // for GeoSpatial
 #include "hashes.hh"                              // for fnv1ah32
@@ -255,6 +256,7 @@ QueryDSL::process(engine::Op op, std::string_view path, const MsgPack& obj, engi
 						// Special queries.
 						hh(RESERVED_QUERYDSL_MATCH_ALL),
 						hh(RESERVED_QUERYDSL_MATCH_NONE),
+						hh(RESERVED_QUERYDSL_MORE_LIKE_THIS),
 						// Leaf query clauses.
 						hh(RESERVED_QUERYDSL_PARTIAL),
 						hh(RESERVED_QUERYDSL_FUZZY),
@@ -356,6 +358,9 @@ QueryDSL::process(engine::Op op, std::string_view path, const MsgPack& obj, engi
 								break;
 							case _.fhh(RESERVED_QUERYDSL_MATCH_NONE):
 								query = engine::Query();
+								break;
+							case _.fhh(RESERVED_QUERYDSL_MORE_LIKE_THIS):
+								query = mlt::resolved(o);
 								break;
 							// Leaf query clauses.
 							case _.fhh(RESERVED_QUERYDSL_WILDCARD):

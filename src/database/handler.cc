@@ -71,6 +71,7 @@
 #include "random.hh"                        // for random_int
 #include "rapidjson/document.h"             // for Document
 #include "repr.hh"                          // for repr
+#include "more_like_this.h"                 // for mlt::document_terms, mlt::to_info
 #include "reserved/query_dsl.h"             // for RESERVED_QUERYDSL_*
 #include "reserved/schema.h"                // for RESERVED_*
 #include "response.h"                       // for RESPONSE_*
@@ -1325,7 +1326,7 @@ reset_agreeing_indexes(size_t limit)
 
 
 task::task<std::tuple<engine::SearchResult, MsgPack, engine::Query>>
-DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl, engine::MatchSpy* aggs)
+DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl, engine::MatchSpy* aggs, const mlt::Similar* similar)
 {
 	L_CALL("DatabaseHandler::get_mset({}, {})", repr(strings::join(query_field.query, " & ")), qdsl ? repr(qdsl->to_string()) : "null");
 
@@ -1367,7 +1368,15 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		: query_object.make_dsl_query(query_field);
 	L_DEBUG("qdsl: {}", qdsl_query.to_string());
 
-	query = query_object.get_query(qdsl_query);
+	mlt::Resolved resolved;
+	co_await mlt::resolve(*this, qdsl_query, resolved);
+	{
+		const mlt::Resolved::Scope scope(resolved);
+		query = query_object.get_query(qdsl_query);
+	}
+	if (similar != nullptr) {
+		query = co_await mlt::similar_query(*this, std::move(query), *similar);
+	}
 	L_DEBUG("query: {}", query.description());
 
 	if (qdsl && qdsl->find(RESERVED_QUERYDSL_OFFSET) != qdsl->end()) {
@@ -2242,8 +2251,56 @@ DatabaseHandler::get_document_info(std::string_view document_id, bool raw_data, 
 	}
 
 	info[RESPONSE_VALUES] = co_await document.get_values();
+	info[mlt::INFO_TERMS] = mlt::to_info(co_await mlt::document_terms(*this, document_id));
 
 	co_return info;
+}
+
+
+task::task<engine::Document>
+DatabaseHandler::rebuild_document(std::string_view document_id)
+{
+	L_CALL("DatabaseHandler::rebuild_document({})", repr(document_id));
+
+	auto document = co_await get_document(document_id);
+	Data data(co_await document.get_data(), co_await document.get_value(DB_SLOT_VERSION));
+	auto obj = data.get_obj();
+	obj.erase(VERSION_FIELD_NAME);
+	auto prepared = co_await prepare(document_id_of(obj), UNKNOWN_REVISION, obj, data);
+	co_return std::move(std::get<1>(prepared));
+}
+
+
+task::task<engine::Document>
+DatabaseHandler::analyze(const MsgPack& obj)
+{
+	L_CALL("DatabaseHandler::analyze({})", repr(obj.to_string()));
+
+	Data data;
+	// A nonzero seq mints the id without reading the shards (Schema::index).
+	auto prepared = co_await prepare(MsgPack(), UNKNOWN_REVISION, obj, data, 1);
+	co_return std::move(std::get<1>(prepared));
+}
+
+
+task::task<engine::TermStatisticsResult>
+DatabaseHandler::get_term_statistics(std::span<const engine::TermName> terms)
+{
+	L_CALL("DatabaseHandler::get_term_statistics({})", terms.size());
+
+	engine::TermStatisticsResult total;
+	total.terms.resize(terms.size());
+	for (auto& endpoint : endpoints) {
+		lock_shard lk_shard(endpoint, flags, turn_token());
+		co_await lk_shard.pin();
+		const auto shard = co_await lk_shard->get_term_statistics(terms);
+		total.doc_count += shard.doc_count;
+		for (size_t i = 0; i < terms.size() && i < shard.terms.size(); ++i) {
+			total.terms[i].df += shard.terms[i].df;
+			total.terms[i].cf += shard.terms[i].cf;
+		}
+	}
+	co_return total;
 }
 
 
