@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-151542-c60666 (test_loop_yield at the merged head); L1-L3 mutants killed (261130-145757-a40229, 261130-145801-b0132a); overlap run 261130-152043-ea2f36 done and written up; implementing the lead's ruling (Decisions)
+State: waiting on jobs 261130-154421-d8691f (mutant no-common-bound), 261130-154425-dea851 (overlap rerun); then docs numbers, then ready for review. Done: ruling implemented at Xapiand:a8c5fbaab (local 547 + 442 checks); test_loop_yield 261130-151542-c60666 passed (879 checks, at 4f2b9059e)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -125,7 +125,7 @@ lands; both change shard.cc).
 | A1 | ci:Build + unit + smoke at Xapiand:6512e5a2e (pending); mutants killed: no-positions 261130-094132-f096d5, keep-version 261130-094135-176732, first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
 | A2 | handler test test_info_terms; mutant killed: no-info-terms 261130-094201-bdc519; docs E2E info-api.md "the terms with their frequencies" (ci:Functional E2E at 6512e5a2e, pending; local GREEN) |
 | A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_minimum_should_match(_conditions), test_more_like_this_dsl); mutants killed: idf 261130-094138-4d6a22, no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed; msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f |
-| A4 | handler test test_nearest_and_fuzzy (both together included); docs E2E search-api.md "Similar documents" (ci:Functional E2E at 6512e5a2e, pending; local GREEN); mutants killed: fuzzy-is-nearest 261130-110329-f577f2, no-nearest-with-fuzzy 261130-110332-2a3c70 (earlier fuzzy-is-nearest 261130-094148-2d731f killed on the old shape) |
+| A4 | (common-term bound: test_nearest_and_fuzzy, mutant no-common-bound 261130-154421-d8691f pending) handler test test_nearest_and_fuzzy (both together included); docs E2E search-api.md "Similar documents" (ci:Functional E2E at 6512e5a2e, pending; local GREEN); mutants killed: fuzzy-is-nearest 261130-110329-f577f2, no-nearest-with-fuzzy 261130-110332-2a3c70 (earlier fuzzy-is-nearest 261130-094148-2d731f killed on the old shape) |
 | A5 | caps: test_document_cap, DSL and nearest caps, docs E2E n_eset past the cap; mutant killed: no-cap 261130-094145-ec1b13; async_check --strict clean locally at Xapiand:a33e1b658 |
 | A6 | docs/mechanisms/more-like-this.md; site/src/content/docs/changelog.md (Unreleased, Added) |
 
