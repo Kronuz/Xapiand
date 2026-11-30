@@ -36379,7 +36379,6 @@
     "strata-journal-behind": {
       "accepted": {},
       "after": [
-        "consensus-recover-gate",
         "strata-applied-term"
       ],
       "base": "539fa10e52848dfd0b37278150af26c9a8b8524e",
@@ -36438,9 +36437,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "updated": "2026-11-30T09:02:05",
+      "updated": "2026-11-30T09:48:24",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
