@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at Xapiand:c6898dba9)
+State: waiting on jobs 261130-133129-9e9177 261130-133132-893ac6 261130-133053-090d00 261130-133059-3dec46 (test_loop_yield attribution, branch vs master fd6707395)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,9 +27,19 @@ decides the rest.
 
 ## Next
 
-1. Read the four mutant jobs and CI at Xapiand:6512e5a2e; fill A3/A4 rows.
-2. When prospect-min-should-match lands: `or_query` passes `minimum` to the engine's OR (one line),
-   and test_more_like_this_dsl checks the "30%" default filters.
+1. CI at Xapiand:c6898dba9: docs E2E green; test_loop_yield red (lead's message after round 4).
+   - :816/:820 (test_new_numeric_ids_match_their_serial_model, parallel vs serial RESTORE of new
+     numeric ids in a 5-shard index): reproduced locally on the branch's plain build, 1 of 20 runs
+     (new id 136 parallel vs 137 serial; serial's 137 collides with the later explicit id 137, so
+     the totals differ). My diff touches no indexing path (DocIndexer, least_used_shard,
+     written_load are untouched). Attribution jobs, 60 plain runs and 10 ASan runs at each of
+     the branch and master fd6707395: 261130-133129-9e9177 / 261130-133132-893ac6 (plain),
+     261130-133053-090d00 / 261130-133059-3dec46 (ASan). Failing on master: pre-existing, the lead's.
+   - :703 chores ratio 0.202 with one restore child: the same check failed on
+     journal-replaces-wal's CI on 2026-11-24 (run 45418513453, 1444.3 vs 4136.1 ms, one child), not
+     this branch's code; master's passing runs do not print the ratio (ctest hides passing output).
+     Left to the lead.
+2. When prospect-min-should-match lands: `or_query` passes `minimum` to the engine's OR.
 
 ## Survey
 
@@ -79,8 +89,8 @@ lands; both change shard.cc).
 |---|---|
 | A1 | ci:Build + unit + smoke at Xapiand:6512e5a2e (pending); mutants killed: no-positions 261130-094132-f096d5, keep-version 261130-094135-176732, first-shard-df 261130-094154-bd4be0, no-cf 261130-094158-e10d3c |
 | A2 | handler test test_info_terms; mutant killed: no-info-terms 261130-094201-bdc519; docs E2E info-api.md "the terms with their frequencies" (ci:Functional E2E at 6512e5a2e, pending; local GREEN) |
-| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_minimum_should_match(_conditions), test_more_like_this_dsl); mutants killed: idf 261130-094138-4d6a22, no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed; queued: msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f |
-| A4 | handler test test_nearest_and_fuzzy (both together included); docs E2E search-api.md "Similar documents" (ci:Functional E2E at 6512e5a2e, pending; local GREEN); queued: fuzzy-is-nearest 261130-110329-f577f2, no-nearest-with-fuzzy 261130-110332-2a3c70 (earlier fuzzy-is-nearest 261130-094148-2d731f killed on the old shape) |
+| A3 | ci:Build + unit + smoke (test_more_like_this_select brute force, test_minimum_should_match(_conditions), test_more_like_this_dsl); mutants killed: idf 261130-094138-4d6a22, no-unlike 261130-094142-adbb7d, always-include 261130-094151-0d89ed; msm-bound-exclusive 261130-110335-51eb25, msm-negative-truncates 261130-110338-2b2b8f |
+| A4 | handler test test_nearest_and_fuzzy (both together included); docs E2E search-api.md "Similar documents" (ci:Functional E2E at 6512e5a2e, pending; local GREEN); mutants killed: fuzzy-is-nearest 261130-110329-f577f2, no-nearest-with-fuzzy 261130-110332-2a3c70 (earlier fuzzy-is-nearest 261130-094148-2d731f killed on the old shape) |
 | A5 | caps: test_document_cap, DSL and nearest caps, docs E2E n_eset past the cap; mutant killed: no-cap 261130-094145-ec1b13; async_check --strict clean locally at Xapiand:a33e1b658 |
 | A6 | docs/mechanisms/more-like-this.md; site/src/content/docs/changelog.md (Unreleased, Added) |
 
