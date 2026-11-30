@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-145757-a40229 261130-145801-b0132a (L1/L3 mutants), 261130-150724-c56426 (overlap@10 vs the Xapian-only release, cfc2a5b80), 261130-151542-c60666 (test_loop_yield at the merged head 4f2b9059e); then write the "Against the Xapian-only release" section of docs/mechanisms/more-like-this.md from .scratch/xapiand/mlt-overlap/run1
+State: waiting on jobs 261130-151542-c60666 (test_loop_yield at the merged head); L1-L3 mutants killed (261130-145757-a40229, 261130-145801-b0132a); overlap run 261130-152043-ea2f36 done and written up; blocked on lead: ?nearest term selection (Blocked on)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,13 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Overlap@10 against the Xapian-only release (job 261130-152043-ea2f36; the first, 261130-150724-c56426,
+failed because the script's readiness loop did not sleep on a non-200 answer while the old node was
+starting; fixed and a local run showed both nodes start): mean 0.343, median 0.3, min 0.1 over 284
+queries; defaults on `personality` 0.258 / 0.2 / 0.1. Written in docs/mechanisms/more-like-this.md
+("Against the Xapian-only release"). The cause is term selection (classic idf floors at 1, so common
+words with a high summed tf are taken; the release takes moderately rare terms).
 
 Master merged (Xapiand:4f2b9059e, master-rows-after-jrw at e7c7bf85e). Overlap run: the script is
 .scratch/xapiand/mlt-overlap/overlap.py (outside the file set: harness/ is not in it, uncommitted);
@@ -45,6 +52,16 @@ Then (lead's message after round 3) the cause in the converter, at Xapiand:29915
 back to the bare `&nearest`/`&fuzzy` the docs teach. Its collection now sends 6 bare flags beyond
 commit/volatile/echo (nearest, fuzzy, pretty); local docs E2E GREEN with it. CI's Functional E2E
 decides the rest.
+
+## Blocked on
+
+- `?nearest`/`?fuzzy` term selection (changes user-visible behavior): the quest's ruling is Lucene's
+  tf x idf, which takes words in half the index at the default n_term 10 (overlap@10 0.26 with alpha.10
+  on the docs' corpus). Options: (a) keep, as ruled, and the section documents it; (b) for
+  `?nearest`/`?fuzzy` only, skip terms in more than half the documents (a `max_doc_freq` of N/2,
+  `Selection` already has it) and re-measure the overlap; (c) weight by a probabilistic idf
+  (ln((N-df+0.5)/(df+0.5)), zero past half). Recommendation: (b), one line in `expansion_query`,
+  re-run the same job.
 
 ## Next
 

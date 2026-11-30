@@ -67,3 +67,52 @@ schema, and not under a namespace) is a 400.
   (prospect-min-should-match) the OR matches any one.
 - A schema with a script runs it again on the stored object; a script that is not idempotent
   gives other terms than indexing wrote.
+
+## Against the Xapian-only release
+
+Top-10 overlap of `?nearest` and `?fuzzy` with the final Xapian-only release (`origin/xapiand` at
+Xapiand:cfc2a5b80, run as a binary), on the docs' sample corpus (`accounts.ndjson`, 1000 documents,
+`RESTORE /bank/` on both, default shards). A query is
+`SEARCH /bank/?q=accountNumber:N&MODE&MODE.field=personality&limit=10`; overlap@10 is |A and B| / 10
+over the hits' `_id`. The sources are the docs' example account (121931) and 60 documents sampled
+with a fixed seed, in both modes, plus variants of settings on 20 of the sample (job
+261130-152043-ea2f36, 284 queries, every one answered 200 on both; per-query rows in its log; the
+script is `.scratch/xapiand/mlt-overlap/overlap.py` of the quest's worktree, outside its file set).
+
+| Set | Queries | Mean | Median | Min |
+|---|---|---|---|---|
+| All | 284 | 0.343 | 0.3 | 0.1 |
+| `field=personality`, defaults (n_rset 5, n_term 10), sampled sources, `?nearest` | 60 | 0.258 | 0.2 | 0.1 |
+| the same, `?fuzzy` | 60 | 0.258 | 0.2 | 0.1 |
+| the docs' example, defaults / `n_term=3` (each mode) | 2 | 0.2 / 0.6 | | |
+| no `field` (every field) | 40 | 0.450 | 0.5 | 0.1 |
+| `n_term=1` | 40 | 0.417 | 0.35 | 0.1 |
+| `n_rset=1` | 40 | 0.245 | 0.2 | 0.1 |
+| `n_rset=1`, `n_term=3` | 40 | 0.510 | 0.5 | 0.1 |
+
+Only 2 of 284 answers agree on all ten hits. The first hit (the source account itself) is the same in
+281 of 284. The two modes answer alike on each server for 128 of the 142 pairs, as the source query
+holds one document that the expansion already finds.
+
+What differs, measured (the Xapian side by its answers only):
+
+1. Which terms are taken. Ours takes Lucene's classic tf x idf with tf summed over the `n_rset` hits and an
+   idf that stays at least 1, so a word in half the index scores by its frequency. For account 780
+   (source 441735), `n_term=3` matches 519 documents on this server: the df of "his", which the
+   hits repeat. The release's answers grow by about 25 documents per term (29, 50, 75, 133 and 293
+   matches at `n_term` 1, 2, 3, 5 and 10): every term it takes is moderately rare. At `n_term=1`
+   ours takes the rarest strong term (1 to 4 matches in the five sources probed; "frank", df 3,
+   for account 780), the release one of 20 to 34 matches. Across five sources and `n_term` 1, 2, 3, 5, 10
+   the two servers' matched sets were never equal.
+2. How the top ten of the same weight class is ordered. Both rank by BM25, with this engine's
+   statistics (deleted documents counted, shard-local lengths) against Xapian's; the sets differ
+   before the order does (point 1), so the order alone is not measured.
+3. `total` is exact here. The release's `total` with `limit=10` is an estimate (multiples of 10: 100,
+   200, 300); with `limit=1000` it equals the matches.
+4. Field weighting: neither side weights fields; `field=personality` takes the field's stemmed and
+   plain terms alike on both. Without `field` the overlap rises to 0.45 as the numeric and date terms
+   of the source (shared by the same few documents) dominate both.
+
+The causes in 1 are inferred from the matches and the terms' document frequencies (INFO), not from the
+release's code. The overlap would rise by taking terms as the release does (no term from more than
+half the documents); that changes `?nearest`'s selection and is the lead's decision (journal, Blocked on).
