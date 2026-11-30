@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: waiting on jobs 261130-093515-8eeee4 261130-093517-9b021e 261130-093518-ec9c52 261130-093535-a5899f 261130-093538-068009 261130-093637-35a056 and arm64/FreeBSD runs; head HEAD_PLACEHOLDER needs a fresh arm64+FreeBSD dispatch (runs 46477230695, 46477236758 are at 13608d700)
+State: waiting on jobs 261130-093515-8eeee4 261130-093517-9b021e 261130-093518-ec9c52 261130-093535-a5899f 261130-093538-068009 261130-093637-35a056 and arm64/FreeBSD runs; the branch head (harness and code as of d75040e7e) needs a fresh arm64+FreeBSD dispatch (runs 46477230695, 46477236758 are at 13608d700)
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
