@@ -23066,7 +23066,7 @@
         "src/server/search_views.cc",
         "src/server/info_views.*",
         "docs/mechanisms/more-like-this.md",
-        "docs/src/content/docs/**",
+        "site/src/content/docs/content/docs/**",
         "tests/test_more_like_this*",
         "src/engine/document.h",
         "src/engine/shard.h",
@@ -23231,7 +23231,7 @@
       "risk": "normal",
       "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T08:36:24",
+      "updated": "2026-11-30T09:50:05",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
