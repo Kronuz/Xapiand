@@ -36563,9 +36563,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata: the index records the term of the entry it applied last",
-      "updated": "2026-11-30T12:05:53",
+      "updated": "2026-11-30T12:06:17",
       "worktree": "../strata-wt/xapiand/strata-applied-term"
     },
     "strata-engine-callbacks": {
