@@ -23022,7 +23022,14 @@
         "src/server/info_views.*",
         "docs/mechanisms/more-like-this.md",
         "docs/src/content/docs/**",
-        "tests/test_more_like_this*"
+        "tests/test_more_like_this*",
+        "src/engine/document.h",
+        "src/engine/shard.h",
+        "src/engine/strata/document.*",
+        "src/engine/strata/shard.*",
+        "src/database/shard.*",
+        "src/database/handler.*",
+        "tests/test_engine_*"
       ],
       "history": [
         {
@@ -23175,12 +23182,11 @@
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
-      "reason": "started by force: overlap with master-rows-after-jrw is only its broad src/engine/** and src/server/** globs (set before the cause is known); its fix is expected in the shard/turn path; it lands first",
       "repo": ".",
       "risk": "normal",
       "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T08:31:14",
+      "updated": "2026-11-30T08:36:24",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
