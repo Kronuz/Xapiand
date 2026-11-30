@@ -5,16 +5,22 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Master's deferred arm64 and FreeBSD workflows (gate7c_rows) pass again. They passed at
+Xapiand:e24ebbab3 and fail at Xapiand:9c3ee442a, the journal-replaces-wal landing:
+- arm64 (run 45647399186): t1_census, t2_stored_asan and t8_overload_heavy fail.
+- FreeBSD (run 45647399275): t1_census's stall_load has 42 "other" errors on light queries under a
+  heavy RESTORE, and par3's PUT answers 503.
+Each failure's cause is found in the mechanism (an introduced regression is fixed; a row that
+asserted WAL-era behavior is updated only if the new behavior is right and the row checks the new
+value). Wrong behavior is never hidden by widening a row's budget.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Per failing row: the cause, whether journal-replaces-wal introduced it, and a test or row that fails
+  without the fix (`--fails-without`), in the journal.
+- A2 The rows pass on Linux arm64 and FreeBSD at the fix: CI's arm64 and FreeBSD workflows on the
+  quest branch (`ci:arm64 Release + tests + 7c rows`, `ci:FreeBSD 14 Release + tests + 7c rows`).
+- A3 The suite passes: the `build-test` check, and CI on every platform.
 
 ## Contracts
 
@@ -23,14 +29,18 @@ quest depending on it can start before it lands.>
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-11-30: fix forward on master, before cluster starts (cluster-gate needs these rows).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Nothing.
 
 ## Tasks
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+## Review
+
+One `durability` review, strong tier at high effort, scoped to the fix: does it change what a
+write acknowledges, or hide an overload refusal the rows exist to catch?
