@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: waiting on jobs 261130-150130-c62cfd 261130-150135-702335 261130-150141-a52fae 261130-150146-380b3a 261130-150152-356d6c 261130-150157-887a3f 261130-150202-b575c9
+State: waiting on jobs 261130-150130-c62cfd 261130-150141-a52fae 261130-150146-380b3a 261130-150152-356d6c 261130-150157-887a3f 261130-150202-b575c9
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -90,11 +90,11 @@ Session 7 (2026-11-30): strata-applied-term landed (strata:988343021861). At str
   entry besides H, which is only the stage boundary; tests leftover-stage and mutant stage-always,
   rerun now without the stub.
 - Local (quiet light, Release): clean-stop, crash, missing, stable (gap 1 and 2, 10 opens each),
-  leftover-stage (3 opens), sound (8 seeds) pass; predates-term passed its text checks on all 3
-  opens before the close-to-stop change. Docs: group-open.md (E read in the gate, the four refusal
+  leftover-stage (3 opens), sound (8 seeds), predates-term (3 opens, base (0, term 0), last 3) pass;
+  mutant term0-as-history killed locally ("another history" text). Docs: group-open.md (E read in the gate, the four refusal
   texts), journal-binding.md (stub paragraph replaced by the built state), CHANGELOG.
 - Jobs at 928e595e: tests c62cfd (A1, A4: every journal-behind case and the group gate tests);
-  fails-without: recover-ungated stable 702335 (A4), clean-stop a52fae (A1), crash 380b3a (A1);
+  fails-without: recover-ungated stable 702335 (A4, done: killed, exit 1), clean-stop a52fae (A1), crash 380b3a (A1);
   stage-always leftover-stage 356d6c (A4, G1); create-over-head missing 887a3f (A1);
   term0-as-history predates-term b575c9 (msg-4). build-test (A2) is held until State is ready
   for review (`campaign verify` says so).
