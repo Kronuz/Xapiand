@@ -27,6 +27,7 @@
 
 #include <cstdint>                       // for uint32_t
 #include <string>                        // for std::string
+#include <vector>                        // for std::vector
 
 
 extern struct opts_t {
@@ -53,6 +54,12 @@ extern struct opts_t {
 	std::string tls_cert, tls_key;
 	std::size_t tls_max_connections = 1024;
 	unsigned int http_port = XAPIAND_HTTP_SERVERPORT;
+	// The cluster side (src/cluster/server.h), on only with --cluster-cert: until the token join (M4), this
+	// node's certificate, its key and the cluster CA are PEM files the operator gives.
+	std::string cluster_cert, cluster_key, cluster_ca;
+	unsigned int cluster_port = 9880;
+	std::vector<std::string> seeds;          // --seed HOST[:PORT]
+	bool multicast = true;                   // --no-multicast turns announcements off
 	std::string pidfile = "";
 	std::string logfile = "";
 	std::string uid = "";

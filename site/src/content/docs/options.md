@@ -391,6 +391,21 @@ stop timeout above that (for example 120 s). A node that cannot set itself up (a
 HTTPS protects traffic between clients and the node. It does not authenticate clients:
 anyone who can reach the port can use the API.
 
+## Cluster
+
+A node joins a cluster only when it is given a certificate; without one it runs alone, binds
+only `--port`, and sends nothing to other nodes.
+
+- `--cluster-cert`, `--cluster-key` and `--cluster-ca` (PEM files, given together): this
+  node's certificate and key, and the cluster's certificate authority, which signs every
+  node's certificate. The certificate's URI `spiffe://<cluster id>/xapiand/node/<id>` names
+  the cluster (32 hex digits) and the node. Node 1 holds the cluster's records.
+- `--cluster-port` sets the node-to-node port (9880). Every link on it is TLS, authenticated
+  by the cluster's certificate authority; there is no plain mode.
+- `--seed HOST[:PORT]` names a member to join through; repeat it for more.
+- `--no-multicast` stops announcing the cluster port on the local network and joining
+  through announced ones.
+
 ## Environment
 
 - `XAPIAND_DATA_PATH` is the directory that holds the node's `mime.types` and, optionally,

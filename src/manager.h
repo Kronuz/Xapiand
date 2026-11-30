@@ -51,6 +51,7 @@
 class MsgPack;
 
 namespace http { class HttpAsioService; }
+namespace cluster { class Server; }
 namespace engine { class AsioHost; }
 class DatabasePool;
 class SchemasLRU;
@@ -117,6 +118,9 @@ public:
 	std::unique_ptr<http::HttpAsioService> http_service;
 	int http_port = 0;
 
+	// The cluster side, with --cluster-cert only: started before the node is set up, stopped first at the join.
+	std::unique_ptr<cluster::Server> cluster_server;
+
 	std::unique_ptr<SchemasLRU> schemas;
 	std::unique_ptr<DatabasePool> database_pool;
 	std::unique_ptr<IndexResolverLRU> index_settings_resolver;
@@ -142,6 +146,8 @@ private:
 	static std::shared_ptr<XapiandManager> _manager;
 
 	std::shared_ptr<Logging> log;
+
+	void start_cluster();
 
 	// The HTTP service whose stop() did not return within the bound: its thread still uses it, so it is kept.
 	std::unique_ptr<http::HttpAsioService> abandoned_http_;

@@ -92,6 +92,7 @@ class Node {
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
 	std::function<void(const membership::Refusal&)> on_refused;
 	std::function<void(const std::string&)> on_multicast_unavailable;
+	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }

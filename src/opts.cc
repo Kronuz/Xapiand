@@ -192,6 +192,18 @@ parseOptions(int argc, char** argv)
 		app.add_option("--tls-key", tls_key, "The PEM private key for --tls-cert; refused when readable by group or others.");
 		app.add_option("--tls-max-connections", tls_max_connections, "Most TLS connections held at once (default 1024).");
 #endif
+		std::string cluster_cert, cluster_key, cluster_ca;
+		unsigned int cluster_port = 0;
+		std::vector<std::string> seeds;
+		bool no_multicast = false;
+#ifdef XAPIAND_TLS
+		app.add_option("--cluster-cert", cluster_cert, "Run in a cluster: this node's PEM certificate chain, whose URI spiffe://<cluster id>/xapiand/node/<id> names it (with --cluster-key and --cluster-ca).");
+		app.add_option("--cluster-key", cluster_key, "The PEM private key for --cluster-cert.");
+		app.add_option("--cluster-ca", cluster_ca, "The cluster CA's PEM certificate: it signs every node's certificate.");
+		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
+		app.add_option("--seed", seeds, "HOST[:PORT] of a member to join through; repeatable.");
+		app.add_flag("--no-multicast", no_multicast, "Neither announce the cluster port nor join through announced ones.");
+#endif
 
 		bool iterm2 = false;
 		app.add_flag("--iterm2", iterm2, "Set marks, tabs, title, badges and growl.");
@@ -345,6 +357,14 @@ parseOptions(int argc, char** argv)
 		o.tls_cert = tls_cert;
 		o.tls_key = tls_key;
 		o.tls_max_connections = tls_max_connections;
+		o.cluster_cert = cluster_cert;
+		o.cluster_key = cluster_key;
+		o.cluster_ca = cluster_ca;
+		if (cluster_port) {
+			o.cluster_port = cluster_port;
+		}
+		o.seeds = seeds;
+		o.multicast = !no_multicast;
 		o.node_name = node_name;
 		o.pidfile = pidfile;
 		o.logfile = logfile;
@@ -426,6 +446,15 @@ parseOptions(int argc, char** argv)
 		};
 		if (tls_cert.empty() != tls_key.empty()) {
 			usage_error("Option invalid: --tls-cert and --tls-key go together");
+		}
+		if (cluster_cert.empty() != cluster_key.empty() || cluster_cert.empty() != cluster_ca.empty()) {
+			usage_error("Option invalid: --cluster-cert, --cluster-key and --cluster-ca go together");
+		}
+		if (cluster_cert.empty() && (cluster_port || !seeds.empty() || no_multicast)) {
+			usage_error("Option invalid: --cluster-port, --seed and --no-multicast need --cluster-cert");
+		}
+		if (cluster_port > 65535) {
+			usage_error("Option invalid: --cluster-port is a TCP port");
 		}
 		if ((!o.dump_documents.empty()) && !o.restore_documents.empty()) {
 			usage_error("Cannot dump and restore at the same time");

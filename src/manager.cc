@@ -33,6 +33,7 @@
 #include <exception>                             // for exception
 #include <fcntl.h>                               // for O_CLOEXEC, O_CREAT, O_RD...
 #include <ifaddrs.h>                             // for ifaddrs, freeifaddrs
+#include <limits>                                // for std::numeric_limits
 #include <memory>                                // for std::shared_ptr
 #include <mutex>                                 // for mutex, lock_guard, uniqu...
 #include <net/if.h>                              // for IFF_LOOPBACK
@@ -71,6 +72,7 @@
 #include "xapiand_namegen.h"                             // for name_generator
 #include "nanosleep.h"                           // for nanosleep
 #include "net.hh"                                // for inet_ntop
+#include "random.hh"                             // for random_int
 #include "package.h"                             // for Package
 #include "reserved/schema.h"                     // for RESERVED_INDEX, RESERVED_TYPE, ...
 #include "serialize.h"                           // for KEYWORD_STR
@@ -86,6 +88,7 @@
 #include "reactor_events.h"                      // Kronuz/reactor: Signal (ev::async replacement)
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
+#include "cluster/server.h"                      // for cluster::Server
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
 #include "shutdown_wait.h"                       // for shutdown_wait::wait
@@ -834,6 +837,8 @@ XapiandManager::run()
 
 		_rx->housekeeping = std::make_unique<control::Periodic>(_rx->tasks, housekeeping_period, [this] { housekeeping_tick(); });
 
+		start_cluster();
+
 		setup_node();
 
 		L_MANAGER("Entered manager loop...");
@@ -855,6 +860,48 @@ XapiandManager::run()
 		shutdown_sig(atom_sig.load(), false);
 		join();
 	}
+}
+
+
+// With --cluster-cert, the cluster side starts on the main thread before the loop and the HTTP listeners: its
+// port, membership and, on node 1, the root group in .xapiand/root. Without it nothing binds or announces.
+void
+XapiandManager::start_cluster()
+{
+	if (opts.cluster_cert.empty()) {
+		return;
+	}
+#ifdef XAPIAND_TLS
+	auto local_node = Node::get_local_node();
+	const auto address = opts.bind_address.empty() ? inet_ntop(local_node->addr()) : opts.bind_address;
+	cluster::ServerOptions o;
+	o.cert = opts.cluster_cert;
+	o.key = opts.cluster_key;
+	o.ca = opts.cluster_ca;
+	o.bind = address;
+	o.port = static_cast<std::uint16_t>(opts.cluster_port);
+	o.seeds = opts.seeds;
+	o.multicast = opts.multicast;
+	o.name = node_name;
+	o.http = strings::format("{}:{}", address, opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT);
+	o.root = ".xapiand/root";
+	o.boot = random_int(1, std::numeric_limits<std::uint64_t>::max());
+	o.log = [](cluster::ServerOptions::Level level, const std::string& line) {
+		if (level == cluster::ServerOptions::Level::warning) {
+			L_WARNING("{}", line);
+		} else {
+			L(-LOG_NOTICE, NOTICE_COL, "{}", line);
+		}
+	};
+	try {
+		cluster_server = std::make_unique<cluster::Server>(std::move(o));
+		cluster_server->start();
+	} catch (const std::exception& exc) {
+		L_CRIT("{}", exc.what());
+		throw SystemExit(EX_CONFIG);
+	}
+	L(-LOG_NOTICE, NOTICE_COL, "Cluster node {} listening on TCP {}:{} (TLS)", cluster_server->node(), address, cluster_server->port());
+#endif
 }
 
 
@@ -1047,6 +1094,12 @@ XapiandManager::join()
 
 	const auto signals_at_join = shutdown_signals.load();
 	const auto insisted = [this, signals_at_join] { return shutdown_signals.load() > signals_at_join; };
+
+	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains.
+	if (cluster_server) {
+		cluster_server->stop();
+		cluster_server.reset();
+	}
 
 	// The stop has one bound (D16): the drains, the HTTP service and the registry's close all end by this time.
 	const auto deadline = std::chrono::steady_clock::now() + shutdown_write_bound;

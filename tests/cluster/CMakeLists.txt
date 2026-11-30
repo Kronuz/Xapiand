@@ -1,6 +1,6 @@
-# The cluster's unit tests (src/cluster) and the RPC decoders' fuzz target, in the top-level build
-# under BUILD_TESTS (CMakeLists.txt adds this directory when TLS is on: consensus's transport needs
-# OpenSSL 3).
+# The cluster's unit tests (src/cluster, whose CMakeLists.txt holds the libraries) and the RPC decoders'
+# fuzz target, in the top-level build under BUILD_TESTS (CMakeLists.txt adds this directory when TLS is
+# on: consensus's transport needs OpenSSL 3).
 
 # The cluster code builds against msgpack as the library ships it: its own exception seam and rapidjson flags.
 get_directory_property(cluster_definitions COMPILE_DEFINITIONS)
@@ -14,11 +14,6 @@ set(CLUSTER_SRC "${PROJECT_SOURCE_DIR}/src/cluster")
 # configured -I/usr/local/include, which on Homebrew may hold another OpenSSL's headers (consensus's
 # admission.h picks its calls by OPENSSL_VERSION_NUMBER).
 set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
-
-add_library(xapiand_cluster_rpc STATIC "${CLUSTER_SRC}/rpc.cc" "${CLUSTER_SRC}/rpc_methods.cc")
-target_include_directories(xapiand_cluster_rpc PUBLIC "${PROJECT_SOURCE_DIR}/src")
-target_compile_features(xapiand_cluster_rpc PUBLIC cxx_std_20)
-target_link_libraries(xapiand_cluster_rpc PUBLIC consensus::transport msgpack::msgpack)
 
 foreach(t rpc rpc_methods)
 	add_executable(xapiand_cluster_test_${t} test_${t}.cc)
@@ -36,8 +31,6 @@ foreach(c codec malformed wire)
 endforeach()
 
 # Write routing (src/cluster/write_route*): forward_write to the group's leader, over three hosts.
-add_library(xapiand_cluster_route STATIC "${CLUSTER_SRC}/write_route.cc" "${CLUSTER_SRC}/shard_map_view.cc")
-target_link_libraries(xapiand_cluster_route PUBLIC xapiand_cluster_rpc)
 add_executable(xapiand_cluster_test_route test_route.cc)
 target_include_directories(xapiand_cluster_test_route PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_route PRIVATE xapiand_cluster_route)
@@ -48,9 +41,6 @@ foreach(c fresh stale election quorum unknown down bounds)
 endforeach()
 
 # Membership's admission rule and keepalive table: no transport, no msgpack.
-add_library(xapiand_cluster_membership STATIC "${CLUSTER_SRC}/membership_admission.cc" "${CLUSTER_SRC}/membership_liveness.cc")
-target_include_directories(xapiand_cluster_membership PUBLIC "${PROJECT_SOURCE_DIR}/src")
-target_compile_features(xapiand_cluster_membership PUBLIC cxx_std_20)
 add_executable(xapiand_cluster_test_membership test_membership.cc)
 target_include_directories(xapiand_cluster_test_membership PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(xapiand_cluster_test_membership PRIVATE xapiand_cluster_membership)
@@ -61,8 +51,6 @@ foreach(c admission histories cold liveness duplicate)
 endforeach()
 
 # Membership over the transport (src/cluster/membership_node*): seeds, keepalives, the directory.
-add_library(xapiand_cluster_node STATIC "${CLUSTER_SRC}/membership_node.cc")
-target_link_libraries(xapiand_cluster_node PUBLIC xapiand_cluster_rpc xapiand_cluster_membership)
 add_executable(xapiand_cluster_test_node test_node.cc)
 target_include_directories(xapiand_cluster_test_node PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_node PRIVATE xapiand_cluster_node)
@@ -72,13 +60,7 @@ foreach(c form refused retired down)
 	set_tests_properties(cluster_node_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
-# Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
-# shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
-# server's msgpack and rapidjson definitions back on.
-add_library(xapiand_cluster_server STATIC "${CLUSTER_SRC}/membership_root.cc" "${CLUSTER_SRC}/node.cc")
-target_link_libraries(xapiand_cluster_server PUBLIC xapiand_cluster_node strata::group)
-# compressors (through strata) throws msgpack's located exceptions: one Error and THROW.
-target_compile_definitions(xapiand_cluster_server PUBLIC COMPRESSORS_EXCEPTION_HEADER="msgpack_exception.h")
+# The node as the server runs it (src/cluster/node*): multicast, forged announcements, the root, standing.
 add_executable(xapiand_cluster_test_server test_cluster_node.cc)
 target_include_directories(xapiand_cluster_test_server PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_server PRIVATE xapiand_cluster_server)
@@ -88,6 +70,18 @@ foreach(c multicast forged root standing)
 	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
 
+# The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_FOUND)
+	foreach(c single three)
+		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+	endforeach()
+endif ()
+
+# Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
+# shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
+# server's msgpack and rapidjson definitions back on.
 add_executable(xapiand_cluster_test_search test_search.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 	"${CLUSTER_SRC}/search.cc" "${CLUSTER_SRC}/shard_map_view.cc")
 target_compile_definitions(xapiand_cluster_test_search PRIVATE ${server_definitions})

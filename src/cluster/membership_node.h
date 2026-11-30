@@ -110,6 +110,7 @@ class Membership {
 	std::function<void(const Transition&)> on_transition;  // the leader's sweep: up, suspect, down
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
+	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }

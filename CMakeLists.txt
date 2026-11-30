@@ -756,9 +756,9 @@ include_directories("${ZSTD_INCLUDE_DIR}")
 
 # consensus (strata pins it for strata::group) also carries the cluster's node-to-node calls (src/cluster)
 # over its transport, which needs reactor and OpenSSL 3: switched on before strata makes consensus
-# available, with reactor declared here so Xapiand's pin wins. The server does not link it yet.
+# available, with reactor declared here so Xapiand's pin wins. The server links it through src/cluster.
 FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
-if (BUILD_TESTS AND TLS)
+if (TLS)
 	set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 endif ()
 
@@ -1210,6 +1210,9 @@ target_include_directories(XAPIAND_OBJ PUBLIC
 if (TLS)
 	target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
 	target_compile_definitions(XAPIAND_OBJ PUBLIC XAPIAND_TLS=1)
+	# The cluster side (src/cluster/server.h): its node runs over consensus's TLS transport.
+	add_subdirectory(src/cluster)
+	target_link_libraries(XAPIAND_OBJ PUBLIC xapiand_cluster_run)
 endif ()
 target_link_libraries(XAPIAND_OBJ PUBLIC
 	md5::md5

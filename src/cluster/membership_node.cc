@@ -399,7 +399,11 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 		}
 	}
 	directory_ = std::move(next);
+	const bool newer = version != version_;
 	version_ = version;
+	if (newer && on_directory) {
+		on_directory(version_, directory_.size());
+	}
 }
 
 void Membership::lead() {

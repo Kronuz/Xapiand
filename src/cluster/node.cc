@@ -106,6 +106,10 @@ void Node::start() {
 		if (on_refused)
 			on_refused(x);
 	};
+	membership_->on_directory = [this](std::uint64_t version, std::size_t members) {
+		if (on_directory)
+			on_directory(version, members);
+	};
 	membership_->serve();
 	transport_->serve(acceptor_);
 	for (auto& l : loops_)

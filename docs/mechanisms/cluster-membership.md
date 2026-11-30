@@ -82,6 +82,28 @@ service `xapiand` at the cluster port and seeding the same: each announced seed 
 `Membership::dial` over TLS and answered `joined` or `failed`, so a forged announcement costs a dial
 per backoff and adds no member. An announcement of another cluster is dropped by its cluster id.
 
+## The server
+
+The server runs the node only with `--cluster-cert`, `--cluster-key` and `--cluster-ca` (PEM files,
+until the token join, M4, writes them); without them it binds the HTTP port alone, opens no UDP
+socket and makes no root directory. `src/cluster/server.h` is the server's one seam: std types
+only, so no consensus, asio or msgpack header reaches `src/manager.cc`, and the cluster libraries
+keep their own msgpack definitions (`src/cluster/CMakeLists.txt`).
+
+| Option | What it gives the node |
+|---|---|
+| `--cluster-cert` | the node id and the cluster id, from the URI `spiffe://<32 hex digits>/xapiand/node/<id>`; refused at start when it names none or two |
+| `--cluster-port` | the cluster port, 9880 by default, bound on `--bind-address` or the node's detected address, which is also the address it reports |
+| `--seed HOST[:PORT]` | a seed, repeatable; the port defaults to 9880 |
+| `--no-multicast` | no announcements and no announced seeds |
+
+`XapiandManager::run` starts it on the main thread before the node is set up, so the cluster port
+listens before the HTTP one; a certificate or port that fails ends the start with `EX_CONFIG`. Node
+1 holds the root group in `.xapiand/root` of the data directory, as the founder's id does until the
+token join places the root's replicas. `join()` stops it first, before the HTTP side drains, so no
+keepalive or announcement leaves a stopping node. Liveness transitions, refusals and each directory
+applied are logged (`cluster: node 3 suspect -> down`, `cluster: directory version 3, 3 members`).
+
 ## Admission: three steps per boot
 
 Each process start is a boot with a random id. Its directory holds the admission number it last
@@ -145,5 +167,11 @@ removes is refused and its calls end on every node within 2 s), `down` (a killed
 by announcements), `forged` (another cluster's announcement naming a genuine node and this
 cluster's naming another CA's node add no member; the second fails the TLS handshake, `tls`), `root` (node 1
 restarted reopens its records at the version and members it stopped with, and nothing is rewritten),
-`standing` (with the root leader stopped, nodes 2 and 3 are `down` within 2 s, and `up` again after
-its restart). The multicast cases skip (77) where no interface carries multicast, except under CI.
+`standing` (with the root leader stopped, nodes 2 and 3 are `down` within 2 s and stay `down` for 3 s
+while they answer each other, and `up` again after its restart). The multicast cases skip (77) where
+no interface carries multicast, except under CI.
+
+`tests/cluster/test_cluster_process.py` runs the server binary: `single` (no cluster option: the HTTP
+port alone, no UDP socket, no root directory) and `three` (three processes from one seed apply a
+directory of three, node 1 holds the root, a killed node is logged `down` within 2 s, each stops on
+SIGTERM with exit 0).
