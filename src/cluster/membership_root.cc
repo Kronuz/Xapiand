@@ -22,7 +22,7 @@
 
 #include "cluster/membership_root.h"
 
-#include <algorithm>  // for std::max
+#include <algorithm>  // for std::max, std::replace, std::sort
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
 #include <type_traits>  // for std::is_void_v
@@ -35,6 +35,7 @@
 #include "journal/host.h"             // for kronuz::journal::Host
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
 #include "strata/group/submit.hh"     // for strata::group::writer
+#include "strata/placement/repair.hh" // for strata::placement::drain
 #include "strata/placement/root.hh"   // for strata::placement::root, view
 #include "task.hh"                    // for task::blocking_scheduler
 
@@ -226,30 +227,110 @@ struct RootRecords::Group {
 		co_return s;
 	}
 
-	// Records `node` at this leader: the directory's version once applied, or nullopt.
-	task::task<std::optional<std::uint64_t>> record(NodeId node, Root::Record r) {
+	enum class Outcome { applied, skipped, refused, failed };
+
+	// Proposes the command `prepare` makes from the records at this leader; a full log is cut by a
+	// checkpoint and the command prepared once more.
+	template <class Prepare> task::task<Outcome> submit(Prepare prepare) {
 		co_await task::schedule_on{loop->scheduler()};
 		for (int attempt = 0;; ++attempt) {
 			try {
 				const auto sub = co_await writer->submit(
-					[&](index_type& ix, const std::vector<std::string>& pending) { return prepare(sp::view(ix, pending), node, r); },
+					[&](index_type& ix, const std::vector<std::string>& pending) { return prepare(sp::view(ix, pending)); },
 					[](unsigned placements) -> task::task<sg::submitted> {
 						co_return sg::submitted{sg::next_step::unavailable, std::nullopt, std::nullopt, placements, false};
 					});
-				const bool skipped = sub.refused && sub.refused->result == strata::verdict::skipped;
-				const bool applied = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
-				if (!skipped && !applied) {
-					co_return std::nullopt;
+				if (sub.refused) {
+					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
-				break;
+				const bool applied = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
+				co_return applied ? Outcome::applied : Outcome::failed;
 			} catch (const cs::rejected& e) {
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
-					co_return std::nullopt;
+					co_return Outcome::failed;
 				}
 			}
 			co_await group->checkpoint();  // the log is full: a checkpoint cuts it
 		}
+	}
+
+	// Records `node` at this leader: the directory's version once applied, or nullopt.
+	task::task<std::optional<std::uint64_t>> record(NodeId node, Root::Record r) {
+		const auto o = co_await submit([&](const sp::view& v) { return prepare(v, node, r); });
+		if (o != Outcome::applied && o != Outcome::skipped) {
+			co_return std::nullopt;
+		}
 		co_return (co_await read()).version;
+	}
+
+	// Reads the applied records at this leader; nullopt when it does not lead or cannot answer yet.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn) {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(root_group);
+		if (!state || state->role != cs::Role::Leader) {
+			co_return std::nullopt;
+		}
+		try {
+			co_return co_await group->read_applied([&](index_type& ix) { return fn(sp::view(ix)); });
+		} catch (const std::exception&) {
+			co_return std::nullopt;
+		}
+	}
+
+	task::task<std::optional<sp::namespace_record>> index_at(std::string path) {
+		if (!sp::valid_path(path)) {
+			co_return std::nullopt;
+		}
+		auto r = co_await applied([&](const sp::view& v) { return v.namespace_at(path); });
+		if (!r || !*r) {
+			co_return std::nullopt;
+		}
+		co_return (**r).record;
+	}
+
+	// An index placed when first created; an existing one answers its record.
+	task::task<std::optional<sp::namespace_record>> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
+		if (!sp::valid_path(path)) {
+			co_return std::nullopt;
+		}
+		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf); });
+		if (o == Outcome::failed) {
+			co_return std::nullopt;
+		}
+		co_return co_await index_at(std::move(path));  // refused: it exists, or no active node (nullopt)
+	}
+
+	task::task<std::vector<std::string>> paths(std::string prefix) {
+		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
+		std::string from = sp::namespaces_begin() + prefix, to;
+		std::replace(from.begin() + 1, from.end(), '/', '\0');
+		if (prefix.empty()) {
+			to = sp::namespaces_end();
+		} else {
+			to = from;
+			while (static_cast<unsigned char>(to.back()) == 0xff) {
+				to.pop_back();
+			}
+			to.back() = static_cast<char>(static_cast<unsigned char>(to.back()) + 1);
+		}
+		auto found = co_await applied([&](const sp::view& v) {
+			std::vector<std::string> out;
+			v.scan(from, to, [&](std::string_view key, std::uint64_t, std::string_view) {
+				if (auto p = sp::path_of(key)) {
+					out.push_back(std::move(*p));
+				}
+			});
+			return out;
+		});
+		if (!found) {
+			co_return std::vector<std::string>{};
+		}
+		std::sort(found->begin(), found->end());
+		co_return std::move(*found);
+	}
+
+	task::task<bool> drain(NodeId node) {
+		co_return co_await submit([&](const sp::view& v) { return sp::drain(v, node); }) == Outcome::applied;
 	}
 };
 
@@ -347,6 +428,43 @@ void RootRecords::record(NodeId node, Record r, std::function<void(std::optional
 					});
 					--g->inflight;
 				});
+}
+
+template <class T, class Work, class Done> void RootRecords::run(T fallback, Work work, Done done) {
+	if (group_->closed.load()) {
+		asio::post(home_, [done = std::move(done), fallback = std::move(fallback)]() mutable { done(std::move(fallback)); });
+		return;
+	}
+	++group_->inflight;
+	auto* g = group_.get();
+	task::spawn(g->loop->scheduler(), work(*g),
+				[this, g, alive = alive_, fallback = std::move(fallback), done = std::move(done)](std::exception_ptr e, std::optional<T> v) mutable {
+					T result = e || !v ? std::move(fallback) : std::move(*v);
+					asio::post(home_, [alive, result = std::move(result), done = std::move(done)]() mutable {
+						if (*alive) {
+							done(std::move(result));
+						}
+					});
+					--g->inflight;
+				});
+}
+
+void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf,
+							   std::function<void(std::optional<sp::namespace_record>)> done) {
+	run(std::optional<sp::namespace_record>{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
+		std::move(done));
+}
+
+void RootRecords::index_at(std::string path, std::function<void(std::optional<sp::namespace_record>)> done) {
+	run(std::optional<sp::namespace_record>{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
+}
+
+void RootRecords::paths(std::string prefix, std::function<void(std::vector<std::string>)> done) {
+	run(std::vector<std::string>{}, [prefix = std::move(prefix)](Group& g) mutable { return g.paths(std::move(prefix)); }, std::move(done));
+}
+
+void RootRecords::drain(NodeId node, std::function<void(bool)> done) {
+	run(false, [node](Group& g) { return g.drain(node); }, std::move(done));
 }
 
 void RootRecords::close() {

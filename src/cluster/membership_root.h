@@ -28,7 +28,8 @@
 
 #include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::milliseconds
-#include <cstdint>     // for std::uint64_t
+#include <cstddef>     // for std::size_t
+#include <cstdint>     // for std::uint64_t, std::uint32_t
 #include <filesystem>  // for std::filesystem::path
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
@@ -39,6 +40,7 @@
 #include <asio/steady_timer.hpp>
 
 #include "cluster/membership_node.h"  // for Root
+#include "strata/placement/records.hh" // for strata::placement::namespace_record
 
 namespace cluster::membership {
 
@@ -73,7 +75,20 @@ class RootRecords final : public Root {
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 
+	// The index placement records (strata::placement's namespaces), at this leader; each `done`
+	// runs on the home loop. An index's record, placed on the active nodes when first created: a
+	// create of an existing path answers the record it has; nullopt when it did not commit.
+	void create_index(std::string path, std::size_t shards, std::uint32_t rf,
+					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// The record at `path`; nullopt when there is none or this node does not lead.
+	void index_at(std::string path, std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// The index paths starting with `prefix` (nested ones included), sorted as strings.
+	void paths(std::string prefix, std::function<void(std::vector<std::string>)> done);
+	// Marks `node` leaving, so placement skips it (strata::placement::drain); false when it did not commit.
+	void drain(NodeId node, std::function<void(bool)> done);
+
   private:
+	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);
 	struct Group;
 	void refresh();
 	void arm();
