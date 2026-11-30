@@ -5153,6 +5153,21 @@
       "closed": "strata-applied-term's file set widened",
       "id": "msg-416",
       "text": "strata-applied-term: the file set misses paths the change needs (include/strata/files/** does not exist; files.hh is in core). Please widen it with: include/strata/core/files.hh (pre_freeze bump the contract names), include/strata/core/index_apply.hh (apply's body), include/strata/core/index_commit.hh (the scalar in the commit's edit), test/fixtures/manifest_log/** (regenerated goldens; old ones kept under pre-term/), docs/mechanisms/manifest-log-codec.md (scalar count). The suite may add test/defer_io_test.cc (a hash over the logs' bytes); I will name it if so."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T12:23:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T12:23:33",
+      "by": "campaign",
+      "closed": "waiting on agent-campaign:4067b51's install; asked campaign-v3 for its status",
+      "id": "msg-419",
+      "settles": {
+        "todo": "4a17cdad"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 4 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 2 h): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
