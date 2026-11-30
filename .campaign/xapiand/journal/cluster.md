@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: waiting on jobs 261121-172909-58037c (cluster_* tests, Ninja, at Xapiand:ff4ca20e7), 261121-172931-6d32fb (control: mutant/xapiand/cluster-admission-boot, passes when the admission tests fail), 261121-172942-3f8c76 (cluster check), 261121-172942-792d1c (no-walk, expected red until `search`); CI on the push
+State: building the merge at Xapiand:cc8f51ffe and write routing; jobs not yet queued
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30: merged master (1314 commits: journal-replaces-wal, consensus-join-v2, consensus-recover-gate,
+placement, group-heal, node-admission, multicast-seeds) at Xapiand:cc8f51ffe. One conflict,
+`CMakeLists.txt`: master's task, completion and journal pins kept; consensus now comes from strata's pin
+(consensus:6e1122cc, which has the RPC lane, transport admission and `Seeds`); `CONSENSUS_TRANSPORT` is set
+before strata makes consensus available, with reactor declared ahead so Xapiand's reactor pin wins (R13).
+Built A2's routing core: `src/cluster/write_route.*` (`route_write`, `serve_forward_write`, `LeaderHints`,
+`RpcWritePeers`), `tests/cluster/test_route.cc` (7 cases over three TLS hosts), `docs/mechanisms/shard-groups.md`.
+
+Old jobs at Xapiand:ff4ca20e7, stale (master changed underneath: the shard path is now strata::group):
+261121-172909-58037c (cluster_* tests) passed; 261121-172931-6d32fb (admission control) passed as required;
+261121-172942-3f8c76 (cluster check) red on membership, read, search, aggregations, failover, replay (no
+shard map yet: nodes 2 and 3 404 on node 1's index); 261121-172942-792d1c (no-walk) red: the walk is still
+at `src/server/search_views.cc:2361`, which the search task takes once journal-replaces-wal freed it.
 
 2026-11-21 (2): A5 closed: TSan x3 261121-085756-35e5b9 and plain 261121-054412-d9be07 green, CI
 green at Xapiand:ff4098d0b (CI 44910406634, arm64 44910406427, FreeBSD 44910406369). Built what
@@ -32,56 +46,43 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read 261121-172909-58037c, 261121-172931-6d32fb, the two checks and CI at the pushed head.
-2. `membership` wiring once `node-admission` lands with consensus additions 1-5 and 7 (design
-   "What consensus must add"): the keepalive handler feeding `LivenessTable`, admission over the
-   hello, tokens (version 2 codec), the join exchange, the 0600 socket; the directory behind an
-   interface the root fills (placement).
-3. `shard-map`, `search`, `migration`, `api`: after `group-core`, `journal-replaces-wal` and
-   `placement` publish their contracts (none is built yet; see Dependencies).
-4. Multicast wiring (`--discovery-*` onto consensus `Seeds`) last, after `multicast-seeds` lands.
+1. Read this round's jobs (State) and CI at the pushed head.
+2. The shard map over the root's placement records (`strata::placement::namespace_record`) replacing
+   `StaticShardMap`, groups on `rf` nodes through `strata:group-install`, and the HTTP write path calling
+   `route_write`: needs the lead's ruling on Blocked on B4 (the write path's files).
+3. `membership` wiring: every consensus piece is at strata's pin now (transport admission, `Seeds`); the
+   keepalive handler feeding `LivenessTable`, admission over the hello, the join exchange.
+4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 
-## Dependencies at 2026-11-20
+## Dependencies at 2026-11-30
 
 | Contract | State | What it gates here |
 |---|---|---|
-| `consensus:rpc-lane` | landed, consensus:e1f249d | `rpc` (buildable now) |
-| `consensus:seed-discovery` | `multicast-seeds` active (consensus `quest/xapiand/multicast-seeds`: `Seeds::on_dial`, `joined`, `failed`) | multicast wiring, last |
-| `strata:group`, `strata:group-install` | `group-core` active, `group-heal` planned | `shard-map`, `migration` |
-| `strata:placement-records`, `placement-repair` | `placement` planned | directory, `shard-map`, patterns (`search`), `api` drain and replicas |
-| `xapiand:command` | `journal-replaces-wal` planned | `shard-map` (forward_write's body), `migration` |
-| `prospect:supplied-stats` | landed, Xapiand:2202030d2 | `search` |
+| `consensus:rpc-lane` | landed; at strata's consensus pin 6e1122cc, which this build uses | everything over the RPC |
+| `consensus` node admission, `Seeds` | landed (`node-admission`, `multicast-seeds`); at consensus:6e1122cc | `membership`, multicast (A4) |
+| `consensus` join v2, recover gate | landed (consensus:deb12f7b, newer than strata's pin) | joins after the root's recovery (A4); waits on strata's next consensus pin |
+| `strata:group`, `strata:group-install` | landed (`group-core`, `group-heal`) | groups on `rf` nodes (A1, A2, A6) |
+| `strata:placement-records`, `placement-repair` | landed (`placement`) | the shard map, patterns, drain, replicas |
+| `xapiand:command` | landed (`journal-replaces-wal`, Xapiand:9c3ee442a) | what a forwarded write proposes at the leader |
+| `prospect:supplied-stats` | landed | `search` (A3, met) |
+| master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
 
-- What waits (2026-11-21): A1, A2 and A6 on `journal-replaces-wal` (`xapiand:command`),
-  `group-heal` (`strata:group-install`) and `placement` (`strata:placement-records`); A3 on
-  `shard-map` plus those; A4's joins, pins and refusals on consensus `node-admission` (in review)
-  and its additions 1-5 and 7, which no quest holds yet (lead: open one, or widen
-  `node-admission`); A4's multicast on `multicast-seeds`.
-- B1 answered by the lead: `CMakeLists.txt` and `cmake/**` are in the file set; done at
-  Xapiand:f49d0e0f7 (pins and `add_subdirectory(tests/cluster)`). `src/cluster/*` is still not in
-  `XAPIAND_SRC_LIST`: the server does not call the RPC yet, so the tests build it themselves; the
-  first caller (`membership`) adds it, with consensus linked into the server.
-- B2 (lead, consensus): `HostTransport`, `Links` and `NodePins` take every node's address and pin at
-  construction (consensus:e1f249d `host_transport.h:270`, `links.h:50`, `node_pins.h:14`); nothing
-  adds or forgets a node later, and a dial needs the peer's node id. `--join` (A4: three nodes
-  from one seed) and multicast seeds (`Seeds::on_dial` hands an address, not a node) need both.
-  Recommendation: a consensus quest `node-admission`: `HostTransport::admit(node, address, pin)`
-  and `forget_node(node)` on every loop, and a seed dial by address that returns the authenticated
-  node. Detent's `Seeds` wiring needs the same, so it belongs in consensus, not here.
-- B3 (owner via lead): how a joiner's pin reaches the cluster. Q5 (b) is the pki offline CA; A4
-  refuses "one whose certificate is not pinned". Options:
-  (a) the root's directory is the pin list: an operator issues the node's certificate with
-      `xapiand pki` and adds its pin (`POST /:nodes`) before it joins;
-  (b) the cluster CA is the trust anchor: a CA-signed certificate whose SPIFFE id names this
-      cluster is admitted at first join and its pin recorded in the directory; from then on that
-      name is pinned, so a re-keyed or second certificate for it is refused until an operator
-      removes the node;
-  (c) a static pin file every node reads (`--peer-pins`), as consensus's tests do.
-  Recommendation: (b): zero-touch joins for the demo (D141), the CA check Detent makes, and pinning
-  from first join on. Refusals named `cluster` (another cluster's SPIFFE id or hello) and
-  `unpinned` (no chain to the cluster CA, or a name pinned to another key).
+- B4 (lead): A2's wiring. The router is built and tested (`src/cluster/write_route.*`); calling it
+  from the HTTP write path needs `src/database/handler.*` (or `src/server/*_views.cc`) to resolve a
+  write's shard to a group and call `route_write`, and `ShardEndpoint::write_document`'s propose to
+  answer `not_leader`/`unavailable` as `LocalWrites`. The lead said not to touch `handler.*`,
+  `pool.*` or `shard_group.*` unless a criterion needs it: A1 and A2 need it. Options:
+  (a) widen the file set to `src/database/handler.*`, `src/database/shard_group.*` and
+      `src/server/document_views.cc` (or wherever the write route sits) once master-rows-after-jrw lands;
+  (b) a seam master owns: one hook in `handler.cc` that a cluster build fills, the rest in `src/cluster`.
+  Recommendation: (b), a hook of a few lines plus (a) for `shard_group.*`'s leader answer, after
+  master-rows-after-jrw lands, so the two never edit the same file at once.
+- B3 (owner via lead, open since 2026-11-21): how a joiner's pin reaches the cluster; recommendation
+  (b) the cluster CA as trust anchor, pinned at first join. The membership design (revision 3, D157,
+  D158) uses tokens with the CA fingerprint, which may answer it: lead, confirm.
+- B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
 
@@ -105,6 +106,19 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R13: one consensus in the build, strata's pin (consensus:6e1122cc), replacing this branch's
+  consensus:e1f249d declaration (which came after strata's and was ignored). `CONSENSUS_TRANSPORT` is set
+  before `FetchContent_MakeAvailable(prospect)`, and reactor's declaration moved ahead of it, so
+  consensus's own reactor pin (ab69cf26) never wins over Xapiand's (886131ba). The branch's completion
+  and journal pins are dropped for master's newer ones; strata sets `COMPLETION_TASK`.
+- R14: the router counts attempts, not redirects: two at most, whether the first miss is a redirect or
+  a node that never started the call (no connection, expired, drained, overloaded), which tries the
+  record's next replica up. A node already asked is never asked again. `unavailable` and
+  `unknown_group` answer 503 with no second attempt (an election cannot fix them within one hop). A
+  failure after the server may have run is never resent (504, `unknown_outcome`). Every 503 carries
+  Retry-After 1 s, the minimum election timeout. The hint table drops its lowest group when full
+  (a dropped hint costs one redirect), rather than an LRU, since hints are an optimization.
 
 - R12: membership's admission and liveness are built ahead of their wiring as pure code (no
   transport, no msgpack, their own static library), so they are tested now and the wiring only

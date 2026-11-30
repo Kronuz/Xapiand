@@ -1,0 +1,380 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// Write routing (src/cluster/write_route.h, cluster-release D8) over three hosts on loopback TLS. Every
+// node serves forward_write over a fake group: one leader, the hint each other node answers, and a
+// versioned store that applies a write once at its expected version.
+//   fresh     a fresh hint: one forward, the leader itself: none
+//   stale     a stale hint, no hint, a stale hint at the receiving node itself: followed once
+//   election  a second miss answers 503 with Retry-After even when its redirect names the leader;
+//             a redirect with no hint answers 503 after one forward
+//   quorum    a leader with no quorum: 503 with Retry-After, the hint forgotten
+//   unknown   a proposal cancelled after it applied answers 504 as an unknown outcome and is never
+//             sent again; the client's retry at its version applies nothing twice
+//   down      a hinted node with no connection: the next replica, which serves
+//   bounds    a request relayed past D8's bound, a body past the buffered bound
+//   xapiand_cluster_test_route [case]
+
+#include "cluster/write_route.h"
+#include "rpc_pair.h"
+#include "test_harness.h"
+
+#include <cstring>  // for std::strcmp
+#include <map>      // for std::map
+
+namespace {
+
+using cluster::LeaderHints;
+using cluster::Routed;
+using cluster::Served;
+using cluster::ShardReplicas;
+using cluster::StaticShardMap;
+
+constexpr cluster::GroupId group = 7;
+constexpr std::uint64_t incarnation = 3;
+
+// The group as every node sees it.
+struct World {
+	std::mutex mutex;
+	NodeId leader = 2;
+	std::map<NodeId, NodeId> hint;            // what each non-leader answers; 0: no hint
+	bool quorum = true;
+	bool cancel_after_apply = false;          // the leader applies, then its proposal is cancelled
+	std::map<std::string, std::uint64_t> versions;  // by path
+	std::uint64_t applies = 0;
+	std::map<NodeId, int> served;             // serve() calls by node
+};
+
+rpc::Failure status(rpc::Status s, std::string text = {}, NodeId leader = 0) {
+	rpc::Failure f;
+	f.fault = rpc::Fault::status;
+	f.status = s;
+	f.text = std::move(text);
+	f.leader = leader;
+	return f;
+}
+
+class FakeGroup final : public cluster::LocalWrites {
+  public:
+	FakeGroup(World& world, NodeId self) : world_(world), self_(self) {}
+	task::task<Served> serve(rpc::Relayed request, std::string body) override {
+		std::lock_guard hold(world_.mutex);
+		++world_.served[self_];
+		Served s;
+		if (request.group != group || request.incarnation != incarnation) {
+			s.failure = status(rpc::Status::unknown_group);
+		} else if (world_.leader != self_) {
+			s.failure = status(rpc::Status::not_leader, {}, world_.hint[self_]);
+		} else if (!world_.quorum) {
+			s.failure = status(rpc::Status::unavailable, "no quorum");
+		} else {
+			const std::uint64_t expected = std::stoull(request.query.substr(request.query.find('=') + 1));
+			auto& current = world_.versions[request.path];
+			if (current != expected) {
+				s.failure = status(rpc::Status::conflict, std::to_string(current));
+			} else {
+				current = expected + 1;
+				++world_.applies;
+				if (world_.cancel_after_apply) {
+					s.failure = status(rpc::Status::unknown_outcome, "cancelled");
+				} else {
+					s.answer = {201, "text/plain", {{"X-Version", std::to_string(current)}}};
+					s.body = "node " + std::to_string(self_) + " applied " + std::to_string(body.size()) + " bytes";
+				}
+			}
+		}
+		co_return s;
+	}
+
+  private:
+	World& world_;
+	NodeId self_;
+};
+
+// Three nodes serving forward_write; node 4 is pinned and has no address.
+struct Cluster {
+	Certificates certs{std::filesystem::current_path() / ("test_route.tls." + std::to_string(::getpid())), 4};
+	World world;
+	Host hosts[3]{Host{1}, Host{2}, Host{3}};
+	std::vector<std::unique_ptr<rpc::Client>> clients;
+	std::vector<std::unique_ptr<rpc::Service>> services;
+	std::vector<std::unique_ptr<FakeGroup>> groups;
+	std::vector<std::unique_ptr<cluster::RpcWritePeers>> peers;
+	std::vector<std::unique_ptr<StaticShardMap>> maps;
+	std::vector<std::unique_ptr<LeaderHints>> hints;
+	ShardReplicas shard{group, incarnation, {2, 3, 1}};
+
+	explicit Cluster(std::uint64_t body_bytes = rpc::envelope_bytes) {
+		const auto a = addresses({&hosts[0], &hosts[1], &hosts[2]});
+		for (auto& h : hosts) {
+			h.open(certs, 4, a);
+			clients.push_back(std::make_unique<rpc::Client>(*h.transport, h.executors()));
+			services.push_back(std::make_unique<rpc::Service>(*h.transport, h.executors()));
+			groups.push_back(std::make_unique<FakeGroup>(world, h.node));
+			peers.push_back(std::make_unique<cluster::RpcWritePeers>(*clients.back(), 2s));
+			maps.push_back(std::make_unique<StaticShardMap>(h.node));
+			hints.push_back(std::make_unique<LeaderHints>());
+			auto* local = groups.back().get();
+			auto scheduler = task::scheduler_ref::of(h.loops[0]->scheduler);
+			services.back()->serve(rpc::Method::forward_write, [scheduler, local, body_bytes](std::shared_ptr<rpc::ServerCall> call) {
+				cluster::serve_forward_write(scheduler, *local, std::move(call), body_bytes);
+			});
+		}
+		for (auto& h : hosts)
+			h.start();
+	}
+	// A write received at `node`, expecting the path's version `expected`.
+	Routed write(NodeId node, std::uint64_t expected = 0, std::string path = "/idx/doc", std::string body = "{}") {
+		rpc::Relayed r;
+		r.verb = "PUT";
+		r.path = std::move(path);
+		r.query = "version=" + std::to_string(expected);
+		r.content_type = "application/json";
+		const auto n = node - 1;
+		return task::sync_wait(cluster::route_write(*maps[n], *hints[n], *groups[n], *peers[n], shard, std::move(r), std::move(body)));
+	}
+	NodeId hinted(NodeId node) { return hints[node - 1]->leader(group, incarnation); }
+	void set(NodeId leader, std::map<NodeId, NodeId> hint) {
+		std::lock_guard hold(world.mutex);
+		world.leader = leader;
+		world.hint = std::move(hint);
+	}
+	std::uint64_t applies() {
+		std::lock_guard hold(world.mutex);
+		return world.applies;
+	}
+	~Cluster() {
+		for (auto& h : hosts)
+			h.stop();
+	}
+};
+
+bool served_by(const Routed& r, NodeId node) {
+	return r.served.body.starts_with("node " + std::to_string(node) + " applied");
+}
+
+void test_fresh() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	c.hints[0]->learn(group, incarnation, 2);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(served_by(r, 2));
+	CHECK(!r.retry_after && !r.unknown_outcome);
+	CHECK(r.served.answer.headers == (std::vector<std::pair<std::string, std::string>>{{"X-Version", "1"}}));
+	// The leader receives a write: no forward.
+	r = c.write(2, 1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 0u);
+	CHECK(served_by(r, 2));
+	CHECK_EQ(c.applies(), 2u);
+	// A hint learned from the answer: node 3 asks the record's preferred leader, 2, and keeps it.
+	r = c.write(3, 2);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(c.hinted(3), NodeId(2));
+}
+
+void test_stale() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	// Node 1 last heard 3 lead: 3 redirects to 2, which node 1 follows.
+	c.hints[0]->learn(group, incarnation, 3);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK_EQ(c.hinted(1), NodeId(2));
+	r = c.write(1, 1);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(r.status, 201);
+	// No hint, and the record prefers 3, which no longer leads: its redirect is followed once.
+	c.shard.replicas = {3, 2, 1};
+	c.hints[0]->forget(group, incarnation);
+	r = c.write(1, 2);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	// Node 3 is the record's first and no longer leads: its own miss, then one forward to 1.
+	c.set(1, {{2, 1}, {3, 1}});
+	r = c.write(3, 3);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(served_by(r, 1));
+	CHECK_EQ(c.hinted(3), NodeId(1));
+	// The receiving node led before: its own miss, then one forward.
+	c.hints[0]->learn(group, incarnation, 1);
+	c.set(3, {{1, 3}, {2, 3}});
+	r = c.write(1, 4);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(served_by(r, 3));
+	CHECK_EQ(c.applies(), 5u);
+	CHECK_EQ(c.world.versions["/idx/doc"], 5u);
+}
+
+void test_election() {
+	Cluster c;
+	// Node 1 leads, but its hint names 3, 3's names 2 and 2's names 1: the second miss ends it.
+	c.set(1, {{3, 2}, {2, 1}});
+	c.hints[0]->learn(group, incarnation, 3);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 503);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(r.retry_after == cluster::retry_after);
+	CHECK(r.served.failure && r.served.failure->status == rpc::Status::not_leader);
+	CHECK_EQ(c.applies(), 0u);
+	CHECK_EQ(c.world.served[1], 0);
+	// A redirect with no hint: an election with no leader known.
+	c.set(2, {{1, 0}, {3, 0}});
+	c.hints[0]->learn(group, incarnation, 3);
+	r = c.write(1);
+	CHECK_EQ(r.status, 503);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(r.retry_after == cluster::retry_after);
+	CHECK_EQ(c.hinted(1), NodeId(0));
+	CHECK_EQ(c.applies(), 0u);
+}
+
+void test_quorum() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	{
+		std::lock_guard hold(c.world.mutex);
+		c.world.quorum = false;
+	}
+	c.hints[0]->learn(group, incarnation, 2);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 503);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(r.retry_after == cluster::retry_after);
+	CHECK(r.served.failure && r.served.failure->status == rpc::Status::unavailable);
+	CHECK_EQ(c.hinted(1), NodeId(0));
+	CHECK_EQ(c.applies(), 0u);
+}
+
+void test_unknown() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	{
+		std::lock_guard hold(c.world.mutex);
+		c.world.cancel_after_apply = true;
+	}
+	c.hints[0]->learn(group, incarnation, 2);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 504);
+	CHECK(r.unknown_outcome);
+	CHECK(!r.retry_after);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(c.applies(), 1u);
+	CHECK_EQ(c.world.served[2], 1);
+	CHECK_EQ(c.world.served[3], 0);
+	// The client retries at the version it sent: the write applied once, so the retry conflicts.
+	{
+		std::lock_guard hold(c.world.mutex);
+		c.world.cancel_after_apply = false;
+	}
+	r = c.write(1, 0);
+	CHECK_EQ(r.status, 409);
+	CHECK(r.served.failure && r.served.failure->text == "1");
+	CHECK_EQ(c.applies(), 1u);
+}
+
+void test_down() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	c.shard.replicas = {4, 2, 3};
+	c.hints[0]->learn(group, incarnation, 4);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK_EQ(c.hinted(1), NodeId(2));
+	// The directory holds 4 down: the record's first replica up, with no hint.
+	c.hints[2]->forget(group, incarnation);
+	c.maps[2]->set_down(4, true);
+	r = c.write(3, 1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 1u);
+}
+
+void test_bounds() {
+	Cluster c(1024);
+	c.set(2, {{1, 2}, {3, 2}});
+	c.hints[0]->learn(group, incarnation, 2);
+	auto r = c.write(1, 0, "/idx/big", std::string(2048, 'x'));
+	CHECK_EQ(r.status, 413);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(!r.unknown_outcome);
+	CHECK_EQ(c.applies(), 0u);
+	// A request relayed past D8's bound: refused before it reaches the group.
+	rpc::Relayed relayed;
+	relayed.verb = "PUT";
+	relayed.path = "/idx/doc";
+	relayed.query = "version=0";
+	relayed.group = group;
+	relayed.incarnation = incarnation;
+	relayed.hops = cluster::max_attempts + 1;
+	auto o = std::make_shared<Outcome>();
+	c.clients[0]->unary(2, rpc::Method::forward_write, relayed.encode(), "{}", rpc::Clock::now() + 5s,
+						[o](std::optional<rpc::Failure> f, rpc::Reply reply) {
+							o->reply = std::move(reply);
+							o->end(f);
+						});
+	REQUIRE(o->wait());
+	REQUIRE(o->failure.has_value());
+	CHECK(o->failure->status == rpc::Status::bad_request);
+	CHECK_EQ(c.world.served[2], 0);
+	// The hint table's bound: the lowest group goes first.
+	LeaderHints small(2);
+	small.learn(1, 1, 5);
+	small.learn(2, 1, 6);
+	small.learn(3, 1, 7);
+	CHECK_EQ(small.size(), 2u);
+	CHECK_EQ(small.leader(1, 1), NodeId(0));
+	CHECK_EQ(small.leader(3, 1), NodeId(7));
+	CHECK_EQ(small.leader(3, 2), NodeId(0));  // another incarnation knows nothing
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+	struct Case {
+		const char* name;
+		void (*run)();
+	};
+	const Case cases[] = {{"fresh", test_fresh},       {"stale", test_stale}, {"election", test_election},
+	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
+	                      {"bounds", test_bounds}};
+	for (const auto& c : cases) {
+		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
+			continue;
+		std::printf("%s\n", c.name);
+		c.run();
+	}
+	if (testh::failures) {
+		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
+		return 1;
+	}
+	std::printf("OK: %d checks passed\n", testh::checks);
+	return 0;
+}

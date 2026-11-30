@@ -31,6 +31,18 @@ foreach(c codec malformed wire)
 	set_tests_properties(cluster_rpc_methods_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# Write routing (src/cluster/write_route*): forward_write to the group's leader, over three hosts.
+add_library(xapiand_cluster_route STATIC "${CLUSTER_SRC}/write_route.cc" "${CLUSTER_SRC}/shard_map_view.cc")
+target_link_libraries(xapiand_cluster_route PUBLIC xapiand_cluster_rpc)
+add_executable(xapiand_cluster_test_route test_route.cc)
+target_include_directories(xapiand_cluster_test_route PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_route PRIVATE xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_route)
+foreach(c fresh stale election quorum unknown down bounds)
+	add_test(NAME cluster_route_${c} COMMAND xapiand_cluster_test_route ${c})
+	set_tests_properties(cluster_route_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # Membership's admission rule and keepalive table: no transport, no msgpack.
 add_library(xapiand_cluster_membership STATIC "${CLUSTER_SRC}/membership_admission.cc" "${CLUSTER_SRC}/membership_liveness.cc")
 target_include_directories(xapiand_cluster_membership PUBLIC "${PROJECT_SOURCE_DIR}/src")
