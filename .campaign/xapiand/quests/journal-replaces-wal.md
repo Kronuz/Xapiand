@@ -113,6 +113,15 @@ Provides (bytes, reviewed by `format-freeze`): `xapiand:command` (D3), `xapiand:
   objects were accepted, and the docs of the ack levels say so. Task restore also owns
   `src/database/command.cc` (for `encoded_size`), `harness/run_all.sh` and the tests coverage page,
   where the deleted WAL scripts are still named.
+- Lead, 2026-11-23: the shard groups' journal host lives at `.xapiand/journal` under the data
+  root, inside the dot-leading namespace Xapiand already owns (listing and patterns skip it, and
+  `.xapiand/indexes` and `.xapiand/nodes` are its system indexes), so no user index name is newly
+  reserved. A top-level `.journal` would take a name a user can create today.
+- Lead, 2026-11-24 (durability review): R1, the host's PosixIO takes `engine::strata::posix_io_options()`
+  so `--full-flush-ordering` reaches the journal's reclaim barrier and its warning, with a test and a
+  `--fails-without` mutant (A5). R2 is strata's: quest `file-set-seal-streaming` (after group-heal and
+  placement); this quest moves its strata pin to that landing and lands after it. G1: the `levels` task
+  runs now, as planned (task 3); A5 stays whole.
 
 ## When done
 

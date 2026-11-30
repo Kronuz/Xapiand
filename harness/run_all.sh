@@ -32,7 +32,7 @@
 #   unit     C++ unit tests via ctest (needs a -DBUILD_TESTS=ON build)
 #   e2e      doc-driven functional E2E: the docs' own assertions (e2e_assert.py, with the newman pinned in harness/package.json)
 #   tls      the e2e suite over HTTPS (pinned newman) and the TLS refusals (tls_check.sh)
-#   recovery WAL crash recovery: kill -9 after uncommitted writes -> restart replays (wal_recovery_check.sh)
+#   recovery crash recovery: kill -9 after an uncommitted RESTORE -> restart recovers from the journal (journal_replay_check.sh)
 #   load     quick functional bulk load (index_fortune)
 #   stress   short concurrent soak with read-back verification (stress_fortune)
 #   bench    index/query benchmark (loadtest.py)
@@ -65,7 +65,7 @@ skip() {
 
 if [ ! -x "$BIN" ]; then
 	echo "missing binary: $BIN"
-	echo "build it: (cd build && cmake .. && make xapiand -j4)   or set BIN=..."
+	echo "build it: cmake -G Ninja -S . -B build && cmake --build build --target xapiand -j4   or set BIN=..."
 	exit 1
 fi
 echo "== run_all: binary $BIN =="
@@ -186,8 +186,8 @@ run_tls() {
 }
 
 run_recovery() {
-	echo "== [recovery] WAL crash recovery =="
-	if BIN="$BIN" "$HARNESS_DIR/wal_recovery_check.sh"; then pass "recovery"; else fail "recovery"; fi
+	echo "== [recovery] journal crash recovery =="
+	if BIN="$BIN" "$HARNESS_DIR/journal_replay_check.sh"; then pass "recovery"; else fail "recovery"; fi
 }
 
 run_load() {
@@ -229,7 +229,7 @@ run_bench() {
 	local ok=1
 	if wait_http "$PORT" 30; then
 		"$PY" "$HARNESS_DIR/loadtest.py" --target "localhost:$PORT" \
-			--dataset "$REPO/docs/public/assets/accounts.ndjson" --replicate 10 \
+			--dataset "$REPO/site/public/assets/accounts.ndjson" --replicate 10 \
 			--concurrency 16 --duration 4 --trials 1 --datadir "$dir" \
 			--out "$dir/bench.json" && ok=0
 	fi

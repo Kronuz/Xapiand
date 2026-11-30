@@ -29,10 +29,6 @@ case $mutant in
 		mutate src/database/shard.cc \
 			'		raise_id_high(numeric_id(key));  // an explicit numeric id advances the counter past it' \
 			'		(void)0;' ;;
-	no-replay)     # the log's replay does not advance the counter
-		mutate src/database/shard.cc \
-			'		entry_.raise_id_high(id);  // a write the last commit missed advances the counter again' \
-			'		(void)id;' ;;
 	no-stride)     # a shard issues the next id whatever bucket it is in
 		mutate src/database/handler.cc \
 			'		if (bucket_shard(static_cast<std::size_t>((id - 1) % ID_BUCKETS), n_shards) == shard_num) {' \
@@ -52,7 +48,7 @@ case $mutant in
 	*) echo "unknown mutant $mutant"; exit 1 ;;
 esac
 
-cmake -S . -B build -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF >cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF >cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
 cmake --build build -j4 --target "$target" >build.log 2>&1 || { grep -E "error:" build.log | head -20; tail -10 build.log; exit 1; }
 bin=$(find build -name "$target" -type f -perm -u+x | head -1)
 "$bin" "$test" >out.txt 2>&1

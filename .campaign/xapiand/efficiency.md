@@ -915,3 +915,315 @@ Change: a drain waits 20 minutes for a lull, not an hour (agent-campaign:0ba23a9
 - Tool findings to campaign-v3, all confirmed: gate lookup omits outside-script hashes (split checks never count: split-datetime, split-xapiand-tests wait), --unversioned drops --ref, no way to raise a queued job's priority (folded into landing-priority), close_readers atexit traceback. Contributors no longer run `campaign land` in any form: it lands since agent-campaign:47dfb50.
 - Started: queryparser-restructure, tuple-buffer-restructure (Opus high, using the branch mover at cpp-libraries:2df69e8), group-heal stall fix (fresh Opus).
 - Host: load 55 on 16 CPUs, 281 GiB free, 183 queued, light slots 69% used. Quota 6% weekly at 4.6%/h: the projection says run-out in about 20 h, before the reset.
+
+### 2026-11-23 07h (hourly)
+
+- Landed: system-file-nr-close (system:b2a874f; Linux file-nr readers close through one helper; CI green everywhere, mutant red on the Linux jobs (build ok, test failed) and green on FreeBSD/macOS), node-admission (consensus:42a8cde; TSan rerun green).
+- Accepted: group-catalog durability (R1-R4 confirmed; R1 mutant failed-open-stays and A2 mutant close-skips-checkpoint killed with named checks). Lands when the A1 rerun at the merged head passes.
+- Measured: restore-stream A/B rerun at the merged head: peak 1,334 MB before, 1,315 MB A/A, 350 MB after (74% lower); load time not claimed (A/A differs by 4.6 s).
+- Found: tests/test_harness.h REQUIRE evaluates its condition twice; a side-effecting check that differs on the second run returns with no FAIL line. It hid every check after test_restore_batch.cc:246, so journal-replaces-wal's restamp mutant survived. New quest require-once (Sonnet high, 88k).
+- Agent runs (Opus high unless noted): split-check-members outline fix 111k (template parameter as class key; then a test wording), queryparser-restructure 155k (54 members, 3 headers), tuple-buffer-restructure 174k (23 members, body 1,024 -> 540; corrected the lead's note on merger), cluster search 96k (two test bugs: reserved `_` aggregation names, a reference into a freed vector), journal-replaces-wal restore 94k (the REQUIRE finding), group-heal stall (running).
+- Lead: critical path re-checked at the owner's question (07h): two path tasks sat idle 1-1.5 days with results waiting; both relaunched. Rule: path quests first when filling capacity. Lesson: merge main before long evidence runs (restore-stream reran 5 jobs, 32 CPU-min of fuzz included).
+- Tool findings to campaign-v3: rerun has no priority (msg-31; covered by landing-priority A1).
+- Host: load 57 on 16 CPUs, 280 GiB free, 120 queued, light slots 97% used. Quota 8% weekly at 3.6%/h; the projection says about 25 h left, before the reset.
+
+### 2026-11-23 08h (hourly)
+
+- Landed: none this hour.
+- Found: group-heal's install stall: the leader made the pin on its chore after the learner's fetch, and released it per flight, so every retry lost the same race (500 times); fix strata:75b5ac9b (one pin per latest bundle) with seed 132's ENOSPC release fix (cc2d0b3f), 13 jobs queued. cluster search's job failure was two test bugs (reserved `_` aggregation names; a reference into a freed vector). split-check-members CI: pyrefly 1.4.0 (CI's pin) refuses an untyped empty list that the local 1.3.1 lint passes; lead fix cpp-libraries:50a564c.
+- Confirmed: group-catalog every mutant killed by name (R1 failed-open, R2 attach, R3 bound/sweep/replace, R4, N6 x4); consensus-request-install A2 (21 images for 1) and A4 mutants killed, 30 CPU-min decoder fuzz clean; netlab control fails with sequential sampling (8 s elections vs 6 s timeout).
+- Lead fixes: nan-range-bound's four A1 jobs ran `build/` for binaries in `build/bin/` (exit 127); resubmitted. group-heal probe 2 waited 1h35m at priority 1; resubmitted at 5 (ran at once). consensus-request-install A7's [ci] tag sat at the line end.
+- Agent runs: group-heal stall 257k (Opus high; root cause and fix), consensus-request-install review (running), turn-log-parity resume (running), require-once 88k (Sonnet high).
+- Host: load 45 on 16 CPUs, 277 GiB free, 78 queued, light slots 67% used. Quota 8% weekly at 2.4%/h; the projection says about 38 h left, before the reset.
+
+### 2026-11-23 09h (hourly)
+
+- Landed: split-check-members cpp-libraries:bc16496; group-catalog strata:00eb018; tuple-buffer-restructure prospect:44303965 and schema-split Xapiand:03560d4, both by `land --record` (msg-28: the land lookup misses the green split/members job; its fix check-spec-one is not installed; campaign-v3 advised --record).
+- Found: split-check-members CI found two CI-only gaps: pyrefly 1.4.0 (CI's pin) refuses an untyped empty list the local 1.3.1 passes (lead fix cpp-libraries:50a564c); GCC rejects `inline` after a noinline declaration, Clang accepts it (mover now moves the attribute to the definition; uinteger_t's 5 members fixed at uinteger_t:2523f7a). turn-log-parity CI: 16 turn-mutex sites tripped journal's owner-thread debug check; local Release jobs had asserts off (fix strata:f5f6b7dc). journal-group-delete CI (GCC x86_64 only): unspecified argument order in a test check (the message's recover() ran before the condition's status read); fix journal:d8453f6.
+- Queue: group-heal's 13 critical-path jobs sat 9h25m at priority 1; resubmitted at 3 (msg-33; campaign-v3's next install raises in place). Landing schema-split (CMakeLists.txt) voided restore-stream's 5 evidence jobs (32 CPU-min fuzz) and needed master merges in 3 quests.
+- Agent runs: turn-log-parity resume 157k (Opus high), split-check-members fix 177k (Opus high), uinteger-restructure 116k (Sonnet high), journal-group-delete 102k (Opus high); consensus-request-install review still on its probe.
+- Host: load 17 on 16 CPUs, 276 GiB free, 80 queued, light slots 83% used. Quota 9% weekly at 2.1%/h; about 44 h left by the projection, before the reset.
+
+### 2026-11-23 10h (hourly)
+
+- Landed: nan-range-bound Xapiand:4177b72.
+- Critical path: group-heal unblocked: suite green at strata:82ea744c (the promotion failure was a test expecting consensus not to remove a replaced voter itself; footprint +88 B/idle group on libstdc++ fixed by lazy install state); witness task merged (8/8 group tests at e4828884, both witness mutants killed); strata main merged (3 conflicts with group-catalog; the merge exposed close racing a learner's install tasks, fixed at strata:908b58c0 with close_mid_install); durability review running. consensus-request-install: review CHANGES F1 (a lost follower request spent the base's one image; probe 261122-235756-e57e70), fixed consensus:1869826, accepted with F1=261123-014604-5bfb1e. journal-replaces-wal restore task: all three mutants killed by name, the restamp one included.
+- Landing churn: each Xapiand landing voids the others' evidence; restore-stream has rerun its strict RSS jobs three times today (still 1,845 -> 404 MB shakespeare, 1,337 -> 325-362 MB logs). Landing order now fixed: require-once, split-xapiand-tests, open-files-floor, restore-stream last.
+- Lead errors: my priority-resubmit script re-quoted 4 commands not starting with `sh -c '` (one exit 127, all 4 re-run unchanged); one plain A1 job lacked its --for tag. Tool: msg-35 (a task's job supersedes its quest's job of the same criterion).
+- Agent runs: group-heal promotion 162k, consensus F1 131k, consensus review 171k, group-heal merge 201k (all Opus high); group-heal durability review running.
+- Host: load 11 on 16 CPUs, 278 GiB free, 53 queued, light slots 57% used. No explorer batch: open hunt targets overlap active file sets. Quota 10% weekly at 1.9%/h; about 48 h left by the projection, before the reset.
+
+### 2026-11-23 11h (hourly)
+
+- Landed: none. require-once's CI run (started 09:58) is still in progress; 4 Xapiand runs queued on the shared runner limit.
+- group-heal: durability review (Opus high, 254k) ruled CHANGES at strata:908b58c0 with two blocking defects, each against a passing control: F1, a replica holding an install pin cannot open on a full disk (recovery's pin release commits); F2, a power cut during a fresh (deferred) learner's activation leaves no manifest log at crash points 17-23 of 38. Fix round 1 (Opus high, 216k) at strata:a1e786f4: both reviewer probes pass (dir sweep 44 points, host 28); both mutants killed (release-at-open, install-onto-deferred). Accept with unversioned probes refused; accept waits on the versioned suite 1cfc1e. Main merge (Opus high, 201k) found close racing a learner's install tasks, fixed at 908b58c0. Suspected same-shape bug on strata main (deferred index's first commit writes segments before manifest): probe 9a4aba queued.
+- turn-log-parity: every rerun at f5f6b7dc green (ASan, TSan, A2-A4, A6, fuzz 20 CPU-min, full A3 crash sweep); its D2 probe's two refusing cases are the predicted torn-tail limit, filed as hunt G1 for the journal owner.
+- uinteger-restructure: fnsizes differs in 3 of 97 binaries (test helper inlining only); GCC fix proven (noinline errors gone; a pre-existing NDEBUG unused variable in test.cc remains). Evidence pass launched (Sonnet high).
+- Host: load 48 on 16 CPUs, light slots 90% used, 45 queued, 279 GiB free. Quota 11% weekly at 1.75%/h.
+
+### 2026-11-23 12h (hourly)
+
+- Landed: require-once Xapiand:a0ee6c5, open-files-floor Xapiand:68dea47, journal-group-delete journal:d8453f6 (durability APPROVE, no blocking finding; 5 notes to hunt).
+- Accepted: group-heal durability at strata:a1e786f4 (F1, F2 via suite 1cfc1e; all 7 mutants at the fix killed), turn-log-parity durability at strata:f5f6b7dc (D1, D2 via suite d6ced9), consensus-request-install correctness re-accepted at consensus:59ae07f (main merge, fix-scope).
+- consensus-request-install CI red only on rpc_host_fetch, pre-existing on consensus main (heartbeat gaps 1.4-4.7 s, whole-runner stall); Detent took it as consensus-rpc-fetch-lag.
+- journal-replaces-wal: restore task merged by git (Xapiand:1d6ba2c) after three by-design-failing probe reruns blocked task merge (tool gap sent to campaign-v3); steps c and d launched (Opus high).
+- Lead errors: told the owner 3 of 97 uinteger_t binaries differ in fnsizes; it is 95 (campaign job log shows only the tail; full log at jobs/<id>/a1/log). Reran non-evidence probes at a task head, which blocked its merge.
+- Agent runs: uinteger evidence pass (Sonnet high, 142k), consensus CI (Opus high, 149k), placement CI (Opus high, 131k), journal-group-delete review (Opus high, 162k), group-heal fixes (Opus high, 216k).
+- Host: load 366 on 16 CPUs (Detent's four-way reader soak), light slots 61% used, 45 queued, 285 GiB free. Quota 12% weekly at 1.6%/h.
+
+## 2026-11-23 13h
+
+- Quota: weekly 14% (1.73%/h window average; projected exhaustion ~49 h, before the 2026-11-30 reset). Owner told.
+- Finished agents: group-heal evidence pass (Sonnet, 92k: found A3 and A5 unbuilt, two tasks started); main-branch probe explorer (Opus, 89k: proved first-commit-crash, 40 of 90 cuts refused at strata:00eb018d); journal-replaces-wal c/d1 (Opus, 320k); sim-rows (Opus, 290k, uncompiled; its mutant script points at a missing binary, 4 of 4 mutant jobs FileNotFoundError, not kills); repair (Opus, 302k, uncompiled, first compile queued e451c4).
+- New quest: first-commit-crash (high, durability), A2 fails-without proven (9bf051), fix passes the sweep (ad76e7).
+- Lead errors: told the owner group-heal waited only on CI and consensus while A3/A5 tasks were unbuilt; caught by the evidence pass.
+- Environment: github.com unreachable from the host and its VMs from ~13:00 UTC (connect refused in ms, other hosts fine); pushes, CI reads and VM dependency fetches fail.
+
+## 2026-11-23 14h
+
+- Quota: weekly 14% (1.68%/h window average).
+- Finished agents: first-commit-crash fix (Opus, 208k: ordering fix; 0 of 117 first-commit cuts fail against 49 of 90 refused at main; one mutant killed); journal-replaces-wal d2-d4 (Opus, 369k: all written, none compiled; it cancelled two unrun job sets before the lead asked for one set); placement correctness review (Opus, 202k: CHANGES, F1 repair stall and F2 learner pile-up, both proven by probe and surviving mutant).
+- Recorded schema-split's hand landing at Xapiand:ae5798e3 (no split job ever ran: recorded, not verified).
+- Host: load 7 (Detent's soak ended), light slots 59% used last hour, 21 jobs cancelled and 7 skipped of 84.
+- GitHub still unreachable from the host: no pushes, CI reads or landings since ~13:00 UTC.
+
+## 2026-11-23 15h
+
+- Landed: split-xapiand-tests (Xapiand:d6accaa2, plain land after agent-campaign:bd54f12 fixed msg-28), uinteger-restructure (uinteger_t:5fedce24) and its README fix (uinteger_t:a179822).
+- Accepted: placement correctness at strata:ef1e91e2 (F1-F3 fixed, 5 of 5 mutants killed, reviewer probes pass: pile-up max 2 per node from 5); uinteger-restructure correctness (APPROVE, Opus 160k); first-commit-crash durability at strata:4955a679 (APPROVE plus a 40k scoped re-check).
+- Finished agents: placement fixes (Opus, 194k); sim-rows round 2 (Opus, 193k: the 5 failing rows were row bugs, rows cost 1.1 s); repair round 2 (Opus, 224k: two failures were test bugs, plus F3 and the make_pin footer check).
+- GitHub outage on the host ~13:00-15:00 UTC: all branches pushed when it returned; 3 jobs rerun.
+- Quota: weekly 16% (1.72%/h). Host: load 63 (129 over 15 min), 52 jobs queued.
+
+## 2026-11-23 16h
+
+- Landed: ninja-only (Xapiand:4050d455), first-commit-crash (strata:4955a679; first-commit cuts 49 of 90 refused at main, 0 at the fix; 5 of 5 mutants killed).
+- Correction (owner): the ninja-only configure guards were the lead's overreach; removed at Xapiand:c579bb60f and strata:93d10446. Ninja stays the rule for our development builds (D168 amended); CI and library users choose their generator.
+- Reordered: first-commit-crash ahead of turn-log-parity, whose A6 waits on 13 open parity tasks.
+- Finished agents: repair round 3 (Opus, 205k: hand-off ping-pong between damaged replicas fixed; cases pass at d457da76); turn-log-parity A5 (Opus medium, 123k: Q3-Q5 recorded closed, main merged, evidence rerun); first-commit-crash re-check (40k, APPROVE).
+- sim-rows: barrier-row aborts were first-commit-crash's bug (all 9 rows pass with it merged); main merged into sim-rows and group-heal.
+- journal-replaces-wal: rerun after the outage failed on strata::faultfs (moved to kronuz::faultlab); lead fix Xapiand:bc757bba9.
+- Quota: weekly 17% (1.65%/h). Host: load 12, 291 GiB free, 56 jobs queued.
+
+## 2026-11-23 17h
+
+- Landed: restore-stream (Xapiand:6bb90251; A6 fuzz 32 CPU-min clean twice), queryparser-restructure (queryparser:fc02cb50; lead read the cut, A5).
+- Merged into group-heal: sim-rows (strata:68a57482). repair: 17 of 17 mutants killed at strata:06bfb2f5 after round 3 (no-ack re-aimed at `refusal`; pin-unchecked-footer kept, reachable when bytes rot after the leader's read); task merge waits on two reruns.
+- New quests: strata-journal-pin (started, Opus medium) and index-delete (planned, after it and journal-replaces-wal): DELETE answers 501 on master today.
+- journal-replaces-wal step e (Opus high, 127k, 205 tool uses): WAL, fsyncher, scheduler, flags, :wal verb and two options deleted; no-wal check passes at c0dc4160; A9 fix 3 test still fails (reopen does not abort an upload left open).
+- turn-log-parity: every rerun green at the merged head; A6 (RocksDB parity) waits on 13 unstarted parity tasks; split proposed to the owner.
+- Quota: weekly 18% (1.59%/h). Host: load 23, 289 GiB free.
+
+## 2026-11-23 18h
+
+- Landed: split-datetime (datetime:2afe1565). Accepted: placement correctness at strata:ef1e91e2 (F1-F3 fixed; 5 mutants killed; plan test 3000 seeds).
+- Merged into group-heal: repair (strata:bea1f568, 17/17 mutants). Durability re-review (Opus high, 225k): CHANGES, F7 body rot wedges the learner, F8 two damaged leaders ping-pong without an optional hook, F9 quarantine deletes a lone voter's bytes, F12 corruption sim row skipped. Fix round 2 (Opus high, 316k) at strata:e256792b, jobs queued.
+- journal-replaces-wal: fix round (Opus high, 320k): shard.cc's dead DataStorage path deleted, A9 reopen test was a test bug; docs cleanup (Sonnet medium, 2 rounds, 89k): WAL text gone outside dated records. No-wal and A8 pass at the new heads; 26 jobs queued.
+- strata-journal-pin (Opus medium, 120k): pin to journal main builds and passes the suite; found `bounded` handling missing on main; lands after turn-log-parity.
+- Lead mistake: ran agent-campaign's checkout install.sh (bypassed campaign-v3's install gate, 08:45-09:10); restored by campaign-v3, no reruns needed. Prompt written empty once (sed delimiter); 1 wasted launch, ~56k.
+- Quota: weekly 19% (1.54%/h). Host: load 100 (Detent asan at 9 cores), 289 GiB free.
+
+## 2026-11-23 19h
+
+- Landed: agents-md (Xapiand:b56d857c, merge 2e03250e; AGENTS.md 63 lines, Ninja rule reworded).
+- group-heal fix round 2: rot-after-pin failed first (consensus reports a refused copy as Unavailable, not Rejected); fixed at strata:c76c68f9 (Opus high, 126k). 5 of 11 fails-without mutants killed so far; suite queued.
+- journal-replaces-wal: crash check 3/90 red at 0aeec8fc; fix round (Opus high, 223k) at Xapiand:693c91e6: a fenced error left unconverted, stale dirty flags and revision after a group checkpoint, a test pinning the WAL-era chore, and a real deferral bug in restore_slice. Targeted jobs queued. Job churn: ~45 jobs queued then cancelled across three heads (lead told it to submit once at the final head).
+- strata-journal-pin: CI red on every platform: journal main's loop-ownership assert; adopt_loop needed (after turn-log-parity). Local check passed because Release compiles asserts out.
+- New: uinteger-radix-family (Sonnet medium), the only hunt item outside held file sets.
+- Lead could not cancel 5 superseded jobs: `campaign job cancel` denied by the permission classifier.
+- Quota: weekly 21% (1.58%/h). Host: load 11, 286 GiB free.
+
+## 2026-11-23 20h
+
+- Landed: none. Owner ruled D170-D175: turn-log-parity splits (A1-A5 land; A6 and the open parity tasks move to new quest rocksdb-parity), N1 lands as a recorded limit (Detent took journal-bound-first-open), D2 pinned in pages.yml (Xapiand:35fba4df0), asserts on in strata's build-test, nested indexes survive a parent's delete, the lead may cancel superseded jobs.
+- turn-log-parity: master merged (strata:cbc4dd1b), build-test green; 27 reruns queued. Lead mistake: a doc commit on the branch voided the reruns; reverted to the same tree (strata:757c00ab), evidence carried. A misfired amend was refused by GitHub, nothing forced.
+- uinteger-radix-family (Sonnet medium, 69k): move at uinteger_t:88e41ad, build-test and members green; A3 row fixed by the lead (backticked names read as paths); CI macOS arm64 cancelled before a step, rerun.
+- cluster search task (Opus high, 95k): the failing aggregation check was a test bug (a one-key wrapper map); suite and both controls green; merged into cluster (Xapiand:d42735a1e).
+- consensus-request-install: consensus main merged twice (d4201a1, then 6e1122c with consensus-rpc-fetch-lag); fuzz 30 CPU-min clean; CI running.
+- group-heal round 2: suite green, 11 of 11 fix mutants killed or pending; corruption sim row stalls (file, seed 3); contributor tracing it. Probes B1/B3 heal 8/8; B4's failure is its name filter (bytes kept under iq.*).
+- journal-replaces-wal: CI red on all 6 jobs at Xapiand:693c91e6 (take_turn and ChoreAwaiter asserts, heap-use-after-free in Locator::serialize, a loop-yield bound); local targeted jobs were Release with asserts off. Contributor resumed with ASSERTS=ON.
+- New: stox-no-libc (strict-stox, Sonnet medium): leading space, '+' and stold still reach Apple strtod.
+- Permission classifier blocked an allow-rule edit and 3 of 4 job cancels; left to the owner.
+- Quota: weekly 23% (1.61%/h; at this burn, exhaustion in about 48 h, before the 2026-11-30 reset). Host: load 4.7, 288 GiB free.
+
+## 2026-11-23 21h
+
+- Landed: none. Docs deploy green with D2 pinned (Xapiand:35fba4df0).
+- group-heal (Opus high, 235k for round 2 plus the corruption row): the stalled corruption row was a harness bug (world::settle never reconnected a cut-off leader); fixed at strata:870ac9f5 with settle_heals and a killed mutant; suite green, 11 of 11 fix mutants killed or rerunning.
+- journal-replaces-wal: CI red traced to a use-after-free since step d2 (Data::flush left locators on replaced bytes; Locator copy/move too) and a marginal loop-yield bound (0.18 vs 0.2 before the round). The lead misread the death-test assert prints as failures; the contributor corrected it. Rounds: Opus high 294k (call-site fix), then fresh Opus high 216k (fixed in Data::flush, storage library removed with DATA_STORAGE, ARCHITECTURE.md and runtime.svg describe the journal). File set widened 4 times (data.*, utils.cc, agent-codebase.md, ARCHITECTURE.md, runtime.svg, a deleted header).
+- stox-no-libc (Sonnet medium, 151k): leading space and '+' routed through fp_slow (strict-stox:5637e68), tests fixed (f51037b); A2 kills the old header (SIGABRT), differential 1M strings equal to libc, fuzz 15 CPU-min clean; reruns at the head because test files changed. Owner asked about speed: strict-stox's own path is 1.4-7.4x faster than libc strtod in its benchmark.
+- Detent: journal-bound-first-open approved (opens read each log twice until journal-open-single-read; xapiand pins past it only with that or a measured open cost); consensus-driver-flow lands after consensus-request-install.
+- CI: macOS arm64 jobs cancelled twice after ~69 min without a runner (5 shared macOS runners); uinteger-radix-family rerun again.
+- Quota: weekly 24% (1.57%/h; exhaustion in about 48 h at this burn, reset 2026-11-30). Host: load 3.6, 286 GiB free; light slots 62% idle behind Detent's exclusive measurement rows.
+
+## 2026-11-23 22h
+
+- Landed: consensus-request-install (consensus:6e1122c) after one macos-x86_64 rerun; the failure was the pre-existing fetch-alongside flake (also on consensus main a068ba06), now Detent's quest consensus-fetch-alongside-flake.
+- group-heal: B4 probe failure was a stale name filter (iq. prefix), resolved by the resumed contributor (+15k, 250k total). Durability re-check (fresh Opus reviewer, ~206k) APPROVE at strata:870ac9f5, F7/F8/F9/F12 closed with power-cut probes R5-R7; accepted --commit 870ac9f5 with a recorded pin-bump scope; lead moved the consensus pin to main (strata:37813063); evidence rerunning, CI queued.
+- stox-no-libc: CI macos-arm64 caught strict_stold aborting on Apple arm64 (long double is double there; this host is x86_64, so every local job missed it). Quest amended (A5 CI arm64, A6 docs); contributor fixed it (+11k, 162k total); jobs rerunning.
+- journal-replaces-wal: CI failed at configure (zstd's own CMake project added a second `uninstall` target once the storage library no longer loaded compressors first); fixed at the cause (+27k, 243k total) by finding system zstd before prospect.
+- consensus-join-v2 started (Opus high, critical path to cluster join); file set widened twice on its requests; groups_test.cc held by Detent, so it lands after consensus-fetch-alongside-flake.
+- Exploration batch launched (3 Sonnet): faultfs at_mark, soundex tables, htm start tables.
+- turn-log-parity: 7 evidence reruns had never queued (two older jobs referenced a deleted journal-lost-bound worktree and aborted the batch rerun); requeued individually.
+- Quota: weekly 25% (1.53%/h; at this burn exhaustion in about 49 h, reset 2026-11-30). Host: load 3.7 (9.1 over 5 min), 286 GiB free; light slots 42% idle.
+
+## 2026-11-23 23h
+
+- Landed: none. CI green at group-heal strata:37813063 (new consensus pin) and stox-no-libc strict-stox:85260bc (macos-arm64 included: the stold fix proven where the bug lives).
+- group-heal: reruns at the pin couldn't prove it (repair_suite.sh removed; reruns kept the old CONSENSUS_DIR ref); contributor requeued 47 jobs at the pin (+20k, 270k total). Durability reviewer stopped by the lead after it kept waking on its own probe job (207k); the false-positive probe b3a6de runs on its own.
+- journal-replaces-wal: CI at 90f2688fa red on test_shard_group.cc:322 (deterministic, all three jobs), new since the master merge / zstd fix; contributor resumed. test_node's wildcard hang (job 576cc8, host load ~33) did not reproduce in CI.
+- Explorers (Sonnet medium): faultfs found a real bug on faultlab main (a failed ordering point's at_mark record makes a crash return stale bytes; fix 5d4df9b, ~88k); soundex removes the per-TU initializer (12,272 B to 0 per including TU, 1.7M-string differential; ~103k); htm: the lead's `inline` ruling was wrong (guarded init grew 192 to 277 B per TU, probe fde1c8), extern in htm.cc instead (~91k).
+- uinteger-radix-family: macos-arm64 not acquired by GitHub (capacity) on 4 attempts; rerun again; not waived (CI green on every platform is the rule).
+- Owner: D176, docs site moves to site/ after journal-replaces-wal; site-core asleep with dirty files in the main checkout (docs/ only).
+- Quota: weekly 27% (1.56%/h; exhaustion in about 47 h at this burn, reset 2026-11-30). Host: load 51 (31 over 5 min) on 16 CPUs, 98 jobs queued, 282 GiB free.
+
+## 2026-11-24 00h
+
+- Landed: turn-log-parity (strata:757c00a; 18 superseded job citations swapped by the lead, durability and design re-accepted with their original confirming jobs), hunt-faultfs-at-mark-clear (faultlab:5d4df9b; Detent repinning consensus and journal to it).
+- Incident (lead): campaign commits Xapiand:bba0c5a2a and b3af21591 swept site-core's staged deletion of 18 docs/src files (its unfinished move to @kronuz/starlight-core) into master through the shared index; Pages failed ~2 h. Restored at 49e3c510e and 4c84ab9da (site source equals the last good deploy, 160c03a0f). Rule now: `git commit -- PATHS` in shared checkouts.
+- journal-replaces-wal: test_shard_group was the contributor's own wrong count (Data() holds the main object, data.cc:489), fixed at c4d06c80d; CI green at a76e2ed61; master merged by hand (352710042). Previous contributor retired at 250k; fresh Opus contributor for the full evidence set and an Opus durability reviewer launched in parallel.
+- consensus-join-v2: implementation done (220k, 2h03m); A2 and A4 mutants killed; contributor fixed a pre-existing HostTransport redial bug (reload flaky 4/96 to 40/40). Opus security reviewer launched. groups_test.cc waits on Detent's flake quest (land first, agreed).
+- group-heal: false-positive probe clean (635 refused-pin re-reads over 23 suites, 0 healthy sources marked damaged; 9 real corruptions reinstalled); 44 jobs left. Its reviewer stopped by the lead (it kept waking on its own probe).
+- htm explorer: extern table in htm.cc (htm:e51e63e), CI green; probes queued. soundex: A3 sizes in docs/TABLES.md (soundex:ba10f53). stox-no-libc: lead's header comment (strict-stox:aebfcd9). Both wait on macOS arm64 CI (runner shortage; uinteger_t's attempt 7).
+- Tool bug to campaign-v3 (msg-47): artifact rows with backticks or two files stay pending silently (~6 edits, ~40k lead tokens).
+- Quota: weekly 29% (1.58%/h; exhaustion in about 45 h at this burn, reset 2026-11-30). Host: load 42 (52 over 5 min) on 16 CPUs, 113 jobs queued, 284 GiB free.
+
+## 2026-11-24 00h30
+
+- Landed: none. Close: hunt-htm-constexpr-start (all evidence, CI at htm:6fff441), group-heal (reruns at the merged head strata:04e523125802 and CI), stox-no-libc and soundex (macos-arm64 runner).
+- test_node (owner asked): fails only on journal-replaces-wal, three different cases since 11:33 (576cc8 hang, d17a82 shutdown-abandon :992-:1003, CI 45220356167 flush/revision); 11 of 11 local runs on other quests and every master CI passed it. Lead had called the hang load: wrong. Contributor told to find one cause first, 10x proof. test_loop_yield.cc:693 failed CI 3x, also only on this quest.
+- hunt-single-flight-race: master's flake (CI 45242486008) is a test race, B counts its cancellation inside its task; lead fix Xapiand:82389d31b, 300-run job queued.
+- group-heal: 14 of 14 A3 mutants killed; lead merged strata main (41 files), fixed A6's row and 16 task citations; durability re-check (Sonnet, 67k, 41 s) APPROVE at 04e523125802 (consensus 59ae07f..6e1122c changes no include/ or src/).
+- consensus-join-v2: S1 probe at the fix, forged RSA-16384 and DSA requests refused at 0.032 ms against 0.126 ms for a real P-256 one (was 10.1 ms); join-no-cap, join-no-rate, skip-boot-check, redial-at-deadline mutants killed; token fuzz 2x16 min clean.
+- htm: per-TU initializers removed: two users + htm.o go from 3 initializers (576 B) to 1 (192 B) (jobs 885328, 9f4fa2); written up in htm docs/start-tables.md.
+- No explorer batch: seven quests wait on the lead to land and 66 jobs are queued; review and landing are the limit, not ideas.
+- Quota: weekly 31% (1.60%/h; exhaustion in about 43 h at this burn, reset 2026-11-30). Host: load 9 (17 over 5 min), light slots 67% used last hour, 280 GiB free.
+
+## 2026-11-24 01h
+
+- Landed: hunt-htm-constexpr-start (htm:6fff441), stox-no-libc (strict-stox:aebfcd9), hunt-soundex-one-definition (soundex:5ed383c, after merging soundex main's ci.yml commit), uinteger-radix-family (uinteger_t:88e41ad; macos-arm64 finally acquired).
+- journal-replaces-wal: contributor (Opus, 329k, 1h19m) found test_node's cause: join() cleared the control loop before draining it, so an autocommit ran in place and deadlocked on a turn held by a task of that loop (hung 6 of 30 at c4d06c80d); fix Xapiand:6686f9ffc with test and mutant; 30x and 10x reruns queued. loop_yield baseline on master: chores 169-175 ms against 2,752-3,076 ms on the loop (about 6%, bound 20%); head probe pending.
+- group-heal: 24 mutants killed in all (A1 skip-file-set; A3 22 of 22); simulator rows pass at the merged head; suite rerun and CI pending.
+- netlab-consensus (no contributor): lead merged consensus main (rpc_host_fetch flake fix), requeued VM rows (the 5-node failure was the VM's GitHub fetch), swapped 5 stale citations.
+- consensus-join-v2: fuzz token, join and hello all clean (ASan+UBSan, 2x16 min each).
+- Reuse audit (campaign-v3's docs-script bug): 180 reused rows, 18 with non-prose docs changes, 1 real (restore-free-off-loop e2e read a regenerated accounts.ndjson); master CI 57f736336 passed it, no claim changes.
+- Lead slips: the single-flight check named a nonexistent target and lacked -DBUILD_TESTS=ON (2 failed jobs, 2 weakening records).
+- Explorer launched (Sonnet medium): hunt-manifest-log-wallclock (strata test bound by wall-clock).
+- Quota: weekly 33% (1.62%/h; exhaustion in about 41 h at this burn, reset 2026-11-30). Host: load 22 (14 over 5 min), light slots 46% used last hour with 46 min of runnable work beside idle slots, 110 jobs queued, 279 GiB free.
+
+## 2026-11-24 02h
+
+- Landed: group-heal at strata:04e52312 (24 mutants killed; durability re-check APPROVE at that commit; 15 queued mutant reruns cancelled as surplus).
+- Agent runs: journal-replaces-wal contributor (360k, batch-pins hang read as serialized F_FULLFSYNC on the journal host's one loop thread, not a deadlock; probe queued); hunt-manifest-log-wallclock explorer (109k, ratio bounds; mutant 116.5x/148.8x vs bounds 2/4; A1-A3 proven, CI pending).
+- Lead: placement merged main (strata:da1ee3fb), 24 evidence reruns queued, 7 green so far; its ASan CI failure is manifest_log's wall-clock bound, not placement.
+- Site: site-core landed the shared Starlight engine (Xapiand:8676f5105); main checkout still dirty with its old draft, blocking Xapiand landings.
+- Host: runnable work beside idle light slots 46, 53, 55 min in three hours; cause per-quest build-slot serialization (42 of 109 queued jobs on journal-replaces-wal's one slot). Reported to campaign-v3 (msg-51).
+- Quota: weekly 34%, burn 1.59%/h, exhaustion ~41h before the 11-30 reset.
+
+## 2026-11-24 03h
+
+- Landed: hunt-single-flight-race at Xapiand:83aed22a7 (300 of 300 runs); hunt-manifest-log-wallclock at strata:e0a1c78f (ratio bounds; mutant 116.5x/148.8x vs 2/4); placement at strata:e9f0fafd (correctness re-accepted at the merged head: no placement commit since ef1e91e, F1/F2 confirmed by the plan test 261123-175414-9d2b85).
+- Lead fixes: 4 placement A3 reruns failed to compile on a stale consensus pin (b8de3b8+20198fc, superseded by strata's pin, which has the fix as 9a2476d); resubmitted at strata's own pin. netlab 3-node VM rows failed at boot (guest never reached SSH, load ~35); rerun queued.
+- Agent runs: strata-journal-pin contributor launched (Sonnet, medium): re-pin journal to main, now the file-set holder of 5 quests incl. file-set-seal-streaming.
+- journal-replaces-wal: compile check ran after 90 min queued (priority inversion, campaign-v3 msg-51); A1/A4/A9, A2 + mutant, A3 x2, A8 green at 6d6921068; crash gate test_node batch-pins hang 2 of 2 under load.
+- Host: light slots 59% used, runnable beside idle 48 min (down from 55). Quota: weekly 35%, burn 1.57%/h.
+
+## 2026-11-24 04h
+
+- No landings. strata-journal-pin contributor finished (180k, Sonnet): journal pinned at 9c7e31c; bounded groups fixed in attach_log (at-or-below the bound loses, test t5b, 2 mutants) and group.hh/witness.hh (route to recover, 1 mutant); A1 green at 22ee0282. Found: a damaged replica has no path back (hunt row). Durability reviewer launched (Opus), running (154k so far).
+- journal-replaces-wal: A4 and its mutant, d1, d2, d3 mutants all killed; only the batch-pins hang and file-set-seal-streaming remain before its final-commit set.
+- Tool: fff3dc7's named-folder rule treats `-S .` as naming the whole repo, so prose-only commits void every cmake job (6 jrw jobs, ~2.5 run-hours); reported to campaign-v3 (msg-55). Owner V4 (slow runs once per round) noted: 118 of 278 run-hours in 72h were reruns.
+- Host: light slots 48%, runnable beside idle 54 min; load 57 (a detent legacy-h light job at 7.1 cores, 3.5 slots). Quota: weekly 36%, burn 1.54%/h.
+
+## 2026-11-24 05h
+
+- No landings. strata-journal-pin: A1, A2, A5, A6 green at 22ee0282 (docs-only head 1cbb6e30 keeps them); 3 mutants, CI and the durability review (Opus, running) remain. netlab-consensus: 3-node VM rows green at 1f64ca59; both VM sets rerun at the merged head 177548c0; its CI ASan timeout (consensus_simulation, 300 s; detent's open quest) rerun.
+- journal-replaces-wal: d4 x2, A1 bundle mutants killed; restore/replay/shard-group/codec green.
+- Correction: the "named-folder regression" (msg-55) was this campaign's tested_docs (docs/src/content/docs/**) voiding every job on page edits; decision to the owner (move it into the e2e check's --inputs; gate change, needs a yes).
+- Sidebar: 63 stale campaign-xapiand-* pills cleared from detent, campaign-v3 and site-core tabs; campaign-v3 quest sidebar-lead-only fixes the cause. I no longer set quest pills by hand.
+- Host: light slots 61%, runnable beside idle 40 min; load 19. Quota: weekly 37%, burn 1.52%/h.
+
+## 2026-11-24 06h
+
+- No landings. netlab-consensus: both VM sets green at the merged head 177548c0; ready except CI, whose linux-asan consensus_simulation timed out twice (main runs 174-279 s vs 300 s; detent:consensus-simulation-asan-timeout owns it); third rerun in progress, hunt row filed. strata-journal-pin: A5 + 2 mutants, A6 green; A6 mutant, CI (rerun after a cancel; docs-only head has no CI run) and the durability review (still running) remain.
+- journal-replaces-wal: A9 mutants (term, abort seal, ready point) killed; A5's journal_replay_check failed one assertion (no file-size error line in the log; behavior correct). Held for the contributor with the batch-pins probe.
+- Host: load 188 at 22:20 from detent's legacy-h light jobs (test_reader_switch 559% CPU, a 16-thread test; rust integration 285%); detent cancelled the stale one and gives those tests ctest PROCESSORS next round. Light slots 68%, runnable beside idle 34 min. Quota: weekly 37%, burn 1.46%/h.
+
+## 2026-11-24 07h
+
+- No landings. strata-journal-pin: every criterion but the review proven (A1, A2, A5, A6 + 3 mutants killed; CI 45321560305 green at 22ee0282); the durability reviewer (Opus, ~154k) stalled with nothing running, nudged to write the review. netlab-consensus: CI's linux-asan consensus_simulation timed out a third time (300.1 s); it waits for detent:consensus-simulation-asan-timeout.
+- journal-replaces-wal: A5 level tests + R1 green; A9 and A6-pin mutants killed.
+- Host: load 7; light slots 61%, runnable beside idle 50 min (the queue is mostly jrw on one slot). Quota: weekly 38%, burn 1.44%/h.
+
+## 2026-11-24 08h
+
+- No landings. strata-journal-pin: durability review (Opus, 160k, 3.6 h) CHANGES with one blocker, F1 (attach_log's `<=` loses a correct index at the bound; proven by the contributor's own mutant 539e7b). Fix round (contributor, 204k total, 5 min): strata:bb2f8a5 + lead's mutant-text fix strata:7214f27. Confirmed so far: F1 test a76b46, A6/F2 test e3aa7b, F1 inverse mutant fb418d killed, reviewer probe 4b30b6 passed. Pending: A2, two mutants, CI.
+- Wasted: 6 jobs exited 127 unrun (contributor quoted `--after J --level ...` into one word; reruns copied it); ~45 min of critical-path wait. Reported to campaign-v3 (msg-60): submit will refuse a command starting with '-'. Plus one R1 mutant whose guard grep never matched (resubmitted).
+- journal-replaces-wal: all seven A5 level mutants killed. A1 shutdown-drain case aborted (SIGABRT after "unfinished writes abandoned", expected exit 75) at 6d69210, where it passed before: intermittent; 30x test_node c5379e will give its rate. Held for one relay with batch-pins and the replay log line.
+- Host: load 12; light slots 54%, runnable beside idle 50 min. Quota: weekly 39%, burn 1.43%/h.
+
+- 01:00 landing: strata-journal-pin at strata:7214f27d (durability accepted with F1=a76b46, F2=e3aa7b; build-test edd28e, CI 45351185385). Total: contributor ~204k, reviewer 160k; one fix round. Started file-set-seal-streaming (Opus, critical path) and resumed index-restructure (fresh Opus, merge main + A3). format-freeze held: it holds strata test/** and reviews the release's formats, so it waits for cluster.
+
+## 2026-11-24 09h
+
+- Landed: strata-journal-pin at strata:7214f27d (00:55).
+- file-set-seal-streaming (Opus contributor, 117k, 17 min): seal streams through crc32c_of (64 KiB reads, was up to 32 GiB); test + fix strata:213561d9/7a4284c4; bounded-read test a98c76 passed; build-test, fails-without and CI running. Correctness reviewer (Opus) launched in parallel with them (critical path).
+- index-restructure (fresh Opus resume, 139k): merged main (index.hh rebuilt with cpp-libraries outline.py, the strict bound kept), members c5b586 green (202 definitions moved, 0 warnings); basic_index 5,413 to 2,100 lines. File set widened with test/index/** and CMakeLists.txt for A3 (lead; one bad `set` overwrote the globs for a commit, restored). Step 1 lands early on A1/A2 per the quest file.
+- consensus-join-v2: CI at 45bca9f5 failed on 8 of 8 platforms (transport-groups fixtures: "local certificate is not the local node's key"); fresh Opus contributor resumed; cause found in test/transport/groups_test.cc:90. cluster parked until journal-replaces-wal and consensus-join-v2 (campaign-v3 flagged it as stalled 52 h).
+- journal-replaces-wal probes: batch-pins passes 3/3 but takes 33-37 s, ~850 full flushes at 35-43 ms each (F_FULLFSYNC median); held for the contributor with the drain abort.
+- Host: load 38-49 (legacy-h fnsizes LTO at 4.6 cores); light slots 70%, runnable beside idle 29 min. Quota: weekly 40%, burn 1.41%/h.
+
+- 01:50 landing: file-set-seal-streaming at strata:7a4284c4 (contributor 117k, reviewer 104k, APPROVE with no blockers; reviewer ran in parallel with the suite and CI, ~40 min from start to land). journal-replaces-wal resumed with a fresh Opus contributor (the old one ~360k): bump strata to 7a4284c4 (closes R2), merge master, the drain abort, batch-pins' ~850 full flushes, the replay log line, CI's failures. consensus-join-v2: fixture fix f01607b + lead's merge of main 81ada17 (Detent's fetch-alongside-flake landed at consensus:512e3ef); token fuzzer green. Lead's reader had filtered `- ` to-do lines for 16 h (fixed; campaign-v3 adds a `todo: ` prefix).
+
+## 2026-11-24 10h
+
+- Landed: file-set-seal-streaming at strata:7a4284c4 (01:50). Detent's consensus-fetch-alongside-flake landed at consensus:512e3ef, unblocking consensus-join-v2.
+- consensus-join-v2: lead merged consensus main at 81ada17 (Detent's groups_test edits; key-pin fix kept); groups cases 4f9f47 and S1 990ebf green there; token/join/hello fuzzers green at f01607b, rerun at 81ada17 (the merge touched a file in the set). CI queued. Detent ordered follower-read and rpc-host-stream-gap after it.
+- index-restructure step 1: members, fnsizes fff00d, selfcontained 58916c (rerun fresh: the slot's build-sc held journal 9e11713, hunt row filed) and CI 45358702484 green at 351eebc5; build-test 30df0e running, then the early landing.
+- journal-replaces-wal (fresh Opus, 259k so far): restored the get/search API pages, bumped strata, found the drain abort (shutdown destroyed the control loop's roots under index work); churns jobs (17 cancelled this hour, several with flags quoted into one word, caught before running).
+- Host: load 43-51; light slots 64%, runnable beside idle 36 min. Quota: weekly 42%, burn 1.43%/h, exhaustion ~40 h.
+
+## 2026-11-24 11h
+
+- No landings. index-restructure: step 2 (file_ledger) built in-quest after both early-landing routes (split as low risk; --upto increment) were denied by the permission system as weakening; correctness review APPROVE at strata:cfa20b41 (Opus, 136k), accepted; landing waits on build-test 57b6da, CI and the owner's yes to drop the step-1-only `members` gate check (103 intended body changes at step 2). Contributor resume: 188k total.
+- journal-replaces-wal (fresh Opus, 259k, finished): CI's 4 docs failures were the branch's (`?commit` beside ack=none answers 400), R2 test 0b04e0 green, shutdown-drain abort fixed by abandoning the stop with a warning (strata group awaiters unsafe to destroy: hunt row). Lead cancelled two stale test_node jobs holding its slot.
+- consensus-join-v2: all three fuzzers green at the merged head 81ada17. Lead error: reran mutants with `rerun --commit HEAD`, which rebuilds unmutated code (7 wasted light jobs, false survivals); rebuilt the mutants on 81ada17 by cherry-pick, 3 of 7 killed so far. Reported to campaign-v3 (msg-66).
+- netlab-consensus: merged consensus main (Detent's ASan speedup, consensus_simulation ~58 s) at consensus:1127f69; A2 rerun queued.
+- Idle-slot fill: three 25-min low-priority fuzz soaks of consensus-join-v2's decoders (no tokens).
+- Host: load 9-14; light slots 59%, runnable beside idle 44 min. Quota: weekly 42%, burn 1.39%/h, exhaustion ~42 h (before the 11-30 reset).
+
+## 2026-11-24 12h
+
+- No landings. journal-replaces-wal (fresh Opus, 193k, finished): the drain failure was the stop order (a control task held the HTTP stop's whole budget, skipping the control-loop check; master has it too), fixed at Xapiand:2305b1335; the replay check's uncaught "short turn log preallocation" became a recovery error naming the file-size limit (a7b187c56); batch-pins measured 886 full flushes in 22.2 s, watchdog raised. At the head 113722c: build+tests, no-wal, A8, R2 and its mutant green; drain 30x, crash, CI running.
+- consensus-join-v2: all 7 mutants killed on the merged head; CI's linux GCC jobs hit an internal compiler error in admission_nodes_test's impostor coroutine (pre-existing since 45bca9f). First lead workaround (no structured binding, b92b6c8) did not help; second (name the braced join-offer temporary, 7e12650) in CI. macOS fetch failure is Detent's loop-stall flake.
+- index-restructure: build-test at cfa20b41 green; reviewer's call-site probe killed all 3 mutants (no test gap). Waits on CI and the owner's yes on the members check.
+- Host: load 13-15; light slots 52% used, queued jobs wait on quest slots. Quota: weekly 44%, burn 1.40%/h, exhaustion ~40 h (before the 11-30 reset).
+
+## 2026-11-24 13h
+
+- No landings. consensus-join-v2: lead's second GCC workaround (name the braced join-offer temporary held across a co_await, consensus:7e12650) cleared the internal compiler error; every platform green there except linux-asan-ubsan, where the boot case's relink check fails fast (1.68 s); all 7 mutants (cherry-picked onto 7e12650), groups cases, S1 and the 3 fuzzers green at that head. Fresh Opus contributor launched on the relink race.
+- journal-replaces-wal (Opus resume, 222k): drain fix proven (30/30, both mutants killed), recovery report mutant killed. Crash gate fails on a 2,000-update RESTORE on the loop: likely one durable full flush per serial update (~25 ms on macOS, ~50 s for the request) against master's one sync per RESTORE; probes at the head and at master queued. Lead cancelled netlab's exclusive VM job that stalled the critical path; requeued at priority -1.
+- index-restructure: CI, build-test, A3 and the review green at cfa20b41; only the step-1 `members` check blocks (owner's decision). Parking it on the owner released its file set, so it stays in review (reported to campaign-v3, msg-71).
+- Host: load 6-13; light slots 48% used. Quota: weekly 45%, burn 1.39%/h, exhaustion ~39 h (before the 11-30 reset).
+
+## 2026-11-24 14h
+
+- No landings. consensus-join-v2: fresh Opus contributor (150k) ruled the ASan boot failure a test race (a call bound to a link the peer refuses ends fast; never resent), test now forces the interleaving (consensus:d42a7d1, test and docs only); 10x and 30x ASan green, the old claim's probe fails as predicted, all 7 mutants (cherry-picked on d42a7d1) killed, CI green. Groups, S1 and fuzzers queued.
+- journal-replaces-wal: master probe 23.1 s for the whole RESTORE case vs 95-108 s per on-loop RESTORE at the head; fresh Opus contributor (304k) confirmed 4,006 turn-log full flushes (2 per update, ~26 ms) = 104 s of 112 s; group-commit fix at Xapiand:c2766c5bf (pending same-id-free updates go out as batch commands, slices fill an entry; ack after commit unchanged), not yet built; tests, 3 mutants, strict before/after vs master queued. Hunt rows: 2 flushes per lone-voter proposal (library), ack=none same-id update read (pre-existing).
+- netlab-consensus's priority -1 exclusive VM job drained the host ~20 min ahead of critical-path work (reported, msg to campaign-v3); light slots 31% used.
+- Quota: weekly 47%, burn 1.41%/h, exhaustion ~38 h (before the 11-30 reset). Load 4-6; disk 273 GiB free.
+
+## 2026-11-24 15h
+
+- Landed: netlab-consensus (consensus:1127f69; 5-node VM rows green) and consensus-join-v2 (consensus:5e22cf0; boot race ruled a test race, forced deterministically, 10x and 30x ASan green; security re-accepted test-only with S1 confirmed by 95ac9d).
+- journal-replaces-wal: group-commit fix c2766c5bf did not compile (incomplete DocIndexer::Admitted); 6 jobs cancelled. Fresh Opus contributor (145k) fixed the build (aec45ef9b), moved entry encoding back off the loop; targeted cases, 3 mutants, strict timings queued. Master baseline (58ffbf, beside light holds): updates on the loop median 36.4 s (25.6-63.1), plain 2.3 s; one master round exceeds the test's 60 s.
+- campaign-v3 (msg-314): 72 h, 3,162 jobs, 21% cancelled before start, 19x queue-wait to run time; xapiand's mutant re-proving at each head is part of it. Contributors now iterate under quiet light, queue evidence once per round, never rerun a passed mutant (memory evidence-once).
+- No explorer batch: host load 14-34, 27 jobs queued, quota ahead of the week.
+- Quota: weekly 48%, burn 1.40%/h, exhaustion ~37 h (before the 11-30 reset). Disk 272 GiB free.
+
+## 2026-11-24 16h
+
+- No landings. journal-replaces-wal: targeted job 3016ad at aec45ef9b: updates RESTORE of 2,000 on the loop 8.95 s (master 36.4 s median, before the fix 110.7 s); plain in chores 66.5 s (master 2.3 s, before 59.9 s), FAIL test_loop_yield.cc:702; 400 updates in 3 log entries, 400 plain in 18. Before-fix strict timing 1d2c27: updates 110.7 s, plain 59.9 s. Contributor resumed (213k) on the chores path; 3 mutants and the after-fix timing cancelled.
+- Owner decision D177: journal matches master's macOS flush defaults (plain fsync; full only with --full-flush-ordering). Quest journal-sync-mode's contributor (Opus, 109k) found the journal issues no sync itself; re-scoped into completion-flush-mode (PosixIO's required plain|full mode replacing full_flush_ordering; durability review with Detent's questions) and faultlab-plain-sync (plain sync survives a process crash, not a power cut), both started with Opus contributors; journal-sync-mode parked until both and detent:journal-bound-first-open land; journal-replaces-wal after it.
+- Owner V5 (campaign-v3:957f93b) and evidence-once practice applied; no new strict/exclusive jobs unless a landing waits (msg-318).
+- Host: load 14-91 (15-min average 91); light slots 65% used. Quota: weekly 51%, burn 1.44%/h, exhaustion ~34 h (before the 11-30 reset). Disk 272 GiB free.

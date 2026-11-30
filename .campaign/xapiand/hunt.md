@@ -39,7 +39,7 @@ quest fixes them (2 of 5 on 11-20).
 | H6 (#25): document `_store` (index a field without keeping its value) with E2E blocks | `feed_store` exists (`src/database/schema.cc:7209`); no docs page mentions `_store` (grep); D47 requires a page and tests for every served feature | `docs/src/content/docs/reference-guide/schemas/` | Xapiand | quest store-docs |
 | cli-restore-records: a CLI --restore of an empty dump now creates no index (it resolves on the first object), where it used to create an empty one; decide whether an empty restore should create the index | lead diff read of Xapiand:152fbdd70, src/database/handler.cc restore_documents | src/database/handler.cc | Xapiand | open |
 | cjk-segmenter review F3, F4: quote ICU's "ICU 1.8.1 to ICU 57.1" licence section in LICENSE-ICU (cjdict.txt carries 2012-2015 lines); `prev_` is int32_t (a run over 2^31 characters truncates, unreachable) | reviews/cjk-segmenter-correctness.md | LICENSE-ICU, cjk/ | analysis | done analysis:0ebdc61 (F3; F4 needs none, unreachable) |
-| query-dsl-fixes review F5: a NaN range bound is a 400 on integer and positive fields but matches nothing on float and date fields; make it one behaviour | reviews/query-dsl-fixes-correctness.md | src/aggregations/bucket.h | Xapiand | open |
+| query-dsl-fixes review F5: a NaN range bound is a 400 on integer and positive fields but matches nothing on float and date fields; make it one behaviour | reviews/query-dsl-fixes-correctness.md | src/aggregations/bucket.h | Xapiand | done: Xapiand:4177b724b (nan-range-bound) |
 | cjk-segmenter: AGENTS.md's repository map should list cjk/, data/ and the analysis::cjk target | cjk-segmenter journal | AGENTS.md | analysis | done analysis:0ebdc61 |
 | phase3-ratchets A4: indexing peak RSS is 1.57x the node budget (limit 1.1x); merge buffers are not charged to the budget (D51). Probe 261110-022424-057569 ruled merges out: with background merges off the run peaked at the same 3,221 MiB, so D51's premise is wrong and the excess is elsewhere in indexing (profile the 5M run's allocations first) | phase3-ratchets journal; docs/gates/phase-3-ratchets.md | prospect's budget and indexing path | prospect | explored (prospect:b23d139 `docs/perf/index-memory.md`): the flush's in-memory positions spill on a full-budget trigger; quest flush-within-budget |
 | phase3-ratchets A3: the many-index rows (millions of indexes per host: per-open-index cost, one-thread efficiency) have no harness (D51); high priority | phase3-ratchets journal | bench/, harness/ | prospect, Xapiand | open, quest after phase3-ratchets |
@@ -138,7 +138,7 @@ quest fixes them (2 of 5 on 11-20).
 - flush-within-budget review F1 (11-13): the 26% flush reserve is fitted to the 1M keyed run; 100k docs of 2.7 KB peak at 1.29x budget (main 1.60x), ~5M at 1.090x. Root cause: ~57 MiB of heap after the first flush is never charged to the budget (likely the published segment's keyed-lookup structures). Quest: charge it, then size the reserve from the charged working set (changes the budget accounting). Reviews/flush-within-budget-correctness.md.
 - flush-within-budget F4: three spill-to-file classes (file_spill, merge_spill, io_spill) in strata: one mechanism. F5: spill files not counted against the storage budget (durability/design lens). F6: docs/perf/flush-spill.md lacks the ecd11e74 row. F7: the pressure path still flushes from a full budget on many-index nodes.
 - strtod abort on macOS (11-14, Codex C4, `cpp-libraries/docs/fuzz-2026-11.md` at cpp-libraries:ff5eacf): a 209-byte input makes Apple libc's `strtod` SIGABRT, reproduced in a standalone C program; strict-stox's `stod` calls it, so a numeric string from a client may kill a macOS node. Check every Xapiand path that parses client numbers through strict-stox; fix by parsing doubles without libc (`std::from_chars` where libc++ has it, or our own), with the artifact as the regression test. Owner 11-16: macOS-only libc bug, prod is not macOS; low priority, no security review. Fixed: http:4ce7ad8 (q-values without libc), strict-stox:d3eaf32 (decimal text with trailing bytes decided without libc). Still reaching Apple strtod: the same text with a leading space or '+' (starts_decimal sends it to strtod), and stold; Xapiand repinned to both.
-- radix-router slow inputs (11-14, Codex C4): its fuzz continuation timed out at 333 CPU s of 3,600 with slow matching inputs; find the input class and bound it (route matching is on every request).
+- (landed: hunt-radix-router) radix-router slow inputs (11-14, Codex C4): its fuzz continuation timed out at 333 CPU s of 3,600 with slow matching inputs; find the input class and bound it (route matching is on every request).
 | exact-id-keys review N1: a term search on a numeric `_id` converts the value to the field's type instead of rejecting a mismatch (`{"_id":1.5}` matches 1 on an integer index, `{"_id":-1}` matches 2^64-1, `{"_id":"abc"}` returns 400 where master gave 200 and no hits); owner 11-16: the `_id` type is the user's choice, so it governs: a search value that is not exactly a number of that type matches nothing (no truncation, no wrap), as on master | reviews/exact-id-keys-correctness.md, probe job 261115-215450-71a3de | src/database/schema.cc query branch | Xapiand | open, ready (follows the user's type) |
 | exact-id-keys review N3 and N5: no test of an explicit int64 maximum id on an integer index since the cap moved to 2^63-1, and float-equals-integer key identity is tested only at 2^40 | reviews/exact-id-keys-correctness.md | tests/ | Xapiand | open, low |
 | Xapiand repin reactor to reactor:f730392 (loop threads named via REACTOR_THREAD_* hooks): set REACTOR_THREAD_NAME_PREFIX to Xapiand's scheme (or a REACTOR_THREAD_REGISTER hook calling set_thread_name) and allow that prefix in harness/gate7c_rows.sh census; fixes arm64 t1_census (4 reactor threads inherited Xapiand:MAIN, run 43822616893 thread_stacks.txt) | platform-rows journal | CMakeLists.txt, harness/gate7c_rows.sh | Xapiand | open, after sortable-encoding releases CMakeLists.txt |
@@ -406,6 +406,194 @@ quest fixes them (2 of 5 on 11-20).
 | Header `static const` tables give every including TU its own copy and a ~13 KB dynamic initializer: data.h's 11 ct_type_t objects, htm's 6 start_vertices, soundex accent/composed tables (via phonetic.h, keymaker.h). Make them `inline const` (one copy, one initializer) and measure text and startup before/after with tools/fnsizes.sh | split-xapiand-src journal A2/A3 at f6556e238 (four new serialize TUs, +52.5 KB text; 9 master TUs already pay it) | src/data.h, src/geospatial/htm.h, src/phonetic*.h | Xapiand | quest hunt-header-tables |
 | strata test/manifest_log_test.cc:1201 fails on the shared macos-arm64 runner: a wall-clock bound (`even_read - even_snapshot < 0.5 * time_scale`) on replay time. Make it machine-independent (bound by work counted, or a ratio to a calibration run in the same process) so it guards the 8.9 s regression without timing the runner | placement CI run 44963869517 at strata:7c16dd8 (macos-arm64 only); strata main CI green at cc30217f, so intermittent | test/manifest_log_test.cc | strata | open |
 | Class bodies over 1,000 lines (owner 2026-11-21: "Decide which are worth and how to split them cleanly"). Ruled: strata `catalog` -> quest catalog-restructure; queryparser `parser` -> queryparser-restructure; prospect `tuple_buffer` -> tuple-buffer-restructure. storage `Storage` (storage.h:61, ~1,300 lines; volumes, record write, record read, StreamWriter, recovery) waits for PLAN D7 (Track D decides the blob store): restructure if Storage stays, drop if it retires with the WAL. consensus `Core`, `HostTransport`, `Worker`, `Driver` are Detent's (split-consensus), sent the rule and numbers. Scan: ~/.scratch/xapiand/lead/classbodies.py | lead | per class | several | until D7 (storage) |
-| faultfs: an ordering point that fails before its effect removes itself but leaves its at_mark record on the file. It holds the durable bytes, so it is harmless until a sync; check whether any later sync, crash or second ordering point can read it as staged, and clear it where the point is removed | hunt-faultlab-at-mark contributor, 2026-11-21 (faultlab:7f3910c journal): `settle_staged()` clears every record only while some ordering point exists | include/faultlab/faultfs/file.h (sync, line 157), the ordering-point removal path | faultlab | open |
-| soundex: german_soundex.h, french_soundex.h and spanish_soundex.h define 7 `static const` maps and vectors in the header; each of the 4 including Xapiand TUs (handler.cc, keymaker.cc, query_dsl.cc, serialize.cc) carries a ~12.5 KB static initializer (about 50 KB in all) and a heap copy of every table. One definition per table (a .cc, or constant tables) removes three of the four | hunt-header-tables size tables (Release+LTO macOS, Xapiand:073d466 docs/dev/header-tables.md, "Library rows"): sub_I 12,448-12,912 B per TU | soundex: german_soundex.h, french_soundex.h, spanish_soundex.h | soundex | open |
-| htm: `start_vertices` builds 6 `Cartesian`s through a non-constexpr constructor in each of the 35 including TUs; a constexpr `Cartesian` constructor makes the table constant-initialized. About 6.7 KB of initializers inferred from per-TU sizes (17 TUs whose only initializer is 192 B), not proven: measure first | hunt-header-tables size tables (Xapiand:073d466 docs/dev/header-tables.md, "Library rows") | htm: htm.h (start_vertices, start_trixels), the Cartesian constructor | htm | open |
+| faultfs: an ordering point that fails before its effect removes itself but leaves its at_mark record on the file. It holds the durable bytes, so it is harmless until a sync; check whether any later sync, crash or second ordering point can read it as staged, and clear it where the point is removed | hunt-faultlab-at-mark contributor, 2026-11-21 (faultlab:7f3910c journal): `settle_staged()` clears every record only while some ordering point exists | include/faultlab/faultfs/file.h (sync, line 157), the ordering-point removal path | faultlab | quest hunt-faultfs-at-mark-clear (2026-11-23) |
+| soundex: german_soundex.h, french_soundex.h and spanish_soundex.h define 7 `static const` maps and vectors in the header; each of the 4 including Xapiand TUs (handler.cc, keymaker.cc, query_dsl.cc, serialize.cc) carries a ~12.5 KB static initializer (about 50 KB in all) and a heap copy of every table. One definition per table (a .cc, or constant tables) removes three of the four | hunt-header-tables size tables (Release+LTO macOS, Xapiand:073d466 docs/dev/header-tables.md, "Library rows"): sub_I 12,448-12,912 B per TU | soundex: german_soundex.h, french_soundex.h, spanish_soundex.h | soundex | quest hunt-soundex-one-definition (2026-11-23) |
+| htm: `start_vertices` builds 6 `Cartesian`s through a non-constexpr constructor in each of the 35 including TUs; a constexpr `Cartesian` constructor makes the table constant-initialized. About 6.7 KB of initializers inferred from per-TU sizes (17 TUs whose only initializer is 192 B), not proven: measure first | hunt-header-tables size tables (Xapiand:073d466 docs/dev/header-tables.md, "Library rows") | htm: htm.h (start_vertices, start_trixels), the Cartesian constructor | htm | quest hunt-htm-constexpr-start (2026-11-23) |
+
+## group-heal findings (2026-11-23)
+
+- strata `index::checkpoint()`: when its second commit fails, `pending_pin_` stays set, so the next
+  commit pins that generation and nothing releases it until a reopen (a leaked pin holds its
+  segments). Found by group-heal's contributor reading the pin path, outside its file set. Needs a
+  test that fails the second commit (faultlab) and checks the pin count after the next commit.
+  Durability-adjacent: one fix with that test, normal risk. In include/strata/core/index.hh (pending_pin_ :1936, :5541), held by index-restructure and turn-log-parity: start after both land.
+
+## consensus-request-install review follow-ups (2026-11-23)
+
+- N1 (nit) An older peer on peers.h closes the control connection on an unknown frame kind (peers.h:726) rather than dropping it as the mechanism note says; host_transport.h drops it. Fix the note or make peers.h drop unknown kinds. Review: .campaign/xapiand/reviews/consensus-request-install-correctness.md.
+- N2 (gap) When every transfer fails, each resend is answered InFlight and the reinstall call never completes (core.h:1172). Bound it (a deadline or attempt count that fails the call). Liveness, normal risk.
+
+## group-heal durability review follow-ups (2026-11-23, review at strata:908b58c0; full text in reviews/group-heal-durability.md)
+
+- F3 (defect) `installs_needed()` and the lazily made install state outlive the leadership. `needed` is erased only on Installed or CaughtUp, so a leader that loses its leadership (or whose peer is Removed) mid-flight names the peer forever as a follower and never frees `sources_`. That idle group then gives back the 88 B that 
+- F4 (gap) serve's guard against the teardown (`serving_`) has no test off the loop thread. The ruling "TSan in CI covers the threads" has nothing to cover: world.hh:288 calls serve on the loop, and install_test's `threads` case calls install.hh's serve, not group::serve. Also, serve_scope calls notify_all after its decrement (
+- F5 (nit) grow_and_heal and witness join retire the removed voter without checking what it holds. 
+- F6 (nit) `release_pins` at recover releases every pin in the borrowed index's manifest. Install is the only pinner today (I grepped strata and Xapiand), but the index is the catalog's (D169), so a future pinner (backup, cold tier) would lose its pins at every group open. 
+
+## turn-log-parity durability follow-up (2026-11-23)
+
+- G1 (gap, availability) One flipped byte in a log's last turn, in a fragment crossing its sector, reads as a torn tail (journal `docs/mechanisms/turn-log-damage.md`, Limits): the host reports no damage, and strata's open refuses with `the index's head names turn-log records its log lacks` (strata `index.hh`, main's check from 6e455aca). The refusal is safe (opening would reissue applied sequences), but the index stays closed until repaired. Opening it needs a journal change: a per-fragment checksum, or the group's sequence kept at its head. Evidence: the D2 probe's `small (control)` and `last chunk damaged` cases (261121-213954-ecd99d, and again 261123-002234-c8c5d2 at strata:f5f6b7dc). Owner: Detent's journal (coordinate with its lead).
+
+## journal-group-delete durability review notes (2026-11-23, APPROVE at journal:d8453f6; full text in reviews/journal-group-delete-durability.md)
+
+- N1 (nit) The doc says "a view of the deleted group lists nothing once the first commit publishes its range". The first commit publishes the deleted entry with its old incarnation and `[mark, high)`, so views list the old serials until the second commit. If that commit fails, views keep listing serials whose files are gone. 
+- N2 (nit) R4 and the doc say a failed first commit "leaves the group closed". A failure after the rename (for example, the directory sync fails with EIO) leaves the entry closed in memory, but the disk may hold it deleted, and a crash then yields deleted. Either outcome is whole, so this is wording only. 
+- N3 (nit) Each create of a new id now reads its shard file twice: once in `status()` and again in `load()`. This matters for the many-indexes workload. 
+- N4 (gap) Deleted entries are never dropped, at 45 bytes each in the shard. Ids that are never reused grow the table without bound. This is documented in Limits. 
+- N5 (gap) This predates the quest: any Host open needs 16 KiB free, so a host on a full disk cannot open whether or not a delete ran. 
+
+## placement correctness review follow-ups (review at strata:ae70ff95)
+
+- F4 (gap): A2's scan is proven only over an in-memory test source; no scan source over the root's real index exists yet. Owner: placement's next quest or cluster.
+- F5 (owner decision): a drain with no free node shrinks shards below rf instead of waiting (documented, D7). Options in the review file.
+- F6 (gap): "a new root voter installs the root's records" is tested only as log catch-up; install waits on group-heal's binding. Recheck once group-heal lands.
+- F7 (test nit): the test driver collects group reports before the root read, so a step finishing during the read can be planned from the older report.
+
+## uinteger-restructure correctness review follow-ups (APPROVE at uinteger_t:5fedce24)
+
+- F1 (nit) `radix_decode.hh` also holds the output side (`_store_be`, `_store_bytes`, `_digits_append`, `_digits_radix`); move them to `radix_encode.hh` or `digits.hh` so it is one family (a map change, tool-made).
+- F2 (docs) `README.md:33` ("One header, no dependencies.") and `docs/TESTING.md:3` still describe one header. Fix right after landing.
+- F4 (note) A5 proves nothing about dependencies between family headers (each includes the umbrella); step 2 must not cite it.
+- F5 (note) the A3 allowlist matches by symbol name, so it would not catch a later body change in a listed symbol.
+
+## first-commit-crash durability review notes (APPROVE at strata:606a1d62)
+
+- F2 (nit, pre-existing on main) a first rollover retried after ENOSPC uses generation 2; a crash during the retry leaves a lone `manifest-2.tmp`, which reopens as `corrupt_index`. `create()` on main does the same.
+- Once first-commit-crash lands with its install() guard (review F1), group-heal's caller guard in include/strata/group/install.hh is redundant: remove it (one mechanism, in the core).
+- R1 (nit, re-check at strata:4955a679) install()'s guard runs before the source checkpoint check and storage admission, so a failed install leaves a committed empty generation 1 (valid, durable) while install()'s comment says a bad checkpoint "leaves this index as it was". Move the guard to just before the copies, or fix the comment.
+- R2 (test nit) the install sweep checks the installed documents, not the applied position.
+- (group-heal, after first-commit-crash landed at strata:4955a679) install() now takes commit_empty() itself: remove group-heal's redundant caller guard (its F2 fix at strata:a1e786f4) when group-heal next merges main.
+- (group-heal durability re-review; strata-journal-pin finding 2026-11-23) include/strata/group/group.hh:214 sends a journal GroupStatus::bounded group to driver.create; what consensus does with a replica whose log lost records behind a bound is unverified. Decide: refuse, reinstall, or create.
+- (master CI, 2026-11-23) (done: pages.yml pins d2 v0.9.0 with its sha256) pages.yml installs D2 with `curl https://d2lang.com/install.sh | sh`, which calls the GitHub API unauthenticated; run 45209633838 failed on three 403s (rate limit). Pin a d2 release tarball (version and sha256) instead; a CI change, needs the owner's yes.
+- ARCHITECTURE.md's scheduler/threadpool text and docs/dev/dependencies.md's dependency tree are stale on master (11-23, journal-replaces-wal step h): rewrite both from the code; documentation, economical; after journal-replaces-wal lands (it holds ARCHITECTURE.md).
+
+## group-heal durability re-check follow-ups (2026-11-23, APPROVE at strata:870ac9f5; full text in reviews/group-heal-durability.md)
+
+| Target | Evidence | Start in | Repo | Status |
+|---|---|---|---|---|
+| F13: each failed flight re-reads the whole pin (every segment's CRC), a cost per failure on large indexes | review re-check F13 | group/install.hh (make_pin, the Unavailable release) | strata | open |
+| F14: the stalled-leader hand-off still needs a host view (group.hh:857) | review re-check F14 | include/strata/group/group.hh:857 | strata | open |
+| F15: with every replica damaged, leadership churns forever (no data lost; R7) | review re-check F15, job 261123-125154-78bf1e | group.hh hand-off ring | strata | open |
+| F16: duplicated helpers in the repair path | review re-check F16 | the review's file:line | strata | open |
+| consensus fetch-alongside-consensus flakes on CI macos-x86_64: 13 of 16 fetches exact, commits beside them up to 7 s late (groups_test.cc:2543) | main a068ba06 run 44996244171; consensus-request-install run 45240308075 | test/transport/groups_test.cc | consensus | Detent's quest consensus-fetch-alongside-flake (2026-11-23) |
+| cartesian: a constexpr `Cartesian` constructor for raw unit-sphere coordinates would make htm's start tables constant-initialized, removing the last 192 B static initializer htm-constexpr-start leaves (one inline definition program-wide) | probe 261123-132523-45413e: __StaticInit 192 B per TU before the fix | cartesian.h/cartesian.cc (the out-of-line Cartesian(double,double,double,int), its WGS84 branch) | cartesian | open |
+
+## consensus-join-v2 security review follow-ups (2026-11-24, non-blocking)
+
+| Target | Evidence | Start | Must stay identical |
+|---|---|---|---|
+| JoinService::take scans the whole source map under its mutex past 256 addresses (S2) | review S2: an IPv6 /64 flood keeps ~1 entry per connection per second; each accept pays the scan | consensus `admission_join.h`, JoinService::take | join admission, rate and slot behavior |
+| Stalled joiners hold all 64 join slots and newcomers are refused (S3) | review S3: 8 addresses or one /64 make joining unavailable for the flood | consensus join slots, slot deadline | established nodes unaffected (A3) |
+| Xapiand's issuer hook relays every well-formed request to the root's leader (S5) | review S5: one relay per unauthenticated request | Xapiand cluster issuer hook | consensus unchanged |
+
+## strata main flakes (2026-11-24)
+
+| Target | Evidence | Start in | Repo | Status |
+|---|---|---|---|---|
+| group_catalog_failed_open fails once on main ("two pins opened the group and failed: 3") | strata main run 45204145143 at 93d10446; next run at 757c00ab green | test/group/group_catalog_test.cc:731 (strata-journal-pin holds test/group/**: after it lands) | strata | open |
+
+
+## strata-journal-pin findings (2026-11-24)
+
+- A replica whose turn log is damaged has no path back: with journal's lost bound, `Host::open` keeps the group `bounded`; strata now routes `bounded` to `driver.recover` (strata:22ee0282), where journal's Store loses it durably and throws Corruption, and `create_group` refuses any status but none. So a damaged replica stays failed until an operator acts. Needs a design call: lose-then-create plus group-heal's image install (strata:group-install), or a repair entry point in journal. Also check that `lost` going to `create` (unchanged) is the intended path. Start in include/strata/group/group.hh, witness.hh, journal's Host::create_group. Durability, high; after strata-journal-pin lands (it holds the files).
+
+## consensus ASan simulation timeout (2026-11-24)
+
+- consensus `consensus_simulation` under linux-asan-ubsan runs 174, 279 and 174 s on main (CI runs 45310416625 and the two before) against its 300 s TIMEOUT; it timed out twice on quest/xapiand/netlab-consensus at 177548c0 (run 45319374410), whose diff adds only bench/netlab and docs. detent:consensus-simulation-asan-timeout owns the fix; netlab-consensus lands on green CI after it.
+
+## strata-journal-pin durability review follow-ups (2026-11-24, CHANGES at strata:1cbb6e30; full text in reviews/strata-journal-pin-durability.md)
+
+- F3: a damaged replica (bounded, then lost on recover) has no path back; needs a journal entry point, since `delete_group` takes only closed groups. Already filed above (strata-journal-pin findings).
+- F4: `lost` still goes to `driver.create` in group.hh; check that is the intended path for a group journal lost before the pin.
+- F5: an index delete must stage its first record above `retired` after the delete; check the index-delete path.
+
+## file-set-seal-streaming correctness review nits (2026-11-24, APPROVE at strata:7a4284c4)
+
+- N1: the short-file error at `include/strata/group/file_set.hh:157` names no file and says "sealed" when the failure is during the seal.
+- N2: `include/strata/group/install.hh:112` `read_prefix` is a second streaming CRC loop beside `file_set::crc32c_of`: one mechanism (fold into a shared helper).
+
+## Stale FetchContent deps in reused build dirs (2026-11-24)
+
+- cpp-libraries tools/selfcontained.sh (and any job that reuses a slot's build dir) kept journal at 9e11713 after strata's pin moved to 9c7e31c: index-restructure's 261124-004354-380c9b failed 14 of 23 headers on `Host::bound`/`lose`/`adopt_loop`/`GroupStatus::bounded`. A pin change must refetch: have selfcontained.sh (or the slot) drop `_deps/*-subbuild` stamps when a GIT_TAG changes, or key the build dir by the pin set. Start in cpp-libraries/tools/selfcontained.sh.
+
+## strata group awaiters unsafe to destroy (journal-replaces-wal, 2026-11-24)
+
+- Xapiand's shutdown drain aborted (SIGABRT) because frames freed by the control loop's `destroy_roots()` were still referenced by strata's group (the chore call, quorum and read waiters), so the Stop 3 index close could resume a freed frame. Xapiand now abandons the stop when a control task is left at the deadline (Xapiand:015dd1385, test + mutant 742fba/11605e). The strata side: a group's awaiters must be cancellable or detachable before their frames are destroyed. Start in strata include/strata/group/group.hh (the chore and waiter queues); durability, high.
+
+## index-restructure review notes (correctness APPROVE at strata:cfa20b41, 2026-11-24)
+
+- N1 (gap): `file_ledger::consistent()` is never called by the index or its index-level tests; a one-line CHECK in reclaim_bg_test's accounting helper covers it.
+- N2 (gap): no mutant for `file_ledger::rename`, and the model test never calls `rename` or `add_unlinked`.
+- N3 (nit): the ledger accepts violated preconditions silently (rename of an untracked name, double post, tracking a posted name); unreachable today, a debug assert each would state them.
+- N4 (nit): `rename` drops a replaced name's bytes instead of counting them unlinked until the sync; unreachable (sync_dir follows).
+- Reviewer's call-site mutant probe 261124-030309-f48c48: closed, all three killed by index-level tests (rename-keeps-tmp by reclaim_bg and reclaim_backlog; removed-skipped and synced-skipped by reclaim_bg).
+
+## journal-replaces-wal library follow-ups (2026-11-24)
+
+- Journal library: a short write (preallocation under a file-size limit) throws "short turn log preallocation" without the file or errno; Xapiand now reports it as a recovery error naming the limit (Xapiand:a7b187c56), but the library's error should name the file and errno itself. Start in strata's turn-log preallocation; normal.
+- Journal library: test_node's batch-pins case does 886 full flushes (F_FULLFSYNC, ~25 ms each) for 22.2 s of a 21.4 s case (probe 261124-021310-23729b); the test's watchdog was raised to 120 s (Xapiand:bb8036409). Cutting the flushes per batch is the library's work: measure flushes per committed batch on main first; performance, normal.
+- Master's stop order (also fixed on journal-replaces-wal by Xapiand:2305b1335): a control task that cannot end used the HTTP stop's whole budget and skipped the control-loop check. Lands with journal-replaces-wal; no separate fix unless that quest stalls.
+
+## journal-replaces-wal RESTORE findings (2026-11-24)
+
+- strata/journal: every proposal on a lone voter costs two turn-log full flushes (F_FULLFSYNC, ~26 ms each on macOS); probe 261124-054543-cc6648 counted 4,006 flushes = 104.1 s of a 112.4 s on-loop RESTORE of 2,000 updates. Xapiand now batches a RESTORE's writes into full log entries (Xapiand:c2766c5bf); the library side is halving the per-proposal flushes (one flush covering the entry and its commit index, or a commit index carried by the next entry). Start in strata's group turn-log append path on a lone voter; performance, high (every rf=1 write pays it).
+- Xapiand (pre-existing, unchanged by journal-replaces-wal): at ack=none, an update read after a same-id write that is placed but not yet applied can miss that write. Needs a test first (an update right after a same-id ack=none write), then a fix; correctness, normal.
+
+## faultlab-plain-sync review notes (2026-11-24)
+
+- faultlab N4: in plain mode faultfs's `strays_` is never cleared, so every ordering point walks every file ever pushed (quadratic over a long sweep). Start in include/faultlab/faultfs/filesystem.h; performance of the crash sweeps, normal.
+
+## journal-replaces-wal RESTORE, session 17 (2026-11-24)
+
+- journal (Detent reviews): a 2,000-object plain RESTORE's ~31 entries of 1 MiB cost 88-89 F_FULLFSYNC (41 turn-log, 24 group artifact, 12 journal directory), serialized at the device across 5 groups; 1 MiB entries seem to take the artifact path. With the 2-flushes-per-proposal row: one flush per entry, or one turn shared by concurrent groups' entries. Measure after journal-sync-mode (plain mode) lands; performance, high.
+
+## completion-flush-mode re-review notes (2026-11-24, reviews/completion-flush-mode-durability-r2.md)
+
+- completion docs (N3): completion-seam.md:17,27 and sync-files.md:12,15 are stale after the flush-mode landing; docs, low.
+- completion seam table (N2): interned per image, not per process; two shared libraries each hand out index 1 for different seams. Test seams only; note it in flush-mode.md or key by address; low.
+- Gate checks (N1, sent to campaign-v3 as msg-91): the slot build-test ran 22 of 25 tests because earlier mutant jobs left task and asio OFF in the slot's CMake cache. Until fixed, confirm findings with a fresh-build job or CI.
+
+## catalog-restructure review notes (2026-11-24, reviews/catalog-restructure-correctness.md)
+
+- (done, strata:49fca948) strata docs/mechanisms/catalog.md:230,248 named `policy_mu_`.
+- catalog_table.hh is a leftover bucket and catalog_observe.hh (117 lines) sits near the ~100-line floor (N2): revisit at the next catalog change; low.
+- catalog_s3fifo.hh comment "links this class alone writes" omits that q_next doubles as the free-list link (N3); docs, low.
+- The ghost-hit counter is now taken after the unlock (N4): stats only; check it is atomic or say why a torn read is fine; low.
+
+## journal-sync-mode durability review notes (2026-11-24, reviews/journal-sync-mode-durability.md)
+
+- journal recovery (D4, owner's call pending): when a segment file vanishes, `missing_between` (turn_log.h:1034-1042) charges missing turns only to gaps it finds, so a group can come back behind its acknowledged records unreported (T9 plain torn point: group 1 keeps 1:1, 6 acked records behind). Reachable in full mode by real damage that loses a segment. Lead's recommendation: treat turns a vanished segment may have held as unknown (every group lost), with the T9 point as a fails-without test. Detent reviews journal recovery.
+- journal T9 plain never checks bounded groups (D1); README implies plain losses are reported, about half are silent (D2); sync-mode.md wording (D3, D5: FreeBSD's AIO barrier is aio_fsync(O_DSYNC)). docs and test, low.
+
+## field-check-at-map fix round notes (2026-11-24)
+
+- prospect `fielddict::reader::check_fields` caches the pool reader for 400 B per segment (main too); scanning through a reader of its own saves 1.6 KB (d1000s4) and 4.0 KB (d1000s10) per open index (7% of heap), same hashes and refusals. Patch kept at ~/.scratch/xapiand/field-check-at-map/src/prospect-fix (commit it to a branch before any cleanup). Many-indexes workload: high value, small change; its own quest after field-check-at-map lands.
+
+## prospect-pool-reader-transient follow-up (2026-11-24)
+
+- termdict: a `reader(blocks, index, fst::trusted)` constructor so prospect's `pool()` can skip re-validating an FST that `check_fields` already validated on the same immutable bytes (a bit in fielddict::reader's padding). Removes the ~1 µs per segment the transient reader adds to the first pooled query (docs/perf/fielddict-pool-reader.md in prospect). termdict validates at open by design (termdict docs/reviews/validate-at-open-security.md): high risk, security review of who may pass `trusted`.
+- prospect-pool-reader-transient review notes (reviews/prospect-pool-reader-transient-correctness.md): F1 the FST re-validation explains ~0.95 of the +1.57/+1.70 µs first-query cost, so the termdict trusted reader's gain is an estimate until measured; F2 keep the heap checks live under TSan through its malloc hooks instead of compiling them out; F3 the failing-verifier test checks only the exception type. Low.
+
+## eager_open harness: stale binaries pass as evidence (2026-11-24; taken by field-check-at-map as review F1)
+
+- strata bench/eager_open/ab.sh `row` without `--build` runs whatever binaries sit in the build slot's `.scratch/eo`, so a job at commit X with BASE/PROSPECT refs can measure other code (261124-190110-6a800d and 190112-00d680 ran proto 239d51e4 + prospect 4430396 while submitted at aaf38cd2 with PROSPECT c99e6be; the d1000s4 "pass" was void). Fix: `row` refuses unless each side's recorded build commit equals the requested one (or always builds), and the summary prints the sides line. Medium: evidence integrity; field-check-at-map owns the harness (bench/eager_open/** in its set).
+
+## journal-replaces-wal durability round 2 notes (2026-11-24)
+
+- N3 (owner's call, lead default: document it): `commit_blocking` clears `modified`, so a later COMMIT returns without a checkpoint or log cut; track the group's published position instead if it matters after L1.
+- N7: a stored blob's GET reads its whole record into one string (as master did); stream reads when uploads reach GiB sizes.
+- N8 option (b): serve documents and refuse only a damaged volume's blobs at rf = 1 (master's availability), if the owner prefers it over failing the index closed.
+- An index directory alone is no longer a complete index (groups and blob volumes live with the node's journal); copying an index directory to a fresh node no longer carries its writes (probe 60b5b8 "moved"). Owner's call whether index-level copy/move needs a DUMP-style export.
+- N2 (journal-replaces-wal round 2, ruling 54): an upload's final whose volume length differs from the record's size is only reachable through a proposer bug (ChunkedUpload::end checks it). Lead default: fence the index (fail closed, like N8 (a)) with a log line naming the volume; low priority, after landing.
+- field-check-at-map review N2/N4/N5 (strata:093bb965): prospect's `check_fields` reports "field id outside the field table" for the key-field case too and names no field id (N2); nothing indexes a table by a segment's field id today, so the check is defensive (N4); the map does not check duplicate or unordered directory ids, only `verify_all` does (N5). Low; take N2 with the next prospect change.
+- field-check-at-map install claim (strata index_checkpoint.hh:59,68): the claim on an install's own copies is unobservable (load_files whole=true already checked those bytes; the manifest crc binds them; mutant 261124-205559-b94bac is equivalent). One check in one place: remove the redundant claim, or state why it stays. Low.
+- Clean-detach marker (owner D181, later, advanced): on a clean stop or an explicit detach, checkpoint an index fully and write a marker that nothing in the node journal is past it; a node adopts a directory with the marker and still refuses one without (J2). Restores rsync-style moves and backups of offline indexes. Its own quest after the first release's cluster work.
+- field-check-at-map re-check R1 (strata:539fa10e): bench/eager_open/ab.sh `guard` does not check base's strata commit when JOB_REF_BASE is unset. Low.
+- strata pin wave (strata-journal-behind Blocked on 1, 2026-11-25): strata pins only consensus at 6d710cb; moving task, completion, journal, faultlab and crc32c to their heads needs completion's required FlushMode in 15 PosixIO constructions (benches, tests, README). Its own quest, normal risk, after rocksdb-parity frees bench/ and test/.
+- Inline syncs beside links (Detent msg-376, consensus-inline-sync-loop review F4, 2026-11-25): Xapiand's ShardGroups run journal syncs through InlineCompletion on their own blocking thread (journal-replaces-wal src/engine/shard_group.h:206-217). consensus DRIVER.md "Where syncs run": a group whose journal completes inline must not share a loop with HostTransport links; use the native completion. When groups get peers (cluster quest), check strata's and Xapiand's group placement against it, with a test that a replicated group's loop carries no inline sync. Blocks the cluster quest's peer step.
+- strata group sim (strata-journal-behind Blocked on 3, 2026-11-25): simulation voters ungated seeds 28, 46 and 52 fail "the cluster settles" at the merge base too (pre-existing, not D5); and eight mutants in test/group/mutants.py no longer apply at the merge base (stale patches: each mutant must apply and fail its named case, or go).
+- CI flake class (2026-11-25): journal-replaces-wal's TSan race (checkpoint refresh on the group thread vs written_key on the loop) passed CI at 3d5ce3627 and failed at 1933c78f9; timing-dependent races in test_pool pass single runs. Consider a TSan job that repeats test_pool and shard_group N times at landing for quests touching shard_group or engine/strata.
+- consensus fenced-row busy wake (consensus-recover-gate review N-1, 2026-11-25): a group fenced before Start (recover gate refusal, and the existing over_headroom fence) with an unread message wakes every 1 ms until closed, about 2000 wakes/s per row; on a many-indexes host that is real CPU. A fenced row should park its inbox, not poll. Also N-2: the closed-group refused retry has a probe (job 261125-040440-f9dd6c) but no suite test.
+- Pin wave target (Detent msg-380, 2026-11-25): Detent:dbd4d4f7 pins http_lib:24d2416, http_parser:38950a0, reactor:d28e5e0, task:477a7d3, wheel:075a40a, workpool:bdf8932, completion:3061516, journal:f66c16e, faultlab:1ac0b17, metrics:4cd64db, consensus:72cc58d; Xapiand's strata pin wave aligns to these after journal-replaces-wal lands (completion's FlushMode in 15 PosixIO constructions).
+- journal-replaces-wal N15 (T1 re-check, 2026-11-25): the write that pushes a shard's log past half its bound now runs the checkpoint (commit + fsync) in its turn before answering, and the shard's other writers queue behind it; not measured. Measure write p50/p99 under sustained load at journal-replaces-wal's landing vs 1933c78f9 (strict, then exclusive); if the tail is material, a checkpoint chore that takes the turn after the crossing write answers keeps the one-writer rule without charging that write.
+- peer-transport item 4 (track-c close-out, 2026-11-25): the node directory, the admin path and D5/D18's replica checks have no quest since cluster-membership and placement-root were dropped; carry them into cluster's follow-ups or track-d at its restart, per strata docs/design/peer-transport.md's unbuilt requirement 4.
