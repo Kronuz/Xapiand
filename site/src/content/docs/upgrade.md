@@ -82,8 +82,7 @@ grouped by what you meet first.
   buckets keep their case (`Red` and `red` are two buckets). `_terms` and `_values` keep about `_limit * 1.5 + 10`
   buckets while they collect (`_shard_size`), so counts can fall short when a field has more distinct values;
   over geo fields they answer `400`.
-- **`_elite_set` answers `400`**, `nearest` and `fuzzy` (with `n_rset`, `n_eset`, `n_term`, `field`, `type`) are
-  ignored and the search runs as an ordinary one, and `INFO` on a document no longer lists its terms.
+- **`_elite_set` answers `400`**; `_more_like_this` selects terms the same way inside.
 - **Text query strings follow precedence and refuse malformed input.** `a AND b c` is `(a AND b) OR c`;
   `a NOT`, `a ()` and `(a` answer `400`. A lone `-a` in a field query answers `400`.
 - **Some query shapes answer `400`**: a `_synonym` over a wildcard, a fuzzy word or a group; an array given to
