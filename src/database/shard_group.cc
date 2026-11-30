@@ -821,14 +821,6 @@ reject_reason(kronuz::consensus::RejectReason reason) noexcept
 	}
 }
 
-// Attempts at one entry while its proposal meets a full log: the first after a checkpoint, the rest each retire
-// a command's worth of the cut log (consensus retires 1 MiB per step), so the bound's entries all drain.
-std::size_t
-log_full_attempts(const ShardGroup& shard_group) noexcept
-{
-	return 2 + shard_group.bound_bytes / COMMAND_ENTRY_BYTES;
-}
-
 }  // namespace
 
 
@@ -855,15 +847,17 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		shard_group.placed_bytes.fetch_add(bytes);
 		shard_group.placed_entries.fetch_add(1);
 	};
-	const auto attempts = log_full_attempts(shard_group);
-	for (std::size_t attempt = 0;; ++attempt) {
+	// A proposal refused for a full log waits on a checkpoint that cuts it, run in the turn (T1) and taking the turn
+	// when it holds only a pin, then proposes again: other writers may refill what the cut freed, so it waits on as
+	// many as it meets. Each step retires a command's worth of the cut log, so the next proposal fits once one cut.
+	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(attempt + 1 < attempts ? entry : std::move(entry), level, {}, placed));
+			out.emplace(co_await shard_group.group.propose(entry, level, {}, placed));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
-			if (rejected.reason == cs::RejectReason::LogFull && attempt + 1 < attempts) {
+			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;
 			} else {
 				error = std::make_exception_ptr(engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the write: ") + reject_reason(rejected.reason)));
@@ -874,17 +868,14 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		if (!full) {
 			break;
 		}
-		if (attempt == 0) {
-			// The proposer checkpoints in the turn (T1), taking it when it holds only a pin, and proposes again.
-			co_await task::schedule_on{home};
-			try {
-				co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn());
-			} catch (...) {
-				error = std::current_exception();
-				break;
-			}
-			co_await task::schedule_on{shard_group.group.owner().scheduler()};
+		co_await task::schedule_on{home};
+		try {
+			co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn());
+		} catch (...) {
+			error = std::current_exception();
+			break;
 		}
+		co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	}
 	co_await task::schedule_on{home};
 	if (error) {

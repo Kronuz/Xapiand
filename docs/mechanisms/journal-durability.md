@@ -174,11 +174,15 @@ None refuses a write at its buffer, and neither does the group:
    meet a full log. A checkpoint raises the cut to what was placed before it began, never lowers it, so
    checkpoints that overlap never subtract twice.
 2. **A full log.** A proposal that consensus still refuses as `LogFull` (an upload's chunks, which hold no turn
-   and do not checkpoint at half, or applies behind) runs a checkpoint in the turn, taking it when it holds only a
-   pin (`ShardGroup::checkpoint_in_turn`), and proposes again; consensus retires the cut log's entries a
-   command's worth per step, so the following attempts drain it. A log still full after that, or a refusal
-   that passes with time (busy, not the leader, not ready), answers 503 naming consensus's reason; an entry
-   too large or a duplicate request is a proposer's bug and answers 500.
+   and do not checkpoint at half, or applies behind) waits on a checkpoint that cuts the log, run in the turn and
+   taking it when it holds only a pin (`ShardGroup::checkpoint_in_turn`), and proposes again. Concurrent writers
+   may refill what a cut freed, so a refused writer waits on as many checkpoints as it meets, never on a count of
+   attempts or a timeout; each consensus step retires a command's worth of the cut log, so a proposal fits right
+   after its cut. It ends placed, or with the checkpoint's own error (the group closing answers 503). A refusal
+   that passes with time (busy, not the leader, not ready) answers 503 naming consensus's reason; an entry too
+   large or a duplicate request is a proposer's bug and answers 500. `ShardGroups::log_bytes` sets the bound
+   groups open with, so a test shrinks it (`test_concurrent_uploads_into_one_shard_all_stream`: three uploads of
+   five times a 4 MiB bound at once into one shard, none refused).
 3. **RESTORE.** An object the server left unwritten (any 5xx in its result) makes the RESTORE's own answer that
    status; its items say which objects. A client's object refused for itself (a 4xx) leaves the answer 200, as
    before.
@@ -295,7 +299,8 @@ landing meanwhile marks it again, and set again on a failure.
   (`test_a_lone_voter_reads_its_writes`): a get and a search right after each write see it.
 - `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
   `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume is
-  unlinked by it), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
+  unlinked by it), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
+  log waits on a checkpoint, above), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),
   `test_an_index_inside_the_journal_is_refused` (paths inside the journal answer `invalid` and create nothing; a
   stray directory is moved aside), `test_an_index_without_its_journal_refuses_and_keeps_its_volumes` and
