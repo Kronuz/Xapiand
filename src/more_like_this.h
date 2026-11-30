@@ -117,8 +117,20 @@ inline constexpr std::size_t MAX_QUERY_TERMS = 65536;
 // The query `query` becomes under `similar`. Raises ClientError (a 400) past the caps.
 task::task<engine::Query> similar_query(DatabaseHandler& handler, engine::Query query, const Similar& similar);
 
-// The query that ORs the selected terms.
-engine::Query or_query(const std::vector<Selected>& selected);
+// The query that matches at least `minimum` of the selected terms (0 or 1: any of them).
+engine::Query or_query(const std::vector<Selected>& selected, std::size_t minimum = 1);
+
+// Elasticsearch's minimum_should_match: an integer (a count; negative, all but that many), a
+// percentage of the clauses rounded down (negative, all but that share), or such a number as a
+// string; "30%" is more_like_this's default. Raises ClientError (a 400) for anything else.
+struct MinimumShouldMatch {
+	std::int64_t value = 30;
+	bool percent = true;
+};
+MinimumShouldMatch parse_minimum_should_match(const MsgPack& value);
+
+// The clauses of `clauses` that must match under `msm`, in [0, clauses].
+std::size_t minimum_should_match(const MinimumShouldMatch& msm, std::size_t clauses);
 
 // The query DSL's `_more_like_this`, read: what is liked and unliked (document ids, or texts analyzed
 // through `fields`), and the selection.
@@ -126,12 +138,12 @@ struct MoreLikeThis {
 	std::vector<std::string> like_ids, like_texts, unlike_ids, unlike_texts;
 	std::vector<std::string> fields;                  // schema field paths; empty: every field of the liked documents
 	Selection selection;
+	MinimumShouldMatch minimum_should_match;
 	bool include = false;                             // the liked documents may match
 };
 
 // Reads a `_more_like_this` object. Raises ClientError (a 400) for what it cannot read, a text to like
-// without `_fields`, a `_minimum_should_match` other than one clause (the engine has no such OR yet),
-// and past MAX_QUERY_TERMS.
+// without `_fields`, and past MAX_QUERY_TERMS.
 MoreLikeThis parse_more_like_this(const MsgPack& obj);
 
 // The query a `_more_like_this` stands for: the OR of its selected terms, without the liked documents

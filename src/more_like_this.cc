@@ -146,9 +146,52 @@ select_terms(const std::vector<Term>& liked, const std::vector<Term>& unliked, e
 }
 
 
-engine::Query
-or_query(const std::vector<Selected>& selected)
+MinimumShouldMatch
+parse_minimum_should_match(const MsgPack& value)
 {
+	MinimumShouldMatch msm;
+	if (value.is_integer()) {
+		msm.value = value.as_i64();
+		msm.percent = false;
+		return msm;
+	}
+	if (value.is_string()) {
+		auto text = value.str_view();
+		msm.percent = !text.empty() && text.back() == '%';
+		if (msm.percent) {
+			text.remove_suffix(1);
+		}
+		const bool negative = !text.empty() && text.front() == '-';
+		const auto digits = negative ? text.substr(1) : text;
+		if (!digits.empty() && digits.size() <= 18 && std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+			msm.value = std::stoll(std::string(digits));
+			msm.value = negative ? -msm.value : msm.value;
+			return msm;
+		}
+	}
+	THROW(ClientError, "{} is an integer or a percentage (\"30%\", \"-2\"), not {}", RESERVED_QUERYDSL_MINIMUM_SHOULD_MATCH, repr(value.to_string()));
+}
+
+
+std::size_t
+minimum_should_match(const MinimumShouldMatch& msm, std::size_t clauses)
+{
+	const auto n = static_cast<std::int64_t>(clauses);
+	// A share truncates toward zero, as Elasticsearch's does; past 100% it is all of them.
+	auto m = msm.percent ? n * std::clamp<std::int64_t>(msm.value, -100, 100) / 100 : msm.value;
+	if (m < 0) {
+		m += n;
+	}
+	return static_cast<std::size_t>(std::clamp<std::int64_t>(m, 0, n));
+}
+
+
+engine::Query
+or_query(const std::vector<Selected>& selected, std::size_t minimum)
+{
+	// The engine's OR of at least `minimum` clauses lands with prospect-min-should-match; until then
+	// every selected term may match alone.
+	(void)minimum;
 	std::vector<engine::Query> terms;
 	terms.reserve(selected.size());
 	for (const auto& term : selected) {
@@ -297,10 +340,7 @@ parse_more_like_this(const MsgPack& obj)
 		} else if (key == RESERVED_QUERYDSL_MAX_WORD_LENGTH) {
 			mlt.selection.max_word_length = read_count(value, key);
 		} else if (key == RESERVED_QUERYDSL_MINIMUM_SHOULD_MATCH) {
-			const bool one = (value.is_integer() && value.as_i64() == 1) || (value.is_string() && value.str_view() == "1");
-			if (!one) {
-				THROW(ClientError, "{} other than 1 is not supported yet", key);
-			}
+			mlt.minimum_should_match = parse_minimum_should_match(value);
 		} else if (key == RESERVED_QUERYDSL_INCLUDE) {
 			if (!value.is_boolean()) {
 				THROW(ClientError, "{} must be a boolean", key);
@@ -388,7 +428,8 @@ more_like_this_query(DatabaseHandler& handler, const MoreLikeThis& mlt)
 		liked[i].df = stats.terms[i].df;
 		liked[i].cf = stats.terms[i].cf;
 	}
-	auto query = or_query(select_terms(liked, unliked, stats.doc_count, mlt.selection));
+	const auto selected = select_terms(liked, unliked, stats.doc_count, mlt.selection);
+	auto query = or_query(selected, minimum_should_match(mlt.minimum_should_match, selected.size()));
 	if (!mlt.include && !mlt.like_ids.empty()) {
 		std::vector<engine::Query> keys;
 		for (const auto& id : mlt.like_ids) {

@@ -55,8 +55,10 @@ engine::Document --Document::terms--> (field, term, wdf, positions)          mlt
 
 ## Differences
 
-- `_minimum_should_match` other than 1 is a 400: neither prospect nor the engine has an OR that
-  requires a count of its clauses yet. Elasticsearch's default is "30%"; here a plain OR.
+- `_minimum_should_match` takes Elasticsearch's integer and percentage forms (default "30%");
+  `mlt::minimum_should_match` computes m, and `mlt::or_query` takes it. Until the engine's OR of
+  at least m clauses lands (prospect-min-should-match) the OR matches any one; the combination
+  form ("2<90%") is a 400.
 - `?nearest` and `?fuzzy` together are a 400.
 - A schema with a script runs it again on the stored object; a script that is not idempotent
   gives other terms than indexing wrote.

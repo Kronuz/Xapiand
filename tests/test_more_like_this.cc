@@ -369,6 +369,8 @@ static void test_more_like_this_dsl(RunningNode& node) {
 	CHECK_TRUE(ids_of(handler, &q).empty());
 
 	q = mlt_query(loose(MsgPack({{"_like", "zebra"}, {"_minimum_should_match", "30%"}})));
+	CHECK_TRUE((sorted(ids_of(handler, &q)) == std::vector<std::string>{"d4", "d5"}));
+	q = mlt_query(loose(MsgPack({{"_like", "zebra"}, {"_minimum_should_match", "most"}})));
 	CHECK_THROW(ids_of(handler, &q), ClientError);
 	q = mlt_query(MsgPack({{"_like", "zebra"}}));
 	CHECK_THROW(ids_of(handler, &q), ClientError);            // a text needs fields

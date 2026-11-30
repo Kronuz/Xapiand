@@ -34,6 +34,8 @@
 #include <vector>
 
 #include "more_like_this.h"
+#include "msgpack.h"
+#include "xapiand_exception.h"
 
 namespace {
 
@@ -141,4 +143,29 @@ static void test_select_values() {
 	CHECK_EQ(got[1].score, 2 * (1.0 + std::log(100.0 / 51.0)));
 }
 
-TEST_MAIN(test_select_matches_brute_force, test_select_values)
+// Elasticsearch's minimum_should_match forms: the default "30%" of 25 terms is 7 (rounded down).
+static void test_minimum_should_match() {
+	const auto m = [](MsgPack value, std::size_t clauses) {
+		return mlt::minimum_should_match(mlt::parse_minimum_should_match(value), clauses);
+	};
+	CHECK_EQ(mlt::minimum_should_match(mlt::MoreLikeThis{}.minimum_should_match, 25), 7u);
+	CHECK_EQ(mlt::minimum_should_match(mlt::MoreLikeThis{}.minimum_should_match, 3), 0u);
+	CHECK_EQ(mlt::minimum_should_match(mlt::MoreLikeThis{}.minimum_should_match, 10), 3u);
+	CHECK_EQ(m(MsgPack("30%"), 25), 7u);
+	CHECK_EQ(m(MsgPack(3), 10), 3u);
+	CHECK_EQ(m(MsgPack("3"), 10), 3u);
+	CHECK_EQ(m(MsgPack(-2), 10), 8u);
+	CHECK_EQ(m(MsgPack("-2"), 10), 8u);
+	CHECK_EQ(m(MsgPack("-25%"), 9), 7u);       // 9 * 25 / 100 = 2, all but 2
+	CHECK_EQ(m(MsgPack("75%"), 9), 6u);
+	CHECK_EQ(m(MsgPack(20), 10), 10u);         // more than there are: all of them
+	CHECK_EQ(m(MsgPack(-20), 10), 0u);
+	CHECK_EQ(m(MsgPack("250%"), 4), 4u);
+	CHECK_EQ(m(MsgPack("100%"), 0), 0u);
+	CHECK_THROW(m(MsgPack("thirty"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("%"), 10), ClientError);
+	CHECK_THROW(m(MsgPack("2<90%"), 10), ClientError);
+	CHECK_THROW(m(MsgPack(true), 10), ClientError);
+}
+
+TEST_MAIN(test_select_matches_brute_force, test_select_values, test_minimum_should_match)
