@@ -36616,11 +36616,15 @@
       "provides": [
         "strata:journal-behind"
       ],
+      "reason": "waits on strata-applied-term (A4 and G1 evidence need the real applied term); branch code-complete at strata:fb562472",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "updated": "2026-11-30T09:48:24",
+      "until": [
+        "strata-applied-term"
+      ],
+      "updated": "2026-11-30T10:30:42",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
