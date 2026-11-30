@@ -5228,6 +5228,19 @@
         "todo": "308bb532"
       },
       "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 5 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 3 h): `campaign status rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T13:38:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T13:38:43",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "install noted; land --upto now reaches the gate checks",
+      "id": "msg-424",
+      "notice": "skill installed 4067b51f1bb58233615af4a9ab8507fe630daba3",
+      "text": "campaign skill: agent-campaign:4067b51 installed here, 1 commit: agent-campaign:4067b51 land --upto: a planned increment may be the branch head"
     }
   ],
   "quests": {
