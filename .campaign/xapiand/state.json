@@ -7260,7 +7260,7 @@
       "after": [
         "master-rows-after-jrw"
       ],
-      "base": "b9de2ed4233a6be0a121a05c915a0a57e6d973b7",
+      "base": "6e56d3055d1d8e8e7c5442f29b9e34c089e75f7e",
       "branch": "quest/xapiand/cluster",
       "checks": [
         {
@@ -7606,10 +7606,10 @@
         "xapiand:search-fanout",
         "xapiand:cluster-routes"
       ],
-      "reason": "",
+      "reason": "started by force: overlap with master-rows-after-jrw is only its broad src/engine/** glob; cluster touches src/engine/search.* and strata/search.*, the rows fix the shard/turn path; the rows fix lands first (after=)",
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "tasks": {
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
@@ -7635,7 +7635,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-11-30T08:30:37",
+      "updated": "2026-11-30T08:32:30",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
