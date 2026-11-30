@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at the pushed head, Xapiand:29915bc4d or its journal commit)
+State: waiting on jobs 261130-110329-f577f2 261130-110332-2a3c70 261130-110335-51eb25 261130-110338-2b2b8f (and CI at Xapiand:c6898dba9)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
