@@ -1,6 +1,6 @@
 # strata-applied-term: journal
 
-State: waiting on jobs 261130-115408-20e841 261130-115423-bf62d3 261130-115427-44370c 261130-115431-c1a606 261130-115434-91a99b 261130-115438-bed3ed 261130-115442-99ada5 261130-115446-fe4d5c 261130-115450-4a33d4 261130-115454-1b81b1 261130-115459-aaa823 261130-115503-032340
+State: waiting on jobs 261130-123012-8a6c50 261130-123037-c28886 261130-123039-833c60 261130-123042-82ac97 261130-123044-5a70c2 261130-123046-4f2156 261130-123048-96c019 261130-123050-4fb310 261130-123052-4a70e0 261130-123055-efd5ac 261130-123057-581d20 261130-123059-cfdf8a 261130-123101-537419 261130-123104-153135 261130-123106-81a13d
 Quest: .campaign/xapiand/quests/strata-applied-term.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,22 +9,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code done at strata:2ef1b921 (pushed). rocksdb-parity merged first (strata:f5645094, a
-fast-forward: the branch had no commits). Targeted runs under quiet light passed locally:
-manifest_log_test, index_test (whole and `applied-term`), defer_io_test's hash updated; all ten
-mutants of test/index_applied_term_mutants.py killed locally.
+Round 2 at strata:98834302 (pushed): the durability review (APPROVE at 2ef1b921) notes folded in,
+each enforced. N1: apply refuses a term on a standalone (no position) or logged index; test on a
+logged index (a host on its own faultfs), mutant logged-term-accepted. N2: another term at the
+applied log index refuses; test {5, 2} with term 7 after {5, 1} term 6, mutant
+same-index-other-term. N4: the crash loop counts outcomes per write path and CHECKs both pairs on
+both. N3 is strata-journal-behind's (left). Locally under quiet light: index_test whole and
+`applied-term` pass, the three apply mutants killed. Jobs at 2ef1b921 cancelled (superseded); the
+same set queued at 98834302, plus the reviewer's probe (--fresh: it patches index_test.cc).
 
 ## Next
 
-1. Read the jobs below; on green, set State to ready for review (durability lens).
-2. Lead: widen the file set (msg-416).
+1. Read the jobs; on green, State: ready to land (durability APPROVE at 2ef1b921; the round-2
+   diff is the three notes).
 
 ## Blocked on
 
-Lead: the file set. `include/strata/files/**` does not exist; the change also touches
-include/strata/core/files.hh (the pre_freeze bump the contract names), index_apply.hh,
-index_commit.hh, test/fixtures/manifest_log/**, docs/mechanisms/manifest-log-codec.md and
-test/defer_io_test.cc (its hash over the logs' bytes, 0x8000'0009). Asked in msg-416.
+Nothing. msg-416: the lead widened the file set (closed).
 
 ## Evidence
 
@@ -35,10 +36,14 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | value tests 261130-115423-bf62d3; mutants (`--fails-without`) reopen-drops-term 261130-115427-44370c, commit-drops-term 261130-115431-c1a606, term-from-head 261130-115434-91a99b, term-always-written 261130-115438-bed3ed, apply-keeps-term 261130-115442-99ada5, install-keeps-term 261130-115446-fe4d5c, lower-term-accepted 261130-115450-4a33d4, pre-term-refused 261130-115454-1b81b1, pre-term-unwidened 261130-115459-aaa823, pre-term-appended 261130-115503-032340 |
-| A1b | 261130-115423-bf62d3 (`applied_term_cases`: an empty transaction at {4, 1} with term 6 records and commits (4, 6)); mutant apply-keeps-term 261130-115442-99ada5 |
-| A2 | build-test 261130-115408-20e841; CI on the pushed branch |
+| A1 | value tests 261130-123037-c28886; mutants (`--fails-without`) reopen-drops-term 261130-123039-833c60, commit-drops-term 261130-123042-82ac97, term-from-head 261130-123044-5a70c2, term-always-written 261130-123046-4f2156, apply-keeps-term 261130-123048-96c019, install-keeps-term 261130-123050-4fb310, lower-term-accepted 261130-123052-4a70e0, same-index-other-term (N2) 261130-123055-efd5ac, logged-term-accepted (N1) 261130-123057-581d20, pre-term-refused 261130-123059-cfdf8a, pre-term-unwidened 261130-123101-537419, pre-term-appended 261130-123104-153135; review probe 261130-123106-81a13d |
+| A1b | 261130-123037-c28886 (an empty transaction at {4, 1} with term 6 records and commits (4, 6)); mutant apply-keeps-term 261130-123048-96c019 |
+| A2 | build-test 261130-123012-8a6c50; CI on the pushed branch |
 | A3 | docs/mechanisms/applied-term.md; CHANGELOG.md (created: strata had none) |
+
+Cancelled, superseded by round 2: 261130-115408-20e841 (build-test at 2ef1b921, running), the
+value job 261130-115423-bf62d3 and the ten mutants 261130-115427-44370c to 261130-115503-032340
+(queued or skipped). Review: .campaign/xapiand/reviews/strata-applied-term-durability.md (APPROVE).
 
 ## Result
 
@@ -53,8 +58,10 @@ term change in the edit, none otherwise.
 
 - `apply(t, at, term = 0)`: one signature with a default, so the stub's `requires` holds and every
   standalone or turn-log caller keeps writing 0 unchanged.
-- A term below the applied one at a new position throws `std::invalid_argument` before any change
-  (a log's terms never decrease); a skipped replay keeps the pair.
+- At a new position, a term below the applied one, or another term at the applied log index (N2),
+  throws `std::invalid_argument` before any change; a skipped replay keeps the pair.
+- A term with no position, or on a logged index (N1), throws: a logged index's turn-log replay
+  moves the position without a term, so it must never hold one.
 - An old manifest (files version 0x8000'0008, `files::pre_term_version`) reads with term 0: the
   snapshot lacks the scalar, edit masks widen past applied_count; its open owes a rollover
   (`log_read::version`), so no new-version edit is appended to an old log.
