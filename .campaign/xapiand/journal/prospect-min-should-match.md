@@ -1,6 +1,6 @@
 # prospect-min-should-match: journal
 
-State: waiting on jobs 261130-102907-59f160 261130-102909-209fe0 261130-102912-1ff428 261130-102919-7b146b 261130-104018-fbb0ac
+State: waiting on jobs 261130-102909-209fe0 261130-104839-cf4a59 261130-104842-17e98b 261130-104847-9639e5 261130-104853-8ae39b 261130-104919-ab2972
 Quest: .campaign/xapiand/quests/prospect-min-should-match.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,24 +9,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code done at prospect `b584978` (implementation `7f6e1d7`). Jobs: build-test
-261130-102907-59f160 (A1), mutant `e72d9f4` on branch `mutant/msm-count-twice` with
---fails-without 261130-102909-209fe0 (A1), mutant sweep 261130-102912-1ff428 (A1), A2 smoke
-261130-102919-7b146b (light, base c99e6be vs head).
+Round 1 plus the OR fill fix, head prospect `fd53fb2` (pushed). Jobs:
+- 261130-104839-cf4a59 build-test at fd53fb2 (A1).
+- 261130-102909-209fe0 --fails-without at `e72d9f4` (branch `mutant/msm-count-twice`: a window
+  counts an essential clause twice) (A1).
+- 261130-104842-17e98b --fails-without at `7de0efb` (branch `mutant/msm-or-fill-lagging`: head's
+  test with b584978's search.hh, the OR's fill unmasked) (A1, the fix's test).
+- 261130-104847-9639e5 mutant sweep, 21 mutants (A1).
+- 261130-104853-8ae39b A2 smoke (light), then 261130-104919-ab2972 strict A2 (base c99e6be vs head).
+Cancelled as superseded (at b584978): 261130-102907-59f160, 261130-102919-7b146b,
+261130-104018-fbb0ac, 261130-102912-1ff428.
 
 ## Next
 
-1. Read the strict A2 job 261130-104018-fbb0ac (after the smoke; `bench/quick/min_should_match_ab.sh`,
-   200,000 documents, `--ref base=c99e6be`); write the magnitude into docs/mechanisms/query-operators.md
-   and the Result; paste `campaign brief`'s Evidence table.
+1. Read the strict A2 job 261130-104919-ab2972; write the magnitude into
+   docs/mechanisms/query-operators.md and the Result; paste `campaign brief`'s Evidence table.
 
 ## Findings for the lead
 
-- Pre-existing in the OR (m = 1, not changed here): after a threshold makes MaxScore clauses lazy
-  and they lag behind doc(), `disjunction_scorer::fill` marks their matches below doc() (the
-  contract says [doc(), end)). Probe: the lagging fill check in min_should_match_test with m = 1
-  enabled fails at n=2 (local, prospect b584978). The need > 1 fill masks them. No caller fills
-  after a threshold today that I found; left for the lead since m = 1 must stay unchanged.
+- Fixed here at the lead's ruling (Messages below): the OR's fill marked lagging lazy clauses'
+  matches below doc(). Class: fill paths that write matches of clauses positioned behind doc().
+  Transitions checked: the OR's fill (lazy MaxScore prefix lagging after a threshold) and the
+  need > 1 fill (tail or prefix lagging); both mask through `from_mask`. Tests: the lagging-fill
+  check in min_should_match_test, now at every m including 1; mutants "fill: marks matches before
+  doc()" and "fill: the OR marks lagging clauses' matches before doc()".
 
 ## Blocked on
 
@@ -38,6 +44,9 @@ Nothing.
 - msg-1 (lead): approved file set; generalize the OR's MaxScore path with m, m = 1 unchanged, no
   second OR. Doing exactly that: one `disjunction_scorer` with a `need` argument (default 1); the
   m = 1 code paths keep their instructions (the window path is a template on whether m > 1).
+- Lead, on the fill finding (no id given): fix the OR's fill below doc() here. Done in prospect `fd53fb2`: a masked own
+  buffer only when a lazy clause may lag (otherwise the caller's bits as before); CHANGELOG
+  records it as a fix; its fails-without is 261130-104842-17e98b; the strict A/B covers m = 1 speed.
 
 ## Evidence
 
