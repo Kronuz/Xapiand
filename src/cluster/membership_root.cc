@@ -329,8 +329,9 @@ struct RootRecords::Group {
 		co_return std::move(*found);
 	}
 
-	task::task<bool> drain(NodeId node) {
-		co_return co_await submit([&](const sp::view& v) { return sp::drain(v, node); }) == Outcome::applied;
+	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
+	task::task<bool> set_leaving(NodeId node) {
+		co_return co_await submit([&](const sp::view& v) { return (sp::drain)(v, node); }) == Outcome::applied;
 	}
 };
 
@@ -463,8 +464,8 @@ void RootRecords::paths(std::string prefix, std::function<void(std::vector<std::
 	run(std::vector<std::string>{}, [prefix = std::move(prefix)](Group& g) mutable { return g.paths(std::move(prefix)); }, std::move(done));
 }
 
-void RootRecords::drain(NodeId node, std::function<void(bool)> done) {
-	run(false, [node](Group& g) { return g.drain(node); }, std::move(done));
+void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
+	run(false, [node](Group& g) { return g.set_leaving(node); }, std::move(done));
 }
 
 void RootRecords::close() {

@@ -26,7 +26,7 @@
 //   place    rf honored: rf 3, 2 (two data voters and a witness) and 5 (short) on three nodes,
 //            leaderships spread; a second create answers the record it has
 //   join     a node recorded after the first index takes the next index's shard (the fewest groups)
-//   leave    a drained node takes no shard of a later index; its earlier shard stays recorded
+//   leave    a leaving node takes no shard of a later index; its earlier shard stays recorded
 //   restart  the map reads the same after the root group closes and reopens; nested paths by prefix
 //   install  what each node opens of a shard's group: founders with the voters, a joiner, none
 //   xapiand_cluster_test_shard_map [case]
@@ -127,8 +127,8 @@ struct Root {
 	std::vector<std::string> paths(const std::string& prefix) {
 		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, done); });
 	}
-	bool drain(NodeId n) {
-		return call<bool>([&](auto done) { records->drain(n, done); });
+	bool set_leaving(NodeId n) {
+		return call<bool>([&](auto done) { records->set_leaving(n, done); });
 	}
 };
 
@@ -244,7 +244,7 @@ void test_leave() {
 		CHECK(root.add(n));
 	const auto d = root.create("d", 4, 1);  // one shard on each node
 	CHECK(d.has_value());
-	CHECK(root.drain(4));
+	CHECK(root.set_leaving(4));
 	const auto e = root.create("e", 6, 1);
 	CHECK(e.has_value());
 	if (e)
@@ -255,7 +255,7 @@ void test_leave() {
 	if (f)
 		for (const auto& s : f->shards)
 			CHECK(nodes_of(s) == (std::set<NodeId>{1, 2, 3}));
-	// The drained node's shard stays recorded until repair moves it.
+	// The leaving node's shard stays recorded until repair moves it.
 	CHECK(root.at("d") == d);
 	std::printf("leave: e and f placed off node 4\n");
 }

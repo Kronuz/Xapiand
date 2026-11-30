@@ -84,8 +84,8 @@ class RootRecords final : public Root {
 	void index_at(std::string path, std::function<void(std::optional<strata::placement::namespace_record>)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings.
 	void paths(std::string prefix, std::function<void(std::vector<std::string>)> done);
-	// Marks `node` leaving, so placement skips it (strata::placement::drain); false when it did not commit.
-	void drain(NodeId node, std::function<void(bool)> done);
+	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
+	void set_leaving(NodeId node, std::function<void(bool)> done);
 
   private:
 	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);

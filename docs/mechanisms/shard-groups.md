@@ -22,7 +22,7 @@ reads them beside the node records:
 | `create_index(path, shards, rf)` | `strata::placement::create_namespace`: each shard on `rf` active nodes, the fewest leaderships first, then the fewest groups; `rf` 2 takes a witness on a third node; `rf` past the nodes runs short | the record; an existing path answers its record unchanged |
 | `index_at(path)` | the applied record | the record, or none |
 | `paths(prefix)` | a key range scan: keys store `/` as byte 0, so a path prefix is a key prefix | paths sorted as strings, nested ones included |
-| `drain(node)` | `strata::placement::drain`: the node turns `leaving` | placement skips it; its shards stay until repair moves them |
+| `set_leaving(node)` | `strata::placement::drain`: the node turns `leaving` | placement skips it; its shards stay until repair moves them |
 
 Reads answer only at the root leader, after its read barrier. `RootShardMap` (`src/cluster/shard_map.*`) is
 the `ShardMapView` over them: `shards(index)` gives each shard's data members (witnesses left out, the
@@ -40,7 +40,7 @@ Founders of one incarnation share the configuration id `G` + group id + the inca
 group recreated at a new incarnation never meets its old replicas.
 
 Tests: `tests/cluster/test_shard_map.cc` (`cluster_shard_map_*`): rf 3, 2 and 5 on three nodes, a joined
-node taking the next shard, a drained node taking none, the records and paths read back equal after the
+node taking the next shard, a leaving node taking none, the records and paths read back equal after the
 root group reopens, and the installs.
 
 ## Write routing
