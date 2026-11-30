@@ -194,8 +194,8 @@ e2e:end -->
 
 ## Similar documents
 
-`nearest=true` searches with the best terms of the query's top hits instead of the query;
-`fuzzy=true` adds them to the query. Their settings, all optional, are `nearest.n_rset` (the top hits read, 5),
+`nearest` searches with the best terms of the query's top hits instead of the query;
+`fuzzy` adds them to the query. Their settings, all optional, are `nearest.n_rset` (the top hits read, 5),
 `nearest.n_eset` and `nearest.n_term` (the terms kept: the fewer of the two, 32 and 10),
 `nearest.field` (a field whose terms count, repeatable) and `nearest.type` (a field type whose
 terms count, repeatable), and the same under `fuzzy.`. A term's weight is its frequency in the top
@@ -228,7 +228,7 @@ e2e:end -->
 `nearest` finds the accounts whose personality reads like it:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.field=personality&limit=5
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.field=personality&limit=5
 ```
 
 <!-- e2e:begin
@@ -250,7 +250,7 @@ e2e:end -->
 `fuzzy` keeps the query's own hits and adds the similar ones:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&fuzzy=true&fuzzy.field=personality&fuzzy.n_term=3&limit=5
+SEARCH /bank/?q=accountNumber:121931&fuzzy&fuzzy.field=personality&fuzzy.n_term=3&limit=5
 ```
 
 <!-- e2e:begin
@@ -271,7 +271,7 @@ e2e:end -->
 Both together search with the two sets of terms:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.field=personality&fuzzy=true&fuzzy.field=personality&fuzzy.n_term=3&limit=5
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.field=personality&fuzzy&fuzzy.field=personality&fuzzy.n_term=3&limit=5
 ```
 
 <!-- e2e:begin
@@ -292,7 +292,7 @@ e2e:end -->
 `n_rset`, `n_eset` or `n_term` past 65,536 answer `400`:
 
 ```rest
-SEARCH /bank/?q=accountNumber:121931&nearest=true&nearest.n_eset=65537
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.n_eset=65537
 ```
 
 <!-- e2e:begin
