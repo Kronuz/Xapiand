@@ -22782,6 +22782,8 @@
     "master-rows-after-jrw": {
       "accepted": {},
       "after": [],
+      "base": "71b268dcbf3590a1400ffc1155919ea460c24e28",
+      "branch": "quest/xapiand/master-rows-after-jrw",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -22811,11 +22813,13 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "started by force: master's deferred rows are red after journal-replaces-wal; cluster is parked with no contributor and starts only after this fix lands",
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T08:19:05"
+      "updated": "2026-11-30T08:19:42",
+      "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
       "accepted": {},
