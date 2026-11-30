@@ -23562,7 +23562,8 @@
         "site/src/content/docs/upgrade.md",
         "site/src/content/docs/reference-guide/documents/**",
         "site/src/content/docs/reference-guide/search/**",
-        "docs_to_postman.py"
+        "docs_to_postman.py",
+        "harness/mlt_overlap.py"
       ],
       "history": [
         {
@@ -23719,7 +23720,7 @@
       "risk": "normal",
       "status": "review",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T14:43:42",
+      "updated": "2026-11-30T15:28:21",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
