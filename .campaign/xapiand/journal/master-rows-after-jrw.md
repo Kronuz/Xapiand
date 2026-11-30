@@ -115,7 +115,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A2 | `ci:arm64 Release + tests + 7c rows` (run 46517376114 at 8046fb3ca, every 7c row green, t1_census included) |
 
 ## Result
 
