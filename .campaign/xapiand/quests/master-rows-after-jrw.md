@@ -18,8 +18,11 @@ value). Wrong behavior is never hidden by widening a row's budget.
 
 - A1 Per failing row: the cause, whether journal-replaces-wal introduced it, and a test or row that fails
   without the fix (`--fails-without`), in the journal.
-- A2 The rows pass on Linux arm64 and FreeBSD at the fix: CI's arm64 and FreeBSD workflows on the
-  quest branch (`ci:arm64 Release + tests + 7c rows`, `ci:FreeBSD 14 Release + tests + 7c rows`).
+- A2 The rows pass on Linux arm64 at the fix: CI's arm64 workflow dispatched on the quest branch
+  (`ci:arm64 Release + tests + 7c rows`). FreeBSD's rows run only on a push to master (D166's
+  deferred check; a dispatch builds the package alone and, with publish left true, would attach it
+  to a release), so FreeBSD 14 Release + tests + 7c rows is checked on master after landing, and a
+  red result is fixed forward before the next landing.
 - A3 The suite passes: the `build-test` check, and CI on every platform.
 
 ## Contracts
