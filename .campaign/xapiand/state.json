@@ -23310,18 +23310,53 @@
         "docs/mechanisms/journal-durability.md",
         "harness/stored_stream.sh"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-30T15:10:55",
+          "ci": {
+            "carried": true,
+            "commit": "8046fb3cada7da1da4c3b1ef9382aab33880450c",
+            "runs": [
+              46517381464
+            ]
+          },
+          "commit": "e7c7bf85e1cdda56f99229b1b6c2eeecb5d8b873",
+          "criteria": {
+            "A1": "261130-145008-73aeea (passed at c0eae01d5835; only 1 merge from main since, none touching its files), 261130-132918-150eae (passed at 3a7b0fb7f189; only 2 merges from main since, none touching its files); fails without: 261130-093517-9b021e, 261130-093518-ec9c52, 261130-093538-068009, 261130-110026-73b68a, 261130-110043-cfa808, 261130-113447-4be5bd, 261130-132923-46b3a4",
+            "A2": "`ci:arm64 Release + tests + 7c rows` (run 46517376114 at 8046fb3ca, every 7c row green, t1_census included)",
+            "A3": "261130-145455-a64c99 (the build-test check)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "5a78912286e165d3bf245d076c977e1999129b4b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-145455-a64c99",
+              "level": "light",
+              "seconds": 748.2,
+              "state": "done",
+              "what": "master-rows-after-jrw check build-test at 5a78912286e1"
+            }
+          ],
+          "final": true,
+          "from": "dad985ec145c2a834a38f5f0680bf287e9347a51",
+          "reason": "",
+          "tested": "5a78912286e165d3bf245d076c977e1999129b4b"
+        }
+      ],
       "lenses": [
         "durability"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T14:49:57",
+      "updated": "2026-11-30T15:11:06",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
