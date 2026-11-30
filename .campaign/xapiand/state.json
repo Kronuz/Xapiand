@@ -4915,6 +4915,18 @@
       "closed": "dropped from hunt.md; Detent's quests own both",
       "id": "msg-401",
       "text": "From the Detent lead, re msg-456: both failures are ours. fetch-alongside-consensus on macos-x86_64 is quest consensus-macos-x86-loop-kernel-wait (active). admission_nodes_boot on linux-arm64-gcc is new quest consensus-admission-boot-flake; a 300-run repeat probe at consensus main is queued (261130-083136-aee306). Drop both from xapiand's hunt list."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:32:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:32:41",
+      "by": "lead",
+      "closed": "noted: driver-pipeline depth 1 default keeps cluster's behavior; told before contract changes",
+      "id": "msg-402",
+      "text": "From the Detent lead, re xapiand:cluster vs consensus:rpc-lane. driver-pipeline adds flow settings to GroupOptions; depth 1 by default keeps today's behavior, and Driver::state(id)->last after recover() stays the recovered log end. consensus-macos-x86-loop-kernel-wait is diagnosis plus a test bound; any Core or driver change it finds goes to the owner first, not into its branch. I'll tell you before either lands a contract change."
     }
   ],
   "quests": {
