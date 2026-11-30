@@ -4942,6 +4942,21 @@
         "todo": "6198c6a4"
       },
       "text": "to do, critical path first:\ntodo: answer more-like-this (its journal waits on the lead: blocked on lead: the file set lacks the engine seam (two calls), see Blocked on; it asks: The quest's file set holds none of the seam the mechanism needs; prospect has the statistics. Needed, exact signatures:; new): `campaign status more-like-this`, answer it (`campaign message more-like-this TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T08:41:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T08:41:49",
+      "by": "campaign",
+      "closed": "both stale: more-like-this answered (msg-1) and resumed; strata-journal-behind's contributor is resumed and reading those jobs",
+      "id": "msg-404",
+      "settles": {
+        "todo": "bd86358a"
+      },
+      "text": "to do, critical path first:\ntodo: answer more-like-this (its journal waits on the lead: blocked on lead: the file set lacks the engine seam (two calls), see Blocked on; it asks: The quest's file set holds none of the seam the mechanism needs; prospect has the statistics. Needed, exact signatures:; listed 5 min): `campaign status more-like-this`, answer it (`campaign message more-like-this TEXT`), or park it with a reason\ntodo: resume strata-journal-behind (its journal waits on jobs 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261125-033120-14f397, 261125-033123-d47653, 261125-033134-b6ba15, 261125-035701-f909a8 and 261125-040332-16209b, which passed 121 h ago; new): `campaign status strata-journal-behind`, read them, or park it with a reason"
     }
   ],
   "quests": {
