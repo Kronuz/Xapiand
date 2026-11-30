@@ -5111,6 +5111,21 @@
       "id": "msg-415",
       "notice": "skill landed 4067b51f1bb58233615af4a9ab8507fe630daba3",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:4067b51 land --upto: a planned increment may be the branch head"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T11:20:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T11:20:06",
+      "by": "campaign",
+      "closed": "increment refused until agent-campaign:4067b51 is installed (campaign-v3 installing)",
+      "id": "msg-417",
+      "settles": {
+        "todo": "a61a5279"
+      },
+      "text": "to do, critical path first:\ntodo: finish rocksdb-parity (nothing moved it for 3 h: ready for review; to land: criteria without evidence at f56450948620: A1-A2 (`campaign status rocksdb-parity` lists them); listed 37 min): `campaign status rocksdb-parity`"
     }
   ],
   "quests": {
