@@ -20,8 +20,9 @@ today.
 - A4 Value test, stable refusal (durability re-check F2, job 261130-090540-263d6e): the open refuses
   through consensus's gated `Driver::recover(..., accept, ...)` with the index's head and applied term
   (strata:applied-term) before Start, so no election can append. Opening a refused group 10 times in a
-  row refuses every time with the same P_H and E, and every journal, index and volume file stays
-  byte-equal across all 10. A mutant that recovers ungated is killed (`--fails-without`).
+  row refuses every time with the same P_H and E; every index and volume file stays byte-equal, and the
+  journal equals what an idle restart leaves (a host start's own turn-log segment is the only change),
+  across all 10. A mutant that recovers ungated is killed (`--fails-without`).
 - A3 [artifact] `docs/mechanisms/` states the open's three refusals (index older, journal older, journal
   missing) and what each leaves on disk; `CHANGELOG.md` names it.
 
@@ -40,6 +41,9 @@ and consensus pins to these and confirms with the reviewer's stalejournal probe 
   this quest lands after strata-applied-term and wires the gate (A4). Before code, the contributor
   writes the open's lifecycle table (every step from recover to the first append, which reads and
   which writes) and sweeps every open path for other writes before the check. Owner informed.
+
+- Lead, 2026-11-30: the branch's `applied_term_known` stub (gate off, A4 and G1 tests skipped) is
+  removed when strata-applied-term merges in; landing needs A4 and the G1 test passing, never skipped.
 
 ## May land early
 Nothing: the refusal and its tests land together.
