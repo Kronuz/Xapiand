@@ -2874,6 +2874,46 @@ std::string noise(std::size_t n, std::uint32_t seed) {
 	return out;
 }
 
+// A writer waiting on the checkpoint a full log needs wakes when its group closes meanwhile and answers 503
+// (not_available), never waits on: the close refuses its next proposal (the 2 MiB bound is the least the open takes).
+void test_a_full_log_waiter_fails_when_its_group_closes() {
+	Watchdog watchdog("a full-log waiter and a close", 120s);
+	const auto journal = fresh("journal_full_close");
+	const auto path = fresh("group_full_close");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		constexpr std::size_t bound = 2 * COMMAND_ENTRY_BYTES;
+		pool.groups()->log_bytes(bound);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		REQUIRE_EQ(group->bound_bytes, bound);
+		std::atomic<int> checkpoints{0};
+		std::thread closer;
+		group->on_checkpoint = [&, hook = group->on_checkpoint] {
+			if (checkpoints.fetch_add(1) == 0) {
+				// The waiter's checkpoint published: the group closes before it proposes again.
+				closer = std::thread([group] { group->group.close_blocking(); });
+				std::this_thread::sleep_for(300ms);
+			}
+			hook();
+		};
+		auto kind = engine::errc::internal;
+		{
+			ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 4 * bound);
+			Pieces body(noise(4 * bound, 21), 256 << 10);
+			kind = error_kind([&] { engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body)); });
+		}
+		closer.join();
+		CHECK_GE(checkpoints.load(), 1);   // the upload met the full log and waited on a checkpoint
+		CHECK_TRUE(kind == engine::errc::not_available);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // Uploads at once into one shard, each five times the log's bound (shrunk to 4 MiB), all stream through: a chunk
 // refused for a full log the others keep refilling waits for a checkpoint that frees it (t2_stored_asan's par3).
 void test_concurrent_uploads_into_one_shard_all_stream() {
@@ -3440,6 +3480,7 @@ int main(int argc, char** argv) {
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
 		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
 		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
+		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},
 		{"test_a_checkpoint_holds_the_turn", test_a_checkpoint_holds_the_turn},
 		{"test_an_index_inside_the_journal_is_refused", test_an_index_inside_the_journal_is_refused},

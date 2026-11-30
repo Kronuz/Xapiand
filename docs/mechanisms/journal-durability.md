@@ -178,10 +178,22 @@ None refuses a write at its buffer, and neither does the group:
    taking it when it holds only a pin (`ShardGroup::checkpoint_in_turn`), and proposes again. Concurrent writers
    may refill what a cut freed, so a refused writer waits on as many checkpoints as it meets, never on a count of
    attempts or a timeout; each consensus step retires a command's worth of the cut log, so a proposal fits right
-   after its cut. It ends placed, or with the checkpoint's own error (the group closing answers 503). A refusal
-   that passes with time (busy, not the leader, not ready) answers 503 naming consensus's reason; an entry too
-   large or a duplicate request is a proposer's bug and answers 500. `ShardGroups::log_bytes` sets the bound
-   groups open with, so a test shrinks it (`test_concurrent_uploads_into_one_shard_all_stream`: three uploads of
+   after its cut. It ends placed, or with the checkpoint's own error. Why the wait ends:
+   - **Every waiting entry fits an empty log.** Consensus refuses an entry over `command_bytes` (1 MiB) as
+     `TooLarge` before it checks the log's room, and its open refuses a bound under `rpc_bytes` (2 MiB), which is
+     at least `command_bytes` (consensus `core.h`, `handle(Propose)` and the core's constructor). So only an entry
+     that fits once the log is cut meets `LogFull`; larger commands are chunked (D12).
+   - **Each wait frees the log.** A checkpoint cuts all the group applied before it began, and each consensus step
+     it drives retires at least one cut entry, so the log empties unless other writers refill it, and then each
+     refusal is their placement: the shard makes progress, though no writer is promised the next room.
+   - **A close wakes it.** A group closing refuses every proposal from its start, and a checkpoint racing the close
+     answers `closed`: the waiter ends with 503 (`not_available`), at its next proposal or its checkpoint
+     (`test_a_full_log_waiter_fails_when_its_group_closes`), whether the catalog closes the index or replaces a
+     fenced one. A pinned writer waiting for the turn has the turn's own deadline (`turn_timeout`, 503).
+
+   A refusal that passes with time (busy, not the leader, not ready) answers 503 naming consensus's reason; an
+   entry too large or a duplicate request is a proposer's bug and answers 500. `ShardGroups::log_bytes` sets the
+   bound groups open with, so a test shrinks it (`test_concurrent_uploads_into_one_shard_all_stream`: three uploads of
    five times a 4 MiB bound at once into one shard, none refused).
 3. **RESTORE.** An object the server left unwritten (any 5xx in its result) makes the RESTORE's own answer that
    status; its items say which objects. A client's object refused for itself (a 4xx) leaves the answer 200, as
@@ -300,7 +312,7 @@ landing meanwhile marks it again, and set again on a failure.
 - `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
   `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume is
   unlinked by it), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
-  log waits on a checkpoint, above), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
+  log waits on a checkpoint, above), `test_a_full_log_waiter_fails_when_its_group_closes` (a close wakes it with 503), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),
   `test_an_index_inside_the_journal_is_refused` (paths inside the journal answer `invalid` and create nothing; a
   stray directory is moved aside), `test_an_index_without_its_journal_refuses_and_keeps_its_volumes` and

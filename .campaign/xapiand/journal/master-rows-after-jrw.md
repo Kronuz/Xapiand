@@ -55,7 +55,21 @@ tables go to the quest's durability review, not a separate design round.
    waits on a checkpoint that cuts it, never on a count of attempts or a timeout, and proposes again; it ends
    placed or with the checkpoint's own error. Design point for the review (lead): it waits on the checkpoint that
    frees the log. Each consensus step retires 1 MiB of the cut log before it places, so a proposal fits right
-   after its cut; a checkpoint the others' chunks overtook is followed by another.
+   after its cut; a checkpoint the others' chunks overtook is followed by another. Why it ends (msg from the
+   lead, the two cases):
+   - Can never fit: impossible past the open. Consensus refuses an entry over `command_bytes` (1 MiB) as
+     TooLarge before the LogFull check (.deps/consensus-src/include/consensus/core.h:1032, LogFull at
+     :1036-1040), and its open refuses `rpc_bytes > log_bytes` or `command_bytes > rpc_bytes` (core.h:146-147;
+     ours: command 1 MiB, rpc 2 MiB, src/database/shard_group.cc lone_voter_options), so the least bound is
+     2 MiB and every entry that meets LogFull fits an empty log. Larger commands are chunked (D12).
+   - Progress: a checkpoint cuts all applied before it began; each core step retires at least one cut entry
+     (`RetirementBudget::consume` admits the first unit whatever its size, retirement.h:35-43; `step` calls
+     `retire_log` first, core.h:398). The log empties unless others refill it, and then each refusal is their
+     placement. No fairness among writers is promised.
+   - Close or replace while waiting: `group::close` sets `closing_` first, so the next proposal throws
+     `closed` (strata group.hh:300), and a checkpoint racing it answers `closed`; propose_entry and checkpoint()
+     map both to 503 not_available. New test: `test_a_full_log_waiter_fails_when_its_group_closes` (2 MiB
+     bound, the group closes from the waiter's own checkpoint; the upload ends 503).
 
 ## Evidence
 
