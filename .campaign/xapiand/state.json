@@ -28760,7 +28760,9 @@
         "test/**min_should*",
         "bench/**min_should*",
         "docs/mechanisms/query-operators.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "include/prospect/search.hh",
+        "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/prospect-min-should-match",
       "landed": [],
@@ -28770,12 +28772,11 @@
       "provides": [
         "prospect:min-should-match"
       ],
-      "reason": "started by force: phase4-gate is parked until the release (D39) with no writer; its branch merges main when it resumes",
       "repo": "/Users/kronuz/code/Kronuz/prospect",
       "risk": "normal",
       "status": "active",
       "title": "prospect: an OR that matches documents with at least N of its subqueries",
-      "updated": "2026-11-30T09:51:32",
+      "updated": "2026-11-30T09:54:32",
       "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
     },
     "prospect-perf-phrases": {
