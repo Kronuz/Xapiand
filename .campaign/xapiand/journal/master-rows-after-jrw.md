@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: waiting on jobs 261130-102425-4244bc and CI runs 46478103011 (arm64), 46478108666 (FreeBSD), 46477474848 (CI) at 146d5ad91; later heads are journal-only and need no dispatch
+State: waiting on jobs 261130-104313-14d429 (fails-without at c60938ca5), 261130-104316-4b1b72 (A1 at 8e309afaf), CI at the pushed head, and arm64/FreeBSD runs 46478103011/46478108666 at 146d5ad91; 8e309afaf needs a fresh arm64 and FreeBSD dispatch
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,25 +20,20 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
    journal-replaces-wal. The abort retires the upload's volume, unlinked only when a checkpoint's bundle omits it,
    and nothing owes one (no write, `modified` false). Fix: `ShardApplication::freed` on the chore bumps the
    endpoint's `applied_`/`modified` and touches the autocommit (doc table under "The application").
-3. t2_stored_asan "par3: PUT answered 503": not reproduced in Release locally; ASan build in progress for the
-   server log (stored_stream.sh deletes it; the 503 body is not printed).
+3. t2_stored_asan "par3: PUT answered 503" (the log is full): introduced by journal-replaces-wal. par1-3 land
+   in one shard, so three 20 MiB uploads share its 16 MiB log; a chunk refused LogFull checkpointed once, then
+   retried a fixed 2 + bound/1 MiB times back to back while the other two refilled the log, and answered 503.
+   Deterministic test: `test_concurrent_uploads_into_one_shard_all_stream` (bound shrunk to 4 MiB through the
+   new `ShardGroups::log_bytes`, 3 x 20 MiB): at c60938ca5 it failed 3 of 3 locally, two uploads refused "the
+   log is full"; at 8e309afaf it passed 3 of 3 (1.1 s each). Fix (8e309afaf): a full-log refusal waits on a
+   checkpoint that cuts the log (in the turn, or taking it from a pin) and proposes again, as many times as it
+   meets a full log; no count, no timeout. Ends placed or with the checkpoint's error.
 
 ## Next
 
-1. Read arm64/FreeBSD at 146d5ad91: stored_stream.sh now prints par3's 503 body and the node log. If par3
-   fails there, the body names the cause; fix it in the mechanism with a test that fails without it.
-2. par3 so far: it failed once locally, in job 261130-093535-a5899f at d4ffe0b5f, before the instrumentation.
-   That run came under the job queue's load, right after stall_load's t1 and t8. It did not recur in
-   18 other runs: 48c0d8 (3 runs at head), 66fca4 (t8 then stored, 2 runs at head), 12 ASan runs three at once,
-   and the earlier ASan, concurrent and full-flush probes. par1, par2 and par3 all land in shard 5, beside
-   `under` (local shard map), so three 20 MiB uploads share one 16 MiB log.
-   Candidate, unproven: an upload's chunks never checkpoint at half the bound, and a LogFull proposer's 17
-   retries after its one checkpoint run back to back while the other two refill the log. A patch makes pinned
-   proposers checkpoint at half (after `caught_up`), with a 4-upload test:
-   .scratch/xapiand/master-rows-after-jrw/par3-pressure-candidate.patch in the home checkout. Its test passed
-   3 of 3 with and without the change, so it proves nothing yet; it is parked until a 503 body names the
-   cause.
-3. When the jobs and both runs are green: State ready for review.
+1. Read jobs 14d429 (must fail) and 4b1b72, CI at 8e309afaf, and the arm64/FreeBSD runs; the lead dispatches
+   both rows at 8e309afaf.
+2. When the jobs and both runs at the head are green: State ready for review.
 
 ## Blocked on
 
@@ -56,6 +51,11 @@ tables go to the quest's durability review, not a separate design round.
    is deleted at the next checkpoint, which `ShardApplication::freed` now schedules (marks the shard modified,
    bumps its commit position, touches the autocommit); a checkpoint that ran while the mark moved keeps it, so
    the following one covers it. No acknowledged write changes: an abort carries none.
+3. A full log (docs/mechanisms/journal-durability.md, "The log's bound" item 2): a writer refused for a full log
+   waits on a checkpoint that cuts it, never on a count of attempts or a timeout, and proposes again; it ends
+   placed or with the checkpoint's own error. Design point for the review (lead): it waits on the checkpoint that
+   frees the log. Each consensus step retires 1 MiB of the cut log before it places, so a proposal fits right
+   after its cut; a checkpoint the others' chunks overtook is followed by another.
 
 ## Evidence
 
@@ -82,3 +82,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 2. The race test that drove PUT/GET pairs against refreshing threads never reproduced the 404 in-process (3+3
    runs pass fixed and mutant), so the mechanism's test is a unit test of `Freshness`'s values at each event,
    and the rows (a5899f vs 068009) carry the end-to-end check.
+3. The log bound became a `ShardGroups` setting (`log_bytes`, LOG_BYTES by default) that each `ShardGroup` keeps
+   as `bound_bytes`, so a test shrinks it; production never sets it. `pressed()` follows the group's bound.
+4. The par3 pressure candidate (pinned proposers checkpoint at half) stays parked: the full-log wait alone makes
+   the deterministic test pass, and the half-bound checkpoint for pins would add a turn per chunk past half.
