@@ -1,6 +1,6 @@
 # prospect-min-should-match: journal
 
-State: blocked on lead: the OR's m = 1 A/B shows head 4-5% slower on the queries' TOP_10 and TOP_1000 (intervals exclude 1)
+State: waiting on jobs 261130-133028-22ae49 (exclusive rerun of the OR's m = 1 A/B, base c99e6be vs head dc6eb1d, 16 rounds x 5 runs, plus a head-vs-head A/A; 200,000 documents)
 Quest: .campaign/xapiand/quests/prospect-min-should-match.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,8 +22,11 @@ Cancelled as superseded (at b584978): 261130-102907-59f160, 261130-102919-7b146b
 
 ## Next
 
-1. Lead decides: rerun the m = 1 A/B alone (exclusive hold), or accept at about 5%, or look for the cost
-   in the OR's m = 1 path. Then ready for review.
+1. Read 261130-133028-22ae49 ("== base vs head" and "== head vs head (A/A)" in its log). If TOP_10 or
+   TOP_1000 still show head slower with intervals excluding 1: next round finds which change costs it
+   (the fill fix's lag check or the collect_window template); do not speculate in the docs. Else replace
+   the OR table and its paragraph in docs/mechanisms/query-operators.md with these numbers and set
+   ready for review.
 
 ## Findings for the lead
 
