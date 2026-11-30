@@ -419,6 +419,7 @@ expansion_query(DatabaseHandler& handler, const engine::Query& query, const Expa
 	selection.max_query_terms = std::min(similar.n_eset, similar.n_term);
 	selection.min_term_freq = 1;
 	selection.min_doc_freq = 1;
+	selection.max_doc_freq = static_cast<engine::doccount>(static_cast<double>(doc_count) * EXPANSION_MAX_DOC_FREQ_SHARE);
 	co_return or_query(select_terms(terms, {}, doc_count, selection));
 }
 

@@ -54,6 +54,10 @@ case $mutant in
 		mutate src/more_like_this.cc \
 			'	if (similar.nearest) {' \
 			'	if (similar.nearest && !similar.fuzzy) {' ;;
+	no-common-bound)   # ?nearest and ?fuzzy take terms of more than half the documents
+		mutate src/more_like_this.cc \
+			'	selection.max_doc_freq = static_cast<engine::doccount>(static_cast<double>(doc_count) * EXPANSION_MAX_DOC_FREQ_SHARE);' \
+			'	selection.max_doc_freq = std::numeric_limits<engine::doccount>::max();' ;;
 	always-include) # the liked documents match too
 		mutate src/more_like_this.cc \
 			'	if (!mlt.include && !mlt.like_ids.empty()) {' \

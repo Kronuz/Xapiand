@@ -44,7 +44,10 @@ engine::Document --Document::terms--> (field, term, wdf, positions)          mlt
    `mlt::Resolved::Scope` while `QueryDSL::get_query` runs; QueryDSL finds each by its node.
 7. `?nearest` and `?fuzzy` (`mlt::similar_query`): the query's top `n_rset` hits are liked, their
    terms filtered to `field` (a field's prefix) and `type` (its type character), and the best
-   min(`n_eset`, `n_term`) selected as above with no frequency floors. `?nearest` searches with
+   min(`n_eset`, `n_term`) selected as above with no frequency floors, but skipping terms in more
+   than `mlt::EXPANSION_MAX_DOC_FREQ_SHARE` (half) of the index's documents (Lucene's `maxDocFreqPct`; the
+   idf floors at 1, so such a term wins on its summed frequency and matches half the index);
+   `_more_like_this` keeps Elasticsearch's unbounded `max_doc_freq`. `?nearest` searches with
    their OR; `?fuzzy` ORs them with the query, or with `?nearest`'s OR when both are given (each
    expanded from the query's own top hits, as alpha.10's Xapian search did).
 

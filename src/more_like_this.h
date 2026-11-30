@@ -110,6 +110,10 @@ struct Expansion {
 	std::vector<std::string> type;
 };
 
+// ?nearest and ?fuzzy skip terms in more than this share of the index's documents (Lucene's maxDocFreqPct):
+// the idf floors at 1, so such terms would win by frequency alone and match half the index.
+inline constexpr double EXPANSION_MAX_DOC_FREQ_SHARE = 0.5;
+
 // ?nearest searches with its expansion instead of the query; ?fuzzy adds its own to that, both
 // expanded from the query's own top results, as alpha.10 did.
 struct Similar {

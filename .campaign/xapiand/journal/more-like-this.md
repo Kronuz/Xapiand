@@ -1,6 +1,6 @@
 # more-like-this: journal
 
-State: waiting on jobs 261130-151542-c60666 (test_loop_yield at the merged head); L1-L3 mutants killed (261130-145757-a40229, 261130-145801-b0132a); overlap run 261130-152043-ea2f36 done and written up; blocked on lead: ?nearest term selection (Blocked on)
+State: waiting on jobs 261130-151542-c60666 (test_loop_yield at the merged head); L1-L3 mutants killed (261130-145757-a40229, 261130-145801-b0132a); overlap run 261130-152043-ea2f36 done and written up; implementing the lead's ruling (Decisions)
 Quest: .campaign/xapiand/quests/more-like-this.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -55,13 +55,16 @@ decides the rest.
 
 ## Blocked on
 
-- `?nearest`/`?fuzzy` term selection (changes user-visible behavior): the quest's ruling is Lucene's
-  tf x idf, which takes words in half the index at the default n_term 10 (overlap@10 0.26 with alpha.10
-  on the docs' corpus). Options: (a) keep, as ruled, and the section documents it; (b) for
-  `?nearest`/`?fuzzy` only, skip terms in more than half the documents (a `max_doc_freq` of N/2,
-  `Selection` already has it) and re-measure the overlap; (c) weight by a probabilistic idf
-  (ln((N-df+0.5)/(df+0.5)), zero past half). Recommendation: (b), one line in `expansion_query`,
-  re-run the same job.
+Nothing.
+
+## Decisions
+
+- Lead's ruling, 2026-11-30 (on the overlap decision): option (b), framed as Lucene's maxDocFreqPct.
+  The cause is that `idf` floors at 1, so the tf summed over n_rset hits picks terms in half the index
+  (account 780 at n_term=3 matched 519 documents; the release's terms match about 25). `?nearest` and
+  `?fuzzy` (`expansion_query`) skip terms whose df is above 50% of the index's documents, one constant
+  `mlt::EXPANSION_MAX_DOC_FREQ_SHARE` in src/more_like_this.h; `_more_like_this` keeps Elasticsearch's
+  defaults (max_doc_freq unbounded).
 
 ## Next
 
