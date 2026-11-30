@@ -202,7 +202,7 @@ terms count, repeatable), and the same under `fuzzy.`. A term's weight is its fr
 hits times its rarity in the index; see `_more_like_this` in the
 [Query DSL](/Xapiand/reference-guide/search/query-dsl) for the same selection over chosen documents
 or texts. With both, the search is `nearest`'s terms or `fuzzy`'s, each taken from the query's own
-top hits.
+top hits. A `field` that no document has answers `400`.
 
 The account below is the only one with its number:
 

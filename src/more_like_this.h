@@ -121,8 +121,10 @@ struct Similar {
 // past it the request is refused with a 400. Elasticsearch's index.max_terms_count, as for a document.
 inline constexpr std::size_t MAX_QUERY_TERMS = 65536;
 
-// The query `query` becomes under `similar`. Raises ClientError (a 400) past the caps.
-task::task<engine::Query> similar_query(DatabaseHandler& handler, engine::Query query, const Similar& similar);
+// The query `query` becomes under `similar`. Raises ClientError (a 400) past the caps, and for a field
+// no document has; the terms of the top results are merged as they are read, and the request is
+// refused the moment their distinct count passes `max_terms`.
+task::task<engine::Query> similar_query(DatabaseHandler& handler, engine::Query query, const Similar& similar, std::size_t max_terms = MAX_DOCUMENT_TERMS);
 
 // The query that matches at least `minimum` of the selected terms (0 or 1: any of them).
 engine::Query or_query(const std::vector<Selected>& selected, std::size_t minimum = 1);
@@ -159,8 +161,9 @@ struct MoreLikeThis {
 MoreLikeThis parse_more_like_this(const MsgPack& obj);
 
 // The query a `_more_like_this` stands for: the OR of its selected terms, without the liked documents
-// unless `include`.
-task::task<engine::Query> more_like_this_query(DatabaseHandler& handler, const MoreLikeThis& mlt);
+// unless `include`. The terms liked are merged as they are read, and the request is refused the moment
+// their distinct count passes `max_terms`.
+task::task<engine::Query> more_like_this_query(DatabaseHandler& handler, const MoreLikeThis& mlt, std::size_t max_terms = MAX_DOCUMENT_TERMS);
 
 // The queries the `_more_like_this` nodes of one DSL query stand for. They read documents and
 // statistics (tasks) while QueryDSL reads the DSL synchronously, so the handler resolves them first and

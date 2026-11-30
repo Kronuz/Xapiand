@@ -38,6 +38,14 @@ case $mutant in
 		mutate src/more_like_this.cc \
 			'		if (terms.size() == max_terms) {' \
 			'		if (false) {' ;;
+	no-gather-cap)  # the liked terms pass the cap unrefused
+		mutate src/more_like_this.cc \
+			'				if (terms_.size() == max_) {' \
+			'				if (false) {' ;;
+	unknown-field-ok)   # a field no document has is taken
+		mutate src/more_like_this.cc \
+			'	if (!schema_has(schema.get_schema(), path)) {' \
+			'	if (false) {' ;;
 	fuzzy-is-nearest)   # ?fuzzy drops the query
 		mutate src/more_like_this.cc \
 			'	auto result = query;' \

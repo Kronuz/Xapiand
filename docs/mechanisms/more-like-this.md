@@ -51,8 +51,13 @@ engine::Document --Document::terms--> (field, term, wdf, positions)          mlt
 ## Bounds
 
 `mlt::MAX_DOCUMENT_TERMS` and `mlt::MAX_QUERY_TERMS` (65536 each, Elasticsearch's
-`index.max_terms_count`) cap one document's terms, the terms liked by one `_more_like_this`, and
-`_max_query_terms`, `n_eset`, `n_term` and `n_rset`: past them a 400.
+`index.max_terms_count`) cap the terms one `_more_like_this`, `?nearest` or `?fuzzy` likes, and
+`_max_query_terms`, `n_eset`, `n_term` and `n_rset`: past them a 400. The liked terms are merged as
+each document is read (`Liked` in src/more_like_this.cc): summed per (field, term), without
+positions, and counted once however many documents hold them. The 400 comes the moment the
+distinct terms pass the cap, before the next document is read, so a request never holds more than
+the cap's terms. A `_fields`, `nearest.field` or `fuzzy.field` that no document has (not in the
+schema, and not under a namespace) is a 400.
 
 ## Differences
 

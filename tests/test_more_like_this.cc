@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -418,6 +419,95 @@ static void test_nearest_and_fuzzy(RunningNode& node) {
 	CHECK_THROW(ids_of(handler, nullptr, {"t:xylophone"}, &capped), ClientError);
 }
 
+namespace {
+
+// Whether `run` is refused for the liked terms' distinct count (not for anything else it reads).
+template <typename Run>
+bool
+refused_for_terms(Run&& run)
+{
+	try {
+		run();
+	} catch (const ClientError& e) {
+		return std::string_view(e.what()).find("distinct terms") != std::string_view::npos;
+	} catch (...) {
+	}
+	return false;
+}
+
+// The distinct (field, term) pairs of the stored documents `ids`.
+std::size_t
+distinct_terms(DatabaseHandler& handler, const std::vector<std::string>& ids)
+{
+	std::set<std::pair<std::string, std::string>> seen;
+	for (const auto& id : ids) {
+		for (const auto& term : engine::sync_wait(mlt::document_terms(handler, id)).terms) {
+			seen.emplace(term.field, term.term);
+		}
+	}
+	return seen.size();
+}
+
+}  // namespace
+
+// L1/L2: the cap on the liked terms counts distinct terms as they are read, and refuses the moment it
+// is passed, before the next document is read, in `_more_like_this` and in ?nearest and ?fuzzy.
+static void test_liked_terms_cap(RunningNode& node) {
+	REQUIRE(node.ready());
+	DatabaseHandler handler(endpoints_of("mlt_liked_cap"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	index_corpus(handler);
+	const auto like = [&](std::vector<std::string> ids, std::size_t cap) {
+		auto liked = MsgPack::ARRAY();
+		for (const auto& id : ids) {
+			liked.push_back(MsgPack({{"_id", id}}));
+		}
+		MsgPack params({{"_like", liked}, {"_min_term_freq", 1}, {"_min_doc_freq", 1}});
+		return [&handler, params, cap] {
+			engine::sync_wait(mlt::more_like_this_query(handler, mlt::parse_more_like_this(params), cap));
+		};
+	};
+	const auto both = distinct_terms(handler, {"d1", "d4"});
+	REQUIRE(both > distinct_terms(handler, {"d1"}));
+	like({"d1", "d4"}, both)();                                                   // at the cap: accepted
+	CHECK_TRUE(refused_for_terms(like({"d1", "d4"}, both - 1)));
+	// Refused while reading d4: "missing" is never read (it would be a 404).
+	CHECK_TRUE(refused_for_terms(like({"d1", "d4", "missing"}, both - 1)));
+	// The same terms in each document count once.
+	like({"d1", "d1", "d1"}, distinct_terms(handler, {"d1"}))();
+
+	const auto expand = [&](std::size_t cap) {
+		mlt::Similar similar;
+		similar.nearest.emplace();
+		return [&handler, similar, cap] {
+			engine::sync_wait(mlt::similar_query(handler, engine::Query::match_all(), similar, cap));
+		};
+	};
+	const auto all = distinct_terms(handler, {"d1", "d2", "d3", "d4", "d5"});
+	expand(all)();
+	CHECK_TRUE(refused_for_terms(expand(all - 1)));
+	mlt::Similar fuzzy;
+	fuzzy.fuzzy.emplace();
+	CHECK_TRUE(refused_for_terms([&] { engine::sync_wait(mlt::similar_query(handler, engine::Query::match_all(), fuzzy, all - 1)); }));
+}
+
+// L3: a field no document has is refused by ?nearest and ?fuzzy as `_fields` refuses it.
+static void test_similar_unknown_field(RunningNode& node) {
+	REQUIRE(node.ready());
+	DatabaseHandler handler(endpoints_of("mlt_unknown_field"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	index_corpus(handler);
+	mlt::Similar nearest;
+	nearest.nearest.emplace().field = {"nosuchfield"};
+	CHECK_THROW(ids_of(handler, nullptr, {"t:xylophone"}, &nearest), ClientError);
+	mlt::Similar fuzzy;
+	fuzzy.fuzzy.emplace().field = {"t", "nosuchfield"};
+	CHECK_THROW(ids_of(handler, nullptr, {"t:xylophone"}, &fuzzy), ClientError);
+	auto q = mlt_query(MsgPack({{"_like", "zebra"}, {"_fields", "nosuchfield"}}));
+	CHECK_THROW(ids_of(handler, &q), ClientError);            // `_fields` refuses it the same way
+	mlt::Similar known;
+	known.nearest.emplace().field = {"t"};
+	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:xylophone"}, &known)) == std::vector<std::string>{"d4", "d5"}));
+}
+
 int main() {
 	{
 		RunningNode node;
@@ -427,6 +517,8 @@ int main() {
 		test_info_terms(node);
 		test_more_like_this_dsl(node);
 		test_nearest_and_fuzzy(node);
+		test_liked_terms_cap(node);
+		test_similar_unknown_field(node);
 	}
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
