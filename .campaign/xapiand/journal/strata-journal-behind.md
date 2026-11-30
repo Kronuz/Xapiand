@@ -84,7 +84,8 @@ branch (it needs P_H > 0). Fix: both tests assert the gate's index-older refusal
 (P_H = 0 (term 0) below the base); group-open.md's index-older row, its example text and
 replication-group.md step 1 say the gate refuses it (strata:aa94bf0a). Class: every test that asserts a refusal
 text the gate now owns; git grep "P_b > P_H" in test/ finds only these two (install_test's own
-`P_b > P_H` is its harness's, not the group's); a local group ctest run checks the rest. Rerun of
+`P_b > P_H` is its harness's, not the group's); local ctest -R '^group_' (Release, quiet light) at the fix: 27 of 27 pass, catalog and lifetime
+failed-open included. Rerun of
 c62cfd's command plus group_lifetime_test: 261130-155243-173b02 at aa94bf0a. Mutants at 928e595e
 all killed (exit 1): 702335, a52fae, 380b3a, 356d6c, 887a3f, b575c9; aa94bf0a changes only the
 two failed-open tests and docs, none of the mutants' targets.
