@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: waiting on jobs 261130-093515-8eeee4 261130-093517-9b021e 261130-093518-ec9c52 261130-093535-a5899f 261130-093538-068009 261130-093637-35a056 and arm64/FreeBSD runs; the branch head (harness and code as of d75040e7e) needs a fresh arm64+FreeBSD dispatch (runs 46477230695, 46477236758 are at 13608d700)
+State: waiting on jobs 261130-102425-4244bc and CI runs 46478103011 (arm64), 46478108666 (FreeBSD), 46477474848 (CI) at 146d5ad91; later heads are journal-only and need no dispatch
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,15 +25,20 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
 
 ## Next
 
-1. Read the jobs: tests at the fix (8eeee4), mutants `fresh-cleared-at-start` (9b021e) and `freed-not-wired`
-   (ec9c52) under refs/mutants/master-rows-after-jrw/ (--fails-without), the t1/t8 stall_load and stored_stream
-   probes at the fix (a5899f) and at master (068009, --fails-without), build-test (35a056).
-2. par3 (t2_stored_asan "PUT answered 503"): not reproduced on macOS: ASan build, 3 sequential runs, 4
-   concurrent runs twice, 2 runs with --full-flush-ordering, and the Release build once; every par PUT answered 2xx.
-   The row's CI result decides; stored_stream.sh now prints the 503 body and node log if it recurs.
-   Hypotheses, unproven: a fresh shard's first upload proposes before its lone voter is ready (NotReady or
-   NotLeader answer 503 at once, and an upload's chunks do not retry), or LogFull attempts exhausted while
-   placed entries wait on slow syncs. Needs the 503 body from CI (see Blocked on).
+1. Read arm64/FreeBSD at 146d5ad91: stored_stream.sh now prints par3's 503 body and the node log. If par3
+   fails there, the body names the cause; fix it in the mechanism with a test that fails without it.
+2. par3 so far: it failed once locally, in job 261130-093535-a5899f at d4ffe0b5f, before the instrumentation.
+   That run came under the job queue's load, right after stall_load's t1 and t8. It did not recur in
+   18 other runs: 48c0d8 (3 runs at head), 66fca4 (t8 then stored, 2 runs at head), 12 ASan runs three at once,
+   and the earlier ASan, concurrent and full-flush probes. par1, par2 and par3 all land in shard 5, beside
+   `under` (local shard map), so three 20 MiB uploads share one 16 MiB log.
+   Candidate, unproven: an upload's chunks never checkpoint at half the bound, and a LogFull proposer's 17
+   retries after its one checkpoint run back to back while the other two refill the log. A patch makes pinned
+   proposers checkpoint at half (after `caught_up`), with a 4-upload test:
+   .scratch/xapiand/master-rows-after-jrw/par3-pressure-candidate.patch in the home checkout. Its test passed
+   3 of 3 with and without the change, so it proves nothing yet; it is parked until a 503 body names the
+   cause.
+3. When the jobs and both runs are green: State ready for review.
 
 ## Blocked on
 
