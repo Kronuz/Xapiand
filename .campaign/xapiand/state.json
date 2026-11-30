@@ -7246,10 +7246,7 @@
     "cluster": {
       "accepted": {},
       "after": [
-        "journal-replaces-wal",
-        "group-heal",
-        "placement",
-        "multicast-seeds"
+        "master-rows-after-jrw"
       ],
       "base": "b9de2ed4233a6be0a121a05c915a0a57e6d973b7",
       "branch": "quest/xapiand/cluster",
@@ -7629,7 +7626,7 @@
       "until": [
         "2026-11-30T05:00"
       ],
-      "updated": "2026-11-25T07:42:53",
+      "updated": "2026-11-30T08:19:45",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
