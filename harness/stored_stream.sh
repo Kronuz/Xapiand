@@ -48,13 +48,13 @@ row double $((2 * CAP))
 # Four uploads at once, to different ids (so, different shards).
 for i in 1 2 3 4; do make par$i $((20 * 1024 * 1024 + i)); done
 for i in 1 2 3 4; do
-  curl -s -o /dev/null -w '%{http_code}\n' -m 120 -XPUT "localhost:$PORT/up/par$i?commit=true" -H 'Content-Type: application/octet-stream' --data-binary "@$D/par$i.bin" > "$D/par$i.code" &
+  curl -s -o "$D/par$i.answer" -w '%{http_code}\n' -m 120 -XPUT "localhost:$PORT/up/par$i?commit=true" -H 'Content-Type: application/octet-stream' --data-binary "@$D/par$i.bin" > "$D/par$i.code" &
 done
 wait %2 %3 %4 %5 2>/dev/null
 for i in 1 2 3 4; do
   c=$(cat "$D/par$i.code" 2>/dev/null)
   curl -s -o "$D/par$i.got" -m 120 "localhost:$PORT/up/par$i" -H 'Accept: application/octet-stream'
-  case $c in 2??) cmp -s "$D/par$i.bin" "$D/par$i.got" && echo "ok   par$i: concurrent upload read back byte-equal" || fail "par$i: the bytes differ";; *) fail "par$i: PUT answered $c";; esac
+  case $c in 2??) cmp -s "$D/par$i.bin" "$D/par$i.got" && echo "ok   par$i: concurrent upload read back byte-equal" || fail "par$i: the bytes differ";; *) fail "par$i: PUT answered $c: $(head -c 400 "$D/par$i.answer" 2>/dev/null)";; esac
 done
 
 # The refusals, over a raw socket (curl would send a body).
@@ -92,4 +92,5 @@ after=$(find "$D/n" -name '*vol-[0-9]*' | wc -l)
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "localhost:$PORT/up/under" -H 'Accept: application/octet-stream')
 if [ "$after" = "$before" ] && [ "$code" = 200 ]; then echo "ok   a client that left mid-upload: $after volumes, the node still serves"; else fail "a client that left mid-upload: volumes $before -> $after, GET $code"; fi
 if grep -q "blocks on database" "$D/log"; then fail "the node logged a reactor block"; fi
+if [ "$rc" != 0 ]; then echo "--- the node's log, last 60 lines"; tail -60 "$D/log"; fi
 exit $rc

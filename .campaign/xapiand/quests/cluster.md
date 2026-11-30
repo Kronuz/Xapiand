@@ -83,6 +83,10 @@ new learner only once it is known up after that.
 
 ## Decisions
 
+- Lead, 2026-11-30: B7's async-check rows for Node's start and stop landed on master (Xapiand:71f521028);
+  merge master. B8 (`GET /` listing the directory from `node_obj` in `src/server/search_views.cc`) waits for
+  more-like-this, which holds that file: the lead adds it to this file set when more-like-this lands. B4 waits
+  for master-rows-after-jrw the same way; M4 stays last.
 - `docs/design/cluster-release.md` open questions on which this builds with the lead's defaults:
   Q6 as written (no node-local accepted level, `?commit` = `ack=quorum&refresh=true`), Q7 (b)
   multicast kept as a seed source only (owner, D141), from consensus's `multicast-seeds`, Q8 (a) the `:` routes with `COMMIT /idx/` as the checkpoint, Q9 (b)

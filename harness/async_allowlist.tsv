@@ -72,3 +72,10 @@ src/database/shard_group.cc	wait	cv\.wait	allow	2	run_blocking and holds(): the 
 src/database/shard_group.cc	wait	thread\.join\(\)	allow	1	a chore thread of the groups ends with the pool, on the main thread after the loops stopped
 src/database/shard_group.cc	sleep	sleep_for	allow	1	~ShardGroups polls its loop's two drivers to their end, with the pool, on the main thread after the loops stopped
 src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock; route_write takes it on the loops (cluster R14)
+src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	2	the root group's own loop thread is joined, and blocking() waits on its work, from Node::start and Node::stop on the server's main thread, never on a cluster or HTTP loop (cluster R23)
+src/cluster/membership_root.cc	file	.	allow	4	the root group's directories are made and opened by RootRecords' constructor, from Node::start on the server's main thread before any loop runs (cluster R23)
+src/cluster/membership_root.cc	sleep	.	allow	3	open() waits for the lone voter's election (at most 2 s) and close() and ~Group for the group's last turns, from Node::start and Node::stop on the server's main thread (cluster R23)
+src/cluster/membership_root.h	file	.	allow	1	RootRecords takes the root group's directory, opened in its constructor on the server's main thread (cluster R23)
+src/cluster/node.cc	sleep	.	allow	2	Node::stop polls the seeds' and the transport's drain from the server's main thread, never a loop's (cluster R23)
+src/cluster/node.cc	wait	thread\.join	allow	1	Node::stop joins the cluster's loop threads from the server's main thread, after they stopped (cluster R23)
+src/cluster/node.h	file	.	allow	1	NodeOptions names the root group's directory, a path only (cluster R23)
