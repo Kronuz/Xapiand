@@ -23055,9 +23055,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Master's arm64 and FreeBSD 7c rows pass again after journal-replaces-wal",
-      "updated": "2026-11-30T09:47:24",
+      "updated": "2026-11-30T11:01:42",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
     "merge-stream": {
