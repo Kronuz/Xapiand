@@ -9628,6 +9628,44 @@
       "title": "Node hello carries Limits and a wire version range; host transport reports PeerLimits",
       "updated": "2026-11-20T05:27:03"
     },
+    "consensus-join-token": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/admission*.h",
+        "include/consensus/admission.h",
+        "src/transport/admission*",
+        "fuzz/join_fuzz.cc",
+        "test/fixtures/c1/join/**",
+        "test/transport/admission*",
+        "docs/mechanisms/admission.md",
+        "docs/mechanisms/host-connection.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "consensus:join-token"
+      ],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "planned",
+      "title": "consensus: token v2, saved-key join and the join exchange on the transport port (cluster-membership additions 1-3)",
+      "updated": "2026-11-30T10:59:47"
+    },
     "consensus-join-v2": {
       "accepted": {
         "security": {
