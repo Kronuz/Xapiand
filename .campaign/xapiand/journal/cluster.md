@@ -1,9 +1,26 @@
 # cluster: journal
 
-State: waiting on jobs 261130-104641-5cd801 (A4 cluster_node_* and rpc_methods at Xapiand:c077fd580), controls 261130-104648-ee5fd4 (no-fetch, form), 261130-104655-9ccea6 (trust-first-use, refused), 261130-104703-100f57 (no-sweep, down), 261130-104709-fc49d3 (keeps-removed, retired), cluster check 261130-104804-2ab91a (expected red: the server runs no membership or shard map yet), no-walk 261130-104805-ae6776 (red as expected: `search_views.cc:2361`), CI on the push of Xapiand:da709ca34 (expected red only at `async_check --strict`, B5); B5 for the lead
+State: waiting on jobs 261130-130315-081641 (A4 cluster_node_*, cluster_server_*, rpc_methods at Xapiand:baf25b9d3), controls 261130-130318-01f64e (multicast-no-dial: multicast), 261130-130320-472179 (root-forgets: root), 261130-130322-cbd06b (standing-any-answer: standing), cluster check 261130-130330-ed723b (expected red: the server's startup does not run cluster::Node, B6, and no token join, M4), no-walk 261130-130330-f864e4 (expected red: the search task), CI on the push of this journal's commit; B4 and B6 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (3): msg-2 answered: master merged (Xapiand:3c1074cdb, clean; it brings `harness/async_allowlist.tsv`'s
+`LeaderHints` row, B5); `harness/async_check.sh --strict` exits 0 there (279 hits: allow 263, owed 0,
+unclassified 0). M4's token join stays last, against strata's consensus pin once strata-journal-behind moves it.
+
+Built the rest of A4 (Xapiand:baf25b9d3): `src/cluster/node.*` (`cluster::Node`: loops, transport on the cluster
+port with only its own pin, RPC, `Membership`, consensus `Seeds` multicast dialed through `Membership::dial`,
+start/stop order), `src/cluster/membership_root.*` (`RootRecords`: `Root` over `strata::placement` node records
+in a lone voter's root group, its own journal and index), `Membership` changes (the root leader records itself;
+multicast dials beside `--seed` ones; its own liveness `standing()` from the root leader's answers, judged at
+tick and sweep; `Root::record` carries name and HTTP port), `tests/cluster/test_cluster_node.cc` (multicast,
+forged, root, standing; multicast cases skip 77 off CI where no interface carries it), the mechanism note's
+"The root's records", "This node's own liveness", "The node". Local under `quiet light`: node 4 cases and
+server 4 cases green three times in a row; standing: nodes 2 and 3 `down` 1497 ms after the root leader stopped;
+forged: 174 other-cluster announcements dropped, the other CA's node refused `tls` (its chain fails the
+handshake before the pins). Mutant branches `mutant/xapiand/cluster-{multicast-no-dial,root-forgets,standing-any-answer}`.
+Not built: the server's startup constructing `cluster::Node` (B6), the token join (M4).
 
 2026-11-30 (2): read the round. A2 route tests 261130-094104-6d4fd5 passed; control 261130-094109-029984
 failed as required (mutant killed); A5 at the merge 261130-094112-157d2a passed. Expected reds:
@@ -83,11 +100,9 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 2. The shard map over the root's placement records (`strata::placement::namespace_record`) replacing
    `StaticShardMap`, groups on `rf` nodes through `strata:group-install`, and the HTTP write path calling
    `route_write`: needs the lead's ruling on Blocked on B4 (the write path's files).
-3. `membership` wiring, next slices: `Root` over the root group's node records
-   (`strata::placement` node_record: addresses, pin), the server starting `Membership` with `--seed`
-   and multicast `Seeds` (`on_dial` to `Membership::dial`, A4's multicast clause), then the cluster
-   check's membership item. The token join (M4, A7-A9) waits on consensus additions 1 to 3 (no
-   branch has them): ask the lead to open that consensus quest.
+3. The token join (M4, A7-A9) against strata's consensus pin once strata-journal-behind moves it to
+   consensus:deb12f7, then the server's startup running `cluster::Node` (B6), then the cluster check's
+   membership item.
 4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 
 ## Dependencies at 2026-11-30
@@ -105,6 +120,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B6 (lead): the server's startup and shutdown running `cluster::Node` need `src/manager.*` and `src/opts.*`,
+  outside the file set. The hook: at startup, with a cluster port configured, build `NodeOptions` (node id and
+  cluster from the certificate, `--seed`, multicast on by default per Q7 (b), root directory
+  `<data>/.xapiand/root` on the founder) and `start()`; at shutdown `stop()` before the HTTP side drains. Its
+  certificate comes from M4's token join, so without M4 the cluster check cannot pass either way. Options:
+  (a) widen the file set to `src/manager.*` and `src/opts.*` now, wiring behind a cluster-port option with
+  certificate paths until M4; (b) wire it together with M4's token join. Recommendation (b): one wiring, no
+  interim certificate flags to remove later.
 - B4 (lead): A2's wiring. The router is built and tested (`src/cluster/write_route.*`); calling it
   from the HTTP write path needs `src/database/handler.*` (or `src/server/*_views.cc`) to resolve a
   write's shard to a group and call `route_write`, and `ShardEndpoint::write_document`'s propose to
@@ -115,7 +138,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
   (b) a seam master owns: one hook in `handler.cc` that a cluster build fills, the rest in `src/cluster`.
   Recommendation: (b), a hook of a few lines plus (a) for `shard_group.*`'s leader answer, after
   master-rows-after-jrw lands, so the two never edit the same file at once.
-- B5 (lead): CI's `async_check --strict` needs a row for `LeaderHints`' mutex, in
+- B5 closed (msg-2): the row landed on master (Xapiand:98b62425b), merged here. Was: CI's `async_check --strict` needs a row for `LeaderHints`' mutex, in
   `harness/async_allowlist.tsv` (not in the file set). Proposed row (tab separated):
   `src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections
   over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock,
@@ -130,7 +153,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | partial, at Xapiand:c077fd580: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -145,6 +168,20 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R19: the root group is a lone voter on the node given a root directory, its own journal host (not the shards'
+  `ShardGroups`, which is `src/database`'s), syncing in `FlushMode::full`: node records are rare and are the
+  cluster's identity. A node record's addresses are the cluster port, then the HTTP port; the directory record's
+  strata version is the directory's version; `retired` nodes are no members. A known node is updated in place;
+  a retired one refused; an unchanged one skipped (no write).
+- R20: a node's own liveness counts only the root leader's answers (an answer whose leader is the answering
+  node): every member answers keepalives, so another member's answer naming a dead leader proves nothing.
+  `up` to `down` always passes `suspect`.
+- R21: another CA's node announced by multicast is refused `tls`, not `unpinned`: the transport's handshake
+  verifies the chain against the cluster CA before the pins see it (as `test_node refused` already shows).
+- R22: `tests/cluster`'s server library sets `COMPRESSORS_EXCEPTION_HEADER="msgpack_exception.h"`: strata
+  pulls compressors, whose own and Xapiand's exception headers both clash with msgpack's located exceptions;
+  msgpack's is the same `Error` and `THROW`. The directory drops the root's compressors definition with R8's two.
 
 - R16: under D149, a node with a CA-signed certificate joins by its first keepalive: the root leader
   records it (cluster port, the pin its first join recorded) and every node pins it from the
