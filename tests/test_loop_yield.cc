@@ -789,10 +789,9 @@ static void test_a_sharded_restore_matches_its_serial_model() {
 }
 
 
-// Objects with no id in a numeric-id index of 5 shards each take the least used shard, which the writes before them
-// change: they take the serial path after the writes before them, and get the ids the same RESTORE gets with every
-// write on the serial path. One object per request is no model here: the least used shard counts a document replaced
-// while still buffered twice, so those ids depend on when the buffer flushes.
+// Objects with no id in a numeric-id index of 5 shards each take the first id above every counter, which the writes
+// before them change: they take the serial path after the writes before them, and get the ids the same RESTORE gets
+// with every write on the serial path.
 static void test_new_numeric_ids_match_their_serial_model() {
 	create_index("num_par", 5);
 	create_index("num_seq", 5);

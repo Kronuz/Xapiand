@@ -192,9 +192,13 @@ private:
 	// the published views or (written) as the writes left them.
 	task::task<engine::docid> find_docid_term(const std::string& term, bool written);
 
-	// The active shard with the fewest documents as the writes left them, where a new numeric id goes, and the largest
-	// of the shards' id counters, which the new id goes above.
+	// The active shard with the fewest documents as the writes left them (a balance, not an exact count), where a
+	// document without an id goes, and the largest of the shards' id counters.
 	task::task<std::pair<size_t, std::uint64_t>> least_used_shard();
+
+	// The active shard that owns the first id above every shard's counter, where a new numeric id goes, and the
+	// largest of the counters, which the new id goes above.
+	task::task<std::pair<size_t, std::uint64_t>> new_id_shard();
 
 	// Pins the indexes [begin, end) of the endpoints and searches them: one batch of a wide search.
 	task::task<engine::BatchResult> search_batch(size_t begin, size_t end, const engine::SearchRequest& request);

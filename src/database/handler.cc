@@ -2066,6 +2066,37 @@ DatabaseHandler::least_used_shard()
 }
 
 
+task::task<std::pair<size_t, std::uint64_t>>
+DatabaseHandler::new_id_shard()
+{
+	const size_t n_shards = endpoints.size();
+	std::vector<size_t> active;
+	std::uint64_t id_high = 0;
+	for (size_t n = 0; n < n_shards; ++n) {
+		lock_shard lk_shard(endpoints[n], flags, turn_token());
+		co_await lk_shard.pin();
+		auto node = lk_shard->node();
+		if (node && node->is_active()) {
+			try {
+				id_high = std::max(id_high, (co_await lk_shard->written_load()).second);
+				active.push_back(n);
+			} catch (...) {}
+		}
+	}
+	// The owner of the smallest id above every counter: a function of the ids written, as a document count is not
+	// (strata counts a buffered document once per write, so it changes when a buffer flushes).
+	size_t shard_num = 0;
+	std::uint64_t first = 0;
+	for (const auto n : active) {
+		if (const auto id = next_auto_id(id_high, n, n_shards); id != 0 && (first == 0 || id < first)) {
+			first = id;
+			shard_num = n;
+		}
+	}
+	co_return std::make_pair(shard_num, id_high);
+}
+
+
 namespace {
 
 // The chunked upload a write through shard `shard_num` names, if any: its final entry goes to the group whose
@@ -2141,9 +2172,9 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 	if (n_shards > 1) {
 		std::uint64_t floor = 0;
 		if (term == NEW_NUMERIC_KEY) {
-			// A new numeric id goes to the least used of the active shards, which issues it from a bucket it owns
-			// above every shard's counter.
-			std::tie(shard_num, floor) = co_await least_used_shard();
+			// A new numeric id goes to the active shard that owns the first bucket above every shard's counter,
+			// which issues it.
+			std::tie(shard_num, floor) = co_await new_id_shard();
 		} else {
 			try {
 				// A document that exists (in any shard) is replaced where it is.

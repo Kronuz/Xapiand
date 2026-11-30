@@ -38,10 +38,11 @@ derived from it: the next id in bucket b is the smallest id above `id_high` with
 sequences keep stride B, and an automatic id is above every numeric id in its shard (D84: "a per-shard counter
 that explicit numeric ids advance").
 
-- Issue (`next_auto_id`): a POST to an index with numeric ids still goes to the least used shard, as before. The
-  same pass over the shards (`least_used_shard`, one turn each, as before) also reads every shard's `id_high`
-  and passes the largest as a floor. The chosen shard, in its turn, takes the smallest id above both its own
-  `id_high` and the floor whose bucket it owns, then raises `id_high` to that id. So a new automatic id is above
+- Issue (`next_auto_id`): a POST to an index with numeric ids goes to the active shard that owns the first id above
+  every shard's `id_high` (`new_id_shard`: one pass over the shards, one turn each, reading every `id_high`, the
+  largest being the floor). A document count picks no shard: strata counts a document replaced while buffered once
+  per write, so a count changes when a buffer flushes, and so would the id. The chosen shard, in its turn, takes the
+  smallest id above both its own `id_high` and the floor whose bucket it owns, then raises `id_high` to that id. So a new automatic id is above
   every numeric id in the index, not only in its shard. With one shard the ids run 1, 2, 3, ... as before. Shard s
   of n issues the ids whose bucket `% n` is s.
 - Advance: every write of a numeric key (PUT, RESTORE, replay) raises `id_high` to N, so an explicit id and a
