@@ -23166,7 +23166,8 @@
     "more-like-this": {
       "accepted": {},
       "after": [
-        "prospect-min-should-match"
+        "prospect-min-should-match",
+        "master-rows-after-jrw"
       ],
       "base": "fd670739565412cfe494e2d5bb92e43e93331299",
       "branch": "quest/xapiand/more-like-this",
@@ -23195,7 +23196,6 @@
         "src/server/search_views.cc",
         "src/server/info_views.*",
         "docs/mechanisms/more-like-this.md",
-        "site/src/content/docs/content/docs/**",
         "tests/test_more_like_this*",
         "src/engine/document.h",
         "src/engine/shard.h",
@@ -23204,7 +23204,11 @@
         "src/database/shard.*",
         "src/database/handler.*",
         "tests/test_engine_*",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "site/src/content/docs/changelog.md",
+        "site/src/content/docs/upgrade.md",
+        "site/src/content/docs/reference-guide/documents/**",
+        "site/src/content/docs/reference-guide/search/**"
       ],
       "history": [
         {
@@ -23361,7 +23365,7 @@
       "risk": "normal",
       "status": "active",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T09:51:13",
+      "updated": "2026-11-30T10:59:15",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
