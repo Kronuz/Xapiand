@@ -56,6 +56,7 @@
 #include "engine/strata/document.h"  // for StrataDocument
 #include "engine/strata/owed.h"  // for apply_settling
 #include "engine/strata/viewed.h"  // for Viewed
+#include "engine/strata/freshness.h"  // for Freshness
 #include "engine/strata/doc_view.h"  // for SegmentDocView, OwnedDocView
 #include "engine/strata/values.h"  // for the value columns
 
@@ -205,7 +206,7 @@ struct Core {
 	std::string uuid;
 	std::atomic<bool> fenced{false};  // the index refused to go on after an I/O error
 	std::atomic<bool> retiring{false};  // the index is being replaced or closed: its readers are let go of
-	std::atomic<bool> dirty{false};  // applied since the last refresh: reads need a refresh first
+	Freshness fresh;  // what reads owe: a refresh first while dirty
 	std::atomic<bool> pending{false};  // applied since the last commit (a group's apply marks it on its chore)
 	bool transaction = false;
 	std::atomic<bool> closed{false};  // Shard::close released the index on purpose
@@ -283,7 +284,8 @@ struct Core {
 		if (seen) {
 			*seen = replaced;
 		}
-		pending = dirty = transaction = false;
+		pending = transaction = false;
+		fresh.published(fresh.target());
 		closed = false;
 		index = nullptr;
 		owned.reset();
@@ -301,15 +303,11 @@ struct Core {
 		adopt_index();
 	}
 
-	// Cleared before the refresh: a group's apply on its chore that lands after it marks the Core again.
 	void refresh() {
-		if (dirty.exchange(false)) {
-			try {
-				index->refresh();
-			} catch (...) {
-				dirty = true;
-				throw;
-			}
+		const auto target = fresh.target();
+		if (fresh.owes(target)) {
+			index->refresh();
+			fresh.published(target);
 			note();
 		}
 	}
@@ -324,7 +322,7 @@ struct Core {
 
 	void commit() {
 		if (pending.exchange(false)) {
-			dirty = false;   // cleared first, as refresh() does
+			const auto target = fresh.target();
 			try {
 				crash_point("commit.before");
 				index->refresh();  // the segment is on disk and the manifest does not name it
@@ -332,9 +330,10 @@ struct Core {
 				index->commit();
 				crash_point("commit.after");
 			} catch (...) {
-				pending = dirty = true;
+				pending = true;
 				throw;
 			}
+			fresh.published(target);
 			note();
 		}
 	}
@@ -784,8 +783,9 @@ apply_t(Core& core, const Handle& handle, Chores& chores, prospect::transaction&
 			co_await chores.run(ChoreClass::flush, [&core, &handle, owed] {
 				core.check(handle);
 				if (owed == ::strata::verdict::flush_owed) {
+					const auto target = core.fresh.target();
 					core.index->refresh();
-					core.dirty = false;
+					core.fresh.published(target);
 				} else if (owed == ::strata::verdict::drain_owed) {
 					core.index->reclaim_for_space();
 				} else {
@@ -797,7 +797,9 @@ apply_t(Core& core, const Handle& handle, Chores& chores, prospect::transaction&
 	if (verdict.result != ::strata::verdict::accepted) {
 		reject(verdict);
 	}
-	core.dirty = core.dirty.load() || visible;
+	if (visible) {
+		core.fresh.applied();
+	}
 	core.pending = true;
 	co_return verdict;
 }
@@ -1081,7 +1083,7 @@ void
 Shard::applied_by_group() noexcept
 {
 	auto& core = *handle_->core;
-	core.dirty = true;
+	core.fresh.applied();
 	core.pending = true;
 }
 
@@ -1463,7 +1465,7 @@ Shard::metadata_keys()
 bool
 Shard::dirty() const noexcept
 {
-	return handle_->core->dirty.load();
+	return handle_->core->fresh.dirty();
 }
 
 
@@ -1472,7 +1474,7 @@ Shard::refresh()
 {
 	try {
 		auto& core = *handle_->core;
-		if (core.dirty) {
+		if (core.fresh.dirty()) {
 			co_await chores_->run(ChoreClass::query, [&core, this] {
 				core.check(*handle_);
 				core.refresh();
@@ -1494,8 +1496,10 @@ Shard::reclaim()
 		auto& core = *handle_->core;
 		co_await chores_->run(ChoreClass::merge, [&core, this] {
 			core.check(*handle_);
-			if (core.dirty.exchange(false) || core.index->merges_pending() > 0) {
+			const auto target = core.fresh.target();
+			if (core.fresh.owes(target) || core.index->merges_pending() > 0) {
 				core.index->refresh();  // publishes the merges that finished
+				core.fresh.published(target);
 			}
 			core.index->reclaim();
 			core.note();
@@ -1539,7 +1543,8 @@ Shard::begin_close()
 			// An open transaction is discarded; pending work is kept.
 			if (core.pending && !core.transaction && !core.fenced.load()) {
 				core.index->commit();
-				core.pending = core.dirty = false;
+				core.pending = false;
+				core.fresh.published(core.fresh.target());
 			}
 			core.closed = true;
 			core.begin_retire();

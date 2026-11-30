@@ -133,6 +133,10 @@ public:
 	// (engine::strata::Shard::applied_by_group), whatever level the command was proposed at.
 	std::function<void()> applied;
 
+	// Called on the group's chore once an entry retired a file no write names (an abort, an open command of an
+	// earlier term): its space is freed only by the next checkpoint, which the shard then owes.
+	std::function<void()> freed;
+
 private:
 	// The command an entry applies, its staged bytes read by its effects (they read the file set; the
 	// transaction, which follows them at the same entry, cannot).
@@ -140,6 +144,7 @@ private:
 		std::uint64_t index = 0;
 		std::optional<Command> command;   // none: not a command, or a final whose chunks were retired
 		std::uint64_t id = 0;             // a final's
+		bool freed = false;               // it retired a file no write names
 	};
 
 	const Resolved& resolved(const state& s, const strata::group::entry& e) const;

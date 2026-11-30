@@ -245,6 +245,7 @@ ShardApplication::effects(const state& s, const strata::group::entry& e, strata:
 	// An open chunked command of a lower term fails at the first entry of a higher one (D12): its files retire.
 	for (const auto& [id, open] : s.open) {
 		if (chunked_term(id) < e.term) {
+			resolved_.freed = true;
 			files.retire(staging_name(id), e.index);
 			if (open.upload != 0) {
 				files.retire(volume_name(open.upload), e.index);
@@ -305,6 +306,7 @@ ShardApplication::effects(const state& s, const strata::group::entry& e, strata:
 		files.seal(volume_name(volume));
 	}
 	if (id != 0) {
+		resolved_.freed = resolved_.freed || command.writes.empty();   // an abort
 		files.retire(staging_name(id), e.index);
 		if (const auto upload = s.open.at(id).upload; upload != 0) {
 			// Complete and named: immutable from here. Named by no blob (an abort): its space is freed.
@@ -445,6 +447,9 @@ ShardApplication::advance(state& s, const strata::group::entry& e)
 		}
 	}
 	std::erase_if(s.open, [&](const auto& open) { return chunked_term(open.first) < e.term; });
+	if (r.freed && freed) {
+		freed();
+	}
 	if (chunk) {
 		auto& open = s.open[chunk->id];
 		if (chunk->stream == CommandStream::upload && open.upload == 0) {

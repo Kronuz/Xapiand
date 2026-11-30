@@ -9,25 +9,35 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Reproducing locally (build/ in the worktree, RelWithDebInfo+ASSERTS). Hypotheses from the CI logs (arm64 run
-45647399186 with its rows artifact, FreeBSD run 45647399275):
-1. t1_census, t8_overload_heavy: light "other" errors (17 and 2 on arm64, 42 on FreeBSD; t8's 748 503s are the
-   held cap's and allowed). Suspect a read-your-write miss on the light "pair" (PUT then GET -> 404): jrw made
-   `Core::refresh`/`Core::commit` clear `dirty` before `index->refresh()` (was after), so `ShardEndpoint::fresh`,
-   which checks `dirty()` without the turn, reads the old view while another holder's refresh is in flight.
-2. t2_stored_asan par3: PUT 503 (both platforms); cause unknown, needs the server log (uploads at ack none hold
-   no turn; LogFull retries or the turn timeout).
-3. t2_stored_asan "client that left mid-upload: volumes 6 -> 7" (arm64 only): an abort retires the upload's
-   volume, but the file is unlinked only when a checkpoint's bundle omits it, and nothing schedules one.
+Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/gate7c_rows.sh` rows):
+1. t1_census, t8_overload_heavy (light "other" errors): every one is `pair: HTTP 404`, a GET right after its own
+   acknowledged PUT (local: 20 in t1, 11 in t8). Introduced by journal-replaces-wal: it moved `Core::refresh` and
+   `Core::commit` to clear `dirty` before `index->refresh()` (so a group apply landing meanwhile is not lost), and
+   `ShardEndpoint::fresh` checks `dirty()` with no turn, so a read finding it clean while another holder's
+   refresh is in flight reads the old view. Fix: `applied`/`published` counters in `Core`
+   (docs/mechanisms/journal-durability.md "A read's refresh"); with it, both rows have 0 other errors locally.
+2. t2_stored_asan "client that left mid-upload: volumes N -> N+1" (local Release too): introduced by
+   journal-replaces-wal. The abort retires the upload's volume, unlinked only when a checkpoint's bundle omits it,
+   and nothing owes one (no write, `modified` false). Fix: `ShardApplication::freed` on the chore bumps the
+   endpoint's `applied_`/`modified` and touches the autocommit (doc table under "The application").
+3. t2_stored_asan "par3: PUT answered 503": not reproduced in Release locally; ASan build in progress for the
+   server log (stored_stream.sh deletes it; the 503 body is not printed).
 
 ## Next
 
-1. Repro each with stall_load / stored_stream.sh on the local build; read first_errors.
+1. Evidence jobs: the two new tests fixed (A1) and at their mutants (`--fails-without`); `campaign verify`.
+2. par3 503 (t2_stored_asan): not reproduced on macOS (ASan, 3 runs; 4 concurrent x2; full flushes). The
+   503 body and node log are deleted by stored_stream.sh (outside the file set). Leading hypothesis: on slow
+   syncs (CI's ASan VMs) an upload's chunks meet LogFull while placed entries are not yet applied, the one
+   checkpoint at attempt 0 cuts only what applied, and the 17 later attempts retry at once and exhaust.
+3. Push; dispatch arm64/FreeBSD on the branch.
 
 ## Blocked on
 
-Nothing. Note: arm64.yml and freebsd.yml push-trigger on master only; both have workflow_dispatch, so a run on
-the quest branch is `gh workflow run arm64.yml --ref quest/xapiand/master-rows-after-jrw` (lead to confirm).
+Design check of both lifecycle tables (docs/mechanisms/journal-durability.md: "A read's refresh" and the freed
+table under "The application"). The code was written first as the cause experiment (the counters removed the 404s).
+arm64.yml and freebsd.yml push-trigger on master only; both have workflow_dispatch, so a run on the quest
+branch is `gh workflow run arm64.yml --ref quest/xapiand/master-rows-after-jrw` (lead to confirm).
 
 ## Evidence
 

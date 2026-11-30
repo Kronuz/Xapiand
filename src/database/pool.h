@@ -192,7 +192,8 @@ class ShardEndpoint : public Endpoint
 	std::unique_ptr<engine::Shard> engine_;
 	prospect::index* index_ = nullptr;  // the catalog's, for the turn's check-in
 
-	// Written only under the turn (or by the catalog's commit chore, which no pin can overlap).
+	// Written only under the turn (or by the catalog's commit chore, which no pin can overlap), except that the
+	// group's chore marks both for an apply that freed a file (ShardApplication::freed).
 	std::atomic_bool modified;              // applied since the last commit
 	std::atomic<std::uint64_t> applied_;    // the writes applied so far (a position of the commits)
 	std::uint64_t committed_ = 0;           // the writes the last commit covered

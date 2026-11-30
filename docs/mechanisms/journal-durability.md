@@ -70,7 +70,14 @@ its proposer's term in its high 32 bits (`chunked_id`). Every function reads the
 
 Files live in the index's directory under the file set's `app.` prefix, written positionally (a retry rewrites
 the same bytes) and never unlinked by apply: the group unlinks a retired file once a bundle that omits it
-publishes.
+publishes. A write owes that checkpoint anyway (its commit or autocommit); an entry that retires a file no write
+names does not, so the application reports it (`ShardApplication::freed`) and the shard owes one:
+
+| Event | Where | Endpoint's `applied_`, `modified` | Autocommit |
+|---|---|---|---|
+| an abort (a final with no writes: a client that left mid-upload, a failed final, a failed chunked command, A9's ready point) or an open command of an earlier term retires its files | the group's chore, after the entry applied | +1, true | touched |
+| a commit's checkpoint publishes | the turn's holder | `modified` stays true when `applied_` moved during the checkpoint | |
+| the autocommit fires | the control loop, then the turn | the checkpoint omits the retired file, which the group unlinks | |
 
 ## The group of an index
 
@@ -236,10 +243,28 @@ The HTTP levels (D4) are flags of a request's use of an index (`src/database/fla
 | `read=linearizable`, `?volatile` | `DB_LINEARIZABLE` | `Shard::engine_for_read` awaits `caught_up` (the group's `read_applied` barrier) before its refresh. |
 | `?commit` | `DB_REFRESH` | `ack=quorum&refresh=true`; any other level beside it answers 400. |
 
-`read=prefix` reads what has applied, refreshing first when the shard is dirty. The engine's marks are atomic and
-cleared before their work (`Core::refresh`, `Core::commit`), so an apply on the chore that lands meanwhile marks
-the shard again. A metadata write (a schema's, a setting's) is always at `quorum`. A RESTORE's refresh levels ask
-nothing more of its closing commit, which refreshes.
+`read=prefix` reads what has applied, refreshing first when the shard is dirty. A metadata write (a schema's, a
+setting's) is always at `quorum`. A RESTORE's refresh levels ask nothing more of its closing commit, which refreshes.
+
+### A read's refresh
+
+The engine's `Core` counts what reads owe in a `Freshness` (`src/engine/strata/freshness.h`): the visible applies,
+and the applies the published view holds. `dirty()` is the second below the first. A read
+(`ShardEndpoint::fresh`) checks it with no turn: clean, it reads the published view; dirty, it takes the turn and
+refreshes. A refresh lowers nothing before its view is published, so a read that finds the shard clean reads a
+view holding every apply counted before its check, its own write's among them.
+
+| Event | Where | Applies | Published | `dirty()` after |
+|---|---|---|---|---|
+| a visible apply (`applied_by_group`; a transaction that changed what reads see) | the group's chore; the turn's holder | +1, once the index holds it | | true |
+| a refresh begins (`Core::refresh`, `Core::commit`, `reclaim`, an owed flush in `apply_t`, `checkpointed`) | the turn's holder; the group's chore under the turn; the merge chore | read once: its `target` | | unchanged |
+| its `index->refresh()` publishes | same | | raised to `target`, never lowered | true only when an apply landed after `target` was read |
+| its `index->refresh()` throws | same | | unchanged | unchanged: the applies stay owed |
+| the index opens, or closes after its commit | the catalog, the close | | raised to the applies | false |
+
+Overlapping refreshes (the merge chore's `reclaim` beside the turn) each raise the published count to their own
+`target`, and the larger stands. A commit's `pending` mark stays a flag, cleared before its work, so an apply
+landing meanwhile marks it again, and set again on a failure.
 
 ## Proof
 
@@ -268,7 +293,9 @@ nothing more of its closing commit, which refreshes.
   is clean after `refresh=true` and `?commit`, `wait_for` at `none` waits for the apply, unknown levels answer
   400), `test_a_restore_at_ack_none_reports_no_versions`. `tests/test_pool.cc`
   (`test_a_lone_voter_reads_its_writes`): a get and a search right after each write see it.
-- `tests/test_pool.cc`: `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
+- `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
+  `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume is
+  unlinked by it), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),
   `test_an_index_inside_the_journal_is_refused` (paths inside the journal answer `invalid` and create nothing; a
   stray directory is moved aside), `test_an_index_without_its_journal_refuses_and_keeps_its_volumes` and

@@ -63,6 +63,7 @@
 #include "pool_support.h"
 #include "database/shard.h"
 #include "database/shard_group.h"
+#include "engine/strata/freshness.h"   // for engine::strata::Freshness
 #include "engine/callbacks.h"
 #include "engine/chores.h"
 #include "engine/document.h"
@@ -628,6 +629,28 @@ void test_a_lone_voter_reads_its_writes() {
 	}
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
+}
+
+// A refresh in flight leaves the shard dirty until its view is published, so a read that finds it clean (with no
+// turn, ShardEndpoint::fresh) reads a view holding its own write; an apply after the refresh began stays owed, and a
+// late overlapping refresh lowers nothing (stall_load's light pairs: a GET right after its PUT).
+void test_a_refresh_in_flight_leaves_the_shard_dirty() {
+	engine::strata::Freshness fresh;
+	CHECK_FALSE(fresh.dirty());
+	fresh.applied();
+	CHECK_TRUE(fresh.dirty());
+	const auto first = fresh.target();
+	CHECK_TRUE(fresh.owes(first));
+	CHECK_TRUE(fresh.dirty());             // the refresh's view is not published yet
+	fresh.applied();                       // lands while it runs
+	fresh.published(first);
+	CHECK_TRUE(fresh.dirty());             // the later apply is still owed
+	const auto second = fresh.target();
+	fresh.published(second);
+	CHECK_FALSE(fresh.dirty());
+	fresh.published(first);                // an overlapping refresh that began earlier ends last
+	CHECK_FALSE(fresh.dirty());
+	CHECK_FALSE(fresh.owes(second));
 }
 
 // A request body in pieces of `piece` bytes.
@@ -2781,6 +2804,66 @@ void test_a_reopen_aborts_an_upload_left_open() {
 	std::filesystem::remove_all(path);
 }
 
+// A body that fails after `pieces` pieces of `piece` bytes, as a client that leaves mid-upload.
+class Leaver final : public DatabaseHandler::BodyChunks {
+	std::size_t piece_;
+	std::size_t left_;
+
+public:
+	Leaver(std::size_t piece, std::size_t pieces) : piece_(piece), left_(pieces) { }
+	task::task<bool> next(std::string& chunk) override {
+		if (left_ == 0) {
+			throw std::runtime_error("the client left");
+		}
+		--left_;
+		chunk.assign(piece_, 'l');
+		co_return true;
+	}
+};
+
+// The files in `dir` whose name holds `prefix` (a volume is `app.vol-N`).
+std::size_t files_named(const std::string& dir, const std::string& prefix) {
+	std::size_t n = 0;
+	for (const auto& f : std::filesystem::recursive_directory_iterator(dir)) {
+		n += f.path().filename().string().find(prefix) != std::string::npos ? 1 : 0;
+	}
+	return n;
+}
+
+// An upload whose client left is aborted, and its volume is unlinked by the next commit: the abort's apply marks the
+// shard as owing a checkpoint, even on a shard clean before it.
+void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
+	Watchdog watchdog("an aborted upload frees its volume", 60s);
+	const auto journal = fresh("journal_leaver");
+	const auto path = fresh("group_leaver");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_FALSE(shard.endpoint().is_modified());
+		const auto before = files_named(path, "vol-");
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
+		Leaver body(1 << 20, 3);
+		bool left = false;
+		try {
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+		} catch (const std::runtime_error&) {
+			left = true;   // the chunks proposed so far, then the abort
+		}
+		CHECK_TRUE(left);
+		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));   // the abort applied and owes a checkpoint
+		CHECK_EQ(files_named(path, "vol-"), before + 1);                       // retired, not yet unlinked
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // Bytes zstd does not shrink, `n` of them from `seed`.
 std::string noise(std::size_t n, std::uint32_t seed) {
 	std::string out(n, '\0');
@@ -3306,11 +3389,13 @@ int main(int argc, char** argv) {
 		{"test_an_index_is_a_lone_voter_group", test_an_index_is_a_lone_voter_group},
 		{"test_an_acknowledged_write_survives_a_kill", test_an_acknowledged_write_survives_a_kill},
 		{"test_a_lone_voter_reads_its_writes", test_a_lone_voter_reads_its_writes},
+		{"test_a_refresh_in_flight_leaves_the_shard_dirty", test_a_refresh_in_flight_leaves_the_shard_dirty},
 		{"test_stored_blobs_survive_a_kill", test_stored_blobs_survive_a_kill},
 		{"test_a_restore_slice_is_batch_commands", test_a_restore_slice_is_batch_commands},
 		{"test_a_commit_is_the_groups_checkpoint", test_a_commit_is_the_groups_checkpoint},
 		{"test_the_id_counter_is_in_the_log", test_the_id_counter_is_in_the_log},
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
+		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},
 		{"test_a_checkpoint_holds_the_turn", test_a_checkpoint_holds_the_turn},
 		{"test_an_index_inside_the_journal_is_refused", test_an_index_inside_the_journal_is_refused},
