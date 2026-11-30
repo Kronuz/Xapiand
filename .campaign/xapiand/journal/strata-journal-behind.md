@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: blocked on lead: design check of the lifecycle table
+State: waiting on jobs 261130-102937-2da838 261130-102950-491bd7 261130-102952-7fbee1 261130-102954-d623d9 261130-102956-a83ea4
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,6 +70,33 @@ measures the chore's CPU (D5's extra pin read and commit), not fsync. Local dry 
 unheld, not evidence): base p50 90 us p99 787 us, fix p50 91 us p99 907 us; 15 checkpoints
 published per side, 8 refused learner fetches, 0 installs. Smoke 261125-035701-f909a8 (strict) and
 A/B 261125-040332-16209b (exclusive, after the smoke) queued.
+
+Session 6 (2026-11-30): the design check (durability review, "Design check (third round)")
+confirmed the table with G1 blocking. Built at strata:fb562472:
+- Gate: open() reads the binding on the chore before the hold and the journal: H = (P_H, T_H),
+  plus a complete stage's S only when S.position > P_H (G1 fix (a)); a marked replica binds
+  nothing. Gated `driver.recover(..., accept)`; `recover_refused` becomes group_fenced naming H,
+  base, last and the remedy (journal older keeps "P_H = X ... E = L: the journal is older").
+- D4: `none` with P_H != 0 (not marked) refuses before create; missing now checks no group in the
+  table, the journal and index byte-equal.
+- Every write passes its entry's term; the capture's empty transaction passes applied_term_ (W2).
+- Stub: `applied_term_known<Index>` (requires applied_term() and apply(t, at, term)); false today,
+  so no gate and the after-Start check stays; stable and leftover-stage exit 77 (SKIP_RETURN_CODE).
+  mutants.py `applied-term-stub` overlays index.hh (term 1, memory only) so the gated path runs as
+  a job now; recover-ungated and stage-always carry it.
+- Found and fixed while building: reading the binding with a front chore item released the hold
+  before recover, so Core's ranges applied before adopt (group_catalog_test bare-commit-crash
+  segfaulted in drain). The binding now runs before the hold is set.
+- A4's "every journal file byte-equal": each host start adds its own turn-log segment
+  (l...-turns-N, 16 KiB) whatever the group does, so the test compares the journal with an idle
+  restart's (a process started and stopped with no open), as consensus's recover_gate_lone does;
+  index and volumes stay byte-equal. Local, stub applied: stable gap 1 and 2 refuse 10 times with
+  the same P_H and E; leftover-stage refuses 3 times; mutants recover-ungated, stage-always and
+  create-over-head (no stub) killed. Group suite 35 (2 skipped) passes locally.
+- Docs: G1 condition in step 3, G2's repair loop (not built: every refusal throws), W1, W3 in the
+  sweep, the stub paragraph; group-open.md's missing row and the gate note; CHANGELOG 2026-11-30.
+- Jobs: tests 2da838 (A1), stub run 491bd7, mutants 7fbee1 (recover-ungated, A4), d623d9
+  (stage-always), a83ea4 (create-over-head, A1).
 
 Session 5 (2026-11-30), third round on the open's check (durability re-check: F2 open, F1 closed;
 quest A4 new, lands after strata-applied-term). Before code, at strata:60c8ff00:
@@ -174,13 +201,22 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Lead: design check of the open's lifecycle table (journal-binding.md). Then the gate wiring
-   with the applied-term stub, D4, the A4 test from the erosion probe, mutant recover-ungated.
+1. Read jobs 2da838, 491bd7, 7fbee1, d623d9, a83ea4; then ready for review.
+2. When strata-applied-term lands: merge main, drop applied_term_known, the stub overlay and the
+   after-Start check; rerun stable, leftover-stage and both mutants without the stub as A4's
+   evidence.
 2. Step 3 once strata:applied-term lands (it waits on rocksdb-parity): the binding read before
    `recover`, H in the gate's accept list, D2's remedies on recover_refused, D4, C1, C3, C4, C6.
 3. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
 
 ## Blocked on
+
+9. (lead) A4's final evidence needs strata:applied-term (it waits on rocksdb-parity): on this
+   branch the gate runs only under mutants.py's applied-term-stub overlay (term 1, memory only),
+   so jobs 491bd7, 7fbee1 and d623d9 prove the wiring, not the persisted term. And A4's "every
+   journal file byte-equal" is read as "equal to an idle restart's": the host adds a turn-log
+   segment at every start. Options: (a) accept that reading (recommend: it is consensus's own
+   test's); (b) the host stops preallocating at start, a journal change.
 
 8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must
    accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata
