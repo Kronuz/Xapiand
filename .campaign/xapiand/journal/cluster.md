@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261130-104641-5cd801 (A4 cluster_node_* and rpc_methods at Xapiand:c077fd580), controls 261130-104648-ee5fd4 (no-fetch, form), 261130-104655-9ccea6 (trust-first-use, refused), 261130-104703-100f57 (no-sweep, down), 261130-104709-fc49d3 (keeps-removed, retired), the round's `campaign verify cluster` jobs and CI on the push; B5 for the lead
+State: waiting on jobs 261130-104641-5cd801 (A4 cluster_node_* and rpc_methods at Xapiand:c077fd580), controls 261130-104648-ee5fd4 (no-fetch, form), 261130-104655-9ccea6 (trust-first-use, refused), 261130-104703-100f57 (no-sweep, down), 261130-104709-fc49d3 (keeps-removed, retired), cluster check 261130-104804-2ab91a (expected red: the server runs no membership or shard map yet), no-walk 261130-104805-ae6776 (red as expected: `search_views.cc:2361`), CI on the push of Xapiand:da709ca34 (expected red only at `async_check --strict`, B5); B5 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
