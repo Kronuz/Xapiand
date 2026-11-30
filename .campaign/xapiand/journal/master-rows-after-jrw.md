@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: ready for review (approved at 65e8b8b35; R3/R4 folded in at 9d47ffc2e); pending: jobs 261130-113447-4be5bd, 261130-113450-7a3944, 261130-110043-cfa808, 261130-110026-73b68a, probe 261130-111005-490300 (R2); CI 46496827214 and arm64 46496916416 at 2f3f7a6b0. FreeBSD rows: see Blocked on
+State: waiting on jobs 261130-132918-150eae, 261130-132923-46b3a4 and arm64 at the pushed head (t1_census fix 3a7b0fb7f); FreeBSD rows: see Blocked on
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,10 +28,18 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
    log is full"; at 8e309afaf it passed 3 of 3 (1.1 s each). Fix (8e309afaf): a full-log refusal waits on a
    checkpoint that cuts the log (in the turn, or taking it from a pin) and proposes again, as many times as it
    meets a full log; no count, no timeout. Ends placed or with the checkpoint's error.
+4. t1_census on Linux arm64 (46496916416 at 2f3f7a6b0): `4 Xapiand:MAIN threads, want 1`. Introduced by
+   journal-replaces-wal: `ShardGroups::Driven::begin` started the journal's group loop and its two chore threads
+   unnamed, and a Linux thread inherits its creator's name, here the main thread's (the pool builds ShardGroups
+   on it): 1 main + 1 loop + 2 chores = 4, equal to the reactor count only by chance. Fix (3a7b0fb7f): the loop
+   is `Xapiand:JL`, each chore `Xapiand:JC<i>`; test `test_the_journal_threads_carry_their_names` reads each
+   thread's OS name (pthread_getname_np). Fixed 261130-132918-150eae; fails without at mutant
+   mutant/mrj-unnamed-journal-threads (d9aaf89c4, `set_thread_name` removed) 261130-132923-46b3a4.
 
 ## Next
 
-1. Read jobs 4be5bd, 7a3944, cfa808, 73b68a (the three fails-without must fail) and the probe 490300 (R2: if it
+1. Read 150eae (passes) and 46b3a4 (must fail); arm64 dispatch at the pushed head: t1_census must PASS.
+2. Read jobs 4be5bd, 7a3944, cfa808, 73b68a (the three fails-without must fail) and the probe 490300 (R2: if it
    fails, root-cause it first); CI, arm64 and FreeBSD at the pushed head (shard.cc changed, so both rows
    re-dispatched there). c8e906 (A1 at 5537c8206) was cancelled for 7a3944.
 
@@ -127,3 +135,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    as `bound_bytes`, so a test shrinks it; production never sets it. `pressed()` follows the group's bound.
 4. The par3 pressure candidate (pinned proposers checkpoint at half) stays parked: the full-log wait alone makes
    the deterministic test pass, and the half-bound checkpoint for pins would add a turn per chunk past half.
+5. The journal's loop and chore threads are designed parts of journal-replaces-wal (docs/mechanisms/
+   journal-durability.md, "The process's journal"), so T1's census allow list (harness/gate7c_rows.sh) names
+   them, `Xapiand:JL` and `Xapiand:JC`, in place of `Xapiand:WL` and `Xapiand:FS`, the WAL writer and fsync
+   threads journal-replaces-wal deleted: the list only tightens. The Xapiand:MAIN <= 1 check is unchanged.
