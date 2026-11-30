@@ -300,12 +300,28 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
 	}
-	if (answer.leader && answer.leader != self_) {
-		leader_ = answer.leader;
-	}
 	if (answer.epoch > version_ && !fetching_) {
 		fetch(from, version_);
 	}
+	if (answer.leader && answer.leader != self_) {
+		leader_ = answer.leader;
+	} else if (!leader_) {
+		// A member that knows no leader is no way to one: the next member is asked, if there is one.
+		contact_ = next_member(from).value_or(from);
+	}
+}
+
+std::optional<NodeId> Membership::next_member(NodeId after) const {
+	auto it = directory_.upper_bound(after);
+	for (std::size_t n = 0; n != directory_.size(); ++n, ++it) {
+		if (it == directory_.end()) {
+			it = directory_.begin();
+		}
+		if (it->first != self_ && it->first != after) {
+			return it->first;
+		}
+	}
+	return std::nullopt;
 }
 
 void Membership::missed(NodeId to) {
@@ -315,17 +331,7 @@ void Membership::missed(NodeId to) {
 	}
 	misses_ = 0;
 	leader_ = 0;
-	contact_ = 0;
-	auto it = directory_.upper_bound(to);
-	for (std::size_t n = 0; n != directory_.size(); ++n, ++it) {
-		if (it == directory_.end()) {
-			it = directory_.begin();
-		}
-		if (it->first != self_ && it->first != to) {
-			contact_ = it->first;
-			break;
-		}
-	}
+	contact_ = next_member(to).value_or(0);
 }
 
 void Membership::fetch(NodeId from, std::uint64_t known) {

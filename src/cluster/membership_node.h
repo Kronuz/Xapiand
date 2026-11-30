@@ -126,6 +126,7 @@ class Membership {
 	void keepalive(NodeId to);
 	void answered(NodeId from, const rpc::KeepaliveAnswer& answer);
 	void missed(NodeId to);
+	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);
 	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members);
 	void sweep();

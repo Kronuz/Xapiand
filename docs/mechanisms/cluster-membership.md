@@ -21,6 +21,7 @@ recording its pin at that first join.
 | contact or leader | tick, every 500 ms | a `keepalive` to the leader, else the contact; the answer names the leader and the directory's version |
 | any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`) |
 | leader known | a missed keepalive | after `suspect_after` misses, the next member in the directory is the contact; with none, the seeds again |
+| contact, no leader | an answer naming no leader, or this node | the next other member in the directory is the contact (the same one when there is none), so members that lost the leader never keep asking each other alone |
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
 | root leader | a root version above the applied one | the root's members applied, as any node applies a fetched directory |

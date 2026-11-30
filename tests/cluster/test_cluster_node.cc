@@ -302,6 +302,15 @@ void test_standing() {
 			std::printf("standing: node %llu down %lld ms after the root leader stopped\n", static_cast<unsigned long long>(n),
 						static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(*down - stopped).count()));
 	}
+	// Only the root leader's answer keeps a node up: nodes 2 and 3 turn to each other once node 1
+	// misses, and answers naming no live leader never bring either back up while node 1 is stopped.
+	const auto held = steady::now();
+	std::this_thread::sleep_for(3s);
+	for (NodeId n = 2; n <= 3; ++n) {
+		CHECK(!c[n].became(Liveness::up, held));
+		CHECK(!c[n].became(Liveness::suspect, held));
+		CHECK(c[n].standing() == Liveness::down);
+	}
 	const auto restarted = steady::now();
 	c.start(1);
 	for (NodeId n = 2; n <= 3; ++n)
