@@ -4999,6 +4999,21 @@
       "closed": "file set widened (search.hh, CMakeLists.txt); answered in the quest (msg-1)",
       "id": "msg-407",
       "text": "prospect-min-should-match needs two files outside its set: include/prospect/search.hh (the OR, disjunction_scorer, holds the block-max MaxScore path the assignment says to generalize with m; operators.hh only consumes it) and CMakeLists.txt (each test and bench binary is registered there by name, no glob). Recommendation: add both to the file set (no active quest holds them). Until then I write the brute-force tests and bench under test/**min_should* and bench/**min_should*, and the search.hh change waits."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T09:55:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T09:55:47",
+      "by": "campaign",
+      "closed": "answered in strata-journal-behind msg-3: design check with the reviewer; gate codes against a stubbed applied_term(); lands after strata-applied-term",
+      "id": "msg-408",
+      "settles": {
+        "todo": "900fc192"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-journal-behind (its journal waits on the lead: blocked on lead: design check of the lifecycle table; it asks: 8. (lead) The recover gate's accept list cannot be wired before strata:applied-term. The open must accept H = (P_H, T_H) on every sound path (a crash tail holds H inside the log, D2), and strata persists no T_H (group.hh keeps applied_term_ in memory only, :915). A non-empty accept without H refuse\u2026; new): `campaign status strata-journal-behind`, answer it (`campaign message strata-journal-behind TEXT`), or park it with a reason"
     }
   ],
   "quests": {
