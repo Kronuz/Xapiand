@@ -5268,6 +5268,21 @@
         "todo": "ef2f5f86"
       },
       "text": "to do, critical path first:\ntodo: resume strata-applied-term (its journal waits on jobs 261130-123012-8a6c50, 261130-123037-c28886, 261130-123039-833c60, 261130-123042-82ac97, 261130-123044-5a70c2, 261130-123046-4f2156, 261130-123048-96c019, 261130-123050-4fb310, 261130-123052-4a70e0, 261130-123055-efd5ac, 261130-123057-581d20, 261130-123059-cfdf8a, 261130-123101-537419, 261130-123104-153135 and 261130-123106-81a13d, which passed 4 min ago; new): `campaign status strata-applied-term`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T14:09:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T14:09:20",
+      "by": "campaign",
+      "closed": "46b3a4 read (fails without, as required); the quest waits only on arm64 46517376114 and CI 46517381464 at 8046fb3ca, which the lead watches",
+      "id": "msg-427",
+      "settles": {
+        "todo": "29ce511c"
+      },
+      "text": "to do, critical path first:\ntodo: resume master-rows-after-jrw (its journal waits on jobs 261130-132923-46b3a4, which passed 6 min ago; new): `campaign status master-rows-after-jrw`, read them, or park it with a reason"
     }
   ],
   "quests": {
