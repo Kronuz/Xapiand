@@ -55,4 +55,7 @@ skip-ahead collisions would stay); loosening the test.
   test_loop_yield `test_new_numeric_ids_match_their_serial_model`.
 - Baseline: 100 runs of the same loop_yield test on master (plain build) for the failure rate.
 
-Jobs: see the report (fix commit 8b3804894, baseline 5b5c307d4).
+Local (quiet light, plain RelWithDebInfo): master `6 flushed, 7 buffered` FAIL; fix `6 flushed, 6 buffered`, and the
+targeted tests pass (new 20 checks, spread 4 4 4 4 4, stride, ids 457, restore into shards, existing id); loop_yield
+numeric-ids test 5 of 5 pass. Queued jobs (machine busy when written): fix 261130-150833-340bd3 (8b3804894),
+baseline 261130-150841-0f0894 (5b5c307d4, expected nonzero: the new test fails there).
