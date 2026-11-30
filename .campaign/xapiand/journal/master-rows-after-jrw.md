@@ -1,6 +1,6 @@
 # master-rows-after-jrw: journal
 
-State: waiting on jobs 261130-132918-150eae, 261130-132923-46b3a4 and arm64 46517376114 at 8046fb3ca (t1_census fix 3a7b0fb7f); FreeBSD rows: see Blocked on
+State: waiting on jobs 261130-132923-46b3a4 (mutant) and arm64 46517376114 at 8046fb3ca (t1_census fix 3a7b0fb7f); FreeBSD rows: see Blocked on
 Quest: .campaign/xapiand/quests/master-rows-after-jrw.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,7 +33,7 @@ Causes, reproduced locally on macOS (RelWithDebInfo+ASSERTS at master, `harness/
    unnamed, and a Linux thread inherits its creator's name, here the main thread's (the pool builds ShardGroups
    on it): 1 main + 1 loop + 2 chores = 4, equal to the reactor count only by chance. Fix (3a7b0fb7f): the loop
    is `Xapiand:JL`, each chore `Xapiand:JC<i>`; test `test_the_journal_threads_carry_their_names` reads each
-   thread's OS name (pthread_getname_np). Fixed 261130-132918-150eae; fails without at mutant
+   thread's OS name (pthread_getname_np). Fixed 261130-132918-150eae passed (JL, JC00, JC01; 131 checks); fails without at mutant
    mutant/mrj-unnamed-journal-threads (d9aaf89c4, `set_thread_name` removed) 261130-132923-46b3a4.
 
 ## Next
