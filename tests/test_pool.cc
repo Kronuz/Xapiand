@@ -2874,6 +2874,49 @@ std::string noise(std::size_t n, std::uint32_t seed) {
 	return out;
 }
 
+// Uploads at once into one shard, each five times the log's bound (shrunk to 4 MiB), all stream through: a chunk
+// refused for a full log the others keep refilling waits for a checkpoint that frees it (t2_stored_asan's par3).
+void test_concurrent_uploads_into_one_shard_all_stream() {
+	Watchdog watchdog("concurrent uploads into one shard", 180s);
+	const auto journal = fresh("journal_par");
+	const auto path = fresh("group_par");
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_journal(journal);
+		constexpr std::size_t bound = 4 * COMMAND_ENTRY_BYTES;
+		pool.groups()->log_bytes(bound);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		REQUIRE_EQ(group->bound_bytes, bound);
+		constexpr std::size_t uploads = 3;
+		constexpr std::size_t size = 5 * bound;
+		std::atomic<std::size_t> refused{0};
+		std::vector<std::thread> threads;
+		for (std::size_t u = 0; u < uploads; ++u) {
+			threads.emplace_back([&, u] {
+				Shard mine(pin(pool, path), WRITE);
+				ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), size);
+				Pieces body(noise(size, static_cast<std::uint32_t>(100 + u)), 256 << 10);
+				try {
+					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+				} catch (const engine::Error& error) {
+					std::fprintf(stderr, "  upload %zu was refused: %s\n", u, error.description().c_str());
+					++refused;
+				}
+			});
+		}
+		for (auto& t : threads) {
+			t.join();
+		}
+		CHECK_EQ(refused.load(), 0u);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+
 // The engine error a call raises: its kind and description (internal and empty when it raises none).
 template <typename F>
 std::pair<engine::errc, std::string> error_of(F&& f) {
@@ -3396,6 +3439,7 @@ int main(int argc, char** argv) {
 		{"test_the_id_counter_is_in_the_log", test_the_id_counter_is_in_the_log},
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
 		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
+		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},
 		{"test_a_checkpoint_holds_the_turn", test_a_checkpoint_holds_the_turn},
 		{"test_an_index_inside_the_journal_is_refused", test_an_index_inside_the_journal_is_refused},

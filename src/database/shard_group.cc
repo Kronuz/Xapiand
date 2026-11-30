@@ -519,7 +519,7 @@ namespace jn = kronuz::journal;
 
 // A lone voter (D2): this node, the group's only voter, with the D12 frame for its entries.
 kronuz::consensus::GroupOptions
-lone_voter_options()
+lone_voter_options(std::size_t log_bytes)
 {
 	kronuz::consensus::GroupOptions o;
 	o.configuration.local = 1;
@@ -529,7 +529,7 @@ lone_voter_options()
 	o.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
 	o.limits.command_bytes = COMMAND_ENTRY_BYTES;
 	o.limits.rpc_bytes = 2 * COMMAND_ENTRY_BYTES;
-	o.limits.log_bytes = LOG_BYTES;
+	o.limits.log_bytes = log_bytes;
 	o.limits.log_entries = LOG_ENTRIES;
 	o.timing = kronuz::consensus::Timing{20, 40, 100, 200, 60000};
 	return o;
@@ -661,7 +661,7 @@ ShardGroups::config(const std::array<char, 16>& uuid)
 {
 	group_type::config c;
 	c.id = group_id(uuid);
-	c.options = lone_voter_options();
+	c.options = lone_voter_options(log_bytes_);
 	c.identity = uuid;
 	std::lock_guard<std::mutex> lk(closed_mtx_);
 	if (auto it = closed_.find(c.id); it != closed_.end()) {
@@ -795,7 +795,8 @@ checkpoint(ShardGroup& shard_group)
 ShardGroup::ShardGroup(ShardGroups& groups, kronuz::journal::IO& directory_, prospect::index& index) :
 	app(index),
 	group(groups.loop(), groups.config(index.manifest().uuid), directory_, index, app, groups.chore(ShardGroups::group_id(index.manifest().uuid))),
-	directory(&directory_)
+	directory(&directory_),
+	bound_bytes(groups.log_bytes())
 {
 }
 
@@ -822,7 +823,11 @@ reject_reason(kronuz::consensus::RejectReason reason) noexcept
 
 // Attempts at one entry while its proposal meets a full log: the first after a checkpoint, the rest each retire
 // a command's worth of the cut log (consensus retires 1 MiB per step), so the bound's entries all drain.
-constexpr std::size_t LOG_FULL_ATTEMPTS = 2 + LOG_BYTES / COMMAND_ENTRY_BYTES;
+std::size_t
+log_full_attempts(const ShardGroup& shard_group) noexcept
+{
+	return 2 + shard_group.bound_bytes / COMMAND_ENTRY_BYTES;
+}
 
 }  // namespace
 
@@ -850,14 +855,15 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		shard_group.placed_bytes.fetch_add(bytes);
 		shard_group.placed_entries.fetch_add(1);
 	};
+	const auto attempts = log_full_attempts(shard_group);
 	for (std::size_t attempt = 0;; ++attempt) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(attempt + 1 < LOG_FULL_ATTEMPTS ? entry : std::move(entry), level, {}, placed));
+			out.emplace(co_await shard_group.group.propose(attempt + 1 < attempts ? entry : std::move(entry), level, {}, placed));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
-			if (rejected.reason == cs::RejectReason::LogFull && attempt + 1 < LOG_FULL_ATTEMPTS) {
+			if (rejected.reason == cs::RejectReason::LogFull && attempt + 1 < attempts) {
 				full = true;
 			} else {
 				error = std::make_exception_ptr(engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the write: ") + reject_reason(rejected.reason)));

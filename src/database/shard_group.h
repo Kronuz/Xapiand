@@ -198,6 +198,10 @@ public:
 	// The journal's directory, as constructed: the pool refuses an index path inside it.
 	const std::string& directory() const noexcept { return directory_; }
 
+	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
+	std::size_t log_bytes() const noexcept { return log_bytes_; }
+	void log_bytes(std::size_t bytes) noexcept { log_bytes_ = bytes; }
+
 	// The options the journal's IO was built with (engine::strata::posix_io_options()): `--full-flush-ordering`
 	// reaches the turn log's ordering barrier, and its per-volume warning names the switch (D10).
 	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
@@ -217,6 +221,7 @@ private:
 	};
 
 	std::string directory_;
+	std::size_t log_bytes_ = LOG_BYTES;
 	kronuz::journal::PosixIOOptions io_options_;
 	kronuz::journal::InlineCompletion io_;
 	std::unique_ptr<kronuz::journal::Host> host_;
@@ -236,6 +241,7 @@ struct ShardGroup {
 	ShardApplication app;
 	ShardGroups::group_type group;
 	kronuz::journal::IO* directory;   // the slot's, where the file set lives; blobs are read through it
+	const std::size_t bound_bytes;   // the log's bound in bytes it opened with (ShardGroups::log_bytes)
 	std::optional<ChunkedIds> ids;   // this leader's chunked-command ids, on the loop
 	std::atomic<std::uint64_t> checkpointed{0};   // the log index the last checkpoint() published through
 	// Run on the chore after every checkpoint() publishes, with the index as it committed it: the engine's view
@@ -256,7 +262,7 @@ struct ShardGroup {
 	~ShardGroup();
 
 	// A placement left the log at or past half its bound in bytes or entries: the pressure trigger (L1).
-	bool pressed() const noexcept { return log_bytes() >= LOG_BYTES / 2 || log_entries() >= LOG_ENTRIES / 2; }
+	bool pressed() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.
