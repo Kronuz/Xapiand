@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: waiting on jobs 261130-102937-2da838 261130-102950-491bd7 261130-102952-7fbee1 261130-102954-d623d9 261130-102956-a83ea4
+State: waiting on jobs 261130-150130-c62cfd 261130-150135-702335 261130-150141-a52fae 261130-150146-380b3a 261130-150152-356d6c 261130-150157-887a3f 261130-150202-b575c9
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,6 +70,34 @@ measures the chore's CPU (D5's extra pin read and commit), not fsync. Local dry 
 unheld, not evidence): base p50 90 us p99 787 us, fix p50 91 us p99 907 us; 15 checkpoints
 published per side, 8 refused learner fetches, 0 installs. Smoke 261125-035701-f909a8 (strict) and
 A/B 261125-040332-16209b (exclusive, after the smoke) queued.
+
+Session 7 (2026-11-30): strata-applied-term landed (strata:988343021861). At strata:928e595e:
+- Merged strata main (merge 65ea3668; CHANGELOG conflict: both entries kept under 2026-11-30).
+- msg-3: the stub is gone. `applied_term_known`, its ungated path, mutants.py's
+  APPLIED_TERM_STUB and the position check after Start (adopt's log_end) are deleted: binding()
+  always reads (P_H, applied_term()), every write passes its entry's term, stable and
+  leftover-stage run with no SKIP_RETURN_CODE. A marked replica still passes {} (W1, by design).
+  The journal-behind-unchecked mutant targeted the removed check; recover-ungated replaces it for
+  A1 (clean-stop, crash).
+- msg-4: refusal() names a term-0 head at P_H > 0 first: "P_H = 3 (term 0) predates the applied
+  term (the index was written before strata kept it); base (3, term 1), last 3; a replacement
+  snapshot is owed: reinstall it, or replace this member". Test predates-term: a group's stored
+  journal under an index whose head is P_H at term 0 (applied two-argument, as a pre-term build),
+  opened 3 times: that text, never "another history", index byte-equal, journal equal to an idle
+  restart's. Mutant term0-as-history removes the branch. (A first version used a closed journal:
+  open 1 changed the table entry, Q1's exemption; the test now stops without close.)
+- G1 (the review's only blocking finding): fix (a) built in session 6; its class is every accept
+  entry besides H, which is only the stage boundary; tests leftover-stage and mutant stage-always,
+  rerun now without the stub.
+- Local (quiet light, Release): clean-stop, crash, missing, stable (gap 1 and 2, 10 opens each),
+  leftover-stage (3 opens), sound (8 seeds) pass; predates-term passed its text checks on all 3
+  opens before the close-to-stop change. Docs: group-open.md (E read in the gate, the four refusal
+  texts), journal-binding.md (stub paragraph replaced by the built state), CHANGELOG.
+- Jobs at 928e595e: tests c62cfd (A1, A4: every journal-behind case and the group gate tests);
+  fails-without: recover-ungated stable 702335 (A4), clean-stop a52fae (A1), crash 380b3a (A1);
+  stage-always leftover-stage 356d6c (A4, G1); create-over-head missing 887a3f (A1);
+  term0-as-history predates-term b575c9 (msg-4). build-test (A2) is held until State is ready
+  for review (`campaign verify` says so).
 
 Session 6 (2026-11-30): the design check (durability review, "Design check (third round)")
 confirmed the table with G1 blocking. Built at strata:fb562472:
@@ -201,17 +229,15 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Read jobs 2da838, 491bd7, 7fbee1, d623d9, a83ea4; then ready for review.
-2. When strata-applied-term lands: merge main, drop applied_term_known, the stub overlay and the
-   after-Start check; rerun stable, leftover-stage and both mutants without the stub as A4's
-   evidence.
-2. Step 3 once strata:applied-term lands (it waits on rocksdb-parity): the binding read before
-   `recover`, H in the gate's accept list, D2's remedies on recover_refused, D4, C1, C3, C4, C6.
-3. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
+1. Read jobs c62cfd, 702335, a52fae, 380b3a, 356d6c, 887a3f, b575c9; paste the brief's table; then
+   State ready for review, which reruns build-test (A2).
+2. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
 
 ## Blocked on
 
-9. (lead) A4's final evidence needs strata:applied-term (it waits on rocksdb-parity): on this
+9. Answered by the landing: applied-term landed and the stub is gone (msg-3). Still for the lead:
+   A4's journal clause read as "equal to an idle restart's" (option (a) below). Was: A4's final
+   evidence needs strata:applied-term (it waits on rocksdb-parity): on this
    branch the gate runs only under mutants.py's applied-term-stub overlay (term 1, memory only),
    so jobs 491bd7, 7fbee1 and d623d9 prove the wiring, not the persisted term. And A4's "every
    journal file byte-equal" is read as "equal to an idle restart's": the host adds a turn-log
@@ -302,6 +328,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
 | A2 | 261125-062417-e243ee (the build-test check at 888d24b5; reruns at 265e046e on ready for review) |
+| A4 | pending: c62cfd (stable, leftover-stage, predates-term); fails-without 702335, 356d6c, b575c9 |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
 Examined this round (the review's probes, all at strata:31821753, failing as F1 and F2 say):
@@ -329,6 +356,11 @@ strata:31821753 (the position check in group.hh's adopt) stands refused by revie
 replaces it.
 
 ## Rulings I made
+
+- Session 7 (msg-4): the term-0 text takes precedence over journal older and index older: a
+  pre-term head matches no entry whatever E is, so the snapshot is the remedy in every case.
+- Session 7: the merged CHANGELOG keeps one dated format; main's "Unreleased" applied-term entry
+  sits under 2026-11-30 Added.
 
 - Session 3: the Busy retry holds the checkpoint serializer while it waits (bounded by the flight's
   release, snapshot_timeout at the latest); it retries only when a flight explains the refusal (one in
