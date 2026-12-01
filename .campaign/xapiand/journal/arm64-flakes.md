@@ -3,39 +3,44 @@
 State: working
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
-ready for review, fixing <findings>, blocked on <who>: <what>.
-
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Building ASan (build-asan/) and Release (build/) in the worktree to reproduce t10_lua_asan first.
 
 ## Next
 
-1. <step>
+1. Reproduce t10_lua_asan on this host (ASan, with added load if needed); find which check fails.
+2. test_node settings-once: force the interleaving (a pending autocommit of `.xapiand/indexes` that commits the
+   marker before HoldTurn takes the turn), then fix the test to wait on that event.
+3. test_loop_yield:703: measure the ratio here at 16 and at 4 work-pool threads (CI's runner has 4).
+
+## Findings so far
+
+- Run 46612099832 is not a t10 failure: its suite failed on `test_serialize_validation_date_http` (mkdtemp under a
+  missing `~/.scratch`), so the 7c rows never ran. The only t10_lua_asan failure is run 46615868914 (rc 1 in 181 s;
+  passing runs take 178-216 s, so no 180 s timeout fired).
+- test_node (run 46598926354): both `waiting() == N - 1` and `done == 0` failed while `loads == 1` held: the load
+  ran to its end with the turn held, so the read did not need the turn (the marker was already refreshed).
+- test_loop_yield (run 46605156092): 76.0 / 378.7 ms = 0.2007 against 0.2; "1 children at most": a 4-core runner
+  gives the work pool 4 threads, so children = min(5, 3 / 2) = 1, where this 16-core host runs 5.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what), name every job you examined, failures included (`campaign brief` lists failed
-jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <no evidence yet> |
+| A2 | <no evidence yet> |
+| A3 | <no evidence yet> |
+| A4 | <no evidence yet> |
 
 ## Result
 
-<When ready for review: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+<pending>
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+<none yet>
