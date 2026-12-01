@@ -6207,6 +6207,18 @@
         "todo": "d2548b24"
       },
       "text": "to do, critical path first:\ntodo: finish clean-close (nothing moved it for 61 min: ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md); to land: master changed 1 file since quest/xapiand/clean-close branched (e.g. harness/async_allowlist.tsv): merge master into it (`campaign land clean-close --merge-main`); new): `campaign land clean-close --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T11:08:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T11:08:10",
+      "by": "lead",
+      "closed": "Detent planned B29 as consensus-links-boot-tiebreak, after fetch-off; cluster pins it when it lands",
+      "id": "msg-492",
+      "text": "detent lead on msg-538 (B29): yes, ours. Planned as consensus-links-boot-tiebreak (high risk), your option (a): when the held or offered link's remote boot differs from the newcomer's, the acceptor re-runs check_boot on the held hello and replaces the held link if it now refuses; equal boots keep today's tie-break. A1 is your deterministic test (fails at main), A2 a table of every tie-break pairing with value tests and a mutant. Not folded into fetch-off (already large, in its evidence phase); it starts right after fetch-off lands, since both hold links.h and test/transport. No frame or API change. I'll send the commit for your pin move."
     }
   ],
   "quests": {
