@@ -20,7 +20,8 @@
 # THE SOFTWARE.
 
 """DELETE of an index on a live node: the index's recent writers and its readers, during the DELETE too, leave it
-deletable (204, then 404); its nested index stays; a new index at its path, in the same process, has its own schema.
+deletable (204, then 404); its nested index stays; a new index at its path, in the same process, has its own schema
+(a reused field name takes its new type).
 
 Usage: test_index_delete_http.py BINARY   (boots a node on a free port and a fresh data directory under $TMPDIR)
 """
@@ -54,9 +55,9 @@ def check(label, ok, got):
 def schema_fields(index):
     status, data = call("GET", "/%s/" % index)
     if status != 200:
-        return status, set()
+        return status, {}
     schema = json.loads(data).get("_schema", {})
-    return status, {k for k in schema if not k.startswith("_")}
+    return status, {k: v.get("_type") for k, v in schema.items() if not k.startswith("_")}
 
 
 try:
@@ -82,7 +83,7 @@ try:
     check("a search before the DELETE finds its document", status == 200 and json.loads(data)["total"] == 1, status)
     check("a GET before the DELETE reads its document", call("GET", "/live/2")[0] == 200, "")
     status, fields = schema_fields("live")
-    check("the old schema has the old fields", {"user", "message"} <= fields, sorted(fields))
+    check("the old schema has the old fields", fields.get("user") == "text" and "message" in fields, fields)
 
     # Readers keep searching while the DELETE runs: each answers 200 or 404, never a server error.
     stop = threading.Event()
@@ -114,11 +115,12 @@ try:
     status, data = call("GET", "/live/nested/1")
     check("the nested index is kept", status == 200 and b"yes" in data, status)
 
-    # A new index at the path, in the same process: its own schema, none of the old one's fields.
-    status, _ = call("PUT", "/live/1?commit", json.dumps({"title": "new"}))
-    check("a new index at the path is written", status < 300, status)
+    # A new index at the path, in the same process, reuses a field name with another type: it has its own schema,
+    # not the deleted index's (whose "user" is text).
+    status, data = call("PUT", "/live/1?commit", json.dumps({"user": 7}))
+    check("a new index at the path takes a reused field's new type", status < 300, (status, data[:160]))
     status, fields = schema_fields("live")
-    check("the new index's schema has only its fields", status == 200 and "title" in fields and not {"user", "message"} & fields, (status, sorted(fields)))
+    check("the new index's schema has only its field, typed anew", status == 200 and list(fields) == ["user"] and fields["user"] != "text", (status, fields))
     status, data = call("SEARCH", "/live/", json.dumps({"_query": "*"}))
     check("the new index holds only its document", status == 200 and json.loads(data)["total"] == 1, (status, data[:160]))
 finally:

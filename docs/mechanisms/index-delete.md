@@ -67,7 +67,9 @@ an index with a shard on another node. The settings documents are deleted whatev
 Last, the view forgets what the process caches of the index: its settings (`invalidate_settings`)
 and its schemas (`SchemasLRU::forget`: the local schema at `<index>/` and the default foreign one at
 `.xapiand/indexes/<index>`, which the settings document held). A new index at the path then loads
-its own schema; without the forget it would extend the deleted index's.
+its own schema. Without the forget, the cached schema outlives the settings document: a new field
+rewrites the schema and finds it gone (a version conflict that reloads it), but a document that
+reuses a field name meets the deleted index's type (`{"user": 7}` refused as text).
 
 ## Limits
 
