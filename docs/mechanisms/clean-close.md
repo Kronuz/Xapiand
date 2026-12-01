@@ -117,33 +117,45 @@ per group, and each close waits for it before the catalog posts the next. The ch
 
 ## (e) Cost: measured today, expected after
 
-Probes (tests/test_pool.cc `test_probe_clean_close`, `test_probe_many_clean_closes`) put the index files on
-faultfs, count its syncs and mutations across `pool.finish(); pool.join()`, and compare the journal byte for
-byte. Release (RelWithDebInfo) numbers are from a local run at Xapiand:1ac727c34. Job 261201-072553-927204
-reruns them at that commit, and job 261201-073018-11acac runs them under ASan+UBSan. Their numbers go here
-once the jobs end.
+### The pool probes (one partition set, 64 shards)
 
-| One clean close, release | index syncs | journal writes | wall |
+The probes (tests/test_pool.cc `test_probe_clean_close`, `test_probe_many_clean_closes`) run at
+Xapiand:1ac727c34. They put the index files on faultfs, count its syncs and mutations across
+`pool.finish(); pool.join()`, and compare the journal byte for byte. faultfs syncs are in memory, so the
+wall times below include the journal's real syncs but not the index's.
+
+| 64 shards, 8 partitions | index syncs | release (job 261201-072553-927204) | ASan+UBSan (job 261201-073018-11acac) |
 |---|---|---|---|
-| Reopened in a new pool, read or not touched (election NoOp) | 4 | bundle (2 artifacts) + checkpoint record + table record | 12.5 ms per shard at 8 partitions, about 100 ms serial per partition |
-| Created, never written | 2 | same | (mixed run) |
-| Written and committed, closed in the same pool | 0 | table record | 1.9 ms per shard, about 15 ms serial per partition |
+| Created; half written and committed, half never written (2 syncs each) | 64 | 137 ms (2.1 ms per shard) | 359 ms (5.6 ms per shard) |
+| New pool, reopened and read (election NoOp; 4 syncs each) | 256 | 250 ms (3.9 ms per shard) | 604 ms (9.4 ms per shard) |
+| New pool, reopened, written and committed (table record only) | 0 | 70 ms (1.1 ms per shard) | 120 ms (1.9 ms per shard) |
 
-t10 today (arm64-flakes, ASan, 8 busy loops): Stop 3 took 24.2 s, and in the overrun run it reached join's
-35 s bound. That is about 350 shards over 8 partitions, roughly 44 serial closes each, most of them created
-and never written.
+Serial per close (wall × 8 partitions / 64): about 31 ms (release) and 75 ms (ASan) for a reopened clean
+shard, against 9 ms and 15 ms for the table record alone. At t10's 350 shards over 8 partitions that is about
+1.4 s (release) and 3.3 s (ASan) of Stop 3. The arm64-flakes stop took 24.2 s, and up to 35 s, so the
+probes' close cost does not explain t10's overrun. Detent made the same challenge: 350 × 10.6 ms is about
+3.7 s serial.
 
-Expected:
+### t10 at its own scale (pending)
 
-- After (a)+(b) alone, a clean close costs the table record plus the rebase record, about the committed
-  case's 1.9 ms per shard plus one journal record. Unwritten shards fall from 2-4 index syncs and a bundle
-  to 0, but the per-close journal sync remains. In release that is roughly 1.4-1.9x less per close for
-  t10's mix, and the same ratio of the 24.2 s stop under ASan and load is about 13-17 s. That is within
-  35 s, but the 66 s overrun's load could still come near the bound. **(c) is part of the fix for t10, not
-  only a follow-on.**
-- After (a)+(b)+(c), a clean close makes no sync of its own: Stop 3 is the closes' chore hops plus one
-  table commit for all of them. In release that is 64 shards in well under the committed case's 122 ms,
-  and at t10's scale a few seconds under ASan and load. A3 measures it at named commits before and after.
+Jobs 261201-074811-e85666 (quiet, checkpoint on), 261201-074814-c701ec (quiet, checkpoint skipped),
+261201-074817-029df5 (8 busy loops, checkpoint on) and 261201-074819-ea4a66 (8 busy loops, checkpoint
+skipped) run t10_lua_asan twice each under a strict hold, at Xapiand:95db7a20d. They use arm64-flakes'
+harness and the in-flight PUT, plus a timing probe that is never landed (.scratch/clean-close/*.patch). The
+probe sums each shutdown close's wall time by step:
+
+- the catalog's commit chore, the payload close and the index close;
+- in the group close: the checkpoint loop, capture, encode, sync and commit, the bundle's publish, the
+  unlink, the driver's close (the table record), the pin release and the leave;
+- the lease reposts;
+- the first-to-last close span, against Stop 3's own times in the node log.
+
+Queueing is the span × partitions minus the summed close time. Results go here as a table once the jobs end.
+
+### Expected after the fix
+
+Only after the t10 table above: whether the rebase and the batching are still the fix depends on how much
+of Stop 3 the syncs explain.
 
 ## Files each repository changes
 
