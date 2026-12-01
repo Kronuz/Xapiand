@@ -23,7 +23,8 @@
 deletable (204, then 404); its nested index stays; a new index at its path, in the same process, has its own schema
 (a reused field name takes its new type).
 
-Usage: test_index_delete_http.py BINARY   (boots a node on a free port and a fresh data directory under $TMPDIR)
+Usage: test_index_delete_http.py BINARY   (boots a node on a free port and a fresh data directory in the default
+temporary directory; as root, the node runs as nobody)
 """
 import http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
@@ -32,8 +33,16 @@ work = tempfile.mkdtemp(prefix="index-delete-")
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
-node = subprocess.Popen([binary, "--port", str(port), "--name", "indexdelete", "-D", os.path.join(work, "data")],
-                        stdout=open(os.path.join(work, "node.log"), "w"), stderr=subprocess.STDOUT)
+args = [binary, "--port", str(port), "--name", "indexdelete", "-D", os.path.join(work, "data")]
+if os.geteuid() == 0:
+    # xapiand refuses to run as root without --uid: it runs as nobody, in a directory nobody owns.
+    import pwd
+    nobody = pwd.getpwnam("nobody")
+    os.makedirs(os.path.join(work, "data"))
+    for path in (work, os.path.join(work, "data")):
+        os.chown(path, nobody.pw_uid, nobody.pw_gid)
+    args += ["--uid", str(nobody.pw_uid), "--gid", str(nobody.pw_gid)]
+node = subprocess.Popen(args, stdout=open(os.path.join(work, "node.log"), "w"), stderr=subprocess.STDOUT)
 failures = 0
 
 
