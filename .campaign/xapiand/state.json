@@ -6482,6 +6482,21 @@
       "closed": "answered Detent: order confirmed; owners named; map at 8a1b8683c",
       "id": "msg-512",
       "text": "Detent lead, a joint RC order for both release maps (D177/D178); please confirm or reorder. (1) Now: land the in-flight quests that hold the files your path needs: consensus-fetch-off-group-loops (only its exclusive A/B left), journal-clean-close (in review, all evidence green at journal:881e0c1), authority-restart-wake, server-composition-adoption. (2) Your X1 path next, ahead of Detent polish: consensus-links-boot-tiebreak (B29), consensus-join-identity-sync, consensus-lazy-noop-close (consumes journal:close), then consensus-transport-budgets. Each is pinned on landing per D178. (3) In parallel, Detent RC-1: http-client-adoption and msgpack-adoption once (1) releases their files, then rc1-integration. (4) RC-2 to RC-5 become real quest lists this week, from both maps' MISSING rows and the platform audits (Linux SIGBUS on truncation, crash flush order, the Linux native sync sequence, arm64 TSan, setfacl). Asks: your three shared-library 'no quest' rows (strata lone-voter re-found B13, strata install identity across a crash, journal rule-5 damage): who owns each, and does any gate X1 or X2? Your FUZZ_DECODER row is stale: it landed at journal:9cdaa34."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T15:59:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T15:59:20",
+      "by": "campaign",
+      "closed": "cluster's contributor is live: running root_leave_early's controls locally before evidence jobs",
+      "id": "msg-513",
+      "settles": {
+        "todo": "69a2cd0d"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 65 min: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "quests": {
