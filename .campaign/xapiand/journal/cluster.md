@@ -1,10 +1,10 @@
 # cluster: journal
 
-State: idle, no job running. Pushed at Xapiand:8162e9c85 (CI runs there; the pin move's task, completion and
-allocators bumps reach the non-cluster suites only through it). Done this session: cluster_server_root's red
-attributed (a pre-existing test race) and fixed (Xapiand:7ef124b78); B4's pin move (Xapiand:b0bdcabc9, msg-5),
-every cluster test but root_leave_early 261201-110548-66d576 passed; B29 attributed to consensus Links' tie-break
-and written up for Detent (Blocked on). Next: step (c)'s `cold` (cold_check, cold_lagging), not started.
+State: waiting on jobs 261201-120736-0178da 261201-120738-19f7af 261201-120740-aabe96 261201-120743-8fd2a8
+261201-120745-0952a6 (the cold step, A10/A11) and 261201-120805-e07ad8 261201-120807-317521 (msg-7's pin move). Done this
+session: master merged (Xapiand:140b672e2); step (c)'s `cold` and root gate (Xapiand:f061947f0, cold_lagging passed
+locally); consensus pinned at 6f7d92d (Xapiand:d76ace3b7, msg-7). async_check --strict clean at Xapiand:d76ace3b7 (0
+unclassified, no row over count). Next: record the jobs in Evidence; then Next's list.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -16,6 +16,18 @@ while leaderless and once applied reaches its known commit), `wait` while it kno
 The root gate (`Groups::gate`/`pass`, on with M7): a peer's root frames pass while its hello's boot is the one a
 `cold` here accepted or the applied directory admitted. Note and lifecycle rows in docs/mechanisms/cluster-membership.md.
 Test `cluster_process` `cold_lagging`; controls planned `cold-any-number`, `cold-stale-above`, `root-ungated`.
+First local run failed 5 checks: consensus keeps a dead leader's id until an election succeeds, and a closed record
+reopens a follower naming the old leader, so "the replica knows no leader" never held (the backup never asked, the
+cold-started nodes never asked). Fixed before commit (R66): the sender asks before its admission or while no root
+leader answers it; a follower answers from its copy only while its standing is not `up`, the leader from its records
+(`wait` while another admitted boot is heard); the copy is read on demand (2 s after the last `cold` asked). Local run
+2 passed every check. Committed Xapiand:f061947f0; controls on mutant/xapiand/cluster-cold-any-number
+(Xapiand:acdaf49ac), -cold-stale-above (Xapiand:58bda3e3a), -root-ungated (Xapiand:9fa1d5d76). Jobs: every cluster test
+but root_leave_early 261201-120736-0178da, cold_lagging x5 261201-120738-19f7af, controls 261201-120740-aabe96,
+261201-120743-8fd2a8, 261201-120745-0952a6.
+msg-7 (lead: B28 landed): pinned consensus 6f7d92d (main, containing 3a2904c; three commits past 901b677, no pin of its
+own changed) at Xapiand:d76ace3b7. Jobs: root_leave_early x5 261201-120805-e07ad8; every cluster test, root_leave_early
+included, 261201-120807-317521. Evidence goes in once they pass.
 
 2026-12-01 (24): fresh contributor. Jobs at Xapiand:1a8ef6900: 261201-103401-1d7c8e (founder_emptied,
 leader_restart, peers, three x3) passed; control leader-follow-reverted 261201-103357-3360d3 failed as required;
@@ -748,7 +760,9 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-0. B29 attributed and written up (Blocked on); when Detent's fix lands, pin it, register `leader_changes` (CMake
+0. Done 2026-12-01 (25): `cold`, `cold_lagging` and the root gate; B28's pin (msg-7). Left of step (c): `leader_changes`
+   with B29.
+   B29 attributed and written up (Blocked on); when Detent's fix lands, pin it, register `leader_changes` (CMake
    foreach), restate its copy bound (R62), add `election-forgets-heard`.
    Plan for the rest of step (c), for the next contributor: `cold` as the table's "cold start, no leader" row: a
    `cold` method (the voter's saved admission number, once per peer at start while its replica has no leader),
@@ -787,6 +801,10 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- B8 status 2026-12-01 (25): more-like-this landed, but `src/server/search_views.cc` is not in this file set yet
+  (campaign brief); `node_obj`'s `nodes` waits on that widening (and, as recommended, on B4). B11 (consensus's own
+  BIO, consensus repo) and B13 (strata's re-founding quest for M3's carry) unchanged: nothing in this file set.
 
 - B29 (lead, for Detent: consensus; attributed 2026-12-01 (24)): a same-id copy's link silences the live
   original. consensus links.h (deb12f7, unchanged at 901b677): the acceptor's tie-break `wins()` (links.h:441-447)
@@ -997,6 +1015,16 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R66 (A10 step c, cold): whether a root leader exists is membership's view (a root leader answered within the
+  suspect window: `standing`), never the replica's Driver: consensus keeps a dead leader's id until an election
+  succeeds and a closed record reopens naming it. A boot sends `cold` before its admission or while no leader
+  answers it; a follower answers from its applied copy only while its standing is not `up`; the leader answers
+  from its records, `wait` while another admitted boot of that node is heard. The gate passes a peer on this end's
+  own judgment (a `cold` it accepted, or the directory's admitted boot), not on the peer having accepted this node
+  (Next's "either end"): that the peer accepted us says nothing about the peer, and a stale backup's answer could
+  open its own frames. The table's row already said "this voter accepted". So two voters with one lagging copy
+  elect only with the third (cold_lagging starts node1 last).
 
 - R64 (B4, msg-5): the pin move also moves task (477a7d3), completion (834bbbd) and allocators (51da477) to the
   pins consensus 901b677 and journal cf2bebb build with, since our earlier declarations win over theirs; faultlab
