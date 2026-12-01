@@ -19959,10 +19959,58 @@
         }
       ],
       "journal": "../Xapiand-wt/xapiand/journal-delete-released",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T04:59:24",
+          "ci": {
+            "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+            "runs": [
+              46648577584
+            ]
+          },
+          "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "criteria": {
+            "A1": "261201-044025-caf981, 261201-044059-5d1236; fails without: 261201-040650-db32e1, 261201-044046-56fb3b, 261201-044055-20f15e",
+            "A2": "261201-044028-f3401d, 261201-044059-5d1236",
+            "A3": "261201-044031-7858c1, 261201-044059-5d1236; fails without: 261201-044034-ea3325, 261201-044038-8d1de3, 261201-044042-1af7fa",
+            "A4": "261201-044025-caf981; fails without: 261201-040642-8277b9, 261201-040646-089ad6, 261201-044049-fd5ba6, 261201-044052-87f9d0",
+            "A5": "docs/mechanisms/host-delete.md: \"Lifecycle\" (with the failed-driver and in-doubt rows), steps (step-2 failure leaves the group in doubt), tests"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-044059-5d1236",
+              "level": "light",
+              "seconds": 407.1,
+              "state": "done",
+              "what": "journal-delete-released check suite at cf2bebb55aa9"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "e860d7b393496ea55325b4ccdc7014419fb9b188",
+          "reason": "",
+          "tested": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e"
+        }
+      ],
       "lenses": [
         "durability"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [
@@ -19970,9 +20018,9 @@
       ],
       "repo": "../journal",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Host::delete_group also deletes a released group",
-      "updated": "2026-12-01T04:57:33",
+      "updated": "2026-12-01T05:00:01",
       "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
