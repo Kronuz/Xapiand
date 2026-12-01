@@ -23,15 +23,22 @@
 #include "cluster/server.h"
 
 #include <algorithm>    // for std::count
+#include <atomic>       // for std::atomic
+#include <charconv>     // for std::from_chars
+#include <ctime>        // for gmtime_r, strftime
+#include <cstdio>       // for std::fputs
+#include <fstream>      // for std::ofstream
 #include <stdexcept>    // for std::runtime_error
 #include <string_view>  // for std::string_view
 #include <utility>      // for std::move
 
+#include <unistd.h>  // for geteuid, chdir
+
 #include <openssl/ssl.h>
 
-#include "cluster/identity.h"  // for certificate_names
+#include "cluster/control.h"   // for ControlSocket
+#include "cluster/identity.h"  // for resolve_identity
 #include "cluster/node.h"      // for Node
-#include "reactor_tls.h"    // for reactor::tls::configure
 
 namespace cluster {
 
@@ -57,71 +64,289 @@ PeerAddress seed_address(const std::string& seed) {
 
 std::string level_text(membership::Liveness l) { return membership::name(l); }
 
+std::int64_t now_ms() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string utc(std::int64_t ms) {
+	if (!ms)
+		return "never";
+	const std::time_t t = static_cast<std::time_t>(ms / 1000);
+	std::tm tm{};
+	gmtime_r(&t, &tm);
+	char out[32];
+	std::strftime(out, sizeof(out), "%Y-%m-%dT%H:%M:%SZ", &tm);
+	return out;
+}
+
+// `never`, or digits and a unit (s, m, h, d) as a token's lifetime; nullopt in `ok` when invalid.
+std::optional<std::chrono::milliseconds> parse_ttl(std::string_view text, bool& ok) {
+	ok = true;
+	if (text == "never")
+		return std::nullopt;
+	std::uint64_t n = 0;
+	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), n);
+	const std::string_view unit(end, static_cast<std::size_t>(text.data() + text.size() - end));
+	const std::uint64_t scale = unit == "s" ? 1000 : unit == "m" ? 60'000 : unit == "h" ? 3'600'000 : unit == "d" ? 86'400'000 : 0;
+	if (error != std::errc{} || end == text.data() || !scale || !n || n > (std::uint64_t(1) << 40) / scale) {
+		ok = false;
+		return std::nullopt;
+	}
+	return std::chrono::milliseconds(n * scale);
+}
+
+const char* token_state(const JoinTokenRecord& t, std::int64_t now) {
+	if (t.revoked)
+		return "revoked";
+	if (t.limited && !t.uses)
+		return "used";
+	if (t.expires && t.expires <= now)
+		return "expired";
+	return "live";
+}
+
 } // namespace
 
 struct Server::Impl {
 	ServerOptions options;
-	std::uint64_t node = 0;
-	std::unique_ptr<Node> cluster;
+	NodeIdentity identity;
+	std::filesystem::path state;
+	std::unique_ptr<Node> cluster;  // set once, on the main thread or the socket's, then read
+	std::atomic<Node*> running{nullptr};
+	std::unique_ptr<ControlSocket> control;
+	bool started = false;
+
+	void log(ServerOptions::Level level, const std::string& line) const {
+		if (options.log)
+			options.log(level, line);
+	}
+
+	// Binds the cluster port: a joined node, or a founder once a token was made.
+	void make_node() {
+		NodeOptions n;
+		n.node = identity.node;
+		n.cluster = identity.cluster;
+		n.tls = identity.tls;
+		n.bind = options.bind;
+		n.port = options.port;
+		n.name = options.name;
+		n.http = options.http;
+		for (const auto& s : options.seeds)
+			n.seeds.push_back(seed_address(s));
+		if (options.multicast)
+			n.multicast = SeedOptions{};
+		if (n.node == 1) {
+			n.root = options.root;  // the founder holds the root group until tokens place its replicas (M4)
+			n.founding = founder_record(state, options.cluster);
+		}
+		n.boot = options.boot;
+		try {
+			cluster = std::make_unique<Node>(std::move(n));
+		} catch (const std::exception& e) {
+			throw std::runtime_error(std::string("cluster: the cluster port ") + options.bind + ":" + std::to_string(options.port) + ": " + e.what());
+		}
+		auto& c = *cluster;
+		auto out = options.log;
+		const auto self = identity.node;
+		c.on_transition = [out](const membership::Transition& t) {
+			if (out)
+				out(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
+					"cluster: node " + std::to_string(t.node) + " " + level_text(t.from) + " -> " + level_text(t.to));
+		};
+		c.on_standing = [out, self](const membership::Transition& t) {
+			if (out)
+				out(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
+					"cluster: this node (" + std::to_string(self) + ") " + level_text(t.from) + " -> " + level_text(t.to));
+		};
+		c.on_refused = [out](const membership::Refusal& r) {
+			if (out)
+				out(ServerOptions::Level::warning, "cluster: seed " + r.seed.host + ":" + std::to_string(r.seed.port) + " refused (" + r.reason + "): " + r.text);
+		};
+		c.on_directory = [out](std::uint64_t version, std::size_t members) {
+			if (out)
+				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
+		};
+		c.on_multicast_unavailable = [out](const std::string& why) {
+			if (out)
+				out(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
+		};
+	}
+
+	void start_node() {
+		cluster->start();
+		running = cluster.get();
+		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " of cluster " + hex(identity.cluster) +
+											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");
+	}
+
+	// Runs `f` at the root leader, on the socket's thread, waiting up to 5 s for one to be elected.
+	void at_leader(std::function<void(ControlAnswer)> done, std::function<void(std::function<void(ControlAnswer)>)> f,
+				   std::chrono::steady_clock::time_point until) {
+		auto* node = running.load();
+		const NodeId leader = node->at_home([node] { return node->membership().leader(); });
+		if (leader == identity.node) {
+			f(std::move(done));
+		} else if (!leader && std::chrono::steady_clock::now() < until) {
+			control->after(std::chrono::milliseconds(50), [this, done = std::move(done), f = std::move(f), until]() mutable {
+				at_leader(std::move(done), std::move(f), until);
+			});
+		} else {
+			done({503, "refused: " + (leader ? "node " + std::to_string(leader) + " leads the root group: run this on it" : std::string("no root leader answers")) + "\n"});
+		}
+	}
+
+	// Mints at the root leader, on the socket's thread, retrying while a new root has no CA yet.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+			  std::function<void(ControlAnswer)> done) {
+		at_leader(std::move(done), [this, ttl, uses, until](std::function<void(ControlAnswer)> done) {
+			auto* node = running.load();
+			node->at_home([this, node, ttl, uses, until, done = std::move(done)]() mutable {
+				node->mint_token(ttl, uses, [this, node, ttl, uses, until, done = std::move(done)](std::optional<IssuedToken> t) mutable {
+					if (!t) {
+						if (std::chrono::steady_clock::now() >= until) {
+							done({503, "refused: the root group did not mint a token\n"});
+							return;
+						}
+						control->post([this, ttl, uses, until, done = std::move(done)]() mutable {
+							control->after(std::chrono::milliseconds(50), [this, ttl, uses, until, done = std::move(done)]() mutable {
+								mint(ttl, uses, until, std::move(done));
+							});
+						});
+						return;
+					}
+					const auto expires = ttl ? utc(now_ms() + ttl->count()) : std::string("never");
+					const auto seed = node->address();
+					const auto host = seed.host.find(':') == std::string::npos ? seed.host : "[" + seed.host + "]";
+					done({200, "token " + std::to_string(t->id) + ", expires " + expires + ", " +
+								   (uses ? std::to_string(uses) + " uses" : std::string("unlimited uses")) + "\nXAPIAND_TOKEN=" + t->text +
+								   " xapiand --seed " + host + ":" + std::to_string(seed.port) + "\n"});
+				});
+			});
+		}, until);
+	}
+
+	// The membership routes, on the socket's thread.
+	void route(ControlRequest r, std::function<void(ControlAnswer)> done) {
+		constexpr std::string_view tokens = "/:cluster/tokens";
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		if (r.path == tokens && r.method == "POST") {
+			bool ok = true;
+			std::optional<std::chrono::milliseconds> ttl = default_token_ttl;
+			if (auto t = r.query.find("ttl"); t != r.query.end())
+				ttl = parse_ttl(t->second, ok);
+			if (!ok) {
+				done({400, "refused: ttl " + r.query["ttl"] + " is not `never` or digits and s, m, h or d\n"});
+				return;
+			}
+			std::uint32_t uses = 0;
+			if (auto u = r.query.find("uses"); u != r.query.end()) {
+				const auto& v = u->second;
+				const auto [end, error] = std::from_chars(v.data(), v.data() + v.size(), uses);
+				if (error != std::errc{} || end != v.data() + v.size() || v.empty()) {
+					done({400, "refused: uses " + v + " is not a count\n"});
+					return;
+				}
+			}
+			if (!running.load()) {
+				try {
+					open_port();
+				} catch (const std::exception& e) {
+					done({503, std::string("refused: ") + e.what() + "\n"});
+					return;
+				}
+			}
+			mint(ttl, uses, until, std::move(done));
+			return;
+		}
+		if (r.path == tokens && r.method == "GET") {
+			if (!running.load()) {
+				done({200, "id\tstate\texpires\tuses\n"});
+				return;
+			}
+			at_leader(std::move(done), [this](std::function<void(ControlAnswer)> done) {
+				auto* node = running.load();
+				node->at_home([node, done = std::move(done)]() mutable {
+					node->list_tokens([done = std::move(done)](std::optional<std::vector<JoinTokenRecord>> list) {
+						if (!list) {
+							done({503, "refused: the root group did not list its tokens\n"});
+							return;
+						}
+						const auto now = now_ms();
+						std::string out = "id\tstate\texpires\tuses\n";
+						for (const auto& t : *list)
+							out += std::to_string(t.id) + "\t" + token_state(t, now) + "\t" + utc(t.expires) + "\t" +
+								   (t.limited ? std::to_string(t.uses) : std::string("unlimited")) + "\n";
+						done({200, std::move(out)});
+					});
+				});
+			}, until);
+			return;
+		}
+		if (r.path.starts_with(std::string(tokens) + "/") && r.method == "DELETE") {
+			const auto digits = std::string_view(r.path).substr(tokens.size() + 1);
+			std::uint64_t id = 0;
+			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), id);
+			if (error != std::errc{} || end != digits.data() + digits.size() || !id) {
+				done({400, "refused: " + std::string(digits) + " is not a token id\n"});
+				return;
+			}
+			if (!running.load()) {
+				done({404, "refused: no token " + std::to_string(id) + "\n"});
+				return;
+			}
+			at_leader(std::move(done), [this, id](std::function<void(ControlAnswer)> done) {
+				auto* node = running.load();
+				node->at_home([node, id, done = std::move(done)]() mutable {
+					node->revoke_token(id, [id, done = std::move(done)](bool ok) {
+						done(ok ? ControlAnswer{200, "token " + std::to_string(id) + " revoked\n"} : ControlAnswer{404, "refused: no token " + std::to_string(id) + "\n"});
+					});
+				});
+			}, until);
+			return;
+		}
+		done({404, "refused: no route " + r.method + " " + r.path + "\n"});
+	}
+
+	// A founder's first token opens its cluster port, and every start after.
+	void open_port() {
+		replace_marker();
+		make_node();
+		start_node();
+	}
+
+	void replace_marker() {
+		const auto open = state / "open";
+		std::ofstream out(open, std::ios::trunc);
+		if (!out)
+			throw std::runtime_error("cluster: cannot write " + open.string());
+	}
 };
 
 Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
-	NodeOptions n;
-	n.tls = std::make_shared<asio::ssl::context>(asio::ssl::context::tls);
-	try {
-		reactor::tls::configure(*n.tls, {o.cert, o.key, o.ca}, reactor::tls::Role::Peer);
-	} catch (const std::exception& e) {
-		throw std::runtime_error(std::string("cluster: TLS: ") + e.what());
-	}
-	// The leaf the context loaded names this node: one read of the certificate.
-	const auto names = certificate_names(SSL_CTX_get0_certificate(n.tls->native_handle()), o.cert);
-	if (!names.error.empty())
-		throw std::runtime_error("cluster: " + names.error);
-	n.node = names.node;
-	n.cluster = names.cluster;
-	n.bind = o.bind;
-	n.port = o.port;
-	n.name = o.name;
-	n.http = o.http;
-	for (const auto& s : o.seeds)
-		n.seeds.push_back(seed_address(s));
-	if (o.multicast)
-		n.multicast = SeedOptions{};
-	if (n.node == 1)
-		n.root = o.root;  // the founder's id holds the root group until tokens place its replicas (M4)
-	n.boot = o.boot;
-	impl_->node = n.node;
-	try {
-		impl_->cluster = std::make_unique<Node>(std::move(n));
-	} catch (const std::exception& e) {
-		throw std::runtime_error(std::string("cluster: the cluster port ") + o.bind + ":" + std::to_string(o.port) + ": " + e.what());
-	}
-	auto& c = *impl_->cluster;
-	auto log = o.log;
-	const auto self = impl_->node;
-	c.on_transition = [log](const membership::Transition& t) {
-		if (log)
-			log(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
-				"cluster: node " + std::to_string(t.node) + " " + level_text(t.from) + " -> " + level_text(t.to));
+	auto& i = *impl_;
+	i.options = std::move(o);
+	i.state = i.options.state;
+	std::vector<PeerAddress> seeds;
+	for (const auto& s : i.options.seeds)
+		seeds.push_back(seed_address(s));
+	auto waiting = [&i](const std::string& line) {
+		if (i.options.stopping && i.options.stopping())
+			throw std::runtime_error("cluster: stopped while joining");
+		i.log(ServerOptions::Level::warning, line);
 	};
-	c.on_standing = [log, self](const membership::Transition& t) {
-		if (log)
-			log(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
-				"cluster: this node (" + std::to_string(self) + ") " + level_text(t.from) + " -> " + level_text(t.to));
-	};
-	c.on_refused = [log](const membership::Refusal& r) {
-		if (log)
-			log(ServerOptions::Level::warning, "cluster: seed " + r.seed.host + ":" + std::to_string(r.seed.port) + " refused (" + r.reason + "): " + r.text);
-	};
-	c.on_directory = [log](std::uint64_t version, std::size_t members) {
-		if (log)
-			log(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
-	};
-	c.on_multicast_unavailable = [log](const std::string& why) {
-		if (log)
-			log(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
-	};
-	impl_->options = std::move(o);
+	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, i.options.join_limit, waiting);
+	i.identity = std::move(resolved.identity);
+	std::filesystem::permissions(i.state, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+	if (resolved.founded)
+		i.log(ServerOptions::Level::warning, "cluster: founded cluster " + hex(i.identity.cluster) +
+												 " as a cluster of one; `xapiand token create` opens it to joins");
+	else if (resolved.joined)
+		i.log(ServerOptions::Level::notice, "cluster: joined cluster " + hex(i.identity.cluster) + " as node " + std::to_string(i.identity.node));
+	if (i.identity.node != 1 || std::filesystem::exists(i.state / "open"))
+		i.make_node();
+	i.control = std::make_unique<ControlSocket>(i.state / "control.sock", [&i](ControlRequest r, std::function<void(ControlAnswer)> done) {
+		i.route(std::move(r), std::move(done));
+	}, ::geteuid());
 }
 
 Server::~Server() {
@@ -131,28 +356,56 @@ Server::~Server() {
 	}
 }
 
-void Server::start() { impl_->cluster->start(); }
-
-void Server::stop() {
-	if (impl_->cluster)
-		impl_->cluster->stop();
+void Server::start() {
+	auto& i = *impl_;
+	if (i.started)
+		return;
+	i.started = true;
+	if (i.cluster)
+		i.start_node();
+	i.control->start();
 }
 
-std::uint64_t Server::node() const noexcept { return impl_->node; }
+void Server::stop() {
+	auto& i = *impl_;
+	if (i.control)
+		i.control->stop();  // no route runs after: the socket's thread is joined
+	if (i.cluster)
+		i.cluster->stop();
+	i.running = nullptr;
+}
 
-std::uint16_t Server::port() const noexcept { return impl_->cluster->port(); }
+std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
+
+std::uint16_t Server::port() const noexcept {
+	auto* node = impl_->running.load();
+	return node ? node->port() : 0;
+}
 
 std::vector<ServerMember> Server::members() {
-	auto& c = *impl_->cluster;
-	if (!c.running())
+	auto* c = impl_->running.load();
+	if (!c || !c->running())
 		return {};
-	return c.at_home([&c] {
+	return c->at_home([c] {
 		std::vector<ServerMember> out;
-		const auto leader = c.membership().leader();
-		for (const auto& [node, member] : c.membership().directory())
+		const auto leader = c->membership().leader();
+		for (const auto& [node, member] : c->membership().directory())
 			out.push_back({node, member.peer, node == leader});
 		return out;
 	});
+}
+
+int token_command(const std::string& state, const std::string& method, const std::string& target) {
+	// The socket's path, relative to the state directory, fits sun_path wherever the data lives.
+	if (::chdir(state.c_str()) != 0) {
+		std::fputs(("no node's state directory at " + state + "\n").c_str(), stderr);
+		return 1;
+	}
+	const auto a = control_call("control.sock", method, target);
+	std::fputs(a.body.c_str(), a.status == 200 ? stdout : stderr);
+	if (a.status == 0)
+		std::fputs(("is xapiand running with -D at " + state.substr(0, state.rfind("/.xapiand")) + "?\n").c_str(), stderr);
+	return a.status == 200 ? 0 : 1;
 }
 
 } // namespace cluster

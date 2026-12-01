@@ -31,6 +31,7 @@
 #include <memory>      // for std::unique_ptr
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <vector>      // for std::vector
 
 #include <asio/any_io_executor.hpp>
 #include <consensus/transport/admission_join.h>  // for JoinHook, Issuer
@@ -65,6 +66,9 @@ class Joins {
 	// On the home loop, at the root leader: true once token `id` is revoked; false elsewhere or
 	// for no such token.
 	void revoke(std::uint64_t id, std::function<void(bool)> done);
+	// On the home loop, at the root leader: the cluster's tokens (digests, never secrets); nullopt
+	// elsewhere.
+	void list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
 	// On the home loop: the CA's record written once the root leads (a founder's first start).
 	void found();
 

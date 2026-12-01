@@ -221,4 +221,15 @@ void Joins::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	root_->revoke(id, std::move(done));
 }
 
+void Joins::list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+	if (!leads()) {
+		done(std::nullopt);
+		return;
+	}
+	root_->cluster_record([alive = alive_, done = std::move(done)](std::optional<ClusterRecord> r) {
+		if (*alive)
+			done(r ? std::optional(std::move(r->tokens)) : std::nullopt);
+	});
+}
+
 } // namespace cluster

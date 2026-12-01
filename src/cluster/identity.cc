@@ -298,4 +298,41 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 	}
 }
 
+Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
+						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
+						  std::function<void(const std::string&)> waiting) {
+	std::optional<ct::JoinToken> wanted;
+	if (!token.empty()) {
+		try {
+			wanted = ct::decode_join_token(token);
+		} catch (const JoinRefused& e) {
+			throw std::runtime_error(std::string("cluster: the token is refused: ") + ct::join_fault_name(e.fault) + " (" + e.what() + ")");
+		}
+	}
+	Resolved r;
+	if (auto saved = load_identity(dir)) {
+		if (wanted && saved->cluster != wanted->cluster)
+			throw std::runtime_error("cluster: the token is refused: cluster (this node is a member of cluster " + hex(saved->cluster) +
+									 ", the token is for cluster " + hex(wanted->cluster) + ")");
+		r.identity = std::move(*saved);
+		return r;
+	}
+	if (!wanted) {
+		if (std::filesystem::exists(dir / "node.key"))
+			throw std::runtime_error("cluster: refused: token (" + dir.string() +
+									 " holds a join key and no certificate: run with the token, XAPIAND_TOKEN or --token, to finish joining)");
+		r.identity = found_cluster(dir, cluster).identity;
+		r.founded = true;
+		return r;
+	}
+	try {
+		r.identity = join_cluster(dir, token, seeds, node, limit, std::move(waiting));
+		r.joined = true;
+	} catch (const JoinRefused& e) {
+		const std::string why = e.reason.empty() ? ct::join_fault_name(e.fault) : e.reason;
+		throw std::runtime_error("cluster: the token is refused: " + why + " (joining cluster " + hex(wanted->cluster) + ", " + e.what() + ")");
+	}
+	return r;
+}
+
 } // namespace cluster

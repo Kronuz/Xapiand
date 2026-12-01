@@ -34,6 +34,9 @@
 #include <CLI/CLI.hpp>                            // for CLI::App (command-line parser)
 
 #include "hashes.hh"                              // for fnv1ah32
+#ifdef XAPIAND_TLS
+#include "cluster/server.h"                       // for cluster::token_command
+#endif
 #include "memory_stats.h"                        // for get_total_ram
 #include "package.h"                              // for Package::VERSION
 #include "xapiand_strings.hh"                             // for strings::lower
@@ -192,17 +195,34 @@ parseOptions(int argc, char** argv)
 		app.add_option("--tls-key", tls_key, "The PEM private key for --tls-cert; refused when readable by group or others.");
 		app.add_option("--tls-max-connections", tls_max_connections, "Most TLS connections held at once (default 1024).");
 #endif
-		std::string cluster_cert, cluster_key, cluster_ca;
+		std::string cluster_token;
 		unsigned int cluster_port = 0;
 		std::vector<std::string> seeds;
 		bool no_multicast = false;
+		CLI::App* token_cmd = nullptr;
+		CLI::App* token_create = nullptr;
+		CLI::App* token_list = nullptr;
+		CLI::App* token_revoke = nullptr;
+		std::string token_ttl;
+		std::string token_uses;
+		std::string token_id;
 #ifdef XAPIAND_TLS
-		app.add_option("--cluster-cert", cluster_cert, "Run in a cluster: this node's PEM certificate chain, whose URI spiffe://<cluster id>/xapiand/node/<id> names it (with --cluster-key and --cluster-ca).");
-		app.add_option("--cluster-key", cluster_key, "The PEM private key for --cluster-cert.");
-		app.add_option("--cluster-ca", cluster_ca, "The cluster CA's PEM certificate: it signs every node's certificate.");
+		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
 		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
 		app.add_option("--seed", seeds, "HOST[:PORT] of a member to join through; repeatable.");
 		app.add_flag("--no-multicast", no_multicast, "Neither announce the cluster port nor join through announced ones.");
+		token_cmd = app.add_subcommand("token", "Join tokens of the node running at -D, over its local socket.");
+		token_cmd->require_subcommand(1);
+		token_cmd->fallthrough();
+		token_create = token_cmd->add_subcommand("create", "Make a join token (and open a cluster of one to joins) and print the run command that uses it.");
+		token_create->add_option("--ttl", token_ttl, "How long it lives: digits and s, m, h or d, or never (default 24h).");
+		token_create->add_option("--uses", token_uses, "How many joins it admits (default unlimited).");
+		token_create->fallthrough();
+		token_list = token_cmd->add_subcommand("list", "The cluster's tokens: id, state, expiry and uses left, never a secret.");
+		token_list->fallthrough();
+		token_revoke = token_cmd->add_subcommand("revoke", "Revoke a token by its id.");
+		token_revoke->add_option("id", token_id, "The token's id, as token list shows it.")->required();
+		token_revoke->fallthrough();
 #endif
 
 		bool iterm2 = false;
@@ -275,6 +295,26 @@ parseOptions(int argc, char** argv)
 		app.add_option("-D,--database", database, "Path to the root of the node.");
 
 		app.parse(argc, argv);
+
+#ifdef XAPIAND_TLS
+		if (token_cmd && token_cmd->parsed()) {
+			const auto state = database + "/.xapiand/cluster";
+			if (token_create->parsed()) {
+				std::string query;
+				if (!token_ttl.empty()) {
+					query += "ttl=" + token_ttl;
+				}
+				if (!token_uses.empty()) {
+					query += (query.empty() ? "" : "&") + std::string("uses=") + token_uses;
+				}
+				std::exit(cluster::token_command(state, "POST", "/:cluster/tokens" + (query.empty() ? "" : "?" + query)));
+			}
+			if (token_list->parsed()) {
+				std::exit(cluster::token_command(state, "GET", "/:cluster/tokens"));
+			}
+			std::exit(cluster::token_command(state, "DELETE", "/:cluster/tokens/" + token_id));
+		}
+#endif
 
 #ifdef XAPIAND_RANDOM_ERRORS
 		o.random_errors_db = random_errors_db;
@@ -357,9 +397,7 @@ parseOptions(int argc, char** argv)
 		o.tls_cert = tls_cert;
 		o.tls_key = tls_key;
 		o.tls_max_connections = tls_max_connections;
-		o.cluster_cert = cluster_cert;
-		o.cluster_key = cluster_key;
-		o.cluster_ca = cluster_ca;
+		o.cluster_token = cluster_token;
 		if (cluster_port) {
 			o.cluster_port = cluster_port;
 		}
@@ -446,12 +484,6 @@ parseOptions(int argc, char** argv)
 		};
 		if (tls_cert.empty() != tls_key.empty()) {
 			usage_error("Option invalid: --tls-cert and --tls-key go together");
-		}
-		if (cluster_cert.empty() != cluster_key.empty() || cluster_cert.empty() != cluster_ca.empty()) {
-			usage_error("Option invalid: --cluster-cert, --cluster-key and --cluster-ca go together");
-		}
-		if (cluster_cert.empty() && (cluster_port || !seeds.empty() || no_multicast)) {
-			usage_error("Option invalid: --cluster-port, --seed and --no-multicast need --cluster-cert");
 		}
 		if (cluster_port > 65535) {
 			usage_error("Option invalid: --cluster-port is a TCP port");

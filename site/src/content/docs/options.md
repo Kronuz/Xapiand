@@ -393,18 +393,34 @@ anyone who can reach the port can use the API.
 
 ## Cluster
 
-A node joins a cluster only when it is given a certificate; without one it runs alone, binds
-only `--port`, and sends nothing to other nodes.
+Every node is a member of a cluster. Its identity (its key, its certificate and the cluster's
+certificate authority) lives in `.xapiand/cluster` of the data directory, mode `0700`, and no
+option names a key or a certificate.
 
-- `--cluster-cert`, `--cluster-key` and `--cluster-ca` (PEM files, given together): this
-  node's certificate and key, and the cluster's certificate authority, which signs every
-  node's certificate. The certificate's URI `spiffe://<cluster id>/xapiand/node/<id>` names
-  the cluster (32 hex digits) and the node. Node 1 holds the cluster's records.
+- Started on an empty data directory without a token, the node founds a cluster of one: it
+  binds only `--port` and sends nothing to other nodes until `xapiand token create`.
+- `--token TOKEN`, or the `XAPIAND_TOKEN` environment variable (preferred: other local users
+  can read a process's arguments), joins an empty data directory to the token's cluster
+  through `--seed`, retrying until a member answers; it never founds. A member ignores a token
+  of its own cluster; a member of another cluster, an expired, revoked, used or malformed token
+  ends the start with a message naming it.
 - `--cluster-port` sets the node-to-node port (9880). Every link on it is TLS, authenticated
-  by the cluster's certificate authority; there is no plain mode.
+  by the cluster's certificate authority; there is no plain mode and no flag that turns
+  authentication off.
 - `--seed HOST[:PORT]` names a member to join through; repeat it for more.
 - `--no-multicast` stops announcing the cluster port on the local network and joining
   through announced ones.
+
+Tokens are managed on the node's local socket (`.xapiand/cluster/control.sock`, mode `0600`,
+answering only its owner's user id), never over HTTP:
+
+- `xapiand token create [--ttl D|never] [--uses N] -D DIR` makes a token, 24 hours and
+  unlimited uses by default (`D` is digits and `s`, `m`, `h` or `d`), opens a cluster of one's
+  cluster port, and prints the token with the run command that uses it. The token is printed
+  once; the cluster keeps only its hash.
+- `xapiand token list -D DIR` lists the tokens by id, state (`live`, `expired`, `revoked` or
+  `used`), expiry and uses left.
+- `xapiand token revoke ID -D DIR` revokes one; rotation is a create, then a revoke.
 
 ## Environment
 

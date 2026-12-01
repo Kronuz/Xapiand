@@ -37,6 +37,7 @@
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
 
+#include "cluster/control.h"
 #include "cluster/identity.h"
 #include "cluster/node.h"
 #include "hosts.h"
@@ -50,7 +51,8 @@
 #include <future>     // for std::promise
 #include <mutex>      // for std::mutex
 #include <random>     // for std::random_device
-#include <unistd.h>   // for getpid
+#include <sys/stat.h>  // for stat
+#include <unistd.h>   // for getpid, geteuid
 
 #include <asio/ip/multicast.hpp>
 #include <asio/ip/udp.hpp>
@@ -528,6 +530,172 @@ void test_join() {
 	std::filesystem::remove_all(dir);
 }
 
+
+// A8: two foundings are two clusters; a joiner refuses a member whose CA is not its token's pin,
+// and a member refuses a token of another cluster or another secret.
+void test_clusters() {
+	namespace ct = kronuz::consensus::transport;
+	const auto dir = std::filesystem::current_path() / ("test_clusters." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	auto a = cluster::found_cluster(dir / "a", "a"), b = cluster::found_cluster(dir / "b", "b");
+	CHECK(a.identity.cluster != b.identity.cluster);
+	CHECK(a.record.ca != b.record.ca);
+	Member one, two;
+	const auto start = [&](Member& m, cluster::Founded& f, const char* root) {
+		cluster::NodeOptions o;
+		o.node = f.identity.node;
+		o.cluster = f.identity.cluster;
+		o.tls = f.identity.tls;
+		o.name = root;
+		o.dial = 1s;
+		o.root = dir / root;
+		o.founding = f.record;
+		m.begin(std::move(o));
+	};
+	start(one, a, "root-a");
+	start(two, b, "root-b");
+	const auto mint = [&](Member& m) {
+		std::string text;
+		until([&] {
+			std::promise<std::optional<cluster::IssuedToken>> p;
+			auto f = p.get_future();
+			m.node->at_home([&] { m.node->mint_token(std::nullopt, 0, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			auto t = f.get();
+			if (t)
+				text = t->text;
+			return t.has_value();
+		}, 5s);
+		return text;
+	};
+	const auto ta = mint(one), tb = mint(two);
+	CHECK(!ta.empty() && !tb.empty() && ta != tb);
+	const auto at_b = std::vector<cluster::PeerAddress>{{"127.0.0.1", two.node->port()}};
+	const auto refusal = [&](const std::string& text, const char* name) -> std::string {
+		try {
+			cluster::join_cluster(dir / name, text, at_b, name, 5s);
+		} catch (const ct::JoinRefused& e) {
+			return std::string(ct::join_fault_name(e.fault)) + ":" + e.reason;
+		} catch (const std::exception& e) {
+			return std::string("error:") + e.what();
+		}
+		return "joined";
+	};
+	// A's token at B: the joiner refuses a member of another cluster before its secret goes out.
+	const auto a_at_b = refusal(ta, "a-at-b");
+	CHECK_EQ(a_at_b.substr(0, 8), std::string("cluster:"));
+	// B's cluster with A's CA pin: the joiner refuses B, whose CA is not the token's pin.
+	auto pinned = ct::decode_join_token(tb);
+	pinned.ca = ct::decode_join_token(ta).ca;
+	CHECK_EQ(refusal(ct::encode_join_token(pinned), "pinned").substr(0, 3), std::string("ca:"));
+	// B's cluster and pin with A's secret: B knows no such secret.
+	auto stolen = ct::decode_join_token(tb);
+	stolen.secret = ct::decode_join_token(ta).secret;
+	CHECK_EQ(refusal(ct::encode_join_token(stolen), "stolen"), std::string("token:token"));
+	CHECK_EQ(one.members(), 1u);
+	CHECK_EQ(two.members(), 1u);
+	std::printf("clusters: two foundings, two ids and CAs; another CA, cluster and secret refused\n");
+	two.node.reset();
+	one.node.reset();
+	std::filesystem::remove_all(dir);
+}
+
+// The state directory's table (resolve_identity): each refusal by name, none holding the secret.
+void test_resolve() {
+	namespace ct = kronuz::consensus::transport;
+	const auto dir = std::filesystem::current_path() / ("test_resolve." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	const std::vector<cluster::PeerAddress> none;
+	const auto error = [&](const std::filesystem::path& d, const std::string& token) -> std::string {
+		try {
+			cluster::resolve_identity(d, token, none, "n", "c", 1s);
+		} catch (const std::exception& e) {
+			return e.what();
+		}
+		return "ran";
+	};
+	// Nothing and no token founds; a saved identity runs as itself.
+	auto first = cluster::resolve_identity(dir / "a", "", none, "n", "c", 1s);
+	CHECK(first.founded && !first.joined && first.identity.node == 1u);
+	auto again = cluster::resolve_identity(dir / "a", "", none, "n", "c", 1s);
+	CHECK(!again.founded && again.identity.cluster == first.identity.cluster);
+	// A member ignores a token of its own cluster.
+	ct::JoinToken own{first.identity.cluster, {}, std::string(ct::join_secret_bytes, 's')};
+	auto member = cluster::resolve_identity(dir / "a", ct::encode_join_token(own), none, "n", "c", 1s);
+	CHECK(!member.joined && member.identity.node == 1u);
+	// Another cluster's token at a member: refused naming both ids.
+	ct::JoinToken foreign{first.identity.cluster, {}, std::string(ct::join_secret_bytes, '\x5a')};
+	foreign.cluster[0] = char(foreign.cluster[0] ^ 2);
+	const auto text = ct::encode_join_token(foreign);
+	const auto e1 = error(dir / "a", text);
+	CHECK(e1.find("refused: cluster") != std::string::npos);
+	CHECK(e1.find(cluster::hex(first.identity.cluster)) != std::string::npos);
+	CHECK(e1.find(cluster::hex(foreign.cluster)) != std::string::npos);
+	// A malformed token: refused naming it, never founding.
+	const auto e2 = error(dir / "b", "DTJT0002nothex");
+	CHECK(e2.find("refused: malformed") != std::string::npos);
+	CHECK(!std::filesystem::exists(dir / "b" / "node.pem"));
+	// A token with no seed to ask: never founds.
+	const auto e3 = error(dir / "c", text);
+	CHECK(e3.find("no seed") != std::string::npos);
+	CHECK(!std::filesystem::exists(dir / "c" / "node.pem"));
+	// A saved key and no certificate, no token: refused naming the token.
+	std::filesystem::create_directories(dir / "d");
+	ct::save_join_key(dir / "d", ct::fresh_join_key());
+	const auto e4 = error(dir / "d", "");
+	CHECK(e4.find("refused: token") != std::string::npos);
+	CHECK(!std::filesystem::exists(dir / "d" / "node.pem"));
+	// No message holds the secret, in text or in hex.
+	std::string secret_hex;
+	for (unsigned char c : foreign.secret)
+		secret_hex += "0123456789abcdef"[c >> 4], secret_hex += "0123456789abcdef"[c & 15];
+	for (const auto& e : {e1, e2, e3, e4})
+		CHECK(e.find(text) == std::string::npos && e.find(secret_hex) == std::string::npos && e.find(foreign.secret) == std::string::npos);
+	std::printf("resolve: founds, runs, ignores its own token; cluster, malformed, no seed and token refused by name\n");
+	std::filesystem::remove_all(dir);
+}
+
+// The local socket: mode 0600, its owner's routes, anyone else refused 403 before any route runs.
+void test_socket() {
+	const auto dir = std::filesystem::current_path() / ("test_socket." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	const auto path = std::filesystem::relative(dir / "s.sock");
+	std::atomic<int> routed{0};
+	const auto handler = [&](cluster::ControlRequest r, std::function<void(cluster::ControlAnswer)> done) {
+		++routed;
+		done({200, r.method + " " + r.path + " uses=" + r.query["uses"] + "\n"});
+	};
+	{
+		cluster::ControlSocket mine(path, handler, ::geteuid());
+		mine.start();
+		struct stat st {};
+		CHECK(::stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+		const auto a = cluster::control_call(path, "POST", "/:cluster/tokens?ttl=1h&uses=2");
+		CHECK_EQ(a.status, 200);
+		CHECK_EQ(a.body, std::string("POST /:cluster/tokens uses=2\n"));
+		CHECK_EQ(routed.load(), 1);
+	}
+	CHECK(!std::filesystem::exists(path));
+	{
+		// Another uid's socket: this process is "another user" to it.
+		cluster::ControlSocket theirs(path, handler, ::geteuid() + 1);
+		theirs.start();
+		const auto a = cluster::control_call(path, "GET", "/:cluster/tokens");
+		CHECK_EQ(a.status, 403);
+		CHECK(a.body.find("answers uid " + std::to_string(::geteuid() + 1) + " only") != std::string::npos);
+		CHECK_EQ(routed.load(), 1);
+	}
+	{
+		cluster::ControlSocket mine(path, handler, ::geteuid());
+		mine.start();
+		const auto a = cluster::control_call(path, "GET", "/:cluster/tokens?" + std::string(cluster::max_control_request, 'x'));
+		CHECK_EQ(a.status, 400);
+		CHECK_EQ(routed.load(), 1);
+	}
+	CHECK_EQ(cluster::control_call(path, "GET", "/").status, 0);
+	std::printf("socket: 0600, its owner's routes, another uid 403, a long request 400, gone at stop\n");
+	std::filesystem::remove_all(dir);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -535,7 +703,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

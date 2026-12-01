@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::unique_ptr
@@ -36,18 +37,23 @@ namespace cluster {
 inline constexpr std::uint16_t default_cluster_port = 9880;
 
 struct ServerOptions {
-	// PEM files: this node's certificate chain and key, and the cluster CA. The certificate's URI
-	// `spiffe://<cluster id: 32 hex digits>/xapiand/node/<node id>` names the cluster and the node.
-	std::string cert, key, ca;
+	// The state directory: node.key, node.pem and ca.pem (ca.key on a founder), the `open` marker
+	// once a token was made, and the local socket `control.sock`; made 0700.
+	std::string state;
+	// --token or XAPIAND_TOKEN: an empty state directory joins its cluster with it; none founds one.
+	std::string token;
+	std::chrono::milliseconds join_limit = std::chrono::hours(24 * 365);  // a token join's wait
+	std::function<bool()> stopping;           // a token join's wait ends once it answers true
 	std::string bind;                         // the cluster port's address, as others dial it
 	std::uint16_t port = default_cluster_port;
 	std::vector<std::string> seeds;           // --seed HOST[:PORT], the port defaulting to 9880
 	bool multicast = true;                    // announcements, and the announced ports as seeds
 	std::string name, http;                   // as this node's keepalive reports them
+	std::string cluster;                      // the cluster's name, as a founding records it
 	std::string root;                         // the root group's directory, held by node 1
 	std::uint64_t boot = 0;                   // this process start's random id
 	enum class Level { notice, warning };
-	std::function<void(Level, const std::string&)> log;  // from the cluster's loop: liveness, refusals
+	std::function<void(Level, const std::string&)> log;  // liveness, refusals, joins; never a secret
 };
 
 struct ServerMember {
@@ -58,7 +64,8 @@ struct ServerMember {
 
 class Server {
   public:
-	// Reads the certificates and binds the cluster port; throws std::runtime_error naming what failed.
+	// Resolves the identity (founding, or joining with the token, waiting for a member) and binds
+	// the local socket, and the cluster port once open; throws std::runtime_error naming what failed.
 	explicit Server(ServerOptions options);
 	~Server();
 	Server(const Server&) = delete;
@@ -69,12 +76,17 @@ class Server {
 	void stop();  // idempotent
 
 	std::uint64_t node() const noexcept;
-	std::uint16_t port() const noexcept;
+	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 	std::vector<ServerMember> members();  // the directory as this node applied it
 
   private:
 	struct Impl;
 	std::unique_ptr<Impl> impl_;
 };
+
+// One `xapiand token ...` call (`POST /:cluster/tokens?ttl=D&uses=N`, `GET /:cluster/tokens`,
+// `DELETE /:cluster/tokens/ID`) to the node whose state directory is `state`: prints the answer,
+// stdout when it succeeded, and returns the exit code (0, or 1 when refused or unanswered).
+int token_command(const std::string& state, const std::string& method, const std::string& target);
 
 } // namespace cluster

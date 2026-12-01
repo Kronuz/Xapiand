@@ -90,4 +90,19 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 						  std::string detail, std::chrono::milliseconds limit,
 						  std::function<void(const std::string&)> waiting = {});
 
+// The identity a run starts as, by its state directory and `token` (empty: none), as the table in
+// docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
+// ignoring a token of its own cluster; nothing founds without a token and joins with one; a saved
+// key alone needs the token. Throws std::runtime_error naming the refusal, in `name (detail)` form:
+// `cluster` (another cluster's token), `token` (a key and no token), or the join's (`malformed`,
+// `expired`, `revoked`, `used`, `token`, `ca`, `cluster`). No message holds the token's secret.
+struct Resolved {
+	NodeIdentity identity;
+	bool founded = false;  // founded now, named `cluster`: the root starts from founder_record's
+	bool joined = false;   // joined now with the token, its join detail `node`
+};
+Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
+						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
+						  std::function<void(const std::string&)> waiting = {});
+
 } // namespace cluster

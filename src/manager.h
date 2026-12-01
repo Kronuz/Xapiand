@@ -118,7 +118,7 @@ public:
 	std::unique_ptr<http::HttpAsioService> http_service;
 	int http_port = 0;
 
-	// The cluster side, with --cluster-cert only: started before the node is set up, stopped first at the join.
+	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
 	std::unique_ptr<cluster::Server> cluster_server;
 
 	std::unique_ptr<SchemasLRU> schemas;

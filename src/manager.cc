@@ -863,26 +863,26 @@ XapiandManager::run()
 }
 
 
-// With --cluster-cert, the cluster side starts on the main thread before the loop and the HTTP listeners: its
-// port, membership and, on node 1, the root group in .xapiand/root. Without it nothing binds or announces.
+// The cluster side starts on the main thread before the loop and the HTTP listeners. Its state lives
+// in .xapiand/cluster: an empty one founds a cluster of one, whose cluster port stays closed until
+// `xapiand token create`, or joins with --token (XAPIAND_TOKEN); node 1 holds the root group in
+// .xapiand/root (docs/mechanisms/cluster-membership.md, "The server").
 void
 XapiandManager::start_cluster()
 {
-	if (opts.cluster_cert.empty()) {
-		return;
-	}
 #ifdef XAPIAND_TLS
 	auto local_node = Node::get_local_node();
 	const auto address = opts.bind_address.empty() ? inet_ntop(local_node->addr()) : opts.bind_address;
 	cluster::ServerOptions o;
-	o.cert = opts.cluster_cert;
-	o.key = opts.cluster_key;
-	o.ca = opts.cluster_ca;
+	o.state = ".xapiand/cluster";
+	o.token = opts.cluster_token;
+	o.stopping = [this] { return atom_sig.load(std::memory_order_relaxed) != 0; };
 	o.bind = address;
 	o.port = static_cast<std::uint16_t>(opts.cluster_port);
 	o.seeds = opts.seeds;
 	o.multicast = opts.multicast;
 	o.name = node_name;
+	o.cluster = opts.cluster_name;
 	o.http = strings::format("{}:{}", address, opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT);
 	o.root = ".xapiand/root";
 	o.boot = random_int(1, std::numeric_limits<std::uint64_t>::max());
@@ -900,7 +900,6 @@ XapiandManager::start_cluster()
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_CONFIG);
 	}
-	L(-LOG_NOTICE, NOTICE_COL, "Cluster node {} listening on TCP {}:{} (TLS)", cluster_server->node(), address, cluster_server->port());
 #endif
 }
 

@@ -143,6 +143,10 @@ void Node::revoke_token(std::uint64_t id, std::function<void(bool)> done) {
 	joins_->revoke(id, std::move(done));
 }
 
+void Node::list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+	joins_->list(std::move(done));
+}
+
 // On the home loop: announces the cluster port, and dials each announced one as a seed.
 void Node::multicast() {
 	seeds_ = std::make_unique<transport::Seeds>(loops_[0]->io.get_executor(), options_.cluster,

@@ -118,6 +118,9 @@ class Node {
 	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
 	// On the home loop, at the root leader: true once token `id` is revoked, false elsewhere.
 	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
+	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
+	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	NodeId id() const noexcept { return options_.node; }
 
   private:
 	struct Loop {

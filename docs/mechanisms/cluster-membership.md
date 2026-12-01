@@ -84,25 +84,61 @@ per backoff and adds no member. An announcement of another cluster is dropped by
 
 ## The server
 
-The server runs the node only with `--cluster-cert`, `--cluster-key` and `--cluster-ca` (PEM files,
-until the token join, M4, writes them); without them it binds the HTTP port alone, opens no UDP
-socket and makes no root directory. `src/cluster/server.h` is the server's one seam: std types
-only, so no consensus, asio or msgpack header reaches `src/manager.cc`, and the cluster libraries
-keep their own msgpack definitions (`src/cluster/CMakeLists.txt`).
+`src/cluster/server.h` is the server's one seam: std types only, so no consensus, asio or msgpack
+header reaches `src/manager.cc`, and the cluster libraries keep their own msgpack definitions
+(`src/cluster/CMakeLists.txt`). Its state directory is `.xapiand/cluster` of the data directory,
+made `0700`: `node.key`, `node.pem`, `ca.pem`, a founder's `ca.key`, the `open` marker and the local
+socket `control.sock`. `resolve_identity` (`src/cluster/identity.h`) reads it by the design's table:
+
+| The state directory holds | Without a token | With `--token` or `XAPIAND_TOKEN` |
+|---|---|---|
+| nothing | founds a cluster of one (`found_cluster`), logged as a warning naming the id | joins through `--seed`, waiting 100 ms doubling to 5 s and logging `waiting on cluster <id>` each round; never founds |
+| a key and no certificate | refused: `token` | joins with the saved key: the same node |
+| an identity of the token's cluster | runs | runs, ignoring the token |
+| an identity of another cluster | runs | refused: `cluster`, naming both ids |
+
+A join refusal ends the start (`EX_CONFIG`) as `the token is refused: <name>`, the name one of
+`malformed`, `version`, `token`, `expired`, `revoked`, `used`, `ca` (the member's CA is not the
+token's pin; the secret never went out) or `cluster`. No message, log line or listing holds a token
+or its secret: tokens are printed only by `token create`, and the root keeps each secret's SHA-256.
+
+A founder keeps its cluster port closed (HTTP alone, no UDP socket) until its first `token create`,
+which writes `open`, binds the port, starts the node and its announcements, and mints; every start
+after opens it too. A joined node always opens it. Node 1 holds the root group in `.xapiand/root`,
+as the founder's id does until tokens place the root's replicas.
 
 | Option | What it gives the node |
 |---|---|
-| `--cluster-cert` | the node id and the cluster id, from the URI `spiffe://<32 hex digits>/xapiand/node/<id>`; refused at start when it names none or two |
+| `--token`, `XAPIAND_TOKEN` | the join of an empty state directory; ignored by a member of its cluster |
 | `--cluster-port` | the cluster port, 9880 by default, bound on `--bind-address` or the node's detected address, which is also the address it reports |
 | `--seed HOST[:PORT]` | a seed, repeatable; the port defaults to 9880 |
 | `--no-multicast` | no announcements and no announced seeds |
 
 `XapiandManager::run` starts it on the main thread before the node is set up, so the cluster port
-listens before the HTTP one; a certificate or port that fails ends the start with `EX_CONFIG`. Node
-1 holds the root group in `.xapiand/root` of the data directory, as the founder's id does until the
-token join places the root's replicas. `join()` stops it first, before the HTTP side drains, so no
-keepalive or announcement leaves a stopping node. Liveness transitions, refusals and each directory
-applied are logged (`cluster: node 3 suspect -> down`, `cluster: directory version 3, 3 members`).
+listens before the HTTP one; a refusal or a port that fails ends the start with `EX_CONFIG`, and a
+signal ends a join's wait at its next round. `join()` stops it first, before the HTTP side drains,
+so no keepalive or announcement leaves a stopping node. Liveness transitions, refusals and each
+directory applied are logged (`cluster: node 3 suspect -> down`, `cluster: directory version 3, 3
+members`).
+
+## The local socket
+
+The membership routes are served only on `control.sock` (`src/cluster/control.h`), never on HTTP,
+where a local proxy would forward remote requests from loopback; on HTTP they answer 404. One
+HTTP/1.1 request per connection, at most 4,096 bytes, on a thread of its own:
+
+| Route | `xapiand` command | Answer |
+|---|---|---|
+| `POST /:cluster/tokens?ttl=D&uses=N` | `token create [--ttl D\|never] [--uses N]` | opens a closed founder, mints at the root leader, prints the token and `XAPIAND_TOKEN=... xapiand --seed HOST:PORT` |
+| `GET /:cluster/tokens` | `token list` | id, state, expiry, uses left; never a secret |
+| `DELETE /:cluster/tokens/ID` | `token revoke ID` | revoked, or 404 for no such token |
+
+A non-local caller is refused three ways: the socket is a Unix socket, so nothing off the host
+reaches it; it is mode `0600` inside a `0700` directory, so another user cannot connect; and each
+connection's peer credentials (`SO_PEERCRED` on Linux, `getpeereid` elsewhere) must be the server's
+effective uid, or it answers 403 before any route runs. A node that does not lead the root group
+answers 503 naming the leader. The command `chdir`s into the state directory and connects by the
+relative name, so the socket's path fits `sun_path` wherever the data lives.
 
 ## Admission: three steps per boot
 

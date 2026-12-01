@@ -54,9 +54,9 @@ extern struct opts_t {
 	std::string tls_cert, tls_key;
 	std::size_t tls_max_connections = 1024;
 	unsigned int http_port = XAPIAND_HTTP_SERVERPORT;
-	// The cluster side (src/cluster/server.h), on only with --cluster-cert: until the token join (M4), this
-	// node's certificate, its key and the cluster CA are PEM files the operator gives.
-	std::string cluster_cert, cluster_key, cluster_ca;
+	// The cluster side (src/cluster/server.h): its identity lives in .xapiand/cluster; --token (or
+	// XAPIAND_TOKEN) joins an empty one to the token's cluster, none founds a cluster of one.
+	std::string cluster_token;
 	unsigned int cluster_port = 9880;
 	std::vector<std::string> seeds;          // --seed HOST[:PORT]
 	bool multicast = true;                   // --no-multicast turns announcements off
