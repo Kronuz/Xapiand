@@ -27,10 +27,17 @@ import http.client, json, os, shutil, socket, subprocess, sys, tempfile, time
 
 binary = os.path.abspath(sys.argv[1])
 work = tempfile.mkdtemp(prefix="dsl-date-")
+# As root (FreeBSD CI), xapiand needs a user to switch to: nobody, owning the work directory.
+as_user = []
+if os.geteuid() == 0:
+    import pwd
+    pw = pwd.getpwnam("nobody")
+    os.chown(work, pw.pw_uid, pw.pw_gid)
+    as_user = ["--uid", str(pw.pw_uid), "--gid", str(pw.pw_gid)]
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
-node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D", os.path.join(work, "data")],
+node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D", os.path.join(work, "data")] + as_user,
                         stdout=open(os.path.join(work, "node.log"), "w"), stderr=subprocess.STDOUT)
 failures = 0
 

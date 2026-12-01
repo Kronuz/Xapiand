@@ -38,7 +38,14 @@ import time
 
 BIN = os.path.abspath(sys.argv[1])
 PORT = int(os.environ.get("PORT", str(21000 + random.randrange(5000))))
-SCRATCH = tempfile.mkdtemp(prefix="date_http_", dir=os.path.expanduser("~/.scratch"))
+SCRATCH = tempfile.mkdtemp(prefix="date_http_")
+# As root (FreeBSD CI), xapiand needs a user to switch to: nobody, owning the scratch directory.
+AS_USER = []
+if os.geteuid() == 0:
+    import pwd
+    _pw = pwd.getpwnam("nobody")
+    os.chown(SCRATCH, _pw.pw_uid, _pw.pw_gid)
+    AS_USER = ["--uid", str(_pw.pw_uid), "--gid", str(_pw.pw_gid)]
 failures = []
 
 
@@ -63,7 +70,7 @@ def check(ok, what, got=None):
 
 def main():
     data_dir = os.path.join(SCRATCH, "data")
-    node = subprocess.Popen(["timeout", "240", BIN, "--port", str(PORT), "--name", "datehttp", "-D", data_dir],
+    node = subprocess.Popen(["timeout", "240", BIN, "--port", str(PORT), "--name", "datehttp", "-D", data_dir] + AS_USER,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(240):
