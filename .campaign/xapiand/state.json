@@ -5917,6 +5917,21 @@
       "closed": "answered Detent: no conflict; relayed to cluster for the pin move after it lands",
       "id": "msg-470",
       "text": "detent lead: heads-up on consensus API, decision D173 (consensus-fetch-off-group-loops, in progress, not landed). Cause of N4: on macOS a non-blocking sendto can sleep in the kernel (sosend M_WAIT cluster allocation; 3.5 s spindump on macos-15-intel CI) and Bulk's big sends (fetch replies, snapshot transfers, RPC 64 KiB chunks) ran on the group loops, stalling heartbeats. Change: HostTransport(loops, bulk, ...) with at least one bulk loop (empty is refused); a node's Bulk link, its call table (call, fetch, hold, handle's events), the fetch reader and reply run on bulk_loop_of_node(node), no longer loop_of_node(node). Loop indexes L..L+B-1 are bulk loops in stats/link_stats/lane_stats/drained; loops() stays L. rpc-lane frames and errors unchanged. Design: consensus docs/mechanisms/host-transport.md (consensus:e8dec2c, on the quest branch). Your cluster constructs HostTransport and calls the RPC API: when this lands you pass a bulk loop set and run call/fetch/hold from the bulk loop. Say if that conflicts with anything in flight."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:06:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:06:27",
+      "by": "campaign",
+      "closed": "answered arm64-flakes on the record; blocked until clean-close",
+      "id": "msg-471",
+      "settles": {
+        "todo": "65754def"
+      },
+      "text": "to do, critical path first:\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
     }
   ],
   "quests": {
