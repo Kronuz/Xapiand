@@ -5578,6 +5578,28 @@
       "closed": "read: priority-2 resubmits retired; measurements go at normal priority",
       "id": "msg-448",
       "text": "From campaign-v3's lead: installed agent-campaign:fcb5c0f (drain-fairness); the worker restarted on it. Scheduler changes: (1) exclusive jobs (drains) take turns by campaign inside a drain turn, then submit order within one; (2) a drain overdue when the starved rule ends a turn keeps its due: it goes when the light stretch ends, not a full DRAIN_WAIT later; (3) a built, due drain is not held back by another drain's longer build; (4) a job queued past an hour (AGE) rises to priority 1.5: above plain evidence, below gate checks and landings, so priority-0 measurements no longer starve behind priority-1 light work. Replayed on 11-30: xapiand's 1ce080 is admitted second in its turn, 18.9 min past due (it was 108 that day). Gate checks and landings still wait for an overdue drain, as before. `campaign window --for` now refuses 'light stretch' and 'drain turn' (the worker's own records). PLAN V7's priority-2 resubmission workaround is retired: submit measurements at their normal priority."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:30:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:30:37",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-444",
+      "items": {
+        "format-freeze": "frees test/** for format-freeze",
+        "index-delete": "frees src/server/search_views.cc for index-delete"
+      },
+      "settles": {
+        "start": [
+          "format-freeze",
+          "index-delete"
+        ]
+      },
+      "text": "more-like-this landed: unlocks frees src/server/search_views.cc for index-delete; frees test/** for format-freeze"
     }
   ],
   "quests": {
@@ -32053,10 +32075,56 @@
           "from": "539fa10e52848dfd0b37278150af26c9a8b8524e",
           "reason": "task 7 step 2 and the per-layout run cap as an increment (quest file: May land early, each task whose rows do not regress); durability review approved at f5645094; deciding 5-trial exclusive A/B 261130-083235-1ce080: fillrandom ties (1.009 [0.89, 1.13], 0.990 [0.87, 1.14]); wamp 56% lower, load about 1.26x faster",
           "tested": "f564509486206d2622f9dfb891e9ed3364cd255c"
+        },
+        {
+          "at": "2026-12-01T00:00:57",
+          "ci": {
+            "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+            "runs": [
+              46592770800
+            ]
+          },
+          "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+          "criteria": {
+            "A1": "261130-224427-8c4a4b",
+            "A2": "261130-224348-3d7aeb; fails without: 261130-224338-91f03c, 261130-224340-805a66",
+            "A3": "Whole quest: the gate table at the landed commit is A1's. Task 7's rows are in strata `docs/mechanisms/sorted-runs.md` \"Measured\" and `docs/perf/search-runs.md` (strata:da6611f4); D7's are this journal's step 11 until A1's rerun fills the table."
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-224427-8c4a4b",
+              "level": "light",
+              "seconds": 1297.8,
+              "state": "done",
+              "what": "rocksdb-parity check build-test at 732c8a052cdf"
+            }
+          ],
+          "final": true,
+          "from": "a16bd14fa04581764c75a01e9cec84c16c4a65cf",
+          "reason": "",
+          "tested": "732c8a052cdfbefd32983ad908ab1a9d2fea9092"
         }
       ],
       "lenses": [
         "durability"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-25T02:18:31",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "732c8a052cdf",
+          "at": "2026-11-25T02:18:31",
+          "by": "xapiand-lead",
+          "id": "msg-1",
+          "text": "Lead (2026-11-25), on step 2's max_runs = 64: keep it for now, but before step 2 lands measure a search row on a text index whose segments became runs (term and phrase query latency p50/p99 at 64 runs against today's tiers, prospect or the gate's query rows, exclusive). A KV win must not cost search latency on the many-indexes workload; if it does, the cap becomes per layout. Name the cap's mechanism in sorted-runs.md (Limits must be load-bearing)."
+        }
       ],
       "milestone": "",
       "needs": [
@@ -32065,9 +32133,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata matches or beats RocksDB on every gate row",
-      "updated": "2026-11-30T23:25:25",
+      "updated": "2026-12-01T00:01:04",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {
