@@ -16055,11 +16055,15 @@
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
+      "reason": "held until cluster lands so the freeze review sees cluster's formats (owner decision open, lead default hold, 2026-12-01)",
       "repo": "../strata",
       "risk": "critical",
-      "status": "planned",
+      "status": "blocked",
       "title": "The freeze-readiness review before the first release",
-      "updated": "2026-11-20T18:28:33"
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-01T02:21:54"
     },
     "format13": {
       "accepted": {},
