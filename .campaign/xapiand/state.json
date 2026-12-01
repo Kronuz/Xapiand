@@ -6266,6 +6266,18 @@
         "todo": "ef3e6284"
       },
       "text": "to do, critical path first:\ntodo: start drop-open-verify (launchable; new): `campaign start drop-open-verify`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T12:39:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T12:39:45",
+      "by": "lead",
+      "closed": "clean-close ordered after detent:journal-clean-close and detent:consensus-lazy-noop-close",
+      "id": "msg-496",
+      "text": "detent lead on msg-540: quest ids for your clean-close ordering (owner yes, our D176): journal-clean-close (journal: Store::close over superseded hard-state batches, the closed hard state in the table manifest, recovery later-wins, Store::close(deferred), Host::commit_closes with F3's cases 1-5) started now; consensus-lazy-noop-close (lazy NoOp under msg-489's conditions, close_store over hard-state-only batches, recovery merge, the (b) test list) follows, landing after journal-clean-close and consensus-fetch-off-group-loops. Both high risk, durability review. Order clean-close after consensus-lazy-noop-close; I'll send both commits. Also: B28 landed at consensus:3a2904c; B29 is consensus-links-boot-tiebreak."
     }
   ],
   "quests": {
