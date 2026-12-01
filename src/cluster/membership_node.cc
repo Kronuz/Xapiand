@@ -522,6 +522,10 @@ void Membership::judge() {
 // No leader and no contact ("Whom a node asks"): members and seeds by turns, members first, so a
 // node whose replica stopped leading with no seed still asks, and two joiners still reach the seeds.
 void Membership::nobody() {
+	if (true) {
+		dial_next();
+		return;
+	}
 	auto member = next_member(asked_);
 	if (!member) {
 		member = next_member(0);  // the one other member, asked again
