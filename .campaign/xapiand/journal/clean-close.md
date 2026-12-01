@@ -1,15 +1,26 @@
 # clean-close: journal
 
-State: blocked on lead: a clean close's writes are in strata's group close and journal's Host::close_group, outside the file set (Blocked on); probe job 261201-072553-927204 reruns the diagnosis
+State: ready for design review (docs/mechanisms/clean-close.md); probe jobs 261201-072553-927204 (release) and 261201-073018-11acac (ASan) running, their numbers fill the note's (e)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: stopped at the predicate step, which needs strata (and journal) files.
+Nothing: the design note waits for the lead's design review (durability) and Detent's lead on consensus's rule.
 
 ## Next
 
-1. On the lead's ruling, implement the chosen option; turn the probes in tests/test_pool.cc into A1/A2's tests.
+1. Fill the note's (e) from jobs 927204 and 11acac.
+2. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes() and the A1/A2 tests.
+
+## Messages
+
+- msg-1 (lead's ruling: option 1 with consensus's NoOp-only tail, then option 2; option 3 rejected; design first):
+  wrote docs/mechanisms/clean-close.md with (a) the predicate and its completeness table, (b) consensus's
+  closed_state and rebase over a NoOp-only tail, (c) the journal's staged close records and commit_closes(),
+  (d) crash points, (e) today's costs and the expected t10 Stop 3, and the files per repository. Finding while
+  writing: journal's Store::close requires a checkpoint covering every batch, so (b) needs a rebase record
+  (manifest only, no artifact); and (a)+(b) alone leave one journal sync per close, so (c) is needed for t10's
+  bound under load, not only a follow-on. No strata, consensus or journal file edited.
 
 ## Findings
 
@@ -78,7 +89,7 @@ index sync, no checkpoint" if 2 is deferred. Measure A3 after 1 alone first: the
 | A1 | none yet; diagnosis probe job 261201-072553-927204 (261201-072538-033c48 cancelled: its filter ran one probe) |
 | A2 | none yet |
 | A3 | none yet |
-| A4 | none yet |
+| A4 | docs/mechanisms/clean-close.md (design; the implemented version follows the fix) |
 
 ## Result
 
