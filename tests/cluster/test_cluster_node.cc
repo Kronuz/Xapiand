@@ -294,16 +294,20 @@ void announce(const Announcement& a, std::chrono::milliseconds span) {
 		socket.send_to(asio::buffer(bytes), to);
 }
 
+bool root_is(Cluster& c, const std::set<NodeId>& running, const std::set<NodeId>& voters);
+
 void test_forged() {
 	choose_interface();
-	Cluster c(true);
+	Cluster c(true, true, 3, true);
 	if (!until([&] { return c.formed(); }, 10s)) {
 		c.dump("forged formation");
 		CHECK(false);
 	}
-	// The settled version: the root records its member list after formation, a version of its own.
-	const auto version = c.settled();
-	CHECK(version != 0);
+	// The root grows to three voters once the leader's table knows the nodes up, each step a
+	// version (the configuration, then its member list recorded): the version from then on.
+	CHECK(until([&] { return root_is(c, {1, 2, 3}, {1, 2, 3}); }, 20s));
+	const auto version = c[1].version();
+	CHECK(until([&] { return c.formed(version); }, 5s));
 	// Node 4: a genuine certificate of this cluster's CA; node 5: another CA's.
 	Host genuine(4), rogue(5);
 	genuine.open_alone(c.certs, "node4", cluster_id('X'));
@@ -322,6 +326,9 @@ void test_forged() {
 		CHECK(!c[n].lists(4));
 		CHECK(!c[n].lists(5));
 		CHECK_EQ(c[n].version(), version);
+		if (c[n].version() != version)
+			std::fprintf(stderr, "forged: node %llu at version %llu, settled at %llu\n", static_cast<unsigned long long>(n),
+						 static_cast<unsigned long long>(c[n].version()), static_cast<unsigned long long>(version));
 		refused = refused || c[n].refused("tls") || c[n].refused("unpinned");
 		other_cluster += c[n].node->at_home([&] { return c[n].node->seeds()->stats().cluster; });
 	}

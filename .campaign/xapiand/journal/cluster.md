@@ -53,6 +53,15 @@ sync the directory (`erase_ca_key`); a failed delete is retried at the next star
 founder necessarily leads when found commits (nothing joins before the record holds the CA). Test: process
 `tokens` checks `ca.key` is gone within 5 s of the first token; `three` restarts node1 without it. Control
 `mutant/xapiand/cluster-ca-key-kept` (the delete skipped). Note doc updated.
+forged again (lead's msg, job 261201-085759-e38e03 failed forged 3 of 15 at Xapiand:a880a5709): `settled()`'s 1 s
+quiet period does not hold. Traced (temporary prints of each root write, reverted): two root-list writes, the first
+right after election (recorded [] -> [1v]), the second ~1.5-1.7 s later (-> [1v 2l]): once the leader's liveness
+table fills (three intervals past its election) the repair adds a learner on node 2. In `Cluster(true)` nodes 2 and 3
+host no root (`replicas` false), so that learner never opens: a harness shape no server runs (every server node
+hosts). Not a redundant write. Fix: forged runs with replicas and waits for the event itself, the recorded root
+naming three voters (`root_is`), then reads the version. Latent in `root` (replicas false, `settled()`): it passed,
+but the same learner add can land after its quiet period; noted for the next round (its restart checks assume node 1
+the lone voter).
 msg-5 (B4 unblocked, pins consensus:901b677, journal:cf2bebb): noted, not moved this session: it is Next 3. The
 move alone does not carry B28's fix (consensus admission.h is unchanged from deb12f7 to 901b677). Planned as
 Xapiand-level FetchContent declarations of consensus and journal ahead of strata's (first declaration wins),
