@@ -1,7 +1,8 @@
 # cluster: journal
 
-State: waiting on jobs 261201-091957-5a3e75 (forged x10 at Xapiand:4745fd0e0), 261201-092003-94323f (three, leave,
-tokens x5), 261201-092006-bd4954 (every cluster test but root_leave_early). Done: controls 261201-085806-e393b6
+State: waiting on jobs 261201-092003-94323f (three, leave,
+tokens x5), 261201-092006-bd4954 (every cluster test but root_leave_early), both at Xapiand:4745fd0e0. Done:
+forged x10 261201-091957-5a3e75 passed 10 of 10 at Xapiand:4745fd0e0; controls 261201-085806-e393b6
 (ca-key-kept: tokens fails at the ca.key check) and 261201-085811-788d9f (join-unavailable-final: three fails, the
 waiter exits 70) failed as required; B28's probe 261201-085816-21d46e: root_leave_early 3 of 3 failed, as expected.
 Superseded: 261201-085759-e38e03 (forged's quiet-period race, fixed at 4745fd0e0), 261201-085802-c353b4
