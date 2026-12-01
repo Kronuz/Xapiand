@@ -1,49 +1,40 @@
 # index-delete: journal
 
-State: waiting on jobs 261201-013553-24a0be 261201-012252-7f8772 261201-012254-83c917 261201-012510-33c239 261201-012458-e9f831 261201-012500-05bccb
+State: ready for review: fix round 1 (F5's suite job 261201-024056-3fc689 running)
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
 
-Fix round 1 (review CHANGES, F1-F5), design passed (msg-1). Built at 84334ce7b + b3fbde3f0:
+Fix round 1 (review CHANGES, F1-F5) is done; the design passed (msg-1). The code is 84334ce7b; the tests and
+mutants are b3fbde3f0, 8a587687a and the mutant trap fix; master is merged (097746536).
 - F1 `index_path::reserved` (one predicate): name_index's `listable`, the view (400 before the
   settings save) and the pool's create (backstop).
 - F2 `IndexGates` in the pool: writes (writable resolve, COMMIT) hold shared until the request
   ends (`Request::gate_holds`); `index_delete::run` holds exclusive; reads `pass`.
 - F3 synced intent `<journal>.deleted/index.<fnv64>` (path + shard keys); `set_journal` claims
-  each pending intent's gate and posts `index_delete::finish` to the control loop.
-- F4 per-cache epoch: `SchemasLRU::forget` and `IndexResolverLRU::invalidate_settings` bump it;
+  each pending intent's gate and posts `index_delete::finish` to the control loop (R12).
+- F4 per-cache epoch (R11): `SchemasLRU::forget`, `IndexResolverLRU::invalidate_settings` bump it;
   inserts check it under the cache's mutex (`slot`, `store_settings`).
-- Tests: test_index_delete (+ reserved paths, gate ordering), new test_index_delete_node
-  (write during delete; schema load and settings reload across a delete; kill -9 at intent,
-  shard, dropped, settings, forgotten, removed, none + restart), live-node test (+ strata 400,
-  portable as root per the lead's F5 note). Mutants: tests/test_index_delete_mutants.sh.
-- Local: all pass; the settings-epoch mutant fails as predicted (500 "Inconsistency in number
-  of replicas", the reviewer's wedge).
+- Tests: test_index_delete (+ reserved paths, gate ordering), test_index_delete_node (write
+  during delete; schema load, settings reload across a delete; kill -9 at intent, shard,
+  dropped, settings, forgotten, removed, none + restart), live-node test (+ strata 400; portable:
+  default TMPDIR, nobody as root). Mutants: tests/test_index_delete_mutants.sh NAME.
 
-Jobs (fix round 1, head b3fbde3f0 / 8a587687a):
-- F1=261201-012237-1893b3 (pass: live-node strata 400, no settings; `strata` first segment created;
-  pool test) + 261201-012241-79aa2a (reserved-pool mutant fails) + 261201-012243-824a51 (reserved-view
-  mutant fails).
-- F2=261201-012237-1893b3 (write during delete waits) + 261201-012244-1d0c3f (no-gate mutant fails)
-  + 261201-012239-3b6384 (reviewer's race_probe_wedge recreate 25: 0 broken, 0 wedged).
-  Gate cost A/B+A/A (exclusive): 261201-012510-33c239 pending (base build 261201-012446-ecf1b5 done).
-- F3=261201-012237-1893b3 (kill -9 at 7 points + restart: whole) + 261201-013553-24a0be (no-recovery
-  mutant, pending; 261201-012246-d557aa was 126: the mutant's check matched any '}', fixed 8a587687a).
-- F4=261201-012237-1893b3 (schema load, settings reload across a delete) + 261201-012248-c07e03
-  (schema-epoch mutant fails) + 261201-012250-5988a8 (settings-epoch mutant fails).
-- F5: the lead's ctest registration is reverted (Xapiand:3355d5728); the test is portable now
-  (default TMPDIR, nobody as root). Cite once re-landed.
-- Round 2 regressions: no-forget 261201-012252-7f8772, version-zero 261201-012254-83c917 (pending).
-- A2 rerun 261201-012502-aceca4 passed; A2 --fails-without 261201-012458-e9f831, A4 docs E2E
-  261201-012500-05bccb (pending).
+## Confirmations (fix round 1)
 
-## Next
+| Finding | Passes at the head | Fails without the fix |
+|---|---|---|
+| F1 strata nested | 261201-012237-1893b3 | 261201-012241-79aa2a (pool check), 261201-012243-824a51 (view check) |
+| F2 write/delete race | 261201-012237-1893b3; race_probe_wedge recreate 25: 0 broken, 0 wedged 261201-012239-3b6384 | 261201-012244-1d0c3f (no gate) |
+| F2 gate cost | A/B+A/A, exclusive: 261201-012510-33c239 (R15: not measurable, no striping) | (none: a cost) |
+| F3 whole or none | 261201-012237-1893b3 (kill -9 at 7 points + restart) | 261201-013553-24a0be (no recovery) |
+| F4 load across a delete | 261201-012237-1893b3 (schema load, settings reload) | 261201-012248-c07e03 (schema epoch), 261201-012250-5988a8 (settings epoch) |
+| F5 in the suite | 261201-024056-3fc689 (ctest test_index_delete_http, registered at 097746536) | (none: registration) |
 
-1. Gate cost A/B (base vs head, with an A/A) as a `--level exclusive` job:
-   tests/test_index_delete_gate_bench.py; stripe the map if head is outside the A/A.
-2. Docs E2E rerun; A2 rerun at the head; F5 once the lead re-lands the ctest registration.
-3. Fill F1=..F5= in Evidence, then "ready for review".
+Same head: round-2 fixes still fail without them, no-forget 261201-012252-7f8772 and
+version-zero 261201-012254-83c917. A2 still holds: 261201-012502-aceca4 passes, and
+261201-012500-05bccb fails without `delete_group` (exit 8). A4 docs E2E 261201-012458-e9f831 is green.
+Withdrawn: 261201-012246-d557aa (126). The mutant check matched any '}'; fixed in 8a587687a.
 
 ## Blocked on
 
@@ -68,8 +59,10 @@ Messages: msg-445 (mine to the lead, file set): answered, file set widened.
 
 DELETE /<index>/ drops each shard (DatabasePool::drop, Host::delete_group), deletes its settings
 documents at any version, forgets its cached settings and schemas, answers 204 (404 when missing).
-Code: src/database/pool.*, shard_group.*, schemas_lru.*, src/server/search_views.cc. Tests:
-tests/test_index_delete.cc, tests/test_index_delete_http.py. Docs: docs/mechanisms/index-delete.md,
+Under the index's gate, with a synced intent that a start finishes, and with cache epochs.
+Code: src/database/index_delete.*, pool.*, shard_group.*, schemas_lru.*, src/index_resolver_lru.*,
+src/index_path.h, src/server/search_views.*. Tests: tests/test_index_delete.cc, test_index_delete_node.cc,
+test_index_delete_http.py, test_index_delete_mutants.sh, test_index_delete_gate_bench.py. Docs: docs/mechanisms/index-delete.md,
 site/src/content/docs/reference-guide/indexes/delete-api.md.
 
 ## Rulings I made
@@ -112,5 +105,12 @@ site/src/content/docs/reference-guide/indexes/delete-api.md.
   during a delete or a start's recovery never sees half an index.
 - R14 A recreate's settings reload (the resolver's conflict retry) is the path the F4 settings test
   drives: a first-use load joins the flight the DELETE's own resolve awaits, so it cannot overtake it.
+- R15 (lead, 2026-12-01) The gate cost is not measurable at this resolution, so there is no striping. Job
+  261201-012510-33c239 ran 256 indexes and 8 writer processes, with 6 rotating rounds of 10 s. Paired per
+  round, head vs base: -5.5, +2.4, -2.8, -1.7, -3.6, +5.9% (median about -2.2%). A/A, base' vs base:
+  -7.3, -1.6, -4.8, +1.4, +2.6, -6.0% (median about -3.2%). The A/B is inside the A/A's spread. The
+  script's "outside the noise" verdict compares medians only, which overstates the difference.
+- R16 The mutant script restores the source from the root (`git -C $root`). Its exit trap had run
+  git from .scratch/mutant, which left the mutated file in the slot.
 - R6 `<key>` is removed when empty after the move, and the directory above a shard key
   (`.__N`); nothing above that, so a nested index's directories stay.
