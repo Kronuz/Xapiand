@@ -40107,6 +40107,36 @@
       "updated": "2026-11-22T22:53:46",
       "worktree": ""
     },
+    "system-memory-linux": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 20,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "memory_stats.*",
+        "test/**",
+        "examples/**",
+        "README.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../system",
+      "risk": "normal",
+      "status": "planned",
+      "title": "system's memory metrics are right on Linux and in containers",
+      "updated": "2026-12-01T13:13:01"
+    },
     "t10-flood-limit": {
       "accepted": {
         "correctness": {
