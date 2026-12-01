@@ -58,7 +58,7 @@ loaded-host 261130-104919-ab2972 numbers for the OR (cancelled predecessor 26113
 |---|---|
 | A1 | build-test 261130-104839-cf4a59 at fd53fb2 (60 of 60 ctest tests passed); fails-without 261130-102909-209fe0 (mutant: a window counts an essential clause twice; min_should_match_test exit 1, 16 failures) and 261130-104842-17e98b (the OR's fill unmasked under the lagging-fill check; exit 1, 2 failures); mutant sweep 261130-104847-9639e5 (21 of 21 caught) |
 | A2 | strict 261130-104919-ab2972 (smoke 261130-104853-8ae39b at 20,000 documents, one round, passed with 0 mismatches): 0 mismatches against the exhaustive top 10 and top 1000 in every row; reads below the OR's at every m >= 2 (0.934x at n = 4, m = 2 down to 0.014x); OR at m = 1 head/base within the A/A (261130-213948-3028b8: queries TOP_10 0.977 vs A/A 0.984, TOP_1000 1.004 vs 0.999, COUNT 0.996 vs 0.979; terms unresolved) |
-| A3 | [artifact] docs/mechanisms/query-operators.md ("Minimum should match" and "Measured", with the A/B and A/A of 261130-213948-3028b8, prospect fdd3ecd), CHANGELOG.md (names `disjunction_scorer(children, need)` and `min_should_match`) |
+| A3 | `docs/mechanisms/query-operators.md`: "Minimum should match"; `CHANGELOG.md`: "min_should_match" (A/B and A/A of 261130-213948-3028b8 at prospect fdd3ecd) |
 
 Jobs examined, none failed: 261130-213948-3028b8, 261130-104839-cf4a59, 261130-102909-209fe0, 261130-104842-17e98b,
 261130-104847-9639e5, 261130-104853-8ae39b, 261130-104919-ab2972. Messages: msg-407 and msg-1 are
