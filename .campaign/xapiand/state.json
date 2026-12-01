@@ -5370,6 +5370,21 @@
         "quest": "detent:consensus-admission-boot-flake"
       },
       "text": "detent:consensus-admission-boot-flake started and changes contract consensus:rpc-lane, which your cluster consumes; changes contract consensus:group-last, which your strata-journal-behind consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T18:23:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T18:23:28",
+      "by": "campaign",
+      "closed": "cluster resumed: jobs read; CI TSan at e2cd891 shows a Service destruction race; a fresh contributor fixes it",
+      "id": "msg-433",
+      "settles": {
+        "todo": "218df9eb"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261130-173616-c050a3, 261130-173621-4555eb, 261130-173625-724534 and 261130-173630-575134, which passed 1 min ago; new): `campaign status cluster`, read them, or park it with a reason"
     }
   ],
   "quests": {
