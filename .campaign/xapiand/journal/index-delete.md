@@ -1,6 +1,6 @@
 # index-delete: journal
 
-State: waiting on jobs 261201-002301-f70676 261201-002314-866556 261201-002316-8e8d0d 261201-002324-ed749a 261201-002334-7c9512
+State: ready for review (round 2 at ab2f7e7b7, every criterion has its job)
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
@@ -26,7 +26,7 @@ live-node test), 261201-002314-866556 (A1 --fails-without: no forget), 261201-00
 
 ## Next
 
-1. Read the five jobs; fill Evidence; then "ready for review".
+1. Lead: correctness review. CI (build-test) runs at the pushed head.
 
 ## Blocked on
 
@@ -38,16 +38,20 @@ outside the file set), as the suite does not run it; the jobs run it by name.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261201-000849-45ada2 (ctest test_index_delete at 40853858367c: restart, kill -9 at all 6 steps + none, 121 checks) |
-| A2 | 261201-000857-6fbde8 (passed: test_index_delete fails at a mutant without `host_->delete_group`, --fails-without, at 40853858367c) |
-| A3 | 261201-000849-45ada2 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index) |
-| A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); E2E run 261201-000916-ed3966 pending |
+| A1 | 261201-002301-f70676 (at ab2f7e7b7: ctest test_index_delete, 121 checks, restart + kill -9 at all 6 steps; test_index_delete_http.py on a live node, recreated index types a reused field anew); --fails-without 261201-002314-866556 (no `SchemasLRU::forget`: 3 checks fail, `{"user": 7}` refused as text) and 261201-002316-8e8d0d (settings deleted at version 0: 409, 5 checks fail) |
+| A2 | 261201-000857-6fbde8 (at 408538583) and 261201-002324-ed749a (at ab2f7e7b7): test_index_delete fails without `host_->delete_group`, 19 of 121 checks, --fails-without |
+| A3 | 261201-002301-f70676 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index; HTTP: second DELETE 404, nested index kept) |
+| A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-002334-7c9512 GREEN at ab2f7e7b7 (261201-000916-ed3966 at 408538583 failed 4 of 800 on the 409, fixed in fd972d0a3) |
 
 Messages: msg-445 (mine to the lead, file set): answered, file set widened.
 
 ## Result
 
-<pending>
+DELETE /<index>/ drops each shard (DatabasePool::drop, Host::delete_group), deletes its settings
+documents at any version, forgets its cached settings and schemas, answers 204 (404 when missing).
+Code: src/database/pool.*, shard_group.*, schemas_lru.*, src/server/search_views.cc. Tests:
+tests/test_index_delete.cc, tests/test_index_delete_http.py. Docs: docs/mechanisms/index-delete.md,
+site/src/content/docs/reference-guide/indexes/delete-api.md.
 
 ## Rulings I made
 
