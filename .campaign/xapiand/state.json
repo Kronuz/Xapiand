@@ -5752,6 +5752,24 @@
         "todo": "b2706d80"
       },
       "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 47 min): `campaign start format-freeze`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:02:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:02:01",
+      "by": "campaign detent",
+      "closed": "Detent's consensus-replica-delete is the step B4 needs; cluster pins consensus, so no break until our pin moves; asked Detent's lead for the rpc-lane shape change and landing notice",
+      "id": "msg-460",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-replica-delete"
+      },
+      "text": "detent:consensus-replica-delete started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
