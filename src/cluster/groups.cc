@@ -96,18 +96,49 @@ Groups::Groups(std::filesystem::path journal, std::vector<task::asio_scheduler*>
 		l->index = k;
 		loops_.push_back(std::move(l));
 	}
-	if (journal_.empty()) {
+}
+
+// The host's open recovers and flushes its turn logs (a fraction of a second on a loaded disk), so
+// it waits for the first hosted group: an admission never waits on it (M7).
+void Groups::open() {
+	if (host_) {
 		return;
+	}
+	if (journal_.empty()) {
+		throw std::logic_error("cluster groups: this node has no journal to host a group in");
+	}
+	if (stopped_) {
+		throw std::logic_error("cluster groups: stopped");
 	}
 	std::filesystem::create_directories(journal_);
 	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(journal_.string(), jn::PosixIOOptions{jn::FlushMode::full}),
 									   jn::Identity{'X', 'J'}, jn::HostOptions{std::uint32_t(loops_.size()), jn::TurnLogOptions{}});
 	chore_ = std::make_unique<Chore>();
-	for (auto& l : loops_) {
-		l->io = std::make_shared<Completion>(*l->scheduler, std::make_shared<jn::NativeCompletionQueue>());
-		l->strata = std::make_unique<sg::loop>(task::scheduler_ref::of(*l->scheduler), jn::completion_ref::of(*l->io), *host_, l->index,
-											   std::random_device{}());
+	for (auto& lp : loops_) {
+		auto* l = lp.get();
+		const auto make = [this, l] {
+			l->io = std::make_shared<Completion>(*l->scheduler, std::make_shared<jn::NativeCompletionQueue>());
+			l->strata = std::make_unique<sg::loop>(task::scheduler_ref::of(*l->scheduler), jn::completion_ref::of(*l->io), *host_, l->index,
+												   std::random_device{}());
+			if (transport_) {
+				wire(*l);
+			}
+			if (started_) {
+				run(*l);
+			}
+		};
+		if (started_) {
+			on_loop(*l->scheduler, make);  // member_of reads the loop's strata on the loop
+		} else {
+			make();
+		}
 	}
+	running_ = started_;
+}
+
+bool Groups::opened() const {
+	std::lock_guard hold(open_mutex_);
+	return host_ != nullptr;
 }
 
 Groups::~Groups() {
@@ -119,16 +150,14 @@ std::uint32_t Groups::index_of(GroupId group) const {
 }
 
 sg::loop& Groups::loop_of(GroupId group) {
-	if (!host_) {
-		throw std::logic_error("cluster groups: this node has no journal to host a group in");
-	}
+	std::lock_guard hold(open_mutex_);
+	open();
 	return *loops_[index_of(group)]->strata;
 }
 
 task::scheduler_ref Groups::chore() {
-	if (!chore_) {
-		throw std::logic_error("cluster groups: this node has no journal to host a group in");
-	}
+	std::lock_guard hold(open_mutex_);
+	open();
 	return task::scheduler_ref::of(chore_->scheduler);
 }
 
@@ -178,13 +207,9 @@ void Groups::options(ct::HostTransportOptions& t) {
 	};
 }
 
-void Groups::bind(ct::HostTransport& t) {
-	transport_ = &t;
-	if (!host_) {
-		return;
-	}
-	for (auto& lp : loops_) {
-		auto* l = lp.get();
+void Groups::wire(Loop& lr) {
+	auto* l = &lr;
+	{
 		l->strata->send = [this, l](GroupId group, cs::Send s) {
 			const auto it = l->hosted.find(group);
 			if (it == l->hosted.end()) {
@@ -215,6 +240,18 @@ void Groups::bind(ct::HostTransport& t) {
 				transport_->fetch(node, std::move(name), std::move(done));
 			});
 		};
+	}
+}
+
+void Groups::bind(ct::HostTransport& t) {
+	std::lock_guard hold(open_mutex_);
+	transport_ = &t;
+	for (auto& lp : loops_) {
+		auto* l = lp.get();
+		if (l->strata) {
+			wire(*l);
+		}
+		// Every loop's: a group is hosted only once the host opened.
 		t.on_deliver(l->index, [this, l](const ct::Received& r) {
 			const auto group = r.route.group;
 			if (!l->hosted.count(group)) {
@@ -231,27 +268,37 @@ void Groups::bind(ct::HostTransport& t) {
 	}
 }
 
+void Groups::run(Loop& lr) {
+	auto* l = &lr;
+	const auto at = task::scheduler_ref::of(*l->scheduler);
+	task::spawn(at, host_->driver(l->index).run(jn::completion_ref::of(*l->io), l->stop.token()),
+				[l](std::exception_ptr) { l->turns_done.store(true); });
+	task::spawn(at, l->strata->run(l->stop.token()), [l](std::exception_ptr) { l->driver_done.store(true); });
+}
+
 void Groups::start() {
-	if (!host_ || started_) {
+	std::lock_guard hold(open_mutex_);
+	if (started_) {
 		return;
 	}
 	started_ = true;
+	if (!host_) {
+		return;  // run by open()
+	}
 	for (auto& lp : loops_) {
 		auto* l = lp.get();
-		on_loop(*l->scheduler, [this, l] {
-			const auto at = task::scheduler_ref::of(*l->scheduler);
-			task::spawn(at, host_->driver(l->index).run(jn::completion_ref::of(*l->io), l->stop.token()),
-						[l](std::exception_ptr) { l->turns_done.store(true); });
-			task::spawn(at, l->strata->run(l->stop.token()), [l](std::exception_ptr) { l->driver_done.store(true); });
-		});
+		on_loop(*l->scheduler, [this, l] { run(*l); });
 	}
+	running_ = true;
 }
 
 void Groups::stop() {
+	std::lock_guard hold(open_mutex_);
+	stopped_ = true;
 	if (!host_) {
 		return;
 	}
-	if (started_) {
+	if (running_) {
 		for (auto& lp : loops_) {
 			auto* l = lp.get();
 			on_loop(*l->scheduler, [l] { l->stop.request(task::cancel_reason::shutdown); });
@@ -272,7 +319,7 @@ void Groups::stop() {
 				l->io.reset();
 			});
 		}
-		started_ = false;
+		running_ = false;
 	} else {
 		for (auto& l : loops_) {
 			l->strata.reset();
@@ -309,6 +356,9 @@ void Groups::forget(GroupId group) {
 }
 
 void Groups::erase(GroupId group) {
+	if (!host_) {
+		return;
+	}
 	try {
 		host_->delete_group(group);
 	} catch (const std::exception&) {

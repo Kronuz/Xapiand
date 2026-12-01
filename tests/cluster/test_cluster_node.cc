@@ -426,14 +426,18 @@ void test_root_grow() {
 	std::this_thread::sleep_for(2s);  // two nodes: still the lone voter, and no learner
 	CHECK(root_is(c, {1, 2}, {1}));
 	CHECK(!c[2].node->root()->replica());
+	// A node hosting no group never opens its journal host, so its admission never waits on one.
+	CHECK(!std::filesystem::exists(c.dir / "journal2"));
 	c.start(3);
 	CHECK(settled({1, 2, 3}, 3));
 	CHECK(voters(1) == (std::set<NodeId>{1, 2, 3}));
+	CHECK(std::filesystem::exists(c.dir / "journal2"));  // opened once the root named it
 	c.start(4);
 	CHECK(until([&] { return c[4].members() == 4 && c[4].leader() != 0; }, 5s));
 	std::this_thread::sleep_for(2s);  // four nodes: still three voters
 	CHECK(root_is(c, {1, 2, 3, 4}, {1, 2, 3}));
 	CHECK(!c[4].node->root()->replica());
+	CHECK(!std::filesystem::exists(c.dir / "journal4"));
 	c.start(5);
 	CHECK(settled({1, 2, 3, 4, 5}, 5));
 	std::printf("root_grow: voters %s at five nodes\n", text(root_of(c[1])).c_str());

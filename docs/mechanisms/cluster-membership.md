@@ -74,8 +74,8 @@ and on the node holding the root, `RootRecords`.
 | Step | `start()` | `stop()` |
 |---|---|---|
 | 1 | `Groups` over the loops and the journal; the transport, the RPC and membership's handlers | membership stops on the home loop, and the multicast seeds, which then drain |
-| 2 | the loops started, then `Groups`' Drivers and journal turns | the root closes, on the loops |
-| 3 | the root's records open | the transport stops and drains on every loop |
+| 2 | the loops started, then `Groups`' Drivers and journal turns if its host opened | the root closes, on the loops |
+| 3 | the root's records open, opening `Groups`' host if the node holds a replica | the transport stops and drains on every loop |
 | 4 | the cluster port served | `Groups`' Drivers and turns end |
 | 5 | the root's refresh, membership, then multicast | the loops end, then the RPC and the transport go |
 
@@ -274,7 +274,11 @@ to the node its membership names for the peer incarnation, else the node whose a
 frames came from that incarnation (a joiner's leader); deliveries go to `Driver::receive`, transfer
 frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served by the group's
 `serve` under one mutex, so `forget` waits for a read in flight. `store` and `forget` per group, on
-its loop. `RootRecords` keeps its records and commands and has no loop thread or journal host of
+its loop. The journal host opens with the first hosted group (`loop_of` or `chore`, off the loops),
+not at start: its open recovers and flushes the turn logs, up to 0.64 s measured on a loaded host,
+and a boot that hosts nothing (a joiner, a copy being refused) must reach its first hello without it
+(M7's "nothing opened before admission"). A node holding a root replica opens it at start, before
+the port serves. `RootRecords` keeps its records and commands and has no loop thread or journal host of
 its own.
 
 Repair and roles (built): every node that hosts groups has a `RootRecords`; it holds a replica while
