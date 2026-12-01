@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for design re-check (fix round 1: F1 as msg-5's option 1, F2, F3, N1-N3; docs/mechanisms/clean-close.md)
+State: ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -74,6 +74,17 @@ Nothing: the design waits for the lead's design review and for Detent's consensu
 - N1: (e) states the range as shape and leaves the number to A3. N2: strata's consensus pin bump and what it
   brings in are in the files list. N3: (a)'s ack=none row names the persisted record and the release path.
 
+### Durability re-check, fix round 2 (review at Xapiand:14e02966a)
+
+- F1-r (blocking): (b) puts the closed hard state in the manifest and merges it on recovery from any checkpoint
+  record that carries it, naming the reopen's write-back (journal.h:609-610) and the log recovery
+  (journal.h:617-621); (d) adds the crash row "after a reopen from the table, before the next ballot persists";
+  the test list adds that kill with a mutant merging only from the table. Class: every path that restores a
+  manifest (the table, the log's checkpoint record, a released group's live records, journal.h:600-621); all go
+  through `restore_checkpoint`, where the merge sits.
+- N4: strata forwards RoleChanged (group.hh:83) to a host callback; added to strata's file list. Reading
+  `driver().state()` after open would race the election, which runs at a Tick after Start (core.h:752-757).
+
 ## Findings
 
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
@@ -144,3 +155,4 @@ Not ready: diagnosis only.
 - F2's check runs in the RoleChanged sink after `caught_up`, not at the open: the election runs after Start, and
   the elected term is the one the retiring entry compares against.
 - (c) is limited to Stop 3 after `finish()`; sweep evictions keep their per-close commit (the review's option).
+- N4: RoleChanged is forwarded by strata rather than polled by Xapiand after open (the election races the open).

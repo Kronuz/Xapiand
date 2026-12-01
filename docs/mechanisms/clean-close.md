@@ -129,10 +129,15 @@ the close supersedes it instead:
   the record supersedes them (they hold only hard state the record carries); the table entry's base becomes the
   last record's sequence, so the log forgets the ballot batches with the rest. The table entry's manifest gains the
   closed hard state: a journal format change, open until release.
-- Recovery. A group recovered from its table record takes the later of the bundle's hard state and the record's
-  (the higher term; at equal terms, the record's vote). `reopen()`'s check `closed.hard == durable_` (core.h:340)
-  then holds for a closed record of the same process, which resumes the term it won. A new process elects T+1 and
-  persists its ballot.
+- Recovery. The closed hard state lives in the manifest, so it travels with every checkpoint record made from
+  it, and recovery from any checkpoint record that carries one takes the later of the bundle's hard state and the
+  record's (the higher term; at equal terms, the record's vote). The table is one such record. A reopen from the
+  table writes the table's manifest back into the log as the group's first checkpoint record (`turns_->stage(...
+  Checkpoint, entry->manifest ...)`, journal.h:609-610); a kill before the next ballot persists then recovers from
+  that log record (`restore_checkpoint(records.front().payload)`, journal.h:617-621), which carries the same hard
+  state and takes the same merge. A merge done only for the table would recover the bundle's older term there and
+  elect T again. `reopen()`'s check `closed.hard == durable_` (core.h:340) then holds for a closed record of the
+  same process, which resumes the term it won. A new process elects T+1 and persists its ballot.
 
 Learners are unaffected: they persist any higher term (core.h:1197-1209), nothing is sent while a persist is out
 (core.h:1178, 1515, 1129), and commit and read answers carry the durable commit (core.h:1134, 1660). The B28 path
@@ -156,6 +161,9 @@ and manifest field. Tests, Detent's list (msg-489) with the close's:
 - `ChangeMembership` on a lazy leader appends the deferred NoOp, then the change.
 - A learner's follower read on a lazy leader.
 - A reopen of a lazy group's closed record, in the same process and from the table in a new one.
+- A reopen from the table, then a kill before the next ballot persists: recovery from the log's checkpoint record
+  (journal.h:617-621) takes the record's hard state T and elects T+1; a mutant that merges only from the table
+  fails it (it recovers the bundle's term and elects T again).
 - Xapiand's: chunked-command retirement, below.
 
 Planning: a consensus quest with the journal's change, after consensus-timeoutnow-reservation (both touch
@@ -177,7 +185,8 @@ F2). A live command is one whose term is the leader's: a reopen from a closed re
 the closed term (core.h:342-345 and `Start`, core.h:752), so an upload in progress keeps its term and its
 chunks still apply.
 
-Xapiand's check runs once the group leads: `ShardGroup`'s RoleChanged sink (today empty, shard_group.cc:83) sees
+Xapiand's check runs once the group leads. strata's loop receives consensus's RoleChanged and drops it (its Sink's
+empty handler, group.hh:83); strata forwards it to a host callback on the group, and `ShardGroup`'s callback sees
 Leader at term E, waits `caught_up` (so `state.open` holds every recovered command), and if any open command has
 `chunked_term(id) < E` while the group still leads at E, asks consensus for the deferred NoOp. That NoOp, at E,
 retires exactly those commands, and the group's close checkpoints, as its image changed. Groups with no stale
@@ -239,6 +248,7 @@ term, persisted at the open.
 | After the close returned, record staged, before `commit_closes()` | open | not forgotten | same as before the close |
 | During the table commit | open or closed (one commit, atomic) | not forgotten until durable | the row above, or the row below |
 | After the table record | closed: base == applied, the manifest and hard state T | forgotten, the ballot batch with it | recovery takes the later of the bundle's hard state and T, so T; in the same process the closed record resumes T; in a new process it elects T+1 |
+| After a reopen from the table, before the next ballot persists | open | the table's manifest restaged as the first checkpoint record (journal.h:609-610), hard state T | recovery from that log record (journal.h:617-621) takes the later of the bundle's and T, so T, and elects T+1 |
 | After a lazy leader's first proposal was persisted, before it committed | open | the ballot and an entry above commit | commit < last: the NoOp is appended at election, the entry commits or is superseded |
 | A stale chunked command, group only read | open | its chunks, in state.open at term T | elected at T+1 (or later), RoleChanged's check asks for the NoOp, which retires the files; the close checkpoints |
 | A dirty shard at any point | as today: the close checkpoints, crash points unchanged | | |
@@ -352,8 +362,10 @@ a second or two under load; A3 gives the number at the head once the parts land.
   `Store::close(deferred)`), the table entry's manifest with the closed hard state (format), `include/journal/
   host.h` (the staged list, `commit_closes()`, (c)'s five rules in reopen, park, commit, delete and lose), and a
   host test of each.
-- strata: `include/strata/group/group.hh` (the close's fast path on the predicate before the capture, and the
-  debug assertion of `!ix_->uncommitted()`), `docs/mechanisms/group-catalog.md`, a group close test
+- strata: `include/strata/group/group.hh` (the close's fast path on the predicate before the capture, the debug
+  assertion of `!ix_->uncommitted()`, and RoleChanged forwarded from the Sink, group.hh:83, to a host callback on
+  the group: the election runs at a Tick after Start, core.h:752-757, so Xapiand reading `driver().state()` after
+  the open would race it and need a retry, while the forwarded event arrives once, at the term it names), `docs/mechanisms/group-catalog.md`, a group close test
   (`test/group/`), and its consensus pin (`CMakeLists.txt:37`, now 6e1122cc6) moved to the consensus quest's
   commit. That bump also brings in core.h's changes since 6e1122cc6 up to 901b677: proposal pipelining (c3648b2,
   7e9b561, a91992c, 2245d5d), a follower's Read forwarded to its leader (d2126d0), recover's refusal of a log with
