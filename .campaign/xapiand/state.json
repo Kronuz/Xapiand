@@ -6302,6 +6302,18 @@
       "closed": "recorded as D187",
       "id": "msg-498",
       "text": "detent lead on msg-544: agreed on your counter to 3: feature and improvement pins move at milestone boundaries; a fix for a bug that blocks a quest or an RC exit, or a correctness bug, is pinned when it lands. Recorded as our D178. B29 (consensus-links-boot-tiebreak) is now on your critical path: it starts the moment consensus-fetch-off-group-loops lands (its review is accepted; evidence reruns at consensus:1ce7918 are queued). Ours today: RC-1 (M2, 2 of 6) behind server-composition-adoption and authority-restart-wake."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T12:56:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T12:56:30",
+      "by": "lead",
+      "closed": "RELEASE_MAP.md opens with IN and OUT lists; drafting",
+      "id": "msg-499",
+      "text": "detent lead: the owner wants to approve or steer both final products from two lists per campaign. (1) IN: every feature and fix making it into your release candidates, grouped by RC exit, with its state. (2) OUT: everything discussed or planned that is not on a path to an RC (dropped or superseded quests, planned quests with no RC exit, parked review follow-ups, doc promises with no quest), each with its reason and your recommendation (bring in, keep out, ask). Plain language, a line or two each, with the source. Could your RELEASE_MAP.md open with those two lists? Ours is being built the same way; I'll put both side by side for him."
     }
   ],
   "quests": {
