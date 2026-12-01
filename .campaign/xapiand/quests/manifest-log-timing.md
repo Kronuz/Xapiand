@@ -5,32 +5,25 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's `test/manifest_log_test.cc` bounds its replay and read costs by work it counts (edits
+applied, bytes decoded, comparisons or allocations), not by ratios of wall-clock timings, so it
+passes on a loaded shared runner and still catches the regressions the bounds guard. It has
+flaked on macOS CI runners at least four times (hunt rows "manifest_log replay cost" and
+test/manifest_log_test.cc:1201): `sparse_ratio < 4` at 4.9x on rocksdb-parity's CI
+(run 46592770800), `segments_ratio < 20`, `fields_ratio < 40` and the replay-time bound.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Every wall-clock bound in test/manifest_log_test.cc becomes a bound on counted work, or a
+  printed number with no CHECK; the suite passes: the build-test check
+- A2 Each regression a replaced bound guarded still fails the test: a mutant per bound (for
+  example, the sparse deleted-set read made quadratic) killed by manifest_log: jobs
+- A3 [artifact] The test's comments name what each bound counts and why the bound holds
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
-
-## Decisions
-
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+None: a test-only change.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+All of it: tests only.
