@@ -125,14 +125,113 @@ Launch 1 (2026-11-24): first commit, gap table, one strata-only task.
      "Measured" step 2 and "Why 64" on the exclusive rows). Docs only after the suite's 5f3ec344;
      not pushed (a push restarts CI).
 
+9. Launch 3 (2026-11-30): task 7 landed (strata:f5645094); strata main merged (fast-forward to
+   strata:98834302). Job 261130-083235-1ce080 (5 trials at the head, read): tenx1 fillrandom 1.009
+   [0.892, 1.127] tie, so step 2's open row closed with no regression.
+   Task choice: 5 (D7, one admission bound per log). Largest gap a strata-only change closes:
+   `wal` p99.99 130-193x (gap table), caused by one record a group a turn (design "Tails").
+   journal's half (6187a32, repeat sealer calls) is already in strata's pin (journal:9c7e31c), so
+   the diff is strata's alone. Task 3 (disk 39.5x) and 2 (peak memory 3.4x) need journal diffs
+   through Detent's lead; 6 needs journal's `covers`; 11 adds a public API.
+
+10. Task 5 (D7) at strata:b756dd38 (code, index_test, ab.py `packed` set + p99.9/p99.99 columns,
+   design "How it works (task 5, built)"):
+   - One admission bound per log in `turn_sealer` (`admitted_` in record_cost units against the
+     driver's half room); joins past it wait in arrival order (`turn_sealer::ticket`, a FIFO under
+     `admit_mu_`, waiting through `await_sealed` so D5's cohort counts them); `log_state::seal`
+     drops the one-record-a-group-a-turn gate and hands every record that fits. Checkpoint
+     records take the same bound; `detach_log` drops unsealed charges.
+   - First build: seal lag 2 (a record missed its next turn): a seal frees room mid-pass, and a
+     record admitted with it in a group the pass had not reached took the pass's room. Fix: passes
+     are counted (`pass_`, before `commit`), each record carries its admission pass, a pass seals
+     only earlier ones, and a join into an open record of an earlier pass closes it first.
+   - Local (quiet light, build-t): `index_test packed-turn` 1 writer: 42 turns, seal lag 1, sync
+     worst 2 turns, 150 records (3.6 a turn; one a turn before); 8 writers: seal lag 1, sync worst
+     2. Also pass: test_large_tx, test_ryw, test_checkpoint_window, test_barrier_cohort,
+     test_reopen_loops.
+   - Out-of-set tests that encode one record a group a turn (fail at b756dd38):
+     standalone_turn_log t8 (two near-command records split at admission now: the second join
+     writes the first's turn inline) and `lag` (worst <= 2 records: now the bound's records), and
+     test_reopen_damaged chunk_covered (100 KiB run packs into the log's last turn, so the flipped
+     bit reads as a torn tail; 200 KiB keeps two turns). Fixed on `pending/rocksdb-parity/d7-tests`
+     (strata:682e12a9, on b756dd38, pushed); locally both pass (lag worst 8, bounds 4 and 6).
+   - Mutant `mutant/rocksdb-parity/per-group-bound` (strata:b0660b79, pushed): the bound per group.
+   - Jobs: mutant 261130-160514-a7b698 (must fail at index_test.cc:547, seal lag); suite at
+     682e12a9 261130-160518-7c5290; strict smoke 261130-160528-530109 and exclusive A/B with A/A
+     261130-160537-62cd82 (A = 98834302, B = b756dd38, `packed` set: wal1 fillseq, fillrandom,
+     overwrite, sync1 fillrandom batch 1 and 100; `pmset -g therm` printed before and after).
+
+11. Launch 4 (2026-11-30): file set widened by the lead (d7-tests already in the head); strata
+   main merged at strata:9f6a7201 (clean; main touched no `include/strata/core` file since
+   98834302); pushed. Jobs read:
+   - Exclusive A/B 261130-213951-94c849 (the lead's priority-2 resubmit of 62cd82), A = 98834302,
+     B = b756dd38, `packed` set, 5 interleaved trials a row, CPU_Speed_Limit 100 before and after:
+     wal1 fillseq 1.42x faster [1.35, 1.49]; wal1 fillrandom 1.31x [1.27, 1.33]; wal1 overwrite
+     1.62x [1.50, 1.73]; sync1 fillrandom batch 100 0.99 [0.97, 1.01] tie, batch 1 1.00 [0.95,
+     1.07] tie. p99.99: fillseq 15.1 ms -> 0.55 ms, fillrandom 16.2 -> 0.54, overwrite 9.8 ->
+     0.42 (18-30x lower); p99.9 12-17 -> 11.6-12.0 us. CPU/op unchanged on fills (2.29/2.28,
+     2.69/2.71), overwrite 3.76 -> 3.15; write amp equal on fills, overwrite 3.05 -> 2.78. Disk
+     equal. Peak RSS +3-4 MiB (42 -> 45, 45 -> 48, 69 -> 73). sync1 batch 100: CPU/op 2.89 ->
+     3.35 (+16%), p99 29.8 -> 33.0 us at tied throughput: a cost to watch, not a row loss.
+   - Honest reading: the A/A is `points` (fits1, durability none), 2 runs a side: A fillrandom
+     spread 26.1%, B 9.2%, readrandom 6.7%/0.2%, ycsb_c 2.7%/2.0%. fillseq (1.42x) and overwrite
+     (1.62x) clear the worst spread; fillrandom's 1.31x sits at its edge, so what holds is "not
+     slower, probably about 1.3x" (its own 5-trial CI is tight, but A/A noise on this host is
+     larger than the CI says). The tail result holds by a wide margin: one record a group a turn
+     made every record wait a turn behind a full one (design "Tails"); the per-log bound lets a
+     turn take every record that fits. CPU flat on fills says the throughput comes from fewer
+     stalls, not less work.
+   - Strict smoke 261130-160528-530109 (CPU_Speed_Limit 66-68: strict throttles), 1 trial: the same
+     direction and size (1.41x, 1.31x, 1.71x, two ties); not evidence, a pre-check.
+   - Mutant 261130-160514-a7b698 (`per-group-bound`, b0660b79): index_test fails at 547 (seal lag
+     2, 1 writer; 8 at 8 writers) and 548, as required.
+   - Suite 261130-160518-7c5290 at strata:682e12a9: 139 of 139 pass (187 s).
+   - Reruns at the head: mutant rebuilt as `mutant/rocksdb-parity/per-group-bound-head`
+     (strata:72a5e2a5 = 9f6a7201 + b0660b79's one change; pushed) -> 261130-220637-73912f; A/B at
+     9f6a7201 vs 98834302 -> 261130-220639-3b1115 (exclusive, priority 2); build-test from
+     `campaign verify` once State is ready for review.
+   - Task 7's jobs (48aa2b, d66cf1, 96fc88, cd1920, 245609, 610311, f778e3, f029b4, ed2478,
+     1ce080) are not rerun: they proved task 7, which landed at strata:f5645094 as an increment;
+     at this head they would A/B 31fcb7b3 against task 7 + D7 and prove neither. The Evidence
+     table now cites D7's jobs (ruling below).
+
+12. Launch 5 (2026-11-30): durability re-check (D7) CHANGES, R1 (a discharge that is not a seal
+   wakes no waiter). Fixed by class at strata:d0fafb1c: `turn_sealer::discharge` lowers
+   `admitted_` and then notifies `cv_` under `mu_`; the seal path's separate `sealed()` call is
+   gone. Every path that lowers `admitted_` (its only `fetch_sub`, turn_seal.hh:404) and the line
+   that now wakes each (turn_seal.hh:405-406, inside `discharge`):
+   1. Seal of a closed record: index.hh:560 `log->discharge(c.charge)`.
+   2. Seal of the open record: index.hh:569 `log->discharge(open_charge)`.
+   3. Join retry after a pass began: index.hh:512 `log->discharge(grown - open_charge)`.
+   4. Detach: index.hh:584 `drop_charges`, from `detach_log` (index_turns.hh:274).
+   A failed CAS in `admit` lowers nothing; the queue's other wake, a ticket leaving, is
+   `dequeue` (turn_seal.hh:455, unchanged). New lock edge: a group's `mu` then `mu_` (a seal,
+   join or drop discharging); nothing takes a group's `mu` under `mu_` (watchers run outside it).
+   Tests (strata:732c8a05, standalone_turn_log): `wake` (the reviewer's probe as a test: drop
+   with no turn after it; the waiter must return and `turns_written` stay put) and `wake_retry`
+   (`turn_sealer::admit_seam`, a test seam after each charge: inside A's join a waiter B queues
+   and a pass begins, so A's retry discharges and queues behind B; B must return with no turn).
+   No sleeps order anything: each wait polls a state (`waiting()`, `pass()`, done flags) under a
+   10 s deadline that only bounds a failure. Locally (light): both pass at the fix; on the
+   mutant both fail, at test lines 1432 and 1469.
+   - Mutant `mutant/rocksdb-parity/discharge-no-wake` (strata:3102f453 = 732c8a05 with d0fafb1c
+     reverted): 261130-224338-91f03c (`wake`), 261130-224340-805a66 (`wake_retry`), both
+     `--fails-without`.
+   - TSan, turn-log and index suites (`standalone_turn_log`, `index`, `index_prereq`) at
+     strata:732c8a05: 261130-224348-3d7aeb.
+   - R3 (nit) fixed at strata:02725e49: `log_state::handed` removed. R2 (nit) not fixed: see
+     "Blocked on".
+
 ## Next
 
-0. Read 261130-083235-1ce080 (runs set, 5 trials, at the head): tenx1 fillrandom within its A/A ->
-   no regression; past it -> investigate `lookup_key` through `key_ranges` on overlapping
-   segments (the only per-upsert change for random keys) before landing.
-1. Review (durability lens per brief). After landing: task 7's remaining open item is none; the
-   same-session RocksDB rows (261124-231353-1ad1c6, unread) and every other row wait for A1's
-   exclusive rerun at the quest's end.
+1. Read 261130-224338-91f03c and 261130-224340-805a66 (must fail: `wake` at test line 1432,
+   `wake_retry` at 1469), 261130-224348-3d7aeb (TSan, must pass) and `campaign verify`'s
+   build-test 261130-224427-8c4a4b at strata:732c8a05; any miss reopens step 12.
+2. Earlier, still to read: 261130-220637-73912f (mutant per-group-bound at the old head) and
+   261130-220639-3b1115 (A/B at the old head).
+3. Review: durability re-check of R1 (step 12).
+4. After landing: the next task by the gap table (3, 2 or 6 need journal diffs through Detent's
+   lead; 11 adds a public API).
 
 ## Jobs read (launch 1)
 
@@ -210,28 +309,90 @@ journal test, before it lands):
 
 ## Blocked on
 
-Nothing. (The file-set widening and the run-cap question were settled by the lead: tier-test
-fixes merged at strata:7ba472a4; the cap follows the layout, step 7.)
+Lead's call (non-blocking): R2 (a charge taken before an allocation leaks on `bad_alloc` in
+`join_chunk` and `checkpoint`) is not a line or two: a deque `push_back` allocates too, so moving
+the payload build first is not enough; the fix is a try/catch that discharges, four lines a site.
+Options: (a) take it now as a follow-up commit; (b) leave it (the index fences on that
+`bad_alloc` and only the log's room is lost). Recommendation: (a), in the next round.
+
+Otherwise nothing. (Earlier: the d7-tests merge, settled by the lead widening the file set, launch 4; the
+mechanism note's home in `docs/mechanisms/` stays the design's "How it works (task 5, built)"
+until the lead widens the set to it.)
+
+Owner's open call, not mine: strata CI at 682e12a9 failed only on freebsd-x86_64, after 139 of 139
+tests passed, in the VM action's rsync copy-back (code 12): infra.
+
+## Re-check scope for durability
+
+Durability was accepted at strata:f5645094. Since then, at the head strata:9f6a7201:
+
+- From main, landed by their own quest (strata-applied-term): 2ef1b921 (the applied
+  entry's term in the manifest: `manifest_log.hh`, `index_apply/open/commit/checkpoint.hh`,
+  `files.hh`) and 98834302 (refuse an impossible term). They reach this branch by fast-forward
+  and the merge; nothing of this quest's touches them.
+- This quest's own: b756dd38 (code) and 682e12a9 (tests only). Files: `turn_seal.hh`,
+  `index.hh` (`log_state`), `index_turns.hh`, `bench/kv/ab.py` (bench only). Mechanisms to check:
+  1. Per-log bound (`turn_sealer::admitted_`, `half_`; `ticket` FIFO under `admit_mu_`): every
+     charge is discharged exactly once (seal, `drop_charges` on `detach_log`, the re-charge when a
+     pass begins mid-join); a leaked charge would block a log's writers forever, a double
+     discharge would underflow and admit past the room. A record larger than the bound passes
+     only when nothing is admitted. Lock order: `admit_mu_` under `mu_` or alone, never before it.
+  2. Pass counting (`pass_` incremented before `turns_.commit()`; each record carries its
+     admission pass; `seal()` hands only `c.pass < now`): the claim is that every admitted record
+     seals in the next turn (seal lag 1), so the applied-not-durable window stays one barrier
+     plus one turn (D4) per log.
+  3. Join into an open record of an earlier pass: `join` closes the open record when
+     `open_pass != pass`, and re-checks the pass after charging (discharges and retries if a pass
+     began between): a record whose bytes a pass may already be sealing must never grow.
+  4. Removed gate: `seal()` no longer waits for `handed <= synced` (one record a group a turn), so
+     a group may have several records handed before the first is durable; V (`visible`) must
+     still advance only through durable records, oldest first, and a torn tail must still lose
+     only a suffix (test_reopen_damaged chunk_covered now packs a 100 KiB run into the log's last
+     turn, so it uses 200 KiB to keep two turns).
+  5. Checkpoint records now wait on the bound (`stage_checkpoint`), and a throw while waiting
+     fences the index (`fenced_ = true`) before rethrowing.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row, main merged). Task 7's rows: tenx1 fillseq write amp 2.08 -> 1.31 (261124-231350-d66cf1) -> 0.57 (261125-064621-f029b4 at the head's code; 261125-020727-610311 before the layout cap), CPU 2.84 -> 1.25 us/op; twox1 fillseq 1.62 -> 0.58. tenx1 fillrandom open: 0.90 [0.88, 1.00] in f029b4, tie in 610311; 261130-083235-1ce080 decides. Search cost bounded by the layout cap (261130-082027-ed2478). Lands as an increment under "May land early". |
-| A2 | No log or record format changes in task 7 (merge policy, in-memory range index), so no crash test is owed; suite 261125-064610-50f941 (139/139 at 5f3ec344); mutants fail only at their named lines: 261124-231315-48aa2b, 261125-020620-96fc88, 261125-020622-cd1920, 261125-020625-245609, 261125-043931-f778e3. |
-| A3 | Whole quest: the gate table at the landed commit is A1's. This increment's rows are in strata `docs/mechanisms/sorted-runs.md` "Measured" and `docs/perf/search-runs.md` (strata:da6611f4). |
+| A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row). D7's rows: exclusive 261130-213951-94c849 (b756dd38 vs 98834302, 5 trials): wal1 fillseq 1.42x, fillrandom 1.31x (at the edge of a 26% A/A spread: holds as not slower), overwrite 1.62x; p99.99 9.8-16.2 ms -> 0.42-0.55 ms; sync1 batch 1 and 100 tie. At the head: 261130-220639-3b1115. Task 7's rows landed with strata:f5645094. Lands as an increment under "May land early". |
+| A2 | R1 (durability re-check D7): fix strata:d0fafb1c; `wake` fails without it 261130-224338-91f03c, `wake_retry` 261130-224340-805a66 (mutant strata:3102f453); TSan turn-log and index suites at strata:732c8a05 261130-224348-3d7aeb; build-test 261130-224427-8c4a4b. D7 changes no log or record format: record kinds, framing and payloads are the journal's, unchanged; only how many records a turn takes changes. No journal diff (journal's half, 6187a32, was already in the pin). Suite 261130-160518-7c5290 (139/139 at 682e12a9, the turn-log and reopen-damaged crash tests included); build-test at the head from `campaign verify`. Mutant (bound per group) fails at its named line: 261130-160514-a7b698, at the head 261130-220637-73912f. |
+| A3 | Whole quest: the gate table at the landed commit is A1's. Task 7's rows are in strata `docs/mechanisms/sorted-runs.md` "Measured" and `docs/perf/search-runs.md` (strata:da6611f4); D7's are this journal's step 11 until A1's rerun fills the table. |
 
 ## Result
 
-Task 7 (D9 sorted runs), steps 1-2 and the layout cap, strata:19ddcbd0..da6611f4. A segment whose
-key range overlaps no other is a run and never merges for size; past the layout's cap the smallest
-key-adjacent runs merge; `key_ranges` lets `lookup_key` and `get` probe one run. The cap is the
-layout's (`segment_policy::max_runs`): 64 for `document_layout`, 0 (the tiers) for postings layouts.
-tenx1 fillseq: write amp 2.08 -> 0.57, CPU 2.84 -> 1.37 us/op, peak RSS 134 -> 64 MiB; random keys
-unchanged. Notes: `docs/mechanisms/sorted-runs.md`, `docs/perf/search-runs.md`; probes
-`bench/kv/probes/rocksdb-parity/runs-readall.sh`, `search-runs.sh`.
+Task 5 (D7, one admission bound per log), strata:b756dd38 and 682e12a9 on the quest branch
+(strata:9f6a7201 with main merged). Records joined and not yet sealed are charged to their log
+at `record_cost` against half a segment's turn room; joins past it wait in arrival order; a seal
+pass takes every record admitted before it began, so each seals in the turn after admission. The
+one-record-a-group-a-turn gate is gone. wal1 p99.99 drops 18-30x (to 0.42-0.55 ms); wal1
+throughput 1.31-1.62x; sync rows tie. Notes: `docs/design/rocksdb-parity.md` "How it works (task
+5, built)"; tests `index_test packed-turn`, standalone_turn_log t8 and `lag`, test_reopen_damaged
+chunk_covered.
+
+Earlier increment: task 7 (D9 sorted runs), landed at strata:f5645094.
 
 ## Rulings I made
+
+- R1's fix notifies on every discharge, not only while `queued_count_` is non-zero: that check
+  would need sequentially consistent orders on both counters to avoid a lost wake, and the
+  unconditional lock and notify costs what the removed `sealed()` cost per sealed record. The
+  waiter woken by a seal may now block briefly on its group's `mu`, which the sealer holds.
+- `wake_retry` needs a seam inside the join's window (between charge and pass check):
+  `turn_sealer::admit_seam`, a public `std::function` checked after each successful charge; an
+  empty function's test is the hot path's only cost.
+- Launch 4: task 7's evidence jobs are not rerun at this head (they proved a landed increment;
+  an A/B of 31fcb7b3 against task 7 + D7 proves neither); the Evidence table cites D7's jobs.
+- Launch 4: the mutant at the head is a new commit (strata:72a5e2a5, head + b0660b79's one
+  change) on its own branch, `mutant/rocksdb-parity/per-group-bound-head`, so the old mutant's
+  job stays reproducible.
+- Task 5 charges `record_cost` (the driver's own check), not `turn_framed_bytes`: the latter adds
+  half a block per record and would cap a log at about 850 small records a turn (8,000 today).
+- A pass seals only records admitted before it began (fix for seal lag 2); the cost is a record
+  boundary at each pass per writing group, one header more a turn.
+- Host-staged records (a reopened group's table record) stay uncharged: rare, and at worst one
+  record slips one turn (stated in the design as a limit).
 
 - Layout cap: the number lives on `segment_policy` (the layout's existing declaration of its read
   shape), not a new trait; `merge_policy::run_cap` names 64 once, and a bare `merge_policy` keeps
