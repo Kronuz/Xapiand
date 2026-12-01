@@ -122,11 +122,11 @@ lands; both change shard.cc).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261130-161117-cdc832, 261130-161123-97c134, 261130-161153-0546bb, 261130-161159-c6fd62 (reruns at f19a3cbf1) |
-| A2 | 261130-161206-a44aaa (rerun at f19a3cbf1) |
-| A3 | 261130-161128-ef5da7, 261130-161133-ad724a, 261130-161146-5b3de8, 261130-161228-f55da4, 261130-161236-f9452b (reruns at f19a3cbf1) |
-| A4 | 261130-161213-61535c, 261130-161220-ca33e4, 261130-161251-1d5e7d (reruns at f19a3cbf1); common-term bound: mutant no-common-bound 261130-154421-d8691f killed |
-| A5 | 261130-161140-ab9b1d, 261130-161244-611228 (reruns at f19a3cbf1) |
+| A1 | `ci:Functional E2E (docs)` (run 46543009633 at f19a3cbf1); 261130-161117-cdc832, 261130-161123-97c134, 261130-161153-0546bb, 261130-161159-c6fd62 (reruns at f19a3cbf1) |
+| A2 | `ci:Functional E2E (docs)` (run 46543009633 at f19a3cbf1); 261130-161206-a44aaa (rerun at f19a3cbf1) |
+| A3 | `ci:Functional E2E (docs)` (run 46543009633 at f19a3cbf1); 261130-161128-ef5da7, 261130-161133-ad724a, 261130-161146-5b3de8, 261130-161228-f55da4, 261130-161236-f9452b (reruns at f19a3cbf1) |
+| A4 | `ci:Functional E2E (docs)` (run 46543009633 at f19a3cbf1); 261130-161213-61535c, 261130-161220-ca33e4, 261130-161251-1d5e7d (reruns at f19a3cbf1); common-term bound: mutant no-common-bound 261130-154421-d8691f killed |
+| A5 | `ci:Functional E2E (docs)` (run 46543009633 at f19a3cbf1); 261130-161140-ab9b1d, 261130-161244-611228 (reruns at f19a3cbf1) |
 | A6 | docs/mechanisms/more-like-this.md ("Against the Xapian-only release": before/after overlap and matched sets); site/src/content/docs/changelog.md (Unreleased, Added) |
 
 Also: overlap 261130-154425-dea851; test_loop_yield 261130-151542-c60666 passed at 4f2b9059e.
