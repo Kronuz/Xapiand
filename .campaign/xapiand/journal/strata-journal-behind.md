@@ -1,6 +1,6 @@
 # strata-journal-behind: journal
 
-State: waiting on jobs 261130-155243-173b02
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-journal-behind.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,39 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Session 8 (2026-11-30), the lead's message: CI linux-asan-ubsan fails simulation_group_faults_5 with
+LeakSanitizer at aa94bf0a (job 142277641780) and fb562472 (142081940463); main 98834302 green.
+- Attributed (local, macOS x86_64 homebrew clang, CI's flags: Debug -O1, ASan+UBSan,
+  detect_leaks=1): faults 5 leaks at aa94bf0a (3 indirect allocations: a propose frame, its spawn
+  root frame, a started<answer>; the "TurnDriver::run" block is a pooled frame reused by the root);
+  the merge base 98834302 passes. A probe (local only, not committed) found the second of two
+  quorum waiters at index 8 on one replica: placed (8, term 1), lost to another leader's (7, term 3),
+  then the same replica, leader in term 4, placed (8, term 4) before applying 8.
+- Cause, product: group.hh `waiters_` was `std::map<cs::Index, pending*>`; pending::await_suspend's
+  `waiters_.emplace(placement.index, this)` failed on the occupied index but set `linked`, so no
+  apply, fence or close answered it (fail_waiters walks waiters_ only) and its task leaked. A real
+  hang in production: that propose never answers. Latent since the waiter map; this branch's
+  timing (D5, the gate, consensus deb12f7b's random Start nonce) reaches it, the base does not.
+- Fix at strata:a16bd14f: `waiters_` is a multimap (as `readers_` already is); answer_waiter
+  answers every waiter at the index (the entry's term gets the verdict, the rest superseded) and
+  records `recent_` for unregistered proposals whether or not it answered one; ~pending erases its
+  own entry. Class: every place that assumed one proposal per index: emplace (await_suspend),
+  erase (~pending), answer (answer_waiter, plus its early return that skipped recent_), fail
+  (fail_waiters, unchanged: it walks all). sim_test's lost() checks a write at a stopped node
+  answered. Docs: replication-group.md step 5; CHANGELOG 2026-11-30 Fixed. Mutant
+  waiter-per-index (the map back).
+- Local rate (quiet light, ASan, LSan on): mutant 6 of 6 runs leak, fixed 6 of 6 pass. The
+  lost() check alone did not kill the mutant (1 run, leaks off): the stuck write was abandoned at
+  drain, not on a stopped node. faults 5 is not reproducible run to run (consensus's Start nonce
+  comes from std::random_device), so the leak is the detector.
+- Jobs at a16bd14f: 261130-175105-063ac8 (A2: ASan faults 5), 261130-175108-605431 (A2,
+  fails-without: the same at aa94bf0a), 261130-175117-87379d (A2, fails-without: mutant
+  waiter-per-index, ASan faults 5); suite rerun 261130-175120-72b718 (of 173b02); verify below.
+- 173b02 at aa94bf0a passed (exit 0): catalog and lifetime failed-open fixed.
+- 261130-160841-9b9c62 (exit 1) is the durability reviewer's W2 probe at aa94bf0a: the exit is
+  the probe's own pre-restart check (it read P_H before the restart; durable_head() moves only at
+  adopt). All four cases open on both restarts; the review closes it as V3. No strata change.
 
 Session 3 (2026-11-25). Design review CHANGES at strata:786f7102 (D-1 blocking, D-2..D-8); the lead's
 rulings (msg-1, below). Revised docs/design/journal-binding.md at strata:4c5536f7, pushed: D5 tracks
@@ -248,8 +281,7 @@ States (the doc's table has the index, journal and compare columns):
 
 ## Next
 
-1. Read 173b02 and the local group ctest run; paste the brief's table; then State ready for
-   review, which reruns build-test (A2).
+1. Read the session 8 jobs and the verify run; paste the brief's table; CI at a16bd14f.
 2. If the lead wants C5 resolved: the longer A/B and the no-learner A/B (README's list).
 
 ## Blocked on
@@ -346,8 +378,8 @@ jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
-| A2 | 261130-160401-2245b5 (the build-test check at aa94bf0a) |
-| A4 | pending: 173b02 (stable, leftover-stage, predates-term; c62cfd failed on catalog failed-open, see session 7); fails-without 702335, 356d6c, b575c9 |
+| A2 | 261130-160401-2245b5 (the build-test check at aa94bf0a); at a16bd14f: 261130-175105-063ac8 (ASan faults 5), the verify run; fails without: 261130-175108-605431 (aa94bf0a), 261130-175117-87379d (mutant waiter-per-index) |
+| A4 | 261130-155243-173b02 (aa94bf0a), rerun 261130-175120-72b718 (a16bd14f); fails-without 702335, 356d6c, b575c9 |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
 Examined this round (the review's probes, all at strata:31821753, failing as F1 and F2 say):
@@ -376,6 +408,10 @@ replaces it.
 
 ## Rulings I made
 
+- Session 8: the leak's fix is in the product (group.hh waiters_), not the harness: the test
+  shut its world correctly; the group lost a waiter. The ASan faults 5 run is the test that fails
+  without it (6 of 6 locally); a deterministic voters_test case (a cut-off leader re-elected at
+  an unapplied index) was not built, to keep the change within the review's scope.
 - Session 7 (msg-4): the term-0 text takes precedence over journal older and index older: a
   pre-term head matches no entry whatever E is, so the snapshot is the remedy in every case.
 - Session 7: the merged CHANGELOG keeps one dated format; main's "Unreleased" applied-term entry
