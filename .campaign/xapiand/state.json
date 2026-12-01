@@ -5932,6 +5932,21 @@
         "todo": "65754def"
       },
       "text": "to do, critical path first:\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:27:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:27:34",
+      "by": "campaign",
+      "closed": "answered clean-close on the record: design first (option 1 + consensus NoOp-only tail, then journal batching)",
+      "id": "msg-472",
+      "settles": {
+        "todo": "294f05f8"
+      },
+      "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: a clean close's writes are in strata's group close and journal's Host::close_group, outside the file set (Blocked on); probe job 261201-072553-927204 reruns the diagnosis; it asks: The lead. Xapiand already commits nothing for a clean shard; the writes are strata's group close and journal's close_group, outside the file set. Options:; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
     }
   ],
   "quests": {
