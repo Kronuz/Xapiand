@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix Xapiand:684d52e9f), 261201-055158-6a7ad7 (every cluster test at the fix; replaces b7ce53), controls 261201-055147-cd4e84 261201-055149-d66ca3 (eager-host, must fail), probe 261201-055137-d0c501 (step (a) x10, which check fails), and step (b)'s 261201-050028-59418d (root_leave x5), controls 2c4af2 9872fc ecb254 36758d. Step (b)'s 261201-050025-281c3e (root_grow x5) passed. Step (c) next. B26 for the lead. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix), 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64; replaces b7ce53, 6a7ad7), 261201-060550-1c276a (departure_voters x3), 261201-062325-79a9f2 (peers x3); controls 261201-055147-cd4e84 261201-055149-d66ca3 (eager-host), 261201-060554-8408d6 (check-then-mark), 261201-062328-50eae6 (peers-undialed); probes 261201-055137-d0c501 (step (a) x10, which check fails), 261201-060603-a198df (committed-view, expected to pass). B27 (async_check rows) for the lead. Step (c) left: `cold`, `ca.key`, founder_emptied, cold_lagging, leader_changes. B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -24,6 +24,21 @@ the root names it; process admission checks the copy has no `.xapiand/groups`. L
 root_leave, standing, placement, join, shard_map place/install/departure_concurrent pass; admission x8 0 failed,
 the copy exits 2.66-2.69 s. Control `mutant/xapiand/cluster-a10-eager-host` (Xapiand:1dcd0ce4a: the constructor
 opens the host). Note doc updated ("Root replicas", start table).
+Step (b)'s jobs at Xapiand:1ac13441a: root_grow x5 261201-050025-281c3e passed, root_leave x5 261201-050028-59418d
+passed; controls failed as required at their checks (not the build): 2c4af2 (voters-fixed-1), 9872fc
+(learner-unopened), ecb254 (leave-keeps-root), 36758d (leave-answer-stale). Every-cluster-test b7ce53 was cancelled
+(superseded at the fix's head).
+Step (b)'s last row at Xapiand:d6fd11f28: `cluster_server_departure_voters` (a root of three voters, records of fake
+nodes at the leader, 8 active at rf 6, 20 rounds of 5 leaves issued together): local 20 of 20 x2. `committed-view`
+(every root command prepared with no pending list) also passes 20 of 20 locally: strata's writer prepares each
+command after `read_applied`, whose read index already covers the previous leave's commit (R60). Control
+`check-then-mark` (Xapiand:41e6a879b, ported from A12) fails 0 of 20 locally.
+Step (c), `peers` at Xapiand:71afcef06: each applied directory saves the other members' cluster addresses to
+`.xapiand/cluster/peers` on the writer thread when changed; a start dials them as seeds besides `--seed` (not its own
+address). Process case `peers`: three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone (down):
+admitted again and serving. Local pass; control `peers-undialed` (Xapiand:dbd705e56) fails its 4 restart checks
+locally. The test waits 3 s after both hold `.xapiand/root/incarnation` for the learners' promotion (no log line
+says it). Pushed at Xapiand:6c612cd64.
 
 2026-12-01 (20): fresh contributor. Merged master (Xapiand:dae0aff31, B25's rows); B25 recorded as ruled.
 Step (a)'s regression 261201-032310-cc32f3 FAILED: 59 of 60, `cluster_process_admission` (the kept log has only
@@ -585,17 +600,15 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Record the State jobs. Probes: if step (a) fails `cluster_process_admission` and its parent does not, it is a
-   regression (fix first); if both fail, root-cause the flake and fix it (lead's msg). Their outputs print each
-   failure's tail.
-2. A10 step (b)'s last row: `departure_concurrent` over three root voters (control `committed-view`): a 3-node
-   in-process cluster with replicas (test_cluster_node's Cluster(..., replicas=true)), 5 leaves issued together.
-3. Step (c): `peers` file (writer thread; members' cluster addresses saved when a directory applies; dialed as
-   seeds at start besides `--seed`); `cold` request with `cold_check` (a voter's saved admission number, sent
-   once to each peer before root frames are accepted from it); `ca.key` deleted once `found` committed
-   (Joins::found's done; then founder_record is nullopt and `found_root` false); process cases
-   `founder_emptied`, `cold_lagging`, `leader_changes` in tests/cluster/test_cluster_process.py; controls
-   founder-root-only, peers-unsaved, cold-any-number, election-forgets-heard, ca-key-kept. Root timing is done.
+1. Record the State jobs: the fix (87c4db, 2f4269; controls cd4e84, d66ca3; probe d0c501 names the failing
+   check at step (a)), departure_voters (1c276a; control 8408d6; probe a198df expected to pass), peers (79a9f2;
+   control 50eae6). Evidence rows for A10, A11, A12.
+2. Step (c), the rest: `cold` request with `cold_check` (a voter's saved admission number, sent once to each peer
+   before root frames are accepted from it); `ca.key` deleted once `found` committed (Joins::found's done; then
+   founder_record is nullopt and `found_root` false); process cases `founder_emptied`, `cold_lagging`,
+   `leader_changes`; controls founder-root-only, cold-any-number, election-forgets-heard, ca-key-kept. Note: the
+   `peers` case already shows a cold restart of two voters without node 1 electing and admitting (no cold_check
+   yet), so `cold` is the safety part (a stale copy refused), not liveness.
 4. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
 5. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
@@ -617,6 +630,16 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- B27 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:6c612cd64: 6 unclassified (groups.cc open_mutex_), 2 rows over count (identity.cc 29, identity.h 12).
+  Rows as TSV (path, rule, pattern, class, count, reason): a new row, and rows 84, 86, 95, 96 replaced:
+  src/cluster/groups.cc	mutex	hold\(open_mutex_\)	allow	6	Groups' host open (loop_of, chore), bind, start, stop and opened() serialize on it, from the start thread, the Node's writer thread (a root replica's join) and the stop thread, never a loop; the host's open runs under it (cluster R59, A10)
+  src/cluster/groups.cc	wait	thread\.join|std::promise	allow	2	Groups' chore thread is joined at its teardown, and on_loop waits for one step on a loop, from Node::start, Node::stop and the host's first open on the start or writer thread, never a loop (cluster R59, A10)
+  src/cluster/groups.cc	file	.	allow	2	Groups::open makes the journal directory and opens its host at the first hosted group: RootRecords' open on the start thread or its join on the Node's writer thread, never a loop (cluster R59, A10)
+  src/cluster/identity.cc	file	.	allow	29	(existing reason) plus: load_peers in Node::start on the start thread, save_peers on the Node's writer thread (cluster A10)
+  src/cluster/identity.h	file	.	allow	12	paths of the state directory only (cluster M4, A10)
+  Unrelated shrunk rows seen (pool.cc, schemas_lru.cc, shard_group.cc, index_delete.cc) are master's.
 
 - B26 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
   Xapiand:1ac13441a: unclassified 0, 4 rows over count, all A10 step (b)'s. Rows as TSV (path, rule, pattern,
@@ -780,6 +803,14 @@ Not yet.
 
 ## Rulings I made
 
+- R60 (A10, A12): the concurrent-leave guard's test at three voters is `cluster_server_departure_voters` in process
+  (test_cluster_node's Cluster with replicas), not test_shard_map's harness; its control is `check-then-mark`.
+  `committed-view` cannot fail it: each prepare runs after a read index covering the previous commit, so the pending
+  list is empty in practice. The pending view stays as the guard for a read index that does not (B24's table row
+  amended in the note).
+- R61 (A10 step c): `peers` lists the other members only (never this node's own address) and is rewritten only when
+  the list changes; a failed save is retried at the next directory. The process test keeps each node's cluster port
+  across its restart (a saved address names a port).
 - R59 (A10 step a fix, A11): the journal host opens with the first hosted group, not at `Node::start`. Cause of
   step (a)'s admission failures: the host's open (120-640 ms measured) sat before the first hello, pushing the hot
   copy's exit past 3 s under load, and the copy opened a group's journal (A11: "opens no group"). A node with a
