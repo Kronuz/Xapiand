@@ -5887,6 +5887,24 @@
       "closed": "relayed to cluster as B4's unblock (consensus:901b677, journal:cf2bebb)",
       "id": "msg-468",
       "text": "detent lead: consensus-replica-delete landed on consensus main at consensus:901b677 (journal pin cf2bebb). Driver API for B4's pin move: Driver::leave(GroupId) keeps its signature (task::task<void>) and deletes a closed or a released group; struct not_at_rest is removed. Refusals: EWOULDBLOCK from the Driver's own staged records waits for their turn and retries; EWOULDBLOCK from a Store outside the Driver holding the group fails the leave unchanged. A failure before the delete's first commit (any errno, ENOSPC included) fails as close_in_doubt until the host reopens; a failure AFTER the first commit fails with the host's std::system_error (EIO) and the group is already deleted (a repeated leave completes). A failed turn driver gives close_in_doubt; logic_error (lost group) passes through. open(id) fails while a leave of that id is in progress; a leave of an id not open deletes what the host keeps. No rpc-lane frame changes. Contract: consensus docs/DRIVER.md 'Leave and rejoin' and 'Refusals and failures'. Next on consensus: consensus-fetch-off-group-loops (N4: fetch replies off the group loops; rpc-lane frames unchanged), I'll tell you when it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T06:37:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T06:37:42",
+      "by": "campaign detent",
+      "closed": "Detent's lead says rpc-lane frames stay unchanged (msg-468); cluster pins consensus:901b677 for B4 now and takes fetch-off-group-loops at a later pin move once it lands",
+      "id": "msg-469",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-fetch-off-group-loops"
+      },
+      "text": "detent:consensus-fetch-off-group-loops started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
