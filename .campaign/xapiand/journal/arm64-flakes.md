@@ -1,21 +1,25 @@
 # arm64-flakes: journal
 
-State: waiting on jobs 261201-064221-aa8d90 (probe: the node log of a slow t10 stop)
+State: blocked on lead: t10's stop overrun is a src cause (see Blocked on)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
 
-msg (lead, t10 A2 3269e2 failed 1 of 6: exit 75 after 66.1 s; another stop 49.4 s): root-causing that stop.
-The job kept no node log. Found so far:
-- The pre-join wait: shutdown_checks waits while `http_clients` > 0, retried every 5 s; the 8th retry (~40 s)
-  takes the immediate path. Then join() has its own 35 s deadline (D16). A stop over 40 s means something was
-  in flight (or counted) for 40 s; 66.1 s = ~40 s + join to its deadline, so join also overran.
-- Forced here, all exit 0: a 25 s body PUT (27.7-31.6 s, 6 of 6 beside 4 busy loops, harness with log kept);
-  a 38 s body (answered 37.3 s, stop 41.0 s); a 44 s body (cut by Stop 1, 41.1 s); a LONG_SCRIPT write
-  admitted at 40 s (46.9 s; Stop 1 3.6 s, Stop 3 2.1 s). Not reproduced without the job's load.
-- Hypothesis: under the job's load the write or the teardown (about 70 indexes; 1.3-3.1 s unloaded) is slow
-  enough that join reaches its deadline. Probe 261201-064221-aa8d90 (8 busy loops, x8) prints the node log with
-  ms timestamps on any stop over 35 s or nonzero exit: which Stop overran, and what it abandoned.
+msg (lead, t10 A2 3269e2 failed 1 of 6, exit 75 after 66.1 s): root-caused; the cause is in src (Blocked on).
+- Probe job 261201-064221-aa8d90 (25 s PUT in flight, 8 busy loops, node log with ms on a slow stop; cancelled
+  after 3 runs, log kept at .scratch/arm64-flakes/probe-aa8d90.log): stops of 55.6 s (exit 0), 28.7 s (0) and
+  66.3 s (75). In each the PUT answered 24.1 s after SIGTERM and Stops 1-2 took 0.1 s; Stop 3 (the indexes)
+  took 24.2 s in the 55.6 s stop and ran to join's 35 s deadline in the 66.3 s one, which abandoned slots
+  "(closing, 0 pins, in a transition)": 80 printed, about 70 indexes x 5 shards in all.
+- Mechanism: every slot's shutdown close is posted to its catalog's one executor group
+  (strata catalog.hh `post` -> `group_`), and the pool makes that executor with per_group = 1
+  (src/database/pool.cc:732), so each catalog partition closes its shards one at a time. Partitions =
+  min(work threads, 8, soft_open / 16): 8 here, 4 on CI's runner. Stop 3 = slots / partitions x one close's
+  latency (a commit with fsync, ASan), which load stretches: 70 one-doc indexes stop in 2.1 s idle, 5-12 s
+  beside 8-16 busy loops, 24 s+ under the job's load.
+- Forced, all exit 0 (ruled out): a request in flight is counted and waited for (25 s body: 27.7-31.6 s;
+  38 s: 41.0 s), one past the ~40 s immediate path is cut by Stop 1 (44 s body: 41.1 s), a Lua write admitted
+  at 40 s (46.9 s). Stops 1-2 are not where the time goes.
 
 ## Next
 
@@ -50,14 +54,20 @@ The job kept no node log. Found so far:
 
 ## Blocked on
 
-Nothing.
+t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732
+(`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options:
+1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shutdown closes on groups of their
+   own, so Stop 3 is bounded by slots x latency / workers, not / partitions. Recommended; measure at the t10 load.
+2. Skip the commit in the close of a shard with nothing pending (many t10 shards hold no write).
+3. Leave it and accept exit 75 under load: rejected by the lead.
+Next once unblocked: rerun A2 (t10 x6 with the 25 s PUT) at a head with the fix.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
 | A1 | test_node 261201-042846-6621ce (done: failed 1 of 6, CI's :628 and :630), loop_yield: CI run 46605156092 (0.2007) and job 142118258427 (0.202) failed it; here 261201-042904-b47df8 passes at base, 0.109-0.143 in 16 of 16 (amended A1), t10 261201-050411-a2759e (done: failed 2 of 2, the 20 s wait) |
-| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 FAILED 1 of 6 (exit 75 after 66.1 s): root-causing |
+| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 FAILED 1 of 6 (exit 75 after 66.1 s): Stop 3's serial closes, a src cause; blocked |
 | A3 | test_node 261201-042853-1d8bbc (done: 3 of 3 failed), loop_yield 261201-042912-b536ae (done: failed, allocations 0.301), t10 261201-050417-7db826 (done: failed, the 20 s bound) |
 | A4 | docs/perf/arm64-flakes.md |
 
