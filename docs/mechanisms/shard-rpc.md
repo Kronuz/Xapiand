@@ -18,6 +18,7 @@ the caller as its certificate names it.
 | `0x58530006` | `info` | `:info` and health |
 | `0x58530007` | `keepalive` | a node's 500 ms keepalive to the root leader (D6) |
 | `0x58530008` | `directory` | the node directory as the answering node applied it (M5) |
+| `0x58530009` | `placement` | an index's record, paths by prefix, or a create, asked of the root leader (shard-groups.md) |
 
 The ids start at `0x58530000` ("XS") so other users of the same transport keep their own.
 
@@ -54,7 +55,8 @@ add fields), and throws `Malformed` on anything else; `request<T>(call)` answers
 | `stats` | groups, `(field, term)` pairs | per group: documents, total length, `df` and `cf` by field and term (prospect's `supplied_statistics`) |
 | `search_partial`, `count` | groups, the query DSL, options, merged statistics | the engine's serialized partial, matches, groups not served; a count |
 | `info` | groups | a map by group id |
-| `keepalive` | name, HTTP and peer addresses, boot id, groups held | the root leader this node knows, the directory's version |
+| `keepalive` | name, HTTP and peer addresses, boot id, groups held | the root leader this node knows, the directory's version, the root epoch it last heard |
+| `placement` | the operation (record, paths, create), the path or prefix, a create's shards and `rf` | the leader's root epoch, the namespace record's bytes (`strata::placement`'s encoding) or none, the paths; `not_leader` naming the leader elsewhere |
 | `directory` | the version the caller applied | the version and each member's node id and cluster port, in node order |
 
 `forward_write` and `get` relay the HTTP request itself, so the node that serves it runs the same

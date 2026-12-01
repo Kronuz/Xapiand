@@ -46,6 +46,7 @@
 #include "cluster/membership_node.h"  // for Membership
 #include "cluster/membership_root.h"  // for RootRecords
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
+#include "cluster/shard_map.h"        // for ShardMap
 
 namespace cluster {
 
@@ -108,6 +109,8 @@ class Node {
 	membership::Membership& membership() { return *membership_; }
 	kronuz::consensus::transport::Seeds* seeds() { return seeds_.get(); }
 	membership::RootRecords* root() { return root_.get(); }
+	// From any thread once started: the shard map, read at the root leader or asked of it.
+	ShardMap& shard_map() { return *shard_map_; }
 
   private:
 	struct Loop {
@@ -128,6 +131,7 @@ class Node {
 	std::unique_ptr<rpc::Client> client_;
 	std::unique_ptr<rpc::Service> service_;
 	std::unique_ptr<membership::Membership> membership_;
+	std::unique_ptr<ShardMap> shard_map_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
 	bool started_ = false, running_ = false;
 };

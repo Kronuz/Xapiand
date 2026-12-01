@@ -48,6 +48,7 @@ namespace cluster::membership {
 struct RootSnapshot {
 	NodeId leader = 0;
 	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
+	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
 };
 
@@ -72,6 +73,7 @@ class RootRecords final : public Root {
 
 	NodeId leader() const override { return snapshot_.leader; }
 	std::uint64_t version() const override { return snapshot_.version; }
+	std::uint64_t epoch() const override { return snapshot_.epoch; }
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 
@@ -84,6 +86,9 @@ class RootRecords final : public Root {
 	void index_at(std::string path, std::function<void(std::optional<strata::placement::namespace_record>)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings.
 	void paths(std::string prefix, std::function<void(std::vector<std::string>)> done);
+	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
+	// false when it did not commit.
+	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);
 

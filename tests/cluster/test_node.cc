@@ -65,6 +65,7 @@ class FakeRoot final : public membership::Root {
 	FakeRoot(asio::any_io_executor home, Member founder) : home_(std::move(home)) { members_[founder.node] = std::move(founder); }
 	NodeId leader() const override { return leader_; }
 	std::uint64_t version() const override { return version_; }
+	std::uint64_t epoch() const override { return version_; }
 	std::vector<Member> members() const override {
 		std::vector<Member> r;
 		for (const auto& [node, m] : members_)

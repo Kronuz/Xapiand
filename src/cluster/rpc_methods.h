@@ -140,6 +140,7 @@ struct Keepalive {
 struct KeepaliveAnswer {
 	std::uint64_t leader = 0;  // the root leader the answering node knows, 0 when none
 	std::uint64_t epoch = 0;   // the directory's version the answer reflects
+	std::uint64_t root_epoch = 0;  // the root's applied index the answering node last heard: a placement cache's epoch
 	std::string encode() const;
 	static KeepaliveAnswer decode(std::string_view bytes);
 	bool operator==(const KeepaliveAnswer&) const = default;
@@ -165,6 +166,28 @@ struct DirectoryAnswer {
 	std::string encode() const;
 	static DirectoryAnswer decode(std::string_view bytes);
 	bool operator==(const DirectoryAnswer&) const = default;
+};
+
+// placement: the root's index records asked of the root leader by a node that does not lead it
+// (docs/mechanisms/shard-groups.md, "The shard map from any node"). A node that does not lead
+// answers not_leader naming the leader it knows.
+struct PlacementRequest {
+	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2 };
+	Op op = Op::record;
+	std::string path;              // record and create: the index; paths: the prefix
+	std::uint64_t shards = 0;      // create's
+	std::uint32_t rf = 0;          // create's
+	std::string encode() const;
+	static PlacementRequest decode(std::string_view bytes);
+	bool operator==(const PlacementRequest&) const = default;
+};
+struct PlacementAnswer {
+	std::uint64_t root_epoch = 0;       // the leader's root epoch when it answered
+	std::optional<std::string> record;  // record and create: strata::placement's namespace record bytes
+	std::vector<std::string> paths;     // paths': sorted as strings
+	std::string encode() const;
+	static PlacementAnswer decode(std::string_view bytes);
+	bool operator==(const PlacementAnswer&) const = default;
 };
 
 // A served call's envelope as T, or nullopt once the call is answered bad_request.

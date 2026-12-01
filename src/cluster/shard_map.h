@@ -31,11 +31,16 @@
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
+#include <list>        // for std::list
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <unordered_map>  // for std::unordered_map
 #include <vector>      // for std::vector
 
+#include <asio/any_io_executor.hpp>
+
 #include "cluster/membership_root.h"     // for RootRecords
+#include "cluster/rpc_methods.h"         // for rpc::PlacementRequest, rpc::PlacementAnswer
 #include "cluster/shard_map_view.h"      // for ShardMapView, ShardReplicas
 #include "consensus/types.h"             // for FixedConfiguration, Identity
 #include "strata/placement/records.hh"   // for strata::placement::namespace_record, shard
@@ -63,11 +68,26 @@ GroupInstall install_of(kronuz::consensus::Identity cluster, const strata::place
 std::vector<GroupInstall> installs_of(kronuz::consensus::Identity cluster, const strata::placement::namespace_record& record,
 									  NodeId self);
 
-// ShardMapView over the root's records on the node holding the root: each read goes to the root
-// group's loop and resumes on the awaiting task's scheduler. `up` answers liveness (membership's).
-class RootShardMap final : public ShardMapView {
+// How a node that does not lead the root reaches the one that does.
+struct RootLeaderPeer {
+	rpc::Client* client = nullptr;
+	std::function<NodeId()> leader;  // on the home loop: the root leader membership knows, 0 for none
+};
+
+// The shard map on any node (docs/mechanisms/shard-groups.md, "The shard map from any node"). At
+// the root leader it reads the root's records; elsewhere it asks the root leader by the placement
+// RPC and keeps the records it heard in an LRU, dropped whole when the root epoch moves and by path
+// on a redirect, an unknown group or an incarnation mismatch. Reads resume on the awaiting task's
+// scheduler; the cache and the calls below marked so are the home loop's.
+class ShardMap final : public ShardMapView {
 public:
-	RootShardMap(membership::RootRecords& root, NodeId self, std::function<bool(NodeId)> up);
+	using Remote = RootLeaderPeer;
+	// About 100 bytes a record at rf 3: 65,536 records hold under 8 MiB; a miss costs one RPC.
+	static constexpr std::size_t default_capacity = 65536;
+
+	// `root` is this node's root records, null on a node holding none; `home` runs their answers.
+	ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
+			 Remote remote = {}, std::size_t capacity = default_capacity);
 
 	NodeId self() const override { return self_; }
 	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
@@ -79,10 +99,36 @@ public:
 	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
 	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
 
+	// Home loop: the root epoch moved, so every cached record may be stale.
+	void changed(std::uint64_t epoch);
+	// Home loop: a redirect, an unknown group or an incarnation mismatch named `index` stale.
+	void forget(const std::string& index);
+	// Home loop: the records cached.
+	std::size_t cached() const noexcept { return cache_.size(); }
+
+	// Serves the placement method from this node's root records; before the transport serves.
+	void serve(rpc::Service& service);
+
 private:
-	membership::RootRecords& root_;
+	using Record = std::optional<strata::placement::namespace_record>;
+	using Answer = std::optional<rpc::PlacementAnswer>;
+	bool leads() const;
+	// From any thread: the operation at the root leader; `done` runs on the home loop.
+	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const;
+	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t generation) const;
+	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+
+	membership::RootRecords* root_;
 	NodeId self_;
 	std::function<bool(NodeId)> up_;
+	asio::any_io_executor home_;
+	Remote remote_;
+	std::size_t capacity_;
+	// The home loop's: most recently used first.
+	mutable std::list<std::pair<std::string, strata::placement::namespace_record>> lru_;
+	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
+	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
 };
 
 }  // namespace cluster

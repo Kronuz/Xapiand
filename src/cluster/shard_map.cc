@@ -22,7 +22,11 @@
 
 #include "cluster/shard_map.h"
 
-#include <utility>  // for std::move
+#include <algorithm>  // for std::max
+#include <chrono>     // for std::chrono::seconds
+#include <utility>    // for std::move
+
+#include <asio/post.hpp>
 
 #include "task_asio.hh"  // for task::await_asio
 
@@ -99,30 +103,227 @@ installs_of(cs::Identity cluster, const sp::namespace_record& record, NodeId sel
 }
 
 
-RootShardMap::RootShardMap(membership::RootRecords& root, NodeId self, std::function<bool(NodeId)> up)
-	: root_(root), self_(self), up_(std::move(up))
+ShardMap::ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
+				   Remote remote, std::size_t capacity)
+	: root_(root), self_(self), up_(std::move(up)), home_(std::move(home)), remote_(std::move(remote)),
+	  capacity_(std::max<std::size_t>(1, capacity))
 {
 }
 
 
-task::task<std::optional<sp::namespace_record>>
-RootShardMap::record(std::string index) const
+bool
+ShardMap::leads() const
 {
-	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>(
-		[&](auto done) { root_.index_at(std::move(index), std::move(done)); });
+	return root_ && root_->leader() == self_;
+}
+
+
+void
+ShardMap::changed(std::uint64_t)
+{
+	++generation_;
+	cache_.clear();
+	lru_.clear();
+}
+
+
+void
+ShardMap::forget(const std::string& index)
+{
+	if (const auto it = cache_.find(index); it != cache_.end()) {
+		++generation_;
+		lru_.erase(it->second);
+		cache_.erase(it);
+	}
+}
+
+
+void
+ShardMap::keep(const std::string& index, const sp::namespace_record& r, std::uint64_t generation) const
+{
+	if (generation != generation_) {
+		return;  // asked before a drop: what it heard may be what the drop was for
+	}
+	if (const auto it = cache_.find(index); it != cache_.end()) {
+		lru_.erase(it->second);
+		cache_.erase(it);
+	}
+	lru_.emplace_front(index, r);
+	cache_[index] = lru_.begin();
+	if (cache_.size() > capacity_) {
+		cache_.erase(lru_.back().first);
+		lru_.pop_back();
+	}
+}
+
+
+// At the root leader, from its records; the answer's root is the epoch they were read at, or later.
+void
+ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const
+{
+	auto* root = root_;
+	const auto reply = [root](std::function<void(Answer)> done) {
+		return [root, done = std::move(done)](Record r) {
+			rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
+			if (r) {
+				a.record = sp::encode(*r);
+			}
+			done(std::move(a));
+		};
+	};
+	switch (request.op) {
+		case rpc::PlacementRequest::Op::record:
+			root->index_at(std::move(request.path), reply(std::move(done)));
+			break;
+		case rpc::PlacementRequest::Op::create:
+			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf, reply(std::move(done)));
+			break;
+		case rpc::PlacementRequest::Op::paths:
+			root->paths(std::move(request.path), [root, done = std::move(done)](std::vector<std::string> paths) {
+				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)});
+			});
+			break;
+	}
+}
+
+
+void
+ShardMap::lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const
+{
+	asio::post(home_, [this, request = std::move(request), done = std::move(done)]() mutable {
+		if (leads()) {
+			answer(std::move(request), std::move(done));
+			return;
+		}
+		const NodeId to = remote_.leader ? remote_.leader() : 0;
+		if (!remote_.client || !to || to == self_) {
+			done(std::nullopt);
+			return;
+		}
+		ask(std::move(request), to, false, std::move(done));
+	});
+}
+
+
+void
+ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const
+{
+	auto bytes = request.encode();
+	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, rpc::Clock::now() + std::chrono::seconds(2),
+		[this, request = std::move(request), to, redirected, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
+			Answer a;
+			if (!failure) {
+				try {
+					a = rpc::PlacementAnswer::decode(reply.envelope);
+				} catch (const rpc::Malformed&) {
+				}
+			}
+			asio::post(home_, [this, request = std::move(request), to, redirected, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+				// One redirect, to the leader the asked node names (D8's bound on forwards).
+				if (failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
+					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
+					ask(std::move(request), failure->leader, true, std::move(done));
+					return;
+				}
+				done(std::move(a));
+			});
+		});
+}
+
+
+void
+ShardMap::serve(rpc::Service& service)
+{
+	service.serve(rpc::Method::placement, [this](std::shared_ptr<rpc::ServerCall> call) {
+		auto request = rpc::request<rpc::PlacementRequest>(*call);
+		if (!request) {
+			return;
+		}
+		asio::post(home_, [this, call, request = std::move(*request)]() mutable {
+			if (!leads()) {
+				const NodeId hint = remote_.leader ? remote_.leader() : 0;
+				call->post([call, hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
+				return;
+			}
+			answer(std::move(request), [call](Answer a) {
+				if (!a) {
+					call->post([call] { call->fail(rpc::Status::unavailable, "placement: the root did not answer"); });
+					return;
+				}
+				call->post([call, bytes = a->encode()]() mutable { call->reply(std::move(bytes)); });
+			});
+		});
+	});
+}
+
+
+namespace {
+
+std::optional<sp::namespace_record>
+decoded(const std::optional<rpc::PlacementAnswer>& a)
+{
+	if (!a || !a->record) {
+		return std::nullopt;
+	}
+	try {
+		return sp::decode_namespace(*a->record);
+	} catch (const sp::corrupt_record&) {
+		return std::nullopt;
+	}
+}
+
+}  // namespace
+
+
+task::task<std::optional<sp::namespace_record>>
+ShardMap::record(std::string index) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
+			if (!self->leads()) {
+				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
+					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
+					done(std::optional(it->second->second));
+					return;
+				}
+			}
+			const auto generation = self->generation_;
+			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+						 [self, index, generation, done = std::move(done)](Answer a) mutable {
+							 auto r = decoded(a);
+							 if (r && !self->leads()) {
+								 self->keep(index, *r, generation);
+							 }
+							 done(std::move(r));
+						 });
+		});
+	});
 }
 
 
 task::task<std::optional<sp::namespace_record>>
-RootShardMap::create(std::string index, std::size_t shards, std::uint32_t rf) const
+ShardMap::create(std::string index, std::size_t shards, std::uint32_t rf) const
 {
-	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>(
-		[&](auto done) { root_.create_index(std::move(index), shards, rf, std::move(done)); });
+	const auto* self = this;
+	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), shards, rf, done = std::move(done)]() mutable {
+			const auto generation = self->generation_;
+			self->lookup({rpc::PlacementRequest::Op::create, index, shards, rf},
+						 [self, index, generation, done = std::move(done)](Answer a) mutable {
+							 auto r = decoded(a);
+							 if (r && !self->leads()) {
+								 self->keep(index, *r, generation);
+							 }
+							 done(std::move(r));
+						 });
+		});
+	});
 }
 
 
 task::task<std::vector<ShardReplicas>>
-RootShardMap::shards(std::string_view index) const
+ShardMap::shards(std::string_view index) const
 {
 	const auto r = co_await record(std::string(index));
 	co_return r ? replicas_of(*r) : std::vector<ShardReplicas>{};
@@ -130,10 +331,13 @@ RootShardMap::shards(std::string_view index) const
 
 
 task::task<std::vector<std::string>>
-RootShardMap::indexes(std::string_view prefix) const
+ShardMap::indexes(std::string_view prefix) const
 {
-	co_return co_await task::await_asio<void(std::vector<std::string>)>(
-		[prefix = std::string(prefix), this](auto done) mutable { root_.paths(std::move(prefix), std::move(done)); });
+	const auto* self = this;
+	co_return co_await task::await_asio<void(std::vector<std::string>)>([&, prefix = std::string(prefix)](auto done) mutable {
+		self->lookup({rpc::PlacementRequest::Op::paths, std::move(prefix), 0, 0},
+					 [done = std::move(done)](Answer a) mutable { done(a ? std::move(a->paths) : std::vector<std::string>{}); });
+	});
 }
 
 }  // namespace cluster

@@ -220,6 +220,7 @@ struct RootRecords::Group {
 		try {
 			auto records = co_await group->read_applied([](index_type& ix) { return collect(sp::view(ix)); });
 			records.leader = s.leader;
+			records.epoch = group->applied();
 			s = std::move(records);
 		} catch (const std::exception&) {
 			s.leader = 0;  // not ready to answer from its records yet
@@ -327,6 +328,10 @@ struct RootRecords::Group {
 		}
 		std::sort(found->begin(), found->end());
 		co_return std::move(*found);
+	}
+
+	task::task<bool> replace_index(std::string path, sp::namespace_record next) {
+		co_return co_await submit([&](const sp::view& v) { return sp::replace_namespace(v, path, next); }) == Outcome::applied;
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
@@ -450,10 +455,22 @@ template <class T, class Work, class Done> void RootRecords::run(T fallback, Wor
 				});
 }
 
+// A write's answer refreshes the copy first, so the root epoch keepalives answer moves at once.
 void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf,
 							   std::function<void(std::optional<sp::namespace_record>)> done) {
 	run(std::optional<sp::namespace_record>{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
-		std::move(done));
+		[this, done = std::move(done)](std::optional<sp::namespace_record> r) {
+			refresh();
+			done(std::move(r));
+		});
+}
+
+void RootRecords::replace_index(std::string path, sp::namespace_record next, std::function<void(bool)> done) {
+	run(false, [path = std::move(path), next = std::move(next)](Group& g) mutable { return g.replace_index(std::move(path), std::move(next)); },
+		[this, done = std::move(done)](bool ok) {
+			refresh();
+			done(ok);
+		});
 }
 
 void RootRecords::index_at(std::string path, std::function<void(std::optional<sp::namespace_record>)> done) {
@@ -465,7 +482,10 @@ void RootRecords::paths(std::string prefix, std::function<void(std::vector<std::
 }
 
 void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
-	run(false, [node](Group& g) { return g.set_leaving(node); }, std::move(done));
+	run(false, [node](Group& g) { return g.set_leaving(node); }, [this, done = std::move(done)](bool ok) {
+		refresh();
+		done(ok);
+	});
 }
 
 void RootRecords::close() {

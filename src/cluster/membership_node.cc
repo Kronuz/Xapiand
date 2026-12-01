@@ -130,7 +130,7 @@ void Membership::serve() {
 			if (leading()) {
 				heard(from, k);
 			}
-			const rpc::KeepaliveAnswer answer{leading() ? self_ : leader_, version_};
+			const rpc::KeepaliveAnswer answer{leading() ? self_ : leader_, version_, leading() ? root_->epoch() : root_epoch_};
 			call->post([call, answer] { call->reply(answer.encode()); });
 		});
 	});
@@ -176,6 +176,7 @@ void Membership::tick() {
 		if (root_->version() > version_) {
 			apply(root_->version(), root_->members());
 		}
+		root_moved(root_->epoch());
 		// The leader records itself as it records every node it hears.
 		const auto mine = directory_.find(self_);
 		if (mine == directory_.end() || mine->second.peer != options_.peer) {
@@ -299,6 +300,7 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	misses_ = 0;
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
+		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
 	}
 	if (answer.epoch > version_ && !fetching_) {
 		fetch(from, version_);
@@ -308,6 +310,15 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	} else if (!leader_) {
 		// A member that knows no leader is no way to one: the next member is asked, if there is one.
 		contact_ = next_member(from).value_or(from);
+	}
+}
+
+void Membership::root_moved(std::uint64_t epoch) {
+	if (epoch != root_epoch_) {
+		root_epoch_ = epoch;
+		if (on_root) {
+			on_root(epoch);
+		}
 	}
 }
 

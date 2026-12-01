@@ -23,10 +23,37 @@ reads them beside the node records:
 | `index_at(path)` | the applied record | the record, or none |
 | `paths(prefix)` | a key range scan: keys store `/` as byte 0, so a path prefix is a key prefix | paths sorted as strings, nested ones included |
 | `set_leaving(node)` | `strata::placement::drain`: the node turns `leaving` | placement skips it; its shards stay until repair moves them |
+| `replace_index(path, record)` | `strata::placement::replace_namespace`: repair's change of members, roles or incarnations | committed or not |
 
-Reads answer only at the root leader, after its read barrier. `RootShardMap` (`src/cluster/shard_map.*`) is
-the `ShardMapView` over them: `shards(index)` gives each shard's data members (witnesses left out, the
+Reads answer only at the root leader, after its read barrier. `ShardMap` (`src/cluster/shard_map.*`) is
+the `ShardMapView` every node reads: `shards(index)` gives each shard's data members (witnesses left out, the
 preferred leader first), `indexes(prefix)` the paths, and `up` comes from membership.
+
+### The shard map from any node
+
+At the root leader `ShardMap` reads the records. Any other node asks the root leader membership knows by
+the `placement` method (record, paths, create); a node that does not lead answers `not_leader` naming the
+leader it knows, and the asker follows that once. Records heard this way are kept in an LRU of at most
+65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
+
+The root epoch is the root group's applied index as the leader's records were last read: every root
+command moves it, a leader's election too. The root leader answers each keepalive with it, and a node
+takes it only from the root leader's own answer, since another member's may be older.
+
+| Cache event | What it does | What a lookup answers after |
+|---|---|---|
+| miss | asks the root leader; keeps the answer if no drop came since the ask | the record, or none (not kept) |
+| hit | moves the record to the front | the kept record |
+| full | drops the least recently used | a miss for it |
+| the root epoch moves | drops every record, moves the generation | a miss for all |
+| `forget(index)`: a redirect, an unknown group or an incarnation mismatch | drops that record, moves the generation | a miss for it |
+| no root leader known, or the ask fails | nothing kept | none |
+
+The generation makes an answer asked before a drop and heard after it a one-time answer: it is returned,
+never kept. A record changed at the root reaches a node within one refresh (250 ms) and one keepalive
+(500 ms); until then a route on it meets a redirect or an unknown group, which `forget` turns into a miss.
+`create(index, shards, rf)` from any node runs at the root leader, so two nodes creating one index on first
+write read one placement (R27).
 
 What a node opens of a shard's group is `install_of(cluster, shard, self)`:
 
@@ -41,7 +68,9 @@ group recreated at a new incarnation never meets its old replicas.
 
 Tests: `tests/cluster/test_shard_map.cc` (`cluster_shard_map_*`): rf 3, 2 and 5 on three nodes, a joined
 node taking the next shard, a leaving node taking none, the records and paths read back equal after the
-root group reopens, and the installs.
+root group reopens, and the installs. `tests/cluster/test_cluster_node.cc placement`
+(`cluster_server_placement`): four `cluster::Node`s over TLS read what the root leader reads after a create
+from a non-root node, a record replaced at the root, a join, a leave and the root's restart.
 
 ## Write routing
 

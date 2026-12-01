@@ -58,6 +58,9 @@ class Root {
 	virtual ~Root() = default;
 	virtual NodeId leader() const = 0;  // 0 while there is none
 	virtual std::uint64_t version() const = 0;
+	// The root group's applied index as last read at the leader: it moves on every root change,
+	// so a placement cache keyed by it drops what it holds (shard-groups.md).
+	virtual std::uint64_t epoch() const = 0;
 	virtual std::vector<rpc::DirectoryAnswer::Member> members() const = 0;
 	// What a node's record holds: its keepalive's name, HTTP and cluster ports, and the pin its first
 	// join recorded.
@@ -111,6 +114,7 @@ class Membership {
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void(std::uint64_t)> on_root;  // the root epoch the root leader answers moved
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }
@@ -120,6 +124,8 @@ class Membership {
 	// This node's own liveness: `up` while it leads the root or the root leader answered its
 	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
 	Liveness standing() const noexcept { return standing_; }
+	// The root epoch (Root::epoch) the root leader last answered, or this node's own while it leads.
+	std::uint64_t root_epoch() const noexcept { return root_epoch_; }
 
   private:
 	bool leading() const;
@@ -138,6 +144,7 @@ class Membership {
 	void route(const rpc::DirectoryAnswer::Member& m);
 	void judge();
 	void record(NodeId node, Root::Record r);
+	void root_moved(std::uint64_t epoch);
 
 	kronuz::consensus::transport::HostTransport& transport_;
 	rpc::Client& client_;
@@ -154,7 +161,7 @@ class Membership {
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
 	unsigned misses_ = 0;
-	std::uint64_t version_ = 0;
+	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port

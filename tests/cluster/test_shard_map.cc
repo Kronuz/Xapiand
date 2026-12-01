@@ -205,7 +205,7 @@ void test_place() {
 	CHECK(!root.create("/bad", 1, 1).has_value());
 
 	// The map over the records: what search reads, liveness from `up`.
-	cluster::RootShardMap map(*root.records, 1, [](NodeId n) { return n != 2; });
+	cluster::ShardMap map(root.records.get(), 1, [](NodeId n) { return n != 2; }, root.io.get_executor());
 	CHECK(root.await(map.shards("a")) == replicas);
 	CHECK(root.await(map.shards("missing")).empty());
 	const auto order = cluster::replica_order(map, replicas.at(1));
@@ -282,7 +282,7 @@ void test_restart() {
 		CHECK(root.at(paths[i]) == before[i]);
 	}
 	CHECK(root.paths("") == all);
-	cluster::RootShardMap map(*root.records, 1, {});
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	CHECK(root.await(map.indexes("twitter")) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
 	CHECK(root.await(map.shards("twitter/user")) == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.

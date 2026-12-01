@@ -30,6 +30,9 @@
 //              with are the ones it stopped with, and the cluster forms again without a write
 //   standing   with the root leader stopped, nodes 2 and 3 judge themselves suspect, then down,
 //              within 2 s; node 1 restarted, they are up again, and node 1 never left up
+//   placement  nodes without the root read the index records the root holds, through the
+//              placement RPC and their cache: equal after a create from any node, a record
+//              replaced at the root, a join, a leave and the root's restart
 //   xapiand_cluster_test_server [case]
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
@@ -38,7 +41,9 @@
 #include "hosts.h"
 #include "test_harness.h"
 
+#include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
+#include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit
 #include <cstring>    // for std::strcmp
 #include <mutex>      // for std::mutex
@@ -319,6 +324,102 @@ void test_standing() {
 	CHECK(!c[1].became(Liveness::suspect, restarted));
 }
 
+// Runs `work` on a loop of the test's own and waits for its value.
+template <class T> T await(Loop& loop, task::task<T> work) {
+	std::promise<T> p;
+	auto f = p.get_future();
+	task::spawn(task::scheduler_ref::of(loop.scheduler), std::move(work), [&p](std::exception_ptr e, std::optional<T> v) {
+		e ? p.set_exception(e) : p.set_value(std::move(*v));
+	});
+	return f.get();
+}
+
+// Runs `start(done)` on node `m`'s home loop and waits for `done`'s value.
+template <class T, class F> T at_root(Member& m, F start) {
+	std::promise<T> p;
+	auto f = p.get_future();
+	m.node->at_home([&] { start(*m.node->root(), [&p](T v) { p.set_value(std::move(v)); }); });
+	return f.get();
+}
+
+std::set<NodeId> nodes_of(const strata::placement::namespace_record& r) {
+	std::set<NodeId> out;
+	for (const auto& s : r.shards)
+		for (const auto& m : s.members)
+			out.insert(m.node);
+	return out;
+}
+
+void test_placement() {
+	using Record = std::optional<strata::placement::namespace_record>;
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(3); }, 5s));
+	Loop loop;
+	loop.start();
+	const auto read = [&](Member& m, const std::string& index) { return await(loop, m.node->shard_map().record(index)); };
+	const auto cached = [&](Member& m) { return m.node->at_home([&] { return m.node->shard_map().cached(); }); };
+	// Each node reads `index` as node 1, the root leader, has it; a cache refills within `limit`.
+	const auto agree = [&](std::vector<Member*> nodes, const std::string& index, std::chrono::milliseconds limit = 0ms) {
+		const Record root = read(c[1], index);
+		bool all = root.has_value();
+		for (auto* m : nodes) {
+			const bool equal = limit > 0ms ? until([&] { return read(*m, index) == root; }, limit) : read(*m, index) == root;
+			all = all && equal && await(loop, m->node->shard_map().shards(index)) == await(loop, c[1].node->shard_map().shards(index));
+		}
+		return all;
+	};
+
+	// A create from node 2 goes to the root leader; every node then reads the record it placed.
+	const Record a = await(loop, c[2].node->shard_map().create("a", 2, 2));
+	CHECK(a.has_value());
+	CHECK(agree({&c[2], &c[3]}, "a"));
+	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
+	CHECK_EQ(cached(c[1]), 0u);  // the root leader reads its records
+	CHECK(!read(c[3], "missing").has_value());
+	CHECK(await(loop, c[3].node->shard_map().indexes("")) == (std::vector<std::string>{"a"}));
+
+	// A record replaced at the root (repair's change: members reordered, an incarnation moved):
+	// the root epoch moves, the caches drop, and nodes 2 and 3 read the new record, not the old.
+	auto next = *a;
+	std::reverse(next.shards.at(0).members.begin(), next.shards.at(0).members.end());
+	if (next.shards.at(0).members.front().role != strata::placement::role::voter)
+		std::swap(next.shards.at(0).members.front(), next.shards.at(0).members.at(1));
+	++next.shards.at(0).incarnation;
+	CHECK(next != *a);
+	CHECK(at_root<bool>(c[1], [&](auto& root, auto done) { root.replace_index("a", next, done); }));
+	CHECK(read(c[1], "a") == Record(next));
+	CHECK(until([&] { return read(c[2], "a") == Record(next) && read(c[3], "a") == Record(next); }, 3s));
+	CHECK(agree({&c[2], &c[3]}, "a"));
+	c[2].node->at_home([&] { c[2].node->shard_map().forget("a"); });
+	CHECK_EQ(cached(c[2]), 0u);
+	CHECK(read(c[2], "a") == Record(next));
+
+	// A join: node 4 takes a shard of the next index, and every node reads it so.
+	Member fourth;
+	fourth.begin(c.options(4));
+	CHECK(until([&] { return c[1].members() == 4u && fourth.leader() == 1u; }, 5s));
+	const Record b = await(loop, c[3].node->shard_map().create("b", 4, 1));
+	CHECK(b.has_value() && nodes_of(*b).contains(4));
+	CHECK(agree({&c[2], &c[3], &fourth}, "b", 3s));
+	CHECK(agree({&fourth}, "a"));
+
+	// A leave: node 4 leaving takes no shard of a later index.
+	CHECK(at_root<bool>(c[1], [&](auto& root, auto done) { root.set_leaving(4, done); }));
+	const Record d = await(loop, c[2].node->shard_map().create("d", 4, 1));
+	CHECK(d.has_value() && !nodes_of(*d).contains(4));
+	CHECK(agree({&c[2], &c[3], &fourth}, "d", 3s));
+
+	// The root's restart: no answer while it is gone, none stale after; then equal again.
+	c.stop(1);
+	CHECK(!read(c[2], "never").has_value());
+	c.start(1);
+	CHECK(until([&] { return c[2].leader() == 1u && c[3].leader() == 1u && fourth.leader() == 1u; }, 5s));
+	for (const char* index : {"a", "b", "d"})
+		CHECK(agree({&c[2], &c[3], &fourth}, index, 3s));
+	std::printf("placement: a, b and d equal on four nodes; b on node 4, d off it\n");
+	fourth.node.reset();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -326,7 +427,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

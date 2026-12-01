@@ -328,6 +328,7 @@ std::string KeepaliveAnswer::encode() const {
 	MsgPack m = MsgPack::MAP();
 	m["l"] = leader;
 	m["e"] = epoch;
+	m["r"] = root_epoch;
 	return m.serialize();
 }
 KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
@@ -336,6 +337,7 @@ KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
 		KeepaliveAnswer r;
 		r.leader = u64(at(m, "l"));
 		r.epoch = u64(at(m, "e"));
+		r.root_epoch = u64(at(m, "r"));
 		return r;
 	});
 }
@@ -381,6 +383,50 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 				throw Malformed("shard rpc: directory members not in ascending node order");
 			r.members.push_back(std::move(member));
 		}
+		return r;
+	});
+}
+
+std::string PlacementRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["o"] = std::uint64_t(op);
+	m["p"] = path;
+	m["s"] = shards;
+	m["r"] = std::uint64_t(rf);
+	return m.serialize();
+}
+PlacementRequest PlacementRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		PlacementRequest r;
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::create)));
+		r.path = str(at(m, "p"));
+		r.shards = u64(at(m, "s"));
+		r.rf = std::uint32_t(u64(at(m, "r"), std::numeric_limits<std::uint32_t>::max()));
+		return r;
+	});
+}
+
+std::string PlacementAnswer::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["e"] = root_epoch;
+	if (record)
+		m["n"] = *record;
+	MsgPack a = MsgPack::ARRAY();
+	for (const auto& p : paths)
+		a.push_back(p);
+	m["l"] = std::move(a);
+	return m.serialize();
+}
+PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		PlacementAnswer r;
+		r.root_epoch = u64(at(m, "e"));
+		if (m.find("n") != m.end())
+			r.record = str(at(m, "n"));
+		for (const auto& p : array(at(m, "l")))
+			r.paths.push_back(str(p));
 		return r;
 	});
 }

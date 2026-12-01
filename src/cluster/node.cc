@@ -110,7 +110,11 @@ void Node::start() {
 		if (on_directory)
 			on_directory(version, members);
 	};
+	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, std::function<bool(NodeId)>{}, home,
+											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
+	membership_->on_root = [this](std::uint64_t epoch) { shard_map_->changed(epoch); };
 	membership_->serve();
+	shard_map_->serve(*service_);
 	transport_->serve(acceptor_);
 	for (auto& l : loops_)
 		l->thread = std::thread([l = l.get()] { l->io.run(); });
@@ -186,6 +190,7 @@ void Node::stop() {
 	}
 	running_ = false;
 	seeds_.reset();
+	shard_map_.reset();
 	membership_.reset();
 	if (root_) {
 		root_->close();

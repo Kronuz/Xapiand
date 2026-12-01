@@ -59,7 +59,14 @@ void test_codec() {
 	CHECK(rpc::InfoAnswer::decode(info.encode()).info == info.info);
 	const rpc::Keepalive k{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12};
 	CHECK(rpc::Keepalive::decode(k.encode()) == k);
-	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99}.encode()) == rpc::KeepaliveAnswer{3, 99}));
+	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99, max64}.encode()) == rpc::KeepaliveAnswer{3, 99, max64}));
+	using Op = rpc::PlacementRequest::Op;
+	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0},
+						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}})
+		CHECK(rpc::PlacementRequest::decode(r.encode()) == r);
+	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}}, listed{7, std::nullopt, {"a", "a/b"}};
+	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
+	CHECK(rpc::PlacementAnswer::decode(listed.encode()) == listed);
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
 	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a')}, {max64, "[::1]:9880", std::string(32, '\0')}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
@@ -91,6 +98,7 @@ void test_malformed() {
 	for (std::size_t n = 0; n < good.size(); ++n)
 		CHECK(malformed<rpc::Relayed>(std::string_view(good).substr(0, n)));
 	CHECK(malformed<rpc::Relayed>(good + "x"));                                   // trailing bytes
+	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 3}, {"p", "a"}, {"s", 1}, {"r", 1}}).serialize()));  // no such operation
 	CHECK(malformed<rpc::Relayed>(MsgPack::ARRAY().serialize()));                 // not a map
 	CHECK(malformed<rpc::Relayed>(MsgPack({{"v", "PUT"}}).serialize()));          // missing keys
 	auto wrong = MsgPack::unserialize(good);
@@ -137,7 +145,8 @@ void test_malformed() {
 				   !decodes_or_malformed<rpc::CountAnswer>(b) + !decodes_or_malformed<rpc::InfoRequest>(b) +
 				   !decodes_or_malformed<rpc::InfoAnswer>(b) + !decodes_or_malformed<rpc::Keepalive>(b) +
 				   !decodes_or_malformed<rpc::KeepaliveAnswer>(b) + !decodes_or_malformed<rpc::DirectoryRequest>(b) +
-				   !decodes_or_malformed<rpc::DirectoryAnswer>(b);
+				   !decodes_or_malformed<rpc::DirectoryAnswer>(b) + !decodes_or_malformed<rpc::PlacementRequest>(b) +
+				   !decodes_or_malformed<rpc::PlacementAnswer>(b);
 	}
 	CHECK_EQ(escaped, 0u);
 }
