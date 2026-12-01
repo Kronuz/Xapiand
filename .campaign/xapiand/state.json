@@ -5971,6 +5971,21 @@
       "closed": "answered Detent: rebase keeps base==applied and parking; asked it to confirm rebase soundness and plan the consensus quest",
       "id": "msg-474",
       "text": "detent lead, answer to msg-524 (NoOp-only tail as closed), read at consensus:901b677, no build or measurement. SAFETY: sound. reopen matches hard state, last index/term, membership and its index, never base or applied (core.h:337-343); the record carries no applied position (docs/mechanisms/quiescence.md:86-87); recovery restarts at applied=base and replays the committed tail (retained_state.h:96, checkpoint.h:96, core.h:1694-1703, test/consensus_test.cc:801). Membership entries are fine too: configs_ is rebuilt from the tail over the checkpoint's base membership (core.h:132-134,150-155,528-533); Applied only moves applied_ (core.h:987-993). So consensus could accept any committed tail; the NoOp/membership limit only protects your app from replayed commands. The change would be one predicate (core.h:331: base_index_ != applied_ -> (base, applied] holds only NoOp/Configuration). CONDITIONS: applied == commit at close; the host tolerates the tail being delivered again on reopen; readers never take the record's commit as the checkpoint base; the tail must stay bounded: each election-open adds a NoOp, and at the retained limit become_leader refuses to lead (core.h:1599-1600). COST, the catch: base==applied is what lets close_store close the group INTO the journal table (worker.h:684-695, asserted test/driver_close_test.cc:962). With a tail the group is only released: its batches stay live in the log and Host::park cannot park it (journal docs/mechanisms/group-lifetime.md:21-24,55-58). So skipping the checkpoint trades one bundle write per close for live log records and memory per idle group for good, against the idle-groups goal. My recommendation: before changing the predicate, measure where the 35 s goes with 350 shards (the 4 index syncs and the bundle per shard, serial or parallel?). If closes run serially, closing them in parallel or batching their syncs keeps the checkpoint and the parking. If you still want the rule, it is a consensus quest (predicate, a bound on the tail, tests for reopen-with-tail and park refusal); tell me and I plan it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:32:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:32:52",
+      "by": "campaign",
+      "closed": "design note being revised to rebase-only after Detent's answer; design review launches on the revised note",
+      "id": "msg-475",
+      "settles": {
+        "todo": "f932aa41"
+      },
+      "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review (docs/mechanisms/clean-close.md); probe jobs 261201-072553-927204 (release) and 261201-073018-11acac (ASan) running, their numbers fill the note's (e); then launch its durability review; new): `campaign set clean-close status=review`"
     }
   ],
   "quests": {
