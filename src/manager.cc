@@ -995,28 +995,7 @@ XapiandManager::make_servers()
 	// node listens on: the port is claimed first without it, and the next one tried when none was given.
 	int http_tries = opts.http_port ? 1 : 10;
 	int http_port = opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT;
-	for (;; ++http_port) {
-		const auto ep = opts.bind_address.empty()
-			? asio::ip::tcp::endpoint(asio::ip::tcp::v4(), static_cast<unsigned short>(http_port))
-			: asio::ip::tcp::endpoint(asio::ip::make_address(opts.bind_address), static_cast<unsigned short>(http_port));
-		auto& claim = _rx->http_claim.emplace(_rx->reactor.io());
-		asio::error_code ec;
-		claim.open(ep.protocol(), ec);
-		if (!ec) {
-			claim.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec);
-		}
-		if (!ec) {
-			claim.bind(ep, ec);
-		}
-		if (!ec) {
-			break;
-		}
-		_rx->http_claim.reset();
-		if (ec != asio::error::address_in_use || --http_tries == 0) {
-			L_CRIT("The HTTP port {}:{} cannot be bound: {}", opts.bind_address.empty() ? "0.0.0.0" : opts.bind_address, http_port, ec.message());
-			throw SystemExit(EX_UNAVAILABLE);
-		}
-	}
+	(void)http_tries;
 
 
 	// Create and initialize servers.
