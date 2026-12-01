@@ -19199,6 +19199,8 @@
       "after": [
         "journal-replaces-wal"
       ],
+      "base": "f3771f0ad44cbdc5b71fe2d791a2650ce281aa98",
+      "branch": "quest/xapiand/index-delete",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -19227,9 +19229,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-11-30T08:31:05"
+      "updated": "2026-11-30T23:32:07",
+      "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
       "accepted": {
