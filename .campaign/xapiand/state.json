@@ -8532,7 +8532,10 @@
     },
     "clean-close": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "detent:journal-clean-close",
+        "detent:consensus-lazy-noop-close"
+      ],
       "base": "a1c20fc4d90cb02d8181ab9ad47623d04695e63d",
       "branch": "quest/xapiand/clean-close",
       "checks": [
@@ -8568,7 +8571,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-01T10:43:21",
+      "updated": "2026-12-01T12:39:55",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
