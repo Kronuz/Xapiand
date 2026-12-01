@@ -1,9 +1,44 @@
 # cluster: journal
 
-State: waiting on jobs 261130-173616-c050a3 (B9: forged 20 of 20 under TSan, at Xapiand:2a86e7c2e), 261130-173621-4555eb (B9 control, mutant/xapiand/cluster-tsan-own-race), 261130-173625-724534 (placement and cluster server/shard map/node/rpc tests), 261130-173630-575134 (control, mutant/xapiand/cluster-placement-keeps-cache), and CI on this push; B4 and B8 for the lead
+State: waiting on jobs 261130-183021-cb5278 (TSan: rpc pair tests, placement, forged at Xapiand:890be96e3), 261130-183002-2f2cc8 (fails-without: same at Xapiand:e2cd89177), and CI on this push; B11 for the lead; B4 and B8 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (7): fresh contributor. Recorded last round, all as required: B9 forged 20 of 20 under TSan
+261130-173616-c050a3 passed; control 261130-173621-4555eb exit 8 (our own race in libcrypto's verify callback
+still reported); placement/server/shard map/node/rpc 261130-173625-724534 passed; control 261130-173630-575134
+killed.
+
+CI at Xapiand:e2cd89177 (run 46554746318), "Unit tests under TSan": cluster_rpc_unary, _statuses,
+_handler-throws, _versions, _framing, _methods_wire red on "data race rpc.h:286 Service::~Service" (main
+thread frees a handler that transport thread T2 read in ServerCall::received), and cluster_server_placement
+on "posix_event::~posix_event" (the test's Loop freed while node 1's loop thread signals it after a post).
+Ruled (b) for the rpc reports, by evidence:
+- A/B on Linux CI: run 46539979540 at Xapiand:2d442d9fd (no suppression) passed all six; run 46554746318 at
+  Xapiand:e2cd89177 failed all six. `test_rpc.cc`, `rpc_pair.h`, `hosts.h`, `Service` are identical between them
+  (rpc.h/rpc.cc add only `placement`'s id); the one difference is B9's suppression. No mutant branch pushed:
+  ci.yml runs on master, xapiand, fix/**, quest/**, quick/**, not mutant/**, and the natural A/B already exists.
+- Mechanism: consensus `Connection` reads with `SSL_set_rfd` (connection.h:84), so OpenSSL's socket BIO calls
+  `read()` from libcrypto.so; `called_from_lib` ignores that interceptor, and its FdAcquire with it. The
+  handler's read precedes the reply, the reply precedes the client's `done`, the test's wait precedes the free,
+  but TSan sees no edge across the TLS link. Writes go through consensus's own BIO (`send` from instrumented
+  code), so only the read side is lost. The loss adds reports only (fewer happens-before edges); it hides none.
+- Not (a): production `cluster::Node::stop` stops the transport, drains, joins its loops, then frees `service_`.
+  Pair alone freed the Service while both hosts' loops ran (no call in flight; a contract breach of rpc.h's
+  "serve() before the transport's serve()", whose handlers outlive serving).
+- Narrowing the suppression is not expressible (B11): `race:` matches any frame of either stack, the
+  own-race control's stack passes through libcrypto (X509_verify_cert), the forged race's libcrypto frames are
+  unnamed (`<null> libcrypto.so.3+0x24f351`) and its top frame is the memcpy/memcmp interceptor.
+
+Fix (Xapiand:890be96e3, tests only): `Pair` stops and joins both hosts before its Service and Client go, as
+`cluster::Node`, `test_route`'s `Cluster` and `test_node`'s `Node` already do; `test_placement`'s Loop is
+declared before the Cluster, so the nodes are joined before it is freed (that race is independent of B9: an
+asio post signals the condition after unlocking). `tsan_suppressions.cc` says the TLS link carries no edge.
+Class swept (fixtures that free what loop threads use while they run): rpc::Service owners Pair (fixed),
+test_route Cluster (stops first), test_node Node (stops first), cluster::Node (stops first); Loops that node
+threads resume awaits on: test_placement's (fixed), test_cluster_node's choose_interface (no node). The
+fails-without is the same TSan run at Xapiand:e2cd89177 (261130-183002-2f2cc8), on Linux CI run 46554746318.
 
 2026-11-30 (6): fresh contributor. Recorded last round: A2 shard map 261130-154814-db18d2 passed; controls
 261130-154832-be0776, 261130-154834-58aa7c, 261130-154836-6b2dd8 killed (exit 8); A4 re-run
@@ -221,6 +256,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B11 (lead): B9's `called_from_lib:libcrypto.so` drops TSan's happens-before through every TLS link
+  (OpenSSL's socket BIO calls `read()` from libcrypto; consensus `Connection` uses `SSL_set_rfd`). Tests now
+  order teardown by joins, but any test that orders by a reply across nodes can report falsely again.
+  Options: (a) consensus reads through its own BIO calling `recv` from instrumented code, the mirror of
+  `socket_writes` (one shape both ways; the edge returns under B9; consensus repo, outside this file set);
+  (b) keep it, tests order by joins (done at Xapiand:890be96e3); (c) a narrower suppression: not expressible
+  (`race:` matches any frame; the control's stack passes through libcrypto, the forged frames are unnamed).
+  Recommendation (a), with (b) meanwhile.
 - B9 closed (owner, 2026-11-30): built at Xapiand:967a4d25f as ruled; proof jobs in State.
 - B10 (lead, information): a true root move is not testable until M4 places root replicas (R24, R34); this
   round's "after the root moves" is the root leader's restart.
@@ -279,7 +322,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:2a86e7c2e: the map from any node (placement RPC, cache, create from a non-root node, a replace at the root, join, leave, root restart): 261130-173625-724534; control 261130-173630-575134 (placement-keeps-cache). At Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -307,6 +350,10 @@ Not yet.
   is one RPC. A node asks the leader membership knows and follows one `not_leader` redirect (D8's bound).
 - R33: `ShardMap` replaces `RootShardMap`: one type on every node, reading the records at the root leader and
   asking it elsewhere.
+- R35: B9's rpc teardown reports are (b), TSan's lost socket edge, not a product lifetime bug; fixed in the
+  tests' teardown order (Pair stops its hosts first; test_placement's Loop outlives the nodes), the suppression
+  unchanged (narrowing is B11). No mutant branch: CI does not run mutant/**; runs 46539979540 and 46554746318
+  are the A/B.
 - R34: "after the root moves" is tested as the root leader's restart (node 1 stopped, then started): the root
   is a lone voter on node 1 until M4 places its replicas (R24), so it cannot move to another node yet. The
   client follows whatever leader membership names, and the epoch moves on the new term's entry.
