@@ -8973,7 +8973,8 @@
         "site/src/content/docs/reference-guide/search.md",
         "src/manager.*",
         "src/opts.*",
-        "src/server/search_views.cc"
+        "src/server/search_views.cc",
+        "tests/test_pool.cc"
       ],
       "history": [
         {
@@ -9271,7 +9272,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T12:27:06",
+      "updated": "2026-12-01T14:15:31",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
