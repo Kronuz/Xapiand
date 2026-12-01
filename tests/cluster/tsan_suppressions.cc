@@ -23,6 +23,8 @@
 // TSan's built-in suppressions for the cluster test binaries (owner's B9 ruling): calls libcrypto
 // makes into intercepted functions are not reported. Its lock-free shared state is invisible to TSan
 // in an uninstrumented libcrypto; our code, OpenSSL's callbacks into it included, still reports.
+// OpenSSL's socket BIO reads the link inside libcrypto, so TSan sees no happens-before through a TLS
+// link: a test frees what loop threads use only after joining them.
 
 #if defined(__SANITIZE_THREAD__)
 #define XAPIAND_CLUSTER_TSAN 1

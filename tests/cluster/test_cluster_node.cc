@@ -352,10 +352,10 @@ std::set<NodeId> nodes_of(const strata::placement::namespace_record& r) {
 
 void test_placement() {
 	using Record = std::optional<strata::placement::namespace_record>;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
 	Cluster c(false);
 	CHECK(until([&] { return c.formed(3); }, 5s));
-	Loop loop;
-	loop.start();
 	const auto read = [&](Member& m, const std::string& index) { return await(loop, m.node->shard_map().record(index)); };
 	const auto cached = [&](Member& m) { return m.node->at_home([&] { return m.node->shard_map().cached(); }); };
 	// Each node reads `index` as node 1, the root leader, has it; a cache refills within `limit`.

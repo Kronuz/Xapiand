@@ -28,6 +28,7 @@
 #include "hosts.h"
 
 #include <atomic>     // for std::atomic
+#include <cstdio>     // for std::fprintf
 #include <mutex>      // for std::mutex
 #include <unistd.h>   // for getpid
 
@@ -84,6 +85,15 @@ struct Pair {
 	void start() {
 		one.start();
 		two.start();
+	}
+	// As cluster::Node stops: the hosts stop and join their loops before the service and client go.
+	~Pair() {
+		for (Host* h : {&two, &one})
+			try {
+				h->stop();
+			} catch (const std::exception& e) {
+				std::fprintf(stderr, "pair: host %llu: %s\n", static_cast<unsigned long long>(h->node), e.what());
+			}
 	}
 	// A buffered call from 1 to 2.
 	std::shared_ptr<Outcome> unary(rpc::Method m, std::string envelope, std::string payload = {},
