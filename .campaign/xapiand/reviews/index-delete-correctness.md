@@ -243,3 +243,72 @@ This is a scoped re-check of fix round 2 (F6, N7, N8, and R18/D185). The proof j
   Cyclic schema references are refused, which I believe rules out the pin-wait cycle that
   would need.
 - The 400s in `deadlock_probe.py` were not root-caused (the probe tolerates 400 by design).
+
+## Re-check (4735a74)
+
+Commit: Xapiand:4735a74056f1e91d4d43ccfdb8a58b56bf2908e9 (code at 809f6eb87; 4735a74 adds only the journal)
+Verdict: APPROVE
+Date: 2026-12-01
+
+This is a scoped re-check of the CI fix after the approval at ea7b407. `write_intent` and
+`remove_intent` (file I/O and fsync) now run through `in_chore`, a WorkPool chore, instead of on the
+request's reactor or the control loop. The coverage pin change is not reviewed here.
+
+### Evidence
+
+- 261201-052149-8418ce at 4735a74: the slot rebuilt `xapiand` and both test binaries (its
+  `bin/xapiand` contains `in_chore`). ctest `test_index_delete`, `test_index_delete_node` and
+  `test_index_delete_http` all pass. The node test's kill -9 sweep includes the "intent" and
+  "removed" steps, and its restart child runs the startup `finish` through the new chores.
+
+### Answers
+
+1. **The order and crash contract hold.** Each `in_chore` call is `co_await`ed before the next
+   step. `ChoreAwaiter` resumes the coroutine only after `fn` returns, posting the resume to the
+   awaiting scheduler. So the intent is written and synced (with its rename and directory sync)
+   before `finish_holding` starts at index_delete.cc:449-450. It is removed only after "forgotten"
+   (index_delete.cc:384). On the cancel path, the intent is removed before the cancellation is
+   rethrown (index_delete.cc:360-362).
+   - **Errors.** An exception thrown inside the chore is caught in `ChoreAwaiter::invoke` and
+     rethrown from `await_resume`. A failed write throws from `run` before any drop, as before.
+   - **Cancellation.** The `catch` now stores the `task::cancelled` and breaks, because a coroutine
+     cannot `co_await` inside a handler. It then removes the intent in a chore and rethrows the
+     same exception. `dropping` is still false there, so no shard was dropped. This matches the
+     old `remove_intent(); throw;`, and a `remove_intent` error still replaces the cancellation as
+     it did before.
+   - **The token.** The request's token does not reach a chore. Only teardown's
+     `IndexChores::cancel_all` drops an unrun chore, which resumes it with `task::cancelled`.
+   - **No new concurrency.** The gate `hold` lives in `run`'s frame from `gates().remove(path)`
+     until `finish_holding` returns, and at startup in `finish`'s frame until `gate.release()`.
+     Every chore runs inside that span. A second DELETE of the path, or a writer, waits at the
+     gate while the intent write is in flight, exactly as it waited during the synchronous write.
+2. **Startup is unchanged.** At ea7b407, `finish` did not complete before serving either.
+   `finish_index_deletes` (pool.cc:786-796, unchanged) claims each pending path's gate
+   synchronously in `set_journal`, before anything is served, and posts `finish` detached to the
+   control loop. That gate is what keeps requests out, and docs/mechanisms/index-delete.md says
+   so. The chores run inside the held gate. A chore error, or a `task::cancelled` at teardown, is
+   caught by `finish`'s `catch (...)`, which logs it, keeps the intent and releases the gate (N6
+   as before). The restart child in 8418ce runs this path and passes.
+3. **No new lifetime hazard.** `[&]` captures `intent` and `pool` (the caller's frames) and is
+   moved into the `std::function` held by `ChoreAwaiter`. That awaiter lives in the suspended
+   frame of `IndexChores::run`, which `in_chore`'s frame awaits, which the caller awaits. No frame
+   is resumed or destroyed before the chore resumes it. `in_chore`'s own `IndexChores` outlives the
+   await, and its destructor reaps the WorkGroup on a worker when inside a loop. This is the same
+   shape as the existing per-call chores (pool.cc:1082, shard.cc:1126, search_views.cc:2405). The
+   only residual case is a task destroyed on a stopped loop while its chore still runs past
+   `cancel_all`'s limit. That case is shared by every chore, and debug builds catch it in
+   `~IndexChores`.
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| C1 | no | closed | The intent I/O runs in a chore, and every step awaits it in order: durable before the first drop, removed after the caches are forgotten, under the held gate. | index_delete.cc:326-334, 345-362, 384, 449; 261201-052149-8418ce | (none) |
+| C2 | no | closed | A startup `finish` still runs under the gate claimed in `set_journal` before serving, which is unchanged. | pool.cc:786-796; index_delete.cc:455-463; 8418ce (restart child) | (none) |
+| C3 | no | gap | The cancel-before-the-first-drop path (store, chore remove, rethrow) has no test, at ea7b407 or now. No test fires the request's cancel token during a delete. Reading shows it equals the old path. | index_delete.cc:352-362; `grep cancel tests/test_index_delete*` is empty | Optional: a node test that disconnects during the first drop's pin wait and checks the intent is gone and the index is whole. |
+| C4 | no | nit | At teardown, `cancel_all` can drop the cancel path's remove chore unrun. The intent then stays, and the next start completes a DELETE the client cancelled. A kill -9 at the same point does the same thing (N5's class), and the request was never answered. | index_delete.cc:361; pool.cc `ChoreAwaiter::cancel` | Accept, as N5. |
+
+### Not run
+
+- A probe of the cancel path (C3). Reading left no concrete doubt, so I wrote none.
+- TSan and the strict async check on the new chores. CI's strict check runs at the head.
