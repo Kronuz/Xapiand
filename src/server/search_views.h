@@ -41,6 +41,7 @@
 
 #include "compressor_deflate.h"             // for DeflateCompressData
 #include "database/data.h"                  // for ct_type_t, accept_set_t
+#include "database/index_delete.h"          // for IndexGates::hold
 #include "database/utils.h"                 // for make_msgpack_unpacker
 #include "engine/chores.h"                   // for engine::Chores
 #include "endpoint.h"                       // for Endpoints
@@ -178,6 +179,9 @@ public:
 	// is per-request state (and a connection-level member is wrong under request
 	// pipelining), so it lives on the Request now. (Leg 2 stage 1.)
 	Endpoints endpoints;
+
+	// The gates of the indexes this request may create or write, held until it ends (docs/mechanisms/index-delete.md).
+	std::vector<IndexGates::hold> gate_holds;
 
 	size_t size;
 

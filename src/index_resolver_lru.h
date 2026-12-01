@@ -23,6 +23,8 @@
 
 #pragma once
 
+#include <atomic>                             // for std::atomic
+#include <cstdint>                            // for std::uint64_t
 #include <functional>                         // for std::function
 #include <mutex>                              // for mutex, lock_guard, uniqu...
 #include <optional>                           // for std::optional
@@ -76,6 +78,8 @@ class IndexResolverLRU {
 public:
 	// Test seam, awaited when a first use missed the cache and is about to claim the read.
 	std::function<task::task<void>()> before_settings_claim;
+	// Test seam, awaited by a settings read (a first use's load, a reload) between its read and its insert.
+	std::function<task::task<void>()> before_settings_store;
 
 	IndexResolverLRU(ssize_t resolver_cache_size, std::chrono::milliseconds resolver_cache_timeout);
 
@@ -101,5 +105,9 @@ private:
 
 	task::task<IndexSettings> load_and_publish(const std::string& unsharded_normalized_path);
 	std::optional<IndexSettings> cached_settings(const std::string& unsharded_normalized_path);
-	void store_settings(const std::string& unsharded_normalized_path, const IndexSettings& index_settings);
+	// Bumped by each invalidation; a call that read before the bump puts nothing in the cache
+	// (docs/mechanisms/index-delete.md).
+	std::atomic<std::uint64_t> epoch_{0};
+
+	void store_settings(const std::string& unsharded_normalized_path, const IndexSettings& index_settings, std::uint64_t epoch);
 };
