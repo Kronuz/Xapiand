@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for design review (docs/mechanisms/clean-close.md); probe jobs 261201-072553-927204 (release) and 261201-073018-11acac (ASan) running, their numbers fill the note's (e)
+State: ready for design review; waiting on jobs 261201-073018-11acac (ASan probes), 261201-074811-e85666, 261201-074814-c701ec, 261201-074817-029df5, 261201-074819-ea4a66 (t10 Stop 3 timing: quiet/8 hogs x checkpoint/skipped) for (e)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -9,7 +9,12 @@ Nothing: the design note waits for the lead's design review (durability) and Det
 
 ## Next
 
-1. Fill the note's (e) from jobs 927204 and 11acac.
+1. Fill the note's (e) from jobs 927204 (done), 11acac, and the four t10 timing jobs (msg-476: where Stop 3's
+   time goes at t10's scale, with and without the close's checkpoint, quiet and loaded). The timing probe is
+   two patches never landed: .scratch/clean-close/strata-probe.patch (sums each close step's wall time;
+   STRATA_PROBE_SKIP_CLOSE_CHECKPOINT=1 skips the close's checkpoint, so the journal close then refuses and
+   the table record is skipped too) and xapiand-probe.patch (prints the sums after Stop 3); build.sh/run.sh
+   apply them in the job's checkout.
 2. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes() and the A1/A2 tests.
 
 ## Messages
@@ -21,6 +26,12 @@ Nothing: the design note waits for the lead's design review (durability) and Det
   writing: journal's Store::close requires a checkpoint covering every batch, so (b) needs a rebase record
   (manifest only, no artifact); and (a)+(b) alone leave one journal sync per close, so (c) is needed for t10's
   bound under load, not only a follow-on. No strata, consensus or journal file edited.
+- msg-474 (lead's ruling after Detent: no closed_state change, the rebase leaves base == applied; crash points
+  around the rebase and table record; per-open cost; Detent's open questions; consensus files narrowed):
+  done in the note at Xapiand:95db7a20d.
+- msg-476 (Detent: the rebase is a new small bundle plus seal, one sync; citing the image needs a journal change;
+  applied = base covers install activation; measure where t10's stop time goes first): the first three are in
+  the note at Xapiand:95db7a20d; the measurement is the four t10 timing jobs above.
 
 ## Findings
 
