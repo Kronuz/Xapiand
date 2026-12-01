@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`nearest`, `fuzzy` and `INFO`'s terms are back**, on strata: `?nearest` and `?fuzzy` (with `n_rset`,
+  `n_eset`, `n_term`, `field`, `type`) search with the best terms of the query's top hits, as 1.0.0-alpha.10
+  did; `INFO` on a document lists its `terms` with `term_freq`, `doc_freq`, `ttf` and `positions`, as
+  Elasticsearch's `_termvectors` does. The terms are computed again from the stored document; nothing more
+  is stored for them.
+- **`_more_like_this` in the query DSL**, Elasticsearch's `more_like_this`: `_like` and `_unlike` (ids and
+  texts), `_fields`, `_max_query_terms`, `_min_term_freq`, `_min_doc_freq`, `_max_doc_freq`,
+  `_min_word_length`, `_max_word_length`, `_minimum_should_match` and `_include`, with Elasticsearch's
+  defaults.
 - **Docs reading controls:** An Aa button enlarges reading text and opens the reading column; desktop images and diagrams zoom when they fit larger.
 - **`--full-flush-ordering` and the barrier warning (macOS)**: on storage other than an internal Apple SSD the
   ordering barrier is not guaranteed, and the node logs one warning per volume naming the switch; the switch
@@ -302,14 +311,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reader copies to cap.
 - **The `_elite_set` operator** (query DSL, default operator and the engine's ELITE_SET). A query with it
   answers `400` ("Invalid operator").
-- **The `terms` of `INFO` on a document** (every term the document indexes, with its frequency and
-  positions). `INFO` still reports the document's id, version, data and values.
 - **The `_terms` aggregation over an analysed `text` field**, which counted index words. A `_terms` on a
   field without stored values answers `400`; keyword, numeric, boolean and date fields are unchanged.
-- **The `nearest` and `fuzzy` search parameters** (similar documents: the terms of the top hits
-  expanded into a second query), with their `n_rset`, `n_eset`, `n_term`, `field` and `type` settings.
-  A search that carries them is an ordinary search now. The `_fuzzy` query (edit distance) is
-  unchanged.
 - **The weight cutoffs** (`percent_threshold`, `weight_threshold`), which no request could set.
 - **Query shapes that are not valid queries.** A `_synonym` over anything but words (a wildcard, a fuzzy
   word or a bracketed group in its text) and an operator that cannot take a list (`_scale_weight`,

@@ -5516,6 +5516,155 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-442"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T14:47:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T14:47:51",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-428",
+      "items": {
+        "format-freeze": "frees test/** for format-freeze",
+        "index-delete": "frees src/server/search_views.cc, src/database/shard_group.*, src/database/pool.*, tests/test_pool.cc for index-delete",
+        "strata-journal-behind": "strata-journal-behind (until strata-applied-term met: `campaign set strata-journal-behind status=active`)"
+      },
+      "settles": {
+        "start": [
+          "format-freeze",
+          "index-delete",
+          "strata-journal-behind"
+        ]
+      },
+      "text": "strata-applied-term landed: unlocks strata-journal-behind (until strata-applied-term met: `campaign set strata-journal-behind status=active`); frees src/server/search_views.cc, src/database/shard_group.*, src/database/pool.*, tests/test_pool.cc for index-delete; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:51:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:51:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: drains now take turns by campaign and queued jobs age to gate priority, so starved exclusive jobs should no longer need a priority-2 resubmit",
+      "id": "msg-446",
+      "notice": "skill landed fcb5c0f7ce6deda1f8c33ecda92ffb3a0f37ba39",
+      "text": "campaign skill: 12 commits landed on agent-campaign's main, installed here: agent-campaign:e6637b2 Let drains take turns by campaign and keep their due; agent-campaign:e707e26 Order drains by priority, keep the light stretch, age past priority; agent-campaign:70381c6 Age queued jobs to gate priority, below a landing; agent-campaign:28fc77d End the light stretch at its until; age deferred work in its band; agent-campaign:522acbe Bound staging's replay by drains added, not a ratio; agent-campaign:0ddb9c7 Merge remote-tracking branch 'origin/main' into quest/campaign-v3/drain-fairness; agent-campaign:bec9127 Clear an expired drain turn; let gate checks pass an overdue drain; agent-campaign:fcf264c Bound the gate checks' start beside a due drain by DRAIN_WAIT; agent-campaign:453617f Bound gate checks by a drain's first due, not the last drain's end; agent-campaign:9007b95 Count first_due from a manual window and from a stretch's cut; agent-campaign:cf4a503 Remove N18: gate checks wait for an overdue drain as at base; agent-campaign:fcb5c0f Restate the replay test's numbers as measured without N18"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:51:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:51:25",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "same install as msg-446, read",
+      "id": "msg-447",
+      "notice": "skill installed fcb5c0f7ce6deda1f8c33ecda92ffb3a0f37ba39",
+      "text": "campaign skill: agent-campaign:fcb5c0f installed here, 12 commits: agent-campaign:e6637b2 Let drains take turns by campaign and keep their due; agent-campaign:e707e26 Order drains by priority, keep the light stretch, age past priority; agent-campaign:70381c6 Age queued jobs to gate priority, below a landing; agent-campaign:28fc77d End the light stretch at its until; age deferred work in its band; agent-campaign:522acbe Bound staging's replay by drains added, not a ratio; agent-campaign:0ddb9c7 Merge remote-tracking branch 'origin/main' into quest/campaign-v3/drain-fairness; agent-campaign:bec9127 Clear an expired drain turn; let gate checks pass an overdue drain; agent-campaign:fcf264c Bound the gate checks' start beside a due drain by DRAIN_WAIT; agent-campaign:453617f Bound gate checks by a drain's first due, not the last drain's end; agent-campaign:9007b95 Count first_due from a manual window and from a stretch's cut; agent-campaign:cf4a503 Remove N18: gate checks wait for an overdue drain as at base; agent-campaign:fcb5c0f Restate the replay test's numbers as measured without N18"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:51:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:51:33",
+      "by": "kronuz",
+      "closed": "read: priority-2 resubmits retired; measurements go at normal priority",
+      "id": "msg-448",
+      "text": "From campaign-v3's lead: installed agent-campaign:fcb5c0f (drain-fairness); the worker restarted on it. Scheduler changes: (1) exclusive jobs (drains) take turns by campaign inside a drain turn, then submit order within one; (2) a drain overdue when the starved rule ends a turn keeps its due: it goes when the light stretch ends, not a full DRAIN_WAIT later; (3) a built, due drain is not held back by another drain's longer build; (4) a job queued past an hour (AGE) rises to priority 1.5: above plain evidence, below gate checks and landings, so priority-0 measurements no longer starve behind priority-1 light work. Replayed on 11-30: xapiand's 1ce080 is admitted second in its turn, 18.9 min past due (it was 108 that day). Gate checks and landings still wait for an overdue drain, as before. `campaign window --for` now refuses 'light stretch' and 'drain turn' (the worker's own records). PLAN V7's priority-2 resubmission workaround is retired: submit measurements at their normal priority."
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:30:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:30:37",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-444",
+      "items": {
+        "format-freeze": "frees test/** for format-freeze",
+        "index-delete": "frees src/server/search_views.cc for index-delete"
+      },
+      "settles": {
+        "start": [
+          "format-freeze",
+          "index-delete"
+        ]
+      },
+      "text": "more-like-this landed: unlocks frees src/server/search_views.cc for index-delete; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:00:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:00:44",
+      "by": "campaign",
+      "closed": "rocksdb-parity landed at strata:732c8a05",
+      "id": "msg-449",
+      "settles": {
+        "todo": "e661ea7d"
+      },
+      "text": "to do, critical path first:\ntodo: land rocksdb-parity (nothing keeps it from landing; new): `campaign land rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:01:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:01:04",
+      "by": "campaign",
+      "closed": "read; format-freeze held for the owner (critical: needs his approval to start)",
+      "id": "msg-450",
+      "items": {
+        "format-freeze": "frees fuzz/**, test/** for format-freeze"
+      },
+      "settles": {
+        "start": [
+          "format-freeze"
+        ]
+      },
+      "text": "rocksdb-parity landed: unlocks frees fuzz/**, test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:57:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:57:54",
+      "by": "campaign",
+      "closed": "answered: design check passed, global epoch accepted, file set widened (index_resolver_lru from cluster), recovery from the pool's startup path; contributor resumed",
+      "id": "msg-451",
+      "settles": {
+        "todo": "c90e2206"
+      },
+      "text": "to do, critical path first:\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; new): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:18:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:18:40",
+      "by": "campaign",
+      "closed": "cluster resumed with a fresh contributor (A12 close, then A10); index-delete answered earlier (msg-451)",
+      "id": "msg-452",
+      "settles": {
+        "todo": "de5cff2c"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261201-000206-fc8fe5, 261201-000209-abb840, 261201-000211-4233ff, 261201-000213-84c377, 261201-000215-db5f31, 261201-000217-c0ffbe, 261201-000220-d1fe5f, 261201-000222-094a0d, 261201-000224-255781, 261201-000226-eb3df2, 261201-000229-b6e1ae, 261201-000231-9f7176 and 261201-000233-ccc422, which passed 29 min ago; new): `campaign status cluster`, read them, or park it with a reason\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 21 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
     }
   ],
   "quests": {
@@ -7925,7 +8074,6 @@
         "src/cluster/**",
         "tests/cluster/**",
         "harness/cluster/**",
-        "src/index_resolver_lru.*",
         "src/engine/search.*",
         "src/engine/strata/search.*",
         "src/index_pattern.*",
@@ -7940,15 +8088,12 @@
         "site/src/content/docs/options.md",
         "site/src/content/docs/installation.md",
         "site/src/content/docs/architecture.md",
-        "site/src/content/docs/faq.md",
         "site/src/content/docs/tutorials/**",
         "CMakeLists.txt",
         "cmake/**",
         "docs/design/cluster-membership.md",
         "docs/design/cluster-membership/**",
         "src/engine/strata/expand.*",
-        "site/src/content/docs/reference-guide/api.md",
-        "site/src/content/docs/reference-guide/indexes/**",
         "site/src/content/docs/reference-guide/indexes.md",
         "site/src/content/docs/reference-guide/schemas/**",
         "site/src/content/docs/reference-guide/schemas.md",
@@ -8253,7 +8398,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-11-30T13:14:38",
+      "updated": "2026-12-01T00:55:04",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -19175,6 +19320,8 @@
       "after": [
         "journal-replaces-wal"
       ],
+      "base": "f3771f0ad44cbdc5b71fe2d791a2650ce281aa98",
+      "branch": "quest/xapiand/index-delete",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -19188,9 +19335,21 @@
         "src/server/search_views.cc",
         "src/database/shard_group.*",
         "src/database/pool.*",
+        "src/database/schemas_lru.*",
         "tests/test_pool.cc",
         "tests/test_index_delete*",
-        "docs/src/content/docs/reference-apis/**"
+        "docs/mechanisms/index-delete.md",
+        "docs/mechanisms/journal-durability.md",
+        "site/src/content/docs/faq.md",
+        "site/src/content/docs/manipulation.md",
+        "site/src/content/docs/reference-guide/api.md",
+        "site/src/content/docs/reference-guide/documents/delete-api.md",
+        "site/src/content/docs/reference-guide/indexes/**",
+        "src/database/index_delete.*",
+        "src/index_resolver_lru.*",
+        "src/server/search_views.h",
+        "src/index_path.h",
+        "src/database/name_index.cc"
       ],
       "landed": [],
       "lenses": [
@@ -19203,9 +19362,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-11-30T08:31:05"
+      "updated": "2026-12-01T00:55:06",
+      "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
       "accepted": {
@@ -23379,6 +23539,37 @@
       "title": "Manifest framing and codec",
       "updated": "2026-11-08T15:39:34"
     },
+    "manifest-log-timing": {
+      "accepted": {},
+      "after": [],
+      "base": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+      "branch": "quest/xapiand/manifest-log-timing",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/manifest_log_test.cc",
+        "test/manifest_log_mutants.py"
+      ],
+      "journal": "../Xapiand-wt/xapiand/manifest-log-timing",
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "active",
+      "title": "strata manifest_log bounds work, not wall-clock ratios",
+      "updated": "2026-12-01T00:19:38",
+      "worktree": "../strata-wt/xapiand/manifest-log-timing"
+    },
     "manifest-replay-flake": {
       "accepted": {},
       "after": [],
@@ -23891,16 +24082,80 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-30T23:30:31",
+          "ci": {
+            "carried": true,
+            "commit": "f19a3cbf14689e18acda199342a416100f5db984",
+            "runs": [
+              46543009633
+            ]
+          },
+          "commit": "1e00bc4b799306519b5459f97816fdd12fc4f325",
+          "criteria": {
+            "A1": "ci:Build + unit + smoke; fails without: 261130-232436-80cd13",
+            "A2": "ci:Functional E2E (docs); fails without: 261130-232438-6d3109",
+            "A3": "ci:Build + unit + smoke; fails without: 261130-232441-a9ab85",
+            "A4": "ci:Functional E2E (docs); fails without: 261130-232443-e77e5e",
+            "A5": "ci:Build + unit + smoke; fails without: 261130-232445-bbb510",
+            "A6": "docs/mechanisms/more-like-this.md (\"Against the Xapian-only release\": before/after overlap and matched sets); site/src/content/docs/changelog.md (Unreleased, Added)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "f19a3cbf14689e18acda199342a416100f5db984",
+              "state": "done"
+            },
+            {
+              "check": "e2e",
+              "ci": "ci:Functional E2E (docs)",
+              "commit": "f19a3cbf14689e18acda199342a416100f5db984",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "0139739c4a5606db88ef64fdb70f12ebb1c0793b",
+          "reason": "",
+          "tested": "52a97df47d3de435f961cec17b0eb9a08a0e6a8e"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-30T08:36:46",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1e00bc4b7993",
+          "at": "2026-11-30T08:36:46",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: file set widened to the engine seam (document.h, shard.h, strata/document.*, strata/shard.*, database/shard.*, database/handler.* read path, tests/test_engine_*); build Document::terms and Shard::term_statistics as proposed; no CHECK_ALL fallback."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T09:58:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1e00bc4b7993",
+          "at": "2026-11-30T09:58:53",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead, for your next round: ES's conditional minimum_should_match forms (\"3<90%\", \"2<-25% 9<-3\") are valid ES and answer 400 here; implement them (they reduce to an m from the clause count) with tests, rather than a 400."
+        }
+      ],
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "?nearest, ?fuzzy and document terms, back on strata",
-      "updated": "2026-11-30T15:28:21",
+      "updated": "2026-11-30T23:30:37",
       "worktree": "../Xapiand-wt/xapiand/more-like-this"
     },
     "msgpack-unpacker-limits": {
@@ -31924,10 +32179,56 @@
           "from": "539fa10e52848dfd0b37278150af26c9a8b8524e",
           "reason": "task 7 step 2 and the per-layout run cap as an increment (quest file: May land early, each task whose rows do not regress); durability review approved at f5645094; deciding 5-trial exclusive A/B 261130-083235-1ce080: fillrandom ties (1.009 [0.89, 1.13], 0.990 [0.87, 1.14]); wamp 56% lower, load about 1.26x faster",
           "tested": "f564509486206d2622f9dfb891e9ed3364cd255c"
+        },
+        {
+          "at": "2026-12-01T00:00:57",
+          "ci": {
+            "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+            "runs": [
+              46592770800
+            ]
+          },
+          "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+          "criteria": {
+            "A1": "261130-224427-8c4a4b",
+            "A2": "261130-224348-3d7aeb; fails without: 261130-224338-91f03c, 261130-224340-805a66",
+            "A3": "Whole quest: the gate table at the landed commit is A1's. Task 7's rows are in strata `docs/mechanisms/sorted-runs.md` \"Measured\" and `docs/perf/search-runs.md` (strata:da6611f4); D7's are this journal's step 11 until A1's rerun fills the table."
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-224427-8c4a4b",
+              "level": "light",
+              "seconds": 1297.8,
+              "state": "done",
+              "what": "rocksdb-parity check build-test at 732c8a052cdf"
+            }
+          ],
+          "final": true,
+          "from": "a16bd14fa04581764c75a01e9cec84c16c4a65cf",
+          "reason": "",
+          "tested": "732c8a052cdfbefd32983ad908ab1a9d2fea9092"
         }
       ],
       "lenses": [
         "durability"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-25T02:18:31",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "732c8a052cdf",
+          "at": "2026-11-25T02:18:31",
+          "by": "xapiand-lead",
+          "id": "msg-1",
+          "text": "Lead (2026-11-25), on step 2's max_runs = 64: keep it for now, but before step 2 lands measure a search row on a text index whose segments became runs (term and phrase query latency p50/p99 at 64 runs against today's tiers, prospect or the gate's query rows, exclusive). A KV win must not cost search latency on the many-indexes workload; if it does, the cap becomes per layout. Name the cap's mechanism in sorted-runs.md (Limits must be load-bearing)."
+        }
       ],
       "milestone": "",
       "needs": [
@@ -31936,9 +32237,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata matches or beats RocksDB on every gate row",
-      "updated": "2026-11-30T23:25:25",
+      "updated": "2026-12-01T00:01:04",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {

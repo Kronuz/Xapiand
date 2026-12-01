@@ -2002,6 +2002,14 @@ if (BUILD_TESTS)
 		target_link_options(fuzz_index_expand PRIVATE -fsanitize=fuzzer,address,undefined)
 	endif ()
 
+		# Live-node tests: each tests/test_*_http.py starts the built server, its path the one argument.
+		find_package(Python3 3.10 COMPONENTS Interpreter REQUIRED)
+		file(GLOB XAPIAND_HTTP_TESTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tests/test_*_http.py")
+		foreach (HTTP_TEST ${XAPIAND_HTTP_TESTS})
+			get_filename_component(HTTP_TEST_NAME "${HTTP_TEST}" NAME_WE)
+			add_test(NAME ${HTTP_TEST_NAME} COMMAND ${Python3_EXECUTABLE} -I "${HTTP_TEST}" $<TARGET_FILE:${PROJECT_NAME}>)
+		endforeach ()
+
 		# The query tests read the stop words from the source tree.
 		target_compile_definitions(${PROJECT_NAME}_test_engine_query PRIVATE XAPIAND_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 

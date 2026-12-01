@@ -167,6 +167,11 @@ new learner only once it is known up after that.
   tears down in about 10 ms. `tick-paced` replaces it and is killed (261130-230419-adec5f), but only
   about 10 ms past the 3 s bound: a thin control. The bound's margin is the hot copy's 2.63 s exit;
   the security review names it. No change for A11.
+- Lead B20-B23 (2026-12-01): A12 lands in parts. Moving a leaving node's replicas and leaderships
+  is proven with B4 (repair over running groups); until then a node holding groups stays `leaving`.
+  The root-replica handoff is proven with A10; until then the founder's leave is refused `root`.
+  `--cancel` and a removed running node learning it is retired are not in A12's words: a
+  follow-up row, not blocking. The concurrent-leave size check stays in A12 and needs its own test.
 
 ## When done
 

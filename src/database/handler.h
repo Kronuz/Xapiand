@@ -32,6 +32,7 @@
 #include <functional>                        // for std::function
 #include <memory>                            // for std::shared_ptr, std::make_shared
 #include <optional>                          // for std::optional
+#include <span>                              // for std::span
 #include <stddef.h>                          // for size_t
 #include <string>                            // for std::string
 #include <string_view>                       // for std::string_view
@@ -48,6 +49,7 @@
 #include "engine/document.h"                 // for engine::Document
 #include "engine/query.h"                    // for engine::Query
 #include "engine/search.h"                   // for engine::SearchRequest, SearchResult
+#include "engine/shard.h"                    // for engine::TermName, TermStatisticsResult
 #include "engine/types.h"                    // for engine::WriteResult
 #include "msgpack.h"                         // for MsgPack
 #include "opts.h"                            // for opts::*
@@ -62,6 +64,7 @@ class Locator;
 class Database;
 class DatabaseHandler;
 class Document;
+namespace mlt { struct Similar; }
 class Schema;
 class SchemasLRU;
 struct ct_type_t;
@@ -260,7 +263,8 @@ public:
 	task::task<void> write_schema(const MsgPack& obj);
 
 
-	task::task<std::tuple<engine::SearchResult, MsgPack, engine::Query>> get_mset(const query_field_t& e, const MsgPack* qdsl, engine::MatchSpy* aggs);
+	// `similar`, when given, is ?nearest or ?fuzzy (src/more_like_this.h).
+	task::task<std::tuple<engine::SearchResult, MsgPack, engine::Query>> get_mset(const query_field_t& e, const MsgPack* qdsl, engine::MatchSpy* aggs, const mlt::Similar* similar = nullptr);
 	task::task<engine::SearchResult> get_mset(
 		const engine::Query& query = engine::Query::match_all(),
 		engine::doccount first = 0,
@@ -311,6 +315,16 @@ public:
 	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit = false, bool version = true, const UploadedBlob* upload = nullptr);
 
 	task::task<MsgPack> get_document_info(std::string_view document_id, bool raw_data, bool human);
+
+	// The document as indexing builds it from what is stored for it: the terms it was indexed with,
+	// recomputed through the schema (docs/mechanisms/more-like-this.md); nothing is written.
+	task::task<engine::Document> rebuild_document(std::string_view document_id);
+
+	// The document indexing builds for `obj`, as a new document of no id would be; nothing is written.
+	task::task<engine::Document> analyze(const MsgPack& obj);
+
+	// The terms' frequencies and the document count over the handler's shards, as relevance weights read them.
+	task::task<engine::TermStatisticsResult> get_term_statistics(std::span<const engine::TermName> terms);
 	task::task<MsgPack> get_database_info();
 
 	task::task<std::string> storage_get_stored(const Locator& locator, engine::docid did);

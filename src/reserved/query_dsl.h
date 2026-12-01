@@ -57,3 +57,17 @@ constexpr const char RESERVED_QUERYDSL_EDIT_DISTANCE[]      = RESERVED__ "edit_d
 
 constexpr const char RESERVED_QUERYDSL_MATCH_ALL[]          = RESERVED__ "match_all";
 constexpr const char RESERVED_QUERYDSL_MATCH_NONE[]         = RESERVED__ "match_none";
+
+// Elasticsearch's more_like_this and its parameters (src/more_like_this.h).
+constexpr const char RESERVED_QUERYDSL_MORE_LIKE_THIS[]     = RESERVED__ "more_like_this";
+constexpr const char RESERVED_QUERYDSL_LIKE[]               = RESERVED__ "like";
+constexpr const char RESERVED_QUERYDSL_UNLIKE[]             = RESERVED__ "unlike";
+constexpr const char RESERVED_QUERYDSL_FIELDS[]             = RESERVED__ "fields";
+constexpr const char RESERVED_QUERYDSL_MAX_QUERY_TERMS[]    = RESERVED__ "max_query_terms";
+constexpr const char RESERVED_QUERYDSL_MIN_TERM_FREQ[]      = RESERVED__ "min_term_freq";
+constexpr const char RESERVED_QUERYDSL_MIN_DOC_FREQ[]       = RESERVED__ "min_doc_freq";
+constexpr const char RESERVED_QUERYDSL_MAX_DOC_FREQ[]       = RESERVED__ "max_doc_freq";
+constexpr const char RESERVED_QUERYDSL_MIN_WORD_LENGTH[]    = RESERVED__ "min_word_length";
+constexpr const char RESERVED_QUERYDSL_MAX_WORD_LENGTH[]    = RESERVED__ "max_word_length";
+constexpr const char RESERVED_QUERYDSL_MINIMUM_SHOULD_MATCH[] = RESERVED__ "minimum_should_match";
+constexpr const char RESERVED_QUERYDSL_INCLUDE[]            = RESERVED__ "include";

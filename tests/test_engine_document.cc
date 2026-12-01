@@ -28,7 +28,9 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "engine/document.h"
@@ -103,6 +105,41 @@ static void test_terms() {
 	CHECK_TRUE((positions == std::vector<engine::termpos>{3, 7}));
 }
 
+// Document::terms: every term once, in arrival order, with its field, frequency and positions; the key is not a term.
+static void test_terms_sink() {
+	engine::Document doc;
+	doc.set_key("Qk");
+	doc.add_posting(doc.field("g", engine::FieldKind::text), "x", 9);
+	doc.add_term(doc.field("f"), "a", 2);
+	doc.add_posting(doc.field("g", engine::FieldKind::text), "x", 4, 2);
+	doc.add_boolean_term(doc.field("f"), "b");
+	doc.add_term(doc.field(engine::KEY_FIELD), "Qk", 1);
+	struct Seen {
+		std::string field, term;
+		engine::termcount wdf;
+		std::vector<engine::termpos> positions;
+		bool operator==(const Seen&) const = default;
+	};
+	std::vector<Seen> seen;
+	doc.terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
+		seen.push_back({std::string(field), std::string(term), wdf, {positions.begin(), positions.end()}});
+	});
+	const std::vector<Seen> expected = {
+		{"g", "x", 3, {4, 9}},
+		{"f", "a", 2, {}},
+		{"f", "b", 0, {}},
+	};
+	CHECK_TRUE(seen == expected);
+	CHECK_EQ(seen.size(), 3u);
+
+	// A document read back from its serialized form gives the same terms.
+	std::vector<Seen> again;
+	engine::Document::unserialize(doc.serialize()).terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
+		again.push_back({std::string(field), std::string(term), wdf, {positions.begin(), positions.end()}});
+	});
+	CHECK_TRUE(again == expected);
+}
+
 // Random calls against a model of what they mean; then the serialized form reads back the same.
 static void test_matches_model() {
 	struct Term {
@@ -173,4 +210,4 @@ static void test_matches_model() {
 	}
 }
 
-TEST_MAIN(test_values, test_terms, test_matches_model)
+TEST_MAIN(test_values, test_terms, test_terms_sink, test_matches_model)

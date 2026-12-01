@@ -27,7 +27,9 @@
 #include <functional>              // for std::function
 #include <memory>                  // for std::unique_ptr
 #include <optional>                // for std::optional
+#include <span>                    // for std::span
 #include <string>                  // for std::string
+#include <string_view>             // for std::string_view
 #include <typeinfo>                // for std::bad_cast
 #include <vector>                  // for std::vector
 
@@ -99,6 +101,26 @@ struct Stats {
 	termcount doclen_upper = 0;
 	double avlength = 0;
 	bool has_positions = false;
+};
+
+// A term by its field's name and bytes, for term_statistics.
+struct TermName {
+	std::string_view field;
+	std::string_view term;
+};
+
+// How often a term occurs: the documents that hold it and the sum of its frequencies.
+struct TermStatistics {
+	doccount df = 0;
+	std::uint64_t cf = 0;
+	bool operator==(const TermStatistics&) const = default;
+};
+
+// The statistics relevance weights read, as of one snapshot: the documents and each term's
+// frequencies, deleted documents included until a merge drops them, as scoring counts them.
+struct TermStatisticsResult {
+	doccount doc_count = 0;
+	std::vector<TermStatistics> terms;    // one per term asked, in that order
 };
 
 // The engine's own integrity check of a shard. `errors` counts what the check found; `failure` says why the
@@ -173,6 +195,9 @@ public:
 
 	// Counts and bounds as of the shard's current snapshot.
 	virtual task::task<Stats> stats() = 0;
+
+	// The frequencies of the terms as the shard's relevance weights read them, from one snapshot.
+	virtual task::task<TermStatisticsResult> term_statistics(std::span<const TermName> terms) = 0;
 
 	// The id of the document holding the key term; 0 when none does.
 	virtual task::task<docid> find_key(const std::string& key) = 0;
