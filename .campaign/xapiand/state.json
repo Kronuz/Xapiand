@@ -19874,9 +19874,27 @@
         "docs/mechanisms/host-delete.md",
         "CHANGELOG.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-01T03:30:09",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "durability"
+            ]
+          ],
+          "reason": "high risk's dominant risk is durability (crash contract of a delete); one reviewer by that lens, as journal-group-delete had",
+          "voided": [],
+          "weakened": [
+            "lens correctness removed"
+          ]
+        }
+      ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "durability"
       ],
       "milestone": "",
       "needs": [],
@@ -19887,7 +19905,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Host::delete_group also deletes a released group",
-      "updated": "2026-12-01T03:29:50"
+      "updated": "2026-12-01T03:30:09"
     },
     "journal-group-delete": {
       "accepted": {
