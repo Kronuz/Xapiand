@@ -75,7 +75,7 @@ src/database/shard_group.cc	wait	thread\.join\(\)	allow	1	a chore thread of the 
 src/database/shard_group.cc	sleep	sleep_for	allow	1	~ShardGroups polls its loop's two drivers to their end, with the pool, on the main thread after the loops stopped
 src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock; route_write takes it on the loops (cluster R14)
 src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	3	blocking() waits on the root group's work on its loop, replica() (tests) and close() for one step on the home loop, from Node::start, Node::stop and the node's writer thread, never a loop (cluster R23, A10)
-src/cluster/membership_root.cc	file	.	allow	9	a replica's directory, incarnation file and records' index are made, read and removed by open() on the start thread and by join() and drop() on the node's writer thread, never a loop (cluster R23, A10)
+src/cluster/membership_root.cc	file	.	allow	11	a replica's directory, incarnation file and records' index are made, read and removed by open() on the start thread and by join() and drop() on the node's writer thread, never a loop (cluster R23, A10)
 src/cluster/membership_root.cc	sleep	.	allow	4	open() waits for a lone voter's election (at most 2 s), close() for a join or drop under way and for in-flight calls, drop() for in-flight calls, on the start, stop or writer thread (cluster R23, A10)
 src/cluster/membership_root.h	file	.	allow	2	RootRecords takes the directory a replica lives in, a path, used off the loops (cluster R23, A10)
 src/cluster/node.cc	sleep	.	allow	2	Node::stop polls the seeds' and the transport's drain from the server's main thread, never a loop's (cluster R23)
@@ -101,3 +101,4 @@ src/cluster/groups.h	file	.	allow	2	Groups takes the journal directory, a path, 
 src/database/index_delete.cc	mutex	lk\(mtx_\)	allow	9	IndexGates' map of gated paths: O(log n) sections that add, count or erase an entry, no I/O; taken by requests on their reactors, the control loop, and set_journal's claim on the main thread
 src/database/index_delete.cc	file	fs::is_directory\(dropped, ec\)|fs::directory_iterator\(dropped\)|fs::remove\(entry\.path\(\), ec\)|std::ifstream in\(intent\.file\)|std::getline\(in	allow	6	intents() reads the pending deletes' intents at set_journal, in the manager's constructor on the main thread, before the loops
 src/database/index_delete.cc	file	.	allow	15	write_intent, remove_intent and sync_directory: the delete runs them through in_chore, on a WorkPool worker, never on the request's reactor or the control loop
+src/cluster/membership_node.cc	file	PROBE	allow	1	throwaway probe branch: stderr trace lines
