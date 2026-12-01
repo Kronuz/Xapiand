@@ -92,7 +92,7 @@ The rule, per the lead: every creator holds the gate of each index it creates or
 | F5 in the suite | 261201-024056-3fc689 (ctest test_index_delete_http, registered at 097746536) | (none: registration) |
 
 Same head: round-2 fixes still fail without them, no-forget 261201-012252-7f8772 and
-version-zero 261201-012254-83c917. A2 still holds: 261201-012502-aceca4 passes, and
+version-zero 261201-012254-83c917. A2 still holds: 261201-052512-71e83e passes, and
 261201-012500-05bccb fails without `delete_group` (exit 8). A4 docs E2E 261201-012458-e9f831 is green.
 Withdrawn: 261201-012246-d557aa (126). The mutant check matched any '}'; fixed in 8a587687a.
 
@@ -105,9 +105,9 @@ Nothing.
 | Criterion | Evidence |
 |---|---|
 | A1 | 261201-002301-f70676 (at ab2f7e7b7: ctest test_index_delete, 121 checks, restart + kill -9 at all 6 steps; test_index_delete_http.py on a live node, recreated index types a reused field anew); --fails-without 261201-002314-866556 (no `SchemasLRU::forget`: 3 checks fail, `{"user": 7}` refused as text) and 261201-002316-8e8d0d (settings deleted at version 0: 409, 5 checks fail) |
-| A2 | 261201-012502-aceca4 (the plain test, passing); --fails-without 261201-000857-6fbde8 (at 408538583) and 261201-002324-ed749a (at ab2f7e7b7): test_index_delete fails without `host_->delete_group`, 19 of 121 checks, --fails-without |
+| A2 | 261201-052512-71e83e (the plain test, passing); --fails-without 261201-000857-6fbde8 (at 408538583) and 261201-002324-ed749a (at ab2f7e7b7): test_index_delete fails without `host_->delete_group`, 19 of 121 checks, --fails-without |
 | A3 | 261201-002301-f70676 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index; HTTP: second DELETE 404, nested index kept) |
-| A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-002334-7c9512 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3) |
+| A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-052511-032e39 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3) |
 
 Messages: fix round 2 (lead, F6 ruling 2026-12-01; no msg id listed): built as ruled, see Fix round 2.
 msg-445 (mine to the lead, file set): answered, file set widened.
