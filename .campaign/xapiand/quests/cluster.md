@@ -49,6 +49,40 @@ Gate: the suite (`build-test`), the process tier (`e2e`, `cluster`), `no-walk` a
   data, stored blobs included, seeds three nodes and shrinks back with digests equal; every route and
   setting documented with docs E2E examples, `upgrade.md` and the changelog's `[Unreleased]` written:
   the `cluster` and `e2e` checks
+- A7 Zero key configuration (D150, D154, D157, D158; docs/design/cluster-membership.md M1, M2, M4):
+  plain `xapiand` on an empty directory founds a cluster of one, binds only the HTTP port and sends no
+  datagram for 10 s; `xapiand token create` opens the cluster port and prints a token (24 h, reusable,
+  `--ttl never` allowed); `token list` and `token revoke ID` manage them; membership routes answer
+  only on a 0600 Unix socket; no flag disables authentication.
+- A8 Each founding is a new cluster (D150, D157): two empty directories started without a token form
+  two clusters with different ids, CAs and tokens on one multicast group; neither seeds from the
+  other; a token for one is refused by the other; a joiner refuses a server whose CA fingerprint
+  differs from its token's.
+- A9 The token on the run command (D157): an empty directory with `--token` or `XAPIAND_TOKEN` never
+  founds, waits with backoff naming the cluster id until a member answers, then joins; a member
+  ignores the token; a member of another cluster is refused naming both ids; an expired, revoked or
+  malformed token exits nonzero naming it; a never-peered solo node joins carrying its indexes (M3).
+- A10 The founder is not special (D151): a 5-node cluster restarts with its founder's directory
+  emptied, all five started with one live token; the four rejoin from their state, elect and serve,
+  and the emptied node joins as a new node through any surviving member.
+- A11 Admission (M7): a hot copy beside a running original exits `duplicate` within 3 s and opens no
+  group, across 20 root leader changes; a backup older than one refresh exits `stale` on every
+  restart; a cold whole-cluster start with one lagging voter copy admits every voter; after a root
+  salvage, a node whose refresh was lost and one whose join was lost rejoin with their data; a
+  supervisor's immediate restart is admitted; every crash point in the admission steps ends
+  admitted. Each case also runs in `docs/design/cluster-membership/m7_admission.py` (job
+  261120-132700-b74ba7).
+- A12 Leaving and removal (M6, D154): `node leave` drains, hands off leaderships and any root replica,
+  deletes the data and leaves a retired marker, so a restart with the token exits `retired`; two
+  concurrent `node leave`s cannot both pass the size check; downsizing below `number_of_replicas`
+  is refused naming the indexes; `node remove NODE` retires a dead node and revokes its pin.
+- A13 Health and salvage (M9, D158): `xapiand cluster health` reports green, yellow or red, nodes up,
+  down since, leaving or retired, and groups under-replicated, waiting on down nodes, or lost naming
+  the salvage command; `index salvage PATTERN` and `cluster salvage` print the plan and, with
+  `--accept-loss`, force each group to the survivor holding every entry any survivor heard committed,
+  losing none of those (m9, job 261120-125810-f56d46).
+- A14 Joins under load (M4): the join cap holds (64 at once, 8 per source, slowed past 10 a second
+  from one source); a joiner killed after the root commits it comes back as the same node.
 
 ## Tasks
 
@@ -100,6 +134,36 @@ new learner only once it is known up after that.
   task takes `src/server/search_views.cc` (expand_paths) once journal-replaces-wal and restore-stream,
   which hold it, land; the walk goes with its replacement.
 
+- Owner, 2026-11-30 (B9): yes to a TSan suppression for the libcrypto race in
+  `cluster_server_forged` (CI job 142234037893: both stacks end in libcrypto.so.3, the block
+  is libcrypto's, the writer holds two OpenSSL locks; each test node builds its own TLS context,
+  so no object of ours is shared). Scope it to the cluster test binaries, not the CI job: a
+  `__tsan_default_suppressions()` in tests/cluster returning `called_from_lib:libcrypto.so`, so
+  only libcrypto's own intercepted calls are ignored and our code called back from OpenSSL still
+  reports. Proof: a mutant racing on our own state from two nodes' threads that TSan still fails
+  with the suppression in place, and the forged test passing 20 of 20 under TSan.
+- Lead B14 (2026-11-30): the admission wiring (docs/mechanisms/cluster-membership.md, "Wiring the
+  admission", Xapiand:e59cd52b2) passes, with one condition. C1: an original whose boot was
+  replaced while it was cut off (silent past the 2 s window, a copy admitted) learns it from the
+  first keepalive answer after the cut heals, closes its groups and exits `duplicate`; peers'
+  `check_boot` already refuses its hellos meanwhile. Test: cut the original for more than 2 s,
+  admit a copy, heal; the original exits and no group ever has both boots as members. A mutant
+  that ignores the answer fails it.
+- Lead B15 (2026-11-30): A11's clauses that need root replicas (20 root leader changes, a cold start
+  with a lagging voter copy, rejoin after a root salvage) stay in this quest. A10 needs root
+  replicas anyway (the founder is not special), so they are built after A10's root replicas, with
+  A13's salvage for the last clause. A11's single-root clauses go first.
+- Lead B13 (2026-11-30): carrying a never-peered node's indexes into a cluster (A9's last clause,
+  M3) needs strata to re-found a group from its checkpoint as a lone voter of another cluster. That
+  is its own strata quest, run in parallel; A9's clause stays here and waits on it. Until then a
+  founder given another cluster's token is refused `cluster`, naming both ids, as today.
+- Lead B17 (2026-11-30): rows (1), (2), (4) and (5) as worded. (3) no: no file write or fsync runs
+  on a loop (every file row in the allowlist is a worker, startup or the CLI). `save_admission` runs on
+  a WorkPool worker (or the start thread), and the offer is presented when it completes, which keeps
+  M7's save-before-present order; `load_admission` on the start thread is fine.
+- Lead B18 (2026-11-30): A11's 3 s is the process exit, as worded. A refusal before serving exits at
+  once: nothing was opened, so it skips the serving teardown (option b). The retry stays 2.5 s.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
@@ -109,41 +173,6 @@ Runs once, when the feature is complete and before it lands.
 - The cluster gate (`cluster-gate`) is this feature's measurement and the milestone's review: it runs
   its rows R1 to R10 over `group-heal`, `placement`, `journal-replaces-wal` and this feature, once all
   have landed; its rows are not gates of this landing.
-- A7 Zero key configuration (D150, D154, D157, D158; docs/design/cluster-membership.md M1, M2, M4):
-  plain `xapiand` on an empty directory founds a cluster of one, binds only the HTTP port and sends no
-  datagram for 10 s; `xapiand token create` opens the cluster port and prints a token (24 h, reusable,
-  `--ttl never` allowed); `token list` and `token revoke ID` manage them; membership routes answer
-  only on a 0600 Unix socket; no flag disables authentication.
-- A8 Each founding is a new cluster (D150, D157): two empty directories started without a token form
-  two clusters with different ids, CAs and tokens on one multicast group; neither seeds from the
-  other; a token for one is refused by the other; a joiner refuses a server whose CA fingerprint
-  differs from its token's.
-- A9 The token on the run command (D157): an empty directory with `--token` or `XAPIAND_TOKEN` never
-  founds, waits with backoff naming the cluster id until a member answers, then joins; a member
-  ignores the token; a member of another cluster is refused naming both ids; an expired, revoked or
-  malformed token exits nonzero naming it; a never-peered solo node joins carrying its indexes (M3).
-- A10 The founder is not special (D151): a 5-node cluster restarts with its founder's directory
-  emptied, all five started with one live token; the four rejoin from their state, elect and serve,
-  and the emptied node joins as a new node through any surviving member.
-- A11 Admission (M7): a hot copy beside a running original exits `duplicate` within 3 s and opens no
-  group, across 20 root leader changes; a backup older than one refresh exits `stale` on every
-  restart; a cold whole-cluster start with one lagging voter copy admits every voter; after a root
-  salvage, a node whose refresh was lost and one whose join was lost rejoin with their data; a
-  supervisor's immediate restart is admitted; every crash point in the admission steps ends
-  admitted. Each case also runs in `docs/design/cluster-membership/m7_admission.py` (job
-  261120-132700-b74ba7).
-- A12 Leaving and removal (M6, D154): `node leave` drains, hands off leaderships and any root replica,
-  deletes the data and leaves a retired marker, so a restart with the token exits `retired`; two
-  concurrent `node leave`s cannot both pass the size check; downsizing below `number_of_replicas`
-  is refused naming the indexes; `node remove NODE` retires a dead node and revokes its pin.
-- A13 Health and salvage (M9, D158): `xapiand cluster health` reports green, yellow or red, nodes up,
-  down since, leaving or retired, and groups under-replicated, waiting on down nodes, or lost naming
-  the salvage command; `index salvage PATTERN` and `cluster salvage` print the plan and, with
-  `--accept-loss`, force each group to the survivor holding every entry any survivor heard committed,
-  losing none of those (m9, job 261120-125810-f56d46).
-- A14 Joins under load (M4): the join cap holds (64 at once, 8 per source, slowed past 10 a second
-  from one source); a joiner killed after the root commits it comes back as the same node.
-
 ## May land early
 
 None: wire format and public behavior.

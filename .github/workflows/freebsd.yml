@@ -4,22 +4,23 @@ name: FreeBSD
 # and attach a FreeBSD package to the release. Unlike Homebrew, the VM has network,
 # so the FetchContent deps resolve exactly like the Linux/Docker builds.
 #
-# A dispatch with publish=false (and ref=<commit or branch>) builds the package at
-# ref and attaches nothing to any release; the .pkg stays as a run artifact.
+# A dispatch builds the package at `ref` (default: the dispatched branch) and keeps
+# it as a run artifact. Only a tag push, or a dispatch with publish=true and the tag
+# of an existing release, attaches it to that release; nothing here creates a tag.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build (e.g. v1.0.0-alpha.1)"
-        required: true
-        default: v1.0.0-alpha.1
+        description: "Existing release tag to publish to (e.g. v1.0.0-alpha.1); needed only with publish"
+        required: false
+        default: ""
       publish:
-        description: "Attach the package to the release (false builds only)"
+        description: "Attach the package to the tag's existing release"
         type: boolean
-        default: true
+        default: false
       ref:
-        description: "Commit or branch to build when publish is false (default: the tag)"
+        description: "Commit or branch to build when not publishing (default: the dispatched branch)"
         required: false
         default: ""
   push:
@@ -38,11 +39,11 @@ permissions:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  # Tag pushes publish; a dispatch publishes unless publish is false.
-  PUBLISH: ${{ github.event.inputs.publish != 'false' }}
-  # What to build: the tag, or `ref` when not publishing (a release is always
-  # built from its tag).
-  REF: ${{ (github.event.inputs.publish == 'false' && github.event.inputs.ref) || github.event.inputs.tag || github.ref_name }}
+  # Tag pushes publish; a dispatch publishes only with publish=true and a tag.
+  PUBLISH: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || (github.event.inputs.publish == 'true' && github.event.inputs.tag != '') }}
+  # What to build: a release from its tag, anything else from `ref` or the
+  # dispatched branch.
+  REF: ${{ (github.event.inputs.publish == 'true' && github.event.inputs.tag) || github.event.inputs.ref || github.ref_name }}
 
 jobs:
   freebsd-test:
@@ -128,7 +129,10 @@ jobs:
             ninja -C build
             DESTDIR="$PWD/stage" ninja -C build install
             # FreeBSD versions can't carry '-'; map 1.0.0-alpha.1 -> 1.0.0.alpha.1.
-            VER=$(echo "${TAG#v}" | tr '-' '.')
+            case "$TAG" in
+              v[0-9]*) VER=$(echo "${TAG#v}" | tr '-' '.') ;;
+              *) VER=0.0.0.dev ;;  # a branch build is never a release version
+            esac
             # Native FreeBSD package via pkg create -- no Ruby, no fpm.
             {
               echo 'name: xapiand'
@@ -154,6 +158,10 @@ jobs:
           name: freebsd-pkg
           path: ./*.pkg
           retention-days: 1
+
+      - name: Refuse a tag with no release (this workflow never creates one)
+        if: env.PUBLISH == 'true'
+        run: git ls-remote --exit-code --tags "https://github.com/${{ github.repository }}.git" "refs/tags/${TAG}"
 
       - name: Attach FreeBSD package to the release
         if: env.PUBLISH == 'true'

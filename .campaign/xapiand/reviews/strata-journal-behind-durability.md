@@ -258,3 +258,135 @@ group.hh:263/268 and witness.hh:47/49.
 | W1 | no | nit | A witness, and a marked replica that passes `{}`, is ungated, so a journal put back there can still vote with lost state (D3's second reason). This is by design here: no index to bind. | State it in D3 or the States table. |
 | W2 | no | nit | T_H at a capture's empty transaction must be `applied_term_`, the term of the entry at P_b. Otherwise a sound pair at a NoOp position is refused. | Say it in strata:applied-term's contract, and test a checkpoint taken right after an election's NoOp, then a restart. |
 | W3 | no | nit | Bounded, then `none`: D4 refuses the retry. That is correct, and the doc should say so. | One line in the sweep. |
+
+## Re-check (gate)
+
+Commit: strata:aa94bf0a5b28ba2077ef4b46fa8f4e00238b22b3
+Verdict: APPROVE
+Date: 2026-11-30
+
+The gate is built as designed. The open reads H = (P_H, T_H) on the chore before the journal
+(group.hh:259-261) and passes `accept` to consensus's gated `recover` (group.hh:269-276). A
+refusal becomes `group_fenced` before Start. The after-Start position check is gone, so no path
+reaches Start with a journal older than the index. F2 and G1 are closed, each by a test that its
+mutant fails. The failed-open change is correct under D2 and loses nothing: the P_b > P_H
+invariant still stands in `adopt` (group.hh:1312) behind the gate.
+
+### Evidence I relied on
+
+- 261130-155243-173b02 (suite at aa94bf0a, exit 0). Results:
+  1. Stable, gap 1 and 2: 10 opens each, every one refused with the same P_H and E ("P_H = 4 ... E = 3", "P_H = 5 ... E = 3"). The index files are byte-equal and the journal equals an idle restart's.
+  2. Leftover-stage: 3 opens, each refused.
+  3. Predates-term: 3 opens, each refused.
+  4. Clean-stop, crash, missing and sound (8 seeds) pass.
+  5. Catalog and lifetime failed-open pass.
+  6. install_bundle_test restart passes 6 of 6: kill, power cut and close, with 0 or 5 writes past the bundle.
+  7. lone_voter passes 200 crash points and 3076 second crashes; sim corruption, repair and voters (24 crashes, 124 checkpoints) pass.
+- Mutants at 928e595e, all exit 1, each killed at its own assertions:
+  1. 702335 (recover-ungated, stable) and a52fae, 380b3a (recover-ungated, clean-stop and crash).
+  2. 356d6c (stage-always, leftover-stage): the open passes, the index changes, and open 3's journal differs.
+  3. 887a3f (create-over-head, missing) and b575c9 (term0-as-history, predates-term).
+  Between 928e595e and aa94bf0a only the two failed-open tests and docs change (`git show --stat aa94bf0a`), so the mutants' targets are unchanged.
+- consensus pin unchanged since deb12f7b. `refuse` (driver.h:782-789) passes when any `accept`
+  boundary is retained (`retains_suffix`). An empty list is no gate.
+
+### What I checked myself
+
+- F2: with no stage, `accept` = {H}. With E < P_H, `retains_suffix(H)` fails, the row is fenced
+  before Start and nothing is elected or appended. Every retry therefore recovers the same log
+  (173b02 shows the same E on all 10 opens).
+- G1: `binding()` (group.hh:1251-1258) adds S only when `s->base.position > b.head.index`. This
+  is the design check's fix (a): it conditions on P_H, not on the restored bundle R, which the gate
+  cannot know before step 5. That is the condition the check asked for. The leftover-stage test
+  writes a complete stage at S = E < P_H (journal_behind_test.cc:396-415). It fails without the
+  condition (356d6c).
+- What S can still admit: S > P_H with S in the log means E >= S > P_H, so it never admits a
+  journal older than the index. With P_H below the log's base:
+  1. If S == R, resume activates the image. That is sound.
+  2. Otherwise `adopt` still throws P_b > P_H (group.hh:1312), and nothing corrupts.
+  The design check's other-history residual remains (non-blocking; Raft's log matching closes it
+  within one group).
+- Failed-open (aa94bf0a): a lost index (H = (0, 0)) under base P_b > 0 is not retained. `refusal`
+  orders its branches term-0 (P_H > 0 only), then past-last, then below-base, so the message names
+  "index older". Before the gate, the open refused at `adopt` after Start. It now refuses before
+  Start with nothing written, which matches D2 and is stricter. The old check is kept as an
+  invariant at group.hh:1312, and `git grep "P_b > P_H"` in test/ finds no other site.
+- W2 (accept list at a NoOp position): `apply_entry` sets `applied_term_ = e.term` for every
+  delivered entry (group.hh:927), and `capture_work` writes its empty transaction with that term
+  (group.hh:1117). Probe job 261130-160841-9b9c62 checks this directly. It checkpoints at the
+  first election's NoOp and at a re-election's NoOp, restarts by shut and by power cut, and must
+  open each time. Its control (term - 1) must refuse. Script:
+  `.scratch/xapiand/review-strata-journal-behind-gate/probe.sh` and `noop_probe.cc` in the
+  worktree. The job was still queued when I wrote this. I did not rely on it: the code reading and
+  lone_voter's crash points are the basis for this answer.
+
+Answers:
+
+1. F2 is closed. The lone-voter erosion is refused on the first open and on all 10 retries, with
+   the journal byte-equal (173b02, stable). It fails without the gate: 702335 (recover-ungated).
+2. G1 is closed. S is added only above P_H (group.hh:1256). leftover-stage fails without the
+   condition (356d6c, stage-always).
+3. The sound pairs pass at aa94bf0a with the persisted term (173b02): checkpoint plus tail (sound),
+   install restart past the bundle (install_bundle_test), and lone-voter crash points. For the NoOp
+   position, the code is right (above). The direct probe 9b9c62 is pending.
+
+| ID | Blocking | Kind | Status | Evidence |
+|---|---|---|---|---|
+| F2 | no | defect | closed | Was blocking. Gate before Start (group.hh:269-276); 173b02 stable (10 opens x 2 gaps, same E, journal and index byte-equal); fails without: 702335, a52fae, 380b3a |
+| G1 | no | defect | closed | Was blocking. S only when S.position > P_H (group.hh:1256); 173b02 leftover-stage (3 opens refused); fails without: 356d6c (stage-always) |
+| V1 | no | nit | new | The index-older row in group-open.md says the gate refuses before Start with the journal untouched. One combination, derived from code and not run, reaches the backstop at group.hh:1312 after Start: P_H below the base plus a complete leftover stage S above the base and held in the log. It still refuses and nothing corrupts (P_b is fixed, so it does not erode), but the journal is not byte-equal there. Fix: one line in the doc, or leave it. |
+| V2 | no | gap | open | W2's direct test (a checkpoint at an election's NoOp, then a restart) is probe 9b9c62, pending. Code: group.hh:927, :1117. |
+| V3 | no | gap | closed | W2's probe 261130-160841-9b9c62 (exit 1) does not show a defect. At aa94bf0a, all four cases open on both restarts (noop-first: P_H 1, E 2 and 3; noop-reelect: P_H 4, E 5 and 6; by shut and by power cut). The "REFUSED" lines ("P_H = 1 (term 0) predates", "P_H = 4 (term 1): another history") all come from the control, whose capture writes term - 1, and the control must refuse. So the gate rejects a wrong term at a NoOp and accepts the right one. The exit 1 comes from the probe's own check "strata's head moved to the NoOp: P_H 0", which is wrong: `durable_head()` returns `head_` (group.hh:498), and `head_` is set only in `adopt` (group.hh:1311), not by a checkpoint. The restarts read P_H at the NoOp. Fix: none in strata. The probe should read P_H after the restart. |
+
+### Not run
+
+- 9b9c62 had not run when I wrote this (see V2).
+- V1's combination as a run.
+- Linux, FreeBSD, TSan and Debug: CI's. build-test 261130-160401-2245b5 was still running.
+
+## Re-check (waiters)
+
+Commit: strata:a16bd14fa04581764c75a01e9cec84c16c4a65cf
+Verdict: APPROVE
+Date: 2026-11-30
+
+Scope: strata:aa94bf0a..a16bd14f, one commit. `waiters_` becomes a multimap. `answer_waiter`
+answers every waiter in `equal_range(index)` and then erases the range. A waiter's destructor
+erases only its own entry (group.hh:1029-1034, 1098-1112).
+
+### Evidence I relied on
+
+- 261130-175105-063ac8 (fix): `group_sim_test faults 5` under ASan with detect_leaks at a16bd14f,
+  exit 0.
+- Pending when I wrote this, not relied on:
+  1. 605431 (the same run at aa94bf0a, `--fails-without`): running.
+  2. 87379d (mutant waiter-per-index): queued.
+  3. 72b718 (suite) and 3b3d3e (verify): queued.
+
+### What I checked myself (code, not run)
+
+- The term check is per waiter. Each waiter in the range goes through `pending::take`
+  (group.hh:1082-1088). `take` sets `superseded` when `o.term != placement.term` and takes the
+  verdict only on an equal term. When (8, t4) applies, the stale (8, t1) waiter is answered
+  `superseded`, never committed, and the (8, t4) waiter gets the verdict. That check is unchanged
+  in this range. Its fails-without already exists: mutant superseded-ignored (mutants.py:305)
+  against voters_test `superseded_entry` (voters_test.cc:794-835), which asserts the value
+  `superseded`.
+- A waiter whose index a new leader truncated is answered when that index next applies, with
+  whatever term the new entry has. That answer is `superseded`, because a replaced entry's term
+  differs. A fence or close answers every waiter through `fail_waiters` (group.hh:1742-1747),
+  which iterates the whole multimap.
+- The unregistered path keeps one `recent_` outcome per index. The outcome carries its term, and
+  `take` compares it, so a later term at that index still supersedes correctly.
+- The destructor's scan `while (at->second != this) ++at;` runs only when `linked`, so the entry
+  is present. `answer_waiter` and `fail_waiters` clear `linked` under `mu_` before they erase.
+
+| ID | Blocking | Kind | Status | Evidence |
+|---|---|---|---|---|
+| X1 | no | gap | open | No deterministic test puts two waiters at one index and asserts each one's answer: the stale term gets `superseded`, the current term gets its verdict. faults 5 shows the answer happens (LeakSanitizer, and sim_test.cc:225-229 checks `done`), not its value. The per-waiter value is covered by superseded-ignored with superseded_entry. Fix: optionally, a voters_test case driving this interleaving. |
+| X2 | no | nit | n/a | A waiter at an index truncated below the new leader's log end stays unanswered until that index is filled again or the group closes or fences. This is as before the range, with the same Raft client semantics. |
+| X3 | no | gap | open | The fails-without (605431 at aa94bf0a, mutant 87379d) and suite 72b718 had not run when I wrote this. The campaign's evidence gates the landing on them. |
+
+### Not run
+
+- No probe of my own. Linux and TSan are CI's.
