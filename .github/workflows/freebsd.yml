@@ -102,6 +102,7 @@ jobs:
             .scratch/rows-freebsd/e2e-asan/*.txt
             .scratch/rows-freebsd/e2e-asan/*.log
           if-no-files-found: ignore
+          include-hidden-files: true  # .scratch is hidden; upload-artifact@v4 skips it otherwise
 
   freebsd-pkg:
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
