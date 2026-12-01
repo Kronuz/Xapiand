@@ -6176,7 +6176,9 @@
     },
     "arm64-flakes": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "clean-close"
+      ],
       "base": "7bc220445d561064a18798964913afb52b755645",
       "branch": "quest/xapiand/arm64-flakes",
       "checks": [
@@ -6204,7 +6206,7 @@
       "risk": "low",
       "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-01T02:29:48",
+      "updated": "2026-12-01T07:03:45",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
