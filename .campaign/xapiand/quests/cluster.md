@@ -157,6 +157,12 @@ new learner only once it is known up after that.
   M3) needs strata to re-found a group from its checkpoint as a lone voter of another cluster. That
   is its own strata quest, run in parallel; A9's clause stays here and waits on it. Until then a
   founder given another cluster's token is refused `cluster`, naming both ids, as today.
+- Lead B17 (2026-11-30): rows (1), (2), (4) and (5) as worded. (3) no: no file write or fsync runs
+  on a loop (every file row in the allowlist is a worker, startup or the CLI). `save_admission` runs on
+  a WorkPool worker (or the start thread), and the offer is presented when it completes, which keeps
+  M7's save-before-present order; `load_admission` on the start thread is fine.
+- Lead B18 (2026-11-30): A11's 3 s is the process exit, as worded. A refusal before serving exits at
+  once: nothing was opened, so it skips the serving teardown (option b). The retry stays 2.5 s.
 
 ## When done
 
