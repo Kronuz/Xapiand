@@ -1,13 +1,28 @@
 # cluster: journal
 
 State: waiting on jobs 261201-120736-0178da 261201-120738-19f7af 261201-120740-aabe96 261201-120743-8fd2a8
-261201-120745-0952a6 (the cold step, A10/A11) and 261201-120805-e07ad8 261201-120807-317521 (msg-7's pin move). Done this
-session: master merged (Xapiand:140b672e2); step (c)'s `cold` and root gate (Xapiand:f061947f0, cold_lagging passed
-locally); consensus pinned at 6f7d92d (Xapiand:d76ace3b7, msg-7). async_check --strict clean at Xapiand:d76ace3b7 (0
-unclassified, no row over count). Next: record the jobs in Evidence; then Next's list.
+261201-120745-0952a6 (the cold step, A10/A11), 261201-120805-e07ad8 261201-120807-317521 (msg-7's pin move), and B8's
+261201-123543-d70fb2 (tests) 261201-123559-994da7 (control nodes-unlisted). Done this session (26): B8 built at
+Xapiand:d9447088e (async_check --strict clean: 0 unclassified). Next: record the jobs in Evidence; a red one is
+root-caused first; then the full cluster run at Xapiand:d9447088e once 0178da finished (same command; queued now it
+would replace it).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (26): fresh contributor. The seven jobs above were still queued (one running) at start. B8 built
+(Xapiand:d9447088e): `GET /` and `:info` list `nodes` (id, name, cluster port, `leader` = the root leader this
+node knows). The directory answer carries each member's name from its node record (`n`, wire change in
+`DirectoryAnswer::Member`, open until release). The HTTP side reads a snapshot, never a cluster loop: the server
+gives each view to `ServerOptions::on_members` on the home loop (a directory applied, or `Membership::on_leader`,
+new, fired by `set_leader` at the five places the known leader moves), and the manager keeps the last one in
+`atomic_shared_ptr` (`cluster_nodes`); a founder with its port closed lists itself alone, leading. The blocking
+`Server::members()` (at_home, no caller) is removed. Lifecycle rows in docs/mechanisms/cluster-membership.md,
+"The server". Tests: `cluster_process` `single` (itself alone, leading) and `three` (each node lists node1-3 and the
+same one leader); `rpc_methods` codec round-trips the name. Compiled with -fsyntax-only against the job slot's
+flags (all 8 changed TUs) before commit. Control `mutant/xapiand/cluster-nodes-unlisted` (Xapiand:dec251fa8: node_obj
+without the block). Jobs 261201-123543-d70fb2, 261201-123559-994da7. B8's (2), the `run.sh check` harness options,
+stays with the cluster check after B4.
 
 2026-12-01 (25): fresh contributor. Master merged (Xapiand:140b672e2). Step (c)'s `cold` built: a `cold` method
 (boot, saved admission number) sent each interval to every root peer while this replica knows no leader, until the
@@ -802,9 +817,13 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B8 status 2026-12-01 (25): more-like-this landed, but `src/server/search_views.cc` is not in this file set yet
-  (campaign brief); `node_obj`'s `nodes` waits on that widening (and, as recommended, on B4). B11 (consensus's own
-  BIO, consensus repo) and B13 (strata's re-founding quest for M3's carry) unchanged: nothing in this file set.
+- B30 (lead, 2026-12-01 (26)): Xapiand:5e8f7a291 `campaign set cluster files=src/server/search_views.cc` replaced
+  the file set instead of adding to it: `campaign get cluster files` lists only that file, and the brief now calls
+  every quest file outside it (src/cluster/**, tests/cluster/**, CMakeLists.txt, the notes, src/manager.*, ...). I
+  worked as if it were added (B8 also touches src/cluster/**, tests/cluster/**, src/manager.*, the notes). Options:
+  (a) the lead restores the 30 globs plus src/server/search_views.cc; (b) leave it. Recommendation (a).
+- B8 status 2026-12-01 (26): (1) built, Xapiand:d9447088e, jobs in State. (2) the cluster check's harness options
+  stay for after B4, as planned. B11 and B13 unchanged: nothing in this file set.
 
 - B29 (lead, for Detent: consensus; attributed 2026-12-01 (24)): a same-id copy's link silences the live
   original. consensus links.h (deb12f7, unchanged at 901b677): the acceptor's tie-break `wins()` (links.h:441-447)
@@ -1015,6 +1034,12 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R67 (B8): `nodes` is a snapshot published by the home loop, not a hop to it: a GET / never waits on a cluster
+  loop, and no handler can be stranded on a stopped node's io_context (the manager stops and drops the server
+  before the HTTP side drains). The view's `leader` is the root leader this node knows (membership's), so the
+  checklist's "all agree on one leader" reads each node's own view. Names ride the directory answer rather than
+  a second lookup at the root leader.
 
 - R66 (A10 step c, cold): whether a root leader exists is membership's view (a root leader answered within the
   suspect window: `standing`), never the replica's Driver: consensus keeps a dead leader's id until an election
