@@ -1,9 +1,29 @@
 # cluster: journal
 
-State: waiting on jobs 261201-050023-b7ce53 (every cluster test, A4 A10 A12), 261201-050025-281c3e (root_grow x5), 261201-050028-59418d (root_leave x5), controls 261201-050031-2c4af2 261201-050034-9872fc 261201-050037-ecb254 261201-050041-36758d (A10 step (b) at Xapiand:1ac13441a), and probes 261201-040846-b3e073 261201-040851-c438cd (step (a)'s admission failure: x20 at step (a) and at its parent). B26 (async_check rows) for the lead. Step (c) next. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix Xapiand:684d52e9f), 261201-055158-6a7ad7 (every cluster test at the fix; replaces b7ce53), controls 261201-055147-cd4e84 261201-055149-d66ca3 (eager-host, must fail), probe 261201-055137-d0c501 (step (a) x10, which check fails), and step (b)'s 261201-050028-59418d (root_leave x5), controls 2c4af2 9872fc ecb254 36758d. Step (b)'s 261201-050025-281c3e (root_grow x5) passed. Step (c) next. B26 for the lead. B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (21): fresh contributor. Merged master (Xapiand:aa9f00405; B26's rows from d522a9588).
+Step (a)'s admission regression root-caused (R59). Probes: 261201-040846-b3e073 at Xapiand:2059e4ed2 failed 7 of 20,
+261201-040851-c438cd at its parent passed 20 of 20. The failing runs' tails are not a self-duplicate: node 2's
+"refused: duplicate" after "admitted node 2 (admission 4)" is the test's last phase (C1: the SIGSTOPped original,
+resumed, exits `duplicate` as required; node1's log shows copy2 admitted first). The failing check is earlier, cut by
+the tail; the only bound left is "the hot copy exits within 3 s". Local at the step (b) head (quiet light): 0 of 8
+failed but the copy exited 2.74-2.97 s (journal (15): 2.63 s before step (a)). Timing Node::start (temporary
+instrumentation): the `Groups` constructor took 120-640 ms on every node (journal Host open: owner lock, recovery,
+full-flush turn logs), all before membership's first hello; the copy's exit is first hello + the 2.5 s retry. It
+also broke A11's "opens no group": the copy opened `.xapiand/groups`.
+Fix at Xapiand:684d52e9f: `Groups` opens its host with the first hosted group (`loop_of`/`chore`, from a thread that
+is no loop: start thread, writer thread); on its loops via `on_loop` once they run (member_of reads the loop's
+strata there), wired to the transport and run there; `bind` registers deliveries on every loop (none hosted until
+open); `stop` forbids a later open. A node holding a root replica opens at start, before serving, as before.
+Tests: root_grow checks node 2 (2 nodes) and node 4 (4 nodes) never create their journal, and node 2's exists once
+the root names it; process admission checks the copy has no `.xapiand/groups`. Local at the fix: root, root_grow,
+root_leave, standing, placement, join, shard_map place/install/departure_concurrent pass; admission x8 0 failed,
+the copy exits 2.66-2.69 s. Control `mutant/xapiand/cluster-a10-eager-host` (Xapiand:1dcd0ce4a: the constructor
+opens the host). Note doc updated ("Root replicas", start table).
 
 2026-12-01 (20): fresh contributor. Merged master (Xapiand:dae0aff31, B25's rows); B25 recorded as ruled.
 Step (a)'s regression 261201-032310-cc32f3 FAILED: 59 of 60, `cluster_process_admission` (the kept log has only
@@ -760,6 +780,11 @@ Not yet.
 
 ## Rulings I made
 
+- R59 (A10 step a fix, A11): the journal host opens with the first hosted group, not at `Node::start`. Cause of
+  step (a)'s admission failures: the host's open (120-640 ms measured) sat before the first hello, pushing the hot
+  copy's exit past 3 s under load, and the copy opened a group's journal (A11: "opens no group"). A node with a
+  saved root replica still opens it before serving; whether a hot copy of a root voter may (cold start) is step (c)'s
+  `cold_check`.
 - R57 (A10 step a): `Groups`' journal is `.xapiand/groups`, not B24's `.xapiand/journal`: that directory is the local
   write path's own journal host (`JOURNAL_DIRECTORY`, src/database/shard_group.h), and two hosts cannot lock one
   directory (the process tests failed `lock journal directory`). B4 merges them when shard groups move onto `Groups`.
