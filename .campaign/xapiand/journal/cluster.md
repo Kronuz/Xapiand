@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261201-032310-cc32f3 (A10 step (a) regression: every cluster test at Xapiand:2059e4ed2, the root on `Groups`). A10 steps (b) and (c) go to a fresh contributor from Next. B25 (async_check rows) for the lead. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-050023-b7ce53 (every cluster test, A4 A10 A12), 261201-050025-281c3e (root_grow x5), 261201-050028-59418d (root_leave x5), controls 261201-050031-2c4af2 261201-050034-9872fc 261201-050037-ecb254 261201-050041-36758d (A10 step (b) at Xapiand:1ac13441a), and probes 261201-040846-b3e073 261201-040851-c438cd (step (a)'s admission failure: x20 at step (a) and at its parent). B26 (async_check rows) for the lead. Step (c) next. B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -27,6 +27,15 @@ cluster_server_root_leave failed locally: the root replaced node 1 (2v 3v 4v) bu
 leader could never leave. Fix: the leave's answer marks the node leaving in the copy at once (as admit does).
 Then root_leave passes locally (9 checks; root 2v 3v 4v when node 1 retired). Other local: root, standing, placement, join, clusters, joincap, shard_map (257), rpc_methods (207) pass;
 `root` now compares the directory, not the version (the root's member list is recorded too).
+root_grow then failed 1 of 3 locally: leadership left node 1 under a loaded host (load 33 on 16) with the lone
+voter's 20/40/100-200 ms timing. Root timing set to B24's {50, 150, 250, 500} now (step (c)'s item), and
+root_grow finds the leader among the voters; its shrink check is at the active node the root sheds (node 4 in
+every run), since the leaving node retires before it may fetch the list. Local at Xapiand:1ac13441a: root_grow
+3 of 3, root_leave 2 of 2, root, standing, placement, join, shard_map pass. Pushed.
+Controls at Xapiand:1ac13441a (branches `mutant/xapiand/cluster-a10-*`): voters-fixed-1 8319a5a47 (root_grow),
+learner-unopened d0d09303c (root_grow), leave-keeps-root 0cbddad7a (root_leave), leave-answer-stale 0d3b45f61
+(root_leave). Jobs in State. Not built yet: `departure_concurrent` over three voters with `committed-view`
+(needs an in-process multi-voter root in test_shard_map's harness).
 
 2026-12-01 (19): fresh contributor. Recorded: A12's evidence 261201-022331-0e3e15 passed at Xapiand:26860e5a7 (every
 cluster test with the contact fix); A4's forged x20 and crossed x5 261201-022333-469729 passed; control
@@ -556,29 +565,23 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read the step (a) evidence in State. Then A10 as ruled (B24), on `Groups`, in commits each with its tests:
-   b. Root repair at the leader: each interval `plan(nullptr, voters(active), report, nodes_of(view, liveness, now))`
-      (strata/placement/repair.hh; voters 1 below 3 active, 3 from 3, 5 from 5; `report` = the root Driver's
-      state: membership, leader incarnation) and run the step: `change` by `Driver::change_membership`,
-      `transfer` by `transfer_leadership`. The directory answer carries a `root` list (incarnation, node, role;
-      rpc codec + version). A node named learner in it holding no `.xapiand/root` creates `<root>/records` and
-      opens the group as a joiner (`configuration.voters` empty, `local` = its incarnation) on its `Groups`;
-      persist the incarnation in `.xapiand/root/incarnation` (recover needs the same FixedConfiguration). A
-      member removed: `forget`, close, delete `.xapiand/root` on the writer thread (and the journal group's rows:
-      `Host` delete; check journal's API). RootRecords must answer `leader()` as the node id of the leader
-      incarnation (membership lookup), not the incarnation. Every node of a test then needs `o.journal`.
-      Tests `cluster_server` `root_grow`, `root_leave` (in process, 5 nodes); mutants voters-fixed-1,
-      learner-unopened, leave-keeps-root; `departure_concurrent` over three voters (committed-view). `prepare_leave`
-      and `prepare_remove` refuse `root` only for a cluster of one (the table's row).
-   c. `peers` file (writer thread, dialed as seeds at start), `cold` request with `cold_check`, `ca.key` deleted
-      once `found` committed, root timing (Timing{50, 150, 250, 500, 60000}); process cases `founder_emptied`,
-      `cold_lagging`, `leader_changes`; mutants as the note's proof table.
-2. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
+1. Record the State jobs. Probes: if step (a) fails `cluster_process_admission` and its parent does not, it is a
+   regression (fix first); if both fail, root-cause the flake and fix it (lead's msg). Their outputs print each
+   failure's tail.
+2. A10 step (b)'s last row: `departure_concurrent` over three root voters (control `committed-view`): a 3-node
+   in-process cluster with replicas (test_cluster_node's Cluster(..., replicas=true)), 5 leaves issued together.
+3. Step (c): `peers` file (writer thread; members' cluster addresses saved when a directory applies; dialed as
+   seeds at start besides `--seed`); `cold` request with `cold_check` (a voter's saved admission number, sent
+   once to each peer before root frames are accepted from it); `ca.key` deleted once `found` committed
+   (Joins::found's done; then founder_record is nullopt and `found_root` false); process cases
+   `founder_emptied`, `cold_lagging`, `leader_changes` in tests/cluster/test_cluster_process.py; controls
+   founder-root-only, peers-unsaved, cold-any-number, election-forgets-heard, ca-key-kept. Root timing is done.
+4. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
-3. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
+5. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
    group by `install_of` on `Groups` (voters instead of the lone voter), and calls `route_write`.
-4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
-5. The token join (M4) last; the cluster check's membership item (B8).
+6. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
+7. The token join (M4) last; the cluster check's membership item (B8).
 
 ## Dependencies at 2026-11-30
 
@@ -595,6 +598,15 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B26 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:1ac13441a: unclassified 0, 4 rows over count, all A10 step (b)'s. Rows as TSV (path, rule, pattern,
+  class, count, reason), replacing rows 75-78:
+  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	3	blocking() waits on the root group's work on its loop, replica() (tests) and close() for one step on the home loop, from Node::start, Node::stop and the node's writer thread, never a loop (cluster R23, A10)
+  src/cluster/membership_root.cc	file	.	allow	9	a replica's directory, incarnation file and records' index are made, read and removed by open() on the start thread and by join() and drop() on the node's writer thread, never a loop (cluster R23, A10)
+  src/cluster/membership_root.cc	sleep	.	allow	4	open() waits for a lone voter's election (at most 2 s), close() for a join or drop under way and for in-flight calls, drop() for in-flight calls, on the start, stop or writer thread (cluster R23, A10)
+  src/cluster/membership_root.h	file	.	allow	2	RootRecords takes the directory a replica lives in, a path, used off the loops (cluster R23, A10)
+  Not a row: Groups::erase calls journal's Host::delete_group on the group's loop, as its API requires (synchronous,
+  right after the close); async_check does not flag it.
 - B25 ruled (lead, 2026-12-01): the rows as worded (option a), on master at Xapiand:923dc7038, merged; the fetch
   reader's read on a loop is a hunt row for B4.
 - B24 ruled (lead, 2026-12-01, msg-4): the root-replica table passes; build it. (1) voters 1/3/5 by strata's
