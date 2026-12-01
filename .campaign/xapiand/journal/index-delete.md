@@ -1,6 +1,6 @@
 # index-delete: journal
 
-State: waiting on jobs 261201-032352-f54e0a 261201-032355-f07250 261201-032357-329450 261201-032358-775eda 261201-032400-650343 (fix round 2)
+State: re-check APPROVED at ea7b407d5; CI fixes done (coverage pin, intent I/O off the reactor, allowlist rows below); suite verify pending
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,35 @@ mutants are b3fbde3f0, 8a587687a and the mutant trap fix; master is merged (0977
   during delete; schema load, settings reload across a delete; kill -9 at intent, shard,
   dropped, settings, forgotten, removed, none + restart), live-node test (+ strata 400; portable:
   default TMPDIR, nobody as root). Mutants: tests/test_index_delete_mutants.sh NAME.
+
+## CI fixes after the approval (lead, 2026-12-01)
+
+1. Coverage: tests/test_coverage_database_pins.inc, DELETE /id/ is now 204 and an empty body. A capture with
+   COVERAGE_DATABASE_CAPTURE and a diff showed no other moved pin (the rest of the diff is curated trims and
+   comments). The pins live in the .inc beside the test, outside the file set the lead widened; I edited that one line.
+2. async_check defect, fixed in this commit. `index_delete::run` wrote, fsynced and unlinked the intent on the
+   request's reactor, and `finish` did the same on the control loop. Both now go through `in_chore`, a WorkPool
+   worker.
+   Every other new hit is off the reactor:
+   - drop_files, finish_dropped, remove_if_empty and sync_directory run in the catalog's open chore.
+   - finish_drops and intents() run at set_journal on the main thread.
+   - delete_group's cv.wait runs in the open chore or at startup.
+   - Gate, drops and forget mutexes guard O(log n) map sections.
+3. Allowlist rows. Strict check against a copy of master's harness/async_allowlist.tsv plus these: exit 0,
+   unclassified 0, no shrunk rows of mine. New rows go before the generic row of their file; changed rows replace
+   their originals:
+
+```tsv
+src/database/index_delete.cc	mutex	lk\(mtx_\)	allow	9	IndexGates' map of gated paths: O(log n) sections that add, count or erase an entry, no I/O; taken by requests on their reactors, the control loop, and set_journal's claim on the main thread
+src/database/index_delete.cc	file	fs::is_directory\(dropped, ec\)|fs::directory_iterator\(dropped\)|fs::remove\(entry\.path\(\), ec\)|std::ifstream in\(intent\.file\)|std::getline\(in	allow	6	intents() reads the pending deletes' intents at set_journal, in the manager's constructor on the main thread, before the loops
+src/database/index_delete.cc	file	.	allow	15	write_intent, remove_intent and sync_directory: the delete runs them through in_chore, on a WorkPool worker, never on the request's reactor or the control loop
+src/database/pool.cc	mutex	drops_mtx_	allow	3	the pending drops' map: O(log n) sections that add, take or test a key, no I/O; drop() and dropping() on the request's reactor, take_drop in the catalog's open chore (index-delete)
+src/database/pool.cc	file	dropped|::rename\(dir|::rmdir\(dir|fs::exists\(at\)|fs::remove_all\(at\)|starts_with\(\"\.__\"\)|remove_if_empty|sync_directory|fs::path\(path\) / \"strata\";	allow	17	an index's drop (drop_files, finish_dropped, remove_if_empty, sync_directory): the catalog's resolve runs it in its open chore on a WorkPool worker, and finish_drops at set_journal in the manager's constructor on the main thread, before the loops (docs/mechanisms/index-delete.md)
+src/database/pool.cc	file	fs	allow	13	the catalog's resolve runs in its open chore on a WorkPool worker: it checks and makes the index directory there (x-pool D6), and on a miss walks the path's existing ancestors (exists, canonical) to refuse the journal's directory under any spelling (J1b); set_journal runs in the manager's constructor on the main thread, before the loops; and three `namespace fs` aliases in the drop's functions, no call
+src/database/schemas_lru.cc	mutex	.	allow	27	LRU map lookup, insert and trim under the lock; compare_schema is bounded by one schema (D11); the flights' loads publish into it and their probes read it, O(1) sections with no I/O, taken and released before any await; forget() erases a deleted index's keys, one O(1) section under each lock (index-delete)
+src/database/shard_group.cc	mutex	lk\(mtx\)	allow	6	run_blocking's and holds()'s completion flag: an O(1) section on each side, no I/O; and delete_group()'s, the same flag
+src/database/shard_group.cc	wait	cv\.wait	allow	3	run_blocking and holds(): the catalog's open chore waits on its WorkPool worker for the group's catch-up, ready-point aborts or the journal's status read on the group loop's thread (D169, A9, J2), never a reactor; delete_group() waits the same way for the journal's delete of a dropped group, in the catalog's open chore or at set_journal on the main thread (index-delete)
+```
 
 ## Fix round 2 (F6, the last): built at 6387f0d07, master merged at 28f8502d4
 
