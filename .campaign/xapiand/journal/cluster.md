@@ -5,10 +5,30 @@ State: waiting on jobs 261201-103359-f28049 (every cluster test but root_leave_e
 leader-follow-reverted), all at Xapiand:1a8ef6900. Done at Xapiand:b550d2b63: founder_emptied x5
 261201-100331-b4d3f1 passed; control founder-root-only 261201-100335-985b87 failed as required (the four
 restarts). Step (c) left: `cold` (cold_check, cold_lagging), leader_changes (red: B29), B4's pin move.
-B27, B28, B29 for the lead.
+B28, B29 for the lead (B27 closed: async_check clean at the head, lead 2026-12-01). B29 narrowed to the
+transport's links (Doing (23b)), not fixed.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (23b, lead's msg: root-cause B29): narrowed, not fixed; no job (probes only, reverted). Two probe runs
+(temporary prints of keepalive failures and of `check_boot` at both ends, Xapiand:1a8ef6900):
+1. The original's keepalives to a restarted node fail `expired` (rpc Fault 1: the deadline passed before the call
+   was sent): no link to it forms within 500 ms, for 3+ s. Every node involved was killed and restarted in an
+   earlier round (round 4: node 1, restarted in round 1, elected).
+2. The restarted node 1, leading, runs `check_boot` on node 6's dialer hellos every 200-600 ms and passes them
+   (reason 0), yet no link forms; node 6 never runs `check_boot` on node 1's hello after node 1's restart. In
+   consensus `links.h` (deb12f7) the dialer skips its check only when the acceptor's hello says `refused`
+   (links.h:210), and the acceptor refuses with reason 0 only by the tie-break, `!wins(peer, lane)`
+   (links.h:320, 441): node 1 holds node 6's lane slot (a link, or its own dial `offered`, which wins since
+   6 > 1), while node 6 never adopts any dial from node 1 (its `check_boot` would run at links.h:317).
+So it is the transport, not M7's rule. Two candidates, untested: (a) node 1's own dial to node 6 never reaches node
+6's hello stage, e.g. node 6's accept path throttles it: every test node dials from 127.0.0.1, and the join pool's
+per-source limits (`admit` at accept, M4: 8 at once per source, slowed past 10 a second) count every peer's redials
+(200 ms each) as one source; (b) a stale slot at node 1 for node 6. Next: read Links' stats (refused, abandoned,
+boot_refused) at both ends in the window, and rerun with each node on its own loopback address (127.0.0.N) to
+rule (a) in or out. If (a), the join cap must not count authenticated node dials (ours: the cap is our M4 wiring
+over consensus's JoinService); if (b), a consensus writeup for Detent as B28.
 
 2026-12-01 (23): fresh contributor. `founder_emptied` built (Xapiand:b550d2b63): five nodes, all stop, node1's
 directory emptied, all five start with one live token (`--ttl never`); nodes 2-5 reopen the root from their state,
@@ -692,8 +712,16 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-0. B29: why a member's RPCs to a restarted root leader miss for 3+ s (transport link to a restarted peer); then
-   register `leader_changes` (CMake foreach) and add its control `election-forgets-heard`.
+0. B29: finish the attribution in Doing (23b) (Links' stats at both ends; nodes on 127.0.0.N); fix or write up;
+   then register `leader_changes` (CMake foreach), restate its copy bound (R62), add `election-forgets-heard`.
+   Plan for the rest of step (c), for the next contributor: `cold` as the table's "cold start, no leader" row: a
+   `cold` method (the voter's saved admission number, once per peer at start while its replica has no leader),
+   answered by `cold_check` against the receiver's own copy, which needs a local read of the root's applied
+   records at a follower (`Group::read` reads only at the leader today); `Groups` drops root frames from a peer
+   until either end accepted the other; `stale` exits the voter. `cold_lagging`: a voter's `.xapiand/root` copied
+   back from before another voter's refresh, its `admission` current; every voter admitted; controls
+   `cold-any-number` (cold_check accepts all: a stale backup of a voter joins the election) and a too-strict one
+   (stale above the record). Then B4's pin move (msg-5), with B28's fix if Detent's quest has landed.
 1. Record the State jobs in Evidence (A4, A9, A10, A12) and the controls.
 2. Step (c), the rest: `cold` request with `cold_check` (a voter's saved admission number, sent once to each peer
    before root frames are accepted from it); process cases `founder_emptied` (also the byte scan for the CA key),
@@ -723,6 +751,8 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B29 narrowed 2026-12-01 (23b): the transport's links, not M7 (Doing (23b)); attribution between our join-cap
+  wiring and consensus Links pending.
 - B29 (lead, information; I keep it unless you reassign): A11's "across 20 root leader changes" fails today. In
   `cluster_process` `leader_changes` (Xapiand:1a8ef6900, not registered in CMake so the suite stays green), a
   running non-root original cannot reach a restarted node elected root leader for 3+ s (keepalives miss at their
