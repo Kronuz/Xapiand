@@ -19659,9 +19659,52 @@
         "tests/test_coverage_database.cc",
         "tests/test_coverage_database_pins.inc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T06:24:28",
+          "ci": {
+            "commit": "241403ea216f1ca516901c8da1d9a1beddd9bc04",
+            "runs": [
+              46656065503
+            ]
+          },
+          "commit": "b32fed8aedf2c605c419ddfecd209adb26bfb3a5",
+          "criteria": {
+            "A1": "261201-052149-8418ce (passed at 4735a74056f1; only 1 merge from main since, none touching its files); fails without: 261201-002314-866556, 261201-002316-8e8d0d, 261201-012244-1d0c3f, 261201-012248-c07e03, 261201-012250-5988a8, 261201-012252-7f8772, 261201-012254-83c917, 261201-013553-24a0be, 261201-032357-329450, 261201-032358-775eda, 261201-032400-650343",
+            "A2": "261201-052512-71e83e; fails without: 261201-000857-6fbde8, 261201-002324-ed749a, 261201-012500-05bccb",
+            "A3": "261201-052149-8418ce (passed at 4735a74056f1; only 1 merge from main since, none touching its files); fails without: 261201-012241-79aa2a, 261201-012243-824a51",
+            "A4": "`site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-052511-032e39 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "241403ea216f1ca516901c8da1d9a1beddd9bc04",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "7a311e3fa1eb028a10d9494e837d9fd21b78f0d5",
+          "reason": "",
+          "tested": "57a038806059cd8a275a8556696afff76bd2520e"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-01T01:23:57",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "b32fed8aedf2",
+          "at": "2026-12-01T01:23:57",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Design check passed (lead, 2026-12-01): global epoch accepted over per-key; gate accepted with entries only while held and an exclusive many-index write A/B (stripe if over noise); recovery from the pool's startup path, not manager.cc; file set widened. Update the journal's Blocked on."
+        }
       ],
       "milestone": "",
       "needs": [
@@ -19670,9 +19713,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T05:24:35",
+      "updated": "2026-12-01T06:24:40",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
