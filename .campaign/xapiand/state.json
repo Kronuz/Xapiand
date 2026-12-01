@@ -19883,7 +19883,32 @@
       "updated": "2026-11-23T10:50:01"
     },
     "journal-delete-released": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-12-01T04:57:33",
+          "base": "e860d7b393496ea55325b4ccdc7014419fb9b188",
+          "blobs": {
+            "CHANGELOG.md": "100644:9c39698bb6f8b92e7f974f1eb4575db8e46684a3",
+            "docs/mechanisms/host-delete.md": "100644:74c3e350f9355d3467bd3d793ddcc779ccf9454c",
+            "include/journal/host.h": "100644:401d4955a603c458cc40da1d0740ae7a74967373",
+            "test/host_delete_test.cc": "100644:af7143ee54d27e2f213e35383deb43944f3da9f0"
+          },
+          "by": "review",
+          "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "criteria": "fde1b04a4f8d189b",
+          "diffs": {
+            "CHANGELOG.md": "003ae19e455b2ac4",
+            "docs/mechanisms/host-delete.md": "a83a45cac211646f",
+            "include/journal/host.h": "bf2786cfde4fca46",
+            "test/host_delete_test.cc": "fba15dae43b3d836"
+          },
+          "findings": {},
+          "note": "",
+          "review": "37ca6b28b98322a631372cd496c875bf53d21fb9",
+          "reviewed": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "d999ae2ce99596a07abdff0363890f2625a8fec7",
       "branch": "quest/xapiand/journal-delete-released",
@@ -19947,7 +19972,7 @@
       "risk": "high",
       "status": "review",
       "title": "Host::delete_group also deletes a released group",
-      "updated": "2026-12-01T04:20:34",
+      "updated": "2026-12-01T04:57:33",
       "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
