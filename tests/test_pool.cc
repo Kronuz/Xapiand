@@ -3407,8 +3407,8 @@ void test_another_spelling_of_the_journal_is_refused() {
 	fs::remove_all(journal);
 }
 
-// An index older than its journal (P_b > P_H: its directory put back from a copy taken before a later commit):
-// strata fences the open before the file set's recovery, and the open refuses naming it, each time; every file of
+// An index older than its journal (P_H below the log's base P_b: its directory put back from a copy taken before a
+// later commit): consensus's recover gate refuses the open with strata's head, naming it, each time; every file of
 // the index stays as it was.
 void test_an_index_older_than_its_journal_refuses() {
 	Watchdog watchdog("an index older than its journal", 120s);
@@ -3434,7 +3434,8 @@ void test_an_index_older_than_its_journal_refuses() {
 		for (int attempt = 0; attempt < 2; ++attempt) {
 			const auto [kind, why] = error_of([&] { pin(pool, path); });
 			CHECK(kind == engine::errc::corrupt);
-			CHECK_NE(why.find("P_b > P_H"), std::string::npos);
+			CHECK_NE(why.find("is below the recovered log's base"), std::string::npos);
+			CHECK_NE(why.find("the index is older than the journal"), std::string::npos);
 		}
 	}
 	CHECK(tree_of(path) == before);
