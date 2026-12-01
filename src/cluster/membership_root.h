@@ -21,8 +21,8 @@
  */
 
 // The root group's node records as membership's Root (docs/mechanisms/cluster-membership.md):
-// strata::placement's node records (M1, M5) in a lone voter's root group, kept in a directory of
-// its own: the journal under journal/ and the records' index under records/.
+// strata::placement's node records (M1, M5) in the root group, which the node's Groups hosts: its
+// journal is the Groups' one, and the records' index is under records/ of the root's directory.
 
 #pragma once
 
@@ -36,7 +36,6 @@
 #include <optional>    // for std::optional
 #include <set>         // for std::set
 #include <string>      // for std::string
-#include <thread>      // for std::thread
 #include <vector>      // for std::vector
 
 #include <asio/steady_timer.hpp>
@@ -44,6 +43,10 @@
 #include "cluster/membership_node.h"  // for Root
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
+
+namespace cluster {
+class Groups;
+}
 
 namespace cluster::membership {
 
@@ -63,20 +66,22 @@ struct RootSnapshot {
 // strata::placement's view as Root's answer: retired nodes are no members.
 class RootRecords final : public Root {
   public:
-	// `home` is the membership's loop: Root's calls and `done` run there. `cluster` names the group.
-	RootRecords(std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
+	// `home` is the membership's loop: Root's calls and `done` run there. `cluster` names the group,
+	// which `groups` hosts; `directory` holds its records' index.
+	RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
 				asio::any_io_executor home, std::chrono::milliseconds refresh = std::chrono::milliseconds(250));
 	~RootRecords() override;
 	RootRecords(const RootRecords&) = delete;
 	RootRecords& operator=(const RootRecords&) = delete;
 
-	// Blocking, before start() and before the membership starts: opens the group, recovering what
-	// the directory holds, and reads its records once, so Root answers from them at once.
+	// Blocking, from a thread that is not a loop, once the loops and `groups` run, before start()
+	// and before the membership starts: opens the group, recovering what its journal holds, and
+	// reads its records once, so Root answers from them at once.
 	void open();
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
-	// Blocking, from a thread that is not the home loop, once the home loop runs no more
-	// membership steps: closes the group at a checkpoint covering everything committed.
+	// Blocking, from a thread that is not a loop, while the loops run and once the membership
+	// stopped: closes the group at a checkpoint covering everything committed.
 	void close();
 
 	NodeId leader() const override { return snapshot_.leader; }
@@ -147,9 +152,9 @@ class RootRecords final : public Root {
 	NodeId self_;
 	asio::any_io_executor home_;
 	std::chrono::milliseconds every_;
-	asio::steady_timer timer_;
+	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
 	RootSnapshot snapshot_;  // the home loop's
-	bool refreshing_ = false;
+	bool refreshing_ = false, opened_ = false;
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 

@@ -198,6 +198,7 @@ struct Cluster {
 		o.boot = 1000 + n;
 		if (n == 1) {
 			o.root = dir / "root";
+			o.journal = dir / "journal";
 			o.port = port1;
 		} else if (!by_multicast) {
 			o.seeds = {{"127.0.0.1", port1}};
@@ -511,6 +512,7 @@ void test_join() {
 	{
 		auto o = options(founded.identity, "one");
 		o.root = dir / "root";
+		o.journal = dir / "journal";
 		o.founding = founded.record;
 		one.begin(std::move(o));
 	}
@@ -652,6 +654,7 @@ void test_joincap() {
 		o.name = name;
 		o.dial = 1s;
 		o.root = dir / name;
+		o.journal = dir / (std::string(name) + ".journal");
 		o.founding = founded.record;
 		if (joins)
 			o.joins = *joins;
@@ -792,6 +795,7 @@ void test_clusters() {
 		o.name = root;
 		o.dial = 1s;
 		o.root = dir / root;
+		o.journal = dir / (std::string(root) + ".journal");
 		o.founding = f.record;
 		m.begin(std::move(o));
 	};

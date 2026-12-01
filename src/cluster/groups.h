@@ -1,0 +1,114 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The one binding of strata groups to the transport (docs/mechanisms/cluster-membership.md, "Root
+// replicas"): per transport loop a strata::group::loop on that loop's scheduler, one journal host
+// for every group, its IO off the loops, and the group frames, transfers and fetches of each group
+// the node hosts. The root group rides it now; shard groups with B4.
+
+#pragma once
+
+#include <atomic>      // for std::atomic
+#include <cstdint>     // for std::uint32_t
+#include <filesystem>  // for std::filesystem::path
+#include <functional>  // for std::function
+#include <map>         // for std::map
+#include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <mutex>       // for std::mutex
+#include <optional>    // for std::optional
+#include <string>      // for std::string
+#include <string_view> // for std::string_view
+#include <thread>      // for std::thread
+#include <utility>     // for std::pair
+#include <vector>      // for std::vector
+
+#include <consensus/transport/host_transport.h>  // for HostTransport, HostTransportOptions, GroupOpen
+
+#include "task.hh"       // for task::scheduler_ref, task::blocking_scheduler
+#include "task_asio.hh"  // for task::asio_scheduler
+
+namespace strata::group {
+class loop;
+}
+namespace kronuz::journal {
+class Host;
+}
+
+namespace cluster {
+
+class Groups {
+  public:
+	using GroupId = kronuz::consensus::transport::GroupId;
+	using NodeId = kronuz::consensus::NodeId;
+	using Serve = std::function<std::optional<std::string>(std::string_view)>;
+
+	// `journal` holds every hosted group's journal (one host); empty, the node hosts no group.
+	// `loops` are the transport's, in its order; their schedulers outlive this.
+	Groups(std::filesystem::path journal, std::vector<task::asio_scheduler*> loops);
+	~Groups();
+	Groups(const Groups&) = delete;
+	Groups& operator=(const Groups&) = delete;
+
+	// Before the transport is made: its open_of, member_of and fetch reader.
+	void options(kronuz::consensus::transport::HostTransportOptions& t);
+	// Once the transport is made, before it serves: each loop's sends, deliveries and fetches.
+	void bind(kronuz::consensus::transport::HostTransport& t);
+	// From a thread that is none of the loops, once they run: each loop's journal turns and Driver.
+	void start();
+	// From a thread that is none of the loops, while they still run and once every hosted group
+	// closed: ends each loop's Driver and turns. Idempotent.
+	void stop();
+
+	bool hosting() const noexcept { return host_ != nullptr; }
+	// The strata loop a group runs on: the transport's and the journal host's loop for its id.
+	strata::group::loop& loop_of(GroupId group);
+	// The groups' chore: apply, capture, checkpoints and recovery.
+	task::scheduler_ref chore();
+
+	// On the group's loop, once it opened: the transport stores it as `incarnation` with `open`,
+	// and `serve` answers its fetches (install's serve).
+	void store(GroupId group, NodeId incarnation, kronuz::consensus::transport::GroupOpen open, Serve serve);
+	// On the group's loop, before it closes: its frames are refused and its fetches answer none.
+	void forget(GroupId group);
+
+  private:
+	struct Hosted {
+		NodeId incarnation = 0;
+		kronuz::consensus::transport::GroupOpen open;
+	};
+	struct Loop;
+	std::uint32_t index_of(GroupId group) const;
+	// The node of `group`'s member `incarnation`: by its membership, else by the frames it sent.
+	NodeId node_of(Loop& l, GroupId group, NodeId incarnation) const;
+
+	std::filesystem::path journal_;
+	std::vector<std::unique_ptr<Loop>> loops_;
+	std::unique_ptr<kronuz::journal::Host> host_;
+	kronuz::consensus::transport::HostTransport* transport_ = nullptr;
+	struct Chore;
+	std::unique_ptr<Chore> chore_;
+	std::mutex serves_mutex_;  // the fetch reader runs on any loop
+	std::map<GroupId, Serve> serves_;
+	bool started_ = false;
+};
+
+} // namespace cluster

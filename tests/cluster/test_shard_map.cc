@@ -21,7 +21,7 @@
  */
 
 // The shard map over the root's placement records (src/cluster/shard_map.h,
-// docs/mechanisms/shard-groups.md): a lone root voter's RootRecords in a directory of its own, its
+// docs/mechanisms/shard-groups.md): a lone root voter's RootRecords on a Groups of one loop, its
 // nodes recorded as membership records them.
 //   place    rf honored: rf 3, 2 (two data voters and a witness) and 5 (short) on three nodes,
 //            leaderships spread; a second create answers the record it has
@@ -40,6 +40,7 @@
 //                     node is no member
 //   xapiand_cluster_test_shard_map [case]
 
+#include "cluster/groups.h"
 #include "cluster/shard_map.h"
 #include "test_harness.h"
 
@@ -77,6 +78,7 @@ struct Root {
 	task::asio_scheduler scheduler{io.get_executor()};
 	std::optional<asio::executor_work_guard<asio::io_context::executor_type>> work;
 	std::thread thread;
+	std::unique_ptr<cluster::Groups> groups;
 	std::unique_ptr<membership::RootRecords> records;
 
 	Root() {
@@ -87,23 +89,27 @@ struct Root {
 		close();
 		std::filesystem::remove_all(dir);
 	}
+	// The group rides the home loop, which runs before it opens and after it closes.
 	void open() {
 		io.restart();
 		work.emplace(io.get_executor());
-		records = std::make_unique<membership::RootRecords>(dir, 1, cluster_id(), io.get_executor());
+		thread = std::thread([this] { io.run(); });
+		groups = std::make_unique<cluster::Groups>(dir / "journal", std::vector<task::asio_scheduler*>{&scheduler});
+		groups->start();
+		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor());
 		records->open();
 		records->start();
-		thread = std::thread([this] { io.run(); });
 	}
-	// The home loop stops first, so no membership step runs while the group closes.
 	void close() {
 		if (!records)
 			return;
+		records->close();
+		records.reset();
+		groups->stop();
+		groups.reset();
 		work.reset();
 		io.stop();
 		thread.join();
-		records->close();
-		records.reset();
 	}
 
 	// Runs `start(done)` on the home loop and waits for `done`'s value.

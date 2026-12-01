@@ -44,6 +44,7 @@
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
 #include "cluster/departure.h"        // for Departures
+#include "cluster/groups.h"           // for Groups
 #include "cluster/membership_node.h"  // for Membership
 #include "cluster/membership_root.h"  // for RootRecords
 #include "cluster/joins.h"              // for Joins
@@ -85,6 +86,7 @@ struct NodeOptions {
 	std::vector<PeerAddress> seeds;      // --seed
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
 	std::filesystem::path root;          // the root group's directory on a node holding it
+	std::filesystem::path journal;       // every hosted group's journal; empty, the node hosts none
 	std::uint32_t loops = 1;
 	membership::Timing timing;
 	std::chrono::milliseconds dial{2000};
@@ -105,11 +107,11 @@ class Node {
 	Node(const Node&) = delete;
 	Node& operator=(const Node&) = delete;
 
-	// From a thread that is none of its loops: opens the root's records, serves the cluster port,
-	// starts the loops, membership and the multicast seeds. Once.
+	// From a thread that is none of its loops: starts the loops and the groups, opens the root's
+	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
 	// From a thread that is none of its loops: membership and the seeds stop first, so no step
-	// runs after, then the transport drains, the loops end and the root closes. Idempotent.
+	// runs after, then the root closes, the transport drains, the groups and the loops end. Idempotent.
 	void stop();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
@@ -170,6 +172,7 @@ class Node {
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
+	std::unique_ptr<Groups> groups_;
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
 	std::unique_ptr<rpc::Client> client_;

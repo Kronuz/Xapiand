@@ -40,19 +40,20 @@ command. `tests/cluster/test_node.cc` runs it as a fake that commits each record
 
 ## The root's records
 
-`RootRecords` implements `Root` over `strata::placement`'s node records in the root group, a lone
-voter on the node that holds it, in a directory of its own (`journal/` and the records' index under
-`records/`), with a loop thread and a chore thread. A node record holds the keepalive's name, its
+`RootRecords` implements `Root` over `strata::placement`'s node records in the root group, which the
+node's `Groups` hosts (below): its journal is the node's one journal host for transport groups, at
+`.xapiand/groups`, and
+its records' index is under `records/` of the root's directory. A node record holds the keepalive's name, its
 addresses (the cluster port, then the HTTP port when it has one: strata refuses an empty address) and its pin; the directory record's strata version,
 which every node record write bumps, is the directory's version. Members are the nodes not
 `retired`.
 
 | Event | What happens |
 |---|---|
-| `open()` | the group recovers what its journal holds and elects itself; the records are read once, so the first tick answers from them |
+| `open()` | once the loops and `Groups` run, before the cluster port serves: the group recovers what its journal holds and elects itself; the transport stores it and serves its installs; the records are read once, so the first tick answers from them |
 | `record(node)` | prepared at the leader through `strata::group::writer` from the records plus its own pending commands: a new node at its own id, the directory's counter moved past it, with a zero load record; a known one updated in place; a retired one refused; an unchanged one skipped. A full log takes a checkpoint and one more try |
 | every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version |
-| `close()` | the group closes at a checkpoint covering everything committed, then its index |
+| `close()` | while the loops run: the refresh timer goes on the home loop, the transport forgets the group, which closes at a checkpoint covering everything committed, then its index |
 
 Root's calls answer from that copy on the home loop, so a tick never waits on the group.
 
@@ -72,10 +73,11 @@ and on the node holding the root, `RootRecords`.
 
 | Step | `start()` | `stop()` |
 |---|---|---|
-| 1 | the root's records open | membership stops on the home loop, and the multicast seeds, which then drain |
-| 2 | the transport, the RPC and membership's handlers | the transport stops and drains on every loop |
-| 3 | the cluster port served, the loops started | the loops end |
-| 4 | the root's refresh, membership, then multicast | the root closes, then the RPC and the transport go |
+| 1 | `Groups` over the loops and the journal; the transport, the RPC and membership's handlers | membership stops on the home loop, and the multicast seeds, which then drain |
+| 2 | the loops started, then `Groups`' Drivers and journal turns | the root closes, on the loops |
+| 3 | the root's records open | the transport stops and drains on every loop |
+| 4 | the cluster port served | `Groups`' Drivers and turns end |
+| 5 | the root's refresh, membership, then multicast | the loops end, then the RPC and the transport go |
 
 Multicast is consensus's `Seeds` (its `docs/mechanisms/seeds.md`) on the home loop, announcing the
 service `xapiand` at the cluster port and seeding the same: each announced seed is dialed by
@@ -259,12 +261,20 @@ strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard
 No node is special: a node is a root member because the root's configuration names it, and it
 reopens the root at start because its state holds `.xapiand/root`, never because it founded.
 
-One binding, `cluster::Groups`, hosts every strata group that rides the transport: the root now,
-shard groups with B4. Per Node: the Driver on the home loop (`strata::group::loop` over the
-transport's loop 0 scheduler), `HostTransportOptions::open_of` and `member_of` answering each
-group's configuration, the Driver's `Send` as the transport's group frames, received frames to
-`Driver::receive`, installs over `send_transfer` and the fetch lane. `RootRecords` keeps its
-records and commands and loses its own loop thread and journal host to it.
+One binding, `cluster::Groups` (`src/cluster/groups.*`, built), hosts every strata group that
+rides the transport: the root now, shard groups with B4. Per transport loop a `strata::group::loop`
+on that loop's scheduler, whose Driver serves the groups the transport and the journal host place
+on that loop (both by the group id's slot); one journal host for every group, at
+`.xapiand/groups` (`.xapiand/journal` is the local write path's own host until B4 moves shard groups
+here), its IO off the loops (consensus's `AsioCompletionDriver` over the platform's
+completion queue); one chore thread for apply, captures and checkpoints. `open_of` answers the open
+a hosted group was stored with, `member_of` the member its Driver's membership names. A Send goes
+to the node its membership names for the peer incarnation, else the node whose authenticated
+frames came from that incarnation (a joiner's leader); deliveries go to `Driver::receive`, transfer
+frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served by the group's
+`serve` under one mutex, so `forget` waits for a read in flight. `store` and `forget` per group, on
+its loop. `RootRecords` keeps its records and commands and has no loop thread or journal host of
+its own.
 
 A node's root role, as the root's configuration and its state directory hold it:
 

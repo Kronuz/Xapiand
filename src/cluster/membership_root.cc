@@ -31,8 +31,7 @@
 #include <asio/post.hpp>
 
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
-#include "completion/seam.h"          // for kronuz::journal::InlineCompletion
-#include "journal/host.h"             // for kronuz::journal::Host
+#include "cluster/groups.h"           // for Groups
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
 #include "strata/group/submit.hh"     // for strata::group::writer
 #include "strata/placement/repair.hh" // for strata::placement::drain
@@ -42,6 +41,7 @@
 namespace cluster::membership {
 
 namespace cs = kronuz::consensus;
+namespace ct = kronuz::consensus::transport;
 namespace jn = kronuz::journal;
 namespace sg = strata::group;
 namespace sp = strata::placement;
@@ -49,25 +49,6 @@ namespace sp = strata::placement;
 namespace {
 
 constexpr cs::GroupId root_group = 1;
-
-// A task scheduler driven by a thread of its own until end().
-struct Driven {
-	task::blocking_scheduler scheduler;
-	std::atomic<bool> quit{false};
-	std::thread thread;
-	void begin() {
-		thread = std::thread([this] { scheduler.drive([this] { return quit.load(); }, [] { return true; }); });
-	}
-	void wake() { scheduler.post_call([](void*) {}, nullptr); }
-	void end() {
-		quit.store(true);
-		wake();
-		if (thread.joinable()) {
-			thread.join();
-		}
-	}
-	task::scheduler_ref ref() { return task::scheduler_ref::of(scheduler); }
-};
 
 // Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
 template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
@@ -334,31 +315,23 @@ struct RootRecords::Group {
 	using group_type = sg::group<sp::root>;
 	using index_type = group_type::index_type;
 
-	Driven loop_thread, chore;
-	jn::InlineCompletion io;
-	std::unique_ptr<jn::Host> host;
-	std::unique_ptr<sg::loop> loop;
+	Groups& groups;
+	sg::loop* loop;
 	strata::byte_budget storage{std::uint64_t(1) << 30};
 	std::unique_ptr<jn::IO> directory;
 	std::optional<index_type> index;
 	sp::root app;
 	std::unique_ptr<group_type> group;
 	std::unique_ptr<sg::writer<group_type>> writer;
-	task::cancel_source stop;
-	std::atomic<bool> turns_done{false}, driver_done{false}, closed{false};
+	std::atomic<bool> closed{false};
 	std::atomic<int> inflight{0};
 	NodeId self;
+	cs::Identity cluster;
 
-	Group(const std::filesystem::path& root, NodeId self_, cs::Identity cluster) : self(self_) {
-		std::filesystem::create_directories(root / "journal");
+	// The records' index in `root`/records; the journal is the node's Groups'.
+	Group(Groups& groups_, const std::filesystem::path& root, NodeId self_, cs::Identity cluster_)
+		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), cluster(cluster_) {
 		std::filesystem::create_directories(root / "records");
-		host = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>((root / "journal").string(), jn::PosixIOOptions{jn::FlushMode::full}),
-										  jn::Identity{'X', 'R'}, jn::HostOptions{1, jn::TurnLogOptions{}});
-		loop = std::make_unique<sg::loop>(loop_thread.ref(), jn::completion_ref::of(io), *host, 0, std::random_device{}());
-		task::spawn(loop_thread.ref(), host->driver(0).run(jn::completion_ref::of(io), stop.token()), [this](std::exception_ptr) { turns_done.store(true); });
-		task::spawn(loop_thread.ref(), loop->run(stop.token()), [this](std::exception_ptr) { driver_done.store(true); });
-		loop_thread.begin();
-		chore.begin();
 		group_type::config c;
 		c.id = root_group;
 		c.options.configuration.local = self;
@@ -377,24 +350,39 @@ struct RootRecords::Group {
 		o.keyed = true;
 		o.storage = &storage;
 		index.emplace(group_type::open_index(*directory, o, c.identity));
-		group = std::make_unique<group_type>(*loop, std::move(c), *directory, *index, app, chore.ref());
+		group = std::make_unique<group_type>(*loop, std::move(c), *directory, *index, app, groups.chore());
 		writer = std::make_unique<sg::writer<group_type>>(*group);
 	}
 
 	~Group() {
-		stop.request(task::cancel_reason::shutdown);
-		loop_thread.wake();
-		while (!(turns_done.load() && driver_done.load())) {
-			std::this_thread::sleep_for(std::chrono::microseconds(200));
-		}
-		chore.end();
-		loop_thread.end();
 		writer.reset();
 		group.reset();
 		index.reset();
 		directory.reset();
-		loop.reset();
-		host.reset();
+	}
+
+	// What every root member agrees on: the transport's group-open exchange checks it.
+	ct::GroupOpen open_frame() const {
+		ct::GroupOpen o;
+		o.cluster = cluster;
+		o.group.fill('R');
+		o.epoch.fill('E');
+		return o;
+	}
+
+	// Opens the group, then the transport carries its frames and serves its installs.
+	task::task<void> open() {
+		co_await group->open();
+		co_await task::schedule_on{loop->scheduler()};
+		auto* g = group.get();
+		groups.store(root_group, self, open_frame(), [g](std::string_view name) { return g->serve(name); });
+	}
+
+	// The transport stops carrying it, then it closes at a checkpoint.
+	task::task<void> close() {
+		co_await task::schedule_on{loop->scheduler()};
+		groups.forget(root_group);
+		co_await group->close();
 	}
 
 	// The leader the root's Driver knows, and at the leader its records once applied.
@@ -623,10 +611,10 @@ struct RootRecords::Group {
 	}
 };
 
-RootRecords::RootRecords(std::filesystem::path directory, NodeId self, cs::Identity cluster, asio::any_io_executor home,
+RootRecords::RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, cs::Identity cluster, asio::any_io_executor home,
 						 std::chrono::milliseconds refresh)
-	: group_(std::make_unique<Group>(directory, self, cluster)), self_(self), home_(std::move(home)), every_(refresh),
-	  timer_(home_) {}
+	: group_(std::make_unique<Group>(groups, directory, self, cluster)), self_(self), home_(std::move(home)), every_(refresh),
+	  timer_(std::make_unique<asio::steady_timer>(home_)) {}
 
 RootRecords::~RootRecords() {
 	try {
@@ -636,7 +624,8 @@ RootRecords::~RootRecords() {
 }
 
 void RootRecords::open() {
-	blocking(group_->loop->scheduler(), group_->group->open());
+	opened_ = true;  // a failed open closes too: the group tore itself down and the timer goes home
+	blocking(group_->loop->scheduler(), group_->open());
 	// The lone voter elects itself within its election timeout; its records answer from then.
 	for (int i = 0; i != 200; ++i) {
 		auto s = blocking(group_->loop->scheduler(), group_->read());
@@ -657,8 +646,8 @@ void RootRecords::start() {
 }
 
 void RootRecords::arm() {
-	timer_.expires_after(every_);
-	timer_.async_wait([this, alive = alive_](asio::error_code e) {
+	timer_->expires_after(every_);
+	timer_->async_wait([this, alive = alive_](asio::error_code e) {
 		if (!e && *alive) {
 			refresh();
 			arm();
@@ -775,9 +764,21 @@ void RootRecords::close() {
 	if (!group_ || group_->closed.exchange(true)) {
 		return;
 	}
-	*alive_ = false;
+	if (!opened_) {
+		group_.reset();  // never opened: nothing of it ran on a loop
+		return;
+	}
+	// The refresh timer is the home loop's: it goes there, and no step runs after.
+	std::promise<void> quiet;
+	auto at_home = quiet.get_future();
+	asio::post(home_, [this, &quiet] {
+		*alive_ = false;
+		timer_.reset();
+		quiet.set_value();
+	});
+	at_home.get();
 	try {
-		blocking(group_->loop->scheduler(), group_->group->close());
+		blocking(group_->loop->scheduler(), group_->close());
 	} catch (const std::exception&) {
 	}
 	while (group_->inflight.load()) {

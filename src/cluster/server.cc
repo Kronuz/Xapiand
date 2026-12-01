@@ -148,6 +148,7 @@ struct Server::Impl {
 			n.seeds.push_back(seed_address(s));
 		if (options.multicast)
 			n.multicast = SeedOptions{};
+		n.journal = std::filesystem::path(options.root).parent_path() / "groups";  // every hosted group's; .xapiand/journal is the local write path's
 		if (n.node == 1) {
 			n.root = options.root;  // the founder holds the root group until tokens place its replicas (M4)
 			n.founding = founder_record(state, options.cluster);

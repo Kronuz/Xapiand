@@ -63,24 +63,22 @@ void Node::start() {
 	}
 	started_ = true;
 	const auto home = loops_[0]->io.get_executor();
+	std::vector<task::asio_scheduler*> schedulers;
+	for (auto& l : loops_)
+		schedulers.push_back(&l->scheduler);
+	groups_ = std::make_unique<Groups>(options_.journal, schedulers);
 	if (!options_.root.empty()) {
-		root_ = std::make_unique<membership::RootRecords>(options_.root, options_.node, options_.cluster, home);
-		root_->open();
+		if (!groups_->hosting())
+			throw std::invalid_argument("cluster node: a root directory and no journal to host it in");
+		root_ = std::make_unique<membership::RootRecords>(*groups_, options_.root, options_.node, options_.cluster, home);
 	}
 	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
 	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
 							 options_.tls->native_handle());
 	transport::HostTransportOptions t;
-	t.member_of = [](transport::GroupId, NodeId) -> std::optional<kronuz::consensus::Member> { return std::nullopt; };
+	groups_->options(t);
 	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
 	t.joins = options_.joins;
-	t.open_of = [cluster = options_.cluster](transport::GroupId) {  // no group rides the transport yet
-		transport::GroupOpen o;
-		o.cluster = cluster;
-		o.group.fill('G');
-		o.epoch.fill('E');
-		return o;
-	};
 	t.links.boot = membership::boot_identity(options_.boot);
 	t.links.check_boot = [this](const transport::NodeHello& peer, task::scheduler_ref) { return check_boot(this, peer); };
 	t.links.boot_refused = [this](NodeId peer, std::uint32_t reason) {
@@ -91,6 +89,7 @@ void Node::start() {
 		at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
 	transport_ = std::make_unique<transport::HostTransport>(at, options_.tls, pins, options_.cluster,
 															std::map<NodeId, PeerAddress>{}, t);
+	groups_->bind(*transport_);
 	client_ = std::make_unique<rpc::Client>(*transport_, executors());
 	service_ = std::make_unique<rpc::Service>(*transport_, executors());
 	membership::Options m;
@@ -169,11 +168,15 @@ void Node::start() {
 	departures_->serve(*service_);
 	shard_map_->serve(*service_);
 	joins_->serve(*service_);
-	transport_->serve(acceptor_);
 	for (auto& l : loops_)
 		l->thread = std::thread([l = l.get()] { l->io.run(); });
 	writer_.thread = std::thread([this] { writer_.io.run(); });
 	running_ = true;
+	groups_->start();
+	if (root_) {
+		root_->open();  // before the port serves: the first keepalive answered finds its records
+	}
+	at_home([this] { transport_->serve(acceptor_); });
 	if (root_) {
 		root_->start();
 	}
@@ -228,10 +231,8 @@ void Node::multicast() {
 
 void Node::stop() {
 	if (!running_) {
-		if (root_) {
-			root_->close();
-			root_.reset();
-		}
+		root_.reset();  // never opened: nothing ran on a loop
+		groups_.reset();
 		return;
 	}
 	at_home([this] {
@@ -245,6 +246,8 @@ void Node::stop() {
 			throw std::runtime_error("cluster node: multicast seeds did not drain");
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
+	if (root_)
+		root_->close();  // on the loops, which still run
 	transport_->stop();
 	for (std::uint32_t k = 0; k != loops_.size(); ++k)
 		for (int i = 0; ![&] {
@@ -258,6 +261,7 @@ void Node::stop() {
 				throw std::runtime_error("cluster node: the transport did not drain");
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
+	groups_->stop();
 	writer_.work.reset();  // a save under way finishes; its answer finds the membership stopped
 	if (writer_.thread.joinable())
 		writer_.thread.join();
@@ -273,13 +277,11 @@ void Node::stop() {
 	joins_.reset();
 	departures_.reset();
 	membership_.reset();
-	if (root_) {
-		root_->close();
-		root_.reset();
-	}
+	root_.reset();
 	service_.reset();
 	client_.reset();
 	transport_.reset();
+	groups_.reset();
 }
 
 } // namespace cluster
