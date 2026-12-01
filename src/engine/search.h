@@ -73,11 +73,12 @@ struct FieldTerm {
 	auto operator<=>(const FieldTerm&) const = default;
 };
 
-// A term's frequencies over an index, deleted documents included: documents holding it, and the sum of its wdf.
-struct TermStatistics {
+// A term's frequencies summed over an index's shards, deleted documents included: documents holding it and
+// the sum of its wdf, 64-bit since the sum can pass one shard's doccount (engine::TermStatistics, shard.h).
+struct IndexTermStatistics {
 	std::uint64_t df = 0;
 	std::uint64_t cf = 0;
-	bool operator==(const TermStatistics&) const = default;
+	bool operator==(const IndexTermStatistics&) const = default;
 };
 
 // What a search weighs one index with, gathered from its shards and summed (docs/mechanisms/distributed-search.md):
@@ -85,12 +86,12 @@ struct TermStatistics {
 struct IndexStatistics {
 	std::uint64_t documents = 0;          // deleted documents included, as the weights count them
 	std::uint64_t total_length = 0;
-	std::map<std::string, std::map<std::string, TermStatistics, std::less<>>, std::less<>> terms;   // by field, then term
+	std::map<std::string, std::map<std::string, IndexTermStatistics, std::less<>>, std::less<>> terms;   // by field, then term
 	// The terms each expanding node of the query (expanding_nodes()) matches in the index, sorted: as gathered, then
 	// as the node's limit keeps them once finish() has run.
 	std::vector<std::vector<FieldTerm>> expansions;
 
-	const TermStatistics* find(std::string_view field, std::string_view term) const;
+	const IndexTermStatistics* find(std::string_view field, std::string_view term) const;
 
 	// Sums the figures and joins the expansions; raises errc::invalid for statistics of another query.
 	IndexStatistics& operator+=(const IndexStatistics& other);

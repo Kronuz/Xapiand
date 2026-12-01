@@ -819,7 +819,7 @@ gather_held(std::span<engine::Shard* const> shards, const Query& source, std::sp
 		for (const auto& [field, by_term] : gathered.terms) {
 			auto& mine = statistics.terms[field];
 			for (const auto& [term, figures] : by_term) {
-				mine.emplace(term, TermStatistics{figures.df, figures.cf});
+				mine.emplace(term, IndexTermStatistics{figures.df, figures.cf});
 			}
 		}
 		out.push_back(std::move(statistics));

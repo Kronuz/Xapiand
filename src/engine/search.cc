@@ -77,7 +77,7 @@ gather(std::span<Shard* const> shards, const PreparedQuery& query, std::span<con
 }
 
 
-const TermStatistics*
+const IndexTermStatistics*
 IndexStatistics::find(std::string_view field, std::string_view term) const
 {
 	const auto by_field = terms.find(field);
