@@ -32,6 +32,7 @@
 #include <map>         // for std::map
 #include <memory>      // for std::shared_ptr
 #include <optional>    // for std::optional
+#include <set>         // for std::set
 #include <stdexcept>   // for std::runtime_error
 #include <string>      // for std::string
 #include <vector>      // for std::vector
@@ -39,6 +40,7 @@
 #include <asio/steady_timer.hpp>
 #include <consensus/transport/host_transport.h>  // for HostTransport, NodePins, PeerAddress
 
+#include "cluster/membership_admission.h"  // for AdmissionRecord, AdmitAnswer
 #include "cluster/membership_liveness.h"  // for LivenessTable, Transition
 #include "cluster/rpc_methods.h"          // for rpc::Client, rpc::Service
 #include "task.hh"                         // for task::task, task::scheduler_ref
@@ -71,6 +73,13 @@ class Root {
 	// At the leader: records `node`, first heard or at a new cluster port; `done` runs on the
 	// membership's loop with the new version, or nullopt when the record did not commit.
 	virtual void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) = 0;
+	// M7, at the leader: `node`'s admission fields as last read or committed here, and one admission
+	// step (`admit`) committed, nullopt when it did not commit. A root without them admits every
+	// boot at once and records none.
+	virtual AdmissionRecord admission(NodeId) const { return {}; }
+	virtual void admit(NodeId, std::uint64_t, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) {
+		done(AdmitAnswer{Admission::admitted, number});
+	}
 };
 
 // Why a seed dial found no node of this cluster: a PinFault's name (unverified, unpinned, cluster,
@@ -87,7 +96,18 @@ struct Options {
 	std::chrono::milliseconds sweep{250};
 	std::chrono::milliseconds dial{2000};  // a seed's connect and TLS handshake
 	std::uint64_t boot = 0;                // this process start's random id
+	// M7: this boot admits itself through the root leader before it serves, presenting
+	// `admission`, the number its directory saved; it refreshes every `refresh`, and a
+	// `duplicate` answer before admission is retried for `duplicate_retry` from the first.
+	bool admit = false;
+	std::uint64_t admission = 0;
+	std::chrono::milliseconds refresh{std::chrono::hours(1)};
+	std::chrono::milliseconds duplicate_retry{2500};
 };
+
+// What a boot's admission ended in: admitted (it may open groups), or refused, `stale` or
+// `duplicate` (it must exit).
+using AdmissionOutcome = rpc::KeepaliveAnswer::Admission;
 
 class Membership {
   public:
@@ -115,6 +135,10 @@ class Membership {
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 	std::function<void(std::uint64_t)> on_root;  // the root epoch the root leader answers moved
+	// M7: an offer to save before it is presented, synchronously; and the admission's outcome
+	// (admitted once, or stale or duplicate, after which no keepalive goes out).
+	std::function<void(std::uint64_t)> on_offer;
+	std::function<void(AdmissionOutcome, std::uint64_t)> on_admission;
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }
@@ -145,6 +169,9 @@ class Membership {
 	void judge();
 	void record(NodeId node, Root::Record r);
 	void root_moved(std::uint64_t epoch);
+	void admission_step(AdmissionOutcome a, std::uint64_t number);
+	void admit_here(NodeId node, const rpc::Keepalive& k, rpc::KeepaliveAnswer answer, std::function<void(rpc::KeepaliveAnswer)> reply);
+	bool presenting() const;
 
 	kronuz::consensus::transport::HostTransport& transport_;
 	rpc::Client& client_;
@@ -167,6 +194,13 @@ class Membership {
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
 	Clock::time_point answered_at_;            // the root leader's last answer, or this node's start
 	Liveness standing_ = Liveness::up;
+	// M7, this boot's: admitted, refused (stale or duplicate), refreshing, the number it presents,
+	// when it was admitted or refreshed, and its first `duplicate` before admission.
+	bool admitted_ = false, refused_ = false, refreshing_ = false, admitting_self_ = false;
+	std::uint64_t number_ = 0;
+	Clock::time_point admitted_at_;
+	std::optional<Clock::time_point> duplicate_since_;
+	std::set<NodeId> admitting_;  // at the leader: nodes whose admission step is in flight
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

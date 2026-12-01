@@ -58,6 +58,27 @@ std::size_t asn1_length(const ASN1_STRING* s) {
 #endif
 }
 
+std::string read_file(const std::filesystem::path& path);
+
+} // namespace
+
+std::uint64_t load_admission(const std::filesystem::path& dir) {
+	if (!std::filesystem::exists(dir / "admission"))
+		return 0;
+	const auto text = read_file(dir / "admission");
+	std::uint64_t n = 0;
+	const auto [p, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
+	if (ec != std::errc{} || (p != text.data() + text.size() && *p != '\n'))
+		throw std::runtime_error("cluster: " + (dir / "admission").string() + " is not a number");
+	return n;
+}
+
+void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
+	jd::replace_file(dir, "admission", std::to_string(number) + "\n", true);
+}
+
+namespace {
+
 std::string read_file(const std::filesystem::path& path) {
 	std::ifstream in(path, std::ios::binary);
 	if (!in)

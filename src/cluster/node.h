@@ -90,6 +90,10 @@ struct NodeOptions {
 	std::uint64_t boot = 0;  // this process start's random id
 	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
 	JoinOptions joins = join_limits();
+	// M7: the state directory whose `admission` file this boot presents and saves offers to;
+	// empty, the boot is not admitted (tests of other mechanisms).
+	std::filesystem::path state;
+	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 };
 
 class Node {
@@ -112,6 +116,7 @@ class Node {
 	std::function<void(const membership::Refusal&)> on_refused;
 	std::function<void(const std::string&)> on_multicast_unavailable;
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
 
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }

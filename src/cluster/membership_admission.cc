@@ -27,6 +27,25 @@
 
 namespace cluster::membership {
 
+std::string encode(const AdmissionRecord& r) {
+	std::string out;
+	for (std::uint64_t v : {r.record, r.offered, r.offer_boot, r.boot})
+		for (int i = 0; i < 8; ++i)
+			out.push_back(char(v >> (8 * i)));
+	return out;
+}
+
+AdmissionRecord decode_admission(std::string_view bytes) noexcept {
+	AdmissionRecord r;
+	if (bytes.size() < 32)
+		return r;
+	std::uint64_t* fields[] = {&r.record, &r.offered, &r.offer_boot, &r.boot};
+	for (int f = 0; f < 4; ++f)
+		for (int i = 0; i < 8; ++i)
+			*fields[f] |= std::uint64_t(static_cast<unsigned char>(bytes[std::size_t(f * 8 + i)])) << (8 * i);
+	return r;
+}
+
 AdmitAnswer admit(AdmissionRecord& node, std::uint64_t& next, std::uint64_t boot, std::uint64_t number) noexcept {
 	// Numbers come from `next`, so the largest one has no offer above it and is never issued.
 	if (number < node.record || number == std::numeric_limits<std::uint64_t>::max()) {

@@ -96,6 +96,9 @@ RootSnapshot collect(const sp::view& v) {
 			return;
 		}
 		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin});
+		if (!n.attributes.empty()) {
+			s.admissions[s.members.back().node] = decode_admission(n.attributes);
+		}
 	});
 	return s;
 }
@@ -446,6 +449,34 @@ struct RootRecords::Group {
 		co_return o == Outcome::applied;
 	}
 
+	// One of M7's steps for `node`'s `boot` presenting `number`: the answer and the fields it
+	// committed; nullopt when it did not commit (a stale answer commits nothing).
+	task::task<std::optional<std::pair<AdmitAnswer, AdmissionRecord>>> admit_boot(NodeId node, std::uint64_t boot, std::uint64_t number) {
+		std::optional<std::pair<AdmitAnswer, AdmissionRecord>> decided;
+		const auto o = co_await submit([&](const sp::view& v) -> sg::prepared {
+			const auto cur = v.node(node);
+			strata::verdict verdict;
+			verdict.result = strata::verdict::skipped;
+			if (!cur || cur->record.state == sp::node_state::retired) {
+				return {{}, false, verdict};
+			}
+			auto r = decode_admission(cur->record.attributes);
+			std::uint64_t next = r.offered + 1;
+			const auto answer = membership::admit(r, next, boot, number);
+			decided.emplace(answer, r);
+			if (answer.outcome == membership::Admission::stale) {
+				return {{}, false, verdict};
+			}
+			auto n = cur->record;
+			n.attributes = encode(r);
+			return sp::update_node(v, node, std::move(n));
+		});
+		if (o == Outcome::failed || (decided && decided->first.outcome != membership::Admission::stale && o != Outcome::applied)) {
+			co_return std::nullopt;
+		}
+		co_return decided;
+	}
+
 	task::task<RootRecords::Admission> admit(RootRecords::Join join, std::int64_t now) {
 		RootRecords::Admission decided;
 		const auto o = co_await submit([&](const sp::view& v) { return prepare_admit(v, join, now, decided); });
@@ -646,6 +677,27 @@ void RootRecords::admit(Join join, std::function<void(Admission)> done) {
 				refresh();
 			}
 			done(std::move(a));
+		});
+}
+
+AdmissionRecord RootRecords::admission(NodeId node) const {
+	const auto it = snapshot_.admissions.find(node);
+	return it == snapshot_.admissions.end() ? AdmissionRecord{} : it->second;
+}
+
+void RootRecords::admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) {
+	using Decided = std::optional<std::pair<AdmitAnswer, AdmissionRecord>>;
+	run(Decided{}, [node, boot, number](Group& g) { return g.admit_boot(node, boot, number); },
+		[this, node, done = std::move(done)](Decided d) {
+			if (!d) {
+				done(std::nullopt);
+				return;
+			}
+			if (d->first.outcome != membership::Admission::stale) {
+				snapshot_.admissions[node] = d->second;  // before the next read: keepalives check it at once
+				refresh();
+			}
+			done(d->first);
 		});
 }
 

@@ -52,6 +52,9 @@ struct ServerOptions {
 	std::string cluster;                      // the cluster's name, as a founding records it
 	std::string root;                         // the root group's directory, held by node 1
 	std::uint64_t boot = 0;                   // this process start's random id
+	// M7: a boot refused after it ran (`duplicate`: another boot of this node was admitted while it
+	// was cut off), on a cluster loop: the server must stop and exit nonzero naming `line`.
+	std::function<void(const std::string& line)> on_refused;
 	enum class Level { notice, warning };
 	std::function<void(Level, const std::string&)> log;  // liveness, refusals, joins; never a secret
 };
