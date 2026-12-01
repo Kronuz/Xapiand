@@ -1,6 +1,6 @@
 # delete-intent-sync: journal
 
-State: working
+State: waiting on jobs 261201-135717-459847 261201-135720-f01aba 261201-135722-4c767a 261201-135725-646ebd, CI at 0022390df
 Quest: .campaign/xapiand/quests/delete-intent-sync.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,22 +9,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T1 code written (uncommitted until it builds): `write_intent` through `PosixIO` + `posix_io_options()`
-(create tmp, `order_files_and_directory({file})`, `replace`, `order_files_and_directory({})`), a
-`crc32c <hex>` seal line, `decode` refusing a torn intent; tests in tests/test_index_delete.cc
-(`test_the_intent_syncs_under_the_flush_mode`, `test_a_torn_intent_is_refused`,
-`test_a_start_resumes_no_delete_from_a_torn_intent`); mutants `raw-fsync`, `skip-check` in
-tests/test_index_delete_mutants.sh. Local build in ./build (deps cloned into ./.deps, untracked).
+T1 done at Xapiand:0022390df (pushed): `write_intent` through `PosixIO` + `posix_io_options()` (create tmp,
+`order_files_and_directory({file})`, `replace`, `order_files_and_directory({})`), a `crc32c <hex>` seal line,
+`decode` refusing a torn intent; tests in tests/test_index_delete.cc (`test_the_intent_syncs_under_the_flush_mode`,
+`test_a_torn_intent_is_refused`, `test_a_start_resumes_no_delete_from_a_torn_intent`); mutants `raw-fsync`,
+`skip-check` in tests/test_index_delete_mutants.sh. Locally (macOS, quiet light): all 13 cases pass, 308 checks;
+plain mode records one F_BARRIERFSYNC on the file and one on the directory, full mode one F_FULLFSYNC on each;
+59-byte intent: 118 tears refused, 118 warnings; both mutants fail their case.
 
 ## Next
 
-1. Build, run the three new cases and the existing ones locally; commit.
-2. Jobs: A1 (sync case + raw-fsync mutant), A2 (torn cases + skip-check mutant + node restart test), A3 check.
-3. Push, ready for review.
+1. Jobs land: copy `campaign brief`'s table below; CI green (A3 is CI's build-test, A4).
+2. Ready for review once the lead widens the file set (Blocked on).
 
 ## Blocked on
 
-Nothing.
+Lead: the quest's file set lacks docs/mechanisms/index-delete.md, which the assignment told me to update (the
+torn-intent paragraph); `campaign status` flags it for landing. Recommendation: add it to the file set.
 
 ## Evidence
 
@@ -35,13 +36,20 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261201-135717-459847 (sync case), 261201-135720-f01aba (raw-fsync mutant, --fails-without) |
+| A2 | 261201-135722-4c767a (torn cases + start + node restart), 261201-135725-646ebd (skip-check mutant, --fails-without) |
+| A3 | CI build-test at 0022390df |
+| A4 | CI at 0022390df |
+
+msg-1 (slot jobs and --after): every job here has its own `--build`, none `--after` a separate build; nothing
+to recheck.
 
 ## Result
 
-<When ready for review: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+The delete intent is written through completion's PosixIO under the flush mode and sealed with a CRC-32C line;
+a start refuses a torn intent (one warning, no gate, no delete). How it works: docs/mechanisms/index-delete.md
+("The delete intent"). Open: an index path holding a newline still splits into keys (pre-existing, sealed
+faithfully either way).
 
 ## Rulings I made
 
