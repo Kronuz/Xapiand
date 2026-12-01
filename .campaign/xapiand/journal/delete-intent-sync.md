@@ -1,6 +1,6 @@
 # delete-intent-sync: journal
 
-State: waiting on jobs 261201-140859-b4095e 261201-140905-ab5bfa, CI at 552c97e58
+State: ready for review
 Quest: .campaign/xapiand/quests/delete-intent-sync.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,23 +9,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T1 done at Xapiand:0022390df (pushed): `write_intent` through `PosixIO` + `posix_io_options()` (create tmp,
-`order_files_and_directory({file})`, `replace`, `order_files_and_directory({})`), a `crc32c <hex>` seal line,
-`decode` refusing a torn intent; tests in tests/test_index_delete.cc (`test_the_intent_syncs_under_the_flush_mode`,
-`test_a_torn_intent_is_refused`, `test_a_start_resumes_no_delete_from_a_torn_intent`); mutants `raw-fsync`,
-`skip-check` in tests/test_index_delete_mutants.sh. Locally (macOS, quiet light): all 13 cases pass, 308 checks;
-plain mode records one F_BARRIERFSYNC on the file and one on the directory, full mode one F_FULLFSYNC on each;
-59-byte intent: 118 tears refused, 118 warnings; both mutants fail their case.
+Fix round 1 (correctness review, .campaign/xapiand/reviews/delete-intent-sync-correctness.md) done at
+Xapiand:4c1cd0eb6 (pushed; CI runs there; this journal commit stays local so the push does not cancel it):
+- F1 (blocking): the recording seam notes, at each sync, whether the intent's name is in the directory. The test
+  asserts the file's flush comes while only `.tmp` exists (before >= 1, after == 0) and a directory flush after the
+  name (after >= 1), in the macOS branch (barrier / F_FULLFSYNC) and the Linux/FreeBSD branch (fsync). Class: the
+  ordering points of `write_intent`, i.e. bytes-before-name (mutant `sync-after-rename`, now in
+  tests/test_index_delete_mutants.sh) and name-before-first-drop (reviewer's `no-name-order`; on Linux/FreeBSD the
+  first call's directory fsync comes before the name, so the after-the-name check now kills it there too). Locally
+  on macOS both mutants are killed; the reviewer's probe exits 0.
+- N1 (lead: take it): the torn-intent warning names the file, the index its first line holds, and the remedy
+  "delete it again"; the A2 test checks all three. The note states that a delete in flight across the upgrade
+  leaves its index half-deleted and serving until deleted again.
+- N2-N4 left (lead files them as follow-ups). N5 closed: the file set includes the note.
 
 ## Next
 
-1. Jobs land: copy `campaign brief`'s table below; CI green (A3 is CI's build-test, A4).
-2. Ready for review once the lead widens the file set (Blocked on).
+1. Jobs at the head pass (listed in Evidence); CI green at 4c1cd0eb6.
 
 ## Blocked on
 
-Lead: the quest's file set lacks docs/mechanisms/index-delete.md, which the assignment told me to update (the
-torn-intent paragraph); `campaign status` flags it for landing. Recommendation: add it to the file set.
+Nothing.
 
 ## Evidence
 
