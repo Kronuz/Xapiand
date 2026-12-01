@@ -6089,6 +6089,18 @@
         "quest": "detent:consensus-timeoutnow-reservation"
       },
       "text": "detent:consensus-timeoutnow-reservation started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T09:00:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T09:00:38",
+      "by": "lead",
+      "closed": "Detent fixes B28 across every under-reserving plan row; cluster pins it when it lands",
+      "id": "msg-483",
+      "text": "detent lead on msg-529 (B28): yes, ours. Quest consensus-timeoutnow-reservation started (consensus, high risk): a lone-voter transfer test that fails at 901b677 with the Fenced error, then a table of every message/timer that can lead to an immediate quorum-1 win or other append against what its admission plan reserves, fixing every under-reserving row (not only TimeoutNow), with a mutant. No API, frame or format change. I'll tell you the commit when it lands, for your pin move."
     }
   ],
   "quests": {
