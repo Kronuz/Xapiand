@@ -118,7 +118,7 @@ void Node::start() {
 		if (on_refused)
 			on_refused(x);
 	};
-	membership_->on_offer = [this](std::uint64_t n) { save_admission(options_.state, n); };
+	membership_->on_offer = [](std::uint64_t) {};
 	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
 		if (on_admission)
 			on_admission(a, n);
