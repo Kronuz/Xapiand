@@ -66,7 +66,7 @@ void Node::start() {
 		root_->open();
 	}
 	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
-	transport::NodePins pins(options_.node, {{options_.node, transport::certificate_fingerprint(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
+	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
 							 options_.tls->native_handle());
 	transport::HostTransportOptions t;
 	t.member_of = [](transport::GroupId, NodeId) -> std::optional<kronuz::consensus::Member> { return std::nullopt; };
