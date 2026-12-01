@@ -1,0 +1,582 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// An index's deletion (DatabasePool::drop, docs/mechanisms/index-delete.md), over real directories and a journal:
+//
+// - A drop then a create at the same path starts empty, with no document, no metadata and no group of before in the
+//   journal, after a clean restart and after a kill -9 at each step of the drop. A drop killed before its files move
+//   leaves the index whole, and the client's retry deletes it.
+// - The journal no longer holds the deleted index's group (Host::delete_group).
+// - A missing index is not found; deleting a parent index leaves a nested one readable; a shard's directories go.
+// - A drop waits for the index's holders, and a request that wants the index after it gets a new one.
+// - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
+
+#include "test_harness.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "database/flags.h"
+#include "database/index_delete.h"
+#include "database/pool.h"
+#include "database/shard.h"
+#include "database/shard_group.h"
+#include "engine/document.h"
+#include "engine/error.h"
+#include "engine/host_asio.h"
+#include "engine/sync.h"
+#include "index_path.h"
+#include "reactor.h"
+#include "task.hh"
+
+using namespace std::chrono_literals;
+
+struct PoolTestAccess {
+	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
+};
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// A control loop of this process's own: a child forked after a parent's loop started has no thread running it.
+struct ControlLoop {
+	reactor::Reactor reactor;
+	engine::AsioHost host{reactor.scheduler()};
+	asio::executor_work_guard<asio::io_context::executor_type> guard{reactor.io().get_executor()};
+	std::thread thread{[this] {
+		host.bind_loop_thread();
+		reactor.run();
+	}};
+	~ControlLoop() {
+		guard.reset();
+		reactor.io().stop();
+		thread.join();
+	}
+};
+
+// A pool over the journal `journal`, which finishes the drops a crash left past their move.
+struct Server {
+	ControlLoop loop;
+	DatabasePool pool{loop.host, 8};
+	explicit Server(const std::string& journal) { pool.set_journal(journal); }
+};
+
+constexpr int WRITE = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
+constexpr int OPEN = DB_WRITABLE | DB_OPEN | DB_DISABLE_AUTOCOMMIT;
+
+std::string fresh(const char* name) {
+	std::string path = std::string("index_delete_") + name + ".db";
+	fs::remove_all(path);
+	fs::remove_all(path + ".deleted");
+	return path;
+}
+
+engine::Document make(const std::string& key, const std::string& data) {
+	engine::Document doc;
+	doc.set_key(key);
+	doc.add_term(doc.field("f"), "body", 2);
+	doc.set_data(data);
+	return doc;
+}
+
+IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
+	return engine::sync_wait(pool.pin(Endpoint(path), flags));
+}
+
+Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
+	return Shard(pin(pool, path, flags), flags);
+}
+
+void drop(DatabasePool& pool, const std::string& path) {
+	engine::sync_wait(pool.drop(Endpoint(path)));
+}
+
+template <typename F>
+engine::errc error_kind(F&& f) {
+	try {
+		f();
+	} catch (const engine::Error& error) {
+		return error.kind;
+	}
+	return engine::errc::internal;   // no error
+}
+
+// The group of the index at `path`, its journal identity.
+std::uint64_t group_of(DatabasePool& pool, const std::string& path) {
+	auto entry = pin(pool, path, OPEN);
+	return ShardGroups::group_id(PoolTestAccess::index(entry.entry()).manifest().uuid);
+}
+
+std::size_t doc_count(DatabasePool& pool, const std::string& path) {
+	Shard shard = use(pool, path, OPEN);
+	return engine::sync_wait(shard.engine_for_read())->doc_count();
+}
+
+// Five documents and a metadata entry: three documents committed, two acknowledged by the journal only.
+void fill(DatabasePool& pool, const std::string& path) {
+	Shard shard = use(pool, path);
+	for (int i = 0; i < 3; ++i) {
+		engine::sync_wait(shard.add_document(make("K" + std::to_string(i), "committed")));
+	}
+	engine::sync_wait(shard.set_metadata("old", "before"));
+	CHECK_TRUE(engine::sync_wait(shard.commit()));
+	for (int i = 3; i < 5; ++i) {
+		engine::sync_wait(shard.add_document(make("K" + std::to_string(i), "journal only")));
+	}
+}
+
+// The index at `path` is new: no document, no metadata of before, and a group other than `old`.
+void check_new(DatabasePool& pool, const std::string& path, std::uint64_t old) {
+	Shard shard = use(pool, path);
+	CHECK_EQ(engine::sync_wait(shard.engine_for_read())->doc_count(), 0u);
+	CHECK_EQ(engine::sync_wait(shard.get_metadata("old")), "");
+	CHECK_NE(ShardGroups::group_id(PoolTestAccess::index(shard.endpoint()).manifest().uuid), old);
+}
+
+// Nothing of a drop is left in the deleted indexes' directory.
+bool dropped_empty(const std::string& journal) {
+	const fs::path dropped(journal + ".deleted");
+	return !fs::exists(dropped) || fs::is_empty(dropped);
+}
+
+// A drop, a clean restart, and a create at the same path: empty, and the journal holds no group of before.
+void test_a_drop_then_a_create_starts_empty_after_a_restart() {
+	const auto journal = fresh("journal_restart");
+	const auto path = fresh("restart");
+	std::uint64_t old = 0;
+	{
+		Server node(journal);
+		fill(node.pool, path);
+		old = group_of(node.pool, path);
+		CHECK_EQ(doc_count(node.pool, path), 5u);
+		CHECK_TRUE(node.pool.groups()->holds(old));
+		drop(node.pool, path);
+		CHECK_FALSE(node.pool.groups()->holds(old));
+		CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
+		CHECK_FALSE(fs::exists(fs::path(path) / "strata"));
+		CHECK_FALSE(fs::exists(path));
+		CHECK_TRUE(dropped_empty(journal));
+		check_new(node.pool, path, old);   // in the same process
+		drop(node.pool, path);
+	}
+	{
+		Server node(journal);
+		CHECK_FALSE(node.pool.groups()->holds(old));
+		CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
+		check_new(node.pool, path, old);
+		Shard shard = use(node.pool, path);
+		engine::sync_wait(shard.add_document(make("Knew", "after")));
+	}
+	{
+		Server node(journal);
+		CHECK_EQ(doc_count(node.pool, path), 1u);   // only what was written after the drop replays
+		CHECK_FALSE(node.pool.groups()->holds(old));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+}
+
+// The steps of a drop the crash sweep kills the process at, in order; the files move at "moved".
+const std::vector<std::string_view> STEPS{"begin", "closed", "moved", "group deleted", "files removed", "removed"};
+
+// kill -9 at each step of a drop: before the move the index is whole and the client's retry deletes it; from the
+// move on there is none at the path, and the next start finishes what is left. Either way a create then starts
+// empty, the journal holds no group of before, and nothing replays into the new index after another restart.
+void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
+	const auto journal = fresh("journal_kill");
+	const auto path = fresh("kill");
+	const auto group_file = path + ".group";
+	for (std::size_t at = 0; at <= STEPS.size(); ++at) {
+		fs::remove_all(journal);
+		fs::remove_all(journal + ".deleted");
+		fs::remove_all(path);
+		fs::remove(group_file);
+		std::fflush(nullptr);
+		const pid_t pid = ::fork();
+		if (pid == 0) {
+			::alarm(60);
+			Server node(journal);
+			fill(node.pool, path);
+			{
+				std::ofstream out(group_file);
+				out << group_of(node.pool, path);
+			}
+			std::size_t step = 0;
+			node.pool.drop_step = [&](std::string_view name) {
+				if (step < STEPS.size() && name != STEPS[step]) {
+					std::fprintf(stderr, "  FAIL: step %zu is %.*s, not %.*s\n", step, static_cast<int>(name.size()), name.data(), static_cast<int>(STEPS[step].size()), STEPS[step].data());
+					std::_Exit(3);
+				}
+				if (step++ == at) {
+					std::fflush(nullptr);
+					::raise(SIGKILL);
+				}
+			};
+			drop(node.pool, path);
+			std::fflush(nullptr);
+			std::_Exit(step == STEPS.size() ? 0 : 4);
+		}
+		int status = 0;
+		::waitpid(pid, &status, 0);
+		if (at < STEPS.size()) {
+			CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+		} else {
+			CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+		}
+		std::uint64_t old = 0;
+		std::ifstream(group_file) >> old;
+		CHECK_NE(old, 0u);
+		const bool moved = at >= 2;   // killed at or past "moved": the files had left the path
+		{
+			Server node(journal);
+			if (moved) {
+				CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
+				CHECK_FALSE(node.pool.groups()->holds(old));
+			} else {
+				CHECK_EQ(doc_count(node.pool, path), 5u);   // whole: the acknowledged writes replay
+				CHECK_TRUE(node.pool.groups()->holds(old));
+				drop(node.pool, path);   // the client's retry
+				CHECK_FALSE(node.pool.groups()->holds(old));
+			}
+			CHECK_TRUE(dropped_empty(journal));
+			CHECK_FALSE(fs::exists(fs::path(path) / "strata"));
+			check_new(node.pool, path, old);
+			Shard shard = use(node.pool, path);
+			engine::sync_wait(shard.add_document(make("Knew", "after")));
+		}
+		{
+			Server node(journal);
+			CHECK_EQ(doc_count(node.pool, path), 1u);
+			CHECK_FALSE(node.pool.groups()->holds(old));
+		}
+		std::fprintf(stderr, "  killed at %s: %s\n", at < STEPS.size() ? std::string(STEPS[at]).c_str() : "(none)", moved ? "gone" : "whole, deleted on retry");
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+	fs::remove(group_file);
+}
+
+// A missing index is not found, before and after a drop, and nothing is made for it.
+void test_a_missing_index_is_not_found() {
+	const auto journal = fresh("journal_missing");
+	const auto path = fresh("missing");
+	{
+		Server node(journal);
+		CHECK(error_kind([&] { drop(node.pool, path); }) == engine::errc::not_found);
+		CHECK_FALSE(fs::exists(path));
+		{
+			Shard shard = use(node.pool, path);
+			engine::sync_wait(shard.add_document(make("K", "v")));
+		}
+		drop(node.pool, path);
+		CHECK(error_kind([&] { drop(node.pool, path); }) == engine::errc::not_found);
+		CHECK_FALSE(fs::exists(path));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+}
+
+// Nested indexes are core: deleting `parent` leaves `parent/user` readable, with its documents, its group and its
+// directory, in the same process and after a restart.
+void test_deleting_a_parent_keeps_its_nested_index() {
+	const auto journal = fresh("journal_nested");
+	const auto parent = fresh("nested");
+	const auto child = parent + "/user";
+	std::uint64_t child_group = 0;
+	{
+		Server node(journal);
+		fill(node.pool, parent);
+		{
+			Shard shard = use(node.pool, child);
+			engine::sync_wait(shard.add_document(make("Kchild", "nested")));
+			engine::sync_wait(shard.add_document(make("Kchild2", "nested")));
+		}
+		child_group = group_of(node.pool, child);
+		drop(node.pool, parent);
+		CHECK(error_kind([&] { pin(node.pool, parent, OPEN); }) == engine::errc::not_found);
+		CHECK_FALSE(fs::exists(fs::path(parent) / "strata"));
+		CHECK_TRUE(fs::exists(fs::path(child) / "strata"));
+		CHECK_EQ(doc_count(node.pool, child), 2u);
+		CHECK_TRUE(node.pool.groups()->holds(child_group));
+	}
+	{
+		Server node(journal);
+		CHECK(error_kind([&] { pin(node.pool, parent, OPEN); }) == engine::errc::not_found);
+		CHECK_EQ(doc_count(node.pool, child), 2u);
+		drop(node.pool, child);
+		CHECK_FALSE(fs::exists(child));
+		CHECK_FALSE(node.pool.groups()->holds(child_group));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(parent);
+}
+
+// A shard's index directory goes with its last shard, and the index's directory when nothing else is in it.
+void test_a_sharded_index_leaves_no_directory() {
+	const auto journal = fresh("journal_sharded");
+	const auto path = fresh("sharded");
+	{
+		Server node(journal);
+		for (const auto* shard : {"/.__1", "/.__2"}) {
+			Shard use_shard = use(node.pool, path + shard);
+			engine::sync_wait(use_shard.add_document(make("K", "v")));
+		}
+		drop(node.pool, path + "/.__1");
+		CHECK_FALSE(fs::exists(path + "/.__1"));
+		CHECK_TRUE(fs::exists(path));
+		drop(node.pool, path + "/.__2");
+		CHECK_FALSE(fs::exists(path));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+}
+
+// A drop waits for the index's holders to let go, and a request that wants the index after it gets a new one.
+void test_a_drop_waits_for_its_holders() {
+	const auto journal = fresh("journal_holders");
+	const auto path = fresh("holders");
+	{
+		Server node(journal);
+		fill(node.pool, path);
+		const auto old = group_of(node.pool, path);
+		auto held = pin(node.pool, path, OPEN);
+		std::atomic<bool> dropped{false};
+		std::thread dropper([&] {
+			drop(node.pool, path);
+			dropped = true;
+		});
+		std::this_thread::sleep_for(200ms);
+		CHECK_FALSE(dropped.load());   // the holder still has the index
+		held.release();
+		dropper.join();
+		CHECK_TRUE(dropped.load());
+		CHECK_FALSE(node.pool.groups()->holds(old));
+		check_new(node.pool, path, old);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+}
+
+// `strata` past an index path's first segment is the engine's own directory of the index above it: no index is
+// created there, so a parent's delete never takes a nested index with it (F1). As the first segment it is a name.
+void test_a_nested_strata_index_is_not_created() {
+	CHECK_TRUE(index_path::reserved("a/strata"));
+	CHECK_TRUE(index_path::reserved("a/strata/b"));
+	CHECK_TRUE(index_path::reserved("a/b/strata/.__1"));
+	CHECK_FALSE(index_path::reserved("strata"));
+	CHECK_FALSE(index_path::reserved("strata/b"));
+	CHECK_FALSE(index_path::reserved("a/stratas"));
+	const auto journal = fresh("journal_reserved");
+	const auto parent = fresh("reserved");
+	fs::remove_all("strata");
+	{
+		Server node(journal);
+		fill(node.pool, parent);
+		CHECK(error_kind([&] { pin(node.pool, parent + "/strata"); }) == engine::errc::invalid);
+		CHECK(error_kind([&] { pin(node.pool, parent + "/strata/x"); }) == engine::errc::invalid);
+		CHECK_EQ(doc_count(node.pool, parent), 5u);   // the parent's own files are untouched
+		fill(node.pool, "strata");
+		CHECK_EQ(doc_count(node.pool, "strata"), 5u);
+		drop(node.pool, "strata");
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(parent);
+	fs::remove_all("strata");
+}
+
+// The pool creates no index at a path a delete holds, whoever asks (F6's backstop): a creator that took no gate
+// meets a named error, not a new index under the delete. Once the delete ends, the path is created again.
+void test_a_path_being_deleted_is_not_created() {
+	const auto journal = fresh("journal_backstop");
+	const auto path = fresh("backstop");
+	{
+		Server node(journal);
+		{
+			auto deleting = node.pool.gates().claim(path);
+			std::string what;
+			try {
+				pin(node.pool, path);
+			} catch (const engine::Error& error) {
+				what = error.reason();
+				CHECK(error.kind == engine::errc::not_available);
+			}
+			CHECK(what.find("is being deleted") != std::string::npos);
+			CHECK(error_kind([&] { pin(node.pool, path + "/.__1"); }) == engine::errc::not_available);   // a shard of it
+			CHECK_FALSE(fs::exists(path));
+			CHECK(error_kind([&] { pin(node.pool, path + "x"); }) == engine::errc::internal);   // another index is created (no error)
+		}
+		// The refused open is a failed open: the path's creates back off from it (10 ms), then create the index.
+		std::this_thread::sleep_for(50ms);
+		CHECK(error_kind([&] { pin(node.pool, path); }) == engine::errc::internal);   // no error
+		CHECK_TRUE(fs::exists(fs::path(path) / "strata"));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+	fs::remove_all(path + "x");
+}
+
+// A write a request learns of while it holds another gate (a foreign schema's index) enters past a delete that only
+// awaits the path, so no cycle of waits can close, and waits while a delete holds it.
+void test_an_entered_write_waits_only_for_a_holding_delete() {
+	IndexGates gates;
+	auto first = engine::sync_wait(gates.write("e"));
+	std::atomic<bool> removing{false};
+	IndexGates::hold removal;
+	std::thread remover([&] {
+		removal = engine::sync_wait(gates.remove("e"));
+		removing = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());
+	auto entered = engine::sync_wait(gates.enter("e"));   // the delete only awaits it: no wait
+	first.release();
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());   // the entered write holds it too
+	CHECK_FALSE(gates.deleting("e"));
+	entered.release();
+	remover.join();
+	CHECK_TRUE(gates.deleting("e"));
+	std::atomic<bool> second{false};
+	IndexGates::hold later;
+	std::thread enterer([&] {
+		later = engine::sync_wait(gates.enter("e"));
+		second = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());   // the delete holds it
+	removal.release();
+	enterer.join();
+	CHECK_TRUE(second.load());
+	CHECK_FALSE(gates.deleting("e"));
+	later.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
+// The gates of the indexes' writes and deletes: a delete waits for the writes that hold its index's gate, a write or
+// a read that comes while a delete holds or awaits it waits for its end, other indexes are not held, and a gate is
+// there only while something holds or awaits it.
+void test_a_gate_orders_writes_and_a_delete() {
+	IndexGates gates;
+	auto first = engine::sync_wait(gates.write("g"));
+	auto other = engine::sync_wait(gates.write("h"));
+	CHECK_EQ(gates.size(), 2u);
+	std::atomic<bool> removing{false};
+	IndexGates::hold removal;
+	std::thread remover([&] {
+		removal = engine::sync_wait(gates.remove("g"));
+		removing = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());   // the write holds it
+	std::atomic<bool> second{false};
+	std::atomic<bool> passed{false};
+	IndexGates::hold later;
+	std::thread writer([&] {
+		later = engine::sync_wait(gates.write("g"));
+		second = true;
+	});
+	std::thread reader([&] {
+		engine::sync_wait(gates.pass("g"));
+		passed = true;
+	});
+	engine::sync_wait(gates.pass("h"));   // another index's read passes
+	auto third = engine::sync_wait(gates.write("h"));   // and its writes
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());   // a waiting delete stops new writes
+	CHECK_FALSE(passed.load());   // and reads
+	first.release();
+	remover.join();
+	CHECK_TRUE(removing.load());
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());
+	CHECK_FALSE(passed.load());
+	removal.release();
+	writer.join();
+	reader.join();
+	CHECK_TRUE(second.load());
+	CHECK_TRUE(passed.load());
+	later.release();
+	other.release();
+	third.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+	struct Case { const char* name; void (*fn)(); };
+	const Case cases[] = {
+		{"test_a_drop_then_a_create_starts_empty_after_a_restart", test_a_drop_then_a_create_starts_empty_after_a_restart},
+		{"test_a_drop_killed_at_each_step_leaves_all_or_nothing", test_a_drop_killed_at_each_step_leaves_all_or_nothing},
+		{"test_a_missing_index_is_not_found", test_a_missing_index_is_not_found},
+		{"test_deleting_a_parent_keeps_its_nested_index", test_deleting_a_parent_keeps_its_nested_index},
+		{"test_a_sharded_index_leaves_no_directory", test_a_sharded_index_leaves_no_directory},
+		{"test_a_drop_waits_for_its_holders", test_a_drop_waits_for_its_holders},
+		{"test_a_nested_strata_index_is_not_created", test_a_nested_strata_index_is_not_created},
+		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
+		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
+		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
+	};
+	for (const auto& c : cases) {
+		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
+			continue;  // a name filter, for running one test
+		}
+		const int before = testh::failures;
+		try {
+			c.fn();
+		} catch (const engine::Error& error) {
+			std::fprintf(stderr, "  FAIL %s: threw engine::Error %s: %s\n", c.name, engine::to_string(error.kind), error.description().c_str());
+			++testh::failures;
+		} catch (const std::exception& exc) {
+			std::fprintf(stderr, "  FAIL %s: threw %s\n", c.name, exc.what());
+			++testh::failures;
+		}
+		std::fprintf(stderr, "%s %s\n", testh::failures == before ? "ok  " : "FAIL", c.name);
+	}
+	if (testh::failures != 0) {
+		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
+		return 1;
+	}
+	std::printf("OK: %d checks passed\n", testh::checks);
+	return 0;
+}
