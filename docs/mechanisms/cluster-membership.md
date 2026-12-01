@@ -251,6 +251,69 @@ running groups, B4); handing off a root replica and the CA key (A10's root repli
 root's node is refused `root`); `node leave --cancel`; a removed node that still runs learning it
 (its handshakes fail its pin; M7's join exchange by key answers `retired`, but no node asks it yet).
 
+## Root replicas (A10, D151, D5)
+
+Design for the lead's check; nothing below is built. The root is a `strata::group` like any shard:
+its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
+strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
+No node is special: a node is a root member because the root's configuration names it, and it
+reopens the root at start because its state holds `.xapiand/root`, never because it founded.
+
+One binding, `cluster::Groups`, hosts every strata group that rides the transport: the root now,
+shard groups with B4. Per Node: the Driver on the home loop (`strata::group::loop` over the
+transport's loop 0 scheduler), `HostTransportOptions::open_of` and `member_of` answering each
+group's configuration, the Driver's `Send` as the transport's group frames, received frames to
+`Driver::receive`, installs over `send_transfer` and the fetch lane. `RootRecords` keeps its
+records and commands and loses its own loop thread and journal host to it.
+
+A node's root role, as the root's configuration and its state directory hold it:
+
+| Role | `.xapiand/root` | At start | Votes | Holds the CA key |
+|---|---|---|---|---|
+| none | absent | opens no root group | no | no |
+| learner | present (catching up) | reopens it, as a joiner until promoted | no | as its records reach it |
+| voter | present | reopens it and recovers; elects with the others | yes | yes (the cluster record) |
+| removed | deleted once the removal applied here | opens none | no | no |
+
+Events, at the root leader unless said; "lookup" is what `directory` and `keepalive` answer after:
+
+| Event | What changes (and what it bumps) | What is watched next | Lookup |
+|---|---|---|---|
+| repair pass, each interval at the leader | one step from `plan(nullptr, voters(active), report, table)`: a learner added on the active node with the fewest groups, a learner promoted beside the member it replaces, a member removed, or leadership moved; a membership change bumps the root's configuration epoch | the step's commit, then the next pass | the directory's `root` list: each member's node and role |
+| a node finds itself named learner and holds no `.xapiand/root` | creates the directory and the group as a joiner; catches up from the log or installs from the leader's bundle | its applied index in the leader's report | unchanged until promoted |
+| removal of this node applied here | closes the root group, then deletes `.xapiand/root` on the writer thread | nothing | `root` without it |
+| start with `.xapiand/root` | opens the group (recover) before admission, as the authority admission needs | an election | its role from the recovered configuration |
+| cold start, no leader | voters exchange root frames only with a peer whose boot this voter accepted by `cold_check` on its own copy (the peer's saved admission number, sent once by a `cold` request): `stale` below the record, accepted at it or the pending offer, `wait` above. A majority of copies accepts every voter, elects, and the leader admits every voter by the three steps before serving | the election | no leader until one is elected; members answer `leader 0` |
+| the leader's host dies | the voters elect within the election timeout (root timing: heartbeat 50 ms, election 250 to 500 ms); the new leader counts every admitted boot heard at its election (M7, built) | keepalives: each node asks the next member at each missed keepalive (built) | the new leader within 1.5 s |
+| `node leave` on a root member | the size check refuses `root` only when no other active node remains; else `drain` as today, and the pass replaces its root membership like a shard's, moving leadership off first when it leads | `drained` waits for load 0 and no root role | `leaving`, then `root` without it |
+| `node remove N`, or N down past `replace_after` | the pass replaces N's root membership (refused `root` only for a cluster of one) | the replacement's install | `root` without N |
+| founding | `ca.key` stays the founder's file until the cluster record holds the CA (`found` committed), then it is deleted; from then the key is in the root's records alone, on every root member | nothing | unchanged |
+| a token join at any member | relayed to the root leader (built); the joiner gets the next id | its admission | the new member |
+| a directory applied | the members' cluster addresses saved to `peers` in the state directory (writer thread), dialed as seeds at the next start besides `--seed` | nothing | unchanged |
+
+A10's run, by this table: five nodes, the root on all five; all stop; node 1's directory is
+emptied; all five start with one live token. Nodes 2 to 5 reopen the root from `.xapiand/root`,
+accept each other by `cold_check`, elect (4 of 5), admit each other and serve; node 1's empty
+directory joins with the token through whichever member answers first, as node 6; id 1 stays a
+down root voter until `replace_after` or `node remove 1`.
+
+Proofs planned, one test and one mutant per claim:
+
+| Claim | Test | Mutant that fails it |
+|---|---|---|
+| the root grows to 3 and 5 voters as nodes join, and back when they leave | `cluster_node` `root_grow` (in process, 5 nodes): the configuration after each join and leave | `voters-fixed-1` |
+| a learner catches up and holds the records | the same: records equal on every root member | `learner-unopened` |
+| no node is special (A10) | `cluster_process` `founder_emptied` as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only node 1 opens a root) |
+| members find a restart from their state | the same, `--seed` naming node 1 alone | `peers-unsaved` |
+| a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
+| a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
+| a root member's leave hands its root role off (B21) | `cluster_node` `root_leave`: the leaving voter (the leader included) is replaced, then retired | `leave-keeps-root` |
+| concurrent leaves see each other's pending commands (A12's guard, testable once the root commits over the network) | `cluster_shard_map` `departure_concurrent` over three root voters | `committed-view` |
+| the CA key is on root members alone | `cluster_process` `founder_emptied`: a byte scan of every state directory | `ca-key-kept` |
+
+Not in this design: re-admission after a root salvage (B15's last clause, with A13), and the
+shard groups' use of `Groups` (B4).
+
 ## Liveness: the keepalive table
 
 Every node sends a `keepalive` to the root leader every 500 ms. The leader's `LivenessTable` keeps,
