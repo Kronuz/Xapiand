@@ -1,19 +1,18 @@
 # index-delete: journal
 
-State: working
+State: waiting on jobs 261201-000857-6fbde8 261201-000916-ed3966
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
 
-Round 1: first build of `xapiand_test_index_delete` (new tests/test_index_delete.cc) and iterating
-under quiet light in the worktree (`build/`, deps cloned into `.deps`).
+Round 1 code at quest/xapiand/index-delete 408538583 (pushed). Local run green (121 checks).
+Jobs queued: A2 mutant 261201-000857-6fbde8 (--fails-without), docs E2E 261201-000916-ed3966 (A4 row).
 
 ## Next
 
-1. Build and run tests/test_index_delete.cc locally until green.
-2. Evidence jobs: A1 (test_index_delete), A2 (`--fails-without`: the test at a mutant without
-   `host_->delete_group`), A3 (missing + nested cases), A4 (docs-as-E2E of the delete-api page).
-3. SchemasLRU::forget once msg-445 widens the file set (see Blocked on).
+1. Read 261201-000857-6fbde8 (A2) and 261201-000916-ed3966 (E2E). The E2E's schema check on
+   the recreated index is expected to fail until SchemasLRU::forget lands (Blocked on 2).
+2. SchemasLRU::forget once msg-445 widens the file set; then rerun the E2E job.
 
 ## Blocked on
 
@@ -35,10 +34,10 @@ Lead, msg-445 (file set):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | 261201-000849-45ada2 (ctest test_index_delete at 40853858367c: restart, kill -9 at all 6 steps + none, 121 checks) |
+| A2 | 261201-000857-6fbde8 (pending: same test at a mutant without `host_->delete_group`, --fails-without) |
+| A3 | 261201-000849-45ada2 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index) |
+| A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); E2E run 261201-000916-ed3966 pending |
 
 Messages: msg-445 is mine to the lead (file set).
 
