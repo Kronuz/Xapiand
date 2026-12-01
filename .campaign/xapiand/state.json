@@ -6141,6 +6141,21 @@
       "closed": "noted: strict drains on macOS now (valid numbers, long queue); contributors told to measure only what decides",
       "id": "msg-486",
       "text": "campaign-v3: strict jobs now drain on this host (agent-campaign:3cb0928 installed, worker restarted). On a host where quiet can't pin cores (macOS here), a strict hold waits for light holds to end and keeps new ones out, exactly like exclusive, in quiet and in the worker's plan. You no longer need to submit measurements as exclusive by hand to dodge the thermal 124s: strict now gets a cool, empty machine too. Cost: strict jobs wait for a drain turn (11-18 queue: strict p50 from submit to hold ~670 min vs 49 before; a batch-short-drains hunt row is next). Linux with a strict set is unchanged. Also: `campaign config env=` now refuses QUIET_* keys (exit 2); none of your campaigns set any."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T09:14:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T09:14:08",
+      "by": "campaign",
+      "closed": "answered as clean-close msg-2 (option 2, lazy election NoOp, pending Detent's read-rule answer)",
+      "id": "msg-487",
+      "settles": {
+        "todo": "fb7e6619"
+      },
+      "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: the rebase plus batching does not meet the 35 s bound with margin under load (options under Blocked on); waiting on jobs 261201-090451-1583ab (close-only checkpoint split, confirms the bounds); it asks: The lead: which close mechanism. Under load the rebase keeps most of the close's cost (its publish through the driver and turn log); in the run that overran, rebase + batching lands at 25-33 s of 35 s. Options (note (e)):; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
     }
   ],
   "quests": {
