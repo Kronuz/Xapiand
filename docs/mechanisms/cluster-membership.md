@@ -173,6 +173,45 @@ salvages): 4,000 histories of 40 steps of starts, refreshes and kills at each st
 checks that no directory is admitted after another confirmed since the two diverged, and that the
 last directory to confirm is never locked out.
 
+### Wiring the admission (design check pending)
+
+The pure steps above (`membership_admission.*`) and the table's `duplicate` (below) are built; this
+is how a running node will use them. The node record's `attributes` hold `AdmissionRecord` (four
+`u64`: record, offered, offer boot, admitted boot); the cluster record holds `next`. The state
+directory holds `admission`, the number this directory last saved (replaced by rename, synced).
+
+A boot's states, at the node:
+
+| State | Keepalives | Groups | Hellos carry |
+|---|---|---|---|
+| `starting`: identity loaded, leader unknown | sent, marked unadmitted | none | boot, directory 0 |
+| `presenting n`: the saved number sent by `admit` | as above | none | boot, directory 0 |
+| `offered o`: `o` saved, then presented | as above | none | boot, directory 0 |
+| `admitted` | sent as admitted | opened | boot, the directory version that admitted it |
+| `refused duplicate`, retrying | as above | none | boot, directory 0 |
+| exited `duplicate`, `stale` | none | none | none |
+
+Events and what each does:
+
+| Event | Node | Root leader (one command unless said) | What a lookup answers after |
+|---|---|---|---|
+| start | `starting`; dials seeds, finds the leader | nothing | the leader's table keeps the admitted boot's entry |
+| `admit(node, boot, n)` | waits | reads the record; on the home loop, `duplicate(node, record.boot, boot, now)` refuses with no commit; else commits `admit()` if the record's boot is still the one checked (else asks again) | `offer o`, `admitted r`, `stale` or `duplicate` |
+| answer `offer o` | saves `o`, then presents it | the offer and its boot recorded, `next` bumped | the record unchanged; a copy presenting the old `n` gets its own offer |
+| answer `admitted r` | opens groups; hellos carry the boot and the version | `record` = r, `boot` = this boot, the offer cleared, directory version bumped | `duplicate` for any other boot while this one is heard within 2 s |
+| answer `stale` | exits `stale`, naming what to do | nothing | unchanged |
+| answer `duplicate` | retries for 2.5 s from the first, then exits `duplicate` | nothing | unchanged |
+| keepalive from the admitted boot | | `heard(node, boot)` | the window restarts |
+| keepalive from an unadmitted boot | | answered (the leader's address and version), never `heard`: a copy cannot replace the original's entry | unchanged |
+| kill (any state) | gone | nothing; silence counts | the window closes 2 s after the last keepalive, then the next start is admitted |
+| clean stop | `release(node, boot)` before the transport stops | clears `boot` when it is this boot | the next start is never `duplicate` |
+| root leader change | asks the next member for the leader (500 ms deadlines) | a new table, every admitted boot counted heard at the election | `duplicate` for 2 s from the election |
+| hourly refresh | `admit` with the saved number again | as `admit` | a backup older than one refresh is `stale` |
+| hello from a peer | | each acceptor's `check_boot`: refuses a peer boot other than the admitted one in the directory it holds, fetching first when the hello's version is newer | `duplicate` to the dialer |
+
+Not in this wiring: root voters checking each other while the root has no leader (`cold_check`)
+and re-admission after a root salvage need root replicas (B10) and salvage (M9).
+
 ## Liveness: the keepalive table
 
 Every node sends a `keepalive` to the root leader every 500 ms. The leader's `LivenessTable` keeps,
