@@ -14,8 +14,8 @@ happen below Xapiand, in two places:
    bundle (2 journal artifacts and a checkpoint record).
 2. The journal's `Host::close_group` commits a table record for every close, clean or not.
 
-The fix has three parts, one per repository: strata skips the checkpoint (a), consensus closes over a
-NoOp-only tail (b), and the journal batches the stop's table records (c).
+The fix has three parts, one per repository: strata skips the checkpoint (a), consensus rebases over a
+NoOp-only tail (b), and the journal cites the existing image and batches the stop's table records (c).
 
 ## (a) The predicate: nothing above P_b changes what a recovery rebuilds
 
@@ -58,35 +58,39 @@ and plays no part.
 The A2 mutants each drop one term (or treat one entry kind as ineffective). With a kill -9 after the close,
 each mutant loses the state in its row.
 
-## (b) Consensus: a closed state over a NoOp-only tail
+## (b) Consensus: a rebase over a NoOp-only tail (no closed_state change)
 
-`Core::closed_state()` (consensus core.h:308) requires `base_index_ == applied_`. A clean close would leave
-the NoOp tail above the base, so it would get no closed record, and the next open in the process would
-elect again. The rule change:
+A clean close writes a *rebase*: a checkpoint over the same application image, its base moved to the last
+NoOp of the tail. After it, base == applied holds, so today's `closed_state()`, `close_store`'s close into
+the journal table, and `Host::park` work unchanged.
 
-- `closed_state()` also answers when every entry in (base_index_, applied_] is a NoOp, the other conditions
-  hold, and the host says the tail is ineffective (strata's predicate; consensus can't see effects).
-- To close the journal group, consensus *rebases* over the tail. It writes a checkpoint record that names
-  the current image unchanged (no new artifact, no capture) with its base moved to the last NoOp. The
-  journal's `Store::close` requires a checkpoint covering every batch, and this record covers it. The
-  image's P_b stays below the new base. On recovery, strata takes `applied = base` when the snapshot
-  metadata says the image covers a NoOp-only gap (`through > P_b`). Strata can't check those NoOps once
-  the log forgets them, so the rule rests on consensus writing the rebase only over a NoOp-only tail.
-- A reopen with the closed record matches the hard state and last entry exactly and resumes the term with
-  no election and no NoOp. The term record goes out with the first storage batch, which a read-only use
-  never makes. A reopen-close cycle then writes nothing in the log.
-- A recovery with no closed record (a new process) elects. That costs one hard-state persist and one NoOp
-  persist, two journal syncs at open, as today. The NoOp makes the tail NoOp-only again, so the close
-  rebases (one record, see (c)) and doesn't checkpoint.
+- Gate: the host's predicate (a), `last_effective_ ≤ P_b`, and every tail entry a NoOp. A Configuration
+  entry in the tail forces a real checkpoint.
+- What a rebase writes. The consensus bundle binds the base index and term, the storage sequence and the
+  image's identity (consensus checkpoint.h:83-113), so a rebase is a new small bundle plus its seal, one
+  sync. It is not "no artifact". The image itself is cited, not rewritten. The journal accepts as
+  dependencies only artifacts freshly prepared by this owner (journal.h:428-432), so citing the existing
+  image needs a journal change: a dependency carried over from the current frontier.
+- strata takes `applied = base` when the bundle's base is past the image's P_b over a NoOp-only gap. This
+  holds both in recovery and in install activation: a follower that installs a rebase activates at
+  applied_ = B while holding P_b's image (Detent, msg-476).
+- A reopen with the closed record resumes the term with no election. Per consensus's `reopen()`, the term
+  record goes out with the first storage batch, which a read-only use never makes. A reopen-close cycle in
+  the process therefore writes nothing in the log, and its close is clean with no rebase (the tail is
+  empty).
+- Per-open cost under this rule:
+  - With a closed record (same process): 0 syncs.
+  - Without one (new process, or the first open after creation): an election, which is a hard-state
+    persist plus a NoOp persist, 2 journal syncs, as today.
+  - The close after an election writes the rebase (bundle and seal, 1 sync) plus the table record. Today
+    it writes 4 index syncs, a bundle of the image, a record, and the table record.
 
-Leaving a NoOp-only tail unclosed is safe because NoOps carry no application data. They are durable before
-they commit, and replaying them rebuilds nothing; the predicate has already excluded the NoOp that retires
-open commands. For a lone voter, a committed NoOp that a rebase drops from the log only advances an index
-that no state depends on. A multi-voter group needs Detent's lead to confirm the rebase keeps log matching:
-the base keeps the NoOp's term, so the next append's consistency check is against (base, term).
+Open questions (Detent's, open):
 
-Per-open election cost with no closed record is two journal syncs. With a matching record it is zero until
-the first write.
+1. Log matching after a rebase with several voters. The base keeps the NoOp's term, so the next append's
+   check is against (base, term). Confirm a follower behind the rebased base installs rather than appends.
+2. Truncation or compaction against a base that moved with no new image. Confirm that retention, the
+   log's forget, and any compaction keyed to the image's position accept a base past it.
 
 ## (c) Journal: the stop's table records in one commit
 
@@ -104,10 +108,11 @@ per group, and each close waits for it before the catalog posts the next. The ch
 | Crash point | Table | Log | What the open finds |
 |---|---|---|---|
 | Before the close | open | bundle at P_b, NoOp tail | recover P_b, replay the NoOps (they apply nothing), elect: one more NoOp |
-| After the skip, before the rebase record is durable | open | same | same as above |
-| After the rebase record, before the table commit (or before `commit_closes`) | open | rebase record (base = last NoOp, image at P_b) | recover image at P_b with applied = base, nothing to replay, elect |
-| After the table commit | closed, base = last NoOp | forgotten | reopen from the table record; in the same process, with the closed record, no election |
-| During the batched table commit | all staged or none (one commit) | not forgotten until durable | one of the two rows above |
+| After the skip decision, before the rebase bundle is sealed | open | same (an unsealed artifact is not cited) | same as above; the unsealed artifact is swept |
+| After the rebase is sealed and published, before the table record | open | rebase record (base = last NoOp, image at P_b cited) | recover the image with applied = base, nothing to replay, elect |
+| During the table commit | open or closed (one commit, atomic) | not forgotten until durable | the row above, or the row below |
+| After the table record | closed, base = last NoOp | forgotten | reopen from the table record; in the same process, with the closed record, no election |
+| With (c): after the close returned, before `commit_closes()` | open (record staged, not durable) | not forgotten | as "after the rebase is sealed" |
 | A dirty shard at any point | as today: the close checkpoints, crash points unchanged | | |
 
 ## (e) Cost: measured today, expected after
@@ -142,14 +147,15 @@ Expected:
 
 ## Files each repository changes
 
-- strata: `include/strata/group/group.hh` (`last_effective_` at apply, the predicate in `close()`, the
-  rebase call, `applied = base` in recovery over a NoOp-only gap), `docs/mechanisms/group-catalog.md`, and
-  a group close test (`test/group/`).
-- consensus (Detent's): `include/consensus/core.h` (`closed_state()` over a NoOp-only tail, the rebase),
-  `include/consensus/driver.h` (the close's rebase step), and `docs/mechanisms/quiescence.md`.
-- journal: `include/journal/journal.h` (`Store::close(deferred)`, accepting the rebase record as covering
-  every batch), `include/journal/host.h` (staged close records, `commit_closes()`, forget after durable),
-  and a host test.
+- strata: `include/strata/group/group.hh` (record `last_effective_` at apply, check the predicate in
+  `close()`, call the rebase, take `applied = base` over a NoOp-only gap in recovery and in install
+  activation), `docs/mechanisms/group-catalog.md`, and a group close test (`test/group/`).
+- consensus (Detent's): the rebase only. A checkpoint over the current image with its base moved to a
+  NoOp-only tail's end (`include/consensus/driver.h`, `include/consensus/checkpoint.h` for the bundle it
+  writes), and its doc. No `closed_state()` change.
+- journal: `include/journal/journal.h` (a checkpoint whose dependency is the current frontier's image, and
+  `Store::close(deferred)`), `include/journal/host.h` (staged close records, `commit_closes()`, forget once
+  durable), and a host test.
 - Xapiand: `src/database/pool.cc` (`commit_closes()` at the end of Stop 3 and after a sweep pass), the
   pins in `CMakeLists.txt` (the lead's), the probes turned into A1/A2 tests in `tests/test_pool.cc`, and
   this note.
