@@ -5,6 +5,37 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-11-30 (15): code settled at Xapiand:c0f264df9. The exit measured 3.01 s even with the fast exit: the first
+keepalive went before the seed was routed (it failed, and the first refusal came at the next tick) and a refused
+keepalive dropped the contact, so the recheck had no target. Now the first keepalive goes once the seed is routed
+and the recheck redials the seeds when it has no contact: 2.63 s in 5 of 5 local runs (was 3.01-3.02).
+Control `full-teardown` (the catch removed, SystemExit's teardown back) does NOT fail: probed locally it also
+exits 2.63 s; the teardown before serving costs ~10 ms here, so the 0.45 s seen in round 13 was the tick pacing,
+not the teardown. The fast exit stays as ruled (B18). The exit-time check's control is `tick-paced` (first keepalive
+at the tick and no recheck, round 13's pacing, which measured 3.01-3.02 s); it fails the 3 s check by ~10 ms, so it
+is thin: B19. Local: membership, node, server, process, shard_map 30 of 30; admission OK x3.
+Final async_check rows for master (B17), as TSV (path, rule, pattern, class, count, reason):
+  src/cluster/server.cc	mutex	lock_guard hold\(admission_mutex\)	allow	1	on_admission stores this boot's outcome under the admission mutex, on the cluster home loop once per boot; the start thread is its only other holder (cluster A11)
+  src/cluster/server.cc	mutex	unique_lock hold\(admission_mutex\)	allow	1	admitted() on the server's start thread before it serves, never a loop (cluster A11)
+  src/cluster/server.cc	wait	admission_changed\.wait_for	allow	1	admitted() waits for this boot's admission on the server's start thread before it serves, waking every 100 ms to see a stop (cluster A11)
+  src/cluster/identity.cc	file	.	allow	16	(existing reason) plus: load_admission in Node::start on the start thread, and save_admission on the Node's writer thread at an offer, never a loop (cluster A11)
+  src/cluster/identity.h	file	.	allow	7	(unchanged reason)
+  src/cluster/node.h	file	.	allow	2	(existing reason) plus NodeOptions::state, the state directory, a path only (cluster A11)
+  src/cluster/node.cc	wait	thread\.join	allow	2	(existing reason) plus the writer thread, joined from the server's main thread after its work guard is released (cluster A11)
+Evidence (filled at submit below).
+
+2026-11-30 (14): lead's message (B17, B18 ruled, Xapiand:8c929d39f): merged master (Xapiand:713c0627e). Answered:
+B17 (3): `save_admission` runs on the node's writer thread (`Node::writer_`, an io_context with one thread; R51),
+the offer presented once its save completes, no keepalive meanwhile (`saving_`); `load_admission` stays on the
+start thread. B18: a refusal before serving throws `cluster::AdmissionRefused`, and the manager logs it and exits
+at once (`Logging::finish/join`, `_Exit(EX_CONFIG)`), as the abandoned-writes exit does; the retry stays 2.5 s.
+The exit still measured 3.01 s: the refusal waited for the first tick at or after 2.5 s (ticks are not in phase
+with the first refusal), so a keepalive now goes exactly when the retry ends (`recheck_`), which keeps "ends on a
+duplicate answer at least 2.5 s after the first". The process case checks the exit within 3 s of the copy's
+`admitting` line; control `full-teardown` restores the SystemExit path. Jobs of round 13 that ran the old code
+were cancelled (a7cced, 6339b1, d21650, d169ef, 26d952, 85a87f); its unit controls run on (53d6a8 c1-hello,
+722234 member-unchecked, 5f1989 retry-short, a0f88d directory-boot-dropped).
+
 2026-11-30 (13): fresh contributor. Merged wip/xapiand/cluster-a11 (Xapiand:e356bcda9; the local branch deleted)
 and master (Xapiand:914091190). Built (Xapiand:2b2a4d402, f55e4d769): consensus's `check_boot` at both ends
 (`Node::check_boot` hops to the home loop; `Membership::check_boot` over the pure `check_hello`), `boot_refused`
@@ -428,7 +459,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B17 (lead, async_check rows, `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+- B19 (lead, information): the B18 control `full-teardown` cannot fail: a refusal before serving tears down in
+  ~10 ms here, so the 3 s check cannot tell it from the fast exit. The control used is `tick-paced`, which fails
+  by ~10 ms (3.01 s against 3.0); a margin that thin is noted. No action needed unless you want a larger margin
+  (the only lever left would be a shorter retry, which B18 keeps at 2.5 s).
+- B17 ruled (lead): rows (1), (2), (4), (5) go to master; (3) refused and fixed (Doing (14)). Final rows in
+  Doing (15) once the code settles.
+- B18 ruled (lead): the 3 s bounds the process exit; fixed (Doing (14)).
+- B17 (was, for the record) (lead, async_check rows, `harness/async_allowlist.tsv` is outside this file set): `--strict` at
   Xapiand:914091190 reports 3 unclassified and 3 rows over count, all A11's: (1) `src/cluster/server.cc:196`
   `std::lock_guard hold(admission_mutex)` in `on_admission`, on the cluster home loop once per boot (an
   outcome stored under a mutex the start thread waits on); (2) `server.cc:214` `std::unique_lock` and
@@ -543,6 +581,13 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R51 (B17): the offer's save runs on one writer thread the Node owns, not a WorkPool worker: the cluster
+  libraries and their tests link no WorkPool (it brings the server's trace header and objects), and one 20-byte
+  rename per start or hour needs no pool. Same property the ruling asks: no file write on a loop.
+- R52 (B18): the retry's end is asked for by a keepalive exactly 2.5 s after the first refusal, not at the next
+  tick, so the exit lands at ~2.55 s instead of up to 3.0 s plus teardown; the boot still ends only on a
+  `duplicate` answer at least 2.5 s after the first, so a supervisor's restart is never ended by the timer.
 
 - R48 (A11): a member passes a hello whose directory version is newer than its own and starts a fetch, instead
   of refusing it until fetched (B14's table said "fetching first"): the newcomer's own dials check members
