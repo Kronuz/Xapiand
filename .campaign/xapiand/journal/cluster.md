@@ -1,15 +1,43 @@
 # cluster: journal
 
-State: probing two failures before any change. cold_lagging/peers: probe 261201-134151-161478
-(probe/xapiand/cluster-cold-trace, Xapiand:c3c5f39d9: cold answers, gates, leaders, admissions; x10 each, logs kept).
-root_leave_early: probe 261201-134429-21e554 (probe/xapiand/cluster-leave-trace, Xapiand:8d09bdd35: plus departure asks,
-relays, sweep). Waiting also on 261201-120807-317521 (suite at the B28 pin), 261201-123543-d70fb2 (B8),
-261201-133438-985b37 (B31, http pin), 261201-133653-b163fa 261201-133701-0c9ec9 (test_pool at head and master), and
-CI on quest/xapiand/cluster-b31-control (B31's control on Linux). Next: the probes' traces, the mechanisms named, the
-fixes with controls; then the full cluster suite at the head.
+State: blocked on lead: design check of the lifecycle table (docs/mechanisms/cluster-membership.md, "Whom a
+node asks") for root_leave_early's fix, a third fix round on membership's leader tracking (Doing (28)). Meanwhile:
+the cold restarts (probe 161478 ran nothing: wrong binary path; reproducing locally under quiet light with the
+probe patch). Then test_pool (msg-12, file now in the set). Next: the full cluster suite at the head.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (28): fresh contributor. Probes read.
+Cold probe 261201-134151-161478 ran nothing: probe.sh passed `build-ninja/xapiand`, the binary is
+`build-ninja/bin/xapiand` (FileNotFoundError in both cases' run.txt). Reproducing locally instead.
+root_leave_early, probe 261201-134429-21e554 (run 1 of 10 failed, trace in its out/run.1.txt). Hypothesis half
+confirmed: the sweep and the refused asks are consequences, not the cause. Timeline (ms mod 100000):
+1. 34705 node 1 asks its leave state of itself (still leading); 34785 node 1 `leader 1 -> 0`; 34788 node 2 leads.
+2. From then node 1 asks `to 0` every 500 ms: it knows no leader and has no contact (a founder never had one; the
+   tick's step-down sets `leader_ = 0` and leaves `contact_` at 0), no seeds, so `dial_next` does nothing. Its
+   replica, removed from the root, never hears node 2. No keepalive leaves node 1 again.
+3. 36791 node 2's sweep retires node 1 (drained, not up): node 2 never heard it, 2 s after the election.
+4. Node 3 keeps its keepalives on node 1 (`answer from 1 leader 0`, 64 times, 34792 to 66315): `answered()`
+   rotates on "no leader" only when this node knows none (`else if (!leader_)`), and node 3's `leader_` is 1, so a
+   leader that answers it no longer leads is asked forever. Node 3 learns leader 2 only at 67070.
+Mechanism: membership's leader tracking has two transitions with no way out: (a) this replica stops leading and
+the node is left with no leader and no contact; (b) the known leader answers naming none (or this node), and the
+node keeps asking it. Not consensus: TimeoutNow and the commit did their part (B28's fix holds). Class: every
+transition where the known leader stops being one without a miss; the table lists them (its replica stops
+leading, the leader answers none, answers another, misses, its replica names a new one). Third round on this
+mechanism (after 2026-11-30's "names none rotates" and Xapiand:1a8ef6900's leader_restart fix), so per the rule
+the lifecycle table first: docs/mechanisms/cluster-membership.md "Whom a node asks" (states leading, leader L,
+contact C, nobody x events), the old four rows folded into it (the stale "after `suspect_after` misses" row
+corrected to R63's first miss).
+Planned code, after the design check: (a) in `tick`, the step-down (`leader_ == self_`) also sets the contact to
+the next member after this node, asked in the same tick; (b) in `answered`, an answer from `leader_` naming none
+or this node clears the leader and rotates to the next member after it. Tests: `root_leave_early` gains value
+checks that node 1 and node 3 name node 2 within 1.5 s of the move (control: (a) reverted); test_node.cc
+`leader_none` (FakeRoot at node 1 gains a settable leader: node 1 answers none; nodes 2 and 3 leave leader 1
+within 1.5 s and follow node 1 back when it leads again; control: (b) reverted). Not changed: a leaving node that
+is swept while down stays `leaving` (the note's departure table says so); with (a) it is never down here.
+msg-12 (lead, test_pool): taken, after the cold and leave root causes.
 
 2026-12-01 (27, cont.): root_leave_early x5 e07ad8 (at Xapiand:d76ace3b7) failed run 1. The build contains B28's fix:
 the slot's consensus-src is 6f7d92d (3a2904c an ancestor) and the job rebuilt test_cluster_node.cc.o and the binary

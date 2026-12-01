@@ -17,16 +17,40 @@ recording its pin at that first join.
 
 | State of a node | Event | What changes |
 |---|---|---|
-| no leader, no contact | tick | dials the next seed (`--seed`, or `dial()` for a multicast one): TCP and TLS within `dial`, authenticated against the pins; the node found is admitted at the seed's address and becomes the contact; a refusal reports its reason (`on_refused`) |
-| contact or leader | tick, every 500 ms | a `keepalive` to the leader, else the contact; the answer names the leader and the directory's version |
+| any not leading the root | tick, every 500 ms | a `keepalive` to the node "Whom a node asks" names; the answer names the leader and the directory's version |
 | any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`) |
-| leader known | a missed keepalive | after `suspect_after` misses, the next member in the directory is the contact; with none, the seeds again |
-| contact, no leader | an answer naming no leader, or this node | the next other member in the directory is the contact; before the directory names one, the next node a seed's dial reached; with none, no contact, so the next tick dials the seeds again. Two nodes that found each other first, or members that lost the leader, never keep asking each other alone |
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
 | root leader | a root version above the applied one | the root's members applied, as any node applies a fetched directory |
 | root leader | tick, its own entry missing or at another cluster port | records itself, as it records a node it hears |
 | any | a multicast seed announced | `dial()` as for a `--seed`; the node found becomes the contact when there is none |
+
+### Whom a node asks
+
+A node that does not lead the root asks one node at a time: the leader it knows (`leader L`), else
+a contact (`contact C`), else the seeds (`nobody`). The leader it knows moves only on evidence: an
+answer, a miss, its own replica's leader, or this node's replica ceasing to lead. Every state leaves
+by an event at this node, never by waiting for the asked node to change its mind: a node asked
+forever that keeps answering "no leader" is no way to one. Next member: the next other member in
+the directory after the given node; before the directory names one, the next node a seed's dial
+reached.
+
+| Event | `leading` | `leader L` | `contact C` | `nobody` |
+|---|---|---|---|---|
+| tick | records and admits itself; no keepalive | keepalive to L | keepalive to C | dials the next seed (`--seed`, or `dial()` for a multicast one), authenticated against the pins; a refusal reports its reason (`on_refused`) |
+| answer from X naming X | | leader X; counts for standing | leader X | |
+| answer from X naming Y, another node | | leader Y, asked at once | leader Y, asked at once | |
+| answer from X naming none or this node | | X is L, which no longer leads (stepped down, removed): no leader; the next member after L is the contact, asked at once | the next member after X is the contact; with none, `nobody` | |
+| miss from X | | no leader; the next member after L is the contact, asked at once (at most two hurried asks a tick); with none, `nobody`, the seeds dialed | the next member after C, asked at once; with none, `nobody`, the seeds dialed | |
+| its replica names a new leader R (adopted once per change) | | leader R | leader R | leader R |
+| its replica stops leading | no leader; the next member after this node is the contact, asked in the same tick; with none, `nobody` | | | |
+| a seed's dial reaches N | | | | contact N, asked at once |
+
+What a keepalive answers, as the leader's name: `leading`, this node; else its replica's leader;
+else the leader it knows; else none. Two nodes that know no leader never keep asking each other
+alone: each rotates to its next member. Tests: `cluster_node_leader_none` (a leader that answers
+naming none is left), `cluster_server_root_leave_early` (a leader removed from the root finds the
+new one before the sweep counts it down).
 
 A directory member carries its pin (M5), so a node pins each member from the directory before it
 ever connects to it: a re-keyed certificate for a listed node is refused `repinned` even by a node
