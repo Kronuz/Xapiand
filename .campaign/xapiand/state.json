@@ -13830,11 +13830,15 @@
         "prospect-check-fields"
       ],
       "provides": [],
+      "reason": "its premise needs Xapiand's strata pin at strata:c7debe2f or later and prospect at prospect:abfeeda or later; CMakeLists.txt is cluster's until cluster lands, then this quest moves both pins itself",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand drops its open-time field check; strata checks at map",
-      "updated": "2026-12-01T12:24:22",
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-01T12:27:01",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
