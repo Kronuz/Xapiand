@@ -29391,9 +29391,9 @@
       ],
       "repo": "/Users/kronuz/code/Kronuz/prospect",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "prospect: an OR that matches documents with at least N of its subqueries",
-      "updated": "2026-11-30T09:54:32",
+      "updated": "2026-11-30T21:55:26",
       "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
     },
     "prospect-perf-phrases": {
