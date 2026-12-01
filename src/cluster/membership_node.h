@@ -202,6 +202,7 @@ class Membership {
 	unsigned misses_ = 0;
 	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
+	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
 	Clock::time_point answered_at_;            // the root leader's last answer, or this node's start

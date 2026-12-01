@@ -453,6 +453,7 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 						}
 					} else if (node) {
 						found = *node;
+						reached_.insert(found);
 						// The handshake recorded its pin (D149); from now on its dials go to the seed.
 						const bool first = !leader_ && !contact_;
 						if (first) {
@@ -517,8 +518,9 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	if (answer.leader && answer.leader != self_) {
 		leader_ = answer.leader;
 	} else if (!leader_) {
-		// A member that knows no leader is no way to one: the next member is asked, if there is one.
-		contact_ = next_member(from).value_or(from);
+		// A member that knows no leader is no way to one: the next member is asked, else the seeds
+		// again, so two nodes that found each other first never keep asking each other alone.
+		contact_ = next_member(from).value_or(0);
 	}
 }
 
@@ -532,16 +534,23 @@ void Membership::root_moved(std::uint64_t epoch) {
 }
 
 std::optional<NodeId> Membership::next_member(NodeId after) const {
-	auto it = directory_.upper_bound(after);
-	for (std::size_t n = 0; n != directory_.size(); ++n, ++it) {
-		if (it == directory_.end()) {
-			it = directory_.begin();
+	auto next = [&](const auto& nodes, auto id) -> std::optional<NodeId> {
+		auto it = nodes.upper_bound(after);
+		for (std::size_t n = 0; n != nodes.size(); ++n, ++it) {
+			if (it == nodes.end()) {
+				it = nodes.begin();
+			}
+			if (id(*it) != self_ && id(*it) != after) {
+				return id(*it);
+			}
 		}
-		if (it->first != self_ && it->first != after) {
-			return it->first;
-		}
+		return std::nullopt;
+	};
+	// The directory's members; before a directory names another, the nodes the seeds reached.
+	if (auto m = next(directory_, [](const auto& e) { return e.first; })) {
+		return m;
 	}
-	return std::nullopt;
+	return next(reached_, [](NodeId n) { return n; });
 }
 
 void Membership::missed(NodeId to) {

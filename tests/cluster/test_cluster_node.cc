@@ -28,6 +28,9 @@
 //              a node of another CA, add no member; the second is dialed and refused (`tls`)
 //   root       the root's records survive node 1's restart: the version and members it reopens
 //              with are the ones it stopped with, and the cluster forms again without a write
+//   crossed    nodes 2 and 3, each seeded with the other first and node 1 second, find each other
+//              while node 1 is down: neither knows a leader, so both go back to their seeds, and
+//              the three form once node 1 starts
 //   standing   with the root leader stopped, nodes 2 and 3 judge themselves suspect, then down,
 //              within 2 s; node 1 restarted, they are up again, and node 1 never left up
 //   placement  nodes without the root read the index records the root holds, through the
@@ -180,8 +183,8 @@ struct Cluster {
 	std::uint16_t port1 = 0;
 	bool by_multicast;
 
-	explicit Cluster(bool multicast_) : by_multicast(multicast_) {
-		for (NodeId n = 1; n <= 3; ++n)
+	explicit Cluster(bool multicast_, bool start_all = true) : by_multicast(multicast_) {
+		for (NodeId n = 1; start_all && n <= 3; ++n)
 			start(n);
 	}
 	cluster::NodeOptions options(NodeId n) {
@@ -215,6 +218,22 @@ struct Cluster {
 			if (m.members() != 3 || m.leader() != 1 || (version && m.version() != version))
 				return false;
 		return true;
+	}
+	// Each node's view, printed when a formation check fails.
+	void dump(const char* what) {
+		for (NodeId n = 1; n <= 3; ++n) {
+			auto& m = nodes[n - 1];
+			std::string why;
+			{
+				std::lock_guard hold(m.mutex);
+				for (const auto& r : m.refusals)
+					why += " " + r.reason;
+			}
+			const auto seeds = m.node->at_home([&] { return m.node->seeds() ? m.node->seeds()->seeds().size() : std::size_t(0); });
+			std::fprintf(stderr, "%s: node %llu members %zu leader %llu version %llu seeds %zu refusals:%s\n", what,
+						 static_cast<unsigned long long>(n), m.members(), static_cast<unsigned long long>(m.leader()),
+						 static_cast<unsigned long long>(m.version()), seeds, why.c_str());
+		}
 	}
 	~Cluster() {
 		for (auto& m : nodes)
@@ -256,7 +275,10 @@ void announce(const Announcement& a, std::chrono::milliseconds span) {
 void test_forged() {
 	choose_interface();
 	Cluster c(true);
-	CHECK(until([&] { return c.formed(); }, 10s));
+	if (!until([&] { return c.formed(); }, 10s)) {
+		c.dump("forged formation");
+		CHECK(false);
+	}
 	const auto version = c[1].version();
 	// Node 4: a genuine certificate of this cluster's CA; node 5: another CA's.
 	Host genuine(4), rogue(5);
@@ -282,6 +304,37 @@ void test_forged() {
 	CHECK(refused);
 	CHECK(other_cluster > 0);
 	std::printf("forged: %llu other-cluster announcements dropped\n", static_cast<unsigned long long>(other_cluster));
+}
+
+// A loopback port nothing listens on now.
+std::uint16_t free_port() {
+	asio::io_context io;
+	asio::ip::tcp::acceptor a(io, {asio::ip::make_address("127.0.0.1"), 0});
+	return a.local_endpoint().port();
+}
+
+void test_crossed() {
+	Cluster c(false, false);
+	const auto p1 = free_port(), p2 = free_port(), p3 = free_port();
+	auto o1 = c.options(1), o2 = c.options(2), o3 = c.options(3);
+	o1.port = p1;
+	o2.port = p2;
+	o3.port = p3;
+	o2.seeds = {{"127.0.0.1", p3}, {"127.0.0.1", p1}};
+	o3.seeds = {{"127.0.0.1", p2}, {"127.0.0.1", p1}};
+	c[2].begin(std::move(o2));
+	c[3].begin(std::move(o3));
+	// They reach each other, which knows no leader, while node 1 is down.
+	std::this_thread::sleep_for(2s);
+	CHECK_EQ(c[2].leader(), 0u);
+	CHECK_EQ(c[3].leader(), 0u);
+	c[1].begin(std::move(o1));
+	c.port1 = p1;
+	if (!until([&] { return c.formed(); }, 10s)) {
+		c.dump("crossed");
+		CHECK(false);
+	}
+	std::printf("crossed: formed at version %llu once node 1 started\n", static_cast<unsigned long long>(c[1].version()));
 }
 
 void test_root() {
@@ -893,7 +946,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
