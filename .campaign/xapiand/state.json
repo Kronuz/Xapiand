@@ -6021,6 +6021,36 @@
       ],
       "updated": "2026-11-20T05:28:38"
     },
+    "arm64-flakes": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_loop_yield.cc",
+        "tests/test_node.cc",
+        "harness/lua_bounds.py",
+        "harness/gate7c_rows.sh",
+        "docs/perf/arm64-flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Root-cause master's arm64 flakes",
+      "updated": "2026-12-01T02:29:27"
+    },
     "automata": {
       "accepted": {
         "correctness": {
