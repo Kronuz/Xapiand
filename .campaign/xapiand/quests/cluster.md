@@ -163,6 +163,10 @@ new learner only once it is known up after that.
   M7's save-before-present order; `load_admission` on the start thread is fine.
 - Lead B18 (2026-11-30): A11's 3 s is the process exit, as worded. A refusal before serving exits at
   once: nothing was opened, so it skips the serving teardown (option b). The retry stays 2.5 s.
+- Lead B19 (2026-11-30): the `full-teardown` control cannot fail, since a refusal before serving
+  tears down in about 10 ms. `tick-paced` replaces it and is killed (261130-230419-adec5f), but only
+  about 10 ms past the 3 s bound: a thin control. The bound's margin is the hot copy's 2.63 s exit;
+  the security review names it. No change for A11.
 
 ## When done
 

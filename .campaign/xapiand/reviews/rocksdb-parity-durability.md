@@ -82,3 +82,73 @@ was cancelled.
 - Cold-tier eviction paths with runs (catalog demote/promote under load) beyond `demote()`'s rebuild
   by reading; scans over many runs (their correctness is unchanged code).
 - The throughput rows (lead's).
+
+## Re-check (D7)
+
+Commit: strata:9f6a7201
+Verdict: CHANGES
+Date: 2026-11-30
+
+Scope: the journal's "Re-check scope for durability": b756dd38 (the per-log admission bound) and
+682e12a9 (tests), `git diff f5645094..9f6a7201 -- include/strata/core test` less the merge from
+main (2ef1b921, 98834302 and a16bd14f are their own quests').
+
+### Evidence I relied on
+
+- Suite 261130-160518-7c5290 (139/139 at 682e12a9, turn-log and reopen-damaged crash tests); the
+  per-group-bound mutant 261130-160514-a7b698. Not rerun.
+
+### What I checked myself
+
+Probes in the strata worktree's `.scratch/xapiand/review-rocksdb-parity-durability-d7/`:
+`d7_probe.cc` is compiled in `standalone_turn_log_test.cc`'s translation unit (its crash harness);
+`local.sh asan|tsan [cases]` builds it (asserts on; ASan on the probe's TU against `build-t`, or a
+fully TSan-instrumented `build-tsan-d7`) and runs it. Run locally under `quiet light` at
+strata:9f6a7201 (the job queue held 34 jobs); logs `out-wake.log`, `out-asan.log`,
+`out-tsan.log`, `out-tsan-stock.log` there.
+
+1. Removed gate (question 1). `mr`: T1's sweep shaped so one group packs several records a turn
+   (1.50 records a barrier, seal lag 1, bound 29,517): 268 power-loss cases (4 seeds) and 67
+   process-crash cuts over 66 mutations. `chunks`: chunk runs past the bound, so a run spans turns
+   (1.57 records a barrier): 560 power-loss cases and 140 process-crash cuts over 139 mutations.
+   Every case keeps every acknowledged transaction and one prefix of the apply order, and a second
+   crash after more writes keeps all of it; unacknowledged writes survive in 139/260 (power) and
+   46/75 (process) cases, whole or not at all. By reading: V moves only in `durable_through(s)`, the
+   watcher's step after `turns_.commit()` returns (one synchronous barrier), over `sealed` entries
+   in sequence order; the driver writes a turn's records as one write with its end-of-turn record,
+   so nothing is acknowledged or published to readers before its barrier.
+2. Pass counting (question 2). Seal and join both run under the group's `mu`; `seal` pops the
+   oldest record and stops at the first whose pass is not before `now`, so it never skips or
+   reorders; passes are read after each charge, so a group's records carry non-decreasing passes;
+   the join's retry discharges exactly the growth it charged before closing the record. The driver
+   refuses an out-of-sequence record (fail-stop). Seal lag 1 in `mr`, `chunks` and `churn`.
+3. Checkpoints and detach (question 3). `detach_log` unseals before `drop_charges`, and the
+   driver's unseal waits out a running sealer call, so no seal follows the drop: no double
+   discharge (`churn`: `admitted() == 0` after 6 writers were destroyed and recreated with records
+   unsealed every 7 ms). A checkpoint that throws while waiting holds no charge (`admit` failed).
+   But a drop frees room without waking anyone: R1.
+4. Cohort wait with FIFO joins (question 4). TSan build: `churn` (6 ack=none writers of 1-61 KB
+   values, a sync writer, the destroy/recreate churn, 4 ms barriers) and the stock `served`,
+   `rival`, `lag`, `t8`: no report, every case passes. Lock order (`mu_` then `admit_mu_`;
+   `dequeue` releases `admit_mu_` before `mu_`) holds by reading. A ticket waiter's predicate is
+   room, not durability, so it never acknowledges early; its ack is the unchanged `await`.
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Probe | Fix |
+|---|---|---|---|---|---|
+| R1 | yes | bug | A discharge with no seal wakes no waiter. `drop_charges` (index.hh:582, from `detach_log`, index_turns.hh:278) lowers `admitted_` through `discharge` (turn_seal.hh:407), which notifies nothing; a writer queued for the bound waits in `await_sealed` (turn_seal.hh:399) on a predicate that is now true. If the next turn writes nothing (the holder's group is unsealed) no `notify_all` comes, so the writer hangs until some other group on the log opens a record. The same holds by reading for the join's retry discharge (index.hh:513): the retrying writer then queues behind the head (`ahead(nullptr)`), and both park with nothing admitted if the pass that caused the retry writes nothing. No data is lost; a write never returns. | `d7_probe wake` (deterministic, the test writes serve()'s turn after the destroy: X charged 80,080, after drop 0, A not back in 3 s, back at once after `wake()`); `wake_served` with the real `serve()` loop, the destroy inside its cohort wait: 3 of 3 rounds hung, under ASan and under TSan | Wake the waiters when a discharge does not come from `seal` (e.g. `drop_charges` and the retry notify under `mu_`, or `discharge` notifies while `queued_count_` is non-zero); `wake` as a turn-log test is the fails-without test. |
+| R2 | no | nit | A charge taken before an allocation can leak: `join_chunk` admits, then builds `chunk_payload` in `push_back` (index.hh:536); `checkpoint` admits, then copies the payload twice (598, 600). A `bad_alloc` there fences the index, but the charge is in no record, so `drop_charges` misses it and the log loses that room for good. | index.hh:536, 598-600 | Build the payload before admitting, or discharge in a catch. |
+| R3 | no | nit | `log_state::handed` is written (index.hh:564, 577) and never read since the gate went. | index.hh:477 | Drop it, or keep it with a reader. |
+| R4 | no | closed | Question 1: no acknowledgement or V before the barrier; crash recovery keeps acknowledged writes and a prefix, with several records of a group per turn and with chunk runs across turns. | `d7_probe mr`, `chunks` (ASan) | None. |
+| R5 | no | closed | Question 2: no record sealed twice, skipped or out of its group's order; seal lag 1. | reading above; `mr`, `chunks`, `churn` | None. |
+| R6 | no | closed | Question 3, double free and stranded charge on a seal or checkpoint: none (R1 is the wake, not the count). | `churn` (`admitted() == 0`), reading | None. |
+| R7 | no | closed | Question 4: no data race, no early wake; the missed wake is R1. | TSan `churn`, `served`, `rival`, `lag`, `t8` | None. |
+
+### Not run
+
+- The probes as campaign jobs (34 jobs queued); the results are the local logs named above.
+- A deterministic probe of R1's retry path (its window sits between two atomic reads in `join`);
+  it rests on reading and on R1's shared root cause.
+- index_test `packed_turn_cases` under TSan (the churn probe covers the same loop with detaches).
+- Linux and FreeBSD, real disks, faultfs tear policies other than `crash(seed)`'s default.
