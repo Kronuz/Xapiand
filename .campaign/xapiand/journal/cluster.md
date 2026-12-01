@@ -1,12 +1,9 @@
 # cluster: journal
 
-State: waiting on jobs 261201-103359-f28049 (every cluster test but root_leave_early),
-261201-103401-1d7c8e (founder_emptied, leader_restart, peers, three x3), 261201-103357-3360d3 (control
-leader-follow-reverted), all at Xapiand:1a8ef6900. Done at Xapiand:b550d2b63: founder_emptied x5
-261201-100331-b4d3f1 passed; control founder-root-only 261201-100335-985b87 failed as required (the four
-restarts). Step (c) left: `cold` (cold_check, cold_lagging), leader_changes (red: B29), B4's pin move.
-B28, B29 for the lead (B27 closed: async_check clean at the head, lead 2026-12-01). B29 narrowed to the
-transport's links (Doing (23b)), not fixed.
+State: waiting on job 261201-110548-66d576 (every cluster test but root_leave_early at the pin move,
+Xapiand:b0bdcabc9: consensus 901b677, journal cf2bebb). Done this session: cluster_server_root's red attributed (a
+test race, pre-existing) and fixed (Xapiand:7ef124b78, control failed as required); B29 attributed to consensus
+Links' tie-break, written up for Detent (Blocked on). Step (c) left: `cold` (cold_check, cold_lagging).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -23,6 +20,23 @@ event, as forged waits for its voters); the class is the one helper (its only ca
 cases already wait on events). Root x10 at the fix 261201-105709-a12d01 passed; control `root-settle-quiet`
 (Xapiand:338764568, no member-list wait, the stop 2.5 s later) 261201-105711-5e3661 failed at :385 and :387 as
 the suite did.
+B29 attributed: consensus Links' tie-break, not our join caps (those cap join-magic accepts only; node dials skip
+them). Probes (temporary prints in links.h's dial/accept/tie-break and in `Membership::check_boot`, reverted), three
+runs at Xapiand:1a8ef6900 (copy admitted, original exits `duplicate` in round 8 of run 1 and round 7 of run 2), run 2
+round 7, node 4 killed, node 1 elected:
+1. t=51739227: the copy (node 6's certificate, boot 1716.., directory 0) dials node 1, still a member (its root
+   names the dead node 4); our member check admits an unadmitted boot (it finds the leader through members); Bulk
+   link (6) up at node 1, held by the copy.
+2. t=51739512: the original (admitted boot 1119.., directory 31) dials node 1: check 0, refused by the tie-break
+   (`find`=1, links.h:442 via :321).
+3. Node 1 leads from about t=51739600 (since_elected 0); every original dial then passes the leader's check (r=0,
+   since_elected 44 ms on) and is refused the same way, each 200 ms, while the copy's link lives. The leader never
+   hears the original, its 2 s window closes, the copy is admitted, the original's next hello is refused
+   `duplicate`.
+Second symptom, same assumption: a copy whose dials reach members holding the original's link is refused by the
+tie-break with reason 0 and learns nothing there; it learns `duplicate` only from the leader (copies 15 s without an
+exit in 7 of 40 rounds of two parallel runs). Writeup under Blocked on. The 127.0.0.N split was not needed (macOS
+has only 127.0.0.1 on lo0 without sudo): no handshake eviction in any of the three runs (0 `evict` lines), and the refusals are the tie-break.
 
 2026-12-01 (23b, lead's msg: root-cause B29): narrowed, not fixed; no job (probes only, reverted). Two probe runs
 (temporary prints of keepalive failures and of `check_boot` at both ends, Xapiand:1a8ef6900):
@@ -764,15 +778,28 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B29 narrowed 2026-12-01 (23b): the transport's links, not M7 (Doing (23b)); attribution between our join-cap
-  wiring and consensus Links pending.
-- B29 (lead, information; I keep it unless you reassign): A11's "across 20 root leader changes" fails today. In
-  `cluster_process` `leader_changes` (Xapiand:1a8ef6900, not registered in CMake so the suite stays green), a
-  running non-root original cannot reach a restarted node elected root leader for 3+ s (keepalives miss at their
-  500 ms deadline) while its hot copy can, so the copy is admitted past the 2 s window and the original exits
-  `duplicate`: a copy replacing a live original. 1 of 20 rounds per run. Trace in Doing (23). Suspect the
-  transport's link to a restarted peer (consensus transport), not M7's rule. Next step: trace the original's link
-  to the restarted node (transport state, `dead_after`). If it is consensus's, it goes to Detent like B28.
+- B29 (lead, for Detent: consensus; attributed 2026-12-01 (24)): a same-id copy's link silences the live
+  original. consensus links.h (deb12f7, unchanged at 901b677): the acceptor's tie-break `wins()` (links.h:441-447)
+  refuses any hello of a lane whose slot holds an undrained link (`find`, :442), applied at :321 after `check_boot`
+  passed. It assumes the held link is the same process (a crossed or repeated dial); the hellos carry boots (M7),
+  and a held link of another boot is a second process. hello.md's contract checks a boot once per connection, so a
+  link admitted under one answer (a member admits an unadmitted boot) outlives the answer (that member becomes the
+  root leader, whose answer for that boot is `duplicate`). Mechanism, Doing (24): the copy links a member; the member
+  is elected; the original's dials pass the new leader's check and are refused by the tie-break every 200 ms; its 2 s
+  window closes unheard; the copy is admitted and the live original exits `duplicate`. Reproduction:
+  `cluster_process` `leader_changes` (Xapiand:1a8ef6900, unregistered; about 1 round in 20, a probe trace in Doing
+  (24)); a deterministic consensus test: Links A whose `check_boot` admits every boot; C (node 6's certificate, boot
+  c) dials A and links; A's check then refuses c; B (node 6's certificate, boot b) dials A: refused, reason 0, for as
+  long as C's link lives; expected: B links and C's link ends. Options: (a) consensus: on a held link (or offered
+  dial) whose remote boot differs from the newcomer's, `adopt` runs `check_boot` on the held hello again and
+  replaces the held link when it now refuses (the abort carries that reason when the held end can hear it); equal
+  boots keep today's tie-break. (b) consensus adds `HostTransport::recheck_boots()` and our membership calls it
+  at election: a second API and a second trigger to keep right. (c) ours alone: members refuse unadmitted boots of
+  a node with an admitted one, so copies link only to the leader: unadmitted restarts lose the members' way to the
+  leader (a scan of every member at scale), and it changes M7's contract. Recommendation (a). Its second symptom
+  (a copy learns nothing from members holding the original's link) stays a slow exit, not a safety bug; (a) with
+  both hellos given to `check_boot` would let a member answer it, Detent's call. A11's 20-change criterion stays red
+  until then; `leader_changes` stays unregistered; the 3 s bound is unchanged.
 - B28 status 2026-12-01 (23): `consensus-timeoutnow-reservation` still active (campaign brief), so the pin move
   (msg-5) was not started this session.
 - B28 (lead, for Detent: consensus): a leader leaving a root of {itself as the only voter, learners} (a founder's
