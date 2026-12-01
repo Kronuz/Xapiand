@@ -5680,6 +5680,21 @@
         "todo": "a841676a"
       },
       "text": "to do, critical path first:\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 26 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:29:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:29:08",
+      "by": "campaign",
+      "closed": "landed manifest-log-timing at strata:58dca8ef",
+      "id": "msg-454",
+      "settles": {
+        "todo": "dd27da4d"
+      },
+      "text": "to do, critical path first:\ntodo: resume manifest-log-timing (its journal waits on jobs 261201-001754-93df18, 261201-001742-3f98e8, 261201-001806-25e24d, 261201-001808-2cbc42, 261201-001810-e00afd, 261201-001812-a7af7b and 261201-001814-72d381, which passed 65 min ago; new): `campaign status manifest-log-timing`, read them, or park it with a reason"
     }
   ],
   "quests": {
