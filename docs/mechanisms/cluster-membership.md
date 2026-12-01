@@ -255,8 +255,8 @@ root's node is refused `root`); `node leave --cancel`; a removed node that still
 
 ## Root replicas (A10, D151, D5)
 
-Design passed the lead's check (B24); the binding and repair are built, step (c) (peers, `cold`,
-`ca.key`, root timing) is not. The root is a `strata::group` like any shard:
+Design passed the lead's check (B24); the binding, repair, root timing and `peers` are built;
+`cold` and the `ca.key` deletion are not yet. The root is a `strata::group` like any shard:
 its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
 strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
 No node is special: a node is a root member because the root's configuration names it, and it
@@ -333,7 +333,7 @@ Proofs planned, one test and one mutant per claim:
 | the root grows to 3 and 5 voters as nodes join, and back when they leave | `cluster_server_root_grow` (in process, 5 nodes): the configuration after each join and leave | `voters-fixed-1` |
 | a learner catches up and holds the records | the same: every member votes and applies what the leader applied | `learner-unopened` |
 | no node is special (A10) | `cluster_process` `founder_emptied` as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only node 1 opens a root) |
-| members find a restart from their state | the same, `--seed` naming node 1 alone | `peers-unsaved` |
+| members find a restart from their state | `cluster_process` `peers` (built): three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone, down; they elect and serve | `peers-undialed` |
 | a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
 | a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
 | a root member's leave hands its root role off (B21) | `cluster_server_root_leave`: the leaving voter (the leader) is replaced, then retired | `leave-keeps-root` |
