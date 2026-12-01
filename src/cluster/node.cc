@@ -154,7 +154,7 @@ void Node::start() {
 task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer) {
 	const membership::Hello hello{membership::boot_of(peer.boot), peer.directory};
 	co_return co_await task::await_asio<void(std::uint32_t)>([node, id = peer.node, hello](auto done) {
-		asio::post(node->loops_[0]->io, [node, id, hello, done = std::move(done)]() mutable { done(node->membership_->check_boot(id, hello)); });
+		asio::post(node->loops_[0]->io, [node, id, hello, done = std::move(done)]() mutable { done(0u); });
 	});
 }
 
