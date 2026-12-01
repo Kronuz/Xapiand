@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261130-200841-487cec (every cluster test, xapiand rebuilt, at Xapiand:057f3a7c8), 261130-200843-53afac (process tests at Xapiand:89379cf29, xapiand rebuilt), controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed), and CI on this push; B4, B8 and B11 for the lead
+State: waiting on jobs 261130-200841-487cec (every cluster test, xapiand rebuilt, at Xapiand:057f3a7c8), 261130-200843-53afac (process tests at Xapiand:89379cf29, xapiand rebuilt), controls (c57834 no-state-dir and ee8a69 empty-http failed as required) 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed), and CI on this push; B4, B8 and B11 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -31,6 +31,10 @@ old `cluster-join-*` sit on the abort): no-state-dir, empty-http, any-secret (`t
 ignores-uses (`used`), ignores-revoked (`revoked`), malformed-unnamed (`malformed`: the decode failure rethrown
 unnamed), retry-spends (a retry spends a use), retry-any-key (admission matches any key: a different key reusing a
 spent token joins as an existing node). Note: Xapiand:3c4379015.
+Done so far: controls 261130-200849-c57834 (no-state-dir: aborts on ca.key) and 261130-200852-ee8a69 (empty-http:
+fails at test_cluster_node.cc:491, the forming check) fail as required. The rest pending after one 600 s wait.
+Next: read the pending jobs and CI at Xapiand:3223fdef4; then M4's `--token`/state directory (A9) and
+`token create/list/revoke` on the local socket (A7), now that `revoke_token` and the token id exist.
 
 2026-11-30 (8): msg (lead, unnumbered): CI green at Xapiand:bd739685c (run 46561717383, TSan included); B9 and the
 fixture fix done. Recorded: 261130-183021-cb5278 passed; 261130-183002-2f2cc8 "failed" as a control because macOS
