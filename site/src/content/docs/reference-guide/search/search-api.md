@@ -67,6 +67,7 @@ replace the parameters of the same name; a body `_sort` and `sort` parameters ad
 | `check_at_least` | `_check_at_least` | The least documents to examine; the node reads every match when the search has aggregations. |
 | `collapse`, `collapse_max` | | See [Collapsing results](#collapsing-results). |
 | `selector` | `_selector` | Keeps one part of each hit (`accountNumber`, `contact.city`). |
+| `nearest`, `fuzzy` | | See [Similar documents](#similar-documents). |
 | `read`, `volatile` | | `read=linearizable` (or `volatile`) waits until every write answered before the search has applied; see [Visibility and Durability](/Xapiand/basics#visibility-and-durability). |
 | `pretty`, `human`, `comments` | | How the answer is written; see [Options](/Xapiand/options). |
 | `spelling`, `synonyms`, `icase` | | Read and ignored. |
@@ -190,6 +191,123 @@ pm.test("COUNT answers the total", function() {
 });
 ```
 e2e:end -->
+
+## Similar documents
+
+`nearest` searches with the best terms of the query's top hits instead of the query;
+`fuzzy` adds them to the query. Their settings, all optional, are `nearest.n_rset` (the top hits read, 5),
+`nearest.n_eset` and `nearest.n_term` (the terms kept: the fewer of the two, 32 and 10),
+`nearest.field` (a field whose terms count, repeatable) and `nearest.type` (a field type whose
+terms count, repeatable), and the same under `fuzzy.`. A term's weight is its frequency in the top
+hits times its rarity in the index; see `_more_like_this` in the
+[Query DSL](/Xapiand/reference-guide/search/query-dsl) for the same selection over chosen documents
+or texts. With both, the search is `nearest`'s terms or `fuzzy`'s, each taken from the query's own
+top hits. A `field` that no document has answers `400`.
+
+The account below is the only one with its number:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: the query alone finds one account
+---
+
+```js
+pm.test("One account has the number", function() {
+  pm.response.to.be.success;
+  var jsonData = pm.response.json();
+  pm.expect(jsonData.total).to.equal(1);
+  pm.expect(jsonData.hits[0]._id).to.equal(1);
+});
+```
+e2e:end -->
+
+`nearest` finds the accounts whose personality reads like it:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.field=personality&limit=5
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: nearest searches with the top hit's best terms
+---
+
+```js
+pm.test("nearest finds more than the query", function() {
+  pm.response.to.be.success;
+  var jsonData = pm.response.json();
+  pm.expect(jsonData.total).to.be.above(1);
+  pm.expect(jsonData.hits.length).to.equal(5);
+  pm.expect(jsonData.hits[0]._id).to.equal(1);
+});
+```
+e2e:end -->
+
+`fuzzy` keeps the query's own hits and adds the similar ones:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931&fuzzy&fuzzy.field=personality&fuzzy.n_term=3&limit=5
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: fuzzy adds the top hit's best terms to the query
+---
+
+```js
+pm.test("fuzzy keeps the account first and adds others", function() {
+  pm.response.to.be.success;
+  var jsonData = pm.response.json();
+  pm.expect(jsonData.total).to.be.above(1);
+  pm.expect(jsonData.hits[0]._id).to.equal(1);
+});
+```
+e2e:end -->
+
+Both together search with the two sets of terms:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.field=personality&fuzzy&fuzzy.field=personality&fuzzy.n_term=3&limit=5
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: nearest with fuzzy searches with both sets of terms
+---
+
+```js
+pm.test("nearest and fuzzy together find the similar accounts", function() {
+  pm.response.to.be.success;
+  var jsonData = pm.response.json();
+  pm.expect(jsonData.total).to.be.above(1);
+  pm.expect(jsonData.hits[0]._id).to.equal(1);
+});
+```
+e2e:end -->
+
+`n_rset`, `n_eset` or `n_term` past 65,536 answer `400`:
+
+```rest
+SEARCH /bank/?q=accountNumber:121931&nearest&nearest.n_eset=65537
+```
+
+<!-- e2e:begin
+---
+description: Similar documents: too many terms are refused
+---
+
+```js
+pm.test("n_eset past the cap answers 400", function() {
+  pm.response.to.have.status(400);
+});
+```
+e2e:end -->
+
+Sources: `src/more_like_this.cc` (`similar_query`), `src/server/search_views.cc` (`similar_maker`).
 
 ## Collapsing results
 

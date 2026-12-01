@@ -94,6 +94,7 @@ public:
 	task::task<termcount> remove_spelling(const std::string& word, termcount decrement) override;
 	task::task<bool> reopen() override;
 	task::task<Stats> stats() override;
+	task::task<TermStatisticsResult> term_statistics(std::span<const TermName> terms) override;
 	task::task<docid> find_key(const std::string& key) override;
 	task::task<docid> written_key(const std::string& key) override;
 	task::task<doccount> written_count() override;
