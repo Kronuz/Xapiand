@@ -1104,7 +1104,10 @@ void RootRecords::admit(NodeId node, std::uint64_t boot, std::uint64_t number, s
 void RootRecords::leave(NodeId node, std::set<NodeId> down, std::function<void(Departure)> done) {
 	run(refused("unavailable: the root is closed"), [node, down = std::move(down)](Group& g) {
 		return g.depart([node, down](const sp::view& v, Departure& d) { return prepare_leave(v, node, down, d); });
-	}, [this, done = std::move(done)](Departure d) {
+	}, [this, node, done = std::move(done)](Departure d) {
+		if (d.state == DepartureState::leaving || d.state == DepartureState::drained) {
+			snapshot_.leaving[node] = d.groups;  // before the next read: departure() answers it at once
+		}
 		refresh();
 		done(std::move(d));
 	});

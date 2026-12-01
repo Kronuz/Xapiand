@@ -5,6 +5,29 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-01 (20): fresh contributor. Merged master (Xapiand:dae0aff31, B25's rows); B25 recorded as ruled.
+Step (a)'s regression 261201-032310-cc32f3 FAILED: 59 of 60, `cluster_process_admission` (the kept log has only
+the summary). Lead's msg: 20 runs at step (a) and at its parent tell regression from flake. Probes
+261201-040846-b3e073 (at Xapiand:2059e4ed2) and 261201-040851-c438cd (at its parent Xapiand:1672ed5ac), each the
+test x20 printing every failure's tail.
+A10 step (b) at Xapiand:1a66c994e (see "Root replicas", "Repair and roles"): every hosting node has a RootRecords;
+`.xapiand/root/incarnation` names its replica (1: the founder's fixed lone voter; else a joiner). Each refresh at
+the leader: the root's members recorded in the cluster record (`ClusterRecord::root`, codec v2) when they differ
+from the configuration, else one step of `plan(nullptr, root_voters(usable), report, nodes_of(...))`. The
+directory answer carries `root`; a named node opens a replica on the writer thread, an unnamed one drops it
+(forget, close, `Groups::erase` = journal delete_group, directory removed). leader() maps the leader's
+incarnation to its node. Leave/remove refused `root` only for a cluster of one; drained waits for the root to
+drop the node. Server: every node gets `root`, `found_root` = ca.key present. Tests: cluster_server_root_grow
+(5 nodes: 1 voter at 2 nodes, 3 at 3 and 4, 5 at 5, every member votes and applies the leader's index; back to 3
+when node 5 leaves, its replica and directory gone): local pass, 20 checks. Mutant branches at 1a66c994e:
+voters-fixed-1 4ebfa4886, learner-unopened 550bc3b45, leave-keeps-root 325a0abab.
+cluster_server_root_leave failed locally: the root replaced node 1 (2v 3v 4v) but node 1 never retired. Cause
+(diagnosed by each node's view at the timeout): the leader's own leave asked its state at once, and
+`departure()` answered from the copy before the leave's refresh, `active`, which ends the drive. Before A10 the
+leader could never leave. Fix: the leave's answer marks the node leaving in the copy at once (as admit does).
+Then root_leave passes locally (9 checks; root 2v 3v 4v when node 1 retired). Other local: root, standing, placement, join, clusters, joincap, shard_map (257), rpc_methods (207) pass;
+`root` now compares the directory, not the version (the root's member list is recorded too).
+
 2026-12-01 (19): fresh contributor. Recorded: A12's evidence 261201-022331-0e3e15 passed at Xapiand:26860e5a7 (every
 cluster test with the contact fix); A4's forged x20 and crossed x5 261201-022333-469729 passed; control
 261201-022335-004f2b (same-contact) failed as required (exit 8). The earlier failure 261201-014529-5726cc was the

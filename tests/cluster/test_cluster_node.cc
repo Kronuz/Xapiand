@@ -369,8 +369,8 @@ void test_root() {
 	CHECK(until([&] { return c.formed(settled); }, 5s));
 	CHECK(c[1].node->at_home([&] { return c[1].node->membership().directory(); }) == directory);
 	std::this_thread::sleep_for(1s);
-	for (NodeId n = 1; n <= 3; ++n)
-		CHECK_EQ(c[n].version(), settled);  // no record rewritten
+	for (NodeId n = 1; n <= 3; ++n)  // no node record rewritten (the root's member list may be recorded again)
+		CHECK(c[n].node->at_home([&] { return c[n].node->membership().directory(); }) == directory);
 }
 
 // The root's members as node `m`'s applied directory names them: (node, voter) by incarnation.
@@ -490,16 +490,24 @@ void test_root_leave() {
 	if (answer.state == rpc::DepartureAnswer::State::refused)
 		std::fprintf(stderr, "root_leave: refused: %s\n", answer.reason.c_str());
 	CHECK(until([&] { return retired.load(); }, 20s));
+	if (!retired)
+		for (NodeId n = 1; n <= 4; ++n)
+			std::fprintf(stderr, "root_leave: node %llu leader %llu root %s state %s\n", static_cast<unsigned long long>(n),
+						 static_cast<unsigned long long>(c[n].leader()), text(root_of(c[n])).c_str(),
+						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(1).state; })));
+	if (!retired)
+		std::fprintf(stderr, "root_leave: node 1 member %d dir %d\n", int(c[1].node->at_home([&] { return c[1].node->root()->member(); })),
+					 int(std::filesystem::exists(c.dir / "root1")));
 	{
 		std::lock_guard hold(m);
 		CHECK(!at_retired.empty());
 		for (const auto& [node, voter] : at_retired)
 			CHECK(node != 1);
-		std::printf("root_leave: voters %s before, root %s when node 1 retired\n", text(root_of(c[2])).c_str(), text(at_retired).c_str());
+		std::printf("root_leave: voters %zu before with node 1, root %s when node 1 retired\n", before.size(), text(at_retired).c_str());
 	}
 	CHECK(until([&] { return c[2].leader() != 0 && c[2].leader() != 1 && c[2].leader() == c[3].leader() && c[3].leader() == c[4].leader(); }, 5s));
 	CHECK(until([&] { return voters_of(c[2]).size() == 3 && !voters_of(c[2]).contains(1) && root_is(c, {2, 3, 4}, voters_of(c[2])); }, 10s));
-	(void)before;
+	CHECK(before.contains(1));
 }
 
 void test_standing() {
