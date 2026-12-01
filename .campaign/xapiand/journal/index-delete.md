@@ -1,38 +1,45 @@
 # index-delete: journal
 
-State: ready for review (round 2 at ab2f7e7b7, every criterion has its job)
+State: blocked on lead: design check of the lifecycle table (fix round 1), and the file set
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
 
-Round 2 code at ab2f7e7b7 (fd972d0a3 fix, cbf76478c master merge, ab2f7e7b7 test). Local: the
-live-node test passes at the fix and fails at the forget mutant (3 checks).
-- Root cause of E2E 261201-000916-ed3966 (4 of 800 failed, 409): the view deleted the settings
-  documents with `delete_document(id, 0)`; 0 expects a missing document (UNKNOWN_REVISION is
-  "any"), so a live index's DELETE dropped its shards, then answered 409 and kept its settings
-  (which hold its schema). Not open handles: the drop finished. Now UNKNOWN_REVISION.
-- `SchemasLRU::forget(path)`: erases `<path>/` and `.xapiand/indexes/<path %2F>` from the schema
-  and version caches; the view calls it after `invalidate_settings`. Without it a new field heals
-  the cache (the schema write meets the missing settings document, a version conflict, a reload),
-  but a reused field name keeps the deleted type: `{"user": 7}` refused as text (probe, local).
-- `tests/test_index_delete_http.py`: a live node, 21 writes, a search and a GET, 4 readers
-  searching during the DELETE (~900 requests, all 200/404); 204, 404, nested kept, the recreated
-  index types `user` anew.
-- journal-durability.md no longer says DELETE answers 501.
+Fix round 1 (review CHANGES, `.campaign/xapiand/reviews/index-delete-correctness.md`, F1-F5).
+Master merged (cc89c1cf9). Lifecycle tables committed at 3b7513a9e in
+`docs/mechanisms/index-delete.md`, "Fix round 1 design": the index gate (F2), the durable delete
+intent finished before READY (F3), the cache epoch (F4), the reserved `strata` segment (F1). No
+code yet.
 
-Jobs (round 2, at ab2f7e7b7): 261201-002301-f70676 (A1, A3: ctest test_index_delete + the
-live-node test), 261201-002314-866556 (A1 --fails-without: no forget), 261201-002316-8e8d0d (A1
---fails-without: version 0 back), 261201-002324-ed749a (A2 rerun), 261201-002334-7c9512 (docs E2E).
+Reviewer jobs (failed, as the findings): 261201-003806-48d9a8 (race_probe.py), 261201-004121-6da0c5
+(race_probe_stop.py, F2b), 261201-004345-d60f23 (race_probe_wedge.py, F2a/F2b), 261201-003918-f25d6a
+(half_probe.py, F3), 261201-004047-dc60bd and 261201-004203-cd9bbe (nested strata, F1).
 
 ## Next
 
-1. Lead: correctness review. CI (build-test) runs at the pushed head.
+1. On a pass: build F1-F4 as designed, each with a deterministic test (tests/test_index_delete*,
+   an in-process node via tests/utils_node.h with seams in `delete_index`), --fails-without jobs,
+   the crash sweep's new kill points, and the reviewer's race_probe_wedge.py rerun as a job.
+2. F5: merge master once the lead's ctest registration of `tests/test_*_http.py` lands; one job.
 
 ## Blocked on
 
-Nothing. msg-445 answered by the lead (file set widened; A2 job passed).
-Recommendation (not blocking): register `tests/test_index_delete_http.py` in ctest (CMakeLists.txt,
-outside the file set), as the suite does not run it; the jobs run it by name.
+Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global
+epoch, not a per-key generation (reasons in the doc); recommend the global epoch.
+
+Lead, file set (each one a few lines; all needed by the design):
+1. `src/database/index_delete.*` (new): `delete_index(path)`, shared by the view and the start.
+   `src/database/*` is globbed by CMake, so no CMakeLists change.
+2. `src/manager.cc` (cluster's set): one `co_await` running the delete intents in
+   `setup_node_task` before `set_ready_impl`. Alternative without it: finish an intent lazily in
+   the view's resolve helper; worse, since a wildcard search before it sees half an index.
+3. `src/index_resolver_lru.*` (cluster's set): the epoch check in `store_settings` (F4's class:
+   a reader's settings load in flight across a DELETE re-caches settings with `saved`, and a
+   writer then skips the save and writes shards with no settings document).
+4. `src/server/search_views.h`: the `Request` holds the write's gate hold.
+5. `src/index_path.h` and `src/database/name_index.cc` (coverage-database-t13's set): the one
+   `strata` predicate for create and list (F1).
+Recommend widening all five; on 2 and 3 the cluster quest's lead coordinates the overlap.
 
 ## Evidence
 
@@ -43,7 +50,7 @@ outside the file set), as the suite does not run it; the jobs run it by name.
 | A3 | 261201-002301-f70676 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index; HTTP: second DELETE 404, nested index kept) |
 | A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-002334-7c9512 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3) |
 
-Messages: msg-445 (mine to the lead, file set): answered, file set widened.
+Messages: msg-445 (mine to the lead, file set): answered, file set widened. Fix round 1 came by message: no msg id listed.
 
 ## Result
 
@@ -77,5 +84,10 @@ site/src/content/docs/reference-guide/indexes/delete-api.md.
   the user named (`_foreign: other/doc`) is another index's document and stays valid. A schema
   load already in flight for the path when the DELETE runs may cache the old schema again; the
   cache's age bound evicts it. Not closed: a load racing its own index's DELETE.
+- R9 F2's exclusion is a gate held for the write's whole request, not a check at its resolve or
+  pin: a writer that resolved before the delete and pinned after it writes shards with settings
+  that no longer exist (F2b), so only holding across both closes it.
+- R10 F3: the start reruns the whole `delete_index` for each intent (idempotent), rather than
+  finishing only the settings delete: an intent written before any drop is then whole too.
 - R6 `<key>` is removed when empty after the move, and the directory above a shard key
   (`.__N`); nothing above that, so a nested index's directories stay.
