@@ -24,6 +24,8 @@
 
 #include <algorithm>    // for std::count
 #include <atomic>       // for std::atomic
+#include <condition_variable>  // for std::condition_variable
+#include <mutex>        // for std::mutex
 #include <charconv>     // for std::from_chars
 #include <ctime>        // for gmtime_r, strftime
 #include <cstdio>       // for std::fputs
@@ -113,6 +115,10 @@ struct Server::Impl {
 	std::filesystem::path state;
 	std::unique_ptr<Node> cluster;  // set once, on the main thread or the socket's, then read
 	std::atomic<Node*> running{nullptr};
+	// M7: the boot's admission outcome, set on the home loop and awaited by start().
+	std::mutex admission_mutex;
+	std::condition_variable admission_changed;
+	std::optional<membership::AdmissionOutcome> admission;
 	std::unique_ptr<ControlSocket> control;
 	bool started = false;
 
@@ -140,6 +146,7 @@ struct Server::Impl {
 			n.founding = founder_record(state, options.cluster);
 		}
 		n.boot = options.boot;
+		n.state = state;
 		try {
 			cluster = std::make_unique<Node>(std::move(n));
 		} catch (const std::exception& e) {
@@ -166,14 +173,58 @@ struct Server::Impl {
 			if (out)
 				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
 		};
+		n_admission(c);
 		c.on_multicast_unavailable = [out](const std::string& why) {
 			if (out)
 				out(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
 		};
 	}
 
+	// The refusal's line: what happened and what to do (M7).
+	std::string refusal(membership::AdmissionOutcome a) const {
+		const auto node = std::to_string(identity.node);
+		if (a == membership::AdmissionOutcome::stale)
+			return "cluster: refused: stale: this directory is an older copy of node " + node + " (a backup or a copy that lost to a newer one); empty " +
+				   state.string() + " and run with a token to join as a new node";
+		return "cluster: refused: duplicate: another process runs node " + node + " of cluster " + hex(identity.cluster) + "; stop one of them";
+	}
+
+	void n_admission(Node& c) {
+		c.on_admission = [this](membership::AdmissionOutcome a, std::uint64_t number) {
+			bool ran;
+			{
+				std::lock_guard hold(admission_mutex);
+				ran = admission == membership::AdmissionOutcome::admitted;
+				if (!ran)
+					admission = a;
+			}
+			admission_changed.notify_all();
+			if (a == membership::AdmissionOutcome::admitted)
+				log(ServerOptions::Level::notice, "cluster: admitted node " + std::to_string(identity.node) + " (admission " + std::to_string(number) + ")");
+			else if (ran) {
+				log(ServerOptions::Level::warning, refusal(a));
+				if (options.on_refused)
+					options.on_refused(refusal(a));
+			}
+		};
+	}
+
+	// Waits for this boot's admission: groups open only once admitted; a refusal throws naming it.
+	void admitted() {
+		std::unique_lock hold(admission_mutex);
+		while (!admission) {
+			if (options.stopping && options.stopping())
+				throw std::runtime_error("cluster: stopped while waiting for admission");
+			admission_changed.wait_for(hold, std::chrono::milliseconds(100));
+		}
+		if (*admission != membership::AdmissionOutcome::admitted)
+			throw std::runtime_error(refusal(*admission));
+	}
+
 	void start_node() {
+		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
 		cluster->start();
+		admitted();
 		running = cluster.get();
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " of cluster " + hex(identity.cluster) +
 											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");

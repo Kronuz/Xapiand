@@ -31,6 +31,7 @@
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint64_t, std::uint32_t
 #include <filesystem>  // for std::filesystem::path
+#include <map>         // for std::map
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
 #include <string>      // for std::string
@@ -54,6 +55,7 @@ struct RootSnapshot {
 	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
 	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
+	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 };
 
 // strata::placement's view as Root's answer: retired nodes are no members.
@@ -80,6 +82,8 @@ class RootRecords final : public Root {
 	std::uint64_t epoch() const override { return snapshot_.epoch; }
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
+	AdmissionRecord admission(NodeId node) const override;
+	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) override;
 
 	// The index placement records (strata::placement's namespaces), at this leader; each `done`
 	// runs on the home loop. An index's record, placed on the active nodes when first created: a

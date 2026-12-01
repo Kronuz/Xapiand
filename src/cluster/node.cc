@@ -22,6 +22,8 @@
 
 #include "cluster/node.h"
 
+#include "cluster/identity.h"  // for load_admission, save_admission
+
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
 
@@ -94,6 +96,9 @@ void Node::start() {
 	m.timing = options_.timing;
 	m.dial = options_.dial;
 	m.boot = options_.boot;
+	m.admit = !options_.state.empty();
+	m.admission = m.admit ? load_admission(options_.state) : 0;
+	m.refresh = options_.refresh;
 	membership_ = std::make_unique<membership::Membership>(*transport_, *client_, *service_, task::scheduler_ref::of(loops_[0]->scheduler),
 														   executors(), pins, options_.tls, root_.get(), m);
 	membership_->on_transition = [this](const membership::Transition& x) {
@@ -107,6 +112,11 @@ void Node::start() {
 	membership_->on_refused = [this](const membership::Refusal& x) {
 		if (on_refused)
 			on_refused(x);
+	};
+	membership_->on_offer = [this](std::uint64_t n) { save_admission(options_.state, n); };
+	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
+		if (on_admission)
+			on_admission(a, n);
 	};
 	membership_->on_directory = [this](std::uint64_t version, std::size_t members) {
 		if (on_directory)

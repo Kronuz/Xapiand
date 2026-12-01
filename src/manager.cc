@@ -893,6 +893,10 @@ XapiandManager::start_cluster()
 			L(-LOG_NOTICE, NOTICE_COL, "{}", line);
 		}
 	};
+	o.on_refused = [](const std::string& line) {
+		L_CRIT("{}", line);
+		sig_exit(-EX_CONFIG);  // another boot of this node was admitted while this one was cut off (M7)
+	};
 	try {
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));
 		cluster_server->start();

@@ -70,6 +70,11 @@ CertificateNames certificate_names(const X509* cert, const std::string& what);
 // wrong with the files.
 std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir);
 
+// M7: the admission number this directory last saved (`admission`, decimal), 0 for none; saved
+// by replacing the file, synced, before the number is presented.
+std::uint64_t load_admission(const std::filesystem::path& dir);
+void save_admission(const std::filesystem::path& dir, std::uint64_t number);
+
 // Founds a cluster of one in `dir`: a random id, a P-256 CA for ten years, and node 1's key and
 // certificate, which the CA signs as any join's; the CA key is saved as ca.key (0600) until the
 // root's cluster record holds it. Returns the identity and the record the root starts from.

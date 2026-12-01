@@ -33,6 +33,8 @@
 #pragma once
 
 #include <cstdint>  // for std::uint8_t, std::uint64_t
+#include <string>   // for std::string
+#include <string_view>  // for std::string_view
 
 namespace cluster::membership {
 
@@ -44,6 +46,11 @@ struct AdmissionRecord {
 	std::uint64_t boot = 0;        // the admitted boot, 0 after a clean stop
 	bool operator==(const AdmissionRecord&) const = default;
 };
+
+// The fields as the root's node record keeps them (its `attributes`): four little-endian u64s;
+// empty or short reads as none.
+std::string encode(const AdmissionRecord& r);
+AdmissionRecord decode_admission(std::string_view bytes) noexcept;
 
 enum class Admission : std::uint8_t {
 	offer,     // save `number` and present it

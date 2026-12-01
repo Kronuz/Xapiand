@@ -127,11 +127,13 @@ void Membership::serve() {
 				call->post([call] { call->fail(rpc::Status::unavailable, "membership stopped"); });
 				return;
 			}
-			if (leading()) {
-				heard(from, k);
+			rpc::KeepaliveAnswer answer{leading() ? self_ : leader_, version_, leading() ? root_->epoch() : root_epoch_};
+			auto reply = [call](rpc::KeepaliveAnswer a) { call->post([call, a] { call->reply(a.encode()); }); };
+			if (!leading()) {
+				reply(answer);
+				return;
 			}
-			const rpc::KeepaliveAnswer answer{leading() ? self_ : leader_, version_, leading() ? root_->epoch() : root_epoch_};
-			call->post([call, answer] { call->reply(answer.encode()); });
+			admit_here(from, k, answer, std::move(reply));
 		});
 	});
 	service_.serve(rpc::Method::directory, [this](std::shared_ptr<rpc::ServerCall> call) {
@@ -148,10 +150,113 @@ void Membership::serve() {
 	});
 }
 
+// At the leader, M7: a keepalive is heard only from the node's admitted boot (or any, for a node
+// with none recorded); another boot's answer is `duplicate` while the admitted one was heard
+// within the window, else its presented number takes one admission step, committed at the root.
+void Membership::admit_here(NodeId node, const rpc::Keepalive& k, rpc::KeepaliveAnswer answer, std::function<void(rpc::KeepaliveAnswer)> reply) {
+	if (!liveness_) {
+		lead();
+	}
+	const auto rec = root_->admission(node);
+	const bool mine = rec.boot != 0 && rec.boot == k.boot;
+	if (rec.boot == 0 || mine) {
+		heard(node, k);
+	}
+	if (!k.admitting) {
+		if (rec.boot != 0 && !mine) {
+			answer.admission = AdmissionOutcome::duplicate;  // replaced while cut off (C1)
+		}
+		reply(answer);
+		return;
+	}
+	if (!mine && rec.boot != 0 && liveness_->duplicate(node, rec.boot, k.boot, Clock::now())) {
+		answer.admission = AdmissionOutcome::duplicate;
+		reply(answer);
+		return;
+	}
+	if (!admitting_.insert(node).second) {
+		reply(answer);  // a step in flight: the next keepalive asks again
+		return;
+	}
+	root_->admit(node, k.boot, k.number, [this, alive = alive_, node, k, answer, reply = std::move(reply)](std::optional<AdmitAnswer> a) mutable {
+		if (!*alive) {
+			return;
+		}
+		admitting_.erase(node);
+		if (a) {
+			answer.admission = a->outcome == Admission::offer ? AdmissionOutcome::offer
+							 : a->outcome == Admission::admitted ? AdmissionOutcome::admitted
+																: AdmissionOutcome::stale;
+			answer.number = a->number;
+			if (a->outcome == Admission::admitted && node != self_) {
+				heard(node, k);
+			}
+		}
+		reply(answer);
+	});
+}
+
+bool Membership::presenting() const {
+	return options_.admit && !refused_ && (!admitted_ || refreshing_);
+}
+
+// This boot's side of M7, on the home loop: an offer is saved, then presented by the next
+// keepalive; `duplicate` once admitted means another boot replaced this one (C1).
+void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
+	if (!options_.admit || refused_) {
+		return;
+	}
+	const auto now = Clock::now();
+	const auto end = [&](AdmissionOutcome why) {
+		refused_ = true;
+		if (on_admission) {
+			on_admission(why, number_);
+		}
+	};
+	switch (a) {
+		case AdmissionOutcome::none:
+			return;
+		case AdmissionOutcome::offer:
+			if (on_offer) {
+				on_offer(number);
+			}
+			number_ = number;
+			duplicate_since_.reset();
+			return;
+		case AdmissionOutcome::admitted:
+			number_ = number;
+			admitted_at_ = now;
+			refreshing_ = false;
+			if (!admitted_) {
+				admitted_ = true;
+				if (on_admission) {
+					on_admission(a, number);
+				}
+			}
+			return;
+		case AdmissionOutcome::stale:
+			end(a);
+			return;
+		case AdmissionOutcome::duplicate:
+			if (admitted_) {
+				end(a);
+				return;
+			}
+			if (!duplicate_since_) {
+				duplicate_since_ = now;
+			}
+			if (now - *duplicate_since_ >= options_.duplicate_retry) {
+				end(a);
+			}
+			return;
+	}
+}
+
 void Membership::start() {
 	post([this] {
 		running_ = true;
 		answered_at_ = Clock::now();
+		number_ = options_.admission;
 		tick();
 		sweep();
 	});
@@ -165,14 +270,33 @@ void Membership::stop() {
 }
 
 void Membership::tick() {
-	if (!running_) {
+	if (!running_ || refused_) {
 		return;
+	}
+	if (admitted_ && !refreshing_ && Clock::now() - admitted_at_ >= options_.refresh) {
+		refreshing_ = true;
 	}
 	if (leading()) {
 		if (!liveness_) {
 			lead();
 		}
 		leader_ = self_;
+		if (presenting() && !admitting_self_) {
+			// The leader admits itself by the same step, with no keepalive.
+			admitting_self_ = true;
+			root_->admit(self_, options_.boot, number_, [this, alive = alive_](std::optional<AdmitAnswer> a) {
+				if (!*alive) {
+					return;
+				}
+				admitting_self_ = false;
+				if (a) {
+					admission_step(a->outcome == Admission::offer ? AdmissionOutcome::offer
+								   : a->outcome == Admission::admitted ? AdmissionOutcome::admitted
+																	  : AdmissionOutcome::stale,
+								   a->number);
+				}
+			});
+		}
 		if (root_->version() > version_) {
 			apply(root_->version(), root_->members());
 		}
@@ -275,7 +399,9 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 
 void Membership::keepalive(NodeId to) {
 	inflight_ = true;
-	const rpc::Keepalive k{options_.name, options_.http, options_.peer, options_.boot, 0};
+	rpc::Keepalive k{options_.name, options_.http, options_.peer, options_.boot, 0};
+	k.admitting = presenting();
+	k.number = number_;
 	client_.unary(to, rpc::Method::keepalive, k.encode(), {}, rpc::Clock::now() + options_.timing.interval,
 				  [this, to](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 					  std::optional<rpc::KeepaliveAnswer> answer;
@@ -301,6 +427,10 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
 		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
+		admission_step(answer.admission, answer.number);
+		if (refused_) {
+			return;
+		}
 	}
 	if (answer.epoch > version_ && !fetching_) {
 		fetch(from, version_);

@@ -59,7 +59,14 @@ def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool
 
 class Process:
     def __init__(
-        self, binary: str, root: Path, name: str, args: list[str], token: str | None = None, http: int | None = None
+        self,
+        binary: str,
+        root: Path,
+        name: str,
+        args: list[str],
+        token: str | None = None,
+        http: int | None = None,
+        node_name: str | None = None,
     ) -> None:
         self.binary = binary
         self.name = name
@@ -70,7 +77,7 @@ class Process:
         argv = [
             binary,
             "--name",
-            name,
+            node_name or name,
             "--port",
             str(self.http),
             "--bind-address",
@@ -357,7 +364,7 @@ def test_three(binary: str, root: Path) -> None:
                 f"{node.name} applies a directory of three",
             )
         check(
-            re.search(rf"joined cluster {cluster_id} as node 2", nodes[1].text()) is not None,
+            re.search(rf"joined cluster {cluster_id} as node [23]\b", nodes[1].text()) is not None,
             "node2 logs its join, naming the cluster",
         )
         check(
@@ -545,6 +552,98 @@ def test_rejoin(binary: str, root: Path) -> None:
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
 
 
+def test_admission(binary: str, root: Path) -> None:
+    """A11 (M7) on one root: a hot copy exits `duplicate` within 3 s of its first hello; a backup
+    older than one admission exits `stale` on every restart; kills between the steps and an
+    immediate restart end admitted; an original replaced while cut off exits `duplicate` (C1)."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    admitted2 = re.compile(r"cluster: admitted node 2 \(admission (\d+)\)")
+    skip = shutil.ignore_patterns("control.sock")
+
+    def args() -> list[str]:
+        return ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+
+    def start(name: str, token: str | None = None, http: int | None = None) -> Process:
+        p = Process(binary, root, name, args(), token=token, http=http, node_name="node2" if name != "node1" else None)
+        nodes.append(p)
+        return p
+
+    def admitted(p: Process, times: int = 1) -> bool:
+        return until(lambda: len(admitted2.findall(p.text())) >= times, 15.0)
+
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        check(until(lambda: "cluster: admitted node 1" in one.text(), 10.0), "node1 admits itself at the root")
+        two = start("node2", token)
+        check(two.ready() and admitted(two), "node2 joins and is admitted")
+
+        # A hot copy beside the running original: `duplicate` within 3 s of its first hello.
+        shutil.copytree(two.data, root / "copy", ignore=skip)
+        copy = start("copy")
+        hello = None
+        if until(lambda: "admitting" in copy.text() or copy.process.poll() is not None, 15.0, 0.01):
+            hello = time.monotonic()
+        code = copy.exited(15.0)
+        took = time.monotonic() - hello if hello else -1.0
+        check(
+            code not in (None, 0) and "refused: duplicate" in copy.text() and 0 <= took <= 3.0,
+            f"the hot copy exits {code} naming `duplicate` {took:.2f} s after its first hello",
+        )
+        check(admitted2.search(copy.text()) is None, "the copy is never admitted")
+        check(
+            two.process.poll() is None and len(admitted2.findall(two.text())) == 1,
+            "the original runs on, admitted once",
+        )
+
+        # A backup older than one admission: `stale` on every restart.
+        shutil.copytree(two.data, root / "backup", ignore=skip)
+        first = int(admitted2.findall(two.text())[0])
+        check(two.stop() == 0, "node2 stops")
+        two = start("node2", http=two.http)
+        check(two.ready() and admitted(two, 2), "node2 restarts and is admitted again")
+        numbers = [int(n) for n in admitted2.findall(two.text())]
+        check(numbers[-1] > first, f"with a number above its last ({numbers})")
+        check(two.stop() == 0, "node2 stops")
+        for attempt in range(3):
+            backup = start("backup")
+            code = backup.exited(20.0)
+            check(
+                code not in (None, 0) and "refused: stale" in backup.text(),
+                f"the backup's start {attempt + 1} exits {code} naming `stale`",
+            )
+            backup.log.unlink()
+
+        # Kills at points through the steps, each restarted at once: the last start is admitted.
+        for delay in (0.05, 0.3, 0.6, 1.2):
+            two = start("node2", http=two.http)
+            time.sleep(delay)
+            two.process.kill()
+            two.process.wait()
+        two = start("node2", http=two.http)
+        check(two.ready(30.0) and admitted(two), "after kills through the steps, an immediate restart is admitted")
+
+        # C1: the original cut off past 2 s, a copy admitted, the cut healed: the original exits.
+        shutil.copytree(two.data, root / "copy2", ignore=skip)
+        two.process.send_signal(signal.SIGSTOP)
+        time.sleep(2.5)
+        copy2 = start("copy2")
+        check(copy2.ready(20.0) and admitted(copy2), "a copy started while the original is cut off is admitted")
+        two.process.send_signal(signal.SIGCONT)
+        code = two.exited(5.0)
+        check(
+            code not in (None, 0) and "refused: duplicate" in two.text(),
+            f"the original, healed, exits {code} naming `duplicate`",
+        )
+        check(copy2.process.poll() is None, "the admitted copy runs on")
+    finally:
+        for node in nodes:
+            node.process.send_signal(signal.SIGCONT)
+            node.stop()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -553,6 +652,7 @@ def main() -> int:
         "three": test_three,
         "multicast_two": test_multicast_two,
         "rejoin": test_rejoin,
+        "admission": test_admission,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

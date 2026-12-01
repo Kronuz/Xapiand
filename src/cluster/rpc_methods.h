@@ -133,6 +133,8 @@ struct Keepalive {
 	std::string name, http, peer;  // host:port each
 	std::uint64_t boot = 0;        // random per process start: a restart is a new boot
 	std::uint64_t groups = 0;      // groups this node holds
+	bool admitting = false;        // M7: the boot presents `number`, not yet admitted (or refreshing)
+	std::uint64_t number = 0;
 	std::string encode() const;
 	static Keepalive decode(std::string_view bytes);
 	bool operator==(const Keepalive&) const = default;
@@ -141,6 +143,11 @@ struct KeepaliveAnswer {
 	std::uint64_t leader = 0;  // the root leader the answering node knows, 0 when none
 	std::uint64_t epoch = 0;   // the directory's version the answer reflects
 	std::uint64_t root_epoch = 0;  // the root's applied index the answering node last heard: a placement cache's epoch
+	// M7, from the root leader: what the boot's admission step got (`number`: the offer or the
+	// record), or `duplicate`: another boot of this node is the admitted one and was heard.
+	enum class Admission : std::uint8_t { none = 0, offer, admitted, stale, duplicate };
+	Admission admission = Admission::none;
+	std::uint64_t number = 0;
 	std::string encode() const;
 	static KeepaliveAnswer decode(std::string_view bytes);
 	bool operator==(const KeepaliveAnswer&) const = default;

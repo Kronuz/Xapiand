@@ -309,6 +309,8 @@ std::string Keepalive::encode() const {
 	m["p"] = peer;
 	m["b"] = boot;
 	m["g"] = groups;
+	m["a"] = std::uint64_t(admitting);
+	m["x"] = number;
 	return m.serialize();
 }
 Keepalive Keepalive::decode(std::string_view bytes) {
@@ -320,6 +322,8 @@ Keepalive Keepalive::decode(std::string_view bytes) {
 		k.peer = str(at(m, "p"));
 		k.boot = u64(at(m, "b"));
 		k.groups = u64(at(m, "g"));
+		k.admitting = u64(at(m, "a")) != 0;
+		k.number = u64(at(m, "x"));
 		return k;
 	});
 }
@@ -329,6 +333,8 @@ std::string KeepaliveAnswer::encode() const {
 	m["l"] = leader;
 	m["e"] = epoch;
 	m["r"] = root_epoch;
+	m["a"] = std::uint64_t(admission);
+	m["x"] = number;
 	return m.serialize();
 }
 KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
@@ -338,6 +344,12 @@ KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
 		r.leader = u64(at(m, "l"));
 		r.epoch = u64(at(m, "e"));
 		r.root_epoch = u64(at(m, "r"));
+		const auto a = u64(at(m, "a"));
+		if (a > std::uint64_t(Admission::duplicate)) {
+			throw Malformed("keepalive answer: admission");
+		}
+		r.admission = Admission(a);
+		r.number = u64(at(m, "x"));
 		return r;
 	});
 }
