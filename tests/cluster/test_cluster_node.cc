@@ -229,17 +229,19 @@ struct Cluster {
 				return false;
 		return true;
 	}
-	// Formed, and settled: the root's records (nodes and its member list) stop moving for 1 s.
+	// Formed, and settled: every node applied the root's member list, which the leader's repair
+	// records once its liveness table knows the nodes up (about 2 s), the formation's last record.
 	// Its version, or 0 when that does not happen within `limit`.
 	std::uint64_t settled(std::chrono::milliseconds limit = std::chrono::seconds(10)) {
-		const auto end = std::chrono::steady_clock::now() + limit;
-		while (std::chrono::steady_clock::now() < end) {
-			const auto v = nodes[0].version();
-			std::this_thread::sleep_for(std::chrono::seconds(1));
-			if (formed(v))
-				return v;
-		}
-		return 0;
+		std::uint64_t version = 0;
+		const auto recorded = [&] {
+			version = nodes[0].version();
+			for (NodeId n = 1; n <= size; ++n)
+				if (nodes[n - 1].node->at_home([&] { return nodes[n - 1].node->membership().root_members().empty(); }))
+					return false;
+			return formed(version);
+		};
+		return until(recorded, limit) ? version : 0;
 	}
 	// Each node's view, printed when a formation check fails.
 	void dump(const char* what) {
