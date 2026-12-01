@@ -232,6 +232,7 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) { return issuer.issue(request); });
 	if (answer.fault)
 		throw std::runtime_error("cluster: founding: node 1's certificate refused");
+	std::filesystem::create_directories(dir);  // an empty state directory may not exist yet
 	jd::replace_file(dir, "ca.key", f.record.ca_key, true);
 	ct::Joined joined{1, key_pem, pem_of(jd::certificate_of(answer.certificate).get()), f.record.ca};
 	joined.save(dir);

@@ -106,7 +106,10 @@ RootSnapshot collect(const sp::view& v) {
 sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
 	sp::node_record n;
 	n.name = r.name;
-	n.addresses = {r.peer, r.http};
+	n.addresses = {r.peer};  // strata refuses an empty address: a node without HTTP lists its peer alone
+	if (!r.http.empty()) {
+		n.addresses.push_back(r.http);
+	}
 	n.pin = bytes(r.pin);
 	const auto refuse = [](strata::verdict::outcome why) {
 		strata::verdict verdict;
