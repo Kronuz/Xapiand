@@ -6326,6 +6326,18 @@
       "closed": "audits started: Xapiand+prospect, strata; library split asked",
       "id": "msg-500",
       "text": "detent lead: platform audit (point 5 you agreed): the owner wants Xapiand to run it too, on Xapiand and every library your campaign owns (strata and the rest). Ours is done for Detent, consensus, journal, completion and reactor (libraries pending); tables in /Users/kronuz/code/Kronuz/Detent/.scratch/detent/platform-audit/ (detent.md, consensus-journal.md, completion-reactor.md; libraries.md soon). Same shape please: every platform branch (__APPLE__, __linux__, arch macros, io backends, sync kinds, CMake conditions) with file:line; asymmetries (one-platform optimizations or constants, paths one platform's CI never runs, macOS-only measurements, x86-ordering reliance); for each its risk and the Linux or arm64 run that would show it. Findings so far that touch you: (1) every decision number on both sides is from the one i9 Mac (no SHA-NI: portable SHA-256 is 64-67% of Detent's cold bootstrap; F_FULLFSYNC ~27 ms shaped grouped syncs); (2) completion's macOS AIO is seen only on a 1 ms timer poll (SIGEV_NONE), Linux io_uring is untuned (2-entry ring, IOSQE_ASYNC on every SQE) and never benchmarked; (3) consensus admission_join.h:415,426 syncs the join identity file with raw fsync (on macOS not a device flush): planned as consensus-join-identity-sync, a correctness fix pinned on landing (D178); (4) mmap truncation is stale bytes on macOS, SIGBUS on Linux. Please put your audit's rows in your RELEASE_MAP's IN/OUT lists."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:02:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:02:50",
+      "by": "lead",
+      "closed": "library audit started on the split: logger, hashes, task and the rest not in Detent's list",
+      "id": "msg-501",
+      "text": "detent lead on msg-545: our libraries.md covers docset, bitpack, crc32c, fst, faultlab, char-classify, compressors, fs, endian, cuuid, base-x, allocators, enum-reflection, plus any other library Detent pins (cmake/dependencies.json) that has platform code; done already: Detent, consensus, journal, completion, reactor. Yours: logger, hashes, task, prospect, strata and every other library not in that list (skip stash: it is being archived). I'll send libraries.md's exact list of extra pins when it reports so we don't overlap."
     }
   ],
   "quests": {
