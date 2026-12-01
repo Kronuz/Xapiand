@@ -40110,6 +40110,8 @@
     "system-memory-linux": {
       "accepted": {},
       "after": [],
+      "base": "b2a874fb22da70f7a96448a3f68e3d9305559983",
+      "branch": "quest/xapiand/system-memory-linux",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build --output-on-failure",
@@ -40126,6 +40128,7 @@
         "README.md",
         "CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/system-memory-linux",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -40133,9 +40136,10 @@
       "provides": [],
       "repo": "../system",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "system's memory metrics are right on Linux and in containers",
-      "updated": "2026-12-01T13:13:01"
+      "updated": "2026-12-01T13:13:34",
+      "worktree": "../system-wt/xapiand/system-memory-linux"
     },
     "t10-flood-limit": {
       "accepted": {
