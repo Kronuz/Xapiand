@@ -12883,6 +12883,8 @@
     "delete-intent-sync": {
       "accepted": {},
       "after": [],
+      "base": "e904515c62c927449610c1daee8daf218793f762",
+      "branch": "quest/xapiand/delete-intent-sync",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -12905,9 +12907,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "The delete intent follows the flush mode and refuses a torn file",
-      "updated": "2026-12-01T13:15:34"
+      "updated": "2026-12-01T13:17:41",
+      "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "dir-shared-lock": {
       "accepted": {
