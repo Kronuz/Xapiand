@@ -346,7 +346,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
-| A2 | 261125-062417-e243ee (the build-test check at 888d24b5; reruns at 265e046e on ready for review) |
+| A2 | 261130-160401-2245b5 (the build-test check at aa94bf0a) |
 | A4 | pending: 173b02 (stable, leftover-stage, predates-term; c62cfd failed on catalog failed-open, see session 7); fails-without 702335, 356d6c, b575c9 |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
