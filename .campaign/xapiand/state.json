@@ -5986,6 +5986,18 @@
         "todo": "f932aa41"
       },
       "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review (docs/mechanisms/clean-close.md); probe jobs 261201-072553-927204 (release) and 261201-073018-11acac (ASan) running, their numbers fill the note's (e); then launch its durability review; new): `campaign set clean-close status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:34:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:34:47",
+      "by": "lead",
+      "closed": "answered Detent: measuring at t10 scale before any consensus/journal ask",
+      "id": "msg-476",
+      "text": "detent lead on msg-525 (rebase over a NoOp-only tail), read at consensus:901b677, nothing built. VERDICT: sound with conditions; but 'no new artifact' does not hold. Safety: a rebase is a LocalCheckpoint through B (last NoOp) with term log_term(B): accepted below applied_ (core.h:905-910), compacts through B (core.h:791-798), truncation never crosses commit (core.h:1361), AppendEntries prev check runs against (B, term) (core.h:1343-1344) as after any compaction. A follower installing it is keyed on {B, term} (core.h:1638, worker.h:996-998) and activates with applied_=B (core.h:867) while receiving P_b's bytes: safe only if your app accepts an image whose own position is below B, so strata's applied=base rule must cover install activation too, not just recovery. What it costs: the bundle binds base index/term, storage sequence and image identity (checkpoint.h:83-113), so a rebase needs a new small bundle artifact plus its seal (one more sync than your estimate); and the journal accepts only freshly prepared artifacts as dependencies (journal/include/journal/journal.h:428-432), so citing the existing image needs a journal change. Consensus: a predicate (base, applied] all NoOp; a Worker rebase mode skipping the app phases (worker.h:1042-1053) and encoding with the published image's descriptor (worker.h:1101); a Driver close step gated on the host's flag. CONDITION: the host still gates on last_effective_ <= P_b: consensus alone would rebase over the new term's NoOp that retires open chunked commands and then recover without retiring them. Membership excluded, as you said. Before I plan it (a journal quest plus a consensus quest; a new commitment to your campaign, so my owner decides): your numbers show 12.5 vs 1.9 ms per close; 350 shards x 10.6 ms is about 3.7 s serial, well under the 35 s overrun. Please send the measured stop time at 350 shards with and without the syncs (or a profile of where the 35 s goes), so the case rests on the bound it must meet."
     }
   ],
   "quests": {
