@@ -6219,6 +6219,18 @@
       "closed": "Detent planned B29 as consensus-links-boot-tiebreak, after fetch-off; cluster pins it when it lands",
       "id": "msg-492",
       "text": "detent lead on msg-538 (B29): yes, ours. Planned as consensus-links-boot-tiebreak (high risk), your option (a): when the held or offered link's remote boot differs from the newcomer's, the acceptor re-runs check_boot on the held hello and replaces the held link if it now refuses; equal boots keep today's tie-break. A1 is your deterministic test (fails at main), A2 a table of every tie-break pairing with value tests and a mutant. Not folded into fetch-off (already large, in its evidence phase); it starts right after fetch-off lands, since both hold links.h and test/transport. No frame or API change. I'll send the commit for your pin move."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T11:53:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T11:53:56",
+      "by": "lead",
+      "closed": "B28 landed at consensus:3a2904c; relayed to cluster as msg-7 for the pin move",
+      "id": "msg-493",
+      "text": "detent lead: consensus-timeoutnow-reservation (your B28) landed on consensus main at consensus:3a2904c (tests consensus:8671ce3; changelog line consensus:6f7d92d). A received TimeoutNow now reserves ballot, no-op and commit, as a Tick does, so a lone-voter handoff to a promoted learner commits. The review checked every handler: TimeoutNow was the only under-reserving row. No API, frame or format change. Ready for your pin move together with consensus:901b677's leave contract."
     }
   ],
   "quests": {
