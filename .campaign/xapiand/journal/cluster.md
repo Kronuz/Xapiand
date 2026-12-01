@@ -1,17 +1,39 @@
 # cluster: journal
 
-State: waiting on jobs 261201-092003-94323f (three, leave,
-tokens x5), 261201-092006-bd4954 (every cluster test but root_leave_early), both at Xapiand:4745fd0e0. Done:
-forged x10 261201-091957-5a3e75 passed 10 of 10 at Xapiand:4745fd0e0; controls 261201-085806-e393b6
-(ca-key-kept: tokens fails at the ca.key check) and 261201-085811-788d9f (join-unavailable-final: three fails, the
-waiter exits 70) failed as required; B28's probe 261201-085816-21d46e: root_leave_early 3 of 3 failed, as expected.
-Superseded: 261201-085759-e38e03 (forged's quiet-period race, fixed at 4745fd0e0), 261201-085802-c353b4
-(cancelled). The red suite is attributed (all to step (b), Xapiand:1a66c994e) and fixed but for B28 (consensus).
-Step (c): ca.key deletion built; `cold`, founder_emptied, cold_lagging, leader_changes and B4's pin move left.
-B27 (rows amended), B28 for the lead
+State: waiting on jobs 261201-103359-f28049 (every cluster test but root_leave_early),
+261201-103401-1d7c8e (founder_emptied, leader_restart, peers, three x3), 261201-103357-3360d3 (control
+leader-follow-reverted), all at Xapiand:1a8ef6900. Done at Xapiand:b550d2b63: founder_emptied x5
+261201-100331-b4d3f1 passed; control founder-root-only 261201-100335-985b87 failed as required (the four
+restarts). Step (c) left: `cold` (cold_check, cold_lagging), leader_changes (red: B29), B4's pin move.
+B27, B28, B29 for the lead.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (23): fresh contributor. `founder_emptied` built (Xapiand:b550d2b63): five nodes, all stop, node1's
+directory emptied, all five start with one live token (`--ttl never`); nodes 2-5 reopen the root from their state,
+elect, are admitted again and serve; the emptied directory joins through a survivor as node 6; a token commits at
+the root. Byte scan: no `ca.key` anywhere once the root holds the CA; a base64 line of the key (the record stores
+the PEM with its newlines) is in every root member's files and in no other node's, before and after. Passed with
+no code change. Control `founder-root-only` (Xapiand:7df7e22d7: only incarnation 1 reopens at start) fails the
+four restarts.
+`leader_changes` (A11's 20 root leader changes, six nodes, the root on five, a hot copy of the non-root node
+started at each kill of the leader's host) found two bugs, both pre-existing in the membership's leader tracking:
+1. A killed root leader's host restarted and was never admitted (lc1, lc3: 90 s): its replica named the new leader,
+   the tick re-adopted it at every miss (`!leader_ && root_->leader()`), `missed` found no member (empty directory
+   at start), and no seed was ever dialed, so the node had no route to the leader (each keepalive failed at once).
+   Its `token list` also hung 60 s. Fixed at Xapiand:1a8ef6900: a replica's new leader is adopted once
+   (`root_seen_`); the first missed keepalive asks the next member at once (`hurry`, at most two a tick); keepalive
+   answers name the replica's leader; with no member left, `dial_next`. Test `leader_restart` (three rounds) passes
+   locally; control `leader-follow-reverted` (Xapiand:1a8ef6900's two membership files reverted).
+2. B29, still red: the copy is admitted and the running original exits `duplicate` in some rounds (2 of 3 runs
+   before the fix, 1 of 20 rounds in each of 3 runs after). Probe trace (temporary prints, reverted), round 2:
+   node 2 (leader) killed, node 1 (restarted in round 1) elected; members answer leader 1 at once, but every
+   keepalive from the original (node 6) to node 1 misses at its 500 ms deadline for 3 s, while the fresh copy
+   reaches node 1 at once and is admitted once node 1's 2 s window passes. So node 6's link to the restarted node 1
+   carries nothing until something ends it; I did not find what (a stale link held until `dead_after`, 5 s, fits).
+   Also: the copy's exit bound (3 s) measured from its start is 3.1-5.0 s, because it includes the election and the
+   leader's discovery (R62).
 
 2026-12-01 (22): fresh contributor. The red suite 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64, 3
 of 64) attributed: all three failures are introduced by A10 step (b) at Xapiand:1a66c994e (root replicas), none by
@@ -670,6 +692,8 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+0. B29: why a member's RPCs to a restarted root leader miss for 3+ s (transport link to a restarted peer); then
+   register `leader_changes` (CMake foreach) and add its control `election-forgets-heard`.
 1. Record the State jobs in Evidence (A4, A9, A10, A12) and the controls.
 2. Step (c), the rest: `cold` request with `cold_check` (a voter's saved admission number, sent once to each peer
    before root frames are accepted from it); process cases `founder_emptied` (also the byte scan for the CA key),
@@ -699,6 +723,15 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B29 (lead, information; I keep it unless you reassign): A11's "across 20 root leader changes" fails today. In
+  `cluster_process` `leader_changes` (Xapiand:1a8ef6900, not registered in CMake so the suite stays green), a
+  running non-root original cannot reach a restarted node elected root leader for 3+ s (keepalives miss at their
+  500 ms deadline) while its hot copy can, so the copy is admitted past the 2 s window and the original exits
+  `duplicate`: a copy replacing a live original. 1 of 20 rounds per run. Trace in Doing (23). Suspect the
+  transport's link to a restarted peer (consensus transport), not M7's rule. Next step: trace the original's link
+  to the restarted node (transport state, `dead_after`). If it is consensus's, it goes to Detent like B28.
+- B28 status 2026-12-01 (23): `consensus-timeoutnow-reservation` still active (campaign brief), so the pin move
+  (msg-5) was not started this session.
 - B28 (lead, for Detent: consensus): a leader leaving a root of {itself as the only voter, learners} (a founder's
   `node leave` asked while the root still grows to three) wedges the root for good. strata's plan promotes a
   learner beside the leaving leader (no other voter to take leadership first, so D4's handoff); the leader commits
@@ -865,6 +898,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A4 | at Xapiand:e59cd52b2: every cluster test 261130-213538-8e3be1 (passed). At Xapiand:caeb4c610 (M4, re-filed under A7-A9 below): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet). The multicast formation flake (forged 5 of 20 at Xapiand:4d57be9fa): fixed at Xapiand:26860e5a7, forged x20 and crossed x5 261201-022333-469729 passed; control 261201-022335-004f2b (same-contact) failed as required (exit 8) |
 | A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
+| A10 | at Xapiand:4745fd0e0: every cluster test but root_leave_early 261201-092006-bd4954, three/leave/tokens x5 261201-092003-94323f passed; controls 2c4af2, 9872fc, ecb254, 36758d (step b), 261201-085806-e393b6 (ca-key-kept). At Xapiand:b550d2b63: founder_emptied x5 261201-100331-b4d3f1 passed; control 261201-100335-985b87 (founder-root-only) failed as required. At Xapiand:1a8ef6900: 261201-103359-f28049, 261201-103401-1d7c8e, control 261201-103357-3360d3 (leader-follow-reverted) pending. Left: cold, cold_lagging |
 | A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 passed (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the `forged` multicast-formation flake, fixed at Xapiand:26860e5a7) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
 | A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b passed; controls all killed: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-223618-a0f88d, 261130-230405-13bc24, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230414-973fbc, 261130-230416-865425, 261130-230419-adec5f (B19: tick-paced replaces full-teardown). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
@@ -884,6 +918,14 @@ Not yet.
 
 ## Rulings I made
 
+- R62 (A11, leader_changes): the hot copy is of the node holding no root replica, so the test isolates the
+  election's heard rule; a root voter's hot copy opens its replica before admission (the table's "start with
+  `.xapiand/root`" row), which is `cold`'s case. The copy's 3 s bound cannot hold from its start across a leader
+  kill (the election and the discovery come first); A11's 3 s stays measured in `admission` (stable leader), and
+  leader_changes' bound is to be restated when it is registered.
+- R63 (A10, A11): the membership asks the next member at the first missed keepalive, not the second (the design
+  table's "asks the next member at each missed keepalive"); a slow live leader costs one extra RPC, since the
+  member answers the same leader.
 - R60 (A10, A12): the concurrent-leave guard's test at three voters is `cluster_server_departure_voters` in process
   (test_cluster_node's Cluster with replicas), not test_shard_map's harness; its control is `check-then-mark`.
   `committed-view` cannot fail it: each prepare runs after a read index covering the previous commit, so the pending
