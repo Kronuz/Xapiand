@@ -8168,6 +8168,8 @@
     "clean-close": {
       "accepted": {},
       "after": [],
+      "base": "a1c20fc4d90cb02d8181ab9ad47623d04695e63d",
+      "branch": "quest/xapiand/clean-close",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -8195,9 +8197,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-01T07:03:14"
+      "updated": "2026-12-01T07:04:09",
+      "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
       "accepted": {
