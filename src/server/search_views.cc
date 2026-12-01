@@ -1549,7 +1549,68 @@ delete_database_view(Request& request)
 		co_return;
 	}
 
-	write_status_response(request, HTTP_STATUS_NOT_IMPLEMENTED);
+	auto query_field = query_field_maker(request, 0);
+	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	const std::string path(unsharded_path(request.endpoints[0].path).first);
+	if (path == ".xapiand" || strings::startswith(path, ".xapiand/")) {
+		THROW(ClientError, "Index {} is reserved and cannot be deleted", repr(path));
+	}
+
+	request.processing = std::chrono::steady_clock::now();
+
+	// Each shard's index first, then the settings: a DELETE retried after a crash between them finds the shards gone
+	// and still removes the settings, which name them (docs/mechanisms/index-delete.md).
+	auto& pool = *XapiandManager::manager(true)->database_pool;
+	const auto cancel = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
+	bool found = false;
+	for (const auto& endpoint : request.endpoints) {
+		if (!endpoint.is_local()) {
+			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));
+		}
+		try {
+			co_await pool.drop(endpoint, cancel);
+			found = true;
+		} catch (const engine::Error& error) {
+			if (error.kind != engine::errc::not_found) { throw; }
+		}
+	}
+	{
+		std::vector<std::string> ids{path};
+		if (request.endpoints.size() > 1) {
+			for (const auto& endpoint : request.endpoints) {
+				ids.push_back(endpoint.path);
+			}
+		}
+		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
+		for (const auto& id : ids) {
+			try {
+				co_await db_handler.delete_document(id, 0, false);
+				found = true;
+			} catch (const engine::Error& error) {
+				if (error.kind != engine::errc::not_found && error.kind != engine::errc::doc_not_found) { throw; }
+			}
+		}
+	}
+	XapiandManager::invalidate_settings(path);
+	if (!found) {
+		throw engine::Error(engine::errc::not_found, "No such database: " + path);
+	}
+
+	request.ready = std::chrono::steady_clock::now();
+
+	write_http_response(request, HTTP_STATUS_NO_CONTENT);
+
+	auto took = std::chrono::duration_cast<std::chrono::nanoseconds>(request.ready - request.processing).count();
+	L_TIME("Deleting database took {}", strings::from_delta(took));
+
+	Metrics::metrics()
+		.xapiand_operations_summary
+		.Add({
+			{"operation", "delete_database"},
+		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+		.Observe(took / 1e9);
 }
 
 

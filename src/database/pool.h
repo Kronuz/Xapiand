@@ -36,7 +36,8 @@
 #include <cstddef>              // for size_t
 #include <cstdint>              // for std::uint64_t
 #include <exception>            // for std::exception_ptr
-#include <functional>           // for std::function
+#include <functional>           // for std::function, std::less
+#include <map>                  // for std::map
 #include <memory>               // for std::shared_ptr
 #include <optional>             // for std::optional
 #include <mutex>                // for std::mutex
@@ -469,6 +470,22 @@ class DatabasePool {
 	// Starts the catalog's shutdown once; what it awaits ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
 
+	// The indexes a drop closed and whose next open deletes them, by key, with their groups (docs/mechanisms/index-delete.md).
+	std::mutex drops_mtx_;
+	std::map<std::string, std::uint64_t, std::less<>> drops_;   // under drops_mtx_
+	std::atomic<std::size_t> drops_pending_{0};                 // drops_.size(), read by every open without the lock
+
+	// The dropped indexes' files, moved out of their paths before anything of them is deleted: `<journal>.deleted`.
+	std::string dropped_directory() const;
+	// The drop `key` owes, taken by the open that pays it; none when it owes none.
+	std::optional<std::uint64_t> take_drop(std::string_view key);
+	bool dropping(std::string_view key);
+	// A drop's deletion, in the open of `path` after its close: the files move to the dropped directory (the point of
+	// no return), then the group and the files go. Every dropped directory left by a crash is finished by set_journal.
+	void drop_files(const std::string& path, std::uint64_t group);
+	void finish_dropped(const std::string& at, std::uint64_t group);
+	void finish_drops();
+
 public:
 	// `database_pool_size` is the open indexes the catalog's sweep keeps (soft_open). `readers_per_index` is the
 	// views of one index the host's threads hold at once (a search holds one per index it reads); a read past it
@@ -576,6 +593,16 @@ public:
 	// empty pin (one that closed was committed by its close), as does one whose open failed (C25). A requested
 	// `cancel` ends the wait with task::cancelled.
 	task::task<IndexPin> pin_chore(const Endpoint& endpoint, task::cancel_token cancel = {});
+
+	// Deletes the index at the endpoint's path (DELETE, docs/mechanisms/index-delete.md): once its holders let go it
+	// closes, and its next open, the drop's own, moves its files out of the path, deletes its group from the journal,
+	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
+	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
+	// only the wait for the first pin: once the close begins, the deletion runs to its end.
+	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
+
+	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
+	std::function<void(std::string_view step)> drop_step;
 
 	// The indexes something still holds (a pin, a transition), one line each. For the shutdown's report of what
 	// it abandoned.

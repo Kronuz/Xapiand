@@ -195,6 +195,11 @@ public:
 	// or lost, the open would create the group afresh.
 	bool holds(kronuz::consensus::GroupId id);
 
+	// Deletes group `id` from the journal (journal's Host::delete_group) when the journal holds it closed, on the loop,
+	// and drops the record its close kept here: nothing of it replays again. False when the journal holds no closed
+	// group `id` (none, deleted, or open). Blocks the calling thread, never the loop or a chore.
+	bool delete_group(kronuz::consensus::GroupId id);
+
 	// The journal's directory, as constructed: the pool refuses an index path inside it.
 	const std::string& directory() const noexcept { return directory_; }
 

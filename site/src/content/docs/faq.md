@@ -52,8 +52,8 @@ release and restore them here; see [Upgrading](/Xapiand/upgrade#upgrading-from-1
 
 ---
 ### How do I delete an index?
-There is no request for it: `DELETE /index/` answers `501 Not Implemented`. You
-can delete the documents of an index one by one.
+`DELETE /index/` deletes it, with its documents, schema and settings; see
+[Delete Index](/Xapiand/reference-guide/indexes/delete-api).
 
 ---
 ### How large can a request be?
