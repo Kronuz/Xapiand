@@ -29373,7 +29373,62 @@
       "updated": "2026-11-08T15:41:07"
     },
     "prospect-min-should-match": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-11-30T23:09:46",
+          "base": "c99e6bed2854c560be6de5cf09797c4af1bcf34a",
+          "blobs": {
+            "CHANGELOG.md": "100644:b1305b1a68a7b31968e3df101bf0c78107eaafb6",
+            "CMakeLists.txt": "100644:f3c85abe4bda047320f7a47e9510a7ea8efd3299",
+            "bench/quick/min_should_match_ab.sh": "100755:40e554aaaf2e56a3b47a00f5bd1dd4509a247bed",
+            "bench/quick/min_should_match_bench.cc": "100644:1dc78a5e02d37bae8c4e150aa7dcb7f8ebe6e731",
+            "docs/mechanisms/query-operators.md": "100644:b5ce840ae0b1f37493506a725782249f707230a0",
+            "include/prospect/operators.hh": "100644:1713c7974906572758afdaedbc906d86d7c9de24",
+            "include/prospect/search.hh": "100644:0a499384349e9e5288b44702536f624d00bd950c",
+            "test/min_should_match_mutants.py": "100755:6789f7cb7413cf3a950be134d41e5c636f40c27c",
+            "test/min_should_match_reads.hh": "100644:aeaf87c670a11b63cccd1929307439d6b6f2cde6",
+            "test/min_should_match_test.cc": "100644:435d404f9b3f14f2e37a81d17ab460a166276d47"
+          },
+          "by": "review",
+          "commit": "885f78607627377fc9782d030a1837f257bf32e1",
+          "criteria": "7992ea154534d83f",
+          "diffs": {
+            "CHANGELOG.md": "996e8a5765f8dd50",
+            "CMakeLists.txt": "97e4e9248b382d61",
+            "bench/quick/min_should_match_ab.sh": "66121f9cfd3370d8",
+            "bench/quick/min_should_match_bench.cc": "ac2f6957c31777e9",
+            "docs/mechanisms/query-operators.md": "311d7127bde42090",
+            "include/prospect/operators.hh": "8eee17ae596c027d",
+            "include/prospect/search.hh": "5e320a354c037ffe",
+            "test/min_should_match_mutants.py": "9007fcf665695998",
+            "test/min_should_match_reads.hh": "0816904562eaa8b0",
+            "test/min_should_match_test.cc": "d860add46160be1a"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                  "commit": "885f78607627377fc9782d030a1837f257bf32e1",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261130-224503-a1d86c",
+                  "level": "light",
+                  "seconds": 582.5,
+                  "state": "done",
+                  "what": "prospect-min-should-match check build-test at 885f78607627"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "16141003728c511a28fcb64740ca5a039d77ac63",
+          "reviewed": "fdd3ecd4c26a747b5e73f7b15bf886ec3ded4eb3",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "c99e6bed2854c560be6de5cf09797c4af1bcf34a",
       "branch": "quest/xapiand/prospect-min-should-match",
@@ -29398,7 +29453,9 @@
       ],
       "journal": "../Xapiand-wt/xapiand/prospect-min-should-match",
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "",
       "needs": [],
       "provides": [
@@ -29408,7 +29465,7 @@
       "risk": "normal",
       "status": "review",
       "title": "prospect: an OR that matches documents with at least N of its subqueries",
-      "updated": "2026-11-30T21:55:26",
+      "updated": "2026-11-30T23:09:46",
       "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
     },
     "prospect-perf-phrases": {
