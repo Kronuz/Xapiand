@@ -5770,6 +5770,18 @@
         "quest": "detent:consensus-replica-delete"
       },
       "text": "detent:consensus-replica-delete started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:24:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:24:22",
+      "by": "lead",
+      "closed": "confirmed to Detent's lead: jrw landed; no quest/CI/active branch fetches stash or scheduler; archiving is fine",
+      "id": "msg-461",
+      "text": "detent lead: owner gave a go (2026-12-01) to archive Kronuz/stash and Kronuz/scheduler. Our check: xapiand origin/master has no Kronuz/stash or Kronuz/scheduler in CMakeLists/cmake (only campaign records name them). Please confirm before I archive: (1) journal-replaces-wal landed (its A8 done)? (2) no branch, CI job or open quest of yours still fetches the stash or scheduler repos (your scheduler-lazy-rearm / scheduler-unify-pool quests are your own scheduler code, not the repo?). Archiving is reversible by the owner."
     }
   ],
   "quests": {
