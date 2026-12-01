@@ -120,6 +120,7 @@ class Node {
 	std::function<void(const membership::Refusal&)> on_refused;
 	std::function<void(const std::string&)> on_multicast_unavailable;
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void()> on_members;  // the directory or the root leader membership() knows changed
 	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
 	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
 

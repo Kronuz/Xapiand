@@ -180,6 +180,15 @@ struct Server::Impl {
 			if (out)
 				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
 		};
+		c.on_members = [members = options.on_members, &c] {
+			if (!members)
+				return;
+			std::vector<ServerMember> out;
+			const auto leader = c.membership().leader();
+			for (const auto& [node, m] : c.membership().directory())
+				out.push_back({node, m.name, m.peer, node == leader});
+			members(std::move(out));
+		};
 		n_admission(c);
 		c.on_retired = [this] {
 			const auto line = "node " + std::to_string(identity.node) + " left cluster " + hex(identity.cluster) +
@@ -482,6 +491,8 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 		i.log(ServerOptions::Level::notice, "cluster: joined cluster " + hex(i.identity.cluster) + " as node " + std::to_string(i.identity.node));
 	if (i.identity.node != 1 || std::filesystem::exists(i.state / "open"))
 		i.make_node();
+	else if (i.options.on_members)
+		i.options.on_members({{i.identity.node, i.options.name, {}, true}});
 	i.control = std::make_unique<ControlSocket>(i.state / "control.sock", [&i](ControlRequest r, std::function<void(ControlAnswer)> done) {
 		i.route(std::move(r), std::move(done));
 	}, ::geteuid());
@@ -518,19 +529,6 @@ std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();
 	return node ? node->port() : 0;
-}
-
-std::vector<ServerMember> Server::members() {
-	auto* c = impl_->running.load();
-	if (!c || !c->running())
-		return {};
-	return c->at_home([c] {
-		std::vector<ServerMember> out;
-		const auto leader = c->membership().leader();
-		for (const auto& [node, member] : c->membership().directory())
-			out.push_back({node, member.peer, node == leader});
-		return out;
-	});
 }
 
 int control_command(const std::string& state, const std::string& method, const std::string& target) {

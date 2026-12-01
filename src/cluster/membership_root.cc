@@ -100,7 +100,7 @@ RootSnapshot collect(const sp::view& v) {
 		if (n.state == sp::node_state::retired) {
 			return;
 		}
-		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin});
+		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin, 0, n.name});
 		if (n.state == sp::node_state::leaving) {
 			s.leaving[s.members.back().node] = held(v, s.root, s.members.back().node);
 		}

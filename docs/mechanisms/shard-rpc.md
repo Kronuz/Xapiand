@@ -57,7 +57,7 @@ add fields), and throws `Malformed` on anything else; `request<T>(call)` answers
 | `info` | groups | a map by group id |
 | `keepalive` | name, HTTP and peer addresses, boot id, groups held | the root leader this node knows, the directory's version, the root epoch it last heard |
 | `placement` | the operation (record, paths, create), the path or prefix, a create's shards and `rf` | the leader's root epoch, the namespace record's bytes (`strata::placement`'s encoding) or none, the paths; `not_leader` naming the leader elsewhere |
-| `directory` | the version the caller applied | the version and each member's node id and cluster port, in node order |
+| `directory` | the version the caller applied | the version and each member's node id, cluster port, pin, admitted boot and name, in node order |
 
 `forward_write` and `get` relay the HTTP request itself, so the node that serves it runs the same
 handler a local request runs, and `hops` counts relays for D8's bound.

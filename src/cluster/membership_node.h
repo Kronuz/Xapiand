@@ -147,6 +147,7 @@ class Membership {
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void(NodeId)> on_leader;  // the root leader this node knows moved (0: none)
 	std::function<void(std::uint64_t)> on_root;  // the root epoch the root leader answers moved
 	// M7: an offer to save before it is presented, off the loop: `saved` runs from any thread once
 	// it is durable (false: not saved, the old number is presented again). No keepalive goes out
@@ -179,6 +180,7 @@ class Membership {
 	void keepalive(NodeId to);
 	void answered(NodeId from, const rpc::KeepaliveAnswer& answer);
 	void missed(NodeId to);
+	void set_leader(NodeId leader);  // and on_leader when it moved
 	void hurry();
 	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);

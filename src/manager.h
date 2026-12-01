@@ -35,6 +35,7 @@
 #include <string_view>                        // for std::string_view
 #include <vector>                             // for std::vector
 
+#include "atomic_shared_ptr.h"                // for atomic_shared_ptr
 #include "base_x.hh"                          // for Base62
 #include "database/utils.h"                   // for UNKNOWN_REVISION
 #include "endpoint.h"                         // for Endpoint
@@ -51,7 +52,7 @@
 class MsgPack;
 
 namespace http { class HttpAsioService; }
-namespace cluster { class Server; }
+namespace cluster { class Server; struct ServerMember; }
 namespace engine { class AsioHost; }
 class DatabasePool;
 class SchemasLRU;
@@ -121,6 +122,8 @@ public:
 	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
 	std::unique_ptr<cluster::Server> cluster_server;
 	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped
+	// The directory as the cluster side last applied it, for `GET /`'s `nodes`; null with no cluster side.
+	atomic_shared_ptr<const std::vector<cluster::ServerMember>> cluster_nodes;
 
 	std::unique_ptr<SchemasLRU> schemas;
 	std::unique_ptr<DatabasePool> database_pool;

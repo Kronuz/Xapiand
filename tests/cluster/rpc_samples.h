@@ -89,7 +89,7 @@ inline std::vector<std::string> envelopes() {
 			cluster::rpc::Keepalive{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12}.encode(),
 			cluster::rpc::KeepaliveAnswer{3, 99, max64}.encode(),
 			cluster::rpc::DirectoryRequest{max64}.encode(),
-			cluster::rpc::DirectoryAnswer{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a')}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}}.encode(),
+			cluster::rpc::DirectoryAnswer{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}}.encode(),
 			cluster::rpc::PlacementRequest{cluster::rpc::PlacementRequest::Op::create, "twitter/user", 4, 3}.encode(),
 			cluster::rpc::PlacementAnswer{max64, std::string("\x01\x03\x00", 3), {"twitter", "twitter/user"}}.encode(),
 			cluster::rpc::DepartureRequest{cluster::rpc::DepartureRequest::Op::remove, max64, true}.encode(),

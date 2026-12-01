@@ -81,9 +81,10 @@ void test_codec() {
 	for (const auto a : {Cold::accepted, Cold::stale, Cold::wait})
 		CHECK(rpc::ColdReply::decode(rpc::ColdReply{a}.encode()) == rpc::ColdReply{a});
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
-	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
+	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[1].boot == max64);  // the admitted boot (M7)
+	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[0].name == "node1");  // its record's name (`GET /`)
 	CHECK(rpc::DirectoryAnswer::decode(rpc::DirectoryAnswer{3, {}}.encode()).members.empty());
 }
 

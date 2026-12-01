@@ -155,6 +155,12 @@ void Node::start() {
 		save_peers();
 		if (on_directory)
 			on_directory(version, members);
+		if (on_members)
+			on_members();
+	};
+	membership_->on_leader = [this](NodeId) {
+		if (on_members)
+			on_members();
 	};
 	if (root_) {
 		// The keepalive table at the root leader, as strata's repair reads it (ms, steady clock).

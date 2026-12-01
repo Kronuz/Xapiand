@@ -32,6 +32,7 @@ cold_lagging   a cold start checks root voters against their own copies: a backu
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -244,6 +245,19 @@ def http_status(port: int, method: str, path: str) -> tuple[int, str]:
         return e.code, e.read().decode(errors="replace")
 
 
+def nodes_view(port: int) -> tuple[set[str], list[str]] | None:
+    """`GET /`'s `nodes`: the names it lists and those it marks leader; None without the list."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            nodes = json.loads(r.read()).get("nodes")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(nodes, list):
+        return None
+    return {str(n.get("name")) for n in nodes}, [str(n.get("name")) for n in nodes if n.get("leader")]
+
+
 def test_single(binary: str, root: Path) -> None:
     """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
     started = time.monotonic()
@@ -274,6 +288,8 @@ def test_single(binary: str, root: Path) -> None:
                 break
             time.sleep(min(2.5, max(0.1, 10.0 - (time.monotonic() - started))))
         check(not (node.data / ".xapiand" / "root").exists(), "it makes no root directory until a token")
+        view = nodes_view(node.http)
+        check(view == ({"solo"}, ["solo"]), f"GET / lists the node alone, leading ({view})")
         for method, path in (
             ("GET", "/:cluster/tokens"),
             ("POST", "/:cluster/tokens"),
@@ -412,6 +428,16 @@ def test_three(binary: str, root: Path) -> None:
                 until(lambda node=node: bool(three.search(node.text())), 10.0),
                 f"{node.name} applies a directory of three",
             )
+        # B8: every node's GET / lists the directory by name, with one root leader they agree on.
+        names = {"node1", "node2", "node3"}
+        views: list[tuple[set[str], list[str]] | None] = []
+
+        def agreed() -> bool:
+            views[:] = [nodes_view(node.http) for node in nodes]
+            leaders = {tuple(v[1]) for v in views if v is not None}
+            return all(v is not None and v[0] == names and len(v[1]) == 1 for v in views) and len(leaders) == 1
+
+        check(until(agreed, 10.0), f"each GET / lists node1-3 and the same one leader ({views})")
         check(
             re.search(rf"joined cluster {cluster_id} as node [23]\b", nodes[1].text()) is not None,
             "node2 logs its join, naming the cluster",

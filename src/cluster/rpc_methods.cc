@@ -378,6 +378,7 @@ std::string DirectoryAnswer::encode() const {
 		e["p"] = member.peer;
 		e["k"] = member.pin;
 		e["b"] = member.boot;
+		e["n"] = member.name;
 		a.push_back(std::move(e));
 	}
 	m["m"] = std::move(a);
@@ -398,7 +399,7 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 		DirectoryAnswer r;
 		r.version = u64(at(m, "v"));
 		for (const auto& e : array(at(m, "m"))) {
-			Member member{u64(at(e, "i")), str(at(e, "p")), str(at(e, "k")), u64(at(e, "b"))};
+			Member member{u64(at(e, "i")), str(at(e, "p")), str(at(e, "k")), u64(at(e, "b")), str(at(e, "n"))};
 			if (member.pin.size() != 32)
 				throw Malformed("shard rpc: a directory pin is not 32 bytes");
 			if (!member.node || (!r.members.empty() && member.node <= r.members.back().node))

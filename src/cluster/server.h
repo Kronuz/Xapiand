@@ -37,6 +37,14 @@ namespace cluster {
 
 inline constexpr std::uint16_t default_cluster_port = 9880;
 
+// One node of the directory as this node applied it (`GET /`'s `nodes`).
+struct ServerMember {
+	std::uint64_t node = 0;
+	std::string name;     // its keepalive's name, as its record holds it
+	std::string peer;     // its cluster port, host:port; empty for a cluster of one with its port closed
+	bool leader = false;  // it leads the root group, as this node knows
+};
+
 struct ServerOptions {
 	// The state directory: node.key, node.pem and ca.pem (ca.key on a founder), the `open` marker
 	// once a token was made, and the local socket `control.sock`; made 0700.
@@ -61,13 +69,11 @@ struct ServerOptions {
 	std::function<void()> on_retired;
 	enum class Level { notice, warning };
 	std::function<void(Level, const std::string&)> log;  // liveness, refusals, joins; never a secret
+	// The directory and its root leader each time either moves, on a cluster loop; a cluster of one
+	// with its port closed is this node alone, leading, given once from the constructor.
+	std::function<void(std::vector<ServerMember>)> on_members;
 };
 
-struct ServerMember {
-	std::uint64_t node = 0;
-	std::string peer;     // its cluster port, host:port
-	bool leader = false;  // it leads the root group
-};
 
 // M7: this boot was refused (`stale` or `duplicate`) before it served; nothing was opened, so
 // the process may exit at once. The message is the refusal's line.
@@ -90,7 +96,6 @@ class Server {
 
 	std::uint64_t node() const noexcept;
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
-	std::vector<ServerMember> members();  // the directory as this node applied it
 
   private:
 	struct Impl;

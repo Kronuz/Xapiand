@@ -439,7 +439,7 @@ void Membership::tick() {
 		if (!liveness_) {
 			lead();
 		}
-		leader_ = self_;
+		set_leader(self_);
 		if (presenting() && !admitting_self_ && !saving_) {
 			// The leader admits itself by the same step, with no keepalive.
 			admitting_self_ = true;
@@ -470,13 +470,13 @@ void Membership::tick() {
 	} else {
 		liveness_.reset();
 		if (leader_ == self_) {
-			leader_ = 0;
+			set_leader(0);
 		}
 		// A root replica's new leader is adopted once; when it does not answer, members and seeds are asked.
 		if (const NodeId r = root_ ? root_->leader() : 0; r != root_seen_) {
 			root_seen_ = r;
 			if (r && r != self_) {
-				leader_ = r;
+				set_leader(r);
 			}
 		}
 		hurry_ = 2;
@@ -611,7 +611,7 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 		fetch(from, version_);
 	}
 	if (answer.leader && answer.leader != self_) {
-		leader_ = answer.leader;
+		set_leader(answer.leader);
 		if (answer.leader != from) {
 			hurry();  // a redirect: the leader is asked at once
 		}
@@ -651,10 +651,20 @@ std::optional<NodeId> Membership::next_member(NodeId after) const {
 	return next(reached_, [](NodeId n) { return n; });
 }
 
+void Membership::set_leader(NodeId leader) {
+	if (leader == leader_) {
+		return;
+	}
+	leader_ = leader;
+	if (on_leader) {
+		on_leader(leader_);
+	}
+}
+
 void Membership::missed(NodeId to) {
 	// Another member names the leader it knows, asked at once; with none left, the seeds again.
 	if (to == leader_) {
-		leader_ = 0;
+		set_leader(0);
 	}
 	contact_ = next_member(to).value_or(0);
 	if (contact_) {

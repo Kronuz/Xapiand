@@ -903,6 +903,9 @@ XapiandManager::start_cluster()
 		L_CRIT("{}", line);
 		sig_exit(-EX_CONFIG);  // another boot of this node was admitted while this one was cut off (M7)
 	};
+	o.on_members = [this](std::vector<cluster::ServerMember> members) {
+		cluster_nodes.store(std::make_shared<const std::vector<cluster::ServerMember>>(std::move(members)));
+	};
 	o.on_retired = [this] {
 		cluster_retired.store(true);
 		sig_exit(SIGTERM);  // a clean stop; run() deletes the data once everything closed (M6)

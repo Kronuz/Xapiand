@@ -123,6 +123,20 @@ so no keepalive or announcement leaves a stopping node. Liveness transitions, re
 directory applied are logged (`cluster: node 3 suspect -> down`, `cluster: directory version 3, 3
 members`).
 
+`GET /` (and `:info`) lists the directory as `nodes`: each member's id, name, cluster port and
+whether it leads the root, as this node knows. The name is its keepalive's, which its node record
+holds; the `directory` answer carries it. The HTTP side never waits on a cluster loop: the server
+hands each new view to `ServerOptions::on_members` on the home loop, and the manager keeps the last
+one in an atomic shared pointer that `node_obj` reads.
+
+| Event (home loop unless named) | `nodes` reads |
+|---|---|
+| a founder starts with its port closed (constructor, main thread) | this node alone, leading, with no cluster port |
+| a directory applied (`on_directory`) | its members, the leader flag on the root leader this node knows |
+| the root leader this node knows moves (`Membership::on_leader`, 0 for none) | the same members, the flag moved or on none |
+| the server stops | the last view, until the process exits |
+| no cluster side (a build without TLS) | no `nodes` key |
+
 ## The local socket
 
 The membership routes are served only on `control.sock` (`src/cluster/control.h`), never on HTTP,
@@ -458,8 +472,9 @@ has them, as on Linux CI). The multicast cases skip (77) where
 no interface carries multicast, except under CI.
 
 `tests/cluster/test_cluster_process.py` runs the server binary: `single` (no cluster option: the HTTP
-port alone, no UDP socket, no root directory) and `three` (three processes from one seed apply a
-directory of three, node 1 holds the root, a killed node is logged `down` within 2 s, each stops on
+port alone, no UDP socket, no root directory, `GET /` lists it alone, leading) and `three` (three
+processes from one seed apply a directory of three, each `GET /` lists the three by name and the same
+one leader, node 1 holds the root, a killed node is logged `down` within 2 s, each stops on
 SIGTERM with exit 0), `rejoin` (a joiner of a one-use token killed once it runs, its directory cut
 back to the key alone, as a kill after the root's commit leaves it, comes back as the same node
 with the same token, and the use stays spent). `leave` (A12: `node leave` on the root's node refused

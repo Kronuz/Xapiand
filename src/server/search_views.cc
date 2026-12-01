@@ -42,6 +42,7 @@
 #include <lua.h>                              // for LUA_VERSION_MAJOR, LUA_VERSION_MINOR
 #endif
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
+#include "cluster/server.h"                 // for cluster::ServerMember
 #include "database/handler.h"               // for DatabaseHandler, DocIndexer
 #include "database/wide_search.h"           // for wide_search::resolve
 #include "engine/host_asio.h"               // for engine::AsioHost
@@ -798,6 +799,20 @@ node_obj()
 			} },
 		} },
 	});
+
+	// The node directory as the cluster side last applied it, and the root leader this node knows.
+	const auto manager = XapiandManager::manager();
+	if (const auto members = manager ? manager->cluster_nodes.load() : nullptr) {
+		auto nodes = MsgPack::ARRAY();
+		for (const auto& m : *members) {
+			MsgPack node({ { "id", m.node }, { "name", m.name }, { "leader", m.leader } });
+			if (!m.peer.empty()) {
+				node["cluster"] = m.peer;
+			}
+			nodes.push_back(std::move(node));
+		}
+		obj["nodes"] = std::move(nodes);
+	}
 
 	return obj;
 }
