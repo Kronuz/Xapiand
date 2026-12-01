@@ -19328,9 +19328,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T00:14:10",
+      "updated": "2026-12-01T00:34:04",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
