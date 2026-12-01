@@ -239,7 +239,6 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 			return;
 		case AdmissionOutcome::duplicate:
 			if (admitted_) {
-				end(a);
 				return;
 			}
 			if (duplicate_ends(duplicate_since_, now, options_.duplicate_retry)) {
