@@ -1,6 +1,6 @@
 # index-delete: journal
 
-State: fix round 1 built (84334ce7b, b3fbde3f0); waiting on jobs, gate bench being written
+State: waiting on jobs 261201-013553-24a0be 261201-012252-7f8772 261201-012254-83c917 261201-012510-33c239 261201-012458-e9f831 261201-012500-05bccb
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
@@ -21,10 +21,22 @@ Fix round 1 (review CHANGES, F1-F5), design passed (msg-1). Built at 84334ce7b +
 - Local: all pass; the settings-epoch mutant fails as predicted (500 "Inconsistency in number
   of replicas", the reviewer's wedge).
 
-Jobs at b3fbde3f0: pass 261201-012237-1893b3 (A1, A3); race probe 261201-012239-3b6384;
-mutants (--fails-without) reserved-pool 261201-012241-79aa2a, reserved-view 261201-012243-824a51,
-no-gate 261201-012244-1d0c3f, no-recovery 261201-012246-d557aa, schema-epoch 261201-012248-c07e03,
-settings-epoch 261201-012250-5988a8, no-forget 261201-012252-7f8772, version-zero 261201-012254-83c917.
+Jobs (fix round 1, head b3fbde3f0 / 8a587687a):
+- F1=261201-012237-1893b3 (pass: live-node strata 400, no settings; `strata` first segment created;
+  pool test) + 261201-012241-79aa2a (reserved-pool mutant fails) + 261201-012243-824a51 (reserved-view
+  mutant fails).
+- F2=261201-012237-1893b3 (write during delete waits) + 261201-012244-1d0c3f (no-gate mutant fails)
+  + 261201-012239-3b6384 (reviewer's race_probe_wedge recreate 25: 0 broken, 0 wedged).
+  Gate cost A/B+A/A (exclusive): 261201-012510-33c239 pending (base build 261201-012446-ecf1b5 done).
+- F3=261201-012237-1893b3 (kill -9 at 7 points + restart: whole) + 261201-013553-24a0be (no-recovery
+  mutant, pending; 261201-012246-d557aa was 126: the mutant's check matched any '}', fixed 8a587687a).
+- F4=261201-012237-1893b3 (schema load, settings reload across a delete) + 261201-012248-c07e03
+  (schema-epoch mutant fails) + 261201-012250-5988a8 (settings-epoch mutant fails).
+- F5: the lead's ctest registration is reverted (Xapiand:3355d5728); the test is portable now
+  (default TMPDIR, nobody as root). Cite once re-landed.
+- Round 2 regressions: no-forget 261201-012252-7f8772, version-zero 261201-012254-83c917 (pending).
+- A2 rerun 261201-012502-aceca4 passed; A2 --fails-without 261201-012458-e9f831, A4 docs E2E
+  261201-012500-05bccb (pending).
 
 ## Next
 
