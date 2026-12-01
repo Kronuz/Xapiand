@@ -138,6 +138,37 @@ void Membership::serve() {
 			admit_here(from, k, answer, std::move(reply));
 		});
 	});
+	// M7 while the root has no leader: a root voter's number against this replica's own copy.
+	service_.serve(rpc::Method::cold, [this](std::shared_ptr<rpc::ServerCall> call) {
+		auto c = rpc::request<rpc::ColdRequest>(*call);
+		if (!c) {
+			return;
+		}
+		post([this, call, from = call->node(), c = *c] {
+			auto a = ColdAnswer::wait;
+			if (!running_ || !root_) {
+			} else if (leading()) {
+				// The leader's records, unless the admitted boot is another one heard in the window.
+				if (!liveness_) {
+					lead();
+				}
+				const auto rec = root_->admission(from);
+				if (!rec.boot || rec.boot == c.boot || !liveness_->duplicate(from, rec.boot, c.boot, Clock::now())) {
+					a = cold_check(rec, c.number);
+				}
+			} else if (standing_ != Liveness::up) {
+				a = root_->cold(from, c.number);  // no root leader answers here: this replica's copy
+			}
+			if (a == ColdAnswer::accepted && c.boot) {
+				cold_[from] = c.boot;
+				opens(from);
+			}
+			const rpc::ColdReply reply{a == ColdAnswer::accepted ? rpc::ColdReply::Answer::accepted
+									   : a == ColdAnswer::stale  ? rpc::ColdReply::Answer::stale
+																 : rpc::ColdReply::Answer::wait};
+			call->post([call, bytes = reply.encode()]() mutable { call->reply(std::move(bytes)); });
+		});
+	});
 	service_.serve(rpc::Method::directory, [this](std::shared_ptr<rpc::ServerCall> call) {
 		if (!rpc::request<rpc::DirectoryRequest>(*call)) {
 			return;
@@ -298,6 +329,10 @@ std::uint64_t boot_of(const kronuz::consensus::Identity& id) noexcept {
 }
 
 std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
+	if (options_.admit && root_) {
+		boots_[peer] = hello.boot;
+		opens(peer);
+	}
 	if (leading()) {
 		if (!liveness_) {
 			lead();
@@ -319,6 +354,59 @@ std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
 void Membership::boot_refused(NodeId, std::uint32_t reason) {
 	if (running_ && reason == std::uint32_t(BootCheck::duplicate)) {
 		admission_step(AdmissionOutcome::duplicate, 0);
+	}
+}
+
+// M7's root gate: a peer's root frames pass while its hello's boot is the one a `cold` answer here
+// accepted, or the one the applied directory admitted.
+void Membership::opens(NodeId peer) {
+	const auto boot = boots_.find(peer);
+	const auto accepted = cold_.find(peer);
+	const auto member = directory_.find(peer);
+	const bool open = boot != boots_.end() && boot->second &&
+		((accepted != cold_.end() && accepted->second == boot->second) || (member != directory_.end() && member->second.boot == boot->second));
+	if (open == passing_.count(peer) > 0) {
+		return;
+	}
+	if (open) {
+		passing_.insert(peer);
+	} else {
+		passing_.erase(peer);
+	}
+	root_->pass(peer, open);
+}
+
+// Before admission, or while no root leader answers: this boot's saved number to each root peer
+// that has not accepted it, one call per peer at a time; a `stale` answer ends the boot.
+void Membership::cold() {
+	if (!options_.admit || !root_ || refused_ || leading() || (admitted_ && standing_ == Liveness::up)) {
+		return;
+	}
+	for (const NodeId peer : root_->peers()) {
+		if (accepted_by_.count(peer) || !asking_.insert(peer).second) {
+			continue;
+		}
+		client_.unary(peer, rpc::Method::cold, rpc::ColdRequest{options_.boot, number_}.encode(), {},
+					  rpc::Clock::now() + options_.timing.interval, [this, peer](std::optional<rpc::Failure> failure, rpc::Reply reply) {
+						  std::optional<rpc::ColdReply> answer;
+						  if (!failure) {
+							  try {
+								  answer = rpc::ColdReply::decode(reply.envelope);
+							  } catch (const rpc::Malformed&) {
+							  }
+						  }
+						  post([this, peer, answer] {
+							  asking_.erase(peer);
+							  if (!answer || !running_) {
+								  return;
+							  }
+							  if (answer->answer == rpc::ColdReply::Answer::accepted) {
+								  accepted_by_.insert(peer);
+							  } else if (answer->answer == rpc::ColdReply::Answer::stale) {
+								  admission_step(AdmissionOutcome::stale, 0);
+							  }
+						  });
+					  });
 	}
 }
 
@@ -399,6 +487,7 @@ void Membership::tick() {
 			keepalive(to);
 		}
 	}
+	cold();
 	judge();
 	ticker_.expires_after(options_.timing.interval);
 	ticker_.async_wait([this, alive = alive_](asio::error_code e) {
@@ -657,6 +746,9 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	}
 	directory_ = std::move(next);
 	root_members_ = std::move(root);
+	for (const auto& [peer, boot] : boots_) {
+		opens(peer);
+	}
 	const bool newer = version != version_;
 	version_ = version;
 	if (admitted_ && !refused_ && !hello_version_) {

@@ -9,6 +9,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-01 (25): fresh contributor. Master merged (Xapiand:140b672e2). Step (c)'s `cold` built: a `cold` method
+(boot, saved admission number) sent each interval to every root peer while this replica knows no leader, until the
+peer accepts; answered by `cold_check` on the answerer's own applied copy (read on the chore between entries, only
+while leaderless and once applied reaches its known commit), `wait` while it knows a leader; `stale` ends the boot.
+The root gate (`Groups::gate`/`pass`, on with M7): a peer's root frames pass while its hello's boot is the one a
+`cold` here accepted or the applied directory admitted. Note and lifecycle rows in docs/mechanisms/cluster-membership.md.
+Test `cluster_process` `cold_lagging`; controls planned `cold-any-number`, `cold-stale-above`, `root-ungated`.
+
 2026-12-01 (24): fresh contributor. Jobs at Xapiand:1a8ef6900: 261201-103401-1d7c8e (founder_emptied,
 leader_restart, peers, three x3) passed; control leader-follow-reverted 261201-103357-3360d3 failed as required;
 suite 261201-103359-f28049 failed 1 of 67, `cluster_server_root` (lead's msg: attribute first).

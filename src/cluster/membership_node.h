@@ -82,6 +82,13 @@ class Root {
 	virtual void admit(NodeId, std::uint64_t, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) {
 		done(AdmitAnswer{Admission::admitted, number});
 	}
+	// M7 while no root leader answers: this replica's answer to `node` presenting `number`, by
+	// cold_check on its own applied copy, read once asked; `wait` until it holds one.
+	virtual ColdAnswer cold(NodeId, std::uint64_t) { return ColdAnswer::wait; }
+	// The other nodes the replica's configuration names: where this node's `cold` goes.
+	virtual std::vector<NodeId> peers() const { return {}; }
+	// Lets `node`'s root frames through, or drops them again.
+	virtual void pass(NodeId, bool) {}
 };
 
 // Why a seed dial found no node of this cluster: a PinFault's name (unverified, unpinned, cluster,
@@ -188,6 +195,9 @@ class Membership {
 	void admission_step(AdmissionOutcome a, std::uint64_t number);
 	void admit_here(NodeId node, const rpc::Keepalive& k, rpc::KeepaliveAnswer answer, std::function<void(rpc::KeepaliveAnswer)> reply);
 	bool presenting() const;
+	void cold();
+	void opens(NodeId peer);
+
 
 	kronuz::consensus::transport::HostTransport& transport_;
 	rpc::Client& client_;
@@ -222,6 +232,11 @@ class Membership {
 	Clock::time_point admitted_at_;
 	std::optional<Clock::time_point> duplicate_since_;
 	std::set<NodeId> admitting_;  // at the leader: nodes whose admission step is in flight
+	// M7's root gate (docs/mechanisms/cluster-membership.md, "Root replicas"): each peer's boot as
+	// its last hello carried it, the boot a `cold` answer here accepted, the peers whose root frames
+	// pass, and the peers this boot's `cold` is in flight to or was accepted by.
+	std::map<NodeId, std::uint64_t> boots_, cold_;
+	std::set<NodeId> passing_, asking_, accepted_by_;
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

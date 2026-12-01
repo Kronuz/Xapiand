@@ -351,11 +351,13 @@ struct RootRecords::Group {
 	std::atomic<int> inflight{0};
 	NodeId self, incarnation;
 	cs::Identity cluster;
+	task::scheduler_ref chore;
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
 	Group(Groups& groups_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
-		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), incarnation(incarnation_), cluster(cluster_) {
+		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), incarnation(incarnation_), cluster(cluster_),
+		  chore(groups_.chore()) {
 		std::filesystem::create_directories(root / "records");
 		group_type::config c;
 		c.id = root_group;
@@ -377,7 +379,7 @@ struct RootRecords::Group {
 		o.keyed = true;
 		o.storage = &storage;
 		index.emplace(group_type::open_index(*directory, o, c.identity));
-		group = std::make_unique<group_type>(*loop, std::move(c), *directory, *index, app, groups.chore());
+		group = std::make_unique<group_type>(*loop, std::move(c), *directory, *index, app, chore);
 		writer = std::make_unique<sg::writer<group_type>>(*group);
 	}
 
@@ -434,7 +436,7 @@ struct RootRecords::Group {
 	}
 
 	// The leader the root's Driver knows, by node, and at the leader its records once applied.
-	task::task<RootSnapshot> read() {
+	task::task<RootSnapshot> read(bool local = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		RootSnapshot s;
 		const auto state = loop->driver().state(root_group);
@@ -446,6 +448,27 @@ struct RootRecords::Group {
 		} else if (const auto* m = state->leader ? cs::find_member(state->membership, state->leader) : nullptr) {
 			s.leader = m->node;  // the leader's incarnation, as the node its membership names
 		}
+		for (const auto& m : state->membership.members) {
+			if (m.node && m.node != self) {
+				s.peers.push_back(m.node);
+			}
+		}
+		if (local && s.leader != self && group->applied() >= state->committed) {
+			// Asked for, and everything this replica knows committed applied: its own copy, read on
+			// the chore between two entries, answers cold checks (M7).
+			auto peers = std::move(s.peers);
+			try {
+				co_await task::schedule_on{chore};
+				s = collect(sp::view(*index));
+				s.local = true;
+			} catch (const std::exception&) {
+				s = {};
+			}
+			co_await task::schedule_on{loop->scheduler()};
+			s.leader = state->role == cs::Role::Leader ? self : 0;
+			s.peers = std::move(peers);
+			co_return s;
+		}
 		if (s.leader != self) {
 			co_return s;
 		}
@@ -453,6 +476,7 @@ struct RootRecords::Group {
 			auto records = co_await group->read_applied([](index_type& ix) { return collect(sp::view(ix)); });
 			records.leader = s.leader;
 			records.epoch = group->applied();
+			records.peers = std::move(s.peers);
 			s = std::move(records);
 		} catch (const std::exception&) {
 			s.leader = 0;  // not ready to answer from its records yet
@@ -803,12 +827,34 @@ void RootRecords::arm() {
 }
 
 void RootRecords::take(RootSnapshot s) {
+	peers_ = s.peers;
+	copy_.reset();
+	if (s.local) {
+		copy_ = s.admissions;
+	}
 	// Records only from this leader's reads, never older than the copy.
 	if (s.leader == self_ && s.version >= snapshot_.version) {
 		snapshot_ = std::move(s);
 	} else {
 		snapshot_.leader = s.leader;
 	}
+}
+
+ColdAnswer RootRecords::cold(NodeId node, std::uint64_t number) {
+	cold_asked_ = Clock::now();  // the next refreshes read the local copy
+	if (!group_ || !copy_) {
+		return ColdAnswer::wait;
+	}
+	const auto it = copy_->find(node);
+	return it == copy_->end() ? ColdAnswer::wait : cold_check(it->second, number);
+}
+
+void RootRecords::gate() {
+	groups_.gate(root_group);
+}
+
+void RootRecords::pass(NodeId node, bool open) {
+	groups_.pass(root_group, node, open);
 }
 
 void RootRecords::refresh() {
@@ -818,7 +864,8 @@ void RootRecords::refresh() {
 	refreshing_ = true;
 	++group_->inflight;
 	auto* g = group_.get();
-	task::spawn(g->loop->scheduler(), g->read(), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
+	const bool local = Clock::now() - cold_asked_ < std::chrono::seconds(2);
+	task::spawn(g->loop->scheduler(), g->read(local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
 		asio::post(home_, [this, alive, s = std::move(s)]() mutable {
 			if (!*alive) {
 				return;

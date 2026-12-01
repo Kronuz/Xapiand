@@ -76,6 +76,10 @@ void test_codec() {
 						  rpc::DepartureAnswer{DState::drained, 0, ""}, rpc::DepartureAnswer{DState::retired, 0, ""},
 						  rpc::DepartureAnswer{DState::refused, 0, "root: node 1 holds the root group's only replica"}})
 		CHECK(rpc::DepartureAnswer::decode(a.encode()) == a);
+	CHECK((rpc::ColdRequest::decode(rpc::ColdRequest{max64, 0}.encode()) == rpc::ColdRequest{max64, 0}));
+	using Cold = rpc::ColdReply::Answer;
+	for (const auto a : {Cold::accepted, Cold::stale, Cold::wait})
+		CHECK(rpc::ColdReply::decode(rpc::ColdReply{a}.encode()) == rpc::ColdReply{a});
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
 	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
@@ -112,6 +116,7 @@ void test_malformed() {
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 4}, {"n", 0}, {"f", 0}}).serialize()));             // no such operation
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 3}, {"n", 2}, {"f", 2}}).serialize()));             // force not 0 or 1
 	CHECK(malformed<rpc::DepartureAnswer>(MsgPack({{"s", 5}, {"g", 0}, {"r", ""}}).serialize()));             // no such state
+	CHECK(malformed<rpc::ColdReply>(MsgPack({{"a", 3}}).serialize()));                                     // no such answer
 	CHECK(malformed<rpc::Relayed>(MsgPack::ARRAY().serialize()));                 // not a map
 	CHECK(malformed<rpc::Relayed>(MsgPack({{"v", "PUT"}}).serialize()));          // missing keys
 	auto wrong = MsgPack::unserialize(good);

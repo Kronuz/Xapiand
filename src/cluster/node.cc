@@ -114,6 +114,9 @@ void Node::start() {
 	m.boot = options_.boot;
 	m.admit = !options_.state.empty();
 	m.admission = m.admit ? load_admission(options_.state) : 0;
+	if (root_ && m.admit) {
+		root_->gate();  // M7: a root peer's frames pass once its boot is accepted cold or admitted
+	}
 	m.refresh = options_.refresh;
 	membership_ = std::make_unique<membership::Membership>(*transport_, *client_, *service_, task::scheduler_ref::of(loops_[0]->scheduler),
 														   executors(), pins, options_.tls, root_.get(), m);

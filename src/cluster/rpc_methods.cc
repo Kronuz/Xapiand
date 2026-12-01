@@ -477,6 +477,36 @@ DepartureRequest DepartureRequest::decode(std::string_view bytes) {
 	});
 }
 
+std::string ColdRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["b"] = boot;
+	m["x"] = number;
+	return m.serialize();
+}
+ColdRequest ColdRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		ColdRequest r;
+		r.boot = u64(at(m, "b"));
+		r.number = u64(at(m, "x"));
+		return r;
+	});
+}
+
+std::string ColdReply::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["a"] = std::uint64_t(answer);
+	return m.serialize();
+}
+ColdReply ColdReply::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		ColdReply r;
+		r.answer = Answer(u64(at(m, "a"), std::uint64_t(Answer::wait)));
+		return r;
+	});
+}
+
 std::string DepartureAnswer::encode() const {
 	MsgPack m = MsgPack::MAP();
 	m["s"] = std::uint64_t(state);

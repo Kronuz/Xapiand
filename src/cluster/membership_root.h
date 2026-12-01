@@ -66,6 +66,8 @@ struct RootSnapshot {
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
+	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
+	bool local = false;         // no leader: `admissions` is this replica's own applied copy
 };
 
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
@@ -116,6 +118,11 @@ class RootRecords final : public Root {
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;
+	ColdAnswer cold(NodeId node, std::uint64_t number) override;
+	std::vector<NodeId> peers() const override { return peers_; }
+	void pass(NodeId node, bool open) override;
+	// Before the loops run, with M7 on: the root's frames pass only from nodes pass() opens.
+	void gate();
 	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) override;
 
 	// The index placement records (strata::placement's namespaces), at this leader; each `done`
@@ -187,6 +194,9 @@ class RootRecords final : public Root {
 	std::chrono::milliseconds every_;
 	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
 	RootSnapshot snapshot_;  // the home loop's
+	std::vector<NodeId> peers_;  // the home loop's, from the last read
+	std::optional<std::map<NodeId, AdmissionRecord>> copy_;  // the home loop's: the local copy, while asked for
+	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked
 	std::vector<rpc::RootMember> named_;  // the home loop's: the last list named() heard
 	bool refreshing_ = false, repairing_ = false, opened_ = false;
 	std::atomic<bool> changing_{false}, closed_{false};  // a join or drop under way; close() ran

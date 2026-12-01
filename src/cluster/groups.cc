@@ -55,6 +55,8 @@ struct Groups::Loop {
 	std::map<GroupId, Hosted> hosted;  // the loop's own
 	// Senders the membership does not name yet (a joiner's leader), by the frames they sent.
 	std::map<std::pair<GroupId, NodeId>, NodeId> heard;
+	// Gated groups' senders let through (gate, pass); a group absent here takes every sender.
+	std::map<GroupId, std::set<NodeId>> gates;
 };
 
 // A task scheduler driven by a thread of its own until end().
@@ -257,6 +259,9 @@ void Groups::bind(ct::HostTransport& t) {
 			if (!l->hosted.count(group)) {
 				return false;
 			}
+			if (const auto g = l->gates.find(group); g != l->gates.end() && !g->second.count(r.node)) {
+				return true;  // dropped: its sender is not let through yet
+			}
 			l->heard[{group, r.route.source}] = r.node;
 			if (ct::is_transfer(r)) {
 				l->strata->driver().transfer(group, r.route.source, r.payload);
@@ -353,6 +358,25 @@ void Groups::forget(GroupId group) {
 	}
 	l.hosted.erase(group);
 	std::erase_if(l.heard, [group](const auto& h) { return h.first.first == group; });
+}
+
+void Groups::gate(GroupId group) {
+	loops_[index_of(group)]->gates[group];
+}
+
+void Groups::pass(GroupId group, NodeId node, bool open) {
+	auto* l = loops_[index_of(group)].get();
+	asio::post(l->scheduler->executor(), [l, group, node, open] {
+		const auto g = l->gates.find(group);
+		if (g == l->gates.end()) {
+			return;
+		}
+		if (open) {
+			g->second.insert(node);
+		} else {
+			g->second.erase(node);
+		}
+	});
 }
 
 void Groups::erase(GroupId group) {

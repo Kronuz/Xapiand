@@ -35,6 +35,7 @@
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <mutex>       // for std::mutex
 #include <optional>    // for std::optional
+#include <set>         // for std::set
 #include <string>      // for std::string
 #include <string_view> // for std::string_view
 #include <thread>      // for std::thread
@@ -99,6 +100,12 @@ class Groups {
 	// On the group's loop, right after it closed: its journal rows and artifacts go, so another
 	// incarnation of the id opens here afresh (journal's delete_group).
 	void erase(GroupId group);
+
+	// Before the loops run: `group`'s frames and transfers are taken only from the nodes pass()
+	// lets through (the root group under M7: a peer's boot accepted cold or admitted).
+	void gate(GroupId group);
+	// From any thread: lets `node`'s frames of a gated `group` through, or drops them again.
+	void pass(GroupId group, NodeId node, bool open);
 
   private:
 	struct Hosted {

@@ -225,6 +225,24 @@ struct DepartureAnswer {
 };
 const char* name(DepartureAnswer::State s) noexcept;
 
+// cold (M7, docs/mechanisms/cluster-membership.md "Root replicas"): a root voter's saved admission
+// number, sent to each root peer while its replica knows no leader; the peer answers by
+// cold_check against its own copy of the caller's record, or `wait` while it knows a leader.
+struct ColdRequest {
+	std::uint64_t boot = 0;    // the caller's boot, whose frames an `accepted` lets through
+	std::uint64_t number = 0;  // the admission number its directory saved
+	std::string encode() const;
+	static ColdRequest decode(std::string_view bytes);
+	bool operator==(const ColdRequest&) const = default;
+};
+struct ColdReply {
+	enum class Answer : std::uint8_t { accepted = 0, stale, wait };
+	Answer answer = Answer::wait;
+	std::string encode() const;
+	static ColdReply decode(std::string_view bytes);
+	bool operator==(const ColdReply&) const = default;
+};
+
 // A served call's envelope as T, or nullopt once the call is answered bad_request.
 template <class T> std::optional<T> request(ServerCall& call) {
 	try {

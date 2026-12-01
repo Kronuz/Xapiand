@@ -71,7 +71,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 		case 13: check<rpc::PlacementRequest>(bytes); break;
 		case 14: check<rpc::PlacementAnswer>(bytes); break;
 		case 15: check<rpc::DepartureRequest>(bytes); break;
-		default: check<rpc::DepartureAnswer>(bytes); break;
+		case 16: check<rpc::DepartureAnswer>(bytes); break;
+		case 17: check<rpc::ColdRequest>(bytes); break;
+		default: check<rpc::ColdReply>(bytes); break;
 	}
 	return 0;
 }

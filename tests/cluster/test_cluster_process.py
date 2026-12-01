@@ -23,6 +23,9 @@ leader_changes 20 rounds each killing the root leader's host: a hot copy started
                red, not registered: B29)
 leader_restart three rounds each killing the root leader's host, which restarts from its state and
                is admitted again (A10, A11)
+cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
+               than its last admission exits `stale` and the root never elects with it; a voter whose
+               copy missed another's admission and the others start, and every voter is admitted (A10, A11)
 
   test_cluster_process.py XAPIAND_BINARY CASE
 """
@@ -1151,6 +1154,80 @@ def test_leave(binary: str, root: Path) -> None:
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
 
 
+def test_cold_lagging(binary: str, root: Path) -> None:
+    """A10, A11 (M7, B15): root voters check each other by their own copies while the root has no
+    leader. Three nodes, the root on all three. node2 stops, so its copy misses what follows; node3
+    stops, its directory is backed up, and it restarts and is admitted again under a new number
+    node1's and node3's copies record; node3 stops. node1 runs alone, admitted, with no root leader.
+    node3's backup starts: node1's copy answers it `stale`, so it exits naming that and the root
+    never elects with it (node1's `token list`, which waits for a leader, never answers). Then a
+    cold start of all three: node2 and node3 first, node2's copy behind node3's admission (it
+    answers `wait`, never `stale`), then node1; every voter is admitted."""
+    ports = {f"node{i}": free_port() for i in range(1, 4)}
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None = None, http: int | None = None, data: str | None = None) -> Process:
+        own = data or name
+        args = ["--cluster-port", str(ports[own]), "--no-multicast"]
+        args += [a for n in ports if n != own for a in ("--seed", f"127.0.0.1:{ports[n]}")]
+        p = Process(binary, root, name, args, token=token, http=http, node_name=own)
+        nodes.append(p)
+        return p
+
+    admitted = re.compile(r"cluster: admitted node \d+")
+    try:
+        one = start("node1")
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--ttl", "never")
+        two, three = start("node2", token), start("node3", token)
+        for p in (two, three):
+            check(p.ready(), f"{p.name} joins")
+        check(
+            until(lambda: all((p.data / ".xapiand" / "root" / "incarnation").exists() for p in (two, three)), 20.0),
+            "nodes 2 and 3 hold root replicas",
+        )
+        time.sleep(3.0)  # the learners' promotion to voters (root_grow's bound) has no log line
+        check(two.stop() == 0, "node2 stops: its copy misses what follows")
+        check(three.stop() == 0, "node3 stops")
+        shutil.copytree(three.data, root / "node3b")
+        three = start("node3", http=three.http)
+        check(three.ready(30.0), "node3 restarts beside node1 alone and answers GET /")
+        check(
+            until(lambda: len(admitted.findall(three.text())) >= 2, 30.0),
+            "node3 is admitted again: a new number, past its backup's",
+        )
+        check(three.stop() == 0, "node3 stops: node1 runs alone, with no root leader")
+
+        stale = start("node3b", data="node3")
+        led: list[str] = []
+        deadline = time.monotonic() + 30.0
+        while stale.process.poll() is None and time.monotonic() < deadline:
+            r = one.token("list")  # waits up to 5 s for a root leader
+            if r.returncode == 0:
+                led.append(r.stdout)
+        code = stale.exited(1.0)
+        check(
+            code not in (None, 0) and "refused: stale" in stale.text(),
+            f"node3's backup exits {code} naming `stale`: node1's copy holds node3's newer number",
+        )
+        check(not led, f"the root never elects with the backup: node1's token list never answers ({len(led)} answered)")
+        check(one.stop() == 0, "node1 stops: no node runs")
+
+        two = start("node2", http=two.http)
+        three = start("node3", http=three.http)
+        time.sleep(4.0)
+        check(
+            two.process.poll() is None and three.process.poll() is None,
+            "nodes 2 and 3 run on the cold start: node2's copy, behind node3's admission, never answers `stale`",
+        )
+        one = start("node1", http=one.http)
+        for p in (one, two, three):
+            check(p.ready(30.0), f"{p.name} is admitted on the cold start and answers GET /")
+    finally:
+        for node in nodes:
+            node.stop()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -1165,6 +1242,7 @@ def main() -> int:
         "leader_changes": test_leader_changes,
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
+        "cold_lagging": test_cold_lagging,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

@@ -69,6 +69,7 @@ std::string_view name(Method m) noexcept {
 		case Method::placement: return "placement";
 		case Method::join: return "join";
 		case Method::departure: return "departure";
+		case Method::cold: return "cold";
 	}
 	return "unknown";
 }

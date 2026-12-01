@@ -226,8 +226,8 @@ established link, so a cut-off original's link holds its slot until the transpor
 (5 s) ends it.
 
 Not in this wiring: a clean stop's `release` (a restart within 2 s of a clean stop waits out the
-window as a killed one does); root voters checking each other while the root has no leader (`cold_check`)
-and re-admission after a root salvage need root replicas (B10) and salvage (M9).
+window as a killed one does); re-admission after a root salvage needs salvage (M9). Root voters
+checking each other while the root has no leader (`cold`) is in "Root replicas" below.
 
 ## Leaving and removal (M6)
 
@@ -256,7 +256,7 @@ root's node is refused `root`); `node leave --cancel`; a removed node that still
 ## Root replicas (A10, D151, D5)
 
 Design passed the lead's check (B24); the binding, repair, root timing, `peers` and the `ca.key`
-deletion are built; `cold` is not yet. The root is a `strata::group` like any shard:
+deletion and `cold` are built. The root is a `strata::group` like any shard:
 its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
 strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
 No node is special: a node is a root member because the root's configuration names it, and it
@@ -312,13 +312,31 @@ Events, at the root leader unless said; "lookup" is what `directory` and `keepal
 | a node finds itself named learner and holds no `.xapiand/root` | creates the directory and the group as a joiner; catches up from the log or installs from the leader's bundle | its applied index in the leader's report | unchanged until promoted |
 | removal of this node applied here | closes the root group, then deletes `.xapiand/root` on the writer thread | nothing | `root` without it |
 | start with `.xapiand/root` | opens the group (recover) before admission, as the authority admission needs | an election | its role from the recovered configuration |
-| cold start, no leader | voters exchange root frames only with a peer whose boot this voter accepted by `cold_check` on its own copy (the peer's saved admission number, sent once by a `cold` request): `stale` below the record, accepted at it or the pending offer, `wait` above. A majority of copies accepts every voter, elects, and the leader admits every voter by the three steps before serving | the election | no leader until one is elected; members answer `leader 0` |
+| cold start, no leader | voters exchange root frames only with a peer whose boot this voter accepted by `cold_check` on its own copy (the peer's saved admission number and boot, sent by a `cold` request each keepalive interval before the sender's admission or while no root leader answers it, until the peer accepts it): `stale` below the record, accepted at it or the pending offer, `wait` above. A follower answers from its own applied copy only while no root leader answered it within the suspect window (consensus keeps a dead leader's id until an election succeeds, and a closed record reopens naming it, so the replica's own leader is no evidence), the copy read on the chore once asked and once applied reaches what it knows committed; the leader answers from its records, `wait` while another admitted boot of the node is heard. A `stale` answer ends the boot. A majority of copies accepts every voter, elects, and the leader admits every voter by the three steps before serving | the election | no leader until one is elected; members answer `leader 0` |
 | the leader's host dies | the voters elect within the election timeout (root timing: heartbeat 50 ms, election 250 to 500 ms); the new leader counts every admitted boot heard at its election (M7, built) | keepalives: each node asks the next member at each missed keepalive (built) | the new leader within 1.5 s |
 | `node leave` on a root member | the size check refuses `root` only when no other active node remains; else `drain` as today, and the pass replaces its root membership like a shard's, moving leadership off first when it leads | `drained` waits for load 0 and no root role | `leaving`, then `root` without it |
 | `node remove N`, or N down past `replace_after` | the pass replaces N's root membership (refused `root` only for a cluster of one) | the replacement's install | `root` without N |
 | founding | `ca.key` stays the founder's file until the cluster record holds the CA (`found` committed, or the record already holds the same CA at a restart), then it is deleted on the writer thread and the directory synced (`Joins::on_founded`, `erase_ca_key`); from then the key is in the root's records alone, on every root member. The founder leads when it commits: no node joins before the record holds the CA | nothing | unchanged |
 | a token join at any member | relayed to the root leader (built); the joiner gets the next id | its admission | the new member |
 | a directory applied | the members' cluster addresses saved to `peers` in the state directory (writer thread), dialed as seeds at the next start besides `--seed` | nothing | unchanged |
+
+The root gate (M7, on with an admission, `Groups::gate`): a node holding a root replica takes a
+peer's root frames and transfers only while that peer's boot, as its last hello carried it, is the
+boot a `cold` answer here accepted, or the boot the applied directory admitted. A boot's own
+replica opens before admission (it is the authority admission needs), so this is what keeps a
+stale copy of a voter, or a copy of a running one, out of the root's elections and commits: its
+number is below the record in the copies that hold it (`stale`), and its boot is in no directory.
+A warm restart beside a leader is admitted by it (keepalives ride no root frames) and passes by
+the directory; a restart that leaves the leader without a quorum ends its term (CheckQuorum), and
+the copies answer `cold` again.
+
+| Event, at a node holding a root replica | What changes | Frames from the peer |
+|---|---|---|
+| a peer's hello (the transport's `check_boot`) | the peer's boot recorded | pass if that boot was accepted cold or is admitted in the directory; else dropped |
+| a `cold` request answered `accepted` here | the peer's accepted boot | pass while its hello's boot is that one |
+| a directory applied | the admitted boots | each peer re-judged |
+| a peer restarts (a new boot's hello) | | dropped until the new boot is accepted or admitted |
+| before admission, or no root leader answers | its `cold` to each peer that has not accepted it, each interval; a follower's answers from its own applied copy | |
 
 A10's run, by this table: five nodes, the root on all five; all stop; node 1's directory is
 emptied; all five start with one live token. Nodes 2 to 5 reopen the root from `.xapiand/root`,
@@ -335,7 +353,7 @@ Proofs planned, one test and one mutant per claim:
 | no node is special (A10) | `cluster_process` `founder_emptied` (built) as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only the founder's replica reopens at start) |
 | a killed root leader's host restarts and is admitted again | `cluster_process` `leader_restart`: three rounds, each killing the leader's host | `leader-follow-reverted` (the leader its replica names is re-adopted forever, the seeds never dialed) |
 | members find a restart from their state | `cluster_process` `peers` (built): three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone, down; they elect and serve | `peers-undialed` |
-| a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
+| a cold start admits every voter with one copy behind (B15), and a voter's backup older than its last admission never votes | `cluster_process` `cold_lagging` (built): node2 down while node3 restarts under a new number; node3's earlier backup beside node1 alone exits `stale` and no leader answers `token list`; then node2 and node3, then node1, cold: all admitted | `cold-any-number` (the copy accepts any number), `cold-stale-above` (above the record answers `stale`) |
 | a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
 | a root member's leave hands its root role off (B21) | `cluster_server_root_leave`: the leaving voter (the leader) is replaced, then retired | `leave-keeps-root` |
 | concurrent leaves see each other (A12's guard over a root committing over the network) | `cluster_server_departure_voters`: 20 rounds of 5 leaves at the leader of three voters, exactly 2 pass | `check-then-mark` (`committed-view` passes: each prepare waits for a read index that already covers the previous leave's commit, so the pending list is empty in practice; it stays for a read index that does not) |
