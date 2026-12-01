@@ -22,8 +22,9 @@ group; a later create_group starts it empty.
 - A2 A crash at every disk operation of the delete of a released group recovers the whole group or
   none of it, never half, and the next open finishes a recorded delete: the faultfs sweep extended
   to the released case (both outcomes counted, as the closed case does).
-- A3 A group with records staged or in flight, or still held, is refused as today (logic_error,
-  EWOULDBLOCK): tests.
+- A3 A group with records staged or in flight, or still held, is refused with
+  std::system_error(EWOULDBLOCK), a transient refusal the caller retries, as hold() treats the same
+  state; a group whose loop's turn driver failed is refused with EIO until the host reopens: tests.
 - A4 A mutant that keeps the released group's records live (floor not moved past them) fails A1,
   and one that skips the delete for released groups fails A1: `--fails-without` jobs.
 - A5 [artifact] docs/mechanisms/host-delete.md states the released case and its crash contract.
@@ -36,6 +37,7 @@ consensus's Driver::leave calls it right after releasing, in the same loop step.
 
 ## Decisions
 
+- Lead (2026-12-01, after the durability review): staged or in-flight is transient (EWOULDBLOCK, so Driver::leave retries), not a logic_error; a failed delete commit marks the group in doubt; a failed turn driver refuses the delete (EIO).
 - Lead (2026-12-01): delete the released group directly; no checkpoint written only to delete it
   (a write per leave, and the host would have to drive it).
 
