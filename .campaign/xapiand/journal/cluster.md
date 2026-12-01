@@ -1,13 +1,33 @@
 # cluster: journal
 
-State: root-causing cold_lagging's cold-start failure (261201-120738-19f7af failed 1 of 5; CI at Xapiand:c586b7dbb failed
-peers, cold_lagging and founder_emptied the same way). Probe 261201-132920-3594d9 (cold_lagging x10, peers x10, logs
-kept). Waiting also on 261201-120805-e07ad8 261201-120807-317521 (B28 pin), 261201-123543-d70fb2 (B8),
-261201-133438-985b37 261201-133447-4b0b43 (B31 and its control). Next: the probe's logs; then the fix with a
-control; then the full cluster suite at the head.
+State: probing two failures before any change. cold_lagging/peers: probe 261201-134151-161478
+(probe/xapiand/cluster-cold-trace, Xapiand:c3c5f39d9: cold answers, gates, leaders, admissions; x10 each, logs kept).
+root_leave_early: probe 261201-134429-21e554 (probe/xapiand/cluster-leave-trace, Xapiand:8d09bdd35: plus departure asks,
+relays, sweep). Waiting also on 261201-120807-317521 (suite at the B28 pin), 261201-123543-d70fb2 (B8),
+261201-133438-985b37 (B31, http pin), 261201-133653-b163fa 261201-133701-0c9ec9 (test_pool at head and master), and
+CI on quest/xapiand/cluster-b31-control (B31's control on Linux). Next: the probes' traces, the mechanisms named, the
+fixes with controls; then the full cluster suite at the head.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (27, cont.): root_leave_early x5 e07ad8 (at Xapiand:d76ace3b7) failed run 1. The build contains B28's fix:
+the slot's consensus-src is 6f7d92d (3a2904c an ancestor) and the job rebuilt test_cluster_node.cc.o and the binary
+(its own --build; msg-10's rule holds for every job I queue). The dump: node 2 leads a root of `2v` at applied 13 and
+says node 1 `retired`; node 1's replica is at applied 10, no voter, no leader known, its departure `leaving`; node 3
+names leader 1. So leadership moved (TimeoutNow did its part); node 1 never hears its retirement. Hypothesis to
+check with the trace: node 1 learns no new leader once removed, so it keepalives nobody; node 2's table counts it
+down past full_at, the sweep retires it (drained, not up), its pin goes, and every later ask is refused, so
+`on_retired` never runs. A step of our leave path, not consensus's, if the trace shows it.
+CI at Xapiand:c586b7dbb `test_pool` (test_an_index_older_than_its_journal_refuses: the refusal no longer names
+P_b > P_H): suspected the journal pin move (cf2bebb; master pins fc5c59b); attribution jobs b163fa (head) and 0c9ec9
+(master).
+msg-10: every job of mine carries its own --build; none ran --after a separate build. Nothing to recheck.
+msg-11: system pinned at 92a6595 (Xapiand:8f6b55e11), beside msg-8's http pin; additive memory_stats API only.
+Lead on B31: on macOS the control proves only the named-port line (the second bind fails there either way). Linux:
+`cluster_process_http_port_taken` runs in CI's Build + unit + smoke (ctest over every cluster_process case) at the
+head; the control runs on CI as quest/xapiand/cluster-b31-control (the mutant Xapiand:bce8d2bd7; a throwaway branch,
+deleted once read). The local VMs are Detent's, so CI is the Linux run.
 
 2026-12-01 (27): the lead's round. B30 closed: the file set is restored (30 globs plus search_views.cc).
 Jobs: 0178da (every cluster test but root_leave_early, at Xapiand:f061947f0) passed; cold_lagging x5 19f7af failed
