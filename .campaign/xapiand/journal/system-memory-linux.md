@@ -1,6 +1,6 @@
 # system-memory-linux: journal
 
-State: waiting on jobs 261201-132309-056cd5 261201-132259-47a4d8 (and CI on the pushed branch)
+State: ready for review (A3: CI running on pushed system:92a6595, Linux rows are the proof of the Linux paths)
 Quest: .campaign/xapiand/quests/system-memory-linux.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,8 +19,7 @@ its ancestors, v2 `memory.max` and v1 `memory.limit_in_bytes`); Linux `get_curre
 
 ## Next
 
-1. Read the build-test and mutant jobs and CI's Linux rows when they finish; fix a Linux compile
-   error if one shows.
+1. Read CI's Linux rows; fix a Linux compile error if one shows.
 
 ## Blocked on
 
@@ -30,10 +29,10 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | test/test.cc `test_cgroup_memory_limit`, `test_cgroup_path` (v2 number, v2 "max", v1 number, v1 sentinel, empty, mem_unit); build-test 261201-132309-056cd5; mutant (limit_total_ram returns physical) 261201-132259-47a4d8 via test/mutant_ignore_limit.sh, `--fails-without` |
+| A1 | test/test.cc `test_cgroup_memory_limit`, `test_cgroup_path` (v2 number, v2 "max", v1 number, v1 sentinel, empty, mem_unit); build-test 261201-132309-056cd5 (passed); mutant (limit_total_ram returns physical) 261201-132259-47a4d8 via test/mutant_ignore_limit.sh, `--fails-without`: exit 1, FAIL limit_total_ram(64 GiB, 2 GiB) == 2 GiB (killed) |
 | A2 | `test_meminfo` fixture; real `get_current_ram()` used and free > 0 on macOS and Linux in test/test.cc and examples/usage.cc: build-test 261201-132309-056cd5 and CI's Linux rows |
 | A3 | CI on the pushed branch (not waited on) |
-| A4 | the table below; no Xapiand file edited |
+| A4 [artifact] | the "A4" section of this journal (metric table and findings); no Xapiand file edited |
 
 Superseded or cancelled: 261201-132236-01d4b8 (mutant script v1, cancelled: a build failure counted as a kill),
 261201-132245-f70ba4 (build-test at the first commit, same code).
