@@ -1,30 +1,38 @@
 # index-delete: journal
 
-State: round 2 (fd972d0a3): local build and HTTP test running, then jobs
+State: waiting on jobs 261201-002301-f70676 261201-002314-866556 261201-002316-8e8d0d 261201-002324-ed749a 261201-002334-7c9512
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
 
-Round 2 at fd972d0a3 (+ master merge cbf76478c):
+Round 2 code at ab2f7e7b7 (fd972d0a3 fix, cbf76478c master merge, ab2f7e7b7 test). Local: the
+live-node test passes at the fix and fails at the forget mutant (3 checks).
 - Root cause of E2E 261201-000916-ed3966 (4 of 800 failed, 409): the view deleted the settings
   documents with `delete_document(id, 0)`; 0 expects a missing document (UNKNOWN_REVISION is
   "any"), so a live index's DELETE dropped its shards, then answered 409 and kept its settings
   (which hold its schema). Not open handles: the drop finished. Now UNKNOWN_REVISION.
 - `SchemasLRU::forget(path)`: erases `<path>/` and `.xapiand/indexes/<path %2F>` from the schema
-  and version caches; the view calls it after `invalidate_settings`.
+  and version caches; the view calls it after `invalidate_settings`. Without it a new field heals
+  the cache (the schema write meets the missing settings document, a version conflict, a reload),
+  but a reused field name keeps the deleted type: `{"user": 7}` refused as text (probe, local).
 - `tests/test_index_delete_http.py`: a live node, 21 writes, a search and a GET, 4 readers
-  searching during the DELETE; 204, 404, nested kept, a new index has only its own fields.
+  searching during the DELETE (~900 requests, all 200/404); 204, 404, nested kept, the recreated
+  index types `user` anew.
 - journal-durability.md no longer says DELETE answers 501.
+
+Jobs (round 2, at ab2f7e7b7): 261201-002301-f70676 (A1, A3: ctest test_index_delete + the
+live-node test), 261201-002314-866556 (A1 --fails-without: no forget), 261201-002316-8e8d0d (A1
+--fails-without: version 0 back), 261201-002324-ed749a (A2 rerun), 261201-002334-7c9512 (docs E2E).
 
 ## Next
 
-1. Local: test_index_delete_http.py at the round-2 build; then jobs: A1 test + HTTP test,
-   two --fails-without mutants (forget removed; version 0 back), docs E2E rerun.
-2. "ready for review" once every criterion has its job.
+1. Read the five jobs; fill Evidence; then "ready for review".
 
 ## Blocked on
 
 Nothing. msg-445 answered by the lead (file set widened; A2 job passed).
+Recommendation (not blocking): register `tests/test_index_delete_http.py` in ctest (CMakeLists.txt,
+outside the file set), as the suite does not run it; the jobs run it by name.
 
 ## Evidence
 
