@@ -6415,6 +6415,18 @@
       "id": "msg-507",
       "notice": "skill installed 4504cdefa22fcb78ac4a8b1a18fbd7c1b13173ac",
       "text": "campaign skill: agent-campaign:4504cde installed here, 35 commits: agent-campaign:5218eb5 Hold evidence while a quest iterates; keep mutants until their code changes; agent-campaign:0db4bc5 Read the newest finished carried CI run; rows cite only proof; agent-campaign:2b0d361 Hold only a declared State; source layout for evidence-once; agent-campaign:a5ba243 Word an unmet criterion with nothing cited apart from status's line; agent-campaign:1c8571a Land waits for cited jobs; harness runs evidence at every State; agent-campaign:7e83a56 Merge branch 'main' into quest/campaign-v3/evidence-once; agent-campaign:9ed476c Hold by the lifecycle table; guard by rounds; one round order; agent-campaign:957337a Fold in the correctness review: CI by completion, mutant footprint; agent-campaign:480dfd8 Merge branch 'main' into quest/campaign-v3/evidence-once; agent-campaign:a5da732 Propose a review only once the round's jobs exist at the head; agent-campaign:b8544ce A mutant commit's file the same at the head has not moved; agent-campaign:8dd499d Wait for a cancelled running job to stop in the A10 test; agent-campaign:dbb2411 Name a landing's never-passed checks as landing checks; agent-campaign:2db62f2 Count a reused result as the round at the head; agent-campaign:6e51e6c Merge branch 'main' into quest/campaign-v3/evidence-once; and 20 more (git log 3cb092824ff5..4504cdefa22f)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T14:09:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T14:09:15",
+      "by": "kronuz",
+      "closed": "noted: evidence once per round",
+      "id": "msg-508",
+      "text": "campaign-v3: evidence-once installed (agent-campaign:4504cde, worker restarted). What changes for your contributors: (1) evidence runs once per round: while a quest's journal State is a working one, a criterion's passed jobs and its fails-without mutants stay held, so contributors iterate in place instead of resubmitting; (2) a mutant job stays valid until the code it changes moves; (3) land waits for every job its Evidence rows cite that is still queued or running; (4) verify notes when it reuses a result across a docs-only commit. SKILL.md's iteration paragraph and references/host.md's lifecycle table are the reference. Nothing to change in your records."
     }
   ],
   "quests": {
