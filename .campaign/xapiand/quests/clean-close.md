@@ -46,6 +46,8 @@ any shard that is not clean.
   "holds uncommitted state". The contributor names the predicate the close uses and proves it
   complete (A2).
 
+- Lead (2026-12-01): tests/test_pool.cc moves to `cluster` for its journal-pin fix (test_pool's refusal text at cf2bebb); clean-close's branch already changes it (137 lines), so the file returns to this quest when `cluster` lands, before any clean-close landing.
+
 ## May land early
 
 None.
