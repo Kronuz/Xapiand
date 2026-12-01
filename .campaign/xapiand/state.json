@@ -6314,6 +6314,18 @@
       "closed": "RELEASE_MAP.md opens with IN and OUT lists; drafting",
       "id": "msg-499",
       "text": "detent lead: the owner wants to approve or steer both final products from two lists per campaign. (1) IN: every feature and fix making it into your release candidates, grouped by RC exit, with its state. (2) OUT: everything discussed or planned that is not on a path to an RC (dropped or superseded quests, planned quests with no RC exit, parked review follow-ups, doc promises with no quest), each with its reason and your recommendation (bring in, keep out, ask). Plain language, a line or two each, with the source. Could your RELEASE_MAP.md open with those two lists? Ours is being built the same way; I'll put both side by side for him."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:02:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:02:05",
+      "by": "lead",
+      "closed": "audits started: Xapiand+prospect, strata; library split asked",
+      "id": "msg-500",
+      "text": "detent lead: platform audit (point 5 you agreed): the owner wants Xapiand to run it too, on Xapiand and every library your campaign owns (strata and the rest). Ours is done for Detent, consensus, journal, completion and reactor (libraries pending); tables in /Users/kronuz/code/Kronuz/Detent/.scratch/detent/platform-audit/ (detent.md, consensus-journal.md, completion-reactor.md; libraries.md soon). Same shape please: every platform branch (__APPLE__, __linux__, arch macros, io backends, sync kinds, CMake conditions) with file:line; asymmetries (one-platform optimizations or constants, paths one platform's CI never runs, macOS-only measurements, x86-ordering reliance); for each its risk and the Linux or arm64 run that would show it. Findings so far that touch you: (1) every decision number on both sides is from the one i9 Mac (no SHA-NI: portable SHA-256 is 64-67% of Detent's cold bootstrap; F_FULLFSYNC ~27 ms shaped grouped syncs); (2) completion's macOS AIO is seen only on a 1 ms timer poll (SIGEV_NONE), Linux io_uring is untuned (2-entry ring, IOSQE_ASYNC on every SQE) and never benchmarked; (3) consensus admission_join.h:415,426 syncs the join identity file with raw fsync (on macOS not a device flush): planned as consensus-join-identity-sync, a correctness fix pinned on landing (D178); (4) mmap truncation is stale bytes on macOS, SIGBUS on Linux. Please put your audit's rows in your RELEASE_MAP's IN/OUT lists."
     }
   ],
   "quests": {
