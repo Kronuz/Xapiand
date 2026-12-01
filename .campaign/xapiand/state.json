@@ -40188,18 +40188,53 @@
         "README.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/system-memory-linux",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-01T13:37:21",
+          "ci": {
+            "commit": "92a65954bb28c965ef1086f298bc918fba35700b",
+            "runs": [
+              46748611293
+            ]
+          },
+          "commit": "92a65954bb28c965ef1086f298bc918fba35700b",
+          "criteria": {
+            "A1": "261201-132309-056cd5; fails without: 261201-132259-47a4d8",
+            "A2": "261201-132309-056cd5",
+            "A3": "CI green at 92a65954bb28",
+            "A4": "the \"A4\" section of this journal (metric table and findings); no Xapiand file edited"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build --output-on-failure",
+              "commit": "92a65954bb28c965ef1086f298bc918fba35700b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-132309-056cd5",
+              "level": "light",
+              "seconds": 13.1,
+              "state": "done",
+              "what": "system-memory-linux check build-test at 92a65954bb28"
+            }
+          ],
+          "final": true,
+          "from": "b2a874fb22da70f7a96448a3f68e3d9305559983",
+          "reason": "",
+          "tested": "92a65954bb28c965ef1086f298bc918fba35700b"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../system",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "system's memory metrics are right on Linux and in containers",
-      "updated": "2026-12-01T13:13:34",
-      "worktree": "../system-wt/xapiand/system-memory-linux"
+      "updated": "2026-12-01T13:37:34",
+      "worktree": ""
     },
     "t10-flood-limit": {
       "accepted": {
