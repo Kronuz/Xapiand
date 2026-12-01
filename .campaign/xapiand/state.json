@@ -31770,6 +31770,8 @@
         "docs/mechanisms/sorted-runs.md",
         "docs/perf/**",
         "test/standalone_turn_log_test.cc",
+        "test/test_reopen_damaged.cc",
+        "test/standalone_turn_log_test.cc",
         "test/test_reopen_damaged.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/rocksdb-parity",
@@ -31814,7 +31816,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata matches or beats RocksDB on every gate row",
-      "updated": "2026-11-30T16:16:53",
+      "updated": "2026-11-30T22:03:45",
       "worktree": "../strata-wt/xapiand/rocksdb-parity"
     },
     "rocksdb-spec": {
