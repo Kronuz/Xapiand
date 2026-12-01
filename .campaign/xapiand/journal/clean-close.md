@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for design review (lazy election NoOp design, msg-2/msg-3, in docs/mechanisms/clean-close.md)
+State: ready for design re-check (fix round 1: F1 as msg-5's option 1, F2, F3, N1-N3; docs/mechanisms/clean-close.md)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -44,6 +44,35 @@ Nothing: the design waits for the lead's design review and for Detent's consensu
   for a first write that may never come; Xapiand's open asks consensus for the deferred NoOp when the recovered
   state holds an earlier-term open chunked command (a driver call in Detent's quest), with the first write as
   the fallback if Detent declines it.
+
+- msg-4 (lead: F1 takes the review's option 2, a deferred ballot; F2 and F3 fixed in the note): F2 and F3 are done
+  as below; msg-4's F1 choice was written and then superseded by msg-5 before commit, so the note carries option 1.
+- msg-5 (lead, after Detent's msg-490: a deferred ballot is unsound at close; option 1): done. (b) now keeps
+  persist-before-act (one ballot sync per open), and the close carries `closed_state()`'s hard state into the
+  table record; consensus's `close_store` (worker.h:692) and the journal's `Store::close` (journal.h:359) accept
+  batches above the base that hold only that hard state; recovery takes the later of the bundle's and the
+  record's. Cites msg-490's references (core.h:332, 340, 342, 686-688, 720, 752, 1129, 1134, 1178, 1197-1209,
+  1426, 1515, 1539, 1660, 1738). The deferred ballot is recorded in (b) as considered and unsound, with why.
+
+### Durability review, fix round 1 (reviews/clean-close-durability.md at Xapiand:bd2469859)
+
+- F1 (blocking): fixed in (b), (d), (e) and the files list per msg-5. Class: every batch past the checkpoint
+  that keeps a clean group out of the table (the ballot, the election NoOp, a reopen's term record). The NoOp is
+  lazy (msg-489), the ballot is superseded by the table record, and a reopen's term record goes out only with a
+  first batch, which a read-only use never makes. Tests named in (b): close into the table with the ballot's hard
+  state; recovery takes the later hard state (mutant: the bundle's); a log mutation above the base still releases.
+- F2 (blocking): the stale check runs in ShardGroup's RoleChanged sink after `caught_up`, against the elected
+  term E: stale ⇔ `chunked_term(id) < E`, the very comparison the retiring entry makes (shard_group.cc:247-255,
+  451). Proof against shard_group.cc:957-966 (ids take the loop's term), core.h:752-757 (election after Start) and
+  core.h:342-345 (a same-process reopen resumes the term, so a live upload keeps its term). Class: term-scoped
+  state checked before the election; the other member, `next_chunked_id`, reads the term at proposal, after it.
+  Test in the files list: kill -9 mid-upload, reopen, read only, close; files gone.
+- F3 (blocking): (c) is limited to Stop 3 after `finish()` (sweep evictions keep per-close commits) and defines
+  the five cases: reopen withdraws the staged record; park skips staged groups; another commit writes the staged
+  entry open; `commit_closes()` takes only records still staged; a staged entry stays resident (delete or lose
+  withdraws it). Test in the files list: deferred close, reopen, acknowledged write, `commit_closes()`, kill -9.
+- N1: (e) states the range as shape and leaves the number to A3. N2: strata's consensus pin bump and what it
+  brings in are in the files list. N3: (a)'s ack=none row names the persisted record and the release path.
 
 ## Findings
 
@@ -112,3 +141,7 @@ Not ready: diagnosis only.
   checkpoint_held already returns at applied ≤ published_; a NoOp tail (non-lazy election) checkpoints as today.
 - A stale chunked command is retired at the open, not left to the first write (millions of mostly idle groups);
   this needs a deferred-NoOp request in consensus, listed in the note for Detent's quest.
+
+- F2's check runs in the RoleChanged sink after `caught_up`, not at the open: the election runs after Start, and
+  the elected term is the one the retiring entry compares against.
+- (c) is limited to Stop 3 after `finish()`; sweep evictions keep their per-close commit (the review's option).
