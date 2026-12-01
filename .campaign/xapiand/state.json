@@ -8163,6 +8163,40 @@
       "updated": "2026-11-21T20:01:38",
       "worktree": ""
     },
+    "clean-close": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/pool.*",
+        "src/database/shard.*",
+        "src/database/shard_group.*",
+        "src/engine/shard.h",
+        "tests/test_pool.cc",
+        "tests/test_clean_close*",
+        "docs/mechanisms/clean-close.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A clean shard's close costs no commit",
+      "updated": "2026-12-01T07:03:14"
+    },
     "cli-restore-records": {
       "accepted": {
         "correctness": {
