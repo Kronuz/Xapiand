@@ -139,9 +139,8 @@ Not ready: diagnosis only.
 - The probes stay in tests/test_pool.cc: they reproduce the diagnosis and become A1's test once the fix exists.
 - (a) drops last_effective_: under the lazy election NoOp a clean group has an empty tail, and strata's
   checkpoint_held already returns at applied ≤ published_; a NoOp tail (non-lazy election) checkpoints as today.
-- A stale chunked command is retired at the open, not left to the first write (millions of mostly idle groups);
-  this needs a deferred-NoOp request in consensus, listed in the note for Detent's quest.
-
+- A stale chunked command is retired once the group leads, not left to the first write (millions of mostly idle
+  groups); this needs a deferred-NoOp request in consensus (or a no-operation Command), listed in the note.
 - F2's check runs in the RoleChanged sink after `caught_up`, not at the open: the election runs after Start, and
   the elected term is the one the retiring entry compares against.
 - (c) is limited to Stop 3 after `finish()`; sweep evictions keep their per-close commit (the review's option).
