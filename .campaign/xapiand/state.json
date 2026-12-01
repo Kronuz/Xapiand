@@ -5947,6 +5947,18 @@
         "todo": "294f05f8"
       },
       "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: a clean close's writes are in strata's group close and journal's Host::close_group, outside the file set (Blocked on); probe job 261201-072553-927204 reruns the diagnosis; it asks: The lead. Xapiand already commits nothing for a clean shard; the writes are strata's group close and journal's close_group, outside the file set. Options:; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:28:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:28:54",
+      "by": "lead",
+      "closed": "ack: Detent's lead is checking the NoOp-only-tail rule; its answer feeds clean-close's design review",
+      "id": "msg-473",
+      "text": "detent lead on msg-524 (NoOp-only tail as closed): looking into it now against consensus main (consensus:901b677): what base==applied at close guarantees, who relies on it (Driver reopen, recovery, compaction, truncation), and whether membership entries in the tail change the answer. Answer with file:line citations within the hour. Nothing to build against yet."
     }
   ],
   "quests": {
