@@ -43,6 +43,11 @@ node_test() {   # CASE
 	mkdir -p .scratch/mutant && cd .scratch/mutant && ../../build/bin/xapiand_test_index_delete_node "$1"
 }
 
+unit_test() {   # CASE
+	cmake --build build -j4 --target xapiand_test_index_delete >mutant.log 2>&1 || { tail -20 mutant.log; exit 126; }
+	mkdir -p .scratch/mutant && cd .scratch/mutant && ../../build/bin/xapiand_test_index_delete "$1"
+}
+
 http_test() {
 	cmake --build build -j4 --target xapiand >mutant.log 2>&1 || { tail -20 mutant.log; exit 126; }
 	mkdir -p .scratch/http && TMPDIR=$PWD/.scratch/http python3 -I tests/test_index_delete_http.py build/bin/xapiand
@@ -94,6 +99,14 @@ case $name in
 	version-zero)    # round 2: the settings documents are deleted expecting a missing one (the 409)
 		mutate src/database/index_delete.cc 's/delete_document\(id, UNKNOWN_REVISION, false\)/delete_document(id, 0, false)/' 'UNKNOWN_REVISION, false'
 		http_test
+		;;
+	raw-fsync)       # delete-intent-sync A1: the intent's bytes synced with a raw fsync, outside the flush mode
+		mutate src/database/index_delete.cc 's/io\.order_files_and_directory\(files\);   \/\/ the bytes before the name/(void)::fsync(dynamic_cast<kronuz::journal::detail::PosixFile&>(*file).native_handle());/' 'the bytes before the name'
+		unit_test test_the_intent_syncs_under_the_flush_mode
+		;;
+	skip-check)      # delete-intent-sync A2: the reader takes an intent without checking its seal
+		mutate src/database/index_delete.cc 's/bytes\.substr\(body\.size\(\)\) != seal\(body\) \|\| //' 'bytes.substr(body.size()) != seal(body)'
+		unit_test test_a_torn_intent_is_refused
 		;;
 	*)
 		echo "unknown mutant $name"

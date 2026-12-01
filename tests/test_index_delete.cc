@@ -29,6 +29,8 @@
 // - A missing index is not found; deleting a parent index leaves a nested one readable; a shard's directories go.
 // - A drop waits for the index's holders, and a request that wants the index after it gets a new one.
 // - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
+// - A delete's intent is written under the flush mode (full flushes of the file and its directory under
+//   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
 
 #include "test_harness.h"
 
@@ -38,14 +40,19 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include "completion/posix.h"
 
 #include "database/flags.h"
 #include "database/index_delete.h"
@@ -57,6 +64,8 @@
 #include "engine/host_asio.h"
 #include "engine/sync.h"
 #include "index_path.h"
+#include "logger.h"
+#include "opts.h"
 #include "reactor.h"
 #include "task.hh"
 
@@ -541,6 +550,241 @@ void test_a_gate_orders_writes_and_a_delete() {
 	CHECK_EQ(gates.size(), 0u);
 }
 
+// ---- the intent ----
+
+// A sync call the intent's IO issued: the file it reached, and the call (0: fsync; else the fcntl command).
+struct SyncRecord {
+	dev_t dev;
+	ino_t ino;
+	int call;
+};
+
+std::mutex sync_records_mtx;
+std::vector<SyncRecord> sync_records;
+
+void record_sync(int fd, int call) {
+	struct stat st{};
+	if (::fstat(fd, &st) == 0) {
+		std::lock_guard<std::mutex> lk(sync_records_mtx);
+		sync_records.push_back({st.st_dev, st.st_ino, call});
+	}
+}
+
+int recording_fsync(int fd) {
+	record_sync(fd, 0);
+	return ::fsync(fd);
+}
+
+#ifdef __APPLE__
+int recording_fcntl(int fd, int command) {
+	record_sync(fd, command);
+	return ::fcntl(fd, command);
+}
+#endif
+
+void record_intent_io(kronuz::journal::PosixIO& io) {
+#ifdef __APPLE__
+	io.replace_sync_calls(&recording_fsync, &recording_fcntl);
+#elif defined(__linux__)
+	io.replace_sync_calls(&recording_fsync, nullptr, nullptr);
+#else
+	io.replace_sync_calls(&recording_fsync);
+#endif
+}
+
+// How many times `call` reached the file at `path`.
+std::size_t synced(const std::string& path, int call) {
+	struct stat st{};
+	if (::stat(path.c_str(), &st) != 0) {
+		return 0;
+	}
+	std::lock_guard<std::mutex> lk(sync_records_mtx);
+	std::size_t n = 0;
+	for (const auto& r : sync_records) {
+		n += r.dev == st.st_dev && r.ino == st.st_ino && r.call == call;
+	}
+	return n;
+}
+
+// The intent's file and its directory get the flush mode's calls: under --full-flush-ordering a full flush of each
+// (F_FULLFSYNC on macOS), by default an ordering barrier of each (F_BARRIERFSYNC); fsync elsewhere, in either mode.
+void test_the_intent_syncs_under_the_flush_mode() {
+	const std::string dropped = "index_delete_intent_sync.deleted";
+	const auto saved = opts.full_flush_ordering;
+	index_delete::intent_io = record_intent_io;
+	for (const bool full : {false, true}) {
+		opts.full_flush_ordering = full;
+		fs::remove_all(dropped);
+		fs::create_directories(dropped);
+		{
+			std::lock_guard<std::mutex> lk(sync_records_mtx);
+			sync_records.clear();
+		}
+		const auto file = index_delete::write_intent(dropped, {"intent/sync", {"intent/sync/.__0", "intent/sync/.__1"}, {}});
+#ifdef __APPLE__
+		const int flush = full ? F_FULLFSYNC : F_BARRIERFSYNC;
+		const int other = full ? F_BARRIERFSYNC : F_FULLFSYNC;
+		std::fprintf(stderr, "  %s: file %zu, directory %zu (fcntl %d); file %zu, directory %zu (fcntl %d)\n", full ? "full" : "plain",
+			synced(file, flush), synced(dropped, flush), flush, synced(file, other), synced(dropped, other), other);
+		CHECK_GE(synced(file, flush), 1u);
+		CHECK_GE(synced(dropped, flush), 1u);
+		CHECK_EQ(synced(file, other), 0u);
+		CHECK_EQ(synced(dropped, other), 0u);
+#else
+		std::fprintf(stderr, "  %s: fsync of the file %zu, of the directory %zu\n", full ? "full" : "plain", synced(file, 0), synced(dropped, 0));
+		CHECK_GE(synced(file, 0), 1u);
+		CHECK_GE(synced(dropped, 0), 1u);
+#endif
+		CHECK_EQ(index_delete::intents(dropped).size(), 1u);
+	}
+	index_delete::intent_io = nullptr;
+	opts.full_flush_ordering = saved;
+	fs::remove_all(dropped);
+}
+
+// Counts the warnings about intents that are not whole.
+std::atomic<std::size_t> torn_warnings{0};
+
+class TornWarnings : public Logger {
+public:
+	void log(int priority, std::string_view str, bool, bool) override {
+		if (priority == LOG_WARNING && str.find("is not whole") != std::string_view::npos) {
+			torn_warnings.fetch_add(1);
+		}
+	}
+};
+
+template <typename F>
+bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
+	const auto end = std::chrono::steady_clock::now() + limit;
+	while (!done() && std::chrono::steady_clock::now() < end) {
+		std::this_thread::sleep_for(2ms);
+	}
+	return done();
+}
+
+void put_bytes(const std::string& file, std::string_view bytes) {
+	std::ofstream out(file, std::ios::binary | std::ios::trunc);
+	out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+}
+
+// A whole intent reads back as written; truncated at every byte offset, or with any one byte flipped, it is refused
+// with one warning each time, and left as it is.
+void test_a_torn_intent_is_refused() {
+	const std::string dropped = "index_delete_torn.deleted";
+	fs::remove_all(dropped);
+	const index_delete::Intent written{"torn/index", {"torn/index/.__0", "torn/index/.__1"}, {}};
+	const auto file = index_delete::write_intent(dropped, written);
+	std::string bytes;
+	{
+		std::ifstream in(file, std::ios::binary);
+		bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	}
+	auto found = index_delete::intents(dropped);
+	CHECK_EQ(found.size(), 1u);
+	if (found.size() == 1) {
+		CHECK_EQ(found[0].path, written.path);
+		CHECK(found[0].keys == written.keys);
+		CHECK_EQ(found[0].file, file);
+	}
+	const auto before = torn_warnings.load();
+	std::size_t refused = 0;
+	for (std::size_t n = 0; n < bytes.size(); ++n) {
+		put_bytes(file, std::string_view(bytes).substr(0, n));
+		const bool none = index_delete::intents(dropped).empty();
+		if (!none) {
+			std::fprintf(stderr, "  FAIL: the intent truncated at %zu was read\n", n);
+		}
+		CHECK_TRUE(none);
+		++refused;
+	}
+	for (std::size_t i = 0; i < bytes.size(); ++i) {
+		auto flipped = bytes;
+		flipped[i] = static_cast<char>(flipped[i] ^ 0x20);
+		put_bytes(file, flipped);
+		const bool none = index_delete::intents(dropped).empty();
+		if (!none) {
+			std::fprintf(stderr, "  FAIL: the intent with byte %zu flipped was read\n", i);
+		}
+		CHECK_TRUE(none);
+		++refused;
+	}
+	CHECK_TRUE(eventually([&] { return torn_warnings.load() - before >= refused; }));
+	std::this_thread::sleep_for(50ms);
+	std::fprintf(stderr, "  %zu bytes: %zu refused, %zu warnings\n", bytes.size(), refused, torn_warnings.load() - before);
+	CHECK_EQ(torn_warnings.load() - before, refused);
+	CHECK_TRUE(fs::exists(file));   // left as it is
+	put_bytes(file, bytes);
+	CHECK_EQ(index_delete::intents(dropped).size(), 1u);
+	fs::remove_all(dropped);
+}
+
+// A pool whose start posts the deletes it finds to its control loop, as a node's does.
+struct StartingServer {
+	ControlLoop loop;
+	DatabasePool pool{loop.host, 8};
+	explicit StartingServer(const std::string& journal) {
+		pool.set_control(&loop.host);
+		pool.set_journal(journal);
+	}
+	~StartingServer() { pool.set_control(nullptr); }
+};
+
+// A start over a torn intent resumes no delete: it claims no gate, and the index stays whole; over the whole
+// intent, a start resumes it (the delete reaches its "intent" step, where the child ends).
+void test_a_start_resumes_no_delete_from_a_torn_intent() {
+	const auto journal = fresh("journal_torn");
+	const auto path = fresh("torn");
+	{
+		Server node(journal);
+		fill(node.pool, path);
+		CHECK_EQ(doc_count(node.pool, path), 5u);
+	}
+	const auto file = index_delete::write_intent(journal + ".deleted", {path, {path}, {}});
+	std::string bytes;
+	{
+		std::ifstream in(file, std::ios::binary);
+		bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	}
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid == 0) {
+		::alarm(60);
+		index_delete::step = [](std::string_view at) -> task::task<void> {
+			if (at == "intent") {
+				std::fflush(nullptr);
+				std::_Exit(42);
+			}
+			co_return;
+		};
+		StartingServer node(journal);
+		std::this_thread::sleep_for(10s);
+		std::_Exit(1);
+	}
+	int status = 0;
+	::waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 42);   // the whole intent resumes
+	std::vector<std::string> tears{bytes.substr(0, 0), bytes.substr(0, 1), bytes.substr(0, bytes.size() / 2), bytes.substr(0, bytes.size() - 1)};
+	tears.push_back(bytes);
+	tears.back()[0] = static_cast<char>(tears.back()[0] ^ 0x20);
+	std::vector<std::string> steps;
+	index_delete::step = [&steps](std::string_view at) -> task::task<void> {
+		steps.emplace_back(at);
+		co_return;
+	};
+	for (const auto& torn : tears) {
+		put_bytes(file, torn);
+		StartingServer node(journal);
+		CHECK_FALSE(node.pool.gates().deleting(path));
+		CHECK_EQ(doc_count(node.pool, path), 5u);
+	}
+	index_delete::step = nullptr;
+	CHECK_TRUE(steps.empty());
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -556,7 +800,11 @@ int main(int argc, char** argv) {
 		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
 		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
+		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
+		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
+		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 	};
+	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
 			continue;  // a name filter, for running one test
