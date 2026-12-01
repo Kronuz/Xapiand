@@ -336,9 +336,57 @@ Answers:
 | G1 | no | defect | closed | Was blocking. S only when S.position > P_H (group.hh:1256); 173b02 leftover-stage (3 opens refused); fails without: 356d6c (stage-always) |
 | V1 | no | nit | new | The index-older row in group-open.md says the gate refuses before Start with the journal untouched. One combination, derived from code and not run, reaches the backstop at group.hh:1312 after Start: P_H below the base plus a complete leftover stage S above the base and held in the log. It still refuses and nothing corrupts (P_b is fixed, so it does not erode), but the journal is not byte-equal there. Fix: one line in the doc, or leave it. |
 | V2 | no | gap | open | W2's direct test (a checkpoint at an election's NoOp, then a restart) is probe 9b9c62, pending. Code: group.hh:927, :1117. |
+| V3 | no | gap | closed | W2's probe 261130-160841-9b9c62 (exit 1) does not show a defect. At aa94bf0a, all four cases open on both restarts (noop-first: P_H 1, E 2 and 3; noop-reelect: P_H 4, E 5 and 6; by shut and by power cut). The "REFUSED" lines ("P_H = 1 (term 0) predates", "P_H = 4 (term 1): another history") all come from the control, whose capture writes term - 1, and the control must refuse. So the gate rejects a wrong term at a NoOp and accepts the right one. The exit 1 comes from the probe's own check "strata's head moved to the NoOp: P_H 0", which is wrong: `durable_head()` returns `head_` (group.hh:498), and `head_` is set only in `adopt` (group.hh:1311), not by a checkpoint. The restarts read P_H at the NoOp. Fix: none in strata. The probe should read P_H after the restart. |
 
 ### Not run
 
 - 9b9c62 had not run when I wrote this (see V2).
 - V1's combination as a run.
 - Linux, FreeBSD, TSan and Debug: CI's. build-test 261130-160401-2245b5 was still running.
+
+## Re-check (waiters)
+
+Commit: strata:a16bd14fa04581764c75a01e9cec84c16c4a65cf
+Verdict: APPROVE
+Date: 2026-11-30
+
+Scope: strata:aa94bf0a..a16bd14f, one commit. `waiters_` becomes a multimap. `answer_waiter`
+answers every waiter in `equal_range(index)` and then erases the range. A waiter's destructor
+erases only its own entry (group.hh:1029-1034, 1098-1112).
+
+### Evidence I relied on
+
+- 261130-175105-063ac8 (fix): `group_sim_test faults 5` under ASan with detect_leaks at a16bd14f,
+  exit 0.
+- Pending when I wrote this, not relied on:
+  1. 605431 (the same run at aa94bf0a, `--fails-without`): running.
+  2. 87379d (mutant waiter-per-index): queued.
+  3. 72b718 (suite) and 3b3d3e (verify): queued.
+
+### What I checked myself (code, not run)
+
+- The term check is per waiter. Each waiter in the range goes through `pending::take`
+  (group.hh:1082-1088). `take` sets `superseded` when `o.term != placement.term` and takes the
+  verdict only on an equal term. When (8, t4) applies, the stale (8, t1) waiter is answered
+  `superseded`, never committed, and the (8, t4) waiter gets the verdict. That check is unchanged
+  in this range. Its fails-without already exists: mutant superseded-ignored (mutants.py:305)
+  against voters_test `superseded_entry` (voters_test.cc:794-835), which asserts the value
+  `superseded`.
+- A waiter whose index a new leader truncated is answered when that index next applies, with
+  whatever term the new entry has. That answer is `superseded`, because a replaced entry's term
+  differs. A fence or close answers every waiter through `fail_waiters` (group.hh:1742-1747),
+  which iterates the whole multimap.
+- The unregistered path keeps one `recent_` outcome per index. The outcome carries its term, and
+  `take` compares it, so a later term at that index still supersedes correctly.
+- The destructor's scan `while (at->second != this) ++at;` runs only when `linked`, so the entry
+  is present. `answer_waiter` and `fail_waiters` clear `linked` under `mu_` before they erase.
+
+| ID | Blocking | Kind | Status | Evidence |
+|---|---|---|---|---|
+| X1 | no | gap | open | No deterministic test puts two waiters at one index and asserts each one's answer: the stale term gets `superseded`, the current term gets its verdict. faults 5 shows the answer happens (LeakSanitizer, and sim_test.cc:225-229 checks `done`), not its value. The per-waiter value is covered by superseded-ignored with superseded_entry. Fix: optionally, a voters_test case driving this interleaving. |
+| X2 | no | nit | n/a | A waiter at an index truncated below the new leader's log end stays unanswered until that index is filled again or the group closes or fences. This is as before the range, with the same Raft client semantics. |
+| X3 | no | gap | open | The fails-without (605431 at aa94bf0a, mutant 87379d) and suite 72b718 had not run when I wrote this. The campaign's evidence gates the landing on them. |
+
+### Not run
+
+- No probe of my own. Linux and TSan are CI's.
