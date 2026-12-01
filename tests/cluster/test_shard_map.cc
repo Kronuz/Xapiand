@@ -32,6 +32,8 @@
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
 //   departure_race    two leaves issued together on 4 nodes at rf 3: one passes, one refused naming the index
+//   departure_concurrent  M6's concurrent-leave guard: 20 rounds of 5 leaves issued together on 6 active
+//                     nodes at rf 4; each round exactly 2 pass and 3 are refused naming the index
 //   departure_retire  a leaving node retires only once it holds no group; then it is no member and
 //                     its key's join is refused `retired`
 //   departure_remove  a node not down is refused `up` without force; the root's node `root`; a removed
@@ -422,6 +424,49 @@ void test_departure_race() {
 	std::printf("departure_race: node %d leaves, node %d refused: %s\n", a_left ? 2 : 3, a_left ? 3 : 2, refusal.reason.c_str());
 }
 
+// Each check sees the leaves before it still uncommitted (the root's pending view), so a burst
+// passes exactly as many as the rf leaves room for, whatever commits meanwhile.
+void test_departure_concurrent() {
+	Root root;
+	constexpr std::uint32_t rf = 4;
+	constexpr std::size_t want_active = 6;
+	std::set<NodeId> active;
+	NodeId next = 1;
+	for (; next <= want_active; ++next) {
+		CHECK(root.add(next));
+		active.insert(next);
+	}
+	CHECK(root.create("twitter", 1, rf).has_value());
+	int rounds_ok = 0;
+	for (int round = 0; round != 20; ++round) {
+		for (; active.size() < want_active; ++next) {
+			CHECK(root.add(next));
+			active.insert(next);
+		}
+		std::vector<NodeId> leaving(std::next(active.begin()), active.end());  // node 1 holds the root
+		std::vector<std::promise<membership::RootRecords::Departure>> answers(leaving.size());
+		asio::post(root.io, [&] {
+			for (std::size_t i = 0; i != leaving.size(); ++i)
+				root.records->leave(leaving[i], {}, [&answers, i](auto d) { answers[i].set_value(d); });
+		});
+		std::size_t passed = 0, named = 0;
+		for (std::size_t i = 0; i != leaving.size(); ++i) {
+			const auto d = answers[i].get_future().get();
+			if (d.state == State::leaving || d.state == State::drained) {
+				++passed;
+				active.erase(leaving[i]);
+			} else {
+				named += d.state == State::refused && names(d, "twitter (4 copies)") && names(d, "the 3 that would remain");
+			}
+		}
+		CHECK_EQ(passed, want_active - rf);
+		CHECK_EQ(named, leaving.size() - passed);
+		rounds_ok += passed == want_active - rf && named == leaving.size() - passed;
+	}
+	CHECK_EQ(rounds_ok, 20);
+	std::printf("departure_concurrent: %d of 20 rounds passed exactly %zu of 5 leaves\n", rounds_ok, want_active - rf);
+}
+
 void test_departure_retire() {
 	Root root;
 	for (NodeId n = 1; n <= 4; ++n)
@@ -491,6 +536,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
+						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
