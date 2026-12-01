@@ -255,8 +255,8 @@ root's node is refused `root`); `node leave --cancel`; a removed node that still
 
 ## Root replicas (A10, D151, D5)
 
-Design passed the lead's check (B24); the binding, repair, root timing and `peers` are built;
-`cold` and the `ca.key` deletion are not yet. The root is a `strata::group` like any shard:
+Design passed the lead's check (B24); the binding, repair, root timing, `peers` and the `ca.key`
+deletion are built; `cold` is not yet. The root is a `strata::group` like any shard:
 its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
 strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
 No node is special: a node is a root member because the root's configuration names it, and it
@@ -316,7 +316,7 @@ Events, at the root leader unless said; "lookup" is what `directory` and `keepal
 | the leader's host dies | the voters elect within the election timeout (root timing: heartbeat 50 ms, election 250 to 500 ms); the new leader counts every admitted boot heard at its election (M7, built) | keepalives: each node asks the next member at each missed keepalive (built) | the new leader within 1.5 s |
 | `node leave` on a root member | the size check refuses `root` only when no other active node remains; else `drain` as today, and the pass replaces its root membership like a shard's, moving leadership off first when it leads | `drained` waits for load 0 and no root role | `leaving`, then `root` without it |
 | `node remove N`, or N down past `replace_after` | the pass replaces N's root membership (refused `root` only for a cluster of one) | the replacement's install | `root` without N |
-| founding | `ca.key` stays the founder's file until the cluster record holds the CA (`found` committed), then it is deleted; from then the key is in the root's records alone, on every root member | nothing | unchanged |
+| founding | `ca.key` stays the founder's file until the cluster record holds the CA (`found` committed, or the record already holds the same CA at a restart), then it is deleted on the writer thread and the directory synced (`Joins::on_founded`, `erase_ca_key`); from then the key is in the root's records alone, on every root member. The founder leads when it commits: no node joins before the record holds the CA | nothing | unchanged |
 | a token join at any member | relayed to the root leader (built); the joiner gets the next id | its admission | the new member |
 | a directory applied | the members' cluster addresses saved to `peers` in the state directory (writer thread), dialed as seeds at the next start besides `--seed` | nothing | unchanged |
 

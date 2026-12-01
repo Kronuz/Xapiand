@@ -148,7 +148,7 @@ class RootRecords final : public Root {
 
 	// The cluster record (M1, M4) in the root directory's attributes: nullopt off the leader.
 	void cluster_record(std::function<void(std::optional<ClusterRecord>)> done);
-	// Founding: writes `r` when the root holds no CA yet; true once it holds one.
+	// Founding: writes `r` when the root holds no CA yet; true once it holds `r`'s CA.
 	void found(ClusterRecord r, std::function<void(bool)> done);
 	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.
 	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done);

@@ -310,6 +310,11 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	return f;
 }
 
+void erase_ca_key(const std::filesystem::path& dir) {
+	if (std::filesystem::remove(dir / "ca.key"))
+		jd::sync_directory(dir);
+}
+
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name) {
 	if (!std::filesystem::exists(dir / "ca.key"))
 		return std::nullopt;

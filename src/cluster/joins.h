@@ -69,8 +69,10 @@ class Joins {
 	// On the home loop, at the root leader: the cluster's tokens (digests, never secrets); nullopt
 	// elsewhere.
 	void list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
-	// On the home loop: the CA's record written once the root leads (a founder's first start).
+	// On the home loop: the CA's record written once the root leads (a founder's first start);
+	// `on_founded` runs once the record holds the founding's CA.
 	void found();
+	std::function<void()> on_founded;
 
   private:
 	using JoinRequest = kronuz::consensus::transport::JoinRequest;

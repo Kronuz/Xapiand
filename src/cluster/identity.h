@@ -97,6 +97,9 @@ struct Founded {
 	ClusterRecord record;
 };
 Founded found_cluster(const std::filesystem::path& dir, std::string name);
+// A10: a founder's ca.key deleted once the root's cluster record holds the CA (the directory
+// synced); from then the key is in the root's records alone.
+void erase_ca_key(const std::filesystem::path& dir);
 // The cluster record a founder's ca.key and ca.pem make, for a root that holds none yet (a crash
 // between founding and the root's first write); nullopt without ca.key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);

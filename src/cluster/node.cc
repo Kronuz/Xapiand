@@ -175,6 +175,16 @@ void Node::start() {
 											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
 	joins_ = std::make_unique<Joins>(root_.get(), options_.node, options_.cluster, home, task::scheduler_ref::of(loops_[0]->scheduler),
 									 *client_, [this] { return membership_->leader(); }, options_.founding);
+	joins_->on_founded = [this] {
+		asio::post(writer_.io, [state = options_.state] {
+			try {
+				if (!state.empty())
+					erase_ca_key(state);
+			} catch (const std::exception&) {
+				// kept: the next start founds from it again, a no-op once the record holds the CA
+			}
+		});
+	};
 	membership_->on_root = [this](std::uint64_t epoch) {
 		shard_map_->changed(epoch);
 		joins_->found();

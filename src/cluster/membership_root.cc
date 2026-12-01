@@ -589,10 +589,13 @@ struct RootRecords::Group {
 	}
 
 	// Writes `r` when the root holds no CA yet; true once it holds one.
+	// True once the record holds `r`'s CA: written now, or held already.
 	task::task<bool> found(ClusterRecord r) {
+		bool held = false;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
 				if (!cur.ca.empty()) {
+					held = cur.ca == r.ca;
 					return false;
 				}
 				cur.name = r.name;
@@ -601,7 +604,7 @@ struct RootRecords::Group {
 				return true;
 			});
 		});
-		co_return o == Outcome::applied || o == Outcome::skipped;
+		co_return o == Outcome::applied || (o == Outcome::skipped && held);
 	}
 
 	task::task<std::optional<MintedToken>> mint(std::int64_t now, std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {

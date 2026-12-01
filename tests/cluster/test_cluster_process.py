@@ -5,7 +5,7 @@
 
 single         an empty directory founds a cluster of one: HTTP port alone, no UDP socket for 10 s,
                a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7)
-tokens         token create opens the cluster port and prints the run command; list and revoke
+tokens         token create opens the cluster port, prints the run command and deletes ca.key; list and revoke
                manage tokens; refusals exit 1 naming them; no output or log holds a secret (A7)
 three          XAPIAND_TOKEN joins two nodes; a member ignores a token; revoked, malformed, expired,
                used and another cluster's member exit nonzero naming it; a joiner waits naming the
@@ -155,6 +155,32 @@ class Process:
         return m.group(0) if m else ""
 
 
+def at_leader(nodes: list[Process], *args: str, seconds: float = 10.0) -> subprocess.CompletedProcess[str]:
+    """`xapiand token ARGS` at whichever running node leads the root, which may move (A10)."""
+    deadline = time.monotonic() + seconds
+    while True:
+        r: subprocess.CompletedProcess[str] | None = None
+        for p in nodes:
+            if p.process.poll() is not None:
+                continue
+            r = p.token(*args)
+            if "leads the root group" not in r.stderr and "no root leader" not in r.stderr:
+                return r
+        if r is None or time.monotonic() >= deadline:
+            return r if r is not None else subprocess.CompletedProcess(args, 1, "", "no node runs")
+        time.sleep(0.2)
+
+
+def create_at_leader(nodes: list[Process], *args: str) -> str:
+    r = at_leader(nodes, "create", *args)
+    m = TOKEN.search(r.stdout)
+    check(
+        r.returncode == 0 and m is not None,
+        f"token create {' '.join(args)} at the root leader prints a token (exit {r.returncode}: {r.stderr.strip()})",
+    )
+    return m.group(0) if m else ""
+
+
 TOKEN = re.compile(r"DTJT0002[0-9a-f]{160}")
 CLUSTER_ID = re.compile(r"founded cluster ([0-9a-f]{32})")
 
@@ -287,6 +313,10 @@ def test_tokens(binary: str, root: Path) -> None:
             f"it names the token's id, expiry and uses ({r.stdout.splitlines()[:1]})",
         )
         check(until(lambda: port in sockets(node.process.pid)[0], 5.0), "the cluster port is open after it")
+        key = node.data / ".xapiand" / "cluster" / "ca.key"
+        check(
+            until(lambda: not key.exists(), 5.0), "ca.key leaves the state directory once the root holds the CA (A10)"
+        )
         made.append(node.create("--ttl", "never"))
         made.append(node.create())
         r = node.token("list")
@@ -384,11 +414,12 @@ def test_three(binary: str, root: Path) -> None:
         )
 
         # A member restarted with a token ignores it, even a revoked one.
-        revoked = one.create()
+        revoked = create_at_leader(nodes)
         made.append(revoked)
-        r = one.token("list")
+        r = at_leader(nodes, "list")
         check(
-            one.token("revoke", r.stdout.splitlines()[-1].split("\t")[0]).returncode == 0, "the second token is revoked"
+            at_leader(nodes, "revoke", r.stdout.splitlines()[-1].split("\t")[0]).returncode == 0,
+            "the second token is revoked",
         )
         check(nodes[1].stop() == 0, "node2 stops")
         nodes[1] = Process(
@@ -416,11 +447,11 @@ def test_three(binary: str, root: Path) -> None:
 
         refused("revoked", revoked, "revoked")
         refused("malformed", "DTJT0002" + "zz" * 80, "malformed")
-        brief = one.create("--ttl", "1s")
+        brief = create_at_leader(nodes, "--ttl", "1s")
         made.append(brief)
         time.sleep(1.5)
         refused("expired", brief, "expired")
-        once = one.create("--uses", "1")
+        once = create_at_leader(nodes, "--uses", "1")
         made.append(once)
         used = joiner("used1", once)
         check(used.ready(), "a one-use token joins one node")
@@ -461,20 +492,41 @@ def test_three(binary: str, root: Path) -> None:
         check(one.ready(), "node1 restarts")
         check(waiter.ready(40.0), "the waiting joiner joins once node1 answers")
 
-        # The root leader, whichever node it is now, logs the kill.
-        alive = [p for p in nodes if p is not nodes[2] and p.process.poll() is None]
+        # A killed node other than the root leader is logged down by the leader within 2 s (a
+        # killed leader waits for an election, whose table counts silence from then).
+        def node_of(p: Process) -> int:
+            found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
+            return int(found.group(1)) if found else 1 if p is one else 0
+
+        r = at_leader(nodes, "list")
+        refusal = next(
+            (
+                m
+                for q in nodes
+                if q.process.poll() is None
+                for m in [re.search(r"node (\d+) leads", q.token("list").stderr)]
+                if m
+            ),
+            None,
+        )
+        leader = int(refusal.group(1)) if refusal else 0
+        check(r.returncode == 0 and leader != 0, f"the root leader is known (node {leader})")
+        victim = next(p for p in nodes[1:3] if node_of(p) != leader)
+        vid = node_of(victim)
+        alive = [p for p in nodes if p is not victim and p.process.poll() is None]
         marks = [len(p.text()) for p in alive]
         killed = time.monotonic()
-        nodes[2].process.kill()
-        nodes[2].process.wait()
-        down = re.compile(r"cluster: node 3 suspect -> down")
+        victim.process.kill()
+        victim.process.wait()
+        down = re.compile(rf"cluster: node {vid} suspect -> down")
         logged = until(lambda: any(down.search(p.text()[m:]) for p, m in zip(alive, marks)), 5.0, 0.02)
         took = time.monotonic() - killed
-        check(logged and took <= 2.0, f"the root leader logs node 3 down {took * 1000:.0f} ms after its kill")
+        check(logged and took <= 2.0, f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill")
     finally:
         for node in nodes:
+            killed_here = node.process.poll() == -signal.SIGKILL
             code = node.stop()
-            if node is not nodes[2]:
+            if not killed_here:
                 check(code == 0, f"{node.name} exits 0 on SIGTERM (got {code})")
         for log in root.glob("*.log"):
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")

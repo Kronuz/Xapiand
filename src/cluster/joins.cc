@@ -88,8 +88,11 @@ void Joins::found() {
 	if (!founding_ || !leads())
 		return;
 	root_->found(*founding_, [this, alive = alive_](bool ok) {
-		if (*alive && ok)
-			founding_.reset();
+		if (!*alive || !ok || !founding_)
+			return;
+		founding_.reset();
+		if (on_founded)
+			on_founded();
 	});
 }
 
