@@ -83,7 +83,7 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 			return BootCheck::admitted;
 		}
 		// A hello claiming an admission this record replaced is C1's; else the window decides.
-		return h.directory || heard ? BootCheck::duplicate : BootCheck::admitted;
+		return heard ? BootCheck::duplicate : BootCheck::admitted;
 	}
 	if (!h.directory || h.directory > version) {
 		return BootCheck::admitted;  // unadmitted, it finds the leader through members; or newer than here
