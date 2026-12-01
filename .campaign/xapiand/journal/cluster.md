@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: A11's single-root clauses built at Xapiand:914091190 (code Xapiand:f55e4d769): evidence and nine controls queued, ids in Doing (13); B17 (async_check rows) and B18 (the 3 s bound) for the lead; root-replica clauses pending after A10 (B15); B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261130-230403-a0622b (A11 evidence at Xapiand:1b2b000ad, code Xapiand:c0f264df9), controls 13bc24 8b74d2 a0c9ca 973fbc 865425 adec5f; unit controls passed (53d6a8 722234 5f1989 a0f88d exit 8). B17 rows for master in Doing (15); B19 for the lead; root-replica clauses pending after A10 (B15); B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,7 +22,13 @@ Final async_check rows for master (B17), as TSV (path, rule, pattern, class, cou
   src/cluster/identity.h	file	.	allow	7	(unchanged reason)
   src/cluster/node.h	file	.	allow	2	(existing reason) plus NodeOptions::state, the state directory, a path only (cluster A11)
   src/cluster/node.cc	wait	thread\.join	allow	2	(existing reason) plus the writer thread, joined from the server's main thread after its work guard is released (cluster A11)
-Evidence (filled at submit below).
+Evidence: 261130-230403-a0622b (every cluster test at Xapiand:1b2b000ad, xapiand rebuilt). Controls on
+`cluster_process_admission` at mutant branches off Xapiand:c0f264df9 (local refs; the remote's round-13 mutant
+branches are stale, not force-pushed): 230405-13bc24 hello-unchecked, 230408-8b74d2 c1-ignored, 230411-a0c9ca
+stale-runs, 230414-973fbc no-retry, 230416-865425 offer-unsaved, 230419-adec5f tick-paced. Unit controls passed
+(failed as required, exit 8): 223606-53d6a8 c1-hello and 223610-722234 member-unchecked (cluster_membership_hello),
+223614-5f1989 retry-short (cluster_membership_retry), 223618-a0f88d directory-boot-dropped (cluster_rpc_methods_codec).
+Next: read the jobs; then A12 (M6 leave and removal) with a clean stop's `release` (R50).
 
 2026-11-30 (14): lead's message (B17, B18 ruled, Xapiand:8c929d39f): merged master (Xapiand:713c0627e). Answered:
 B17 (3): `save_admission` runs on the node's writer thread (`Node::writer_`, an io_context with one thread; R51),
@@ -565,7 +571,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
-| A11 | single-root clauses and C1 at Xapiand:914091190: jobs in Doing (13). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
+| A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b; controls in Doing (15). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
 | A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
