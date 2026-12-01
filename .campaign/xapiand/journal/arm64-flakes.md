@@ -1,18 +1,16 @@
 # arm64-flakes: journal
 
-State: working
+State: waiting on jobs 261201-042846-6621ce 261201-042849-612a9f 261201-042853-1d8bbc 261201-042904-b47df8 261201-042908-674498 261201-042912-b536ae 261201-050411-a2759e 261201-050414-3269e2 261201-050417-7db826
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
 
-Building ASan (build-asan/) and Release (build/) in the worktree to reproduce t10_lua_asan first.
+The three fixes are committed; the nine evidence jobs are queued.
 
 ## Next
 
-1. Reproduce t10_lua_asan on this host (ASan, with added load if needed); find which check fails.
-2. test_node settings-once: force the interleaving (a pending autocommit of `.xapiand/indexes` that commits the
-   marker before HoldTurn takes the turn), then fix the test to wait on that event.
-3. test_loop_yield:703: measure the ratio here at 16 and at 4 work-pool threads (CI's runner has 4).
+1. Read the jobs: A1 fails at base, A2 passes at head, A3 mutants fail. Fill the Evidence rows' results.
+2. If loop_yield's A1 passes here (x86_64 measures 0.14-0.17), say so: its cause rests on CI's 0.2007 and 0.202.
 
 ## Findings so far
 
@@ -30,6 +28,15 @@ Building ASan (build-asan/) and Release (build/) in the worktree to reproduce t1
   wakeups). The loop's chores-mode CPU is per-object platform cost (recv, parse, frees with madvise). Allocations on
   the loop: 0.113 (16) and 0.116 (4) every run, to the hundred; serial-writes mutant (seams.serial) 0.382-0.383;
   CPU ratio of that mutant 0.55-0.67. Fixed at Xapiand:b5c9021c1: bound `chores < on_loop / 5` on allocations.
+- test_node: an autocommit armed by earlier cases (queue 1, running 1 at the marker in 5 of 5 runs) refreshes the
+  marker before HoldTurn; forced (autocommit armed after the marker, hold 700 ms later): dirty=0 in 3 of 3, CI's
+  signature in 2 of 3. Fixed at Xapiand:7001d656f: `apply_unrefreshed` waits for zero armed and running
+  autocommits, each hold checks `dirty()`; the class (every case holding a turn over an unrefreshed write) uses it.
+- t10: unloaded runs pass (101-114 s). Beside 8 busy loops 1 of 10 failed "did not stop within 20 s of SIGTERM"
+  (no node log kept); the other stops 2.5-6.1 s, rc 0. D16: the stop waits ~45 s for requests in flight, then 35 s,
+  exit 75 when it abandons. Forced: a 25 s slow-body PUT at SIGTERM, stop 32.5 s rc 0, PUT answered 204. Teardown
+  with 10/70/200 indexes: 1.3/2.1/3.1 s. An in-flight swallower: once 62.5 s rc 75 (abandoned), once 30.3 s rc 0.
+  Fixed at Xapiand:ca292c1ac: wait D16's 45 + 35 s, require rc 0; gate7c_rows.sh prints a failed row's log tail.
 
 ## Blocked on
 
@@ -39,15 +46,21 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | test_node 261201-042846-6621ce, loop_yield 261201-042904-b47df8, t10 261201-050411-a2759e (base, fails-without); pending |
+| A2 | test_node 261201-042849-612a9f (x18), loop_yield 261201-042908-674498 (x48), t10 261201-050414-3269e2 (x6); pending |
+| A3 | test_node 261201-042853-1d8bbc, loop_yield 261201-042912-b536ae, t10 261201-050417-7db826 (fails-without); pending |
+| A4 | docs/perf/arm64-flakes.md |
 
 ## Result
 
-<pending>
+docs/perf/arm64-flakes.md (causes, evidence, fixes). Commits: Xapiand:b5c9021c1 (loop_yield), Xapiand:7001d656f
+(test_node), Xapiand:ca292c1ac (t10 harness). Informational, src (not mine): in DocIndexer::take the written
+StrataDocuments are destroyed on the loop, not in a chore; it is part of the loop's chores-mode cost.
 
 ## Rulings I made
 
-<none yet>
+- loop_yield's bound counts the loop thread's allocations, not CPU: CPU is host cost; allocations are the code's.
+  The 1/5 bound sits between 0.116 (healthy, 4 cores) and 0.38 (every write on the loop).
+- t10's stop bound is D16's own (45 s for requests in flight + the 35 s write bound) plus exit 0, not a clock guess.
+- gate7c_rows.sh prints a failed gating row's last 40 lines: CI keeps no row log.
+- The jobs' probes (armed autocommit, busy loops, slow-body PUT) are patched in by the job scripts, not committed.
