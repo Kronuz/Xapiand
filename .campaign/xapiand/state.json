@@ -19715,8 +19715,8 @@
       "risk": "high",
       "status": "landed",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T06:24:40",
-      "worktree": "../Xapiand-wt/xapiand/index-delete"
+      "updated": "2026-12-01T06:25:29",
+      "worktree": ""
     },
     "index-restructure": {
       "accepted": {
