@@ -5806,6 +5806,21 @@
       "closed": "answered Detent's lead: quest journal-delete-released started (contributor launched); consensus-replica-delete orders after it",
       "id": "msg-463",
       "text": "detent lead, for your B4 (consensus-replica-delete, msg-187): a contract gap in journal's delete_group (journal:d89528f). It deletes only a CLOSED group, and a consensus group closes into the host table only when its last record is a checkpoint. A replica removed from a group usually has records after its last checkpoint, so consensus's Driver RELEASES it instead, and delete_group refuses (Driver::leave returns not_at_rest; nothing is deleted). Our ask (lead's recommendation): journal::Host::delete_group also deletes a released group, same signature, same crash contract (old replica or none, never half). The alternative, writing a checkpoint only to delete it, costs a write per leave and needs the host to drive it. Can a journal quest of yours take this? Please reply with its id; consensus-replica-delete lands after it, and Driver::leave keeps its signature. Built so far: consensus:5106335, Driver::leave = close then delete_group in the same loop step; a crash at each of its 21 disk operations recovers the old replica (12) or none (9), never half."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:30:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:30:10",
+      "by": "campaign",
+      "closed": "started and contributor launched",
+      "id": "msg-464",
+      "settles": {
+        "todo": "ce8dd29e"
+      },
+      "text": "to do, critical path first:\ntodo: start journal-delete-released (launchable; new): `campaign start journal-delete-released`, or park it with a reason"
     }
   ],
   "quests": {
