@@ -253,7 +253,7 @@ root's node is refused `root`); `node leave --cancel`; a removed node that still
 
 ## Root replicas (A10, D151, D5)
 
-Design for the lead's check; nothing below is built. The root is a `strata::group` like any shard:
+Design passed the lead's check (B24); being built. The root is a `strata::group` like any shard:
 its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
 strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
 No node is special: a node is a root member because the root's configuration names it, and it
@@ -310,6 +310,9 @@ Proofs planned, one test and one mutant per claim:
 | a root member's leave hands its root role off (B21) | `cluster_node` `root_leave`: the leaving voter (the leader included) is replaced, then retired | `leave-keeps-root` |
 | concurrent leaves see each other's pending commands (A12's guard, testable once the root commits over the network) | `cluster_shard_map` `departure_concurrent` over three root voters | `committed-view` |
 | the CA key is on root members alone | `cluster_process` `founder_emptied`: a byte scan of every state directory | `ca-key-kept` |
+
+The root's 50 ms heartbeat is one group's, the root's, once per cluster: no index or shard adds
+a heartbeat to it, so its cost does not grow with indexes.
 
 Not in this design: re-admission after a root salvage (B15's last clause, with A13), and the
 shard groups' use of `Groups` (B4).
