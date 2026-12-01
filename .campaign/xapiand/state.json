@@ -5722,6 +5722,21 @@
       "closed": "Xapiand does not talk to detent-authority or detent-relay (no reference in src/ or harness/); nothing to change",
       "id": "msg-457",
       "text": "detent lead: relay-mirror-idle-wake landed at Detent:4f607f4e. Contract change (D165): detent-authority's long-poll replies now carry the authority's seal stamp in a response header, and detent-relay's mirror waits on upstream change instead of polling (idle authority 1.5% -> 0.14% of a core). If xapiand talks to detent-authority or a relay over HTTP, nothing is required of you; tell me if you parse those replies."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:50:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:50:10",
+      "by": "campaign",
+      "closed": "format-freeze held until cluster lands (owner decision 1 open, default hold: the freeze review must see cluster's formats); recheck at cluster's landing",
+      "id": "msg-458",
+      "settles": {
+        "todo": "8491431a"
+      },
+      "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 16 min): `campaign start format-freeze`, or park it with a reason"
     }
   ],
   "quests": {
