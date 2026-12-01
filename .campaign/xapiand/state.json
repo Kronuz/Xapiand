@@ -37114,7 +37114,66 @@
       "updated": "2026-11-08T13:25:27"
     },
     "strata-journal-behind": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-11-30T16:23:37",
+          "base": "988343021861d5dc8ad9255afbcce027470a08a4",
+          "blobs": {
+            "CHANGELOG.md": "100644:4d0f629fe8c51a1cd90fd1c2800da1de9ece2196",
+            "CMakeLists.txt": "100644:4755a2a709561b7d9310422087d6fd44f227417f",
+            "bench/group/README.md": "100644:c2dc773adab2fbb24dc83a9be79d2e9b4008d09d",
+            "bench/group/ab.sh": "100755:d0ad13a3eb4bd2acff42c21aaa94909e69a6a55f",
+            "bench/group/checkpoint_latency.cc": "100644:b26adb48cc6e717c0a9de904472b17b93112e4ff",
+            "docs/design/journal-binding.md": "100644:cc359cd10faf07a268b004362ed739555a6263b8",
+            "docs/mechanisms/group-install.md": "100644:8bd3fca7312ecd3696960a5d4cddaf70087e0f04",
+            "docs/mechanisms/group-open.md": "100644:0008a20813bbc4edb078a1b0137aef2be540c6c4",
+            "docs/mechanisms/replication-group.md": "100644:030aa1e9a2339d92070e8e7a93ae5cb41503b949",
+            "include/strata/group/group.hh": "100644:1060ae1ea379e6d19749d9b3d41b7cf642660300",
+            "include/strata/group/install.hh": "100644:0cd1db3c2164d3fafe4d24f3d3a4049e916ec550",
+            "test/group/group_catalog_test.cc": "100644:2b73c32c69d15c679972f912484315ca8e865427",
+            "test/group/install_bundle_test.cc": "100644:47f37b1d6c35d44be3bbedf86f28c5774c6920fe",
+            "test/group/install_mutants.py": "100644:1597802d2e5bd7f3e4c8e25a3189de085bbaab18",
+            "test/group/install_test.cc": "100644:dfc387b2932af0baaf8ea090dafc499b7105516e",
+            "test/group/journal_behind_test.cc": "100644:60cf7b8c4a75ae0bc392e4423962b5161db4c1a7",
+            "test/group/lifetime_test.cc": "100644:452f5dac81a6647ff28553cce361c2d65ba4d16f",
+            "test/group/mutants.py": "100644:a61f1698f510ebf20ab95cde79f5724615a5f8c1",
+            "test/group/repair_mutants.py": "100755:544ab39c63e318ac15733b811117aef3649c11dd",
+            "test/group/repair_test.cc": "100644:b38abebbcb6b87bc0b6192526ed922dffa492399",
+            "test/group/voters_test.cc": "100644:a992971c12d32c393d6b25432eaebdf2114945fd"
+          },
+          "by": "review",
+          "commit": "aa94bf0a5b28ba2077ef4b46fa8f4e00238b22b3",
+          "criteria": "d83591787ca00145",
+          "diffs": {
+            "CHANGELOG.md": "705110218f88ec31",
+            "CMakeLists.txt": "e2475ef558c35bd7",
+            "bench/group/README.md": "3fe700ff1b976646",
+            "bench/group/ab.sh": "edd32a4a014b8c8b",
+            "bench/group/checkpoint_latency.cc": "e10a7b63a80aa8cd",
+            "docs/design/journal-binding.md": "a6214449faee87c3",
+            "docs/mechanisms/group-install.md": "b3985416ba87c49d",
+            "docs/mechanisms/group-open.md": "7c1efb10e9aeed87",
+            "docs/mechanisms/replication-group.md": "7cf82124dc2484c3",
+            "include/strata/group/group.hh": "bd605db955f96460",
+            "include/strata/group/install.hh": "c8e395295a05b40c",
+            "test/group/group_catalog_test.cc": "cf886a15ea863460",
+            "test/group/install_bundle_test.cc": "aaef7bd6cac41092",
+            "test/group/install_mutants.py": "a078e9b67f4fd7cd",
+            "test/group/install_test.cc": "1fbfdb26d0b803f6",
+            "test/group/journal_behind_test.cc": "fc88fd753f3367f2",
+            "test/group/lifetime_test.cc": "bcfa5cb5a4135816",
+            "test/group/mutants.py": "49a667824e8e2c41",
+            "test/group/repair_mutants.py": "ac76dd3ee1e11c24",
+            "test/group/repair_test.cc": "3d979f1c379beb51",
+            "test/group/voters_test.cc": "0fd7efc0ede6ba54"
+          },
+          "findings": {},
+          "note": "",
+          "review": "2ad4fb1c7697fba81a214f214b75fe13610958f5",
+          "reviewed": "aa94bf0a5b28ba2077ef4b46fa8f4e00238b22b3",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-applied-term"
       ],
@@ -37176,7 +37235,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "updated": "2026-11-30T16:04:35",
+      "updated": "2026-11-30T16:23:37",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
