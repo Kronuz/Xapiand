@@ -5752,6 +5752,102 @@
         "todo": "b2706d80"
       },
       "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 47 min): `campaign start format-freeze`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:02:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:02:01",
+      "by": "campaign detent",
+      "closed": "Detent's consensus-replica-delete is the step B4 needs; cluster pins consensus, so no break until our pin moves; asked Detent's lead for the rpc-lane shape change and landing notice",
+      "id": "msg-460",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-replica-delete"
+      },
+      "text": "detent:consensus-replica-delete started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:24:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:24:22",
+      "by": "lead",
+      "closed": "confirmed to Detent's lead: jrw landed; no quest/CI/active branch fetches stash or scheduler; archiving is fine",
+      "id": "msg-461",
+      "text": "detent lead: owner gave a go (2026-12-01) to archive Kronuz/stash and Kronuz/scheduler. Our check: xapiand origin/master has no Kronuz/stash or Kronuz/scheduler in CMakeLists/cmake (only campaign records name them). Please confirm before I archive: (1) journal-replaces-wal landed (its A8 done)? (2) no branch, CI job or open quest of yours still fetches the stash or scheduler repos (your scheduler-lazy-rearm / scheduler-unify-pool quests are your own scheduler code, not the repo?). Archiving is reversible by the owner."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:28:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:28:21",
+      "by": "lead",
+      "closed": "answered Detent's lead: consensus-request-install landed at consensus:6e1122cc and split-check-members at cpp-libraries:bc16496d, both 2026-11-23",
+      "id": "msg-462",
+      "text": "detent lead: re-verifying stale references. split-consensus (consensus: split every source over 1,000 lines, moves only) must land after xapiand:consensus-request-install and xapiand:split-check-members, but your campaign has no quests by those ids. Were they renamed, landed under another id, or dropped? If landed, the landing commits please; if your side no longer needs split-consensus ordered after anything of yours, say so and I drop both."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:29:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:29:31",
+      "by": "lead",
+      "closed": "answered Detent's lead: quest journal-delete-released started (contributor launched); consensus-replica-delete orders after it",
+      "id": "msg-463",
+      "text": "detent lead, for your B4 (consensus-replica-delete, msg-187): a contract gap in journal's delete_group (journal:d89528f). It deletes only a CLOSED group, and a consensus group closes into the host table only when its last record is a checkpoint. A replica removed from a group usually has records after its last checkpoint, so consensus's Driver RELEASES it instead, and delete_group refuses (Driver::leave returns not_at_rest; nothing is deleted). Our ask (lead's recommendation): journal::Host::delete_group also deletes a released group, same signature, same crash contract (old replica or none, never half). The alternative, writing a checkpoint only to delete it, costs a write per leave and needs the host to drive it. Can a journal quest of yours take this? Please reply with its id; consensus-replica-delete lands after it, and Driver::leave keeps its signature. Built so far: consensus:5106335, Driver::leave = close then delete_group in the same loop step; a crash at each of its 21 disk operations recovers the old replica (12) or none (9), never half."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:30:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:30:10",
+      "by": "campaign",
+      "closed": "started and contributor launched",
+      "id": "msg-464",
+      "settles": {
+        "todo": "ce8dd29e"
+      },
+      "text": "to do, critical path first:\ntodo: start journal-delete-released (launchable; new): `campaign start journal-delete-released`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:32:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:32:44",
+      "by": "kronuz",
+      "closed": "noted campaign-v3's V9 rulings; keep measurements exclusive on macOS until strict-drains-unpinned lands",
+      "id": "msg-465",
+      "text": "From campaign-v3's lead: the owner delegated the open skill decisions to me today (campaign-v3 PLAN V9). What affects you: (1) a quest with no branch: `campaign start` on an active or review quest adopts its existing branch, no new flag; (2) wrong criterion tags: evidence will ignore cancelled jobs and jobs at commits off the branch, and a deduped job carries only its own submitter's tags, no untag command; (3) until=ci:RUN approved (with todo-ci-waiter); (4) until= naming another campaign's quest: not now, the 3-day park re-verify goes first; (5) docs waves and a reuse-audit command: declined for now. Running now: evidence-once round 7, and strict-drains-unpinned (on macOS a strict hold drains like exclusive; until it lands keep measurements exclusive). The rest follow evidence-once, since they share its files."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T05:06:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T05:06:09",
+      "by": "campaign",
+      "closed": "index-delete's round-2 jobs read; reviewer re-check approved; landing in progress",
+      "id": "msg-466",
+      "settles": {
+        "todo": "84b1baa0"
+      },
+      "text": "to do, critical path first:\ntodo: resume index-delete (its journal waits on jobs 261201-032352-f54e0a, 261201-032355-f07250, 261201-032357-329450, 261201-032358-775eda and 261201-032400-650343, which passed 9 min ago; new): `campaign status index-delete`, read them, or park it with a reason"
     }
   ],
   "quests": {
@@ -6024,6 +6120,8 @@
     "arm64-flakes": {
       "accepted": {},
       "after": [],
+      "base": "7bc220445d561064a18798964913afb52b755645",
+      "branch": "quest/xapiand/arm64-flakes",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -6047,9 +6145,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-01T02:29:27"
+      "updated": "2026-12-01T02:29:48",
+      "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
       "accepted": {
@@ -19437,7 +19536,78 @@
       "updated": "2026-11-08T15:40:05"
     },
     "index-delete": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-01T05:24:35",
+          "base": "2bf8b0737427095fe409c7dc15d29694842d42a0",
+          "blobs": {
+            "docs/mechanisms/index-delete.md": "100644:b013c0105cdea7709cdd34f61e26e03be7d9412f",
+            "docs/mechanisms/journal-durability.md": "100644:0401482ebc2dbd429bdfa5cf1a695c24527314d5",
+            "site/src/content/docs/faq.md": "100644:874d2f521a1b525570c2a7ea2a56ff31a80133a1",
+            "site/src/content/docs/manipulation.md": "100644:74a9bb4d39be1b7ef393672c73518a2987e9cdc6",
+            "site/src/content/docs/reference-guide/api.md": "100644:2cd3e7b30c244b6220f62b5e59932f775a796026",
+            "site/src/content/docs/reference-guide/documents/delete-api.md": "100644:60a51e0b8fbcf1f7a4774b1c9d203e30e345c6fb",
+            "site/src/content/docs/reference-guide/indexes/delete-api.md": "100644:a77d09563d79dbb4020c03f6f9aeac9c1e46a8df",
+            "src/database/index_delete.cc": "100644:7799031442aeac5e1eda3b37394e43adcf785d85",
+            "src/database/index_delete.h": "100644:654ee3c44eedfec38784e77373d472517ea691a9",
+            "src/database/name_index.cc": "100644:f741c7379066ffb5ee3939632baeba8d071a7627",
+            "src/database/pool.cc": "100644:3436ea13a57b6afd05089b19d7acf764c305dce4",
+            "src/database/pool.h": "100644:e2b35e76f76a36a9448820b0ffe5f5b1388cae5e",
+            "src/database/schemas_lru.cc": "100644:40b82bbe938a7495a0e0045393098144ab0b3d63",
+            "src/database/schemas_lru.h": "100644:284113ee198859275318d72fb9c6160b17386435",
+            "src/database/shard_group.cc": "100644:72e86d6e1e9964b5e41289aca347617cd75f34d5",
+            "src/database/shard_group.h": "100644:b66edff0cece97bb818fb51240c5b69bc0c33536",
+            "src/index_path.h": "100644:3fd94f00db258d2bf6809e21d2b5c5876764a678",
+            "src/index_resolver_lru.cc": "100644:eb83cc0b86e8ce79f3e0d2f18971349c27376a16",
+            "src/index_resolver_lru.h": "100644:d9020a47fb6c11a5c8640a9822dc643ef6741b15",
+            "src/server/search_views.cc": "100644:4ec7a6478507c24f7e9031cc3f7788a99b7efc50",
+            "src/server/search_views.h": "100644:0e835ee2f8c50e393d9697491879e541d62e8708",
+            "tests/test_coverage_database_pins.inc": "100644:3952545684138e728466dea2f0f18678dd058527",
+            "tests/test_index_delete.cc": "100644:4446997f79b4de5d6709a4bf921333c3ec6d7f3d",
+            "tests/test_index_delete_gate_bench.py": "100644:ce52da68311505c96fcbf8c51a29f43ff8ca11a9",
+            "tests/test_index_delete_http.py": "100644:eb250192abda5667b716fd25b1dcaaced81b40be",
+            "tests/test_index_delete_mutants.sh": "100755:f77ef9c3940389db76e114b0631f648448b884b3",
+            "tests/test_index_delete_node.cc": "100644:74bb2e10241cee6890f6bbdd53f995b3bbf04ef6"
+          },
+          "by": "review",
+          "commit": "4735a74056f1e91d4d43ccfdb8a58b56bf2908e9",
+          "criteria": "07387ff9f216a017",
+          "diffs": {
+            "docs/mechanisms/index-delete.md": "79b93ba653fbe9a6",
+            "docs/mechanisms/journal-durability.md": "96e786b09186e9bb",
+            "site/src/content/docs/faq.md": "398e283ce1c769a8",
+            "site/src/content/docs/manipulation.md": "58a39f406c52e398",
+            "site/src/content/docs/reference-guide/api.md": "8103f6d1a491174a",
+            "site/src/content/docs/reference-guide/documents/delete-api.md": "653fa95852255d16",
+            "site/src/content/docs/reference-guide/indexes/delete-api.md": "6b1a46abf23c4679",
+            "src/database/index_delete.cc": "afbb01c9f1234d91",
+            "src/database/index_delete.h": "14e5c61a38a48212",
+            "src/database/name_index.cc": "4b430b1aa6639323",
+            "src/database/pool.cc": "63ded765098bb0a7",
+            "src/database/pool.h": "f866c50de409ae9c",
+            "src/database/schemas_lru.cc": "d06639ac5b63a67d",
+            "src/database/schemas_lru.h": "f4db1a529f05f0a8",
+            "src/database/shard_group.cc": "d39bd5a00a8c19ff",
+            "src/database/shard_group.h": "712a09d29dac9821",
+            "src/index_path.h": "04975fe004ea52e4",
+            "src/index_resolver_lru.cc": "1d3dfc0003272993",
+            "src/index_resolver_lru.h": "0f9e710b86a4f766",
+            "src/server/search_views.cc": "7609f334835d1909",
+            "src/server/search_views.h": "7fab424221615a84",
+            "tests/test_coverage_database_pins.inc": "3e8a82d6284dd4fc",
+            "tests/test_index_delete.cc": "3950b8cb8e0f749a",
+            "tests/test_index_delete_gate_bench.py": "0a132054c63f66a9",
+            "tests/test_index_delete_http.py": "6f87c603c19588f5",
+            "tests/test_index_delete_mutants.sh": "616bbf44e9471dcf",
+            "tests/test_index_delete_node.cc": "07259e971bce0ce4"
+          },
+          "findings": {},
+          "note": "",
+          "review": "3dc8595795a22605f7ea3e5181d97b513a25d1b8",
+          "reviewed": "4735a74056f1e91d4d43ccfdb8a58b56bf2908e9",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "journal-replaces-wal"
       ],
@@ -19470,7 +19640,9 @@
         "src/index_resolver_lru.*",
         "src/server/search_views.h",
         "src/index_path.h",
-        "src/database/name_index.cc"
+        "src/database/name_index.cc",
+        "tests/test_coverage_database.cc",
+        "tests/test_coverage_database_pins.inc"
       ],
       "landed": [],
       "lenses": [
@@ -19485,7 +19657,7 @@
       "risk": "high",
       "status": "review",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T00:55:06",
+      "updated": "2026-12-01T05:24:35",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
@@ -19797,6 +19969,147 @@
       "status": "dropped",
       "title": "the lost bound survives a power cut during the first open",
       "updated": "2026-11-23T10:50:01"
+    },
+    "journal-delete-released": {
+      "accepted": {
+        "durability": {
+          "at": "2026-12-01T04:57:33",
+          "base": "e860d7b393496ea55325b4ccdc7014419fb9b188",
+          "blobs": {
+            "CHANGELOG.md": "100644:9c39698bb6f8b92e7f974f1eb4575db8e46684a3",
+            "docs/mechanisms/host-delete.md": "100644:74c3e350f9355d3467bd3d793ddcc779ccf9454c",
+            "include/journal/host.h": "100644:401d4955a603c458cc40da1d0740ae7a74967373",
+            "test/host_delete_test.cc": "100644:af7143ee54d27e2f213e35383deb43944f3da9f0"
+          },
+          "by": "review",
+          "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "criteria": "fde1b04a4f8d189b",
+          "diffs": {
+            "CHANGELOG.md": "003ae19e455b2ac4",
+            "docs/mechanisms/host-delete.md": "a83a45cac211646f",
+            "include/journal/host.h": "bf2786cfde4fca46",
+            "test/host_delete_test.cc": "fba15dae43b3d836"
+          },
+          "findings": {},
+          "note": "",
+          "review": "37ca6b28b98322a631372cd496c875bf53d21fb9",
+          "reviewed": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [],
+      "base": "d999ae2ce99596a07abdff0363890f2625a8fec7",
+      "branch": "quest/xapiand/journal-delete-released",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/journal/host.h",
+        "src/host*",
+        "test/host_delete_test.cc",
+        "docs/mechanisms/host-delete.md",
+        "CHANGELOG.md"
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T03:30:09",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "durability"
+            ]
+          ],
+          "reason": "high risk's dominant risk is durability (crash contract of a delete); one reviewer by that lens, as journal-group-delete had",
+          "voided": [],
+          "weakened": [
+            "lens correctness removed"
+          ]
+        }
+      ],
+      "journal": "../Xapiand-wt/xapiand/journal-delete-released",
+      "landed": [
+        {
+          "at": "2026-12-01T04:59:24",
+          "ci": {
+            "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+            "runs": [
+              46648577584
+            ]
+          },
+          "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+          "criteria": {
+            "A1": "261201-044025-caf981, 261201-044059-5d1236; fails without: 261201-040650-db32e1, 261201-044046-56fb3b, 261201-044055-20f15e",
+            "A2": "261201-044028-f3401d, 261201-044059-5d1236",
+            "A3": "261201-044031-7858c1, 261201-044059-5d1236; fails without: 261201-044034-ea3325, 261201-044038-8d1de3, 261201-044042-1af7fa",
+            "A4": "261201-044025-caf981; fails without: 261201-040642-8277b9, 261201-040646-089ad6, 261201-044049-fd5ba6, 261201-044052-87f9d0",
+            "A5": "docs/mechanisms/host-delete.md: \"Lifecycle\" (with the failed-driver and in-doubt rows), steps (step-2 failure leaves the group in doubt), tests"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-044059-5d1236",
+              "level": "light",
+              "seconds": 407.1,
+              "state": "done",
+              "what": "journal-delete-released check suite at cf2bebb55aa9"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "e860d7b393496ea55325b4ccdc7014419fb9b188",
+          "reason": "",
+          "tested": "cf2bebb55aa9917286e0b37bd276d3f48bc95d5e"
+        }
+      ],
+      "lenses": [
+        "durability"
+      ],
+      "messages": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "journal:host-delete"
+      ],
+      "repo": "../journal",
+      "risk": "high",
+      "status": "landed",
+      "title": "Host::delete_group also deletes a released group",
+      "updated": "2026-12-01T05:00:01",
+      "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
       "accepted": {
