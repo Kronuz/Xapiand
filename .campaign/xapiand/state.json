@@ -19314,7 +19314,12 @@
         "site/src/content/docs/manipulation.md",
         "site/src/content/docs/reference-guide/api.md",
         "site/src/content/docs/reference-guide/documents/delete-api.md",
-        "site/src/content/docs/reference-guide/indexes/**"
+        "site/src/content/docs/reference-guide/indexes/**",
+        "src/database/index_delete.*",
+        "src/index_resolver_lru.*",
+        "src/server/search_views.h",
+        "src/index_path.h",
+        "src/database/name_index.cc"
       ],
       "landed": [],
       "lenses": [
@@ -19329,7 +19334,7 @@
       "risk": "high",
       "status": "review",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T00:34:04",
+      "updated": "2026-12-01T00:55:06",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
