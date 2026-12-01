@@ -77,6 +77,31 @@ void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
 	jd::replace_file(dir, "admission", std::to_string(number) + "\n", true);
 }
 
+void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster) {
+	jd::replace_file(dir, "retired", "node " + std::to_string(node) + " of cluster " + hex(cluster) + " left the cluster\n", true);
+}
+
+bool is_retired(const std::filesystem::path& dir) {
+	return std::filesystem::exists(dir / "retired");
+}
+
+void erase_retired(const std::filesystem::path& data, const std::filesystem::path& state) {
+	const auto marker = std::filesystem::weakly_canonical(state / "retired");
+	const auto walk = [&](const auto& self, const std::filesystem::path& dir) -> void {
+		for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+			const auto at = std::filesystem::weakly_canonical(entry.path());
+			if (at == marker)
+				continue;
+			const auto rel = marker.lexically_relative(at);
+			if (!rel.empty() && *rel.begin() != ".." && entry.is_directory() && !entry.is_symlink())
+				self(self, entry.path());  // holds the marker: emptied around it
+			else
+				std::filesystem::remove_all(entry.path());
+		}
+	};
+	walk(walk, data);
+}
+
 namespace {
 
 std::string read_file(const std::filesystem::path& path) {
@@ -322,6 +347,9 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
 						  std::function<void(const std::string&)> waiting) {
+	if (is_retired(dir))
+		throw std::runtime_error("cluster: refused: retired: this directory's node left its cluster (" + dir.string() +
+								 "/retired); empty the data directory by hand to join as a new node");
 	std::optional<ct::JoinToken> wanted;
 	if (!token.empty()) {
 		try {

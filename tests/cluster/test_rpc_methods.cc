@@ -67,6 +67,15 @@ void test_codec() {
 	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}}, listed{7, std::nullopt, {"a", "a/b"}};
 	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
 	CHECK(rpc::PlacementAnswer::decode(listed.encode()) == listed);
+	using DOp = rpc::DepartureRequest::Op;
+	for (const auto& r : {rpc::DepartureRequest{DOp::state, 0, false}, rpc::DepartureRequest{DOp::leave, 0, false},
+						  rpc::DepartureRequest{DOp::retire, 0, false}, rpc::DepartureRequest{DOp::remove, max64, true}})
+		CHECK(rpc::DepartureRequest::decode(r.encode()) == r);
+	using DState = rpc::DepartureAnswer::State;
+	for (const auto& a : {rpc::DepartureAnswer{DState::active, 0, ""}, rpc::DepartureAnswer{DState::leaving, max64, ""},
+						  rpc::DepartureAnswer{DState::drained, 0, ""}, rpc::DepartureAnswer{DState::retired, 0, ""},
+						  rpc::DepartureAnswer{DState::refused, 0, "root: node 1 holds the root group's only replica"}})
+		CHECK(rpc::DepartureAnswer::decode(a.encode()) == a);
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
 	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
@@ -100,6 +109,9 @@ void test_malformed() {
 		CHECK(malformed<rpc::Relayed>(std::string_view(good).substr(0, n)));
 	CHECK(malformed<rpc::Relayed>(good + "x"));                                   // trailing bytes
 	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 3}, {"p", "a"}, {"s", 1}, {"r", 1}}).serialize()));  // no such operation
+	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 4}, {"n", 0}, {"f", 0}}).serialize()));             // no such operation
+	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 3}, {"n", 2}, {"f", 2}}).serialize()));             // force not 0 or 1
+	CHECK(malformed<rpc::DepartureAnswer>(MsgPack({{"s", 5}, {"g", 0}, {"r", ""}}).serialize()));             // no such state
 	CHECK(malformed<rpc::Relayed>(MsgPack::ARRAY().serialize()));                 // not a map
 	CHECK(malformed<rpc::Relayed>(MsgPack({{"v", "PUT"}}).serialize()));          // missing keys
 	auto wrong = MsgPack::unserialize(good);

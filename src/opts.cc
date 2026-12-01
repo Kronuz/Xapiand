@@ -35,7 +35,7 @@
 
 #include "hashes.hh"                              // for fnv1ah32
 #ifdef XAPIAND_TLS
-#include "cluster/server.h"                       // for cluster::token_command
+#include "cluster/server.h"                       // for cluster::control_command
 #endif
 #include "memory_stats.h"                        // for get_total_ram
 #include "package.h"                              // for Package::VERSION
@@ -206,6 +206,11 @@ parseOptions(int argc, char** argv)
 		std::string token_ttl;
 		std::string token_uses;
 		std::string token_id;
+		CLI::App* node_cmd = nullptr;
+		CLI::App* node_leave = nullptr;
+		CLI::App* node_remove = nullptr;
+		std::string node_id;
+		bool node_force = false;
 #ifdef XAPIAND_TLS
 		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
 		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
@@ -223,6 +228,15 @@ parseOptions(int argc, char** argv)
 		token_revoke = token_cmd->add_subcommand("revoke", "Revoke a token by its id.");
 		token_revoke->add_option("id", token_id, "The token's id, as token list shows it.")->required();
 		token_revoke->fallthrough();
+		node_cmd = app.add_subcommand("node", "Membership of the node running at -D, over its local socket.");
+		node_cmd->require_subcommand(1);
+		node_cmd->fallthrough();
+		node_leave = node_cmd->add_subcommand("leave", "Drain this node, retire it and delete its data, leaving a marker so it never runs again.");
+		node_leave->fallthrough();
+		node_remove = node_cmd->add_subcommand("remove", "Retire a dead node and revoke its pin; its replicas are lost with it.");
+		node_remove->add_option("id", node_id, "The node's id.")->required();
+		node_remove->add_flag("--force", node_force, "Retire it even when it is not down.");
+		node_remove->fallthrough();
 #endif
 
 		bool iterm2 = false;
@@ -307,12 +321,19 @@ parseOptions(int argc, char** argv)
 				if (!token_uses.empty()) {
 					query += (query.empty() ? "" : "&") + std::string("uses=") + token_uses;
 				}
-				std::exit(cluster::token_command(state, "POST", "/:cluster/tokens" + (query.empty() ? "" : "?" + query)));
+				std::exit(cluster::control_command(state, "POST", "/:cluster/tokens" + (query.empty() ? "" : "?" + query)));
 			}
 			if (token_list->parsed()) {
-				std::exit(cluster::token_command(state, "GET", "/:cluster/tokens"));
+				std::exit(cluster::control_command(state, "GET", "/:cluster/tokens"));
 			}
-			std::exit(cluster::token_command(state, "DELETE", "/:cluster/tokens/" + token_id));
+			std::exit(cluster::control_command(state, "DELETE", "/:cluster/tokens/" + token_id));
+		}
+		if (node_cmd && node_cmd->parsed()) {
+			const auto state = database + "/.xapiand/cluster";
+			if (node_leave->parsed()) {
+				std::exit(cluster::control_command(state, "POST", "/:cluster/leave"));
+			}
+			std::exit(cluster::control_command(state, "DELETE", "/:cluster/nodes/" + node_id + (node_force ? "?force" : "")));
 		}
 #endif
 

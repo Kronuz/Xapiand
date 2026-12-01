@@ -43,6 +43,7 @@
 #include <asio/post.hpp>
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
+#include "cluster/departure.h"        // for Departures
 #include "cluster/membership_node.h"  // for Membership
 #include "cluster/membership_root.h"  // for RootRecords
 #include "cluster/joins.h"              // for Joins
@@ -117,6 +118,7 @@ class Node {
 	std::function<void(const std::string&)> on_multicast_unavailable;
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
+	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
 
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }
@@ -141,6 +143,12 @@ class Node {
 	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
 	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	// On the home loop (M6): this node's leave, the root's check answered, then driven to its
+	// retirement; and another node's removal. Both at the root leader, wherever it runs.
+	void leave(std::function<void(rpc::DepartureAnswer)> done) { departures_->leave(std::move(done)); }
+	void remove(NodeId node, bool force, std::function<void(rpc::DepartureAnswer)> done) {
+		departures_->ask({rpc::DepartureRequest::Op::remove, node, force}, std::move(done));
+	}
 	NodeId id() const noexcept { return options_.node; }
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
@@ -169,6 +177,7 @@ class Node {
 	std::unique_ptr<membership::Membership> membership_;
 	std::unique_ptr<ShardMap> shard_map_;
 	std::unique_ptr<Joins> joins_;
+	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
 	bool started_ = false, running_ = false;
 };

@@ -22,7 +22,7 @@
 
 #include "cluster/node.h"
 
-#include "cluster/identity.h"  // for load_admission, save_admission
+#include "cluster/identity.h"  // for load_admission, save_admission, save_retired
 
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
@@ -130,6 +130,8 @@ void Node::start() {
 		});
 	};
 	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
+		if (a == membership::AdmissionOutcome::admitted)
+			departures_->resume();
 		if (on_admission)
 			on_admission(a, n);
 	};
@@ -145,7 +147,26 @@ void Node::start() {
 		shard_map_->changed(epoch);
 		joins_->found();
 	};
+	departures_ = std::make_unique<Departures>(root_.get(), *membership_, options_.node, home, *client_,
+											   std::chrono::duration_cast<std::chrono::milliseconds>(options_.timing.interval));
+	departures_->save_marker = [this](std::function<void(bool)> saved) {
+		asio::post(writer_.io, [state = options_.state, node = options_.node, cluster = options_.cluster, saved = std::move(saved)] {
+			bool ok = true;
+			try {
+				if (!state.empty())
+					save_retired(state, node, cluster);
+			} catch (const std::exception&) {
+				ok = false;  // asked again at the next interval
+			}
+			saved(ok);
+		});
+	};
+	departures_->on_retired = [this] {
+		if (on_retired)
+			on_retired();
+	};
 	membership_->serve();
+	departures_->serve(*service_);
 	shard_map_->serve(*service_);
 	joins_->serve(*service_);
 	transport_->serve(acceptor_);
@@ -156,6 +177,7 @@ void Node::start() {
 	if (root_) {
 		root_->start();
 	}
+	at_home([this] { departures_->start(); });  // before admission, which resumes a leave
 	membership_->start();
 	if (options_.multicast) {
 		at_home([this] { multicast(); });
@@ -213,6 +235,7 @@ void Node::stop() {
 		return;
 	}
 	at_home([this] {
+		departures_->stop();
 		membership_->stop();
 		if (seeds_)
 			seeds_->stop();
@@ -248,6 +271,7 @@ void Node::stop() {
 	seeds_.reset();
 	shard_map_.reset();
 	joins_.reset();
+	departures_.reset();
 	membership_.reset();
 	if (root_) {
 		root_->close();

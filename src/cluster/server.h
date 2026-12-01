@@ -56,6 +56,9 @@ struct ServerOptions {
 	// M7: a boot refused after it ran (`duplicate`: another boot of this node was admitted while it
 	// was cut off), on a cluster loop: the server must stop and exit nonzero naming `line`.
 	std::function<void(const std::string& line)> on_refused;
+	// M6: this node left its cluster (its marker saved, the `node leave` caller answered), on a
+	// cluster loop: the server must stop, erase_retired(), and exit 0.
+	std::function<void()> on_retired;
 	enum class Level { notice, warning };
 	std::function<void(Level, const std::string&)> log;  // liveness, refusals, joins; never a secret
 };
@@ -94,9 +97,14 @@ class Server {
 	std::unique_ptr<Impl> impl_;
 };
 
-// One `xapiand token ...` call (`POST /:cluster/tokens?ttl=D&uses=N`, `GET /:cluster/tokens`,
-// `DELETE /:cluster/tokens/ID`) to the node whose state directory is `state`: prints the answer,
+// One `xapiand token ...` or `xapiand node ...` call (`POST /:cluster/tokens?ttl=D&uses=N`, `GET
+// /:cluster/tokens`, `DELETE /:cluster/tokens/ID`, `POST /:cluster/leave`, `DELETE
+// /:cluster/nodes/N?force`) to the node whose state directory is `state`: prints the answer,
 // stdout when it succeeded, and returns the exit code (0, or 1 when refused or unanswered).
-int token_command(const std::string& state, const std::string& method, const std::string& target);
+int control_command(const std::string& state, const std::string& method, const std::string& target);
+
+// M6: a retired node's data, everything under `data` but the marker in `state`, deleted once the
+// server stopped.
+void erase_retired(const std::string& data, const std::string& state);
 
 } // namespace cluster

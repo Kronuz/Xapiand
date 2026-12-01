@@ -198,6 +198,29 @@ struct PlacementAnswer {
 	bool operator==(const PlacementAnswer&) const = default;
 };
 
+// departure (M6, docs/mechanisms/cluster-membership.md "Leaving and removal"): the caller's state,
+// leave and retire, or another node's removal, answered by the root leader; a node that does not
+// lead answers not_leader naming the leader it knows.
+struct DepartureRequest {
+	enum class Op : std::uint8_t { state = 0, leave, retire, remove };
+	Op op = Op::state;
+	std::uint64_t node = 0;  // remove's; the others act on the caller its certificate names
+	bool force = false;      // remove's: a node not down too
+	std::string encode() const;
+	static DepartureRequest decode(std::string_view bytes);
+	bool operator==(const DepartureRequest&) const = default;
+};
+struct DepartureAnswer {
+	enum class State : std::uint8_t { active = 0, leaving, drained, retired, refused };
+	State state = State::refused;
+	std::uint64_t groups = 0;  // leaving: the groups the node still holds
+	std::string reason;        // refused: why, naming the root or the indexes
+	std::string encode() const;
+	static DepartureAnswer decode(std::string_view bytes);
+	bool operator==(const DepartureAnswer&) const = default;
+};
+const char* name(DepartureAnswer::State s) noexcept;
+
 // A served call's envelope as T, or nullopt once the call is answered bad_request.
 template <class T> std::optional<T> request(ServerCall& call) {
 	try {

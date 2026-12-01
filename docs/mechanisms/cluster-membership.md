@@ -345,4 +345,12 @@ port alone, no UDP socket, no root directory) and `three` (three processes from 
 directory of three, node 1 holds the root, a killed node is logged `down` within 2 s, each stops on
 SIGTERM with exit 0), `rejoin` (a joiner of a one-use token killed once it runs, its directory cut
 back to the key alone, as a kill after the root's commit leaves it, comes back as the same node
-with the same token, and the use stays spent).
+with the same token, and the use stays spent). `leave` (A12: `node leave` on the root's node refused
+naming the root; on a member it exits 0 holding the `retired` marker alone, the others drop it, a
+restart with the token or without exits `retired`; `node remove` refuses an up node, retires a
+killed one, and its restarted directory is never admitted).
+
+`tests/cluster/test_shard_map.cc`'s `departure_*` cases run M6's root commands: the check naming
+each short index and the root, counting no down node (`size`); two leaves issued together on 4
+nodes at `rf = 3` (`race`); retirement only once drained, a retired key's join refused
+(`retire`); removal refusing `up` and the root's node (`remove`).

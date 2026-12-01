@@ -422,6 +422,16 @@ answering only its owner's user id), never over HTTP:
   `used`), expiry and uses left.
 - `xapiand token revoke ID -D DIR` revokes one; rotation is a create, then a revoke.
 
+Nodes leave the same way:
+
+- `xapiand node leave -D DIR` drains the node, retires it and deletes its data directory but
+  for a `retired` marker, then the node exits 0; started again, with a token or not, it exits
+  naming `retired` until the directory is emptied by hand. It is refused, naming them, when
+  the nodes left (counting none leaving or down) cannot hold an index's
+  `number_of_replicas`, and on the node that holds the root group's only replica.
+- `xapiand node remove ID [--force] -D DIR` retires a dead node and revokes its pin on every
+  node; its replicas are lost with it. A node that is not down needs `--force`.
+
 ## Environment
 
 - `XAPIAND_DATA_PATH` is the directory that holds the node's `mime.types` and, optionally,

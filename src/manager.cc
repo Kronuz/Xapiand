@@ -852,6 +852,12 @@ XapiandManager::run()
 
 		shutdown_sig(0, false);
 		join();
+#ifdef XAPIAND_TLS
+		if (cluster_retired.load()) {
+			cluster::erase_retired(".", ".xapiand/cluster");
+			L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
+		}
+#endif
 
 	} catch (...) {
 		L_EXC("Exception");
@@ -896,6 +902,10 @@ XapiandManager::start_cluster()
 	o.on_refused = [](const std::string& line) {
 		L_CRIT("{}", line);
 		sig_exit(-EX_CONFIG);  // another boot of this node was admitted while this one was cut off (M7)
+	};
+	o.on_retired = [this] {
+		cluster_retired.store(true);
+		sig_exit(SIGTERM);  // a clean stop; run() deletes the data once everything closed (M6)
 	};
 	try {
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));

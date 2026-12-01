@@ -120,6 +120,7 @@ public:
 
 	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
 	std::unique_ptr<cluster::Server> cluster_server;
+	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped
 
 	std::unique_ptr<SchemasLRU> schemas;
 	std::unique_ptr<DatabasePool> database_pool;

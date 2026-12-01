@@ -96,6 +96,10 @@ RootSnapshot collect(const sp::view& v) {
 			return;
 		}
 		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin});
+		if (n.state == sp::node_state::leaving) {
+			const auto l = v.load(s.members.back().node);
+			s.leaving[s.members.back().node] = l ? l->record.groups : 0;
+		}
 		if (!n.attributes.empty()) {
 			const auto a = decode_admission(n.attributes);
 			s.admissions[s.members.back().node] = a;
@@ -155,14 +159,24 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 		return sg::prepared{{}, false, verdict};
 	};
 	const auto pin = bytes(join.key);
+	bool retired = false;
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 		const auto n = sp::decode_node(value);
-		if (!decided.node && n.pin == pin && n.state != sp::node_state::retired) {
+		if (n.pin != pin) {
+			return;
+		}
+		if (n.state == sp::node_state::retired) {
+			retired = true;  // M6: a retired identity never comes back, as itself or as a new node
+		} else if (!decided.node) {
 			decided.node = *sp::node_of(key);
 		}
 	});
 	if (decided.node) {
 		return refuse(strata::verdict::skipped);
+	}
+	if (retired) {
+		decided.refusal = "retired";
+		return refuse(strata::verdict::version_conflict);
 	}
 	const auto d = v.directory();
 	sp::directory_record dr = d ? d->record : sp::directory_record{};
@@ -202,6 +216,116 @@ template <class Change> sg::prepared prepare_cluster(const sp::view& v, Change c
 	sp::command c;
 	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
 	return {sp::encode(c), true, std::nullopt};
+}
+
+using Departure = rpc::DepartureAnswer;
+using DepartureState = Departure::State;
+
+sg::prepared skip() {
+	strata::verdict verdict;
+	verdict.result = strata::verdict::skipped;
+	return sg::prepared{{}, false, verdict};
+}
+
+Departure refused(std::string why) {
+	return {DepartureState::refused, 0, std::move(why)};
+}
+
+std::uint64_t groups_of(const sp::view& v, NodeId node) {
+	const auto l = v.load(node);
+	return l ? l->record.groups : 0;
+}
+
+Departure leaving_state(const sp::view& v, NodeId node) {
+	const auto g = groups_of(v, node);
+	return {g ? DepartureState::leaving : DepartureState::drained, g, {}};
+}
+
+// `node`'s record as `state`, or why not: absent or retired already.
+std::optional<sp::node_record> record_of(const sp::view& v, NodeId node, Departure& decided) {
+	const auto cur = v.node(node);
+	if (!cur) {
+		decided = refused("unknown: no node " + std::to_string(node));
+		return std::nullopt;
+	}
+	if (cur->record.state == sp::node_state::retired) {
+		decided = {DepartureState::retired, 0, {}};
+		return std::nullopt;
+	}
+	return cur->record;
+}
+
+sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, Departure& decided) {
+	n.state = sp::node_state::retired;
+	decided = {DepartureState::retired, 0, {}};
+	return sp::update_node(v, node, std::move(n));
+}
+
+// M6's check and mark, one command over the view with the pending commands, so two leaves see
+// each other: the rest must hold the root and every index's rf, counting only active nodes outside
+// `down`.
+sg::prepared prepare_leave(const sp::view& v, NodeId node, NodeId root, const std::set<NodeId>& down, Departure& decided) {
+	auto n = record_of(v, node, decided);
+	if (!n) {
+		return skip();
+	}
+	if (n->state == sp::node_state::leaving) {
+		decided = leaving_state(v, node);
+		return skip();
+	}
+	if (node == root) {
+		decided = refused("root: node " + std::to_string(node) + " holds the root group's only replica");
+		return skip();
+	}
+	std::size_t usable = 0;
+	for (const auto& c : v.active()) {
+		usable += c.node != node && !down.count(c.node);
+	}
+	std::string short_of;
+	v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
+		const auto ns = sp::decode_namespace(value);
+		if (ns.rf > usable) {
+			short_of += (short_of.empty() ? "" : ", ") + sp::path_of(key).value_or("?") + " (" + std::to_string(ns.rf) + " copies)";
+		}
+	});
+	if (!short_of.empty()) {
+		decided = refused("number_of_replicas: " + short_of + " need more nodes than the " + std::to_string(usable) + " that would remain");
+		return skip();
+	}
+	decided = leaving_state(v, node);
+	return (sp::drain)(v, node);
+}
+
+sg::prepared prepare_retire(const sp::view& v, NodeId node, Departure& decided) {
+	auto n = record_of(v, node, decided);
+	if (!n) {
+		return skip();
+	}
+	if (n->state != sp::node_state::leaving) {
+		decided = refused("active: node " + std::to_string(node) + " is not leaving");
+		return skip();
+	}
+	if (const auto g = groups_of(v, node)) {
+		decided = {DepartureState::leaving, g, {}};
+		return skip();
+	}
+	return prepare_retired(v, node, std::move(*n), decided);
+}
+
+sg::prepared prepare_remove(const sp::view& v, NodeId node, NodeId root, bool up, bool force, Departure& decided) {
+	auto n = record_of(v, node, decided);
+	if (!n) {
+		return skip();
+	}
+	if (node == root) {
+		decided = refused("root: node " + std::to_string(node) + " holds the root group's only replica");
+		return skip();
+	}
+	if (up && !force) {
+		decided = refused("up: node " + std::to_string(node) + " is not down; `node leave` on it drains it, `--force` retires it as it is");
+		return skip();
+	}
+	return prepare_retired(v, node, std::move(*n), decided);
 }
 
 }  // namespace
@@ -405,6 +529,16 @@ struct RootRecords::Group {
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
 	task::task<bool> set_leaving(NodeId node) {
 		co_return co_await submit([&](const sp::view& v) { return (sp::drain)(v, node); }) == Outcome::applied;
+	}
+
+	// One M6 command: what `prepare` decided, or unavailable when nothing committed.
+	template <class Prepare> task::task<Departure> depart(Prepare prepare) {
+		Departure decided = refused("unavailable: the root did not decide");
+		const auto o = co_await submit([&](const sp::view& v) { return prepare(v, decided); });
+		if (o == Outcome::failed) {
+			co_return refused("unavailable: the root did not commit it");
+		}
+		co_return decided;
 	}
 
 	task::task<std::optional<ClusterRecord>> cluster_record() {
@@ -701,6 +835,45 @@ void RootRecords::admit(NodeId node, std::uint64_t boot, std::uint64_t number, s
 			}
 			done(d->first);
 		});
+}
+
+void RootRecords::leave(NodeId node, std::set<NodeId> down, std::function<void(Departure)> done) {
+	run(refused("unavailable: the root is closed"), [this, node, down = std::move(down)](Group& g) {
+		return g.depart([node, root = self_, down](const sp::view& v, Departure& d) { return prepare_leave(v, node, root, down, d); });
+	}, [this, done = std::move(done)](Departure d) {
+		refresh();
+		done(std::move(d));
+	});
+}
+
+void RootRecords::retire(NodeId node, std::function<void(Departure)> done) {
+	run(refused("unavailable: the root is closed"), [node](Group& g) {
+		return g.depart([node](const sp::view& v, Departure& d) { return prepare_retire(v, node, d); });
+	}, [this, done = std::move(done)](Departure d) {
+		refresh();
+		done(std::move(d));
+	});
+}
+
+void RootRecords::remove(NodeId node, bool up, bool force, std::function<void(Departure)> done) {
+	run(refused("unavailable: the root is closed"), [this, node, up, force](Group& g) {
+		return g.depart([node, root = self_, up, force](const sp::view& v, Departure& d) { return prepare_remove(v, node, root, up, force, d); });
+	}, [this, done = std::move(done)](Departure d) {
+		refresh();
+		done(std::move(d));
+	});
+}
+
+RootRecords::Departure RootRecords::departure(NodeId node) const {
+	if (const auto it = snapshot_.leaving.find(node); it != snapshot_.leaving.end()) {
+		return {it->second ? DepartureState::leaving : DepartureState::drained, it->second, {}};
+	}
+	for (const auto& m : snapshot_.members) {
+		if (m.node == node) {
+			return {DepartureState::active, 0, {}};
+		}
+	}
+	return {DepartureState::retired, 0, {}};
 }
 
 std::int64_t unix_ms() {

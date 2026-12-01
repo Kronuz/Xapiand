@@ -34,6 +34,7 @@
 #include <map>         // for std::map
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
+#include <set>         // for std::set
 #include <string>      // for std::string
 #include <thread>      // for std::thread
 #include <vector>      // for std::vector
@@ -56,6 +57,7 @@ struct RootSnapshot {
 	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
+	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 };
 
 // strata::placement's view as Root's answer: retired nodes are no members.
@@ -99,6 +101,19 @@ class RootRecords final : public Root {
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);
+
+	// M6 (docs/mechanisms/cluster-membership.md, "Leaving and removal"), at this leader, each one
+	// command. `leave` checks and marks `node` leaving, counting only active nodes outside `down`:
+	// refused naming the root when `node` holds its only replica, or naming each index whose rf the
+	// rest cannot hold; a leaving node answers its state. `retire` retires a leaving node that holds
+	// no group. `remove` retires `node` with what it holds: refused for the root's node, and for one
+	// `up` unless `force`. A retired record stays, so its id and pin are never reused.
+	using Departure = rpc::DepartureAnswer;
+	void leave(NodeId node, std::set<NodeId> down, std::function<void(Departure)> done);
+	void retire(NodeId node, std::function<void(Departure)> done);
+	void remove(NodeId node, bool up, bool force, std::function<void(Departure)> done);
+	// `node`'s state as the copy last read it: active, leaving, drained, or retired when not a member.
+	Departure departure(NodeId node) const;
 
 	// The cluster record (M1, M4) in the root directory's attributes: nullopt off the leader.
 	void cluster_record(std::function<void(std::optional<ClusterRecord>)> done);

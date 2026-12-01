@@ -29,6 +29,13 @@
 //   leave    a leaving node takes no shard of a later index; its earlier shard stays recorded
 //   restart  the map reads the same after the root group closes and reopens; nested paths by prefix
 //   install  what each node opens of a shard's group: founders with the voters, a joiner, none
+//   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
+//                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
+//   departure_race    two leaves issued together on 4 nodes at rf 3: one passes, one refused naming the index
+//   departure_retire  a leaving node retires only once it holds no group; then it is no member and
+//                     its key's join is refused `retired`
+//   departure_remove  a node not down is refused `up` without force; the root's node `root`; a removed
+//                     node is no member
 //   xapiand_cluster_test_shard_map [case]
 
 #include "cluster/shard_map.h"
@@ -129,6 +136,38 @@ struct Root {
 	}
 	bool set_leaving(NodeId n) {
 		return call<bool>([&](auto done) { records->set_leaving(n, done); });
+	}
+	using Departure = membership::RootRecords::Departure;
+	Departure leave(NodeId n, std::set<NodeId> down = {}) {
+		return call<Departure>([&](auto done) { records->leave(n, down, done); });
+	}
+	Departure retire(NodeId n) {
+		return call<Departure>([&](auto done) { records->retire(n, done); });
+	}
+	Departure remove(NodeId n, bool up, bool force) {
+		return call<Departure>([&](auto done) { records->remove(n, up, force, done); });
+	}
+	// The copy's answers once it reads `ok` (it refreshes every 250 ms), or the last one after 5 s.
+	template <class T, class Read, class Ok> T settled(Read read, Ok ok) {
+		T v{};
+		for (int i = 0; i != 100; ++i) {
+			v = call<T>([&](auto done) { done(read()); });
+			if (ok(v))
+				break;
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		}
+		return v;
+	}
+	Departure departure(NodeId n, Departure::State want) {
+		return settled<Departure>([&] { return records->departure(n); }, [want](const Departure& d) { return d.state == want; });
+	}
+	std::set<NodeId> members(std::size_t want) {
+		return settled<std::set<NodeId>>([&] {
+			std::set<NodeId> out;
+			for (const auto& m : records->members())
+				out.insert(m.node);
+			return out;
+		}, [want](const std::set<NodeId>& m) { return m.size() == want; });
 	}
 };
 
@@ -331,6 +370,118 @@ void test_install() {
 	}
 }
 
+
+using State = membership::RootRecords::Departure::State;
+
+bool names(const membership::RootRecords::Departure& d, const std::string& what) {
+	return d.reason.find(what) != std::string::npos;
+}
+
+void test_departure_size() {
+	Root root;
+	for (NodeId n = 1; n <= 3; ++n)
+		CHECK(root.add(n));
+	CHECK(root.create("twitter", 1, 3).has_value());
+	CHECK(root.create("logs", 1, 2).has_value());
+	CHECK(root.create("solo", 1, 1).has_value());
+	const auto three = root.leave(3);
+	CHECK(three.state == State::refused);
+	CHECK(names(three, "number_of_replicas") && names(three, "twitter") && !names(three, "logs") && !names(three, "solo"));
+	CHECK(root.departure(3, State::active).state == State::active);
+	const auto one = root.leave(1);
+	CHECK(one.state == State::refused && one.reason.starts_with("root"));
+	CHECK(root.leave(9).reason.starts_with("unknown"));
+	CHECK(root.add(4));
+	// A down node holds nothing: with node 4 down, two would remain for twitter's three copies.
+	const auto down = root.leave(2, {4});
+	CHECK(down.state == State::refused && names(down, "twitter"));
+	const auto two = root.leave(2);
+	CHECK(two.state == State::leaving || two.state == State::drained);
+	const auto again = root.leave(2);
+	CHECK(again.state == two.state && again.groups == two.groups);
+	CHECK(root.departure(2, two.state).state == two.state);
+	std::printf("departure_size: %s; %s; node 2 %s with %llu groups\n", three.reason.c_str(), down.reason.c_str(),
+				cluster::rpc::name(two.state), static_cast<unsigned long long>(two.groups));
+}
+
+void test_departure_race() {
+	Root root;
+	for (NodeId n = 1; n <= 4; ++n)
+		CHECK(root.add(n));
+	CHECK(root.create("twitter", 2, 3).has_value());
+	std::promise<membership::RootRecords::Departure> a, b;
+	asio::post(root.io, [&] {
+		root.records->leave(2, {}, [&a](auto d) { a.set_value(d); });
+		root.records->leave(3, {}, [&b](auto d) { b.set_value(d); });
+	});
+	const auto da = a.get_future().get(), db = b.get_future().get();
+	const bool a_left = da.state != State::refused, b_left = db.state != State::refused;
+	CHECK(a_left != b_left);
+	const auto& refusal = a_left ? db : da;
+	CHECK(names(refusal, "twitter"));
+	std::printf("departure_race: node %d leaves, node %d refused: %s\n", a_left ? 2 : 3, a_left ? 3 : 2, refusal.reason.c_str());
+}
+
+void test_departure_retire() {
+	Root root;
+	for (NodeId n = 1; n <= 4; ++n)
+		CHECK(root.add(n));
+	const auto t = root.create("twitter", 1, 3);
+	CHECK(t.has_value());
+	if (!t)
+		return;
+	NodeId x = 0, y = 0;
+	const auto on = nodes_of(t->shards[0]);
+	for (NodeId n = 1; n <= 4; ++n) {
+		if (on.contains(n) && n != 1 && !x)
+			x = n;  // node 1 holds the root
+		if (!on.contains(n))
+			y = n;
+	}
+	CHECK(x && y);
+	const auto leaving = root.leave(x);
+	CHECK(leaving.state == State::leaving && leaving.groups == 1);
+	CHECK(root.retire(x).state == State::leaving);  // it still holds a group
+	CHECK(root.departure(x, State::leaving).state == State::leaving);
+	CHECK(root.retire(y).reason.starts_with("active"));
+	// Repair moves its member off, as the group binding will.
+	auto next = *t;
+	for (auto& m : next.shards[0].members)
+		if (m.node == x)
+			m.node = y;
+	CHECK(root.call<bool>([&](auto done) { root.records->replace_index("twitter", next, done); }));
+	CHECK(root.departure(x, State::drained).state == State::drained);
+	CHECK(root.retire(x).state == State::retired);
+	CHECK(!root.members(3).contains(x));
+	CHECK(root.retire(x).state == State::retired);
+	membership::RootRecords::Join join{"no secret", "copy", {}};
+	join.key.fill(static_cast<unsigned char>(x));
+	const auto admitted = root.call<membership::RootRecords::Admission>([&](auto done) { root.records->admit(join, done); });
+	CHECK(admitted.node == 0 && admitted.refusal == "retired");
+	membership::Root::Record r{"again", "", "127.0.0.1:1", {}};
+	r.pin.fill(static_cast<unsigned char>(x));
+	CHECK(!root.call<std::optional<std::uint64_t>>([&](auto done) { root.records->record(x, r, done); }).has_value());
+	std::printf("departure_retire: node %llu retired after its shard moved to node %llu; its key refused `retired`\n",
+				static_cast<unsigned long long>(x), static_cast<unsigned long long>(y));
+}
+
+void test_departure_remove() {
+	Root root;
+	for (NodeId n = 1; n <= 3; ++n)
+		CHECK(root.add(n));
+	CHECK(root.create("twitter", 1, 3).has_value());
+	const auto up = root.remove(2, true, false);
+	CHECK(up.state == State::refused && up.reason.starts_with("up"));
+	CHECK(root.remove(1, false, false).reason.starts_with("root"));
+	CHECK(root.remove(9, false, false).reason.starts_with("unknown"));
+	CHECK(root.members(3).contains(2));
+	CHECK(root.remove(2, true, true).state == State::retired);
+	CHECK(root.remove(3, false, false).state == State::retired);
+	CHECK(root.remove(3, false, false).state == State::retired);
+	CHECK(root.members(1) == (std::set<NodeId>{1}));
+	std::printf("departure_remove: %s; nodes 2 (forced) and 3 (down) retired\n", up.reason.c_str());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -338,7 +489,9 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}};
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install},
+						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
+						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -121,6 +121,13 @@ struct Server::Impl {
 	std::optional<membership::AdmissionOutcome> admission;
 	std::unique_ptr<ControlSocket> control;
 	bool started = false;
+	// M6: `node leave` callers waiting for this node's retirement, answered once; the list is the
+	// home loop's (the leave's answer and on_retired both run there).
+	struct Waiter {
+		std::atomic<bool> answered{false};
+		std::function<void(ControlAnswer)> done;
+	};
+	std::vector<std::shared_ptr<Waiter>> leaving;
 
 	void log(ServerOptions::Level level, const std::string& line) const {
 		if (options.log)
@@ -174,6 +181,18 @@ struct Server::Impl {
 				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
 		};
 		n_admission(c);
+		c.on_retired = [this] {
+			const auto line = "node " + std::to_string(identity.node) + " left cluster " + hex(identity.cluster) +
+							  ": it stops and deletes its data; a restart exits `retired`\n";
+			std::vector<std::shared_ptr<Waiter>> waiting;
+			waiting.swap(leaving);
+			for (auto& w : waiting)
+				if (!w->answered.exchange(true))
+					w->done({200, line});
+			log(ServerOptions::Level::warning, "cluster: " + line.substr(0, line.size() - 1));
+			if (options.on_retired)
+				options.on_retired();
+		};
 		c.on_multicast_unavailable = [out](const std::string& why) {
 			if (out)
 				out(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
@@ -355,7 +374,75 @@ struct Server::Impl {
 			}, until);
 			return;
 		}
+		if (r.path == "/:cluster/leave" && r.method == "POST") {
+			leave(std::move(done));
+			return;
+		}
+		constexpr std::string_view nodes = "/:cluster/nodes/";
+		if (r.path.starts_with(nodes) && r.method == "DELETE") {
+			const auto digits = std::string_view(r.path).substr(nodes.size());
+			std::uint64_t id = 0;
+			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), id);
+			if (error != std::errc{} || end != digits.data() + digits.size() || !id) {
+				done({400, "refused: " + std::string(digits) + " is not a node id\n"});
+				return;
+			}
+			remove(id, r.query.count("force") != 0, std::move(done));
+			return;
+		}
 		done({404, "refused: no route " + r.method + " " + r.path + "\n"});
+	}
+
+	static ControlAnswer departure_refused(const rpc::DepartureAnswer& a) {
+		return {a.reason.starts_with("unavailable") ? 503 : 409, "refused: " + a.reason + "\n"};
+	}
+
+	// M6: this node's leave, answered once it is retired, or with the drain's state after 10 s
+	// (the drain goes on at the root and this node retires once it ends).
+	void leave(std::function<void(ControlAnswer)> done) {
+		auto* node = running.load();
+		if (!node) {
+			done({409, "refused: root: this node is a cluster of one and holds the root group's only replica\n"});
+			return;
+		}
+		auto w = std::make_shared<Waiter>();
+		w->done = std::move(done);
+		node->at_home([this, node, w] {
+			node->leave([this, w](rpc::DepartureAnswer a) {
+				if (a.state == rpc::DepartureAnswer::State::refused || a.state == rpc::DepartureAnswer::State::active) {
+					if (!w->answered.exchange(true))
+						w->done(departure_refused(a));
+					return;
+				}
+				leaving.push_back(w);
+				const auto groups = a.groups;
+				control->post([this, w, groups] {
+					control->after(std::chrono::seconds(10), [this, w, groups] {
+						if (!w->answered.exchange(true))
+							w->done({200, "node " + std::to_string(identity.node) + " is leaving: " + std::to_string(groups) +
+											  " groups to move; the drain goes on and the node retires once it ends\n"});
+					});
+				});
+			});
+		});
+	}
+
+	// M6: `node remove N` at the root leader, wherever it runs.
+	void remove(NodeId id, bool force, std::function<void(ControlAnswer)> done) {
+		auto* node = running.load();
+		if (!node) {
+			done({404, "refused: unknown: no node " + std::to_string(id) + "\n"});
+			return;
+		}
+		node->at_home([node, id, force, done = std::move(done)]() mutable {
+			node->remove(id, force, [id, done = std::move(done)](rpc::DepartureAnswer a) {
+				if (a.state != rpc::DepartureAnswer::State::retired) {
+					done(departure_refused(a));
+					return;
+				}
+				done({200, "node " + std::to_string(id) + " retired: its pin is revoked on every node\n"});
+			});
+		});
 	}
 
 	// A founder's first token opens its cluster port, and every start after.
@@ -446,7 +533,7 @@ std::vector<ServerMember> Server::members() {
 	});
 }
 
-int token_command(const std::string& state, const std::string& method, const std::string& target) {
+int control_command(const std::string& state, const std::string& method, const std::string& target) {
 	// The socket's path, relative to the state directory, fits sun_path wherever the data lives.
 	if (::chdir(state.c_str()) != 0) {
 		std::fputs(("no node's state directory at " + state + "\n").c_str(), stderr);
@@ -457,6 +544,10 @@ int token_command(const std::string& state, const std::string& method, const std
 	if (a.status == 0)
 		std::fputs(("is xapiand running with -D at " + state.substr(0, state.rfind("/.xapiand")) + "?\n").c_str(), stderr);
 	return a.status == 200 ? 0 : 1;
+}
+
+void erase_retired(const std::string& data, const std::string& state) {
+	cluster::erase_retired(std::filesystem::path(data), std::filesystem::path(state));
 }
 
 } // namespace cluster

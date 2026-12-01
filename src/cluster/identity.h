@@ -75,6 +75,13 @@ std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir);
 std::uint64_t load_admission(const std::filesystem::path& dir);
 void save_admission(const std::filesystem::path& dir, std::uint64_t number);
 
+// M6: the marker a node that left saves in its state directory (`retired`, replaced by rename,
+// synced) before it asks to be retired; a directory holding it never runs (resolve_identity).
+void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster);
+bool is_retired(const std::filesystem::path& dir);
+// M6: a retired node's data deleted, everything under `data` but the marker in `state`.
+void erase_retired(const std::filesystem::path& data, const std::filesystem::path& state);
+
 // Founds a cluster of one in `dir`: a random id, a P-256 CA for ten years, and node 1's key and
 // certificate, which the CA signs as any join's; the CA key is saved as ca.key (0600) until the
 // root's cluster record holds it. Returns the identity and the record the root starts from.
@@ -98,7 +105,8 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 // The identity a run starts as, by its state directory and `token` (empty: none), as the table in
 // docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
 // ignoring a token of its own cluster; nothing founds without a token and joins with one; a saved
-// key alone needs the token. Throws std::runtime_error naming the refusal, in `name (detail)` form:
+// key alone needs the token; a retired marker refuses either way (`retired`). Throws
+// std::runtime_error naming the refusal, in `name (detail)` form:
 // `cluster` (another cluster's token), `token` (a key and no token), or the join's (`malformed`,
 // `expired`, `revoked`, `used`, `token`, `ca`, `cluster`). No message holds the token's secret.
 struct Resolved {

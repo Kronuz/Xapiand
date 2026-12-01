@@ -21,6 +21,8 @@
  */
 #include "cluster/control.h"
 
+#include <atomic>     // for std::atomic
+#include <chrono>     // for std::chrono::milliseconds
 #include <cstdlib>    // for std::atoi
 #include <memory>     // for std::make_shared
 #include <optional>   // for std::optional
@@ -120,6 +122,7 @@ struct ControlSocket::Impl {
 	uid_t owner = 0;
 	std::thread thread;
 	bool started = false, stopped = false;
+	std::atomic<int> pending{0};  // answers handed in and not yet written: stop() lets them finish
 
 	struct Session {
 		local::socket socket;
@@ -129,10 +132,12 @@ struct ControlSocket::Impl {
 	};
 
 	void answer(const std::shared_ptr<Session>& s, ControlAnswer a) {
+		++pending;
 		s->out = http_answer(a);
-		asio::async_write(s->socket, asio::buffer(s->out), [s](const asio::error_code&, std::size_t) {
+		asio::async_write(s->socket, asio::buffer(s->out), [this, s](const asio::error_code&, std::size_t) {
 			asio::error_code ignored;
 			s->socket.shutdown(local::socket::shutdown_both, ignored);
+			--pending;
 		});
 	}
 
@@ -166,7 +171,11 @@ struct ControlSocket::Impl {
 				return;
 			}
 			handler(std::move(*request), [this, s](ControlAnswer a) {
-				asio::post(io, [this, s, a = std::move(a)]() mutable { answer(s, std::move(a)); });
+				++pending;
+				asio::post(io, [this, s, a = std::move(a)]() mutable {
+					answer(s, std::move(a));
+					--pending;
+				});
 			});
 		});
 	}
@@ -208,6 +217,9 @@ void ControlSocket::stop() {
 		return;
 	impl_->stopped = true;
 	impl_->work.reset();
+	// An answer handed in before the stop is written (a `node leave` answered as its node retires).
+	for (int i = 0; impl_->pending.load() && impl_->started && i != 1000; ++i)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	impl_->io.stop();
 	if (impl_->thread.joinable())
 		impl_->thread.join();

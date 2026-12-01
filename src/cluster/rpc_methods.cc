@@ -444,4 +444,51 @@ PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
 	});
 }
 
+std::string DepartureRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["o"] = std::uint64_t(op);
+	m["n"] = node;
+	m["f"] = std::uint64_t(force);
+	return m.serialize();
+}
+DepartureRequest DepartureRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		DepartureRequest r;
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::remove)));
+		r.node = u64(at(m, "n"));
+		r.force = u64(at(m, "f"), 1) != 0;
+		return r;
+	});
+}
+
+std::string DepartureAnswer::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["s"] = std::uint64_t(state);
+	m["g"] = groups;
+	m["r"] = reason;
+	return m.serialize();
+}
+DepartureAnswer DepartureAnswer::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		DepartureAnswer r;
+		r.state = State(u64(at(m, "s"), std::uint64_t(State::refused)));
+		r.groups = u64(at(m, "g"));
+		r.reason = str(at(m, "r"));
+		return r;
+	});
+}
+
+const char* name(DepartureAnswer::State s) noexcept {
+	switch (s) {
+		case DepartureAnswer::State::active: return "active";
+		case DepartureAnswer::State::leaving: return "leaving";
+		case DepartureAnswer::State::drained: return "drained";
+		case DepartureAnswer::State::retired: return "retired";
+		case DepartureAnswer::State::refused: return "refused";
+	}
+	return "unknown";
+}
+
 } // namespace cluster::rpc

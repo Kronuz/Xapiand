@@ -11,6 +11,10 @@ three          XAPIAND_TOKEN joins two nodes; a member ignores a token; revoked,
                used and another cluster's member exit nonzero naming it; a joiner waits naming the
                cluster until a member answers; a killed node is logged down within 2 s (A9)
 multicast_two  two foundings on one multicast group stay two clusters (A8)
+leave          node leave on the root's node is refused naming the root; on a member it retires it: it
+               exits 0 holding only the retired marker, the others drop it, and a restart with the
+               token or without exits naming `retired`; node remove refuses an up node, retires a
+               killed one, and its restarted directory is never admitted (A12)
 
   test_cluster_process.py XAPIAND_BINARY CASE
 """
@@ -126,9 +130,13 @@ class Process:
 
     def token(self, *args: str) -> subprocess.CompletedProcess[str]:
         """`xapiand token ARGS -D DATA`: its exit code, stdout and stderr."""
+        return self.call("token", *args)
+
+    def call(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """`xapiand ARGS -D DATA`, a call to this node's local socket."""
         env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
         return subprocess.run(
-            [self.binary, "token", *args, "-D", str(self.data)],
+            [self.binary, *args, "-D", str(self.data)],
             capture_output=True,
             text=True,
             env=env,
@@ -667,6 +675,103 @@ def test_admission(binary: str, root: Path) -> None:
             node.stop()
 
 
+def test_leave(binary: str, root: Path) -> None:
+    """A12 (M6): node leave and node remove over the local socket, on three processes."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    made: list[str] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        token = one.create()
+        made.append(token)
+        args = ["--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+
+        def start(name: str, text: str | None = token, http: int | None = None) -> Process:
+            return Process(binary, root, name, ["--cluster-port", str(free_port()), *args], token=text, http=http)
+
+        def node_id(p: Process) -> int:
+            found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
+            return int(found.group(1)) if found else 0
+
+        def members(p: Process, n: int, since: int = 0) -> bool:
+            return until(lambda: re.search(rf"directory version \d+, {n} members", p.text()[since:]) is not None, 10.0)
+
+        two = start("node2")
+        nodes.append(two)
+        check(two.ready(), "node2 joins")
+        three = start("node3")
+        nodes.append(three)
+        check(three.ready(), "node3 joins")
+        id2, id3 = node_id(two), node_id(three)
+        check(id2 != 0 and id3 != 0 and id2 != id3, f"nodes 2 and 3 joined as {id2} and {id3}")
+        for p in nodes:
+            check(members(p, 3), f"{p.name} applies a directory of three")
+
+        r = one.call("node", "leave")
+        check(
+            r.returncode == 1 and "refused: root" in r.stderr,
+            f"node leave on node1 exits {r.returncode} naming the root ({r.stderr.strip()})",
+        )
+        check(one.process.poll() is None, "node1 runs on")
+
+        at1, at2 = len(one.text()), len(two.text())
+        r = three.call("node", "leave")
+        check(
+            r.returncode == 0 and f"node {id3} left cluster {cluster_id}" in r.stdout,
+            f"node leave on node3 exits {r.returncode}: {(r.stdout + r.stderr).strip()}",
+        )
+        code = three.exited(30.0)
+        check(code == 0, f"node3 stops and exits 0 (got {code})")
+        left = sorted(str(f.relative_to(three.data)) for f in three.data.rglob("*") if f.is_file())
+        check(left == [".xapiand/cluster/retired"], f"node3's data directory holds the retired marker alone: {left}")
+        check(members(one, 2, at1), "node1 applies a directory of two")
+        check(members(two, 2, at2), "node2 applies a directory of two")
+        for text in (token, None):
+            mark = len(three.text())
+            again = start("node3", text, three.http)
+            code = again.exited(30.0)
+            if code is None:
+                again.stop()
+            tail = three.text()[mark:]
+            check(
+                code not in (None, 0) and "refused: retired" in tail and "joined cluster" not in tail,
+                f"node3 restarted {'with' if text else 'without'} the token exits {code} naming `retired`",
+            )
+
+        r = one.call("node", "remove", str(id2))
+        check(
+            r.returncode == 1 and "refused: up" in r.stderr,
+            f"node remove {id2} while it runs exits {r.returncode} naming `up` ({r.stderr.strip()})",
+        )
+        two.process.kill()
+        two.process.wait()
+        check(until(lambda: f"node {id2} suspect -> down" in one.text(), 10.0), f"node1 logs node {id2} down")
+        at1 = len(one.text())
+        r = one.call("node", "remove", str(id2))
+        check(
+            r.returncode == 0 and f"node {id2} retired" in r.stdout,
+            f"node remove {id2} once down exits {r.returncode}: {(r.stdout + r.stderr).strip()}",
+        )
+        check(members(one, 1, at1), "node1 applies a directory of one")
+        mark = len(two.text())
+        two = start("node2", None, two.http)
+        nodes[1] = two
+        check(
+            not until(lambda: "cluster: admitted node" in two.text()[mark:], 6.0),
+            "node2's directory, restarted, is never admitted: every member refuses its pin",
+        )
+    finally:
+        for node in nodes:
+            code = node.stop()
+            if node is one:
+                check(code == 0, f"node1 exits 0 on SIGTERM (got {code})")
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -676,6 +781,7 @@ def main() -> int:
         "multicast_two": test_multicast_two,
         "rejoin": test_rejoin,
         "admission": test_admission,
+        "leave": test_leave,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)
