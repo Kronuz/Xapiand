@@ -19945,9 +19945,9 @@
       ],
       "repo": "../journal",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Host::delete_group also deletes a released group",
-      "updated": "2026-12-01T03:30:15",
+      "updated": "2026-12-01T04:20:34",
       "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
