@@ -586,16 +586,18 @@ void root_leave_of(NodeId size, bool settled) {
 	const std::size_t voters_before = size < 5 ? 3 : 5, voters_after = cluster::membership::root_voters(size - 1);
 	if (settled)
 		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, 20s));
-	else
-		CHECK(until([&] { return c[1].members() == size; }, 20s));
+	else  // every node a member and the root's record naming node 1, while the root still grows
+		CHECK(until([&] { return c[1].members() == size && voters_of(c[1]).contains(1); }, 20s));
 	const auto before = voters_of(c[1]);
 	// The leader (node 1) leaves: when it is told it retired, the root no longer names it.
 	std::atomic<bool> retired{false};
 	std::vector<std::pair<NodeId, bool>> at_retired;
+	NodeId asked_at_retired = 0;  // the root leader node 1's membership asked when it retired
 	std::mutex m;
 	// On node 1's home loop: the root leader's own copy of its records, which answered `drained`.
 	c[1].node->on_retired = [&] {
 		std::lock_guard hold(m);
+		asked_at_retired = c[1].node->membership().leader();
 		for (NodeId n = 2; n <= size; ++n)
 			c[n].node->at_home([&] {
 				auto* root = c[n].node->root();
@@ -629,6 +631,8 @@ void root_leave_of(NodeId size, bool settled) {
 		CHECK(!at_retired.empty());
 		for (const auto& [node, voter] : at_retired)
 			CHECK(node != 1);
+		// Removed from the root, node 1 found the new leader by asking the members ("Whom a node asks").
+		CHECK(asked_at_retired != 0 && asked_at_retired != 1);
 		std::printf("root_leave: voters %zu before with node 1, root %s when node 1 retired\n", before.size(), text(at_retired).c_str());
 	}
 	CHECK(until([&] {

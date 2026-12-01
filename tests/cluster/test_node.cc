@@ -40,6 +40,7 @@
 #include <cstring>  // for std::strcmp
 #include <future>   // for std::promise
 #include <mutex>    // for std::mutex
+#include <thread>   // for std::this_thread::sleep_for
 #include <unistd.h>  // for getpid
 
 namespace {
@@ -79,6 +80,8 @@ class FakeRoot final : public membership::Root {
 			done(++version_);
 		});
 	}
+	// On the home loop: the leader this root names from now on (0 for none).
+	void lead(NodeId node) { leader_ = node; }
 	// On the home loop: node `node` retired.
 	void remove(NodeId node) {
 		members_.erase(node);
@@ -105,12 +108,13 @@ struct Node {
 	std::vector<membership::Refusal> refusals;
 
 	// `name`'s certificate; `seeds` the cluster ports it starts from; a root when `founder`.
-	Node(const Certificates& certs, NodeId id, const std::string& name, Identity cluster, bool founder)
+	// With `with_root`, a node other than the founder holds a root too, naming node 1 the leader.
+	Node(const Certificates& certs, NodeId id, const std::string& name, Identity cluster, bool founder, bool with_root = false)
 		: host(id), pins(host.open_alone(certs, name, cluster)) {
 		client = std::make_unique<rpc::Client>(*host.transport, host.executors());
 		service = std::make_unique<rpc::Service>(*host.transport, host.executors());
 		const auto peer = "127.0.0.1:" + std::to_string(host.port());
-		if (founder)
+		if (founder || with_root)
 			root = std::make_unique<FakeRoot>(host.executors()[0], Member{id, peer, bytes(certs.pin(name))});
 	}
 	void begin(std::vector<PeerAddress> seeds) {
@@ -141,6 +145,7 @@ struct Node {
 	std::size_t members() { return home([&] { return membership->directory().size(); }); }
 	std::uint64_t version() { return home([&] { return membership->version(); }); }
 	NodeId leader() { return home([&] { return membership->leader(); }); }
+	std::uint64_t keepalives() { return home([&] { return membership->keepalives(); }); }
 	std::vector<std::string> refused_reasons() {
 		std::lock_guard hold(mutex);
 		std::vector<std::string> r;
@@ -168,9 +173,10 @@ struct Node {
 struct Three {
 	Certificates certs{std::filesystem::current_path() / ("test_node.tls." + std::to_string(::getpid())), 3, uri};
 	std::unique_ptr<Node> nodes[3];
-	Three() {
+	// With `root3`, node 3 holds a root too, naming node 1 (the founder's) as the leader.
+	explicit Three(bool root3 = false) {
 		for (NodeId n = 1; n <= 3; ++n)
-			nodes[n - 1] = std::make_unique<Node>(certs, n, "node" + std::to_string(n), cluster_id('X'), n == 1);
+			nodes[n - 1] = std::make_unique<Node>(certs, n, "node" + std::to_string(n), cluster_id('X'), n == 1, root3 && n == 3);
 		nodes[0]->begin({});
 		nodes[1]->begin({nodes[0]->address()});
 		nodes[2]->begin({nodes[0]->address()});
@@ -297,6 +303,32 @@ void test_down() {
 	CHECK(c[1].home([&] { return c[1].membership->liveness()->state(2); }) == membership::Liveness::up);
 }
 
+// "Whom a node asks": a leader that answers naming none is left, not asked forever, and followed back.
+void test_leader_none() {
+	Three c;
+	CHECK(until([&] { return c.formed(); }, 5s));
+	c[1].home([&] { c[1].root->lead(0); });
+	CHECK(until([&] { return c[2].leader() == 0 && c[3].leader() == 0; }, 1500ms));
+	c[1].home([&] { c[1].root->lead(1); });
+	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, 2s));
+}
+
+// Two nodes whose stale views name each other: the redirects are hurried asks, at most two a tick
+// beside the tick's own, and the real leader is followed once it answers.
+void test_leaders_crossed() {
+	Three c(true);
+	CHECK(until([&] { return c.formed(); }, 5s));
+	c[1].home([&] { c[1].root->lead(3); });  // node 1 names node 3; node 3's root names node 1
+	std::this_thread::sleep_for(500ms);
+	const auto before = c[2].keepalives();
+	std::this_thread::sleep_for(2s);
+	const auto asked = c[2].keepalives() - before;
+	std::printf("leaders_crossed: node 2 sent %llu keepalives in 2 s\n", static_cast<unsigned long long>(asked));
+	CHECK(asked <= 15);  // three a tick, four ticks and one partial
+	c[1].home([&] { c[1].root->lead(1); });
+	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, 2s));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -304,7 +336,8 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"form", test_form}, {"refused", test_refused}, {"retired", test_retired}, {"down", test_down}};
+	const Case cases[] = {{"form", test_form}, {"refused", test_refused}, {"retired", test_retired}, {"down", test_down},
+						  {"leader_none", test_leader_none}, {"leaders_crossed", test_leaders_crossed}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -163,6 +163,7 @@ class Membership {
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }
+	std::uint64_t keepalives() const noexcept { return keepalives_; }  // sent, since start
 	std::uint64_t version() const noexcept { return version_; }
 	const std::map<NodeId, rpc::DirectoryAnswer::Member>& directory() const noexcept { return directory_; }
 	// The root group's members the applied directory names (A10).
@@ -189,6 +190,7 @@ class Membership {
 	void lead();
 	void heard(NodeId node, const rpc::Keepalive& k);
 	void post(std::function<void()> f);
+	void nobody();
 	void dial_next();
 	void route(const rpc::DirectoryAnswer::Member& m);
 	void judge();
@@ -217,7 +219,10 @@ class Membership {
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
 	NodeId root_seen_ = 0;  // the root replica's leader last adopted: a new one is adopted once
-	unsigned hurry_ = 0;    // keepalives left this tick to send at once on a miss or a redirect
+	unsigned hurry_ = 0;    // keepalives left this tick to send at once, whichever transition asks
+	NodeId asked_ = 0;      // the member `nobody`'s tick asked last
+	bool seed_turn_ = false;  // `nobody`'s next tick dials a seed, not a member
+	std::uint64_t keepalives_ = 0;
 	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::vector<rpc::RootMember> root_members_;                // applied with it

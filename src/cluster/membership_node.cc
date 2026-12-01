@@ -480,10 +480,10 @@ void Membership::tick() {
 			}
 		}
 		hurry_ = 2;
-		const NodeId to = leader_ ? leader_ : contact_;
-		if (!to) {
-			dial_next();
-		} else if (!inflight_ && !saving_) {
+		if (!leader_ && !contact_) {
+			nobody();
+		}
+		if (const NodeId to = leader_ ? leader_ : contact_; to && !inflight_ && !saving_) {
 			keepalive(to);
 		}
 	}
@@ -516,6 +516,22 @@ void Membership::judge() {
 		if (on_standing) {
 			on_standing(t);
 		}
+	}
+}
+
+// No leader and no contact ("Whom a node asks"): members and seeds by turns, members first, so a
+// node whose replica stopped leading with no seed still asks, and two joiners still reach the seeds.
+void Membership::nobody() {
+	auto member = next_member(asked_);
+	if (!member) {
+		member = next_member(0);  // the one other member, asked again
+	}
+	if (member && (!seed_turn_ || options_.seeds.empty())) {
+		asked_ = contact_ = *member;
+		seed_turn_ = true;
+	} else {
+		seed_turn_ = false;
+		dial_next();
 	}
 }
 
@@ -560,8 +576,8 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 							if (first) {
 								// Routed now: the first keepalive goes at once, not at the next tick.
 								post([this, found] {
-									if (running_ && !refused_ && !inflight_ && !saving_ && !leading() && contact_ == found && !leader_) {
-										keepalive(found);
+									if (contact_ == found && !leader_) {
+										hurry();
 									}
 								});
 							}
@@ -575,6 +591,7 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 
 void Membership::keepalive(NodeId to) {
 	inflight_ = true;
+	++keepalives_;
 	rpc::Keepalive k{options_.name, options_.http, options_.peer, options_.boot, 0};
 	k.admitting = presenting();
 	k.number = number_;
@@ -615,6 +632,11 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 		if (answer.leader != from) {
 			hurry();  // a redirect: the leader is asked at once
 		}
+	} else if (from == leader_) {
+		// The leader no longer leads (stepped down, removed): the next member is asked at once.
+		set_leader(0);
+		contact_ = next_member(from).value_or(0);
+		hurry();
 	} else if (!leader_) {
 		// A member that knows no leader is no way to one: the next member is asked, else the seeds
 		// again, so two nodes that found each other first never keep asking each other alone.
