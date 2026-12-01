@@ -142,6 +142,21 @@ new learner only once it is known up after that.
   only libcrypto's own intercepted calls are ignored and our code called back from OpenSSL still
   reports. Proof: a mutant racing on our own state from two nodes' threads that TSan still fails
   with the suppression in place, and the forged test passing 20 of 20 under TSan.
+- Lead B14 (2026-11-30): the admission wiring (docs/mechanisms/cluster-membership.md, "Wiring the
+  admission", Xapiand:e59cd52b2) passes, with one condition. C1: an original whose boot was
+  replaced while it was cut off (silent past the 2 s window, a copy admitted) learns it from the
+  first keepalive answer after the cut heals, closes its groups and exits `duplicate`; peers'
+  `check_boot` already refuses its hellos meanwhile. Test: cut the original for more than 2 s,
+  admit a copy, heal; the original exits and no group ever has both boots as members. A mutant
+  that ignores the answer fails it.
+- Lead B15 (2026-11-30): A11's clauses that need root replicas (20 root leader changes, a cold start
+  with a lagging voter copy, rejoin after a root salvage) stay in this quest. A10 needs root
+  replicas anyway (the founder is not special), so they are built after A10's root replicas, with
+  A13's salvage for the last clause. A11's single-root clauses go first.
+- Lead B13 (2026-11-30): carrying a never-peered node's indexes into a cluster (A9's last clause,
+  M3) needs strata to re-found a group from its checkpoint as a lone voter of another cluster. That
+  is its own strata quest, run in parallel; A9's clause stays here and waits on it. Until then a
+  founder given another cluster's token is refused `cluster`, naming both ids, as today.
 
 ## When done
 
