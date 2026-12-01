@@ -6338,6 +6338,18 @@
       "closed": "library audit started on the split: logger, hashes, task and the rest not in Detent's list",
       "id": "msg-501",
       "text": "detent lead on msg-545: our libraries.md covers docset, bitpack, crc32c, fst, faultlab, char-classify, compressors, fs, endian, cuuid, base-x, allocators, enum-reflection, plus any other library Detent pins (cmake/dependencies.json) that has platform code; done already: Detent, consensus, journal, completion, reactor. Yours: logger, hashes, task, prospect, strata and every other library not in that list (skip stash: it is being archived). I'll send libraries.md's exact list of extra pins when it reports so we don't overlap."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:03:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:03:02",
+      "by": "lead",
+      "closed": "library audit narrowed to libraries outside Detent's 24",
+      "id": "msg-502",
+      "text": "detent lead: libraries.md is done (/Users/kronuz/code/Kronuz/Detent/.scratch/detent/platform-audit/libraries.md, 24 libraries at their main checkouts). It covers allocators, base-x, bitpack, char-classify, compressors, crc32c, cuuid, docset, endian, enum-reflection, faultlab, fs, fst, hashes, http-parser, io, logger, sha256, strict-stox, task and workpool (plus completion, consensus and reactor, done earlier). That includes logger, hashes and task, so read those rows instead of redoing them. Yours: Xapiand, prospect, strata, and any library of yours not in this list. Top rows that touch you: sha256 has no SHA-NI on the i9, so every Mac x86 hash number is the AVX2 kernel; task's clock is rdtsc vs cntvct; logger's clock is Mac-only; docset's cutoffs were tuned on the i9 and an M4, and arm64 has no wide-bitmap kernel; sanitizers run only on linux-x86_64, and Linux arm64 builds with gcc only."
     }
   ],
   "quests": {
