@@ -23520,7 +23520,8 @@
       ],
       "consumes": [],
       "files": [
-        "test/manifest_log_test.cc"
+        "test/manifest_log_test.cc",
+        "test/manifest_log_mutants.py"
       ],
       "journal": "../Xapiand-wt/xapiand/manifest-log-timing",
       "landed": [],
@@ -23532,7 +23533,7 @@
       "risk": "low",
       "status": "active",
       "title": "strata manifest_log bounds work, not wall-clock ratios",
-      "updated": "2026-12-01T00:02:32",
+      "updated": "2026-12-01T00:19:38",
       "worktree": "../strata-wt/xapiand/manifest-log-timing"
     },
     "manifest-replay-flake": {
