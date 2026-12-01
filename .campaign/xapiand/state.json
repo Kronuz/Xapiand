@@ -5540,6 +5540,19 @@
         ]
       },
       "text": "strata-applied-term landed: unlocks strata-journal-behind (until strata-applied-term met: `campaign set strata-journal-behind status=active`); frees src/server/search_views.cc, src/database/shard_group.*, src/database/pool.*, tests/test_pool.cc for index-delete; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:51:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:51:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: drains now take turns by campaign and queued jobs age to gate priority, so starved exclusive jobs should no longer need a priority-2 resubmit",
+      "id": "msg-446",
+      "notice": "skill landed fcb5c0f7ce6deda1f8c33ecda92ffb3a0f37ba39",
+      "text": "campaign skill: 12 commits landed on agent-campaign's main, installed here: agent-campaign:e6637b2 Let drains take turns by campaign and keep their due; agent-campaign:e707e26 Order drains by priority, keep the light stretch, age past priority; agent-campaign:70381c6 Age queued jobs to gate priority, below a landing; agent-campaign:28fc77d End the light stretch at its until; age deferred work in its band; agent-campaign:522acbe Bound staging's replay by drains added, not a ratio; agent-campaign:0ddb9c7 Merge remote-tracking branch 'origin/main' into quest/campaign-v3/drain-fairness; agent-campaign:bec9127 Clear an expired drain turn; let gate checks pass an overdue drain; agent-campaign:fcf264c Bound the gate checks' start beside a due drain by DRAIN_WAIT; agent-campaign:453617f Bound gate checks by a drain's first due, not the last drain's end; agent-campaign:9007b95 Count first_due from a manual window and from a stretch's cut; agent-campaign:cf4a503 Remove N18: gate checks wait for an overdue drain as at base; agent-campaign:fcb5c0f Restate the replay test's numbers as measured without N18"
     }
   ],
   "quests": {
