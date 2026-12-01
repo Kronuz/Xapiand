@@ -227,6 +227,30 @@ Not in this wiring: a clean stop's `release` (a restart within 2 s of a clean st
 window as a killed one does); root voters checking each other while the root has no leader (`cold_check`)
 and re-admission after a root salvage need root replicas (B10) and salvage (M9).
 
+## Leaving and removal (M6)
+
+A node's record moves `active` -> `leaving` -> `retired`, and `retired` is final: the record stays,
+so its id is never reused and its pin is refused everywhere. Every change is one root command at
+the root leader; a node asks it by the `departure` method (its own leave, retire and state; any
+node's removal), answered `not_leader` elsewhere and followed once.
+
+| Event | Root leader (one command) | The node | What a lookup answers after |
+|---|---|---|---|
+| `node leave` on it | refused `root` when it holds the root group's only replica; refused naming every index whose `rf` (`number_of_replicas` + 1) exceeds the active nodes left, counting none leaving, retired or down (the leader's table); else marks it `leaving` (strata's `drain`). The check reads the view with the commands still pending, so two leaves see each other | drives its leave: asks its state every interval | `leaving` (or `drained` once its load holds no group); placement skips it |
+| the drain | repair moves its members and leaderships off (the group binding, B4) | waits | `drained` once its load is 0 |
+| `drained`, seen by the node | | saves the `retired` marker (synced, on the writer thread), then asks `retire` once | |
+| `retire` from a drained node | marks it `retired`: the directory drops it, every node removes its pin and closes its links (M5) | answers the `node leave` caller, stops, deletes the data directory but the marker, exits 0 | `retired`; joins by its key refused `retired` |
+| a leaving, drained node `down` | retires it (each interval at the leader), as above | gone; its marker is saved or it is still leaving | as above |
+| kill while `leaving` | nothing; the drain goes on | on restart, admitted as any boot, asks its state and drives the leave again | `leaving` |
+| `node remove N` (any node) | refused `root` for the root's node, `up` for a node not `down` unless `--force`; else marks it `retired` with what it holds (lost until repaired or salvaged) | | as `retire` |
+| restart of a retired directory | | `retired` marker: exits `retired`, token or not, until emptied by hand | |
+| join by a retired node's key | refused `retired` before any token check | | |
+
+Not in this wiring: moving members and leaderships off a leaving node (the repair binding over
+running groups, B4); handing off a root replica and the CA key (A10's root replicas: until then the
+root's node is refused `root`); `node leave --cancel`; a removed node that still runs learning it
+(its handshakes fail its pin; M7's join exchange by key answers `retired`, but no node asks it yet).
+
 ## Liveness: the keepalive table
 
 Every node sends a `keepalive` to the root leader every 500 ms. The leader's `LivenessTable` keeps,
