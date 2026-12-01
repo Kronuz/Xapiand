@@ -12972,9 +12972,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The delete intent follows the flush mode and refuses a torn file",
-      "updated": "2026-12-01T13:17:41",
+      "updated": "2026-12-01T14:11:04",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "dir-shared-lock": {
