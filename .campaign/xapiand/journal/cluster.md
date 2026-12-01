@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix), 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64; replaces b7ce53, 6a7ad7), 261201-060550-1c276a (departure_voters x3), 261201-062325-79a9f2 (peers x3); controls 261201-055147-cd4e84 261201-055149-d66ca3 (eager-host), 261201-060554-8408d6 (check-then-mark), 261201-062328-50eae6 (peers-undialed); probes 261201-055137-d0c501 (step (a) x10, which check fails), 261201-060603-a198df (committed-view, expected to pass). B27 (async_check rows) for the lead. Step (c) left: `cold`, `ca.key`, founder_emptied, cold_lagging, leader_changes. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix), 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64), 261201-060550-1c276a (departure_voters x3), 261201-062325-79a9f2 (peers x3); controls 261201-060554-8408d6 (check-then-mark), 261201-062328-50eae6 (peers-undialed); probes 261201-055137-d0c501 (step (a) x10, which check fails), 261201-060603-a198df (committed-view, expected to pass). Eager-host controls cd4e84, d66ca3 failed as required. B27 (async_check rows) for the lead. Step (c) left: `cold`, `ca.key`, founder_emptied, cold_lagging, leader_changes. B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -38,7 +38,10 @@ Step (c), `peers` at Xapiand:71afcef06: each applied directory saves the other m
 address). Process case `peers`: three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone (down):
 admitted again and serving. Local pass; control `peers-undialed` (Xapiand:dbd705e56) fails its 4 restart checks
 locally. The test waits 3 s after both hold `.xapiand/root/incarnation` for the learners' promotion (no log line
-says it). Pushed at Xapiand:6c612cd64.
+says it). Pushed at Xapiand:64f5bf9b9.
+Eager-host controls at Xapiand:1dcd0ce4a failed as required, each at the new check only: 261201-055147-cd4e84
+(root_grow: `!exists(journal2)`, `!exists(journal4)`), 261201-055149-d66ca3 (admission: "the copy opens no journal
+host").
 
 2026-12-01 (20): fresh contributor. Merged master (Xapiand:dae0aff31, B25's rows); B25 recorded as ruled.
 Step (a)'s regression 261201-032310-cc32f3 FAILED: 59 of 60, `cluster_process_admission` (the kept log has only
