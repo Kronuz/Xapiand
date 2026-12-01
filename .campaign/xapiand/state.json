@@ -12989,7 +12989,8 @@
       "consumes": [],
       "files": [
         "src/database/index_delete.*",
-        "tests/test_index_delete*"
+        "tests/test_index_delete*",
+        "docs/mechanisms/index-delete.md"
       ],
       "landed": [],
       "lenses": [
@@ -13002,7 +13003,7 @@
       "risk": "high",
       "status": "review",
       "title": "The delete intent follows the flush mode and refuses a torn file",
-      "updated": "2026-12-01T14:11:04",
+      "updated": "2026-12-01T14:20:23",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "dir-shared-lock": {
