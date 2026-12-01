@@ -83,7 +83,8 @@ delete holds it exclusive from before its resolve to after its forget.
 - A foreign schema's index, learned mid-request from the schema: `save_shared`, and `load_shared`
   when it may create, hold its gate for the call (`foreign_gate` in schemas_lru.cc).
 - A read holds nothing: it waits only while a delete holds or awaits its path (`pass`), which costs
-  one atomic load when no delete runs. A read opens (`DB_OPEN`): it never creates an index.
+  one atomic load when no delete runs. A read opens (`DB_OPEN`): it never creates an index, HEAD
+  and CHECK included (D185 in PLAN.md).
 
 | State \ event | write begins | entered write begins | write ends | delete begins | delete ends |
 |---|---|---|---|---|---|

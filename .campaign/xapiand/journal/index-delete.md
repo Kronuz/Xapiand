@@ -37,7 +37,7 @@ The rule, per the lead: every creator holds the gate of each index it creates or
   3. Foreign loads with the write's flags: now gated.
   4. The local schema's metadata write: under the request's own gate.
   5. HEAD (`document_exists_view`) and CHECK (`check_database_view`): reads that created the index (seen live: HEAD
-     /nope/1 made 5 shards). They now open with `DB_OPEN` (R18).
+     /nope/1 made 5 shards). They now open with `DB_OPEN` (R18; owner-approved as D185 in PLAN.md).
   6. `.xapiand/indexes` settings saves: internal, never deleted.
   7. CLI restore: in Limits.
 - N8: `index_path::internal`, the exact first segment `.xapiand`, is one predicate for the gates and the delete view.
@@ -148,7 +148,7 @@ site/src/content/docs/reference-guide/indexes/delete-api.md.
   never queued behind a waiting delete, so the order cannot cycle; one in order waits its turn. The
   request's held gate is its own index (every write view refuses >1 index). Inside a foreign chain the held set
   is unknown, so it enters. Cost: an entered save may join a delete that is draining (Limits).
-- R18 HEAD and CHECK open (`DB_OPEN`) and never create an index: they created one on master (5 empty shards
+- R18 (approved by the owner as D185, PLAN.md) HEAD and CHECK open (`DB_OPEN`) and never create an index: they created one on master (5 empty shards
   without settings), the same class as F6. A missing index still answers 404 to HEAD.
 - R19 The mutant script restores the file from a copy, not `git checkout`: a local run reverted my uncommitted
   work once.
