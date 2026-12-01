@@ -1,9 +1,8 @@
 # cluster: journal
 
-State: blocked on lead: design check of the lifecycle table (docs/mechanisms/cluster-membership.md, "Whom a
-node asks") for root_leave_early's fix, a third fix round on membership's leader tracking (Doing (28)). Meanwhile:
-the cold restarts (probe 161478 ran nothing: wrong binary path; reproducing locally under quiet light with the
-probe patch). Then test_pool (msg-12, file now in the set). Next: the full cluster suite at the head.
+State: building root_leave_early's fix (design approved, R68, msg-13) after the cold probe build lands; cold
+restarts reproducing locally under quiet light (probe 161478 ran nothing: wrong binary path). test_pool fixed at
+Xapiand:38ec7aee8 (msg-12), job 261201-141741-3c387e. Next: cold mechanism, then the full cluster suite.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -37,7 +36,14 @@ checks that node 1 and node 3 name node 2 within 1.5 s of the move (control: (a)
 `leader_none` (FakeRoot at node 1 gains a settable leader: node 1 answers none; nodes 2 and 3 leave leader 1
 within 1.5 s and follow node 1 back when it leads again; control: (b) reverted). Not changed: a leaving node that
 is swept while down stays `leaving` (the note's departure table says so); with (a) it is never down here.
-msg-12 (lead, test_pool): taken, after the cold and leave root causes.
+msg-12 (lead, test_pool): the same condition, new words. At master's strata pin (7a4284c4) the older index
+opened past consensus's recover and fenced in strata's bundle check: "the bundle is past strata's durable head
+(P_b > P_H)". The head's strata (a16bd14f) refuses earlier, at consensus's recover gate (strata fb562472, with
+928e595e's applied-term gate): `refusal()` names "strata's durable head P_H = N (term T) is below the recovered
+log's base (B, term T'), last E: the index is older than the journal; put its index back, or reinstall it". The
+log's base is the checkpoint's P_b, so P_H < base is P_b > P_H. Kind stays corrupt. Test now asserts "is below the
+recovered log's base" and "the index is older than the journal" (Xapiand:38ec7aee8); job 261201-141741-3c387e.
+msg-13 (lead, design check approved with C1 and the `nobody` check): R68; building it.
 
 2026-12-01 (27, cont.): root_leave_early x5 e07ad8 (at Xapiand:d76ace3b7) failed run 1. The build contains B28's fix:
 the slot's consensus-src is 6f7d92d (3a2904c an ancestor) and the job rebuilt test_cluster_node.cc.o and the binary
@@ -1098,6 +1104,14 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R68 (lead's design check of "Whom a node asks", 2026-12-01, approved with C1): (1) every "asked at once"
+  is a hurried ask through `hurry` alone, at most two a tick across every row (the seed's first keepalive moves
+  into it); test `leaders_crossed`. (2) The check: `nobody` IS reachable with members known (a replica that stops
+  leading, e.g. a removed leader with no seed; an answer of none from the only other member), so its tick takes
+  members and seeds by turns, members first. That row replaces fix (a)'s step-down special case: the step-down
+  leaves `nobody`, whose row runs in the same tick. Two joiners that found each other still reach the seeds every
+  other tick.
 
 - R67 (B8): `nodes` is a snapshot published by the home loop, not a hop to it: a GET / never waits on a cluster
   loop, and no handler can be stranded on a stopped node's io_context (the manager stops and drops the server

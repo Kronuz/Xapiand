@@ -37,20 +37,29 @@ reached.
 
 | Event | `leading` | `leader L` | `contact C` | `nobody` |
 |---|---|---|---|---|
-| tick | records and admits itself; no keepalive | keepalive to L | keepalive to C | dials the next seed (`--seed`, or `dial()` for a multicast one), authenticated against the pins; a refusal reports its reason (`on_refused`) |
+| tick | records and admits itself; no keepalive | keepalive to L | keepalive to C | members and seeds by turns, members first: the next member after the last one asked becomes the contact and is asked; on the other turn the next seed (`--seed`, or `dial()` for a multicast one) is dialed, authenticated against the pins, a refusal reported (`on_refused`). With no member, the seeds every tick; with no seed, the members |
 | answer from X naming X | | leader X; counts for standing | leader X | |
 | answer from X naming Y, another node | | leader Y, asked at once | leader Y, asked at once | |
 | answer from X naming none or this node | | X is L, which no longer leads (stepped down, removed): no leader; the next member after L is the contact, asked at once | the next member after X is the contact; with none, `nobody` | |
 | miss from X | | no leader; the next member after L is the contact, asked at once (at most two hurried asks a tick); with none, `nobody`, the seeds dialed | the next member after C, asked at once; with none, `nobody`, the seeds dialed | |
 | its replica names a new leader R (adopted once per change) | | leader R | leader R | leader R |
-| its replica stops leading | no leader; the next member after this node is the contact, asked in the same tick; with none, `nobody` | | | |
+| its replica stops leading | no leader: `nobody`, whose tick row runs in the same tick | | | |
 | a seed's dial reaches N | | | | contact N, asked at once |
 
+"Asked at once" is a hurried ask, whichever row asks it: at most two a tick across every row
+(`hurry`, the one place that sends them), later ones wait for the next tick, so nodes whose stale
+views name each other cost at most three keepalives a tick.
+
+`nobody` is reachable with members known: a replica that stops leading (a leader removed from the
+root keeps its directory and may have no seed), and an answer naming none from the only other
+member. So its tick asks the members before the seeds, never the seeds alone; two nodes that found
+each other first still reach the seeds on every other tick.
+
 What a keepalive answers, as the leader's name: `leading`, this node; else its replica's leader;
-else the leader it knows; else none. Two nodes that know no leader never keep asking each other
-alone: each rotates to its next member. Tests: `cluster_node_leader_none` (a leader that answers
-naming none is left), `cluster_server_root_leave_early` (a leader removed from the root finds the
-new one before the sweep counts it down).
+else the leader it knows; else none. Tests: `cluster_node_leader_none` (a leader that answers
+naming none is left), `cluster_node_leaders_crossed` (two nodes naming each other: hurried asks
+bounded, the real leader followed), `cluster_server_root_leave_early` (a leader removed from the
+root finds the new one before the sweep counts it down).
 
 A directory member carries its pin (M5), so a node pins each member from the directory before it
 ever connects to it: a re-keyed certificate for a listed node is refused `repinned` even by a node
