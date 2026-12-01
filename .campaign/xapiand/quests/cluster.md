@@ -100,6 +100,15 @@ new learner only once it is known up after that.
   task takes `src/server/search_views.cc` (expand_paths) once journal-replaces-wal and restore-stream,
   which hold it, land; the walk goes with its replacement.
 
+- Owner, 2026-11-30 (B9): yes to a TSan suppression for the libcrypto race in
+  `cluster_server_forged` (CI job 142234037893: both stacks end in libcrypto.so.3, the block
+  is libcrypto's, the writer holds two OpenSSL locks; each test node builds its own TLS context,
+  so no object of ours is shared). Scope it to the cluster test binaries, not the CI job: a
+  `__tsan_default_suppressions()` in tests/cluster returning `called_from_lib:libcrypto.so`, so
+  only libcrypto's own intercepted calls are ignored and our code called back from OpenSSL still
+  reports. Proof: a mutant racing on our own state from two nodes' threads that TSan still fails
+  with the suppression in place, and the forged test passing 20 of 20 under TSan.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
