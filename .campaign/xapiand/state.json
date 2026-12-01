@@ -5495,6 +5495,27 @@
         "todo": "8bda3138"
       },
       "text": "to do, critical path first:\ntodo: resume rocksdb-parity (its journal waits on jobs 261130-160514-a7b698, 261130-160518-7c5290, 261130-160528-530109 and 261130-160537-62cd82, which ended (cancelled, done) 24 min ago; new): `campaign status rocksdb-parity`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-11-30T23:24:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-11-30T23:24:02",
+      "by": "campaign",
+      "closed": "more-like-this: master merged; fails-without jobs for A1-A5 queued; lands when they and CI pass",
+      "id": "msg-443",
+      "settles": {
+        "todo": "8d75bac9"
+      },
+      "text": "to do, critical path first:\ntodo: finish more-like-this (nothing moved it for 6 h: ready for review. Jobs: mutant no-common-bound 261130-154421-d8691f killed; overlap rerun 261130-154425-dea851 (mean 0.359 / median 0.3 / min 0.1, before 0.343 / 0.3 / 0.1); probe 261130-160931-4d77d7; test_loop_yield 261130-151542-c60666 passed (879 checks). Earlier mutant jobs ran other code (brief lists `campaign job rerun`); to land: master changed 2 files since quest/xapiand/more-like-this branched (e.g. .github/workflows/freebsd.yml): merge master into it (`campaign land more-like-this --merge-main`); new): `campaign land more-like-this --merge-main`"
+    },
+    {
+      "at": "2026-11-30T23:18:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-442"
     }
   ],
   "quests": {
