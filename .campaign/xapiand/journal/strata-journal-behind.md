@@ -38,6 +38,8 @@ LeakSanitizer at aa94bf0a (job 142277641780) and fb562472 (142081940463); main 9
   fails-without: the same at aa94bf0a), 261130-175117-87379d (A2, fails-without: mutant
   waiter-per-index, ASan faults 5); suite rerun 261130-175120-72b718 (of 173b02); verify build-test 261130-175158-3b3d3e.
 - 173b02 at aa94bf0a passed (exit 0): catalog and lifetime failed-open fixed.
+- At handback: 063ac8 passed (exit 0, no leak at a16bd14f); 605431 running; 87379d, 72b718,
+  3b3d3e queued. GitHub CI runs on the push of a16bd14f.
 - 261130-160841-9b9c62 (exit 1) is the durability reviewer's W2 probe at aa94bf0a: the exit is
   the probe's own pre-restart check (it read P_H before the restart; durable_head() moves only at
   adopt). All four cases open on both restarts; the review closes it as V3. No strata change.
