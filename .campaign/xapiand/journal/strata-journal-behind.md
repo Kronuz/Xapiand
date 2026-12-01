@@ -36,7 +36,7 @@ LeakSanitizer at aa94bf0a (job 142277641780) and fb562472 (142081940463); main 9
   comes from std::random_device), so the leak is the detector.
 - Jobs at a16bd14f: 261130-175105-063ac8 (A2: ASan faults 5), 261130-175108-605431 (A2,
   fails-without: the same at aa94bf0a), 261130-175117-87379d (A2, fails-without: mutant
-  waiter-per-index, ASan faults 5); suite rerun 261130-175120-72b718 (of 173b02); verify below.
+  waiter-per-index, ASan faults 5); suite rerun 261130-175120-72b718 (of 173b02); verify build-test 261130-175158-3b3d3e.
 - 173b02 at aa94bf0a passed (exit 0): catalog and lifetime failed-open fixed.
 - 261130-160841-9b9c62 (exit 1) is the durability reviewer's W2 probe at aa94bf0a: the exit is
   the probe's own pre-restart check (it read P_H before the restart; durable_head() moves only at
@@ -378,7 +378,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261130-090034-4531ef, 261130-090035-cac12a (at 265e046e; 261125-061552-af5eae, 261125-061557-e5c703 at 888d24b5); fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028 |
-| A2 | 261130-160401-2245b5 (the build-test check at aa94bf0a); at a16bd14f: 261130-175105-063ac8 (ASan faults 5), the verify run; fails without: 261130-175108-605431 (aa94bf0a), 261130-175117-87379d (mutant waiter-per-index) |
+| A2 | 261130-160401-2245b5 (the build-test check at aa94bf0a); at a16bd14f: 261130-175105-063ac8 (ASan faults 5), 261130-175158-3b3d3e (build-test); fails without: 261130-175108-605431 (aa94bf0a), 261130-175117-87379d (mutant waiter-per-index) |
 | A4 | 261130-155243-173b02 (aa94bf0a), rerun 261130-175120-72b718 (a16bd14f); fails-without 702335, 356d6c, b575c9 |
 | A3 | docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3) |
 
