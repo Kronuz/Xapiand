@@ -65,3 +65,5 @@ regression adding an uncounted loop would bypass anyway.
 - Bounds are on bytes (and allocations where a copy adds one per step) against the same run's snapshot decode or a
   small ratio, not absolute figures, so libc++ and libstdc++ node sizes cancel; margins are 3x to 100x of healthy.
 - Mutants run in one slot `mutants`, chained with --after so two never mutate the same checkout.
+
+- 261201-002425-c9873d (the lead's resubmit of build-test): failed at cmake because the lead's resubmit split the command at `&&`; not a test result. A2's passing run is 261201-002517-46cfa4.
