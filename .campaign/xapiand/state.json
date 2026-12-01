@@ -23484,6 +23484,8 @@
     "manifest-log-timing": {
       "accepted": {},
       "after": [],
+      "base": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+      "branch": "quest/xapiand/manifest-log-timing",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -23496,6 +23498,7 @@
       "files": [
         "test/manifest_log_test.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/manifest-log-timing",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -23503,9 +23506,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "strata manifest_log bounds work, not wall-clock ratios",
-      "updated": "2026-12-01T00:02:16"
+      "updated": "2026-12-01T00:02:32",
+      "worktree": "../strata-wt/xapiand/manifest-log-timing"
     },
     "manifest-replay-flake": {
       "accepted": {},
