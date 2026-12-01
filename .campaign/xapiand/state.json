@@ -23572,18 +23572,52 @@
         "test/manifest_log_test.cc",
         "test/manifest_log_mutants.py"
       ],
-      "journal": "../Xapiand-wt/xapiand/manifest-log-timing",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-01T01:29:32",
+          "ci": {
+            "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+            "runs": [
+              46605774161
+            ]
+          },
+          "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+          "criteria": {
+            "A1": "261201-001754-93df18",
+            "A2": "261201-002517-46cfa4; fails without: 261201-001742-3f98e8, 261201-001806-25e24d, 261201-001808-2cbc42, 261201-001810-e00afd, 261201-001812-a7af7b, 261201-001814-72d381",
+            "A3": "[artifact] comments in test/manifest_log_test.cc at the replay_cost header (`struct cost`), the deletes lambda (\"A3's shape\") and at_bound (\"SR2 at the reader's bound\"): each names what it counts (operator new bytes or allocations), the healthy figure and the regression's"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-001754-93df18",
+              "level": "light",
+              "seconds": 353.4,
+              "state": "done",
+              "what": "manifest-log-timing check build-test at 58dca8ef6703"
+            }
+          ],
+          "final": true,
+          "from": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+          "reason": "",
+          "tested": "58dca8ef6703db28b6f50e08410c423551f4428e"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata manifest_log bounds work, not wall-clock ratios",
-      "updated": "2026-12-01T00:19:38",
-      "worktree": "../strata-wt/xapiand/manifest-log-timing"
+      "updated": "2026-12-01T01:29:37",
+      "worktree": ""
     },
     "manifest-replay-flake": {
       "accepted": {},
