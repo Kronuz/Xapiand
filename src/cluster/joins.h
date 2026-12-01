@@ -41,6 +41,12 @@
 
 namespace cluster {
 
+// A minted token: its id (for revoke) and its text (for the joiner).
+struct IssuedToken {
+	std::uint64_t id = 0;
+	std::string text;
+};
+
 class Joins {
   public:
 	// `leader` runs on the home loop: the root leader membership knows, 0 for none. `founding`, on
@@ -53,9 +59,12 @@ class Joins {
 	task::task<kronuz::consensus::transport::JoinAnswer> request(kronuz::consensus::transport::JoinRequest request);
 	void serve(rpc::Service& service);
 
-	// On the home loop, at the root leader: a join token's text, or nullopt (not the leader, or
-	// not founded yet). `ttl` none never expires; `uses` 0 is unlimited.
-	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done);
+	// On the home loop, at the root leader: a join token, or nullopt (not the leader, or not
+	// founded yet). `ttl` none never expires; `uses` 0 is unlimited.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// On the home loop, at the root leader: true once token `id` is revoked; false elsewhere or
+	// for no such token.
+	void revoke(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop: the CA's record written once the root leads (a founder's first start).
 	void found();
 

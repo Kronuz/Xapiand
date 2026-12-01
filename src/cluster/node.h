@@ -113,9 +113,11 @@ class Node {
 	membership::RootRecords* root() { return root_.get(); }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
-	// On the home loop, at the root leader: a join token's text (M4), or nullopt elsewhere or before
+	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
 	// founding. `ttl` none never expires; `uses` 0 is unlimited.
-	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done);
+	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// On the home loop, at the root leader: true once token `id` is revoked, false elsewhere.
+	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
 
   private:
 	struct Loop {

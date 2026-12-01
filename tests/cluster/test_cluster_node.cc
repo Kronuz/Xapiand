@@ -425,7 +425,7 @@ void test_placement() {
 
 // The token join (M4): a founder's token joins an empty directory as node 2, which restarts from
 // its saved identity; a wrong secret, an expired token and a used one-use token are refused by
-// name, while a retry with a joined key gets its node again and spends no use.
+// name, as is a revoked one, while a retry with a joined key gets its node again and spends no use.
 void test_join() {
 	namespace ct = kronuz::consensus::transport;
 	const auto dir = std::filesystem::current_path() / ("test_join." + std::to_string(::getpid()));
@@ -451,19 +451,20 @@ void test_join() {
 		one.begin(std::move(o));
 	}
 	const auto seeds = std::vector<cluster::PeerAddress>{{"127.0.0.1", one.node->port()}};
-	const auto mint = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {
-		std::string text;
+	const auto issue = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {
+		cluster::IssuedToken issued;
 		until([&] {
-			std::promise<std::optional<std::string>> p;
+			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			one.node->at_home([&] { one.node->mint_token(ttl, uses, [&p](std::optional<std::string> t) { p.set_value(std::move(t)); }); });
+			one.node->at_home([&] { one.node->mint_token(ttl, uses, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
-				text = *t;
+				issued = std::move(*t);
 			return t.has_value();
 		}, 5s);
-		return text;
+		return issued;
 	};
+	const auto mint = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) { return issue(ttl, uses).text; };
 	const auto token = mint(std::nullopt, 0);
 	CHECK(!token.empty());
 	CHECK(ct::decode_join_token(token).cluster == cluster);
@@ -501,6 +502,11 @@ void test_join() {
 	CHECK_EQ(third.node, 3u);
 	CHECK_EQ(refusal(once, "fourth"), std::string("refused:used"));
 	CHECK_EQ(refusal("DTJT0002zz", "garbled"), std::string("malformed:"));
+	const auto pulled = issue(std::nullopt, 0);
+	std::promise<bool> revoked;
+	one.node->at_home([&] { one.node->revoke_token(pulled.id, [&revoked](bool ok) { revoked.set_value(ok); }); });
+	CHECK(revoked.get_future().get());
+	CHECK_EQ(refusal(pulled.text, "pulled"), std::string("refused:revoked"));
 	// A retry with node 3's saved key (its certificate lost) is node 3 again, the use not spent twice.
 	std::filesystem::remove(dir / "three" / "node.pem");
 	const auto again = cluster::join_cluster(dir / "three", once, seeds, "three", 10s);
@@ -516,7 +522,7 @@ void test_join() {
 		two.begin(std::move(o));
 		CHECK(until([&] { return two.members() >= 2u && two.leader() == 1u && two.standing() == Liveness::up; }, 5s));
 	}
-	std::printf("join: node 2 joined and restarted; token, expired, used and malformed refused; node 3's retry is node 3\n");
+	std::printf("join: node 2 joined and restarted; token, expired, used, malformed and revoked refused; node 3's retry is node 3\n");
 	two.node.reset();
 	one.node.reset();
 	std::filesystem::remove_all(dir);

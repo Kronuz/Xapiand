@@ -184,7 +184,7 @@ void Joins::serve(rpc::Service& service) {
 	});
 }
 
-void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done) {
+void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
 	if (!leads()) {
 		done(std::nullopt);
 		return;
@@ -208,9 +208,17 @@ void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t use
 				done(std::nullopt);
 				return;
 			}
-			done(ct::encode_join_token(ct::JoinToken{cluster, pin, m->secret}));
+			done(IssuedToken{m->id, ct::encode_join_token(ct::JoinToken{cluster, pin, m->secret})});
 		});
 	});
+}
+
+void Joins::revoke(std::uint64_t id, std::function<void(bool)> done) {
+	if (!leads()) {
+		done(false);
+		return;
+	}
+	root_->revoke(id, std::move(done));
 }
 
 } // namespace cluster

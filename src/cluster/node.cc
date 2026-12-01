@@ -135,8 +135,12 @@ void Node::start() {
 	}
 }
 
-void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done) {
+void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
 	joins_->mint(ttl, uses, std::move(done));
+}
+
+void Node::revoke_token(std::uint64_t id, std::function<void(bool)> done) {
+	joins_->revoke(id, std::move(done));
 }
 
 // On the home loop: announces the cluster port, and dials each announced one as a seed.
