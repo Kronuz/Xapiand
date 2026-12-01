@@ -37271,9 +37271,93 @@
         }
       ],
       "journal": "../Xapiand-wt/xapiand/strata-journal-behind",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-30T18:34:18",
+          "ci": {
+            "commit": "a16bd14fa04581764c75a01e9cec84c16c4a65cf",
+            "runs": [
+              46556566821
+            ]
+          },
+          "commit": "a16bd14fa04581764c75a01e9cec84c16c4a65cf",
+          "criteria": {
+            "A1": "261130-175120-72b718; fails without: 261125-004553-aab292, 261125-033050-247c98, 261125-033054-178f63, 261125-033057-a58c2b, 261125-033101-eb5028, 261130-102956-a83ea4, 261130-150141-a52fae, 261130-150146-380b3a, 261130-150157-887a3f",
+            "A2": "261130-175158-3b3d3e (the build-test check), 261130-175158-3b3d3e, 261130-175105-063ac8; fails without: 261130-175108-605431",
+            "A3": "docs/mechanisms/group-open.md (three refusals, what each leaves on disk, the sound paths); CHANGELOG.md 2026-11-25 entry; rewritten from the design at step 3 (N3)",
+            "A4": "261130-175120-72b718; fails without: 261130-102952-7fbee1, 261130-102954-d623d9, 261130-150135-702335, 261130-150152-356d6c, 261130-150202-b575c9"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSTRATA_BUILD_TESTS=ON >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "a16bd14fa04581764c75a01e9cec84c16c4a65cf",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-175158-3b3d3e",
+              "level": "light",
+              "seconds": 873.3,
+              "state": "done",
+              "what": "strata-journal-behind check build-test at a16bd14fa045"
+            }
+          ],
+          "final": true,
+          "from": "988343021861d5dc8ad9255afbcce027470a08a4",
+          "reason": "",
+          "tested": "a16bd14fa04581764c75a01e9cec84c16c4a65cf"
+        }
+      ],
       "lenses": [
         "durability"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-25T01:55:02",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a16bd14fa045",
+          "at": "2026-11-25T01:55:01",
+          "by": "xapiand-lead",
+          "id": "msg-1",
+          "text": "Lead (2026-11-25): Blocked on 1 was answered (strata's pin wave is its own quest, hunt.md). Blocked on 2-4 and Q1-Q3 wait for the design review of journal-binding.md at strata:786f7102, running now; the lead answers them with its verdict. Lead's leaning, pending that review: Q1 (a), Q2 (a), Q3 (a); D5 first as step 1 on this branch; recover-gate as a consensus quest; applied-term in strata core coordinated with rocksdb-parity's file set."
+        },
+        {
+          "announced": {
+            "at": "2026-11-25T03:28:15",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a16bd14fa045",
+          "at": "2026-11-25T03:28:15",
+          "by": "xapiand-lead",
+          "id": "msg-2",
+          "text": "Lead (2026-11-25): the owner confirmed D-4/D-5 (an index older than an intact journal and a refused learner reinstall in place; a voter with an older journal or another history is refused and replaced) and Q1-Q3 (a). Recorded as PLAN D183; drop the 'owner default' marks in journal-binding.md. journal-replaces-wal now lands before this quest (D182); this quest blocks the first release instead (cluster-gate A13)."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T09:55:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a16bd14fa045",
+          "at": "2026-11-30T09:55:06",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead: the design check goes to the durability reviewer now (its review file, '## Design check (third round)'). One shape note for the code after it: the landed code has one path, the gate with applied_term(); no compile-time fallback to accept {} and no A4 test that skips. While strata-applied-term is unbuilt, stub applied_term() on this branch behind its contract so the gate and A4 compile and run; the stub goes when you merge applied-term's landing."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T12:19:15",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a16bd14fa045",
+          "at": "2026-11-30T12:19:15",
+          "by": "xapiand-lead",
+          "id": "msg-4",
+          "text": "Lead (2026-11-30): from strata-applied-term's durability review, N3: a term-0 index head at P > 0 (an index written before the applied term existed) is refused with 'another history; replace this member', which is safe but misleading. When you remove the applied_term_known stub, give that case its own refusal text (the index predates the applied term: commit once on a current build, or replace the member), with a test."
+        }
       ],
       "milestone": "",
       "needs": [
@@ -37284,9 +37368,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata: a group whose journal is behind its index refuses at open",
-      "updated": "2026-11-30T18:02:50",
+      "updated": "2026-11-30T18:34:20",
       "worktree": "../strata-wt/xapiand/strata-journal-behind"
     },
     "strata-journal-pin": {
