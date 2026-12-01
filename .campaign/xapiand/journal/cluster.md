@@ -1,11 +1,45 @@
 # cluster: journal
 
-State: building root_leave_early's fix (design approved, R68, msg-13) after the cold probe build lands; cold
-restarts reproducing locally under quiet light (probe 161478 ran nothing: wrong binary path). test_pool fixed at
-Xapiand:38ec7aee8 (msg-12), job 261201-141741-3c387e. Next: cold mechanism, then the full cluster suite.
+State: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs
+queue once the cold round is done (campaign holds --for until State is ready for review). Cold restarts: not
+reproduced locally (cold_lagging 13 of 13, peers 10 of 10 with the probe binary); a Linux trace is on CI:
+quest/xapiand/cluster-cold-probe (Xapiand:7db739d4f, throwaway, peers and cold_lagging x5). test_pool job
+261201-141741-3c387e. Reported to the lead: test_node's taken-port exit (B32).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (29): root_leave_early fixed (Xapiand:29005c251): `answered` leaves a leader that answers none or this
+node (next member at once); `nobody()` takes members and seeds by turns, members first (the step-down lands there in
+the same tick); the seed's first keepalive goes through `hurry`. Test fix in root_leave_early's early variant: it
+now waits for node 1's root record to name it before the leave (`before.contains(1)` read an empty list: "voters 0
+before"; the leave is still on {1 voter, learners}: "voters 1 before"). Local under quiet light: leader_none,
+leaders_crossed (12 keepalives in 2 s, cap 15), form, down, refused, retired green; root_leave_early 5 of 5 (node 1
+retires on its own ask, the root `2v`); root_leave, root_leave3 green. Controls on branches
+mutant/xapiand/cluster-leader-none-kept (Xapiand:47e0c09b6), -nobody-seeds-only (Xapiand:fac0cd40d),
+-hurry-uncapped (Xapiand:3aa16f760).
+Cold: probe 161478 ran nothing (wrong binary path). Locally with the probe binary (Xapiand:37f8fed80 + trace):
+cold_lagging 13 of 13 and peers 10 of 10 pass. A kept trace (cold_lagging run 1) shows the design working: cold
+answers, gates open pairwise, one election (n1 at 71163), then n1 refuses nodes 2 and 3 `duplicate` for 2 s
+(their recorded boots counted heard at the election), admits both at 73541. Two things the trace shows:
+1. The copy flaps: `take()` drops `copy_` on every non-local read, and reads are local only within 2 s of the last
+   `cold` asked, so a voter not asked for 2 s answers the next ask `wait` and accepts only one interval later
+   (n3: copy dropped 69760, n1's ask 70157 `wait`, 70658 accepted). A delay, not a deadlock.
+2. CI c586b7d (no probes) cold_lagging: node1 leads at :17 (it logs nodes 2 and 3 suspect at :18, down at :19,
+   never heard: their keepalives are answered `duplicate`), then node1's own standing goes suspect and down at :21
+   (it stopped leading), up again at :22 with a new directory version, and node2 is refused `duplicate` at :22.
+   So node1 lost leadership about 3 s after its election and a new table (a new 2 s window) began at :22.
+   Candidates, to be told apart by the Linux trace: (a) the leader's link check (`check_boot` at the leader
+   refuses another boot than the record's `duplicate` while the recorded one counts heard) refuses the voters'
+   redials, so the root loses its followers' links and CheckQuorum ends the term; (b) the repair pass at the
+   leader counts nodes 2 and 3 `lost` (down in its table at :19) and plans a 1-voter root (`root_voters(usable)`).
+   Either makes M7's window cut the quorum the cold start just formed.
+The local failure 19f7af (no election for 90 s at Xapiand:f061947f0) is a different shape: no node logs a leader
+at all; not reproduced in 25 local runs since.
+B32 (new, for the lead): CI at Xapiand:8f6b55e11 fails tests/test_node.cc (outside this file set):
+`test_a_node_on_a_taken_port_ends_the_process` expects exit 70 (EX_SOFTWARE), B31's manager change exits 69
+(EX_UNAVAILABLE) by design (msg-9); and two `..._client_leaves_...` cases (requests_inflight, cancelled metric),
+which passed at c586b7d; between them only B31 (123c0288a), the http pin ec273dd (600b754f9) and the system pin.
 
 2026-12-01 (28): fresh contributor. Probes read.
 Cold probe 261201-134151-161478 ran nothing: probe.sh passed `build-ninja/xapiand`, the binary is
@@ -887,6 +921,13 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B32 (lead; tests/test_node.cc is outside this file set): CI at Xapiand:8f6b55e11 (job 143018530531) fails
+  test_node: (1) `test_a_node_on_a_taken_port_ends_the_process` checks exit 70 (EX_SOFTWARE); B31 (Xapiand:123c0288a,
+  msg-9) exits EX_UNAVAILABLE (69) naming the port. Options: (a) the test expects 69, the code as ruled;
+  (b) B31 exits 70. Recommendation (a): 69 is sysexits' "service unavailable", what a taken port is. (2)
+  `test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted` and `..._in_its_first_schema_load_is_cancelled`
+  (test_node.cc:3249 requests_inflight, :3252 cancelled metric): green at c586b7d, red at 8f6b55e; the http pin
+  ec273dd (msg-8) is the likely cause (half-close handling), not attributed by a job.
 - B30 closed (lead, 2026-12-01: file set restored). Was: Xapiand:5e8f7a291 `campaign set cluster files=src/server/search_views.cc` replaced
   the file set instead of adding to it: `campaign get cluster files` lists only that file, and the brief now calls
   every quest file outside it (src/cluster/**, tests/cluster/**, CMakeLists.txt, the notes, src/manager.*, ...). I
