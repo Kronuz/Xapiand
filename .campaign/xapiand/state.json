@@ -5600,6 +5600,21 @@
         ]
       },
       "text": "more-like-this landed: unlocks frees src/server/search_views.cc for index-delete; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:00:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:00:44",
+      "by": "campaign",
+      "closed": "rocksdb-parity landed at strata:732c8a05",
+      "id": "msg-449",
+      "settles": {
+        "todo": "e661ea7d"
+      },
+      "text": "to do, critical path first:\ntodo: land rocksdb-parity (nothing keeps it from landing; new): `campaign land rocksdb-parity`"
     }
   ],
   "quests": {
