@@ -124,3 +124,17 @@ note's extra "no log mutation" condition is redundant but harmless.
 |---|---|---|---|---|---|
 | F1-r | yes | gap | The merge of hard states covers only the table path. A table reopen restages the manifest into the log, and a crash before the next ballot then recovers through the log path. | journal.h:604-612, 609-610, 617-621; note (b) "Recovery", (d) "After the table record" | Say that recovery merges the hard state carried by any checkpoint record's manifest, on the log path as well as the table path. Add a (d) row: reopened from the table in a new process, the restaged record durable, kill -9 before the T+1 ballot, and the open recovers T. Test: that sequence, with a mutant that merges only on the table path and so elects T again. |
 | N4 | no | nit | The note puts the RoleChanged sink at shard_group.cc:83. The empty sink is strata's (group.hh:83, `operator()(GroupId, RoleChanged) const {}`). F2's check therefore needs strata to forward role changes, or Xapiand to read `driver().state()` after open. The strata file list names neither. | strata group.hh:83; shard_group.cc:75-90 | Add the forward to strata's file list, or name the polling alternative. |
+
+## Second re-check (Commit: fb31d5454)
+
+Verdict: APPROVE
+
+The scope was `git diff 3e05b761f..fb31d5454 -- docs/mechanisms/clean-close.md`, checked against
+F1-r and N4.
+
+| ID | Status | Reason |
+|---|---|---|
+| F1-r | closed | (b)'s recovery bullet puts the closed hard state in the manifest. Recovery from any checkpoint record that carries one takes the later hard state, and that includes the record a table reopen restages into the log (journal.h:609-610, 617-621). (d) adds the row for a kill after the reopen and before the next ballot. The test list adds that sequence, with a mutant that merges only from the table. A later strata checkpoint writes its own bundle, which already holds the current hard state, so it needs no carried field. With F2 and F3 closed in the first re-check, F1 is closed. |
+| N4 | closed | The sink is now cited as strata's (group.hh:83). Strata's file list adds forwarding RoleChanged to a host callback on the group, and gives why polling `driver().state()` would race the election that runs at a Tick after Start (core.h:752-757). |
+
+No blocking finding remains. N1-N3 were handled in fix round 1.
