@@ -19,7 +19,7 @@ sat on the healthy value. The idle loop uses 0.3 ms of CPU a second, so wakeups 
 
 Fix: the bound counts work. The test's `operator new` counts the blocks the loop's thread allocates during each
 restore. The ratio is a property of the code: 0.113 at 16 cores and 0.116 at 4, the same to the hundred in every
-run, against 0.382-0.383 with every write on the loop (`DocIndexer::seams.serial`, the fan-out off). The bound is
+run, against 0.30-0.38 with every write on the loop (`DocIndexer::seams.serial`, the fan-out off). The bound is
 `chores < on_loop / 5`. The CPU times stay printed. The same mutant moves the CPU ratio to 0.55-0.67.
 
 ## test_node: settings loaded once

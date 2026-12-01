@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: waiting on jobs 261201-042908-674498 261201-050411-a2759e 261201-050414-3269e2 261201-050417-7db826
+State: waiting on jobs 261201-050411-a2759e 261201-050414-3269e2 261201-050417-7db826
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -50,7 +50,7 @@ Nothing.
 | Criterion | Evidence |
 |---|---|
 | A1 | test_node 261201-042846-6621ce (done: failed 1 of 6, CI's :628 and :630), loop_yield: CI run 46605156092 (0.2007) and job 142118258427 (0.202) failed it; here 261201-042904-b47df8 passes at base, 0.109-0.143 in 16 of 16 (amended A1), t10 261201-050411-a2759e (base, fails-without); pending |
-| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (x48), t10 261201-050414-3269e2 (x6); pending |
+| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 (x6); pending |
 | A3 | test_node 261201-042853-1d8bbc (done: 3 of 3 failed), loop_yield 261201-042912-b536ae (done: failed, allocations 0.301), t10 261201-050417-7db826 (fails-without); pending |
 | A4 | docs/perf/arm64-flakes.md |
 
