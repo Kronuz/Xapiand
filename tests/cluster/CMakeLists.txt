@@ -116,6 +116,12 @@ foreach(c equal aggregations expansions failover)
 	set_tests_properties(cluster_search_${c} PROPERTIES TIMEOUT 300)
 endforeach()
 
+# Under TSan, calls libcrypto makes into intercepted functions are not reported (B9): its lock-free
+# state is invisible to TSan. Our code, OpenSSL's callbacks into it included, still reports.
+foreach(t rpc rpc_methods route membership node server shard_map search)
+	target_sources(xapiand_cluster_test_${t} PRIVATE tsan_suppressions.cc)
+endforeach()
+
 # The seed corpus: one valid envelope per decoder (fuzz_rpc_seed DIR).
 add_executable(fuzz_rpc_seed fuzz_rpc_seed.cc)
 target_include_directories(fuzz_rpc_seed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
