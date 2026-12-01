@@ -552,21 +552,37 @@ void test_a_gate_orders_writes_and_a_delete() {
 
 // ---- the intent ----
 
-// A sync call the intent's IO issued: the file it reached, and the call (0: fsync; else the fcntl command).
+// A sync call the intent's IO issued: the file it reached, the call (0: fsync; else the fcntl command), and
+// whether the intent's name was in its directory then.
 struct SyncRecord {
 	dev_t dev;
 	ino_t ino;
 	int call;
+	bool named;
 };
 
 std::mutex sync_records_mtx;
 std::vector<SyncRecord> sync_records;
+std::string sync_watched;   // the directory whose intent names a record looks for
+
+// Whether `dir` holds an intent under its name (not only its `.tmp`).
+bool intent_named(const std::string& dir) {
+	std::error_code ec;
+	for (const auto& entry : fs::directory_iterator(dir, ec)) {
+		const auto name = entry.path().filename().string();
+		if (index_delete::intent_file(name) && !name.ends_with(".tmp")) {
+			return true;
+		}
+	}
+	return false;
+}
 
 void record_sync(int fd, int call) {
 	struct stat st{};
 	if (::fstat(fd, &st) == 0) {
+		const bool named = intent_named(sync_watched);
 		std::lock_guard<std::mutex> lk(sync_records_mtx);
-		sync_records.push_back({st.st_dev, st.st_ino, call});
+		sync_records.push_back({st.st_dev, st.st_ino, call, named});
 	}
 }
 
@@ -592,26 +608,36 @@ void record_intent_io(kronuz::journal::PosixIO& io) {
 #endif
 }
 
-// How many times `call` reached the file at `path`.
-std::size_t synced(const std::string& path, int call) {
+// How many times `call` reached the file at `path`: before the intent's name was there, and after.
+struct Synced {
+	std::size_t before = 0;
+	std::size_t after = 0;
+};
+
+Synced synced(const std::string& path, int call) {
+	Synced n;
 	struct stat st{};
 	if (::stat(path.c_str(), &st) != 0) {
-		return 0;
+		return n;
 	}
 	std::lock_guard<std::mutex> lk(sync_records_mtx);
-	std::size_t n = 0;
 	for (const auto& r : sync_records) {
-		n += r.dev == st.st_dev && r.ino == st.st_ino && r.call == call;
+		if (r.dev == st.st_dev && r.ino == st.st_ino && r.call == call) {
+			++(r.named ? n.after : n.before);
+		}
 	}
 	return n;
 }
 
-// The intent's file and its directory get the flush mode's calls: under --full-flush-ordering a full flush of each
-// (F_FULLFSYNC on macOS), by default an ordering barrier of each (F_BARRIERFSYNC); fsync elsewhere, in either mode.
+// The intent's file and its directory get the flush mode's calls, in order: the file's while only its `.tmp` is
+// there (the bytes before the name), the directory's once the name is (the name before the first drop). Under
+// --full-flush-ordering each is a full flush (F_FULLFSYNC on macOS), by default an ordering barrier (F_BARRIERFSYNC);
+// fsync elsewhere, in either mode.
 void test_the_intent_syncs_under_the_flush_mode() {
 	const std::string dropped = "index_delete_intent_sync.deleted";
 	const auto saved = opts.full_flush_ordering;
 	index_delete::intent_io = record_intent_io;
+	sync_watched = dropped;
 	for (const bool full : {false, true}) {
 		opts.full_flush_ordering = full;
 		fs::remove_all(dropped);
@@ -624,16 +650,23 @@ void test_the_intent_syncs_under_the_flush_mode() {
 #ifdef __APPLE__
 		const int flush = full ? F_FULLFSYNC : F_BARRIERFSYNC;
 		const int other = full ? F_BARRIERFSYNC : F_FULLFSYNC;
-		std::fprintf(stderr, "  %s: file %zu, directory %zu (fcntl %d); file %zu, directory %zu (fcntl %d)\n", full ? "full" : "plain",
-			synced(file, flush), synced(dropped, flush), flush, synced(file, other), synced(dropped, other), other);
-		CHECK_GE(synced(file, flush), 1u);
-		CHECK_GE(synced(dropped, flush), 1u);
-		CHECK_EQ(synced(file, other), 0u);
-		CHECK_EQ(synced(dropped, other), 0u);
+		const auto file_flush = synced(file, flush);
+		const auto dir_flush = synced(dropped, flush);
+		std::fprintf(stderr, "  %s (fcntl %d): file %zu before the name, %zu after; directory %zu before, %zu after\n", full ? "full" : "plain",
+			flush, file_flush.before, file_flush.after, dir_flush.before, dir_flush.after);
+		CHECK_GE(file_flush.before, 1u);
+		CHECK_EQ(file_flush.after, 0u);
+		CHECK_GE(dir_flush.after, 1u);
+		CHECK_EQ(synced(file, other).before + synced(file, other).after, 0u);
+		CHECK_EQ(synced(dropped, other).before + synced(dropped, other).after, 0u);
 #else
-		std::fprintf(stderr, "  %s: fsync of the file %zu, of the directory %zu\n", full ? "full" : "plain", synced(file, 0), synced(dropped, 0));
-		CHECK_GE(synced(file, 0), 1u);
-		CHECK_GE(synced(dropped, 0), 1u);
+		const auto file_sync = synced(file, 0);
+		const auto dir_sync = synced(dropped, 0);
+		std::fprintf(stderr, "  %s: fsync of the file %zu before the name, %zu after; of the directory %zu before, %zu after\n", full ? "full" : "plain",
+			file_sync.before, file_sync.after, dir_sync.before, dir_sync.after);
+		CHECK_GE(file_sync.before, 1u);
+		CHECK_EQ(file_sync.after, 0u);
+		CHECK_GE(dir_sync.after, 1u);
 #endif
 		CHECK_EQ(index_delete::intents(dropped).size(), 1u);
 	}
@@ -644,11 +677,17 @@ void test_the_intent_syncs_under_the_flush_mode() {
 
 // Counts the warnings about intents that are not whole.
 std::atomic<std::size_t> torn_warnings{0};
+std::mutex last_torn_warning_mtx;
+std::string last_torn_warning;
 
 class TornWarnings : public Logger {
 public:
 	void log(int priority, std::string_view str, bool, bool) override {
 		if (priority == LOG_WARNING && str.find("is not whole") != std::string_view::npos) {
+			{
+				std::lock_guard<std::mutex> lk(last_torn_warning_mtx);
+				last_torn_warning = str;
+			}
 			torn_warnings.fetch_add(1);
 		}
 	}
@@ -713,6 +752,14 @@ void test_a_torn_intent_is_refused() {
 	std::this_thread::sleep_for(50ms);
 	std::fprintf(stderr, "  %zu bytes: %zu refused, %zu warnings\n", bytes.size(), refused, torn_warnings.load() - before);
 	CHECK_EQ(torn_warnings.load() - before, refused);
+	{
+		// The last: the final newline flipped. It names the file, the index, and the remedy.
+		std::lock_guard<std::mutex> lk(last_torn_warning_mtx);
+		std::fprintf(stderr, "  %s\n", last_torn_warning.c_str());
+		CHECK_NE(last_torn_warning.find(file), std::string::npos);
+		CHECK_NE(last_torn_warning.find(written.path), std::string::npos);
+		CHECK_NE(last_torn_warning.find("delete it again"), std::string::npos);
+	}
 	CHECK_TRUE(fs::exists(file));   // left as it is
 	put_bytes(file, bytes);
 	CHECK_EQ(index_delete::intents(dropped).size(), 1u);

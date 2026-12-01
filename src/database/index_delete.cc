@@ -456,7 +456,9 @@ index_delete::intents(const std::string& dropped)
 		const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 		auto intent = decode(bytes);
 		if (!intent) {
-			L_WARNING("The deleted indexes' directory holds an intent {} that is not whole (torn by a crash): no delete resumes from it, left as it is", repr(file));
+			// The first line is the index path, when the tear left it.
+			const auto named = std::string_view(bytes).substr(0, bytes.find('\n'));
+			L_WARNING("The deleted indexes' directory holds an intent {} that is not whole (torn by a crash, or written before intents were sealed), naming {}: no delete resumes from it, and that index may be left half-deleted and serving; delete it again (the file is left as it is)", repr(file), named.empty() ? std::string("no index") : repr(named));
 			continue;
 		}
 		intent->file = file;

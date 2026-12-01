@@ -104,6 +104,10 @@ case $name in
 		mutate src/database/index_delete.cc 's/io\.order_files_and_directory\(files\);   \/\/ the bytes before the name/(void)::fsync(dynamic_cast<kronuz::journal::detail::PosixFile&>(*file).native_handle());/' 'the bytes before the name'
 		unit_test test_the_intent_syncs_under_the_flush_mode
 		;;
+	sync-after-rename)   # delete-intent-sync F1: the intent renamed before its bytes are ordered
+		mutate src/database/index_delete.cc 's/(\t\t\tkronuz::journal::File\* const files\[\] = \{file\.get\(\)\};\n)\t\t\tio\.order_files_and_directory\(files\);[^\n]*\n(\t\t\}\n)\t\tio\.replace\(tmp, name\);\n/$1\t\t\tio.replace(tmp, name);\n\t\t\tio.order_files_and_directory(files);   \/\/ the bytes after the name\n$2/' 'the bytes before the name'
+		unit_test test_the_intent_syncs_under_the_flush_mode
+		;;
 	skip-check)      # delete-intent-sync A2: the reader takes an intent without checking its seal
 		mutate src/database/index_delete.cc 's/bytes\.substr\(body\.size\(\)\) != seal\(body\) \|\| //' 'bytes.substr(body.size()) != seal(body)'
 		unit_test test_a_torn_intent_is_refused

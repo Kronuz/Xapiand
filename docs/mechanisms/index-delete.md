@@ -134,8 +134,15 @@ The intent's last line is its seal, `crc32c <8 hex digits>`, the CRC-32C of the 
 start refuses an intent that is not whole: one with no seal, a CRC that does not match, or an empty
 line (a power cut that kept the rename without the bytes, or a torn write). It is treated as no
 intent: one warning per start, no gate claimed, no delete resumed from it, and the file left as it is
-(a later delete of the same path replaces it). An intent written before the seal existed is refused
-the same way; no delete is in flight across the upgrade of a running node.
+(a later delete of the same path replaces it). The warning names the file, the index path its first
+line holds when the tear left it, and the remedy.
+
+An intent written before the seal existed is refused the same way. A delete in flight across the
+upgrade (a node stopped or crashed mid-delete, then upgraded) therefore leaves its index
+half-deleted: a shard caught mid-move is finished by `finish_drops`, but the shards not yet dropped
+and the settings documents stay, and the index serves what is left. A torn intent under the plain
+mode on storage without a real barrier can leave the same state. The remedy is to delete the index
+again: every step takes "not found" as done.
 
 `set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
 cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending
