@@ -29451,10 +29451,57 @@
         "include/prospect/search.hh",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/prospect-min-should-match",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-11-30T23:20:04",
+          "ci": {
+            "commit": "885f78607627377fc9782d030a1837f257bf32e1",
+            "runs": [
+              46592912431
+            ]
+          },
+          "commit": "885f78607627377fc9782d030a1837f257bf32e1",
+          "criteria": {
+            "A1": "261130-224503-a1d86c (the build-test check), 261130-224503-a1d86c, 261130-224459-b76589; fails without: 261130-102909-209fe0, 261130-104842-17e98b, 261130-224456-a2603c, 261130-224457-6d0c26",
+            "A2": "261130-231007-4af9c1",
+            "A3": "`docs/mechanisms/query-operators.md`: \"Minimum should match\"; `CHANGELOG.md`: \"min_should_match\""
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "885f78607627377fc9782d030a1837f257bf32e1",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261130-224503-a1d86c",
+              "level": "light",
+              "seconds": 582.5,
+              "state": "done",
+              "what": "prospect-min-should-match check build-test at 885f78607627"
+            }
+          ],
+          "final": true,
+          "from": "c99e6bed2854c560be6de5cf09797c4af1bcf34a",
+          "reason": "",
+          "tested": "885f78607627377fc9782d030a1837f257bf32e1"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-30T09:54:34",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "885f78607627",
+          "at": "2026-11-30T09:54:34",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: approved; include/prospect/search.hh and CMakeLists.txt are in your file set. Generalize disjunction_scorer's MaxScore path with m (m = 1 unchanged, its existing tests and benches green), no second OR."
+        }
       ],
       "milestone": "",
       "needs": [],
@@ -29463,10 +29510,10 @@
       ],
       "repo": "/Users/kronuz/code/Kronuz/prospect",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "prospect: an OR that matches documents with at least N of its subqueries",
-      "updated": "2026-11-30T23:09:46",
-      "worktree": "../prospect-wt/xapiand/prospect-min-should-match"
+      "updated": "2026-11-30T23:20:13",
+      "worktree": ""
     },
     "prospect-perf-phrases": {
       "accepted": {},
