@@ -5665,6 +5665,21 @@
         "todo": "de5cff2c"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261201-000206-fc8fe5, 261201-000209-abb840, 261201-000211-4233ff, 261201-000213-84c377, 261201-000215-db5f31, 261201-000217-c0ffbe, 261201-000220-d1fe5f, 261201-000222-094a0d, 261201-000224-255781, 261201-000226-eb3df2, 261201-000229-b6e1ae, 261201-000231-9f7176 and 261201-000233-ccc422, which passed 29 min ago; new): `campaign status cluster`, read them, or park it with a reason\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 21 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:23:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:23:50",
+      "by": "campaign",
+      "closed": "answered on the record (message to index-delete); contributor already building, fix-round tests pass (1893b3)",
+      "id": "msg-453",
+      "settles": {
+        "todo": "a841676a"
+      },
+      "text": "to do, critical path first:\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 26 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
     }
   ],
   "quests": {
