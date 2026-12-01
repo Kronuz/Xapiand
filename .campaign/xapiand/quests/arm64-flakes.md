@@ -22,7 +22,9 @@ looser number alone, never a retry.
 
 - A1 Each failure reproduces before its fix, at a stated rate: a job per failure at the base
   commit, run enough times to show it (or, when it won't reproduce here, the cause shown by a
-  forced interleaving or a load that makes it deterministic).
+  forced interleaving or a load that makes it deterministic; for a bound on a host-dependent
+  measurement, the CI runs that failed, cited with the measured value, and a job here showing the
+  value on this host).
 - A2 Each fix removes its failure: the same job at the head, at least 3× as many runs as A1
   needed to see one failure, with zero failures.
 - A3 Each changed bound still catches the regression it guards: a mutant per changed bound,
