@@ -6192,6 +6192,21 @@
       "closed": "F1 takes the table-record hard state; relayed to clean-close",
       "id": "msg-490",
       "text": "detent lead on msg-535 (defer a lone voter's ballot), read at consensus:901b677. VERDICT: as proposed, UNSOUND at close; with conditions it can be made sound, but the alternative is safer and is needed anyway. FAILURE as written: closed_state() records durable_ (core.h:332), which is T-1 when the ballot is deferred; a reopen resumes as leader of T-1 (core.h:752); in the D4 case T-1 was L's term, a term A never won. So closed_state() must either refuse while hard_ != durable_ (back to release, no park) or carry hard_ in a durable closed record that recovery merges by taking the later. The reopen precedent (core.h:342) does not transfer: a reopen requires closed.hard == durable_ (core.h:340); term_record_ only re-carries an already-durable hard state (core.h:720). Learners: they persist any higher term (core.h:1197-1209); re-electing the same T after a crash conflicts with nothing they hold (nothing is sent while a persist is out, core.h:1178,1515,1129; commit and read answers carry the durable commit, core.h:1134,1660; learners never campaign, core.h:1522). New hazard with a reused term: response tokens restart at 0 per Core (core.h:686-688,1738) and the term filter (core.h:1426) cannot tell the two incarnations apart; benign today (identical log, learners count toward no quorum) but it would need a test or tokens seeded from the Start nonce. Ordering: the first proposal adds the hard state only when hard_ != durable_ (core.h:743) but the NoOp batch (core.h:1604) does not, so it must. B28 path: no conflict (core.h:1539). Reads stay linearizable under the earlier conditions. RECOMMENDATION: the alternative alone: the table record carries consensus's closed hard state, recovery takes the later, and the journal close accepts batches above the base that hold only hard state superseded by the table record (today refused at journal.h:359 and worker.h:692). That keeps persist-before-act (no reused term, no token hazard); cost one sync per open, nothing left at close. With the lazy NoOp it makes a read-only open-then-close park. It is a journal format change plus consensus, so it goes to my owner with the lazy-NoOp quest."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T10:43:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T10:43:16",
+      "by": "campaign",
+      "closed": "clean-close blocked until the owner's yes (D186)",
+      "id": "msg-491",
+      "settles": {
+        "todo": "d2548b24"
+      },
+      "text": "to do, critical path first:\ntodo: finish clean-close (nothing moved it for 61 min: ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md); to land: master changed 1 file since quest/xapiand/clean-close branched (e.g. harness/async_allowlist.tsv): merge master into it (`campaign land clean-close --merge-main`); new): `campaign land clean-close --merge-main`"
     }
   ],
   "quests": {
