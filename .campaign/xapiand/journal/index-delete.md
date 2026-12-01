@@ -1,6 +1,6 @@
 # index-delete: journal
 
-State: ready for review: fix round 1 (F5's suite job 261201-024056-3fc689 running)
+State: waiting on jobs 261201-032352-f54e0a 261201-032355-f07250 261201-032357-329450 261201-032358-775eda 261201-032400-650343 (fix round 2)
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,37 @@ mutants are b3fbde3f0, 8a587687a and the mutant trap fix; master is merged (0977
   during delete; schema load, settings reload across a delete; kill -9 at intent, shard,
   dropped, settings, forgotten, removed, none + restart), live-node test (+ strata 400; portable:
   default TMPDIR, nobody as root). Mutants: tests/test_index_delete_mutants.sh NAME.
+
+## Fix round 2 (F6, the last): built at 6387f0d07, master merged at 28f8502d4
+
+The rule, per the lead: every creator holds the gate of each index it creates or writes, shared, for the whole write.
+- `foreign_gate` (schemas_lru.cc): `save_shared`, and `load_shared` when it may create, hold the
+  foreign index's gate for the call. A path after the request's own is taken with `write`, in order;
+  any other (or one inside a foreign chain) is `enter`ed. `enter` waits only while a delete holds the path, and a
+  holding delete waits on no gate, so no cycle closes. Table and argument:
+  docs/mechanisms/index-delete.md "The index gate" (R17).
+- N7: a request takes its own gates sorted and deduplicated by path.
+- Backstop: the pool's `resolve` with create refuses a path whose gate a delete holds (not_available, "is being
+  deleted"). A refused open backs off like any failed open (10 ms, doubling).
+- Class sweep. The class is every pin with create intent (`DB_CREATE_OR_OPEN` is 0, the default). Its members:
+  1. View writes and COMMIT: gated since round 1.
+  2. `save_shared` and the conflict reload `load_shared(CREATE|WRITABLE)`: now gated.
+  3. Foreign loads with the write's flags: now gated.
+  4. The local schema's metadata write: under the request's own gate.
+  5. HEAD (`document_exists_view`) and CHECK (`check_database_view`): reads that created the index (seen live: HEAD
+     /nope/1 made 5 shards). They now open with `DB_OPEN` (R18).
+  6. `.xapiand/indexes` settings saves: internal, never deleted.
+  7. CLI restore: in Limits.
+- N8: `index_path::internal`, the exact first segment `.xapiand`, is one predicate for the gates and the delete view.
+- Tests (each fails without its fix):
+  1. test_a_foreign_schema_save_during_a_delete_waits_for_it: node seam at "dropped"; without the gate the write
+     meets the backstop, 503.
+  2. test_a_path_being_deleted_is_not_created: the pool.
+  3. test_an_entered_write_waits_only_for_a_holding_delete: gate semantics.
+  4. test_a_read_creates_no_index.
+  5. The live test races foreign-schema writers against a DELETE 10 times.
+- Jobs: pass 261201-032352-f54e0a; reviewer's gate_probe_foreign2 (foreign 25) 261201-032355-f07250; fails-without
+  no-foreign-gate 261201-032357-329450, no-backstop 261201-032358-775eda, read-creates 261201-032400-650343.
 
 ## Confirmations (fix round 1)
 
@@ -49,7 +80,8 @@ Nothing.
 | A3 | 261201-002301-f70676 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index; HTTP: second DELETE 404, nested index kept) |
 | A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-002334-7c9512 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3) |
 
-Messages: msg-445 (mine to the lead, file set): answered, file set widened.
+Messages: fix round 2 (lead, F6 ruling 2026-12-01; no msg id listed): built as ruled, see Fix round 2.
+msg-445 (mine to the lead, file set): answered, file set widened.
 - msg-1 (lead, design check passed, rulings): answered. Built as designed; F4 per-cache epoch
   recorded as R11; F2 entries exist only while held (IndexGates::size, tested), cost A/B queued;
   F3 recovery runs from set_journal (R12: claims the gates there, finishes on the control loop);
@@ -112,5 +144,13 @@ site/src/content/docs/reference-guide/indexes/delete-api.md.
   script's "outside the noise" verdict compares medians only, which overstates the difference.
 - R16 The mutant script restores the source from the root (`git -C $root`). Its exit trap had run
   git from .scratch/mutant, which left the mutated file in the slot.
+- R17 F6's order (lead's rule 2). Mid-request gates (a foreign index) that would break the path order are entered,
+  never queued behind a waiting delete, so the order cannot cycle; one in order waits its turn. The
+  request's held gate is its own index (every write view refuses >1 index). Inside a foreign chain the held set
+  is unknown, so it enters. Cost: an entered save may join a delete that is draining (Limits).
+- R18 HEAD and CHECK open (`DB_OPEN`) and never create an index: they created one on master (5 empty shards
+  without settings), the same class as F6. A missing index still answers 404 to HEAD.
+- R19 The mutant script restores the file from a copy, not `git checkout`: a local run reverted my uncommitted
+  work once.
 - R6 `<key>` is removed when empty after the move, and the directory above a shard key
   (`.__N`); nothing above that, so a nested index's directories stay.
