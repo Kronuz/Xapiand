@@ -71,5 +71,7 @@ in the quest's worktree, passed inline to the jobs.
 | test_loop_yield, 4 copies beside 4 busy loops | 261201-042904-b47df8 (x16) | 261201-042908-674498 (x48) | 261201-042912-b536ae (fan-out off) |
 | t10_lua_asan, a 25 s PUT in flight at SIGTERM | 261201-050411-a2759e (x2) | 261201-050414-3269e2 (x6) | 261201-050417-7db826 (20 s bound) |
 
-The loop_yield A1 may pass: its CPU ratio failed on CI's arm64 runners, not on this x86_64 host, where it measures
-0.14-0.17 against 0.2. Its cause rests on CI's two measurements (0.2007, 0.202) and the allocation counts above.
+loop_yield's A1 is a bound on a host-dependent measurement, so it has two halves. CI's arm64 runners failed it at
+0.2007 (run 46605156092) and 0.202 (job 142118258427). This host passes it at the base: job 261201-042904-b47df8
+printed 0.109-0.143 in 16 of 16 runs at 16 cores beside four busy loops. Its mutant job measured the allocation
+ratio at 0.301 with every write on the loop, against 0.113-0.116 healthy.
