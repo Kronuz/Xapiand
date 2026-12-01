@@ -16,6 +16,8 @@ leave          node leave on the founder, the root's leader, once the root grew 
                (A10); a member's leave retires it, and a restart with the token or without exits
                naming `retired`; node remove refuses an up node, retires a killed one, and its
                restarted directory is never admitted; the last node's leave is refused `root` (A12)
+founder_emptied five nodes restart with the founder's directory emptied: four serve from their state,
+               it joins as node 6; the CA key is on root members alone (A10)
 
   test_cluster_process.py XAPIAND_BINARY CASE
 """
@@ -679,6 +681,99 @@ def test_peers(binary: str, root: Path) -> None:
             node.stop()
 
 
+def ca_key_scan(nodes: list[Process], key: bytes) -> tuple[list[str], list[str], set[str]]:
+    """The nodes whose data directory holds a `ca.key` file; the files holding the CA key's PEM
+    body (its bytes) in a node that holds no root replica; the root members holding it."""
+    lines = [line for line in key.splitlines() if line and not line.startswith(b"-----")]
+    body = max(lines, key=len) if lines else b""  # a full base64 line: 64 bytes no other file holds
+    files, strays, holders = [], [], set()
+    for p in nodes:
+        if any(p.data.rglob("ca.key")):
+            files.append(p.name)
+        member = (p.data / ".xapiand" / "root").exists()
+        for f in p.data.rglob("*"):
+            try:
+                held = bool(body) and f.is_file() and body in f.read_bytes()
+            except OSError:
+                held = False
+            if held and member:
+                holders.add(p.name)
+            elif held:
+                strays.append(f"{p.name}:{f.relative_to(p.data)}")
+    return files, strays, holders
+
+
+def test_founder_emptied(binary: str, root: Path) -> None:
+    """A10 (D151): the founder is not special. Five nodes form from node1's seed, the root on all
+    five; no node keeps a `ca.key`; all stop; node1's directory is emptied; all five start with
+    the one live token. Nodes 2 to 5 reopen the root from their state, elect (4 of 5), are
+    admitted and serve; node1's empty directory joins through a surviving member as node 6, and a
+    root write (a token) commits. The CA key's bytes are on root members alone."""
+    ports = {f"node{i}": free_port() for i in range(1, 6)}
+    seed1 = f"127.0.0.1:{ports['node1']}"
+    nodes: list[Process] = []
+    made: list[str] = []
+
+    def start(name: str, token: str | None, seeds: list[str], http: int | None = None) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"]
+        for s in seeds:
+            args += ["--seed", s]
+        p = Process(binary, root, name, args, token=token, http=http)
+        nodes.append(p)
+        return p
+
+    try:
+        one = start("node1", None, [])
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        key_file = one.data / ".xapiand" / "cluster" / "ca.key"
+        key = key_file.read_bytes() if key_file.exists() else b""
+        check(b"PRIVATE KEY" in key, "the founding saved the CA key as ca.key")
+        token = one.create("--ttl", "never")
+        made.append(token)
+        rest = [start(f"node{i}", token, [seed1]) for i in range(2, 6)]
+        for p in rest:
+            check(p.ready(), f"{p.name} joins")
+
+        def incarnation(p: Process) -> bool:
+            return (p.data / ".xapiand" / "root" / "incarnation").exists()
+
+        check(until(lambda: all(incarnation(p) for p in rest), 30.0), "nodes 2 to 5 hold root replicas")
+        time.sleep(5.0)  # the learners' promotion to five voters has no log line
+        files, strays, holders = ca_key_scan(nodes, key)
+        check(not files, f"no node keeps a ca.key file once the root holds the CA ({files})")
+        check(not strays, f"only root members hold the CA key's bytes ({strays})")
+        check(len(holders) == 5, f"every root member holds them ({sorted(holders)})")
+
+        old = list(nodes)
+        for p in old:
+            check(p.stop() == 0, f"{p.name} stops")
+        shutil.rmtree(one.data)
+        nodes.clear()
+        others = [f"127.0.0.1:{ports[f'node{i}']}" for i in range(2, 6)]
+        rest = [start(p.name, token, [seed1], http=p.http) for p in old[1:]]
+        one = start("node1", token, others, http=old[0].http)
+        admitted = re.compile(r"cluster: admitted node (\d+)")
+        for p in rest:
+            check(p.ready(30.0), f"{p.name} restarts from its state and answers GET /")
+            check(
+                until(lambda p=p: len(admitted.findall(p.text())) >= 2, 30.0),
+                f"{p.name} is admitted again ({admitted.findall(p.text())})",
+            )
+        check(one.ready(60.0), "node1's emptied directory joins and answers GET /")
+        joined = re.compile(rf"joined cluster {cluster_id} as node (\d+)")
+        check(joined.findall(one.text()) == ["6"], f"it joined as node 6, a new node ({joined.findall(one.text())})")
+        made.append(create_at_leader(nodes))
+        files, strays, holders = ca_key_scan(nodes, key)
+        check(not files and not strays and holders, f"the CA key is on root members alone after ({files}, {strays}, {sorted(holders)})")
+    finally:
+        for node in nodes:
+            node.stop()
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
 def test_admission(binary: str, root: Path) -> None:
     """A11 (M7) on one root: a hot copy exits `duplicate` and is never admitted; a backup older
     than one admission exits `stale` on every restart; kills at each step, each restarted at once,
@@ -942,6 +1037,7 @@ def main() -> int:
         "rejoin": test_rejoin,
         "admission": test_admission,
         "peers": test_peers,
+        "founder_emptied": test_founder_emptied,
         "leave": test_leave,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
