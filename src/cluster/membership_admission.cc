@@ -96,7 +96,7 @@ bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since,
 	if (!since) {
 		since = now;
 	}
-	return now - *since >= retry;
+	return now - *since >= retry / 2;
 }
 
 const char* name(Admission a) noexcept {
