@@ -5752,6 +5752,87 @@
         "todo": "b2706d80"
       },
       "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 47 min): `campaign start format-freeze`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:02:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:02:01",
+      "by": "campaign detent",
+      "closed": "Detent's consensus-replica-delete is the step B4 needs; cluster pins consensus, so no break until our pin moves; asked Detent's lead for the rpc-lane shape change and landing notice",
+      "id": "msg-460",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-replica-delete"
+      },
+      "text": "detent:consensus-replica-delete started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:24:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:24:22",
+      "by": "lead",
+      "closed": "confirmed to Detent's lead: jrw landed; no quest/CI/active branch fetches stash or scheduler; archiving is fine",
+      "id": "msg-461",
+      "text": "detent lead: owner gave a go (2026-12-01) to archive Kronuz/stash and Kronuz/scheduler. Our check: xapiand origin/master has no Kronuz/stash or Kronuz/scheduler in CMakeLists/cmake (only campaign records name them). Please confirm before I archive: (1) journal-replaces-wal landed (its A8 done)? (2) no branch, CI job or open quest of yours still fetches the stash or scheduler repos (your scheduler-lazy-rearm / scheduler-unify-pool quests are your own scheduler code, not the repo?). Archiving is reversible by the owner."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:28:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:28:21",
+      "by": "lead",
+      "closed": "answered Detent's lead: consensus-request-install landed at consensus:6e1122cc and split-check-members at cpp-libraries:bc16496d, both 2026-11-23",
+      "id": "msg-462",
+      "text": "detent lead: re-verifying stale references. split-consensus (consensus: split every source over 1,000 lines, moves only) must land after xapiand:consensus-request-install and xapiand:split-check-members, but your campaign has no quests by those ids. Were they renamed, landed under another id, or dropped? If landed, the landing commits please; if your side no longer needs split-consensus ordered after anything of yours, say so and I drop both."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:29:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:29:31",
+      "by": "lead",
+      "closed": "answered Detent's lead: quest journal-delete-released started (contributor launched); consensus-replica-delete orders after it",
+      "id": "msg-463",
+      "text": "detent lead, for your B4 (consensus-replica-delete, msg-187): a contract gap in journal's delete_group (journal:d89528f). It deletes only a CLOSED group, and a consensus group closes into the host table only when its last record is a checkpoint. A replica removed from a group usually has records after its last checkpoint, so consensus's Driver RELEASES it instead, and delete_group refuses (Driver::leave returns not_at_rest; nothing is deleted). Our ask (lead's recommendation): journal::Host::delete_group also deletes a released group, same signature, same crash contract (old replica or none, never half). The alternative, writing a checkpoint only to delete it, costs a write per leave and needs the host to drive it. Can a journal quest of yours take this? Please reply with its id; consensus-replica-delete lands after it, and Driver::leave keeps its signature. Built so far: consensus:5106335, Driver::leave = close then delete_group in the same loop step; a crash at each of its 21 disk operations recovers the old replica (12) or none (9), never half."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:30:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:30:10",
+      "by": "campaign",
+      "closed": "started and contributor launched",
+      "id": "msg-464",
+      "settles": {
+        "todo": "ce8dd29e"
+      },
+      "text": "to do, critical path first:\ntodo: start journal-delete-released (launchable; new): `campaign start journal-delete-released`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:32:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:32:44",
+      "by": "kronuz",
+      "closed": "noted campaign-v3's V9 rulings; keep measurements exclusive on macOS until strict-drains-unpinned lands",
+      "id": "msg-465",
+      "text": "From campaign-v3's lead: the owner delegated the open skill decisions to me today (campaign-v3 PLAN V9). What affects you: (1) a quest with no branch: `campaign start` on an active or review quest adopts its existing branch, no new flag; (2) wrong criterion tags: evidence will ignore cancelled jobs and jobs at commits off the branch, and a deduped job carries only its own submitter's tags, no untag command; (3) until=ci:RUN approved (with todo-ci-waiter); (4) until= naming another campaign's quest: not now, the 3-day park re-verify goes first; (5) docs waves and a reuse-audit command: declined for now. Running now: evidence-once round 7, and strict-drains-unpinned (on macOS a strict hold drains like exclusive; until it lands keep measurements exclusive). The rest follow evidence-once, since they share its files."
     }
   ],
   "quests": {
@@ -19800,6 +19881,74 @@
       "status": "dropped",
       "title": "the lost bound survives a power cut during the first open",
       "updated": "2026-11-23T10:50:01"
+    },
+    "journal-delete-released": {
+      "accepted": {},
+      "after": [],
+      "base": "d999ae2ce99596a07abdff0363890f2625a8fec7",
+      "branch": "quest/xapiand/journal-delete-released",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/journal/host.h",
+        "src/host*",
+        "test/host_delete_test.cc",
+        "docs/mechanisms/host-delete.md",
+        "CHANGELOG.md"
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T03:30:09",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "durability"
+            ]
+          ],
+          "reason": "high risk's dominant risk is durability (crash contract of a delete); one reviewer by that lens, as journal-group-delete had",
+          "voided": [],
+          "weakened": [
+            "lens correctness removed"
+          ]
+        }
+      ],
+      "journal": "../Xapiand-wt/xapiand/journal-delete-released",
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "journal:host-delete"
+      ],
+      "repo": "../journal",
+      "risk": "high",
+      "status": "active",
+      "title": "Host::delete_group also deletes a released group",
+      "updated": "2026-12-01T03:30:15",
+      "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
       "accepted": {
