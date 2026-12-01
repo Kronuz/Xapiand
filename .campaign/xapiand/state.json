@@ -8752,6 +8752,36 @@
         "xapiand:command"
       ],
       "files": [
+        "src/cluster/**",
+        "tests/cluster/**",
+        "harness/cluster/**",
+        "src/engine/search.*",
+        "src/engine/strata/search.*",
+        "src/index_pattern.*",
+        "src/walk_gate.h",
+        "tests/test_index_pattern.cc",
+        "tests/fuzz_index_pattern.cc",
+        "tests/fuzz_index_expand.cc",
+        "docs/mechanisms/shard-rpc.md",
+        "docs/mechanisms/cluster-membership.md",
+        "docs/mechanisms/shard-groups.md",
+        "docs/mechanisms/distributed-search.md",
+        "site/src/content/docs/options.md",
+        "site/src/content/docs/installation.md",
+        "site/src/content/docs/architecture.md",
+        "site/src/content/docs/tutorials/**",
+        "CMakeLists.txt",
+        "cmake/**",
+        "docs/design/cluster-membership.md",
+        "docs/design/cluster-membership/**",
+        "src/engine/strata/expand.*",
+        "site/src/content/docs/reference-guide/indexes.md",
+        "site/src/content/docs/reference-guide/schemas/**",
+        "site/src/content/docs/reference-guide/schemas.md",
+        "site/src/content/docs/reference-guide/documents.md",
+        "site/src/content/docs/reference-guide/search.md",
+        "src/manager.*",
+        "src/opts.*",
         "src/server/search_views.cc"
       ],
       "history": [
@@ -9050,7 +9080,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T12:19:27",
+      "updated": "2026-12-01T12:27:06",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
