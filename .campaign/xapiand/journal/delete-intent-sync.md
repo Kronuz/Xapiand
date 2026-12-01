@@ -1,6 +1,6 @@
 # delete-intent-sync: journal
 
-State: waiting on jobs 261201-135717-459847 261201-135720-f01aba 261201-135722-4c767a 261201-135725-646ebd, CI at 0022390df
+State: waiting on jobs 261201-140859-b4095e 261201-140905-ab5bfa, CI at 552c97e58
 Quest: .campaign/xapiand/quests/delete-intent-sync.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,10 +36,13 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261201-135717-459847 (sync case), 261201-135720-f01aba (raw-fsync mutant, --fails-without) |
-| A2 | 261201-135722-4c767a (torn cases + start + node restart), 261201-135725-646ebd (skip-check mutant, --fails-without) |
-| A3 | CI build-test at 0022390df |
-| A4 | CI at 0022390df |
+| A1 | 261201-135717-459847, 261201-140848-07fcee; fails without: 261201-135720-f01aba, 261201-140853-b227ac |
+| A2 | 261201-140859-b4095e (torn + start + node restart), fails without: 261201-140905-ab5bfa (skip-check); pending |
+| A3 | ci:Build + unit + smoke at 552c97e58 (pending) |
+| A4 | CI at 552c97e58 (running) |
+
+Jobs at 0022390df (261201-135722-4c767a, 261201-135725-646ebd) were superseded by the --inputs resubmissions at
+the head; the slot was checked clean after the stopped mutant job.
 
 msg-1 (slot jobs and --after): every job here has its own `--build`, none `--after` a separate build; nothing
 to recheck.
