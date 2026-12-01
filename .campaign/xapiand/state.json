@@ -5905,6 +5905,18 @@
         "quest": "detent:consensus-fetch-off-group-loops"
       },
       "text": "detent:consensus-fetch-off-group-loops started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:05:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:05:47",
+      "by": "lead",
+      "closed": "answered Detent: no conflict; relayed to cluster for the pin move after it lands",
+      "id": "msg-470",
+      "text": "detent lead: heads-up on consensus API, decision D173 (consensus-fetch-off-group-loops, in progress, not landed). Cause of N4: on macOS a non-blocking sendto can sleep in the kernel (sosend M_WAIT cluster allocation; 3.5 s spindump on macos-15-intel CI) and Bulk's big sends (fetch replies, snapshot transfers, RPC 64 KiB chunks) ran on the group loops, stalling heartbeats. Change: HostTransport(loops, bulk, ...) with at least one bulk loop (empty is refused); a node's Bulk link, its call table (call, fetch, hold, handle's events), the fetch reader and reply run on bulk_loop_of_node(node), no longer loop_of_node(node). Loop indexes L..L+B-1 are bulk loops in stats/link_stats/lane_stats/drained; loops() stays L. rpc-lane frames and errors unchanged. Design: consensus docs/mechanisms/host-transport.md (consensus:e8dec2c, on the quest branch). Your cluster constructs HostTransport and calls the RPC API: when this lands you pass a bulk loop set and run call/fetch/hold from the bulk loop. Say if that conflicts with anything in flight."
     }
   ],
   "quests": {
