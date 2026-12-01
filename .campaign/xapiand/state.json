@@ -13072,18 +13072,61 @@
         "tests/test_index_delete*",
         "docs/mechanisms/index-delete.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T15:37:29",
+          "ci": {
+            "commit": "4c1cd0eb646cba3ab2a8e6785b4e8bc384010f1b",
+            "runs": [
+              46764735499
+            ]
+          },
+          "commit": "62503bb105519a1bbcd7bf940e060df96eaac6fd",
+          "criteria": {
+            "A1": "261201-145639-89587c, 261201-145648-b3ebf1; fails without: 261201-145642-882e60, 261201-145644-02b0b3",
+            "A2": "261201-145650-bf3ac4; fails without: 261201-145653-e913e3",
+            "A3": "`ci:Build + unit + smoke` at 4c1cd0eb6",
+            "A4": "CI green at 4c1cd0eb646c"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4c1cd0eb646cba3ab2a8e6785b4e8bc384010f1b",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "76d7ea1d120bfca5f1ee481333d505a0944f55c4",
+          "reason": "",
+          "tested": "88e5a91da258bbb549d7a3666c60b7b95302832a"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-01T13:38:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "62503bb10551",
+          "at": "2026-12-01T13:38:21",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Evidence rule until campaign-v3's slot-commit fix lands (msg-506): a slot job --after a separate build job can run another commit's build outputs, because a fails-without mutant rebuilds the slot between them. Give each suite job its own --build (and --force on rerun) instead of --after a separate build in the same slot. Recheck any passing evidence that was submitted that way."
+        }
       ],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The delete intent follows the flush mode and refuses a torn file",
-      "updated": "2026-12-01T15:36:34",
+      "updated": "2026-12-01T15:37:56",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "dir-shared-lock": {
