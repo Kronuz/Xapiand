@@ -118,6 +118,16 @@ Detent keeps the same shape in `~/code/Kronuz/Detent/.campaign/detent/RELEASE_MA
 - The owner's review of the behavior-changes audit's agent-decided changes (#4, #14, #25, #29b, #43;
   `docs/status/behavior-changes-audit.md:28-55`). Pending owner (reserved decision).
 
+### Platform audit fixes (D187; `.scratch/xapiand/platform-audit/`, verified by the lead)
+
+- The delete intent syncs with a raw `fsync` (no device flush on macOS) and its reader has no
+  checksum (`index_delete.cc:296`). `delete-intent-sync`, active. Exits X1, X8.
+- A second node on the same port binds silently on Linux: `SO_REUSEPORT` and an unused
+  `http_tries` (`manager.cc:921`). Cluster B31 (msg-9), active. Exits X1, X2.
+- `system` reports current RAM as 0 on Linux, and total RAM ignores cgroup limits and `mem_unit`;
+  the open-index pool is sized from it (D89). `system-memory-linux`, active. Exit X6.
+- The HTTP half-close fix (`http:ec273dd`) is pinned in cluster's next pin move (msg-8). Exit X4.
+
 ## OUT: discussed or planned, not on a path to the RC
 
 Recommendation per row: bring in, keep out, or ask.
@@ -209,6 +219,27 @@ dated notes. Rows go stale (hunt.md:3-7); the ones below were read, not re-check
 - Speed and memory (Track P P3-P21 :239-:247; catalog, cold tier, warm heap :76, :83, :86, :87, :383,
   :396; msgpack :160; journal flushes :535, :541). Keep out (D39: speed follows the release).
 - Docs nits, tooling and test hygiene. Keep out.
+
+### Platform audit: measurements and asks (D187)
+
+- Every deciding number comes from the i9 Mac or its VMs; there is no bare-metal Linux and almost
+  no arm64 data (all three audits). Ask: a Linux and an arm64 host for the closing measurements
+  (the closing-benchmark host question; no AWS). Blocks X7's published numbers.
+- No Linux device crash evidence: the power-cut tests model macOS ordering only. Bring in: a
+  `dm-log-writes` replay in the local Linux VM over commit, rollover and install (strata). Its
+  files (`test/**`) are held by `format-freeze` and `recovery-tooling`. Exits X1, X2.
+- The sync-grouping wait is tuned to a 21 ms flush; D6's Linux floor never ran. Measure first. X7.
+- TSan and the memory-ordering litmus run on x86_64 only. Ask (a CI change): an arm64 TSan job.
+  Recommendation: yes. Exit X6.
+- No Xapiand CI job tests macOS, though Homebrew bottles ship it. Ask (a CI change): a macOS
+  ctest job on master pushes. Recommendation: yes. Exit X8.
+- FreeBSD likely accepts on one reactor (plain `SO_REUSEPORT`, not `_LB`, in reactor). Measure
+  with one FreeBSD dispatch, then fix in reactor (Detent's library). Exit X8.
+- Geo trixel ids may differ between x86_64 and arm64 (fused math in `cartesian.cc:339-346`).
+  Measure first (the lat/lon grid test on both); a quest if ids differ. Exit X4.
+- Linux `vm.max_map_count` at many indexes never run at scale. Measure first in the Linux VM. X3.
+- Small fixes, to the hunt list: traceback's `name` race, datetime `isdigit(char)`, warning and
+  doc drift (`xapiand-on-strata.md:353`, `reader-views.md:72`). Bring in.
 
 ## RC exits
 
