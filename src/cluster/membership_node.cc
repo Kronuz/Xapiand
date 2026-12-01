@@ -699,10 +699,9 @@ void Membership::missed(NodeId to) {
 // A keepalive at once, not at the next tick, at most twice a tick: after an election, a node
 // finds the new leader within a keepalive deadline or two, inside the leader's 2 s window (M7).
 void Membership::hurry() {
-	if (!hurry_ || !running_ || refused_ || inflight_ || saving_ || leading()) {
+	if (!running_ || refused_ || inflight_ || saving_ || leading()) {
 		return;
 	}
-	--hurry_;
 	post([this] {
 		if (running_ && !refused_ && !inflight_ && !saving_ && !leading()) {
 			if (const NodeId to = leader_ ? leader_ : contact_) {
