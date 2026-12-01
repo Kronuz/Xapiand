@@ -1,6 +1,6 @@
 # journal-delete-released: journal
 
-State: ready for review (jobs pending: 261201-040633-ea7719 261201-040635-6a6645 261201-040638-15b47c 261201-040642-8277b9 261201-040646-089ad6 261201-040650-db32e1 261201-040653-5df9bb; CI run 46642966740 on journal:fc791ab)
+State: ready for review: fix round 1 (jobs pending: 261201-044025-caf981 261201-044028-f3401d 261201-044031-7858c1 261201-044034-ea3325 261201-044038-8d1de3 261201-044042-1af7fa 261201-044046-56fb3b 261201-044049-fd5ba6 261201-044052-87f9d0 261201-044055-20f15e 261201-044059-5d1236; CI on journal:cf2bebb)
 Quest: .campaign/xapiand/quests/journal-delete-released.md (the lead's; never edit it)
 
 Code: journal worktree /Users/kronuz/code/Kronuz/journal-wt/xapiand/journal-delete-released,
@@ -8,17 +8,13 @@ branch quest/xapiand/journal-delete-released.
 
 ## Doing
 
-Round 1 done at journal:fc791ab (pushed). Local run (quiet light, RelWithDebInfo): every
-host_delete case passes, 0 failures (reopen_empty 74 checks, crash 1552, crash_finish 9888,
-each case under 2 s).
+Fix round 1 done at journal:cf2bebb (pushed; main merged at journal:06df57e). Design first:
+lifecycle rows at journal:ecb118a. Local run: every case 0 failures; the D1, D2, N1 and N2
+mutants each fail their case locally.
 
 ## Next
 
-1. Read the jobs: A1 ea7719, A2 6a6645, A3 15b47c; A4 fails-without 8277b9 (released-floor-at-base,
-   journal:c267d74), 089ad6 (released-skipped, journal:bf3848a); A1 fails-without db32e1
-   (released-not-forgotten, journal:93f232b); suite 5df9bb. Mutants live at
-   refs/scratch/journal-delete-released/<name> in the journal repo, each one commit on fc791ab.
-2. CI's linux-asan-ubsan and linux-tsan on the pushed branch.
+1. Read the round-1 jobs (Evidence); the lead runs the review.
 
 ## Blocked on
 
@@ -28,13 +24,25 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | ea7719 (reopen_empty: closed + released unsettled/settled/at open; stays_deleted); suite 5df9bb; fails-without db32e1 (released-not-forgotten, journal:93f232b) |
-| A2 | 6a6645 (crash, crash_finish: closed + released x3, both outcomes counted per kind); suite 5df9bb |
-| A3 | 15b47c (refused: held open/closed EWOULDBLOCK, staged and in-flight logic_error; loop_thread); suite 5df9bb |
-| A4 | fails-without 8277b9 (released-floor-at-base, journal:c267d74), 089ad6 (released-skipped, journal:bf3848a); local run killed all three (5, 40, 2 failures) |
-| A5 | docs/mechanisms/host-delete.md: "Lifecycle" (states, refusals, floor F, crash table per disk step), steps, threads, tests |
+| A1 | caf981 (reopen_empty; stays_deleted closed + released); suite 5d1236; fails-without 20f15e (r1-not-forgotten, journal:4150279) |
+| A2 | f3401d (crash, crash_finish: closed + released x3); suite 5d1236 |
+| A3 | 7858c1 (refused: EWOULDBLOCK held/staged/in flight, EIO in doubt and failed driver; loop_thread); suite 5d1236 |
+| A4 | fails-without fd5ba6 (r1-floor-at-base, journal:9daecf6), 87f9d0 (r1-released-skipped, journal:3c796af) |
+| A5 | docs/mechanisms/host-delete.md: "Lifecycle" (with the failed-driver and in-doubt rows), steps (step-2 failure leaves the group in doubt), tests |
 
-CI (asan-ubsan, tsan): run 46642966740 on the pushed branch.
+Review findings, fix round 1 (review: reviews/journal-delete-released-durability.md at journal:fc791ab):
+- D1=ea3325 (fails-without at r1-no-doubt, journal:7042ca6, on `refused`); passing test 7858c1.
+  Class: a failed table commit that leaves memory behind the namespace. Transitions: close
+  (close_into_table, already in doubt), delete of a closed group and of a released group (both
+  now in doubt; `failed_commit(false/true)` checks each), park (close_into_table, in doubt).
+- D2=8d1de3 (fails-without at r1-failed-driver, journal:b662fea, on `refused`); passing test
+  7858c1 (`failed_turn`, with the no-delete control in the same test: the reopened host keeps
+  the group). Class: a floor or decision read from a failed driver's sequence(). Transitions:
+  delete (now EIO); close_group takes its floor from its caller's checkpoint, which the failed
+  driver could not acknowledge; park runs no turn on a failed driver (log idle only).
+- N1=1af7fa (fails-without at r1-staged-logic, journal:0a4a1dd, on `refused`).
+- N2=56fb3b (fails-without at r1-floor-at-base on `stays_deleted`, its released kind); passing caf981.
+Round-0 jobs (fc791ab): ea7719, 6a6645, 15b47c, 8277b9, 089ad6, db32e1, 5df9bb, superseded by the above.
 
 ## Result
 
@@ -53,16 +61,19 @@ Leaves open: whatever the durability review finds.
   design-lens stop: the lead's prompt ordered "write it first, then build"; the reviewer's
   durability lens checks it.
 - R2 A held group is refused with EWOULDBLOCK whether open or closed (before: an open held group
-  got logic_error because it was not closed). Staged or in-flight records give logic_error, as
-  close_group does. The quest's A3 maps "staged or in flight" to logic_error and "held" to
-  EWOULDBLOCK; an open group is now deletable, so its hold is what refuses it.
+  got logic_error because it was not closed). Staged or in flight: EWOULDBLOCK too, by the lead's
+  N1 ruling (A3 as updated at Xapiand:94ba4a5c2).
 - R3 The floor is `F = max(entry.base, entry.bound, TurnDriver::sequence(group))` for both kinds:
   for a closed group it is its base (the log forgot it at the close, sequence 0), for a released
   one its last durable record. One code path; the log forgets the group after the first commit
   for both (a no-op for a closed one).
-- R4 Any open entry no Store holds, not in doubt and not lost, counts as released, whatever its
-  status (a created-never-written entry, status none, is deleted too); an id with no entry, a
-  deleted, lost or in-doubt one is refused with logic_error.
+- R4 Any open entry no Store holds, not lost, counts as released, whatever its status (a
+  created-never-written entry, status none, is deleted too); an id with no entry, a deleted or a
+  lost one is refused with logic_error.
+- R7 A group in doubt (a failed close, or a failed first delete commit) is refused with EIO, not
+  logic_error: it is transient until the host reopens, as hold() says for it, and D1 makes the
+  delete produce it. The failed-driver EIO (D2) applies to closed groups too: one rule, "the host
+  reopens first".
 - R5 A deleted entry publishes an empty range `[high, high)` to its views, so a view of a
   released group taken before the delete lists nothing from the first commit on (the doc's
   existing claim, now true while artifacts are still on disk).
