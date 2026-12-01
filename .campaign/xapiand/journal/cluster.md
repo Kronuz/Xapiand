@@ -1,9 +1,38 @@
 # cluster: journal
 
-State: waiting on jobs 261130-183021-cb5278 (TSan: rpc pair tests, placement, forged at Xapiand:890be96e3), 261130-183002-2f2cc8 (fails-without: same at Xapiand:e2cd89177), and CI on this push; B11 for the lead; B4 and B8 for the lead
+State: waiting on jobs 261130-192536-1486dd (M4 join case and cluster tests at Xapiand:2a5129366), controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends), 261130-191354-1a89f3 (whole build at the strata a16bd14f pin), and CI on this push; B4, B8 and B11 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (8): msg (lead, unnumbered): CI green at Xapiand:bd739685c (run 46561717383, TSan included); B9 and the
+fixture fix done. Recorded: 261130-183021-cb5278 passed; 261130-183002-2f2cc8 "failed" as a control because macOS
+TSan ignores libcrypto, so it cannot fail here: Linux CI's red at Xapiand:e2cd89177 (run 46554746318) and green at
+Xapiand:bd739685c are the before and after. B11 filed in hunt.md (Xapiand:517b32abd), left there.
+
+M4, first slice (the token join). Merged master (Xapiand:ec9a6e654, campaign files only). Pins: strata at its head
+a16bd14f (Xapiand:7761421ab), which pins consensus deb12f7b (token v2, DTJN0002 joins on the transport port, P-256
+CSRs). Xapiand's own task/completion/journal/reactor pins already cover strata's; consensus's newer top-level pins
+are not needed to build (the whole-build job decides). Consensus pins are key pins now: the node's own pin and the
+tests' hash the key (Xapiand:89379cf29).
+
+Built (Xapiand:2a5129366): `src/cluster/identity.*` (the saved identity, founding, `join_cluster` with backoff;
+`certificate_names` moved here from server.cc, one place), `src/cluster/tokens.*` (the cluster record in the root
+directory's attributes: CA, tokens by digest, expiry, uses, revoked), `src/cluster/joins.*` (every member serves joins:
+the root leader issues through consensus's `Issuer`, others relay by the new `join` method 0x5853000A, one redirect),
+`RootRecords::{cluster_record, found, mint, revoke, admit}` (admission is one root command: a known key pin answers its
+node and spends no use, else check, spend, next id), `Node::mint_token`, `NodeOptions::founding`. Mechanism note:
+cluster-membership.md "Joining with a token". Test `cluster_server_join`: found, mint, node 2 joins and forms, `token`,
+`expired`, `used`, `malformed` refused by name, node 3's retry with its saved key is node 3, node 2 restarts from its
+files. Syntax-checked locally against the slot's flags; not run locally (the jobs decide). Mutants
+`mutant/xapiand/cluster-join-{any-secret,ignores-expiry,ignores-uses,retry-spends}` (Xapiand:c6cf9f5ae, 5e81af63d,
+15a24548c, 25df3eae0).
+
+Not built yet (next round): the run command's `--token`/`XAPIAND_TOKEN` and state directory replacing
+`--cluster-cert/key/ca` in `src/opts.*` and `ServerOptions` (A9); `token create/list/revoke` on the 0600 Unix socket
+(A7, M4); founding binds only HTTP and sends no datagram until the first `token create` (A7); two foundings refusing
+each other's tokens and a joiner refusing another CA (A8: consensus's `cluster`/`ca` faults, needs a two-cluster
+test); a `revoked` case; M3's carried indexes.
 
 2026-11-30 (7): fresh contributor. Recorded last round, all as required: B9 forged 20 of 20 under TSan
 261130-173616-c050a3 passed; control 261130-173621-4555eb exit 8 (our own race in libcrypto's verify callback
@@ -322,7 +351,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:2a86e7c2e: the map from any node (placement RPC, cache, create from a non-root node, a replace at the root, join, leave, root restart): 261130-173625-724534; control 261130-173630-575134 (placement-keeps-cache). At Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:2a5129366 (M4 token join): 261130-192536-1486dd; controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -350,6 +379,15 @@ Not yet.
   is one RPC. A node asks the leader membership knows and follows one `not_leader` redirect (D8's bound).
 - R33: `ShardMap` replaces `RootShardMap`: one type on every node, reading the records at the root leader and
   asking it elsewhere.
+- R36 (M4): the cluster record (CA certificate and key, tokens) is the root directory record's `attributes`, strata's
+  slot for it (M1, M8); tokens keep the secret's SHA-256, expiry, a `limited` flag with uses left, `revoked` and when
+  they died; at most 1,024 kept, dead ones dropped a day after they died, at a mint (a joiner holding one hears why).
+- R37 (M4): the founder also saves `ca.key` (0600) in its identity directory and hands the record to `Node` as
+  `founding`; `Joins` writes it once the root leads (a no-op once a CA is held), so a crash before that write loses no
+  CA. Removing `ca.key` from the founder's disk is M8's.
+- R38 (M4): an admitted id is at least 2: node 1 is the founder's, which may not have recorded itself yet.
+- R39 (M4): a wrong secret answers consensus's `token` fault; `expired`, `revoked` and `used` answer `refused` with
+  that reason (consensus's faults name no expiry); the joiner exits naming both.
 - R35: B9's rpc teardown reports are (b), TSan's lost socket edge, not a product lifetime bug; fixed in the
   tests' teardown order (Pair stops its hosts first; test_placement's Loop outlives the nodes), the suppression
   unchanged (narrowing is B11). No mutant branch: CI does not run mutant/**; runs 46539979540 and 46554746318
