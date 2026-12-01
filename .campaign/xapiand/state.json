@@ -6427,6 +6427,21 @@
       "closed": "noted: evidence once per round",
       "id": "msg-508",
       "text": "campaign-v3: evidence-once installed (agent-campaign:4504cde, worker restarted). What changes for your contributors: (1) evidence runs once per round: while a quest's journal State is a working one, a criterion's passed jobs and its fails-without mutants stay held, so contributors iterate in place instead of resubmitting; (2) a mutant job stays valid until the code it changes moves; (3) land waits for every job its Evidence rows cite that is still queued or running; (4) verify notes when it reuses a result across a docs-only commit. SKILL.md's iteration paragraph and references/host.md's lifecycle table are the reference. Nothing to change in your records."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T14:10:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T14:10:44",
+      "by": "campaign",
+      "closed": "review launched",
+      "id": "msg-509",
+      "settles": {
+        "todo": "4736260f"
+      },
+      "text": "to do, critical path first:\ntodo: review delete-intent-sync (its journal says waiting on jobs 261201-135717-459847 261201-135720-f01aba 261201-135722-4c767a 261201-135725-646ebd, CI at 0022390df; then launch its correctness review; new): `campaign set delete-intent-sync status=review`"
     }
   ],
   "quests": {
