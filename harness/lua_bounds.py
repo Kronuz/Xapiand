@@ -144,6 +144,10 @@ TINY_SCRIPT = "_doc.x = (_doc.x or 0) + 1"
 
 LONG_SCRIPT = "local s = 0; for i = 1, 40000000 do s = s + i end; _doc.s = s"
 
+# D16 (docs/design/phase7c.md): a stop waits for the requests in flight (about 45 s), then ends within its 35 s bound,
+# and exits 75 when it abandons what is left. A stop that ends past it, or abandons, is not graceful.
+STOP_BOUND_SECS = 45 + 35
+
 
 def free_port():
     """A port nothing holds now; port+1 can be a client socket of the flood phases."""
@@ -578,11 +582,14 @@ def main():
         if percentile(flooded, .99) > flood_limit_ms:
             failures.append(f"light GET p99 {percentile(flooded, .99):.1f} ms beside the flood (limit {flood_limit_ms:.1f})")
         node.terminate()
+        stop_began = time.perf_counter()
         try:
-            node.wait(timeout=20)
-            print("graceful stop: the node exited")
+            node.wait(timeout=STOP_BOUND_SECS)
+            print(f"graceful stop: the node exited {node.returncode} in {time.perf_counter() - stop_began:.1f} s")
+            if node.returncode != 0:
+                failures.append(f"the node's stop exited {node.returncode} (75: it abandoned what it could not finish)")
         except subprocess.TimeoutExpired:
-            failures.append("the node did not stop within 20 s of SIGTERM")
+            failures.append(f"the node did not stop within D16's {STOP_BOUND_SECS} s of SIGTERM")
 
         failures.extend(foreign_scripts_check(args.binary, free_port(), tmp))
     finally:
