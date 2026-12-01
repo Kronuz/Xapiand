@@ -19306,9 +19306,16 @@
         "src/server/search_views.cc",
         "src/database/shard_group.*",
         "src/database/pool.*",
+        "src/database/schemas_lru.*",
         "tests/test_pool.cc",
         "tests/test_index_delete*",
-        "docs/src/content/docs/reference-apis/**"
+        "docs/mechanisms/index-delete.md",
+        "docs/mechanisms/journal-durability.md",
+        "site/src/content/docs/faq.md",
+        "site/src/content/docs/manipulation.md",
+        "site/src/content/docs/reference-guide/api.md",
+        "site/src/content/docs/reference-guide/documents/delete-api.md",
+        "site/src/content/docs/reference-guide/indexes/**"
       ],
       "landed": [],
       "lenses": [
@@ -19323,7 +19330,7 @@
       "risk": "high",
       "status": "active",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-11-30T23:32:07",
+      "updated": "2026-12-01T00:14:10",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
