@@ -139,9 +139,11 @@ class Membership {
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 	std::function<void(std::uint64_t)> on_root;  // the root epoch the root leader answers moved
-	// M7: an offer to save before it is presented, synchronously; and the admission's outcome
-	// (admitted once, or stale or duplicate, after which no keepalive goes out).
-	std::function<void(std::uint64_t)> on_offer;
+	// M7: an offer to save before it is presented, off the loop: `saved` runs from any thread once
+	// it is durable (false: not saved, the old number is presented again). No keepalive goes out
+	// meanwhile. And the admission's outcome (admitted once, or stale or duplicate, after which no
+	// keepalive goes out).
+	std::function<void(std::uint64_t, std::function<void(bool)> saved)> on_offer;
 	std::function<void(AdmissionOutcome, std::uint64_t)> on_admission;
 
 	// On the home loop, M7: a transport hello's boot against the admitted one (BootCheck's code),
@@ -193,6 +195,7 @@ class Membership {
 	Options options_;
 	NodeId self_;
 	asio::steady_timer ticker_, sweeper_;
+	asio::steady_timer recheck_;  // M7: a keepalive exactly when the `duplicate` retry ends
 	bool running_ = false, seeding_ = false, fetching_ = false, inflight_ = false;
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
@@ -205,7 +208,7 @@ class Membership {
 	Liveness standing_ = Liveness::up;
 	// M7, this boot's: admitted, refused (stale or duplicate), refreshing, the number it presents,
 	// when it was admitted or refreshed, and its first `duplicate` before admission.
-	bool admitted_ = false, refused_ = false, refreshing_ = false, admitting_self_ = false;
+	bool admitted_ = false, refused_ = false, refreshing_ = false, admitting_self_ = false, saving_ = false;
 	std::uint64_t number_ = 0;
 	std::uint64_t hello_version_ = 0;  // the directory version this boot's hellos carry, once admitted
 	Clock::time_point admitted_at_;

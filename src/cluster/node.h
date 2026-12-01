@@ -159,6 +159,7 @@ class Node {
 
 	NodeOptions options_;
 	std::vector<std::unique_ptr<Loop>> loops_;
+	Loop writer_;  // the state directory's writes (M7's offers), off the loops
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::unique_ptr<membership::RootRecords> root_;

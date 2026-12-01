@@ -218,7 +218,7 @@ struct Server::Impl {
 			admission_changed.wait_for(hold, std::chrono::milliseconds(100));
 		}
 		if (*admission != membership::AdmissionOutcome::admitted)
-			throw std::runtime_error(refusal(*admission));
+			throw AdmissionRefused(refusal(*admission));
 	}
 
 	void start_node() {

@@ -197,10 +197,10 @@ Events and what each does:
 |---|---|---|---|
 | start | `starting`; dials seeds, finds the leader | nothing | the leader's table keeps the admitted boot's entry |
 | `admit(node, boot, n)` | waits | reads the record; on the home loop, `duplicate(node, record.boot, boot, now)` refuses with no commit; else commits `admit()` if the record's boot is still the one checked (else asks again) | `offer o`, `admitted r`, `stale` or `duplicate` |
-| answer `offer o` | saves `o`, then presents it | the offer and its boot recorded, `next` bumped | the record unchanged; a copy presenting the old `n` gets its own offer |
+| answer `offer o` | saves `o` on the node's writer thread (no file write runs on a loop), sending no keepalive meanwhile, then presents it | the offer and its boot recorded, `next` bumped | the record unchanged; a copy presenting the old `n` gets its own offer |
 | answer `admitted r` | opens groups; hellos carry the boot and the version | `record` = r, `boot` = this boot, the offer cleared, directory version bumped | `duplicate` for any other boot while this one is heard within 2 s |
-| answer `stale` | exits `stale`, naming what to do | nothing | unchanged |
-| answer `duplicate` | retries for 2.5 s from the first, then exits `duplicate` | nothing | unchanged |
+| answer `stale` | exits `stale`, naming what to do, at once: nothing was opened, so no serving teardown | nothing | unchanged |
+| answer `duplicate` | retries for 2.5 s from the first, then exits `duplicate` (at once before serving; after, C1, through the full stop) | nothing | unchanged |
 | keepalive from the admitted boot | | `heard(node, boot)` | the window restarts |
 | keepalive from an unadmitted boot | | answered (the leader's address and version), never `heard`: a copy cannot replace the original's entry | unchanged |
 | kill (any state) | gone | nothing; silence counts | the window closes 2 s after the last keepalive, then the next start is admitted |

@@ -93,7 +93,7 @@ Membership::Membership(transport::HostTransport& transport, rpc::Client& client,
 					   std::shared_ptr<asio::ssl::context> tls, Root* root, Options options)
 	: transport_(transport), client_(client), service_(service), home_(home), loops_(std::move(loops)),
 	  pins_(std::move(pins)), tls_(std::move(tls)), root_(root), options_(std::move(options)), self_(pins_.local()),
-	  ticker_(loops_.at(0)), sweeper_(loops_.at(0)) {
+	  ticker_(loops_.at(0)), sweeper_(loops_.at(0)), recheck_(loops_.at(0)) {
 	if (!parse_peer(options_.peer)) {
 		throw std::invalid_argument("membership: this node's cluster port is not host:port");
 	}
@@ -217,11 +217,26 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 		case AdmissionOutcome::none:
 			return;
 		case AdmissionOutcome::offer:
-			if (on_offer) {
-				on_offer(number);
-			}
-			number_ = number;
 			duplicate_since_.reset();
+			if (saving_) {
+				return;
+			}
+			if (!on_offer) {
+				number_ = number;
+				return;
+			}
+			saving_ = true;
+			on_offer(number, [this, alive = alive_, number](bool saved) {
+				asio::post(loops_[0], [this, alive, number, saved] {
+					if (!*alive) {
+						return;
+					}
+					saving_ = false;
+					if (saved) {
+						number_ = number;
+					}
+				});
+			});
 			return;
 		case AdmissionOutcome::admitted:
 			number_ = number;
@@ -241,6 +256,21 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 			if (admitted_) {
 				end(a);
 				return;
+			}
+			if (!duplicate_since_) {
+				// The retry ends on an answer: one asked exactly then, not at the next tick.
+				recheck_.expires_after(options_.duplicate_retry);
+				recheck_.async_wait([this, alive = alive_](asio::error_code e) {
+					if (e || !*alive || !running_ || refused_ || !duplicate_since_ || saving_) {
+						return;
+					}
+					// A refused keepalive may have dropped the contact: the seeds again, whose answer asks.
+					if (const NodeId to = leader_ ? leader_ : contact_) {
+						keepalive(to);
+					} else {
+						dial_next();
+					}
+				});
 			}
 			if (duplicate_ends(duplicate_since_, now, options_.duplicate_retry)) {
 				end(a);
@@ -305,6 +335,7 @@ void Membership::stop() {
 	*alive_ = false;
 	ticker_.cancel();
 	sweeper_.cancel();
+	recheck_.cancel();
 }
 
 void Membership::tick() {
@@ -319,7 +350,7 @@ void Membership::tick() {
 			lead();
 		}
 		leader_ = self_;
-		if (presenting() && !admitting_self_) {
+		if (presenting() && !admitting_self_ && !saving_) {
 			// The leader admits itself by the same step, with no keepalive.
 			admitting_self_ = true;
 			root_->admit(self_, options_.boot, number_, [this, alive = alive_](std::optional<AdmitAnswer> a) {
@@ -357,7 +388,7 @@ void Membership::tick() {
 		const NodeId to = leader_ ? leader_ : contact_;
 		if (!to) {
 			dial_next();
-		} else if (!inflight_) {
+		} else if (!inflight_ && !saving_) {
 			keepalive(to);
 		}
 	}
@@ -423,14 +454,21 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 					} else if (node) {
 						found = *node;
 						// The handshake recorded its pin (D149); from now on its dials go to the seed.
-						asio::post(loops_[transport_.loop_of_node(found)],
-								   [this, found, seed] { transport_.admit_node(found, seed); });
-						if (!leader_ && !contact_) {
+						const bool first = !leader_ && !contact_;
+						if (first) {
 							contact_ = found;
-							if (running_ && !refused_ && !inflight_ && !leading()) {
-								keepalive(found);  // at once, not at the next tick: a start's admission waits on it
-							}
 						}
+						asio::post(loops_[transport_.loop_of_node(found)], [this, found, seed, first] {
+							transport_.admit_node(found, seed);
+							if (first) {
+								// Routed now: the first keepalive goes at once, not at the next tick.
+								post([this, found] {
+									if (running_ && !refused_ && !inflight_ && !saving_ && !leading() && contact_ == found && !leader_) {
+										keepalive(found);
+									}
+								});
+							}
+						});
 					}
 					if (done) {
 						done(found);

@@ -900,6 +900,12 @@ XapiandManager::start_cluster()
 	try {
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));
 		cluster_server->start();
+	} catch (const cluster::AdmissionRefused& exc) {
+		// Refused before serving (M7): nothing was opened, so the process exits now, without the teardown.
+		L_CRIT("{}", exc.what());
+		Logging::finish();
+		Logging::join();
+		_Exit(EX_CONFIG);
 	} catch (const std::exception& exc) {
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_CONFIG);

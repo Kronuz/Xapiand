@@ -118,7 +118,17 @@ void Node::start() {
 		if (on_refused)
 			on_refused(x);
 	};
-	membership_->on_offer = [this](std::uint64_t n) { save_admission(options_.state, n); };
+	membership_->on_offer = [this](std::uint64_t n, std::function<void(bool)> saved) {
+		asio::post(writer_.io, [state = options_.state, n, saved = std::move(saved)] {
+			bool ok = true;
+			try {
+				save_admission(state, n);
+			} catch (const std::exception&) {
+				ok = false;  // the old number is presented again and gets a new offer
+			}
+			saved(ok);
+		});
+	};
 	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
 		if (on_admission)
 			on_admission(a, n);
@@ -141,6 +151,7 @@ void Node::start() {
 	transport_->serve(acceptor_);
 	for (auto& l : loops_)
 		l->thread = std::thread([l = l.get()] { l->io.run(); });
+	writer_.thread = std::thread([this] { writer_.io.run(); });
 	running_ = true;
 	if (root_) {
 		root_->start();
@@ -224,6 +235,9 @@ void Node::stop() {
 				throw std::runtime_error("cluster node: the transport did not drain");
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
+	writer_.work.reset();  // a save under way finishes; its answer finds the membership stopped
+	if (writer_.thread.joinable())
+		writer_.thread.join();
 	for (auto& l : loops_) {
 		l->work.reset();
 		l->io.stop();

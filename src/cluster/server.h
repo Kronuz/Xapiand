@@ -29,6 +29,7 @@
 #include <cstdint>     // for std::uint16_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::unique_ptr
+#include <stdexcept>   // for std::runtime_error
 #include <string>      // for std::string
 #include <vector>      // for std::vector
 
@@ -63,6 +64,12 @@ struct ServerMember {
 	std::uint64_t node = 0;
 	std::string peer;     // its cluster port, host:port
 	bool leader = false;  // it leads the root group
+};
+
+// M7: this boot was refused (`stale` or `duplicate`) before it served; nothing was opened, so
+// the process may exit at once. The message is the refusal's line.
+struct AdmissionRefused : std::runtime_error {
+	using std::runtime_error::runtime_error;
 };
 
 class Server {
