@@ -11,6 +11,19 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-01 (24): fresh contributor. Jobs at Xapiand:1a8ef6900: 261201-103401-1d7c8e (founder_emptied,
+leader_restart, peers, three x3) passed; control leader-follow-reverted 261201-103357-3360d3 failed as required;
+suite 261201-103359-f28049 failed 1 of 67, `cluster_server_root` (lead's msg: attribute first).
+Root attributed, pre-existing, a test race: x10 passed at both 1a8ef6900 (261201-104634-058302) and its parent
+b550d2b63 (261201-104636-cd0d57). A version timeline probe (10 runs): versions 3 and 4 by 260 ms, version 5 at
+2.00-2.02 s, the root's member list (node 1's applied root members 0 -> 1). `settled()` took the version after a
+quiet second, so it returned 4 in 8 of 10 runs; a stop landing after the 2 s record (the loaded suite) reopens at 5.
+Not R63's: it adds no record. Fix Xapiand:7ef124b78: `settled()` waits for every node to apply the member list (the
+event, as forged waits for its voters); the class is the one helper (its only caller is root; forged and the root_*
+cases already wait on events). Root x10 at the fix 261201-105709-a12d01 passed; control `root-settle-quiet`
+(Xapiand:338764568, no member-list wait, the stop 2.5 s later) 261201-105711-5e3661 failed at :385 and :387 as
+the suite did.
+
 2026-12-01 (23b, lead's msg: root-cause B29): narrowed, not fixed; no job (probes only, reverted). Two probe runs
 (temporary prints of keepalive failures and of `check_boot` at both ends, Xapiand:1a8ef6900):
 1. The original's keepalives to a restarted node fail `expired` (rpc Fault 1: the deadline passed before the call
