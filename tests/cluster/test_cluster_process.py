@@ -481,9 +481,79 @@ def test_multicast_two(binary: str, root: Path) -> None:
         check(a.stop() == 0 and b.stop() == 0, "both exit 0 on SIGTERM")
 
 
+def test_rejoin(binary: str, root: Path) -> None:
+    """A14: a joiner killed after the root commits its join comes back as the same node, the use kept.
+
+    A kill between the root's commit and the joiner's save leaves its state directory holding the
+    join key alone (saved before its request; the certificate and CA saved after the answer). The
+    joiner is killed once it runs, and its directory cut back to that state: deterministic, where a
+    kill timed against the commit would race the answer.
+    """
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    made: list[str] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        once = one.create("--uses", "1")
+        made.append(once)
+        args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+        two = Process(binary, root, "node2", args, token=once)
+        nodes.append(two)
+        check(two.ready(), "node2 joins with a one-use token")
+        joined = re.compile(rf"joined cluster {cluster_id} as node (\d+)")
+        first = joined.findall(two.text())
+        check(first == ["2"], f"node2 joined once, as node 2 (logged {first})")
+        state = two.data / ".xapiand" / "cluster"
+        two.process.kill()
+        two.process.wait()
+        for name in ("node.pem", "ca.pem"):
+            (state / name).unlink(missing_ok=True)
+        check(
+            (state / "node.key").exists() and not (state / "node.pem").exists(),
+            "its directory holds the join key alone, as a kill after the root's commit leaves it",
+        )
+        two = Process(binary, root, "node2", args, token=once, http=two.http)
+        nodes[1] = two
+        check(two.ready(), "node2 restarts with the same one-use token and runs")
+        again = joined.findall(two.text())
+        check(again == ["2", "2"], f"it comes back as node 2, the id the root committed (logged {again})")
+        two_members = re.compile(r"cluster: directory version \d+, 2 members")
+        check(until(lambda: len(two_members.findall(two.text())) >= 2, 10.0), "node2 is a member of two again")
+        check(re.search(r"directory version \d+, [3-9] members", one.text()) is None, "node1 never lists a third node")
+        late = Process(
+            binary,
+            root,
+            "node3",
+            ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+            token=once,
+        )
+        nodes.append(late)
+        code = late.exited(30.0)
+        check(
+            code not in (None, 0) and "the token is refused: used" in late.text(),
+            f"the token's one use stays spent: a new directory exits {code} naming `used`",
+        )
+    finally:
+        for node in nodes:
+            code = node.stop()
+            if node.name != "node3":
+                check(code == 0, f"{node.name} exits 0 on SIGTERM (got {code})")
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {"single": test_single, "tokens": test_tokens, "three": test_three, "multicast_two": test_multicast_two}
+    cases = {
+        "single": test_single,
+        "tokens": test_tokens,
+        "three": test_three,
+        "multicast_two": test_multicast_two,
+        "rejoin": test_rejoin,
+    }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)
     try:

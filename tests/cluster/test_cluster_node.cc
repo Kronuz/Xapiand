@@ -33,6 +33,9 @@
 //   placement  nodes without the root read the index records the root holds, through the
 //              placement RPC and their cache: equal after a create from any node, a record
 //              replaced at the root, a join, a leave and the root's restart
+//   joincap    the join pool (M4, A14): 8 joiners from one address and the 9th refused, none
+//              evicted; 64 at once and the 65th refused; an address past 10 a second delayed;
+//              idle slots freed 10 s after their accept
 //   xapiand_cluster_test_server [case]
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
@@ -45,6 +48,7 @@
 
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
+#include <cmath>      // for std::floor
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit
 #include <cstring>    // for std::strcmp
@@ -53,6 +57,11 @@
 #include <random>     // for std::random_device
 #include <sys/stat.h>  // for stat
 #include <unistd.h>   // for getpid, geteuid
+
+#include <arpa/inet.h>   // for inet_pton
+#include <netinet/in.h>  // for sockaddr_in
+#include <poll.h>        // for poll
+#include <sys/socket.h>  // for socket, connect
 
 #include <asio/ip/multicast.hpp>
 #include <asio/ip/udp.hpp>
@@ -531,6 +540,187 @@ void test_join() {
 }
 
 
+// Whether `source` is an address of this host (Linux's whole 127/8; macOS's 127.0.0.1 alone).
+bool local_address(const char* source) {
+	const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+	sockaddr_in a{};
+	a.sin_family = AF_INET;
+	const bool ok = ::inet_pton(AF_INET, source, &a.sin_addr) == 1 && ::bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0;
+	::close(fd);
+	return ok;
+}
+
+// A joiner from `source` that sent the join magic's first byte and holds its socket, opened only
+// once `pool` took or refused the one before (the handshakes' pool, 2 per address until a first
+// byte, never sees two at once): -1 when it could not connect.
+int hold_slot(const kronuz::consensus::transport::JoinService& pool, const char* source, std::uint16_t port) {
+	const auto before = pool.serving() + pool.busy();
+	const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+	sockaddr_in from{}, to{};
+	from.sin_family = to.sin_family = AF_INET;
+	to.sin_port = htons(port);
+	::inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
+	::inet_pton(AF_INET, source, &from.sin_addr);
+	if (::bind(fd, reinterpret_cast<sockaddr*>(&from), sizeof from) != 0 || ::connect(fd, reinterpret_cast<sockaddr*>(&to), sizeof to) != 0 ||
+		::send(fd, "D", 1, 0) != 1) {
+		::close(fd);
+		return -1;
+	}
+	until([&] { return pool.serving() + pool.busy() > before; }, 2s);
+	return fd;
+}
+
+// True once the member closed `fd` (end of stream or reset), waiting at most `wait`.
+bool closed_by_member(int fd, std::chrono::milliseconds wait) {
+	pollfd p{fd, POLLIN, 0};
+	if (::poll(&p, 1, int(wait.count())) <= 0)
+		return false;
+	char c;
+	return ::recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) <= 0;
+}
+
+void close_all(std::vector<int>& fds) {
+	for (int fd : fds)
+		if (fd >= 0)
+			::close(fd);
+	fds.clear();
+}
+
+// A14 (M4): the join pool's caps on a running member, checked by what each joiner gets.
+void test_joincap() {
+	const auto dir = std::filesystem::current_path() / ("test_joincap." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	auto founded = cluster::found_cluster(dir / "one", "one");
+	const auto start = [&](Member& m, const char* name, std::optional<cluster::JoinOptions> joins) {
+		cluster::NodeOptions o;
+		o.node = founded.identity.node;
+		o.cluster = founded.identity.cluster;
+		o.tls = founded.identity.tls;
+		o.name = name;
+		o.dial = 1s;
+		o.root = dir / name;
+		o.founding = founded.record;
+		if (joins)
+			o.joins = *joins;
+		m.begin(std::move(o));
+	};
+	const auto settle = [](const kronuz::consensus::transport::JoinService& pool, std::size_t n, std::chrono::milliseconds limit = 5s) {
+		return until([&] { return pool.serving() == n; }, limit);
+	};
+	const char* here = "127.0.0.1";
+	std::vector<int> held;
+	Member one;
+	start(one, "one", std::nullopt);
+	const auto& js = one.node->join_service();
+	const auto port = one.node->port();
+
+	// 8 joiners from one address hold their slots; the 9th is refused at once and evicts none.
+	const auto opened = steady::now();
+	for (int i = 0; i < 8; ++i)
+		held.push_back(hold_slot(js, here, port));
+	CHECK(std::count(held.begin(), held.end(), -1) == 0);
+	CHECK(settle(js, 8));
+	CHECK_EQ(js.delayed(), 0u);  // 8 is within a fresh address's 10 a second
+	const int ninth = hold_slot(js, here, port);
+	CHECK(closed_by_member(ninth, 2s));
+	::close(ninth);
+	CHECK_EQ(js.busy(), 1u);
+	CHECK_EQ(js.serving(), 8u);
+	for (int fd : held)
+		CHECK(!closed_by_member(fd, 0ms));
+
+	// Idle slots are freed 10 s after their accept, not before, and their joiners closed.
+	CHECK(until([&] { return js.serving() == 0; }, 13s));
+	CHECK(steady::now() - opened >= 10s);
+	CHECK_EQ(js.cut(), 8u);
+	for (int fd : held)
+		CHECK(closed_by_member(fd, 1s));
+	close_all(held);
+
+	// An address opening more than 10 a second waits. A burst of 16 from a full bucket owes a
+	// delay to every joiner past 10 + 10 T, T the burst's measured length, and none to the first
+	// 10; a burst too slow to owe one is retried after the bucket refills.
+	bool owed = false;
+	for (int round = 0; round < 5 && !owed; ++round) {
+		std::this_thread::sleep_for(1100ms);  // the bucket refills to 10
+		const auto before = js.delayed();
+		const auto t0 = steady::now();
+		for (int i = 0; i < 8; ++i)
+			held.push_back(hold_slot(js, here, port));
+		CHECK(settle(js, 8));
+		close_all(held);
+		CHECK(settle(js, 0));
+		for (int i = 0; i < 8; ++i)
+			held.push_back(hold_slot(js, here, port));
+		CHECK(settle(js, 8));
+		const double t = std::chrono::duration<double>(steady::now() - t0).count();
+		const auto delayed = js.delayed() - before;
+		const int bound = 15 - int(std::floor(10 + 10 * t));  // takes i > 10 + 10 T, less one
+		CHECK(delayed <= 6u);
+		if (bound > 0) {
+			owed = true;
+			CHECK(int(delayed) >= bound);
+			std::printf("joincap: 16 joins from one address in %.3f s: %d owed a delay, %d delayed\n", t, bound, int(delayed));
+		}
+		close_all(held);
+		CHECK(settle(js, 0));
+	}
+	CHECK(owed);
+	one.node.reset();
+
+	// 64 at once: with the per-address cap lifted, the 65th joiner is refused and the 64 stay.
+	{
+		Member two;
+		auto lifted = cluster::join_limits();
+		lifted.per_source = lifted.pool + 1;
+		start(two, "two", lifted);
+		const auto& pool = two.node->join_service();
+		for (int i = 0; i < 64; ++i)
+			held.push_back(hold_slot(pool, here, two.node->port()));
+		CHECK(std::count(held.begin(), held.end(), -1) == 0);
+		CHECK(settle(pool, 64));
+		const int extra = hold_slot(pool, here, two.node->port());
+		CHECK(closed_by_member(extra, 2s));
+		::close(extra);
+		CHECK_EQ(pool.busy(), 1u);
+		CHECK_EQ(pool.serving(), 64u);
+		for (int fd : held)
+			CHECK(!closed_by_member(fd, 0ms));
+		close_all(held);
+	}
+
+	// With the real caps from 9 addresses, where this host has them (Linux's 127/8): 8 from each
+	// of 8 fill the pool, and the 9th address is refused too.
+	if (!local_address("127.0.0.9")) {
+		std::printf("joincap: 127.0.0.9 is not local here: 64 from 8 addresses runs where 127/8 is\n");
+		CHECK(!std::getenv("CI"));
+	} else {
+		Member three;
+		start(three, "three", std::nullopt);
+		const auto& pool = three.node->join_service();
+		const auto p = three.node->port();
+		for (int a = 1; a <= 8; ++a) {
+			const auto source = "127.0.0." + std::to_string(a);
+			for (int i = 0; i < 8; ++i)
+				held.push_back(hold_slot(pool, source.c_str(), p));
+		}
+		CHECK(std::count(held.begin(), held.end(), -1) == 0);
+		CHECK(settle(pool, 64));
+		const int extra = hold_slot(pool, "127.0.0.9", p);
+		CHECK(closed_by_member(extra, 2s));
+		::close(extra);
+		CHECK_EQ(pool.busy(), 1u);
+		CHECK_EQ(pool.serving(), 64u);
+		CHECK_EQ(pool.delayed(), 0u);
+		for (int fd : held)
+			CHECK(!closed_by_member(fd, 0ms));
+		close_all(held);
+	}
+	std::printf("joincap: 8 per address, 64 at once, 10 a second, idle slots freed in 10 s\n");
+	std::filesystem::remove_all(dir);
+}
+
+
 // A8: two foundings are two clusters; a joiner refuses a member whose CA is not its token's pin,
 // and a member refuses a token of another cluster or another secret.
 void test_clusters() {
@@ -703,7 +893,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -71,6 +71,7 @@ void Node::start() {
 	transport::HostTransportOptions t;
 	t.member_of = [](transport::GroupId, NodeId) -> std::optional<kronuz::consensus::Member> { return std::nullopt; };
 	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
+	t.joins = options_.joins;
 	t.open_of = [cluster = options_.cluster](transport::GroupId) {  // no group rides the transport yet
 		transport::GroupOpen o;
 		o.cluster = cluster;

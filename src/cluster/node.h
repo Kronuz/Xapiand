@@ -55,6 +55,21 @@ using kronuz::consensus::Identity;
 using kronuz::consensus::NodeId;
 using kronuz::consensus::transport::PeerAddress;
 using kronuz::consensus::transport::SeedOptions;
+using kronuz::consensus::transport::JoinOptions;
+
+// The join pool every member serves on its cluster port (M4, F25): consensus's JoinService keeps
+// at most `pool` joiners at once and `per_source` from one address, refusing past either rather
+// than evicting; it delays an address opening more than `rate` a second, and frees a slot whose
+// request has not arrived `slot` after its accept.
+inline JoinOptions join_limits() {
+	JoinOptions o;
+	o.slot = std::chrono::seconds(10);
+	o.answer = std::chrono::seconds(10);
+	o.pool = 64;
+	o.per_source = 8;
+	o.rate = 10;
+	return o;
+}
 
 // The service name a node announces its cluster port by, and seeds.
 inline constexpr const char* seed_service = "xapiand";
@@ -74,6 +89,7 @@ struct NodeOptions {
 	std::chrono::milliseconds dial{2000};
 	std::uint64_t boot = 0;  // this process start's random id
 	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
+	JoinOptions joins = join_limits();
 };
 
 class Node {
@@ -121,6 +137,8 @@ class Node {
 	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
 	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
 	NodeId id() const noexcept { return options_.node; }
+	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
+	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 
   private:
 	struct Loop {

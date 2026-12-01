@@ -218,6 +218,15 @@ the certificate alone names the node and the cluster.
   token is checked (`token`, `expired`, `revoked`, `used`), one use spent, and the key takes the
   directory's next id (at least 2: node 1 is the founder's) with its pin recorded.
 
+- **The join pool** (`cluster::join_limits()`, `NodeOptions::joins`, consensus's `JoinService`):
+  joiners have no certificate, so their connections leave the handshakes' pool at their first
+  byte, the join magic's, for a pool of their own. At most 64 are served at once and 8 from one
+  address; past either a joiner is closed at once, and no slot is evicted, so a flood from one
+  address cannot push out others. Each address has a bucket of 10 refilled at 10 a second; a
+  joiner taken past it waits `-tokens / 10` seconds before its magic is read, holding its slot. A
+  slot whose request has not arrived 10 s after its accept is closed (`cut`), and the answer gets
+  10 s more.
+
 | Joiner's directory | Token | What happens |
 |---|---|---|
 | `node.pem` present | ignored | runs as its node |
@@ -245,10 +254,17 @@ restarted reopens its records at the version and members it stopped with, and no
 `standing` (with the root leader stopped, nodes 2 and 3 are `down` within 2 s and stay `down` for 3 s
 while they answer each other, and `up` again after its restart), `join` (a founder's token joins node 2,
 which forms and restarts from its files; `token`, `expired`, `used`, `malformed` and `revoked`
-refused by name; node 3's retry with its saved key is node 3 and spends no use). The multicast cases skip (77) where
+refused by name; node 3's retry with its saved key is node 3 and spends no use), `joincap` (8
+joiners held from one address and the 9th closed at once, none evicted; idle slots freed 10 s
+after their accept, not before; a burst of 16 from one address delays at least every joiner past
+`10 + 10 T`, T its measured length, and none of the first 10; 64 held at once and the 65th closed,
+with the per-address cap lifted, and with the real caps from 8 addresses of 127/8 where the host
+has them, as on Linux CI). The multicast cases skip (77) where
 no interface carries multicast, except under CI.
 
 `tests/cluster/test_cluster_process.py` runs the server binary: `single` (no cluster option: the HTTP
 port alone, no UDP socket, no root directory) and `three` (three processes from one seed apply a
 directory of three, node 1 holds the root, a killed node is logged `down` within 2 s, each stops on
-SIGTERM with exit 0).
+SIGTERM with exit 0), `rejoin` (a joiner of a one-use token killed once it runs, its directory cut
+back to the key alone, as a kill after the root's commit leaves it, comes back as the same node
+with the same token, and the use stays spent).
