@@ -1,11 +1,13 @@
 # cluster: journal
 
-State: waiting on jobs 261201-085759-e38e03 (every cluster test at Xapiand:a880a5709 but root_leave_early),
-261201-085802-c353b4 (forged, three, leave, tokens x5); controls 261201-085806-e393b6 (ca-key-kept),
-261201-085811-788d9f (join-unavailable-final); probe 261201-085816-21d46e (B28's reproduction, expected to fail).
-The red suite is attributed (all three to step (b) at Xapiand:1a66c994e) and fixed but for B28 (a consensus bug:
-a TimeoutNow to a lone voter fences it), which `root_leave_early` reproduces. Step (c): `ca.key` deletion built;
-`cold`, founder_emptied, cold_lagging, leader_changes left. B27 (rows amended), B28 for the lead
+State: waiting on jobs 261201-091957-5a3e75 (forged x10 at Xapiand:4745fd0e0), 261201-092003-94323f (three, leave,
+tokens x5), 261201-092006-bd4954 (every cluster test but root_leave_early). Done: controls 261201-085806-e393b6
+(ca-key-kept: tokens fails at the ca.key check) and 261201-085811-788d9f (join-unavailable-final: three fails, the
+waiter exits 70) failed as required; B28's probe 261201-085816-21d46e: root_leave_early 3 of 3 failed, as expected.
+Superseded: 261201-085759-e38e03 (forged's quiet-period race, fixed at 4745fd0e0), 261201-085802-c353b4
+(cancelled). The red suite is attributed (all to step (b), Xapiand:1a66c994e) and fixed but for B28 (consensus).
+Step (c): ca.key deletion built; `cold`, founder_emptied, cold_lagging, leader_changes and B4's pin move left.
+B27 (rows amended), B28 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
