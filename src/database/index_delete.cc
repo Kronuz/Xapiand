@@ -24,6 +24,7 @@
 
 #include <cerrno>                          // for errno
 #include <cstdint>                         // for std::uint64_t
+#include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
 #include <system_error>                    // for std::system_error
@@ -322,6 +323,16 @@ at(std::string_view step)
 	}
 }
 
+// Runs `fn`, the intent's file I/O, in a chore of the pool's work pool: a delete runs on a reactor (the request's, or
+// the control loop's at a start), which never waits on a device.
+template <typename F>
+task::task<void>
+in_chore(DatabasePool& pool, F fn)
+{
+	IndexChores chores(pool.work_pool());
+	co_await chores.run(engine::ChoreClass::query, std::move(fn));
+}
+
 // The delete past its intent: each shard, then the settings documents, then the caches, then the intent. Every step
 // takes "not found" as done, so a start runs it again after a crash anywhere. `cancel` ends only the first drop's wait
 // for its pin, and then the delete leaves nothing behind.
@@ -331,6 +342,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	co_await at("intent");
 	bool found = false;
 	bool dropping = false;
+	std::exception_ptr cancelled;   // before any drop: the delete leaves nothing, its intent included
 	for (const auto& key : intent.keys) {
 		try {
 			co_await pool.drop(Endpoint(key), dropping ? task::cancel_token{} : cancel);
@@ -338,13 +350,16 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 		} catch (const engine::Error& error) {
 			if (error.kind != engine::errc::not_found) { throw; }
 		} catch (const task::cancelled&) {
-			if (!dropping) {
-				remove_intent(intent.file);
-			}
-			throw;
+			if (dropping) { throw; }
+			cancelled = std::current_exception();
+			break;
 		}
 		dropping = true;
 		co_await at("shard");
+	}
+	if (cancelled) {
+		co_await in_chore(pool, [&] { remove_intent(intent.file); });
+		std::rethrow_exception(cancelled);
 	}
 	co_await at("dropped");
 	{
@@ -366,7 +381,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	XapiandManager::manager(true)->schemas->forget(intent.path);
 	XapiandManager::invalidate_settings(intent.path);
 	co_await at("forgotten");
-	remove_intent(intent.file);
+	co_await in_chore(pool, [&] { remove_intent(intent.file); });
 	co_await at("removed");
 	co_return found;
 }
@@ -431,7 +446,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 		}
 		intent.keys.push_back(endpoint.path);
 	}
-	intent.file = write_intent(pool.dropped_directory(), intent);
+	co_await in_chore(pool, [&] { intent.file = write_intent(pool.dropped_directory(), intent); });
 	co_return co_await finish_holding(pool, intent, std::move(cancel));
 }
 
