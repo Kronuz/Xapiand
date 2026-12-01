@@ -122,11 +122,11 @@ lands; both change shard.cc).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | brief: 261130-094132-f096d5, 261130-094135-176732, 261130-094154-bd4be0, 261130-094158-e10d3c ran other code (rerun: `campaign job rerun`) |
-| A2 | brief: 261130-094201-bdc519 ran other code |
-| A3 | brief: 261130-094138-4d6a22, 261130-094142-adbb7d, 261130-094151-0d89ed, 261130-110335-51eb25, 261130-110338-2b2b8f ran other code |
-| A4 | common-term bound: test_nearest_and_fuzzy (local 547 checks), mutant no-common-bound 261130-154421-d8691f killed; brief: 261130-110329-f577f2, 261130-110332-2a3c70, 261130-145801-b0132a ran other code |
-| A5 | brief: 261130-094145-ec1b13, 261130-145757-a40229 ran other code |
+| A1 | 261130-161117-cdc832, 261130-161123-97c134, 261130-161153-0546bb, 261130-161159-c6fd62 (reruns at f19a3cbf1) |
+| A2 | 261130-161206-a44aaa (rerun at f19a3cbf1) |
+| A3 | 261130-161128-ef5da7, 261130-161133-ad724a, 261130-161146-5b3de8, 261130-161228-f55da4, 261130-161236-f9452b (reruns at f19a3cbf1) |
+| A4 | 261130-161213-61535c, 261130-161220-ca33e4, 261130-161251-1d5e7d (reruns at f19a3cbf1); common-term bound: mutant no-common-bound 261130-154421-d8691f killed |
+| A5 | 261130-161140-ab9b1d, 261130-161244-611228 (reruns at f19a3cbf1) |
 | A6 | docs/mechanisms/more-like-this.md ("Against the Xapian-only release": before/after overlap and matched sets); site/src/content/docs/changelog.md (Unreleased, Added) |
 
 Also: overlap 261130-154425-dea851; test_loop_yield 261130-151542-c60666 passed at 4f2b9059e.
