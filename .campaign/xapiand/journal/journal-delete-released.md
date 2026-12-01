@@ -1,6 +1,6 @@
 # journal-delete-released: journal
 
-State: waiting on jobs 261201-040633-ea7719 261201-040635-6a6645 261201-040638-15b47c 261201-040642-8277b9 261201-040646-089ad6 261201-040650-db32e1 261201-040653-5df9bb; CI on journal:fc791ab
+State: ready for review (jobs pending: 261201-040633-ea7719 261201-040635-6a6645 261201-040638-15b47c 261201-040642-8277b9 261201-040646-089ad6 261201-040650-db32e1 261201-040653-5df9bb; CI run 46642966740 on journal:fc791ab)
 Quest: .campaign/xapiand/quests/journal-delete-released.md (the lead's; never edit it)
 
 Code: journal worktree /Users/kronuz/code/Kronuz/journal-wt/xapiand/journal-delete-released,
@@ -28,15 +28,24 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | ea7719 (reopen_empty: closed + released unsettled/settled/at open; stays_deleted); suite 5df9bb; fails-without db32e1 (released-not-forgotten, journal:93f232b) |
+| A2 | 6a6645 (crash, crash_finish: closed + released x3, both outcomes counted per kind); suite 5df9bb |
+| A3 | 15b47c (refused: held open/closed EWOULDBLOCK, staged and in-flight logic_error; loop_thread); suite 5df9bb |
+| A4 | fails-without 8277b9 (released-floor-at-base, journal:c267d74), 089ad6 (released-skipped, journal:bf3848a); local run killed all three (5, 40, 2 failures) |
 | A5 | docs/mechanisms/host-delete.md: "Lifecycle" (states, refusals, floor F, crash table per disk step), steps, threads, tests |
+
+CI (asan-ubsan, tsan): run 46642966740 on the pushed branch.
 
 ## Result
 
-<pending>
+`Host::delete_group` (include/journal/host.h) deletes a closed or a released group through one
+path: the deleted entry's floor is `max(base, bound, TurnDriver::sequence)`, the log forgets the
+group after the first commit, artifacts then go, and a deleted entry publishes an empty range.
+Refusals: held (open or closed) EWOULDBLOCK; staged/in flight, in doubt, lost, deleted, unknown
+logic_error. How it works and the crash table: docs/mechanisms/host-delete.md ("Lifecycle").
+Tests: test/host_delete_test.cc, released variants inside the existing CTest cases. CHANGELOG.md
+2026-12-01. No performance effect claimed: the delete adds no disk step (same two commits).
+Leaves open: whatever the durability review finds.
 
 ## Rulings I made
 
