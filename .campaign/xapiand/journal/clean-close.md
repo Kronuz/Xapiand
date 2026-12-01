@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for design review; waiting on jobs 261201-073018-11acac (ASan probes), 261201-074811-e85666, 261201-074814-c701ec, 261201-074817-029df5, 261201-074819-ea4a66 (t10 Stop 3 timing: quiet/8 hogs x checkpoint/skipped) for (e)
+State: ready for design review; waiting on jobs 261201-074811-e85666 261201-074814-c701ec 261201-074817-029df5 261201-074819-ea4a66 (t10 Stop 3 breakdown for the note's (e))
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -9,7 +9,8 @@ Nothing: the design note waits for the lead's design review (durability) and Det
 
 ## Next
 
-1. Fill the note's (e) from jobs 927204 (done), 11acac, and the four t10 timing jobs (msg-476: where Stop 3's
+1. Fill the note's (e) t10 table from the four t10 timing jobs (927204 and 11acac are in (e) at Xapiand:2965f0b19; their
+   per-close cost explains about 1.4 s release / 3.3 s ASan of Stop 3, not 24-35 s) (msg-476: where Stop 3's
    time goes at t10's scale, with and without the close's checkpoint, quiet and loaded). The timing probe is
    two patches never landed: .scratch/clean-close/strata-probe.patch (sums each close step's wall time;
    STRATA_PROBE_SKIP_CLOSE_CHECKPOINT=1 skips the close's checkpoint, so the journal close then refuses and
