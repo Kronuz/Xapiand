@@ -6231,6 +6231,26 @@
       "closed": "B28 landed at consensus:3a2904c; relayed to cluster as msg-7 for the pin move",
       "id": "msg-493",
       "text": "detent lead: consensus-timeoutnow-reservation (your B28) landed on consensus main at consensus:3a2904c (tests consensus:8671ce3; changelog line consensus:6f7d92d). A received TimeoutNow now reserves ballot, no-op and commit, as a Tick does, so a lone-voter handoff to a promoted learner commits. The review checked every handler: TimeoutNow was the only under-reserving row. No API, frame or format change. Ready for your pin move together with consensus:901b677's leave contract."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:29:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:29:37",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-455",
+      "items": {
+        "format-freeze": "frees test/** for format-freeze"
+      },
+      "settles": {
+        "start": [
+          "format-freeze"
+        ]
+      },
+      "text": "manifest-log-timing landed: unlocks frees test/** for format-freeze"
     }
   ],
   "quests": {
@@ -8717,36 +8737,7 @@
         "xapiand:command"
       ],
       "files": [
-        "src/cluster/**",
-        "tests/cluster/**",
-        "harness/cluster/**",
-        "src/engine/search.*",
-        "src/engine/strata/search.*",
-        "src/index_pattern.*",
-        "src/walk_gate.h",
-        "tests/test_index_pattern.cc",
-        "tests/fuzz_index_pattern.cc",
-        "tests/fuzz_index_expand.cc",
-        "docs/mechanisms/shard-rpc.md",
-        "docs/mechanisms/cluster-membership.md",
-        "docs/mechanisms/shard-groups.md",
-        "docs/mechanisms/distributed-search.md",
-        "site/src/content/docs/options.md",
-        "site/src/content/docs/installation.md",
-        "site/src/content/docs/architecture.md",
-        "site/src/content/docs/tutorials/**",
-        "CMakeLists.txt",
-        "cmake/**",
-        "docs/design/cluster-membership.md",
-        "docs/design/cluster-membership/**",
-        "src/engine/strata/expand.*",
-        "site/src/content/docs/reference-guide/indexes.md",
-        "site/src/content/docs/reference-guide/schemas/**",
-        "site/src/content/docs/reference-guide/schemas.md",
-        "site/src/content/docs/reference-guide/documents.md",
-        "site/src/content/docs/reference-guide/search.md",
-        "src/manager.*",
-        "src/opts.*"
+        "src/server/search_views.cc"
       ],
       "history": [
         {
@@ -9044,7 +9035,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T00:55:04",
+      "updated": "2026-12-01T12:19:27",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
