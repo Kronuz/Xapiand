@@ -3442,10 +3442,147 @@ void test_an_index_older_than_its_journal_refuses() {
 	fs::remove_all(path);
 }
 
+
+// PROBE (clean-close): what a shutdown close of a clean shard writes and syncs, index side (faultfs) and journal side.
+struct CloseCost {
+	std::uint64_t syncs = 0, mutations = 0;
+	bool journal_changed = false;
+	double ms = 0;
+};
+
+CloseCost close_cost(kronuz::faultlab::filesystem& fs, const std::string& journal, FaultyIndexes& indexes) {
+	CloseCost c;
+	const auto syncs = fs.syncs(), mutations = fs.mutations();
+	const auto before = tree_of(journal);
+	const auto t0 = std::chrono::steady_clock::now();
+	indexes.pool.finish();
+	CHECK_TRUE(indexes.pool.join());
+	c.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	c.syncs = fs.syncs() - syncs;
+	c.mutations = fs.mutations() - mutations;
+	const auto after = tree_of(journal);
+	c.journal_changed = after != before;
+	for (const auto& [name, bytes] : after) {
+		const auto it = before.find(name);
+		if (it == before.end()) {
+			std::fprintf(stderr, "PROBE   journal new %s (%zu bytes)\n", name.c_str(), bytes.size());
+		} else if (it->second != bytes) {
+			std::size_t at = 0;
+			while (at < bytes.size() && at < it->second.size() && bytes[at] == it->second[at]) { ++at; }
+			std::fprintf(stderr, "PROBE   journal changed %s (%zu -> %zu bytes, first difference at %zu)\n", name.c_str(), it->second.size(), bytes.size(), at);
+		}
+	}
+	return c;
+}
+
+void test_probe_clean_close() {
+	Watchdog watchdog("probe clean close", 60s);
+	kronuz::faultlab::filesystem fs;
+	const auto path = fresh("probe_clean");
+	const auto journal = fresh("probe_clean_journal");
+	const auto report = [](const char* what, const CloseCost& c) {
+		std::fprintf(stderr, "PROBE %s: index syncs %llu, index mutations %llu, journal changed %d, %.2f ms\n", what, (unsigned long long)c.syncs, (unsigned long long)c.mutations, int(c.journal_changed), c.ms);
+	};
+	{
+		FaultyIndexes indexes(fs, journal);
+		{
+			Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+			engine::sync_wait(shard.add_document(make("Ka", "a")));
+			CHECK_TRUE(engine::sync_wait(shard.commit()));
+		}
+		report("written and committed, then closed", close_cost(fs, journal, indexes));
+	}
+	{
+		FaultyIndexes indexes(fs, journal);
+		{
+			Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN);
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
+		}
+		report("reopened, only read, then closed", close_cost(fs, journal, indexes));
+	}
+	{
+		FaultyIndexes indexes(fs, journal);
+		{
+			Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN);
+		}
+		report("reopened, nothing, then closed", close_cost(fs, journal, indexes));
+	}
+}
+
+
+// PROBE (clean-close): N shards' shutdown in each case.
+struct ManyIndexes {
+	kronuz::faultlab::filesystem& fs;
+	DatabasePool pool;
+	ManyIndexes(kronuz::faultlab::filesystem& fs_, const std::string& journal) : fs(fs_), pool(control_loop(), 512) {
+		pool.set_journal(journal);
+		pool.set_index_io([this](const std::string& path) -> std::unique_ptr<kronuz::journal::IO> {
+			std::filesystem::create_directories(path);
+			try { fs.make_directory(path); } catch (...) { }   // made by an earlier open
+			return std::make_unique<kronuz::faultlab::io>(fs, path);
+		});
+	}
+	~ManyIndexes() {
+		pool.finish();
+		(void)pool.join();
+	}
+};
+
+void many_report(const char* what, kronuz::faultlab::filesystem& fs, ManyIndexes& m, int n) {
+	const auto syncs = fs.syncs(), mutations = fs.mutations();
+	const auto t0 = std::chrono::steady_clock::now();
+	m.pool.finish();
+	CHECK_TRUE(m.pool.join());
+	const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	std::fprintf(stderr, "PROBE %d shards %s: index syncs %llu, mutations %llu, %.1f ms (%.2f ms per shard), partitions %zu\n", n, what,
+		(unsigned long long)(fs.syncs() - syncs), (unsigned long long)(fs.mutations() - mutations), ms, ms / n, m.pool.partitions());
+}
+
+void test_probe_many_clean_closes() {
+	Watchdog watchdog("probe many clean closes", 300s);
+	constexpr int N = 64;
+	kronuz::faultlab::filesystem fs;
+	const auto journal = fresh("probe_many_journal");
+	std::vector<std::string> paths;
+	for (int i = 0; i < N; ++i) {
+		paths.push_back(fresh(("probe_many_" + std::to_string(i)).c_str()));
+	}
+	{
+		ManyIndexes m(fs, journal);
+		for (int i = 0; i < N; ++i) {
+			Shard shard(pin(m.pool, paths[i], LOGGED), LOGGED);
+			if (i % 2 == 0) {
+				engine::sync_wait(shard.add_document(make("Ka", "a")));
+				CHECK_TRUE(engine::sync_wait(shard.commit()));
+			}
+		}
+		many_report("created (half written and committed)", fs, m, N);
+	}
+	{
+		ManyIndexes m(fs, journal);
+		for (int i = 0; i < N; ++i) {
+			Shard shard(pin(m.pool, paths[i], DB_OPEN), DB_OPEN);
+			(void)engine::sync_wait(shard.engine_for_read());
+		}
+		many_report("reopened and read", fs, m, N);
+	}
+	{
+		ManyIndexes m(fs, journal);
+		for (int i = 0; i < N; ++i) {
+			Shard shard(pin(m.pool, paths[i], LOGGED), LOGGED);
+			engine::sync_wait(shard.add_document(make("Kb", "b")));
+			CHECK_TRUE(engine::sync_wait(shard.commit()));
+		}
+		many_report("reopened, written and committed", fs, m, N);
+	}
+}
+
 int main(int argc, char** argv) {
 	struct Case { const char* name; void (*fn)(); };
 	const Case cases[] = {
 		{"test_smoke", test_smoke},
+		{"test_probe_many_clean_closes", test_probe_many_clean_closes},
+		{"test_probe_clean_close", test_probe_clean_close},
 		{"test_opening_never_waits_on_a_thread", test_opening_never_waits_on_a_thread},
 		{"test_concurrent_opens_are_one_flight", test_concurrent_opens_are_one_flight},
 		{"test_every_operation_takes_the_turn", test_every_operation_takes_the_turn},
