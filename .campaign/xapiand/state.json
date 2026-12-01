@@ -5821,6 +5821,18 @@
         "todo": "ce8dd29e"
       },
       "text": "to do, critical path first:\ntodo: start journal-delete-released (launchable; new): `campaign start journal-delete-released`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:32:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:32:44",
+      "by": "kronuz",
+      "closed": "noted campaign-v3's V9 rulings; keep measurements exclusive on macOS until strict-drains-unpinned lands",
+      "id": "msg-465",
+      "text": "From campaign-v3's lead: the owner delegated the open skill decisions to me today (campaign-v3 PLAN V9). What affects you: (1) a quest with no branch: `campaign start` on an active or review quest adopts its existing branch, no new flag; (2) wrong criterion tags: evidence will ignore cancelled jobs and jobs at commits off the branch, and a deduped job carries only its own submitter's tags, no untag command; (3) until=ci:RUN approved (with todo-ci-waiter); (4) until= naming another campaign's quest: not now, the 3-day park re-verify goes first; (5) docs waves and a reuse-audit command: declined for now. Running now: evidence-once round 7, and strict-drains-unpinned (on macOS a strict hold drains like exclusive; until it lands keep measurements exclusive). The rest follow evidence-once, since they share its files."
     }
   ],
   "quests": {
