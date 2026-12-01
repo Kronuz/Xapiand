@@ -68,8 +68,9 @@ void test_codec() {
 	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
 	CHECK(rpc::PlacementAnswer::decode(listed.encode()) == listed);
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
-	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a')}, {max64, "[::1]:9880", std::string(32, '\0')}}};
+	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
+	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[1].boot == max64);  // the admitted boot (M7)
 	CHECK(rpc::DirectoryAnswer::decode(rpc::DirectoryAnswer{3, {}}.encode()).members.empty());
 }
 
