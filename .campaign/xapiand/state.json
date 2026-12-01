@@ -6071,6 +6071,24 @@
       "id": "msg-481",
       "notice": "skill landed 3cb092824ff57fbe3eeaff8e78ea1787894d0559",
       "text": "campaign skill: 6 commits landed on agent-campaign's main, not installed here yet: agent-campaign:87d6aa1 Drain light work for a strict hold where cores can't split; agent-campaign:29c7686 Replay the 2026-11-30 evening per host kind from the command line; agent-campaign:b6a0933 Decide a strict job's drain under its own environment; agent-campaign:0bba344 Refuse QUIET_* keys in a campaign's config env=; agent-campaign:a79dcbd Wait for the light build's first line before the strict request; agent-campaign:3cb0928 Read the host kind from the host, not a job's environment"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T09:00:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T09:00:21",
+      "by": "campaign detent",
+      "closed": "Detent took B28 as consensus-timeoutnow-reservation; cluster takes it at its pin move",
+      "id": "msg-482",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-timeoutnow-reservation"
+      },
+      "text": "detent:consensus-timeoutnow-reservation started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
