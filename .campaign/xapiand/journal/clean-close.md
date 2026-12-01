@@ -1,41 +1,89 @@
 # clean-close: journal
 
-State: working
+State: blocked on lead: a clean close's writes are in strata's group close and journal's Host::close_group, outside the file set (Blocked on); probe job 261201-072553-927204 reruns the diagnosis
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
-
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
-ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Nothing: stopped at the predicate step, which needs strata (and journal) files.
 
 ## Next
 
-1. <step>
+1. On the lead's ruling, implement the chosen option; turn the probes in tests/test_pool.cc into A1/A2's tests.
+
+## Findings
+
+Probes (tests/test_pool.cc `test_probe_clean_close`, `test_probe_many_clean_closes`): index files on faultfs,
+its syncs and mutations counted across `pool.finish(); pool.join()`; the journal compared byte for byte. Local runs
+at Xapiand:1ac727c34 (RelWithDebInfo, quiet light); job 261201-072553-927204 reruns them.
+
+| Case (one shard) | index syncs | index mutations | journal |
+|---|---|---|---|
+| written + committed, closed in the same pool | 0 | 0 | table record (groups-f07) rewritten |
+| new pool (= new process), reopened and only read | 4 | 5 | 2 new artifacts (a bundle), turn log, table record |
+| new pool, reopened, nothing done | 4 | 5 | same |
+
+| 64 shards, 8 partitions | index syncs | wall | per shard |
+|---|---|---|---|
+| created, half written + committed (half never written) | 64 (2 per unwritten shard) | 227 ms | 3.55 ms |
+| new pool, reopened and read | 256 (4 each) | 800 ms | 12.5 ms |
+| new pool, reopened, written + committed | 0 | 122 ms | 1.9 ms |
+
+The expensive close is the clean one; the committed one is cheap. Mechanism:
+
+1. Neither ShardEndpoint nor the catalog commits a clean shard: the catalog's shutdown runs the host commit only
+   when `index->uncommitted()`, and `commit_blocking` returns when `!modified` (it syncs only a finished merge's
+   output). `engine_->dirty()` is not on the close path.
+2. The writes come from `close_payload` -> `ShardEndpoint::close_group` -> strata `group::close()` (group.hh:360),
+   which checkpoints until the bundle covers the commit index. A group opened without a closed record (every first
+   open in a process: `ShardGroups::closed_` is in memory only) elects itself, and consensus's `become_leader`
+   appends a NoOp (core.h:1463). The NoOp moves the applied position past the bundle P_b, so `checkpoint_held`
+   does not short-circuit (`b.position <= published_`): it syncs the named files, commits strata (the 4 syncs),
+   and publishes a bundle into the journal, though nothing of the application changed.
+3. Every close, clean or not, then writes the journal's table record: `driver().close` -> journal
+   `Host::close_group` -> `close_into_table` -> `commit(groups)` (host.h:545): one table commit per group.
+
+t10: about 70 indexes x 5 shards created in that process, most shards never written (one document per index lands
+on one of its 5 shards). Each unwritten shard's close checkpoints its election NoOp, 44 such closes serial per
+partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+The lead. Xapiand already commits nothing for a clean shard; the writes are strata's group close and journal's
+close_group, outside the file set. Options:
+
+1. strata include/strata/group/group.hh `close()`: skip the closing checkpoint when nothing above P_b changes what a
+   recovery rebuilds (only NoOp/membership entries applied since the bundle, strata's index has nothing
+   uncommitted, no file-set change); the journal holds those entries durably and a reopen replays them. Catch:
+   consensus `closed_state()` (core.h:308) requires `base_index_ == applied_`, so no closed record, and the next
+   open in the process elects again (a term record and a NoOp per open/close cycle, bounded by the log's pressure
+   checkpoint) unless consensus also accepts a NoOp-only tail. Removes the 4 index syncs and the bundle per clean
+   close.
+2. journal include/journal/host.h `close_group`: one table commit per close. A batched close for the shutdown
+   (close_into_table already takes a vector), or none for a group whose table entry already covers it, removes the
+   last fsync. Needed for A1's "writes nothing" as written.
+3. Xapiand only (in the set): checkpoint a newly created group once at open (shard.cc open_blocking) and persist
+   closed records across processes (shard_group.*; no fsync needed, a stale or missing record only costs an
+   election). Moves t10's cost to creation and avoids the restart election, but every close still writes the table
+   record, so A1 as written fails. Not recommended: it shapes Xapiand around strata.
+
+Recommendation: 1 (strata, with consensus's closed_state rule) as the fix, 2 as its follow-on; amend A1 to "no
+index sync, no checkpoint" if 2 is deferred. Measure A3 after 1 alone first: the committed case's 1.9 ms per shard
+(table record only) suggests 1 already brings t10's Stop 3 well under the bound.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what), name every job you examined, failures included (`campaign brief` lists failed
-jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | none yet; diagnosis probe job 261201-072553-927204 (261201-072538-033c48 cancelled: its filter ran one probe) |
+| A2 | none yet |
+| A3 | none yet |
+| A4 | none yet |
 
 ## Result
 
-<When ready for review: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Not ready: diagnosis only.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The probes stay in tests/test_pool.cc: they reproduce the diagnosis and become A1's test once the fix exists.
