@@ -95,6 +95,10 @@ public:
 
 	void updated(const std::string& uri, engine::rev version);
 
+	// Drops what the cache holds for the index at `path`, which a DELETE removed: its local schema and its default
+	// foreign schema, so a new index there loads its own (docs/mechanisms/index-delete.md).
+	void forget(std::string_view path);
+
 	void cleanup();
 
 	// Reads of schemas started (metadata and foreign), calls that awaited a read in flight, and the ones

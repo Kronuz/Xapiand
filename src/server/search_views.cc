@@ -51,6 +51,7 @@
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
 #include "database/schema.h"                // for Schema
+#include "database/schemas_lru.h"            // for SchemasLRU::forget
 #include "endpoint.h"                       // for Endpoints, Endpoint
 #include "epoch.hh"                         // for epoch::now
 #include "error.hh"                         // for error:name, error::description
@@ -1586,7 +1587,7 @@ delete_database_view(Request& request)
 		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
-				co_await db_handler.delete_document(id, 0, false);
+				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
 				found = true;
 			} catch (const engine::Error& error) {
 				if (error.kind != engine::errc::not_found && error.kind != engine::errc::doc_not_found) { throw; }
@@ -1594,6 +1595,7 @@ delete_database_view(Request& request)
 		}
 	}
 	XapiandManager::invalidate_settings(path);
+	XapiandManager::manager(true)->schemas->forget(path);
 	if (!found) {
 		throw engine::Error(engine::errc::not_found, "No such database: " + path);
 	}

@@ -1,7 +1,7 @@
 > Status: CURRENT (quest index-delete). `DatabasePool::drop` in `src/database/pool.cc`,
 > `ShardGroups::delete_group` in `src/database/shard_group.cc`, `delete_database_view` in
 > `src/server/search_views.cc`. Journal: `docs/mechanisms/host-delete.md` (`Host::delete_group`).
-> Tests: `tests/test_index_delete.cc`.
+> Tests: `tests/test_index_delete.cc`, `tests/test_index_delete_http.py` (a live node).
 
 # Deleting an index (how it works)
 
@@ -62,7 +62,12 @@ both. Deleting `twitter` never touches `twitter/user`.
 The shards go first, then the settings documents (the index's, and each shard's when there are
 several): a `DELETE` retried after a crash between them resolves the shards from the settings,
 finds them gone, and removes the settings. `.xapiand` and its indexes are refused (`400`), and so is
-an index with a shard on another node.
+an index with a shard on another node. The settings documents are deleted whatever their version.
+
+Last, the view forgets what the process caches of the index: its settings (`invalidate_settings`)
+and its schemas (`SchemasLRU::forget`: the local schema at `<index>/` and the default foreign one at
+`.xapiand/indexes/<index>`, which the settings document held). A new index at the path then loads
+its own schema; without the forget it would extend the deleted index's.
 
 ## Limits
 

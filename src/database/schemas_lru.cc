@@ -931,6 +931,30 @@ SchemasLRU::updated(const std::string& uri, engine::rev version)
 
 
 void
+SchemasLRU::forget(std::string_view path)
+{
+	L_CALL("SchemasLRU::forget({})", repr(path));
+
+	const std::string keys[] = {
+		std::string(path) + "/",
+		strings::format(".xapiand/indexes/{}", strings::replace(path, "/", "%2F")),
+	};
+	{
+		std::lock_guard<std::mutex> lk(schemas_mtx);
+		for (const auto& key : keys) {
+			schemas.erase(key);
+		}
+	}
+	{
+		std::lock_guard<std::mutex> lk(versions_mtx);
+		for (const auto& key : keys) {
+			versions.erase(key);
+		}
+	}
+}
+
+
+void
 SchemasLRU::cleanup()
 {
 	L_CALL("SchemasLRU::cleanup()");
