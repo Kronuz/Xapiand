@@ -60,7 +60,7 @@ case $name in
 		node_test test_a_write_during_a_delete_waits_for_it
 		;;
 	no-recovery)     # F3: a start leaves the pending deletes
-		mutate src/database/pool.cc 's/\tfinish_drops\(\);\n\tfinish_index_deletes\(\);\n/\tfinish_drops();\n/' $'\tfinish_index_deletes();\n}'
+		mutate src/database/pool.cc 's/\tfinish_drops\(\);\n\tfinish_index_deletes\(\);\n/\tfinish_drops();\n/' $'\tfinish_index_deletes();'
 		node_test test_a_delete_killed_at_each_step
 		;;
 	schema-epoch)    # F4: a schema load caches what it read before a forget
