@@ -36,6 +36,8 @@
 //   placement  nodes without the root read the index records the root holds, through the
 //              placement RPC and their cache: equal after a create from any node, a record
 //              replaced at the root, a join, a leave and the root's restart
+//   departure_voters  M6's concurrent-leave guard at a root of three voters: 20 rounds of 5 leaves
+//              issued together at the leader, 8 active nodes at rf 6; each round exactly 2 pass
 //   joincap    the join pool (M4, A14): 8 joiners from one address and the 9th refused, none
 //              evicted; 64 at once and the 65th refused; an address past 10 a second delayed;
 //              idle slots freed 10 s after their accept
@@ -472,6 +474,82 @@ void test_root_grow() {
 		std::printf("root_grow: node %llu dropped its replica: %s\n", static_cast<unsigned long long>(n), dropped ? "yes" : "no");
 	}
 	std::printf("root_grow: voters %s once node 5 left\n", text(root_of(c[1])).c_str());
+}
+
+// A12's concurrent-leave guard over a root of three voters (B24): each leave commits over the
+// network, so its check must count the leaves still pending. 20 rounds of 5 leaves of recorded
+// nodes issued together at the root leader, 8 active nodes at rf 6: exactly 2 pass, 3 are refused
+// naming the index.
+void test_departure_voters() {
+	using Departure = rpc::DepartureAnswer;
+	Cluster c(false, true, 3, true);
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, {1, 2, 3}, voters_of(c[1])); }, 20s));
+	NodeId lead = 0;
+	const auto leading = [&] {
+		for (NodeId n = 1; n <= 3; ++n) {
+			const auto r = c[n].node->root()->replica();
+			if (r && r->leader && r->voter) {
+				lead = n;
+				return true;
+			}
+		}
+		return false;
+	};
+	CHECK(until(leading, 10s));
+	auto* root = c[lead].node->root();
+	const auto add = [&](NodeId n) {
+		membership::Root::Record r{"node" + std::to_string(n), "127.0.0.1:" + std::to_string(8880 + n), "127.0.0.1:9", {}};
+		r.pin.fill(static_cast<unsigned char>(n));
+		std::promise<std::optional<std::uint64_t>> p;
+		c[lead].node->at_home([&] { root->record(n, r, [&p](std::optional<std::uint64_t> v) { p.set_value(v); }); });
+		return p.get_future().get().has_value();
+	};
+	constexpr std::uint32_t rf = 6;
+	constexpr std::size_t want_fakes = 5;  // with the 3 running nodes, 8 active
+	std::set<NodeId> fakes;
+	NodeId next = 4;
+	for (; fakes.size() < want_fakes; ++next) {
+		CHECK(add(next));
+		fakes.insert(next);
+	}
+	{
+		std::promise<bool> p;
+		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.has_value()); }); });
+		CHECK(p.get_future().get());
+	}
+	const auto names = [](const Departure& d, const std::string& what) { return d.reason.find(what) != std::string::npos; };
+	int rounds_ok = 0;
+	for (int round = 0; round != 20; ++round) {
+		for (; fakes.size() < want_fakes; ++next) {
+			CHECK(add(next));
+			fakes.insert(next);
+		}
+		const std::vector<NodeId> leaving(fakes.begin(), fakes.end());
+		std::vector<std::promise<Departure>> answers(leaving.size());
+		c[lead].node->at_home([&] {
+			for (std::size_t i = 0; i != leaving.size(); ++i)
+				root->leave(leaving[i], {}, [&answers, i](Departure d) { answers[i].set_value(d); });
+		});
+		std::size_t passed = 0, named = 0;
+		for (std::size_t i = 0; i != leaving.size(); ++i) {
+			const auto d = answers[i].get_future().get();
+			if (d.state == Departure::State::leaving || d.state == Departure::State::drained) {
+				++passed;
+				fakes.erase(leaving[i]);
+			} else if (d.state == Departure::State::refused && names(d, "twitter (6 copies)") && names(d, "the 5 that would remain")) {
+				++named;
+			} else {
+				std::fprintf(stderr, "departure_voters: round %d node %llu: %s %s\n", round, static_cast<unsigned long long>(leaving[i]),
+							 rpc::name(d.state), d.reason.c_str());
+			}
+		}
+		CHECK_EQ(passed, std::size_t(2));
+		CHECK_EQ(named, leaving.size() - passed);
+		rounds_ok += passed == 2 && named == leaving.size() - passed;
+	}
+	CHECK_EQ(rounds_ok, 20);
+	CHECK(voters_of(c[lead]).size() == 3);
+	std::printf("departure_voters: %d of 20 rounds passed exactly 2 of 5 leaves at a root of %zu voters\n", rounds_ok, voters_of(c[lead]).size());
 }
 
 // A10, B21: a root voter's leave hands its replica off before it retires, the leader's too:
@@ -1120,7 +1198,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_leave", test_root_leave}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_leave", test_root_leave}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
