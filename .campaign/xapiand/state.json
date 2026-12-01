@@ -12880,6 +12880,35 @@
       "updated": "2026-11-20T02:17:14",
       "worktree": ""
     },
+    "delete-intent-sync": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/index_delete.*",
+        "tests/test_index_delete*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "The delete intent follows the flush mode and refuses a torn file",
+      "updated": "2026-12-01T13:15:34"
+    },
     "dir-shared-lock": {
       "accepted": {
         "correctness": {
