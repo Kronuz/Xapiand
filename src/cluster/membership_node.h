@@ -172,6 +172,7 @@ class Membership {
 	void keepalive(NodeId to);
 	void answered(NodeId from, const rpc::KeepaliveAnswer& answer);
 	void missed(NodeId to);
+	void hurry();
 	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);
 	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root);
@@ -203,7 +204,8 @@ class Membership {
 	bool running_ = false, seeding_ = false, fetching_ = false, inflight_ = false;
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
-	unsigned misses_ = 0;
+	NodeId root_seen_ = 0;  // the root replica's leader last adopted: a new one is adopted once
+	unsigned hurry_ = 0;    // keepalives left this tick to send at once on a miss or a redirect
 	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::vector<rpc::RootMember> root_members_;                // applied with it

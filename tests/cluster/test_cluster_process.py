@@ -18,6 +18,11 @@ leave          node leave on the founder, the root's leader, once the root grew 
                restarted directory is never admitted; the last node's leave is refused `root` (A12)
 founder_emptied five nodes restart with the founder's directory emptied: four serve from their state,
                it joins as node 6; the CA key is on root members alone (A10)
+leader_changes 20 rounds each killing the root leader's host: a hot copy started at once exits
+               `duplicate` within 3 s and is never admitted; the killed host is admitted again (A11;
+               red, not registered: B29)
+leader_restart three rounds each killing the root leader's host, which restarts from its state and
+               is admitted again (A10, A11)
 
   test_cluster_process.py XAPIAND_BINARY CASE
 """
@@ -766,12 +771,131 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         check(joined.findall(one.text()) == ["6"], f"it joined as node 6, a new node ({joined.findall(one.text())})")
         made.append(create_at_leader(nodes))
         files, strays, holders = ca_key_scan(nodes, key)
-        check(not files and not strays and holders, f"the CA key is on root members alone after ({files}, {strays}, {sorted(holders)})")
+        check(
+            not files and not strays and holders,
+            f"the CA key is on root members alone after ({files}, {strays}, {sorted(holders)})",
+        )
     finally:
         for node in nodes:
             node.stop()
         for log in root.glob("*.log"):
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def root_leader(nodes: list[Process], seconds: float = 15.0) -> Process | None:
+    """The running node that leads the root: the one whose `token list` answers."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        for p in nodes:
+            if p.process.poll() is None and p.token("list").returncode == 0:
+                return p
+        time.sleep(0.1)
+    return None
+
+
+def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: bool = True) -> None:
+    """A11 (M7, B15) across root leader changes: six nodes, the root on five; 20 rounds, each
+    killing the root leader's host and starting at once a hot copy of the node holding no root
+    replica. The new leader counts every admitted boot heard at its election, so each copy exits
+    `duplicate` within 3 s of its first admission request, is never admitted and opens no group;
+    the killed host restarts from its state and is admitted again."""
+    names = [f"node{i}" for i in range(1, 7)]
+    ports = {name: free_port() for name in names}
+    seeds = [arg for name in names for arg in ("--seed", f"127.0.0.1:{ports[name]}")]
+    skip = shutil.ignore_patterns("control.sock")
+    nodes: dict[str, Process] = {}
+    copies: list[Process] = []
+
+    def start(name: str, token: str | None = None) -> Process:
+        old = nodes.get(name)
+        p = Process(
+            binary,
+            root,
+            name,
+            ["--cluster-port", str(ports[name]), "--no-multicast", *seeds],
+            token=token,
+            http=old.http if old else None,
+        )
+        nodes[name] = p
+        return p
+
+    def admitted(p: Process) -> list[str]:
+        return re.findall(r"cluster: admitted node \d+ \(admission (\d+)\)", p.text())
+
+    try:
+        one = start("node1")
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        for name in names[1:]:
+            check(start(name, token).ready(), f"{name} joins")
+        live = list(nodes.values())
+
+        def members() -> int:
+            return sum((p.data / ".xapiand" / "root").exists() for p in live)
+
+        check(until(lambda: members() == 5, 30.0), "five nodes hold root replicas")
+        time.sleep(5.0)  # the learners' promotion to five voters has no log line
+        plain = [p for p in live if not (p.data / ".xapiand" / "root").exists()]
+        check(len(plain) == 1, f"one node holds no root replica ({[p.name for p in plain]})")
+        if not plain:
+            return
+        original = plain[0]
+        shutil.copytree(original.data, root / "copy", ignore=skip)
+        took: list[float] = []
+        for r in range(rounds):
+            leader = root_leader(list(nodes.values()))
+            if not check(leader is not None and leader is not original, f"round {r + 1}: a root leader answers"):
+                break
+            assert leader is not None
+            leader.process.kill()
+            leader.process.wait()
+            if not copies_too:
+                time.sleep(2.5)  # the new leader's window for the killed boot (M7) closes
+                before = len(admitted(leader))
+                back = start(leader.name)
+                check(
+                    back.ready(30.0) and until(lambda b=back, n=before: len(admitted(b)) > n, 30.0),
+                    f"round {r + 1}: {leader.name}, killed as the leader, restarts and is admitted again",
+                )
+                continue
+            name = f"copy{r}"
+            shutil.copytree(root / "copy", root / name)
+            copy = Process(
+                binary,
+                root,
+                name,
+                ["--cluster-port", str(free_port()), "--no-multicast", *seeds],
+                node_name=original.name,
+            )
+            copies.append(copy)
+            began = None
+            if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):
+                began = time.monotonic()
+            code = copy.exited(15.0)
+            took.append(time.monotonic() - began if began else -1.0)
+            check(
+                code not in (None, 0) and "refused: duplicate" in copy.text() and 0 <= took[-1] <= 3.0,
+                f"round {r + 1}: the hot copy exits {code} naming `duplicate` {took[-1]:.2f} s after it began admitting",
+            )
+            check(not admitted(copy), f"round {r + 1}: the copy is never admitted")
+            check(not (copy.data / ".xapiand" / "groups").exists(), f"round {r + 1}: the copy opens no group")
+            check(original.process.poll() is None, f"round {r + 1}: the original runs on")
+            before = len(admitted(leader))
+            back = start(leader.name)
+            check(
+                back.ready(30.0) and until(lambda b=back, n=before: len(admitted(b)) > n, 30.0),
+                f"round {r + 1}: {leader.name}, killed as the leader, restarts and is admitted again",
+            )
+            shutil.rmtree(copy.data, ignore_errors=True)
+        if copies_too:
+            print(f"  copies' exits: max {max(took, default=0):.2f} s over {len(took)} rounds", flush=True)
+        check(
+            len(admitted(original)) == 1 and original.process.poll() is None,
+            "the original was admitted once and runs on",
+        )
+    finally:
+        for node in [*nodes.values(), *copies]:
+            node.stop()
 
 
 def test_admission(binary: str, root: Path) -> None:
@@ -816,7 +940,7 @@ def test_admission(binary: str, root: Path) -> None:
         shutil.copytree(two.data, root / "copy", ignore=skip)
         copy = start("copy")
         hello = None
-        if until(lambda: "admitting" in copy.text() or copy.process.poll() is not None, 15.0, 0.01):
+        if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):
             hello = time.monotonic()
         code = copy.exited(15.0)
         took = time.monotonic() - hello if hello else -1.0
@@ -1038,6 +1162,8 @@ def main() -> int:
         "admission": test_admission,
         "peers": test_peers,
         "founder_emptied": test_founder_emptied,
+        "leader_changes": test_leader_changes,
+        "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
@@ -1049,7 +1175,8 @@ def main() -> int:
             for log in sorted(root.glob("*.log")):
                 print(f"--- {log.name} (last 40 lines)")
                 print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
-        shutil.rmtree(root, ignore_errors=True)
+        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+            shutil.rmtree(root, ignore_errors=True)
     if FAILURES:
         print(f"{len(FAILURES)} checks FAILED", file=sys.stderr)
         return 1

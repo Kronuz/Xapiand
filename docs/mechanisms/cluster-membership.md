@@ -207,7 +207,7 @@ Events and what each does:
 | keepalive from an unadmitted boot | | answered (the leader's address and version), never `heard`: a copy cannot replace the original's entry | unchanged |
 | kill (any state) | gone | nothing; silence counts | the window closes 2 s after the last keepalive, then the next start is admitted |
 | clean stop | `release(node, boot)` before the transport stops | clears `boot` when it is this boot | the next start is never `duplicate` |
-| root leader change | asks the next member for the leader (500 ms deadlines) | a new table, every admitted boot counted heard at the election | `duplicate` for 2 s from the election |
+| root leader change | at the first missed keepalive asks the next member at once (500 ms deadlines, at most two such asks a tick); a root replica's new leader is adopted once, and answers name it; with no member left, the seeds again | a new table, every admitted boot counted heard at the election | `duplicate` for 2 s from the election |
 | hourly refresh | `admit` with the saved number again | as `admit` | a backup older than one refresh is `stale` |
 | hello from a peer | | each end's `check_boot`: refuses a peer boot other than the admitted one in the directory it holds; a hello newer than that directory passes and starts a fetch | `duplicate` to the dialer |
 
@@ -332,13 +332,14 @@ Proofs planned, one test and one mutant per claim:
 |---|---|---|
 | the root grows to 3 and 5 voters as nodes join, and back when they leave | `cluster_server_root_grow` (in process, 5 nodes): the configuration after each join and leave | `voters-fixed-1` |
 | a learner catches up and holds the records | the same: every member votes and applies what the leader applied | `learner-unopened` |
-| no node is special (A10) | `cluster_process` `founder_emptied` as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only node 1 opens a root) |
+| no node is special (A10) | `cluster_process` `founder_emptied` (built) as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only the founder's replica reopens at start) |
+| a killed root leader's host restarts and is admitted again | `cluster_process` `leader_restart`: three rounds, each killing the leader's host | `leader-follow-reverted` (the leader its replica names is re-adopted forever, the seeds never dialed) |
 | members find a restart from their state | `cluster_process` `peers` (built): three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone, down; they elect and serve | `peers-undialed` |
 | a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
 | a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
 | a root member's leave hands its root role off (B21) | `cluster_server_root_leave`: the leaving voter (the leader) is replaced, then retired | `leave-keeps-root` |
 | concurrent leaves see each other (A12's guard over a root committing over the network) | `cluster_server_departure_voters`: 20 rounds of 5 leaves at the leader of three voters, exactly 2 pass | `check-then-mark` (`committed-view` passes: each prepare waits for a read index that already covers the previous leave's commit, so the pending list is empty in practice; it stays for a read index that does not) |
-| the CA key is on root members alone | `cluster_process` `founder_emptied`: a byte scan of every state directory | `ca-key-kept` |
+| the CA key is on root members alone | `cluster_process` `founder_emptied` (built): a byte scan of every state directory for a base64 line of the key | `ca-key-kept` |
 
 The root's 50 ms heartbeat is one group's, the root's, once per cluster: no index or shard adds
 a heartbeat to it, so its cost does not grow with indexes.

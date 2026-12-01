@@ -127,7 +127,9 @@ void Membership::serve() {
 				call->post([call] { call->fail(rpc::Status::unavailable, "membership stopped"); });
 				return;
 			}
-			rpc::KeepaliveAnswer answer{leading() ? self_ : leader_, version_, leading() ? root_->epoch() : root_epoch_};
+			// A root replica's leader is fresher than the one this node keepalives to.
+			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_;
+			rpc::KeepaliveAnswer answer{known, version_, leading() ? root_->epoch() : root_epoch_};
 			auto reply = [call](rpc::KeepaliveAnswer a) { call->post([call, a] { call->reply(a.encode()); }); };
 			if (!leading()) {
 				reply(answer);
@@ -382,9 +384,14 @@ void Membership::tick() {
 		if (leader_ == self_) {
 			leader_ = 0;
 		}
-		if (!leader_ && root_ && root_->leader()) {
-			leader_ = root_->leader();
+		// A root replica's new leader is adopted once; when it does not answer, members and seeds are asked.
+		if (const NodeId r = root_ ? root_->leader() : 0; r != root_seen_) {
+			root_seen_ = r;
+			if (r && r != self_) {
+				leader_ = r;
+			}
 		}
+		hurry_ = 2;
 		const NodeId to = leader_ ? leader_ : contact_;
 		if (!to) {
 			dial_next();
@@ -503,7 +510,6 @@ void Membership::keepalive(NodeId to) {
 }
 
 void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
-	misses_ = 0;
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
 		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
@@ -517,6 +523,9 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	}
 	if (answer.leader && answer.leader != self_) {
 		leader_ = answer.leader;
+		if (answer.leader != from) {
+			hurry();  // a redirect: the leader is asked at once
+		}
 	} else if (!leader_) {
 		// A member that knows no leader is no way to one: the next member is asked, else the seeds
 		// again, so two nodes that found each other first never keep asking each other alone.
@@ -554,13 +563,32 @@ std::optional<NodeId> Membership::next_member(NodeId after) const {
 }
 
 void Membership::missed(NodeId to) {
-	// Another member names the leader it knows; with none left, the seeds again.
-	if (to == leader_ && ++misses_ < options_.timing.suspect_after) {
+	// Another member names the leader it knows, asked at once; with none left, the seeds again.
+	if (to == leader_) {
+		leader_ = 0;
+	}
+	contact_ = next_member(to).value_or(0);
+	if (contact_) {
+		hurry();
+	} else {
+		dial_next();
+	}
+}
+
+// A keepalive at once, not at the next tick, at most twice a tick: after an election, a node
+// finds the new leader within a keepalive deadline or two, inside the leader's 2 s window (M7).
+void Membership::hurry() {
+	if (!hurry_ || !running_ || refused_ || inflight_ || saving_ || leading()) {
 		return;
 	}
-	misses_ = 0;
-	leader_ = 0;
-	contact_ = next_member(to).value_or(0);
+	--hurry_;
+	post([this] {
+		if (running_ && !refused_ && !inflight_ && !saving_ && !leading()) {
+			if (const NodeId to = leader_ ? leader_ : contact_) {
+				keepalive(to);
+			}
+		}
+	});
 }
 
 void Membership::fetch(NodeId from, std::uint64_t known) {

@@ -83,7 +83,7 @@ endforeach()
 # The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND)
-	foreach(c single tokens three multicast_two rejoin admission leave peers founder_emptied)
+	foreach(c single tokens three multicast_two rejoin admission leave peers founder_emptied leader_restart)
 		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 	endforeach()
