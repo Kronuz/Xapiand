@@ -497,8 +497,21 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read this round's jobs (State); on B24's pass, A10 as the root-replica table says (Groups binding, root repair,
-   peers, cold admission), with the proof table's tests and mutants.
+1. Read 261201-014529-5726cc. Then A10 as ruled (B24), in commits each with its tests:
+   a. `cluster::Groups` (src/cluster/groups.*): per transport loop a `strata::group::loop` on that loop's
+      scheduler; one journal host for every transport group at `.xapiand/journal`, its IO off the loops
+      (consensus's AsioCompletionDriver, as bench/netlab/node.cc); `open_of`/`member_of` from each group's
+      configuration; Send by `send_message` (peer incarnation -> node by the membership), `on_deliver` to
+      `Driver::receive`, transfers and fetch for installs; `store`/`forget` per group. RootRecords keeps its
+      records index in `.xapiand/root/records` (the role marker) and drops its loop thread and journal host;
+      Node::start opens the root after the loops run. Every current cluster test passes on it (lone voter).
+   b. Root repair at the leader: `plan(nullptr, voters(active))` each interval, steps by change_membership and
+      transfer_leadership; the directory answer's `root` list; a named learner opens the root as a joiner;
+      a removed one closes it and deletes `.xapiand/root`. Tests `root_grow`, `root_leave`; mutants
+      voters-fixed-1, learner-unopened, leave-keeps-root; `departure_concurrent` over three voters
+      (committed-view).
+   c. `peers` file, `cold` request with `cold_check`, `ca.key` deletion, root timing; process cases
+      `founder_emptied`, `cold_lagging`, `leader_changes`; mutants as the note's proof table.
 2. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
 3. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
