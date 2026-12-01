@@ -1,6 +1,6 @@
 # prospect-min-should-match: journal
 
-State: ready for review (A1-A3 have evidence; head prospect fdd3ecd, code dc6eb1d)
+State: waiting on jobs 261130-224503-a1d86c 261130-224456-a2603c 261130-224457-6d0c26 261130-224459-b76589 (review fixes F1, F2, F4; head prospect 885f786)
 Quest: .campaign/xapiand/quests/prospect-min-should-match.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,34 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Correctness review fixes (review: CHANGES), head prospect `885f786`:
+- F1 (blocking): a threshold of 0 is none. `min_competitive()` is 0 until the collector fills or a
+  floor seeds it; a full collector's tie rule leaves it at nextafter(k-th, -inf) in one segment, so
+  "full" is not the condition: "above 0" is, as every doc-at-a-time path already tests. Class:
+  bulk top-k comparisons of a bound against `c.min_competitive()` without `> 0`. Swept by grep:
+  the counted window's probe check (search.hh ~1924, F1) and the term's reordered-group path
+  (`collect_groups`: tail, group and block checks; a boost-0 term returned no hits there,
+  pre-existing). All others already guard (`min > 0`, `min_ > 0`, or `while (min_ > 0 ...)`).
+  Tests in `zero_scores()`: m = 1..4 with the two costliest clauses scaled to 0, bulk and doc at a
+  time, counted and not, k above the match count; a boost-0 term in a reordered 20,000-document
+  segment (groups > 1), k = 10 and all. Fails-without: 261130-224456-a2603c (mutant ref
+  `mutant/msm-zero-window` 47c2ef8, the window check unguarded), 261130-224457-6d0c26
+  (`mutant/msm-zero-groups` 07ae1ed, the group check unguarded). The block check has no reachable
+  zero-only case (a group's blocks share the term's boost); the tail check is a sweep mutant.
+- F2: `composite_windows()` runs check() (now with floor-seeded top-k, bulk and doc at a time,
+  counted and not) on the probe's 30,000-document corpus: the probe's failing query (AND of w4 and
+  w559 beside w1131, m = 2) and 12 random composite queries. Locally: window-global-from caught.
+  Four mutants added to `min_should_match_mutants.py` (window-global-from, the window's 0
+  threshold, the groups' 0 threshold and the tail's): 261130-224459-b76589.
+- F4: docs say `need` 1 is the same scorer with the same results (its window path keeps its
+  instructions).
+- F3 (follow-up, not done here beyond F2's section): `windows()` (40,000 documents) still uses
+  plain terms; composite children and floors over several windows now run on 30,000 documents in
+  `composite_windows()`.
+- Gate: build-test 261130-224503-a1d86c at 885f786.
+
+Earlier rounds:
 
 Round 1 plus the OR fill fix, head prospect `fd53fb2` (pushed). Jobs:
 - 261130-104839-cf4a59 build-test at fd53fb2 (A1).
@@ -22,7 +50,7 @@ Cancelled as superseded (at b584978): 261130-102907-59f160, 261130-102919-7b146b
 
 ## Next
 
-1. Review: the lead picks the lenses. Nothing else pending on this quest.
+1. When the jobs above pass: ready for review again (correctness recheck of F1, F2).
 
 ## Findings for the lead
 
@@ -78,6 +106,12 @@ At 200,000 documents, minimum match against the OR, 0 mismatches against the exh
   unresolved: rounds swing 0.53-1.71 in the A/B and the A/A.
 
 ## Rulings I made
+
+- F1's condition is `min_competitive() > 0`, not "the collector is full": the accessor's contract
+  is "0: nothing yet", a floor makes it positive before the collector fills, and a full one may hold
+  it at or just below 0, where skipping zero scores is never required for correctness.
+- The term's `collect_groups` fix (pre-existing on main, same comparison class) is fixed here, in
+  the file set, with a CHANGELOG "Fix:" line and its own fails-without.
 
 - API: `disjunction_scorer(children, need = 1)` (one OR, no second operator) and the builder
   `min_should_match(children, need)` in operators.hh. Null children count toward n (a segment
