@@ -33,6 +33,7 @@
 #include <memory>      // for std::shared_ptr
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <string_view> // for std::string_view
 #include <vector>      // for std::vector
 
 #include <asio/ssl/context.hpp>
@@ -100,10 +101,15 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name);
 // between founding and the root's first write); nullopt without ca.key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
 
+// The reason prefix of a join refusal that is no verdict on the token: the member knows no root
+// leader, or the leader did not answer or issue. The joiner waits and asks again.
+inline constexpr std::string_view join_unavailable = "unavailable: ";
+
 // Joins with `token` (its text) through the first of `seeds` that answers, saving the key before
 // the first request so a retry is the same node; waits between rounds, 100 ms doubling to 5 s,
-// telling `waiting` the cluster id it waits on, until `limit`. Throws JoinRefused for a refusal
-// (malformed or another version's token included), std::runtime_error past `limit`.
+// telling `waiting` the cluster id it waits on, until `limit`, also after a `join_unavailable`
+// refusal. Throws JoinRefused for any other refusal (malformed or another version's token
+// included), std::runtime_error past `limit`.
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  std::string detail, std::chrono::milliseconds limit,
 						  std::function<void(const std::string&)> waiting = {});

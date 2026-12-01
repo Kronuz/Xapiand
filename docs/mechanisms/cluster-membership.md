@@ -409,7 +409,10 @@ the certificate alone names the node and the cluster.
 
 A refusal reaches the joiner as consensus's `JoinRefused`: `token` for a secret no token has,
 `refused` with the reason (`expired`, `revoked`, `used`) for the rest, `malformed` or `version` for
-a token that is not version 2's text. Not yet: the run command's `--token`, the local socket's
+a token that is not version 2's text. A refusal whose reason starts `unavailable: ` (`join_unavailable`:
+the member knows no root leader, the leader did not answer or issue, or the admission did not commit)
+is no verdict on the token: the joiner waits and asks again, as for a seed that does not answer, so a
+member that just restarted and has not yet heard the root leader never turns a joiner away. Not yet: the run command's `--token`, the local socket's
 `token create/list/revoke`, and carrying a cluster of one's indexes (M3).
 
 ## Tests

@@ -229,6 +229,18 @@ struct Cluster {
 				return false;
 		return true;
 	}
+	// Formed, and settled: the root's records (nodes and its member list) stop moving for 1 s.
+	// Its version, or 0 when that does not happen within `limit`.
+	std::uint64_t settled(std::chrono::milliseconds limit = std::chrono::seconds(10)) {
+		const auto end = std::chrono::steady_clock::now() + limit;
+		while (std::chrono::steady_clock::now() < end) {
+			const auto v = nodes[0].version();
+			std::this_thread::sleep_for(std::chrono::seconds(1));
+			if (formed(v))
+				return v;
+		}
+		return 0;
+	}
 	// Each node's view, printed when a formation check fails.
 	void dump(const char* what) {
 		for (NodeId n = 1; n <= size; ++n) {
@@ -289,7 +301,9 @@ void test_forged() {
 		c.dump("forged formation");
 		CHECK(false);
 	}
-	const auto version = c[1].version();
+	// The settled version: the root records its member list after formation, a version of its own.
+	const auto version = c.settled();
+	CHECK(version != 0);
 	// Node 4: a genuine certificate of this cluster's CA; node 5: another CA's.
 	Host genuine(4), rogue(5);
 	genuine.open_alone(c.certs, "node4", cluster_id('X'));
@@ -351,13 +365,8 @@ void test_root() {
 	Cluster c(false);
 	// Formed, and settled: the root's records (nodes and its member list) stop moving.
 	CHECK(until([&] { return c.formed(); }, 5s));
-	std::uint64_t settled = 0;
-	CHECK(until([&] {
-		const auto v = c[1].version();
-		std::this_thread::sleep_for(1s);
-		settled = v;
-		return c.formed(v);
-	}, 10s));
+	const auto settled = c.settled();
+	CHECK(settled != 0);
 	const auto directory = c[1].node->at_home([&] { return c[1].node->membership().directory(); });
 	c.stop(1);
 	c.start(1);
@@ -554,11 +563,22 @@ void test_departure_voters() {
 
 // A10, B21: a root voter's leave hands its replica off before it retires, the leader's too:
 // leadership moves first, a replacement votes, and only then is the node retired.
-void test_root_leave() {
-	Cluster c(false, false, 4, true);
-	for (NodeId n = 1; n <= 4; ++n)
+// The leader (node 1) of a root over `size` nodes leaves, once the root settled or as soon as every
+// node is a member (the root still growing); the root after names the others alone.
+void root_leave_of(NodeId size, bool settled) {
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all, rest;
+	for (NodeId n = 1; n <= size; ++n) {
 		c.start(n);
-	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, {1, 2, 3, 4}, voters_of(c[1])); }, 20s));
+		all.insert(n);
+		if (n != 1)
+			rest.insert(n);
+	}
+	const std::size_t voters_before = size < 5 ? 3 : 5, voters_after = cluster::membership::root_voters(size - 1);
+	if (settled)
+		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, 20s));
+	else
+		CHECK(until([&] { return c[1].members() == size; }, 20s));
 	const auto before = voters_of(c[1]);
 	// The leader (node 1) leaves: when it is told it retired, the root no longer names it.
 	std::atomic<bool> retired{false};
@@ -567,7 +587,7 @@ void test_root_leave() {
 	// On node 1's home loop: the root leader's own copy of its records, which answered `drained`.
 	c[1].node->on_retired = [&] {
 		std::lock_guard hold(m);
-		for (NodeId n = 2; n <= 4; ++n)
+		for (NodeId n = 2; n <= size; ++n)
 			c[n].node->at_home([&] {
 				auto* root = c[n].node->root();
 				if (root->leader() == n)
@@ -584,10 +604,14 @@ void test_root_leave() {
 		std::fprintf(stderr, "root_leave: refused: %s\n", answer.reason.c_str());
 	CHECK(until([&] { return retired.load(); }, 20s));
 	if (!retired)
-		for (NodeId n = 1; n <= 4; ++n)
+		for (NodeId n = 1; n <= size; ++n)
 			std::fprintf(stderr, "root_leave: node %llu leader %llu root %s state %s\n", static_cast<unsigned long long>(n),
 						 static_cast<unsigned long long>(c[n].leader()), text(root_of(c[n])).c_str(),
 						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(1).state; })));
+	for (NodeId n = 1; !retired && n <= size; ++n)
+		if (const auto r = c[n].node->root()->replica())
+			std::fprintf(stderr, "root_leave: node %llu replica %llu applied %llu voter %d leader %d\n", static_cast<unsigned long long>(n),
+						 static_cast<unsigned long long>(r->incarnation), static_cast<unsigned long long>(r->applied), int(r->voter), int(r->leader));
 	if (!retired)
 		std::fprintf(stderr, "root_leave: node 1 member %d dir %d\n", int(c[1].node->at_home([&] { return c[1].node->root()->member(); })),
 					 int(std::filesystem::exists(c.dir / "root1")));
@@ -598,9 +622,29 @@ void test_root_leave() {
 			CHECK(node != 1);
 		std::printf("root_leave: voters %zu before with node 1, root %s when node 1 retired\n", before.size(), text(at_retired).c_str());
 	}
-	CHECK(until([&] { return c[2].leader() != 0 && c[2].leader() != 1 && c[2].leader() == c[3].leader() && c[3].leader() == c[4].leader(); }, 5s));
-	CHECK(until([&] { return voters_of(c[2]).size() == 3 && !voters_of(c[2]).contains(1) && root_is(c, {2, 3, 4}, voters_of(c[2])); }, 10s));
+	CHECK(until([&] {
+		const auto leader = c[2].leader();
+		for (NodeId n = 3; n <= size; ++n)
+			if (c[n].leader() != leader)
+				return false;
+		return leader != 0 && leader != 1;
+	}, 5s));
+	CHECK(until([&] { return voters_of(c[2]).size() == voters_after && !voters_of(c[2]).contains(1) && root_is(c, rest, voters_of(c[2])); }, 10s));
 	CHECK(before.contains(1));
+}
+
+void test_root_leave() {
+	root_leave_of(4, true);
+}
+
+// Three nodes: the root shrinks from three voters to one while its leader leaves.
+void test_root_leave3() {
+	root_leave_of(3, true);
+}
+
+// Three nodes, the leave asked while the root still grows to three voters.
+void test_root_leave_early() {
+	root_leave_of(3, false);
 }
 
 void test_standing() {
@@ -1198,7 +1242,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_leave", test_root_leave}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

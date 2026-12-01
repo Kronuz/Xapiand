@@ -350,8 +350,10 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				if (!id || id->cluster != token.cluster)
 					throw std::runtime_error("cluster: the joined identity does not load as the token's cluster");
 				return std::move(*id);
-			} catch (const JoinRefused&) {
-				throw;
+			} catch (const JoinRefused& e) {
+				if (e.fault != ct::JoinFault::refused || !e.reason.starts_with(join_unavailable))
+					throw;
+				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.reason;
 			} catch (const std::exception& e) {
 				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.what();
 			}

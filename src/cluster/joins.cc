@@ -43,6 +43,11 @@ jd::Certificate pem_certificate(const std::string& pem) {
 	return jd::Certificate(in ? PEM_read_bio_X509(in.get(), nullptr, nullptr, nullptr) : nullptr);
 }
 
+// A refusal the joiner answers by asking again (identity.h's join_unavailable).
+ct::JoinAnswer unavailable(std::string_view why) {
+	return ct::join_refusal(ct::JoinFault::refused, std::string(join_unavailable) + std::string(why));
+}
+
 } // namespace
 
 Joins::Joins(membership::RootRecords* root, NodeId self, Identity cluster, asio::any_io_executor home, task::scheduler_ref home_tasks,
@@ -73,7 +78,7 @@ void Joins::answer(JoinRequest request, std::function<void(JoinAnswer)> done) {
 	}
 	const NodeId to = leader_ ? leader_() : 0;
 	if (!to || to == self_) {
-		done(ct::join_refusal(ct::JoinFault::refused, "no root leader to ask"));
+		done(unavailable("no root leader to ask"));
 		return;
 	}
 	relay(std::move(request), to, false, std::move(done));
@@ -94,7 +99,7 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 			return;
 		if (!r || r->ca.empty()) {
 			found();
-			done(ct::join_refusal(ct::JoinFault::refused, "the root holds no CA yet"));
+			done(unavailable("the root holds no CA yet"));
 			return;
 		}
 		if (!issuer_ || r->ca != ca_) {
@@ -114,6 +119,8 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 					});
 					if (a.node)
 						co_return ct::Issuer::Assignment{a.node};
+					if (a.refusal == "unavailable")  // the root leader moved or failed to commit: ask again
+						co_return ct::Issuer::Assignment{0, ct::JoinFault::refused, std::string(join_unavailable) + "the root did not commit the admission"};
 					co_return ct::Issuer::Assignment{0, a.refusal == "token" ? ct::JoinFault::token : ct::JoinFault::refused, a.refusal};
 				});
 				ca_ = r->ca;
@@ -125,7 +132,7 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 		}
 		task::spawn(tasks_, issuer_->issue(std::move(request)), [alive, held = issuer_, done = std::move(done)](std::exception_ptr e, std::optional<JoinAnswer> a) mutable {
 			if (*alive)
-				done(e || !a ? ct::join_refusal(ct::JoinFault::refused, "the root leader failed to issue") : std::move(*a));
+				done(e || !a ? unavailable("the root leader failed to issue") : std::move(*a));
 		});
 	});
 }
@@ -155,7 +162,7 @@ void Joins::relay(JoinRequest request, NodeId to, bool redirected, std::function
 							  relay(std::move(request), failure->leader, true, std::move(done));
 							  return;
 						  }
-						  done(a ? std::move(*a) : ct::join_refusal(ct::JoinFault::refused, "the root leader did not answer"));
+						  done(a ? std::move(*a) : unavailable("the root leader did not answer"));
 					  });
 				  });
 }
