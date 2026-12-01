@@ -235,7 +235,7 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 			}
 			return;
 		case AdmissionOutcome::stale:
-			end(a);
+			(void)end;
 			return;
 		case AdmissionOutcome::duplicate:
 			if (admitted_) {
