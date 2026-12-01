@@ -734,7 +734,7 @@ option(TASK_COUNT_FRAMES "Count live task frames for the teardown tests" OFF)
 if (TASK_COUNT_FRAMES)
 	add_compile_definitions(TASK_COUNT_FRAMES=1)
 endif ()
-FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin consensus 901b677 and journal cf2bebb build with
+FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin consensus 6f7d92d and journal cf2bebb build with
 FetchContent_MakeAvailable(task)
 
 # varint: the LEB128 and serialize_length codec strata consumes; pinned here so one copy builds.
@@ -768,8 +768,8 @@ endif ()
 # journal, consensus and completion ahead of strata's pins: the flush mode PosixIO requires (journal-sync-mode,
 # D177) and Driver::leave's delete of a released replica (cluster B4).
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 834bbbd42b1a35cadd76f924b776d662d64bb53d)  # completion main: journal cf2bebb's pin
-FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG cf2bebb55aa9917286e0b37bd276d3f48bc95d5e)  # journal main: a released group's delete (consensus 901b677's pin)
-FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 901b677014c095fd4e7e28388d916d35e864f4b8)  # consensus main: Driver::leave deletes a released replica (B4), ahead of strata's deb12f7b
+FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG cf2bebb55aa9917286e0b37bd276d3f48bc95d5e)  # journal main: a released group's delete (consensus 6f7d92d's pin)
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 6f7d92db98b9796d79f77067ac0f9c01ea568dd0)  # consensus main: a TimeoutNow reserves a quorum-1 win (B28), ahead of strata's deb12f7b
 FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG a16bd14fa04581764c75a01e9cec84c16c4a65cf)  # strata main: quorum waiters answered at an index (strata-journal-behind); consensus deb12f7b: token v2 joins on the transport port
 FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
 FetchContent_MakeAvailable(prospect)
