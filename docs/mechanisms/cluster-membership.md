@@ -43,7 +43,7 @@ command. `tests/cluster/test_node.cc` runs it as a fake that commits each record
 `RootRecords` implements `Root` over `strata::placement`'s node records in the root group, a lone
 voter on the node that holds it, in a directory of its own (`journal/` and the records' index under
 `records/`), with a loop thread and a chore thread. A node record holds the keepalive's name, its
-addresses (the cluster port, then the HTTP port) and its pin; the directory record's strata version,
+addresses (the cluster port, then the HTTP port when it has one: strata refuses an empty address) and its pin; the directory record's strata version,
 which every node record write bumps, is the directory's version. Members are the nodes not
 `retired`.
 
@@ -170,7 +170,8 @@ the certificate alone names the node and the cluster.
   name, the CA certificate and key, and the tokens: id, the secret's SHA-256, expiry, uses left,
   revoked, and when it died. At most 1,024 are kept; dead ones go a day after they died, at a mint.
 - **A token** is consensus's version 2 text: the cluster id, the CA key's pin and a 32-byte secret.
-  `Node::mint_token` at the root leader adds one (`RootRecords::mint`); the root keeps the digest.
+  `Node::mint_token` at the root leader adds one (`RootRecords::mint`) and answers its id and text;
+  the root keeps the digest. `Node::revoke_token` revokes one by id (`RootRecords::revoke`).
 - **A join** (`join_cluster`): the joiner saves `node.key` before its first request, then runs
   consensus's DTJN0002 exchange with each seed in turn, 100 ms doubling to 5 s between rounds.
   Every member serves joins on its cluster port (`HostTransportOptions::join` to `Joins::request`):
@@ -206,7 +207,9 @@ by announcements), `forged` (another cluster's announcement naming a genuine nod
 cluster's naming another CA's node add no member; the second fails the TLS handshake, `tls`), `root` (node 1
 restarted reopens its records at the version and members it stopped with, and nothing is rewritten),
 `standing` (with the root leader stopped, nodes 2 and 3 are `down` within 2 s and stay `down` for 3 s
-while they answer each other, and `up` again after its restart). The multicast cases skip (77) where
+while they answer each other, and `up` again after its restart), `join` (a founder's token joins node 2,
+which forms and restarts from its files; `token`, `expired`, `used`, `malformed` and `revoked`
+refused by name; node 3's retry with its saved key is node 3 and spends no use). The multicast cases skip (77) where
 no interface carries multicast, except under CI.
 
 `tests/cluster/test_cluster_process.py` runs the server binary: `single` (no cluster option: the HTTP
