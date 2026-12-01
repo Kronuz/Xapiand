@@ -1,9 +1,34 @@
 # cluster: journal
 
-State: waiting on jobs 261201-022331-0e3e15 (A12 evidence: every cluster test at Xapiand:26860e5a7), 261201-022333-469729 (forged x20, crossed x5) and 261201-022335-004f2b (control same-contact). A10 goes to a fresh contributor from Next. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-032310-cc32f3 (A10 step (a) regression: every cluster test at Xapiand:2059e4ed2, the root on `Groups`). A10 steps (b) and (c) go to a fresh contributor from Next. B25 (async_check rows) for the lead. B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (19): fresh contributor. Recorded: A12's evidence 261201-022331-0e3e15 passed at Xapiand:26860e5a7 (every
+cluster test with the contact fix); A4's forged x20 and crossed x5 261201-022333-469729 passed; control
+261201-022335-004f2b (same-contact) failed as required (exit 8). The earlier failure 261201-014529-5726cc was the
+`forged` multicast-formation flake, fixed at Xapiand:26860e5a7 (Doing (18)). Merged master (Xapiand:1672ed5ac).
+A10 step (a), the `cluster::Groups` binding (src/cluster/groups.*), as B24 ruled: per transport loop a
+`strata::group::loop` on that loop's scheduler; one journal host for every group at `.xapiand/groups`
+(`NodeOptions::journal`; the server passes it for every node), its IO off the loops (AsioCompletionDriver over
+NativeCompletionQueue); one chore thread; `open_of` from the open each hosted group was stored with,
+`member_of` from its Driver's membership; Send to the node the membership names for the peer incarnation, else
+the node whose authenticated frames came from it (a joiner's leader); deliveries to `Driver::receive`, transfer
+frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served under one mutex so `forget`
+waits for a read in flight; `store`/`forget` per group on its loop. RootRecords lost its loop thread, chore thread
+and journal host: its records' index is `<root>/records`, its group rides `Groups`, and `open()` stores it on the
+transport. Node::start: Groups before the transport, loops, Groups' Drivers, the root opened, then the port served;
+stop: membership, the root closed on the running loops, the transport drained, Groups' Drivers ended, the loops.
+The root is still the lone voter on node 1: step (b) adds voters by repair. The note's "The root's records", "The
+node" and "Root replicas" say so.
+Code at Xapiand:2059e4ed2. Local under `quiet light` (build/, Ninja): every cluster test, 62 of 62 (process tests
+after R57: the first run put the journal at `.xapiand/journal` and the founder's token create failed `lock journal
+directory`). Not proven yet: the binding's sends, deliveries and fetches carry no frame until step (b) puts a
+second root member on the network (`root_grow` is their test). No mutant for step (a): it is a move with no new
+claim; its evidence is that nothing regressed. 261201-032301-018cb8 (same run, tagged A10) cancelled and
+resubmitted as 261201-032310-cc32f3 (A4, A12): A10 is not met by it.
+async_check `--strict` at this head: 10 unclassified (groups.*) and 2 rows over count (node.h, server.cc): B25.
 
 2026-12-01 (18): lead's message: evidence 261201-014529-5726cc FAILED, 58 of 59 passed and `cluster_server_forged`
 failed. Not the merge: the cluster code is the same at both commits, and the test failed 5 of 20 local runs at
@@ -508,25 +533,27 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read 261201-014529-5726cc. Then A10 as ruled (B24), in commits each with its tests:
-   a. `cluster::Groups` (src/cluster/groups.*): per transport loop a `strata::group::loop` on that loop's
-      scheduler; one journal host for every transport group at `.xapiand/journal`, its IO off the loops
-      (consensus's AsioCompletionDriver, as bench/netlab/node.cc); `open_of`/`member_of` from each group's
-      configuration; Send by `send_message` (peer incarnation -> node by the membership), `on_deliver` to
-      `Driver::receive`, transfers and fetch for installs; `store`/`forget` per group. RootRecords keeps its
-      records index in `.xapiand/root/records` (the role marker) and drops its loop thread and journal host;
-      Node::start opens the root after the loops run. Every current cluster test passes on it (lone voter).
-   b. Root repair at the leader: `plan(nullptr, voters(active))` each interval, steps by change_membership and
-      transfer_leadership; the directory answer's `root` list; a named learner opens the root as a joiner;
-      a removed one closes it and deletes `.xapiand/root`. Tests `root_grow`, `root_leave`; mutants
-      voters-fixed-1, learner-unopened, leave-keeps-root; `departure_concurrent` over three voters
-      (committed-view).
-   c. `peers` file, `cold` request with `cold_check`, `ca.key` deletion, root timing; process cases
-      `founder_emptied`, `cold_lagging`, `leader_changes`; mutants as the note's proof table.
+1. Read the step (a) evidence in State. Then A10 as ruled (B24), on `Groups`, in commits each with its tests:
+   b. Root repair at the leader: each interval `plan(nullptr, voters(active), report, nodes_of(view, liveness, now))`
+      (strata/placement/repair.hh; voters 1 below 3 active, 3 from 3, 5 from 5; `report` = the root Driver's
+      state: membership, leader incarnation) and run the step: `change` by `Driver::change_membership`,
+      `transfer` by `transfer_leadership`. The directory answer carries a `root` list (incarnation, node, role;
+      rpc codec + version). A node named learner in it holding no `.xapiand/root` creates `<root>/records` and
+      opens the group as a joiner (`configuration.voters` empty, `local` = its incarnation) on its `Groups`;
+      persist the incarnation in `.xapiand/root/incarnation` (recover needs the same FixedConfiguration). A
+      member removed: `forget`, close, delete `.xapiand/root` on the writer thread (and the journal group's rows:
+      `Host` delete; check journal's API). RootRecords must answer `leader()` as the node id of the leader
+      incarnation (membership lookup), not the incarnation. Every node of a test then needs `o.journal`.
+      Tests `cluster_server` `root_grow`, `root_leave` (in process, 5 nodes); mutants voters-fixed-1,
+      learner-unopened, leave-keeps-root; `departure_concurrent` over three voters (committed-view). `prepare_leave`
+      and `prepare_remove` refuse `root` only for a cluster of one (the table's row).
+   c. `peers` file (writer thread, dialed as seeds at start), `cold` request with `cold_check`, `ca.key` deleted
+      once `found` committed, root timing (Timing{50, 150, 250, 500, 60000}); process cases `founder_emptied`,
+      `cold_lagging`, `leader_changes`; mutants as the note's proof table.
 2. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
 3. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
-   group by `install_of` in `ShardGroups` (voters instead of the lone voter), and calls `route_write`.
+   group by `install_of` on `Groups` (voters instead of the lone voter), and calls `route_write`.
 4. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 5. The token join (M4) last; the cluster check's membership item (B8).
 
@@ -545,6 +572,23 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B25 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at A10 step (a)
+  reports 10 unclassified (src/cluster/groups.*) and 2 rows over count; 2 rows shrink. Rows as TSV (path, rule,
+  pattern, class, count, reason):
+  src/cluster/groups.cc	wait	thread\.join|std::promise	allow	2	Groups' chore thread is joined at its teardown, and on_loop waits for one step on a loop, from Node::start and Node::stop on the server's main thread, never a loop (cluster A10)
+  src/cluster/groups.cc	file	.	allow	2	Groups' constructor makes the journal directory and opens its host, from Node::start on the server's main thread before the loops run (cluster A10)
+  src/cluster/groups.cc	sleep	.	allow	1	Groups::stop polls each loop's Driver and journal turns ending, from Node::stop on the server's main thread, never a loop (cluster A10)
+  src/cluster/groups.cc	mutex	hold\(serves_mutex_\)	allow	3	the transport's fetch reader (on a loop) holds it through one group's serve, strata's bounded read of at most 64 KiB of a pinned install file, so forget() waits for a read in flight; store and forget take it on the group's loop once per open and close (cluster A10)
+  src/cluster/groups.h	file	.	allow	2	Groups takes the journal directory, a path, made in its constructor on the server's main thread (cluster A10)
+  src/cluster/node.h	file	.	allow	3	(existing reason) plus NodeOptions::journal, a path only (cluster A10)
+  src/cluster/server.cc	file	.	allow	6	(existing reason) plus the journal path passed to the Node, a path only (cluster A10)
+  src/cluster/membership_root.cc	file	.	allow	3	(unchanged reason; the journal directory moved to Groups)
+  src/cluster/membership_root.cc	sleep	.	allow	2	open() waits for the root's election (at most 2 s) and close() for in-flight calls, from Node::start and Node::stop on the server's main thread (cluster R23, A10)
+  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	2	blocking() waits on the root group's work on its loop, and close() for one step on the home loop, from Node::start and Node::stop on the server's main thread, never a loop (cluster R23, A10)
+  The fetch reader's read is consensus's design (FetchReader is synchronous, on the connection's loop) and strata's
+  `serve` (one file read, at most 64 KiB, only during an install). Options: (a) the rows as worded; (b) the reader
+  posts the read to the writer thread and answers async: needs consensus's FetchReader to take a callback (consensus
+  repo). Recommendation (a): installs are rare (a learner's catch-up) and the read is bounded.
 - B24 ruled (lead, 2026-12-01, msg-4): the root-replica table passes; build it. (1) voters 1/3/5 by strata's
   repair; (2) one `cluster::Groups` for every transport group, B4's shards to use it unchanged; (3) `peers` saved
   and dialed at start; (4) a `cold` request with the saved admission number; (5) `ca.key` deleted once the
@@ -674,11 +718,11 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:2a86e7c2e: the map from any node (placement RPC, cache, create from a non-root node, a replace at the root, join, leave, root restart): 261130-173625-724534; control 261130-173630-575134 (placement-keeps-cache). At Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:e59cd52b2: every cluster test 261130-213538-8e3be1 (passed). At Xapiand:caeb4c610 (M4, re-filed under A7-A9 below): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet). The multicast formation flake (forged 5 of 20 at Xapiand:4d57be9fa): fixed at Xapiand:26860e5a7, forged x20 and crossed x5 261201-022333-469729; control 261201-022335-004f2b (same-contact) |
+| A4 | at Xapiand:e59cd52b2: every cluster test 261130-213538-8e3be1 (passed). At Xapiand:caeb4c610 (M4, re-filed under A7-A9 below): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet). The multicast formation flake (forged 5 of 20 at Xapiand:4d57be9fa): fixed at Xapiand:26860e5a7, forged x20 and crossed x5 261201-022333-469729 passed; control 261201-022335-004f2b (same-contact) failed as required (exit 8) |
 | A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
-| A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the forged flake, fixed there) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
+| A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 passed (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the `forged` multicast-formation flake, fixed at Xapiand:26860e5a7) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
 | A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b passed; controls all killed: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-223618-a0f88d, 261130-230405-13bc24, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230414-973fbc, 261130-230416-865425, 261130-230419-adec5f (B19: tick-paced replaces full-teardown). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
 | A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
@@ -695,6 +739,12 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R57 (A10 step a): `Groups`' journal is `.xapiand/groups`, not B24's `.xapiand/journal`: that directory is the local
+  write path's own journal host (`JOURNAL_DIRECTORY`, src/database/shard_group.h), and two hosts cannot lock one
+  directory (the process tests failed `lock journal directory`). B4 merges them when shard groups move onto `Groups`.
+- R58 (A10 step a): one chore thread per `Groups` for every hosted group's apply and checkpoints (the root alone
+  today); B4 decides whether shard groups need a pool.
 
 - 2026-12-01: master's engine::TermStatistics (shard.h, one shard, 32-bit df) and the search's per-index sums stay two
   types: the sums are 64-bit since they can pass one shard's doccount. Mine is renamed `IndexTermStatistics`; shard.h is
