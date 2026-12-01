@@ -23,7 +23,7 @@ file means no limit). Current use is measured on Linux too. Found by the D187 pl
   MemTotal - MemAvailable used, MemAvailable free), tested with a fixture file; and positive
   values on the running platform: the suite check.
 - A3 [ci] system's CI is green on every platform it runs.
-- A4 Each Xapiand memory metric that reads these functions is named for what it measures, on every
+- A4 [manual] Each Xapiand memory metric that reads these functions is named for what it measures, on every
   platform: the contributor lists each metric with its source per platform in the journal, and any
   metric whose meaning differs by platform (for example `xapiand_total_virtual_memory_used`) goes to
   the lead as a finding. Metric names are Xapiand's, outside this quest's files.
