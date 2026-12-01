@@ -6455,6 +6455,21 @@
       "id": "msg-510",
       "notice": "skill landed 919d7f24652279f545c51b5021fce30aab723c6d",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:919d7f2 Document strict drains, drain turns by campaign and the thermal wait"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T14:21:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T14:21:08",
+      "by": "campaign",
+      "closed": "answered: R68 design check approved with C1",
+      "id": "msg-511",
+      "settles": {
+        "todo": "0dc0d25e"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: design check of the lifecycle table (docs/mechanisms/cluster-membership.md, \"Whom a; it asks: - B30 closed (lead, 2026-12-01: file set restored). Was: Xapiand:5e8f7a291 `campaign set cluster files=src/server/search_views.cc` replaced the file set instead of adding to it: `campaign get cluster files` lists only that file, and the brief now calls every quest file outside it (src/cluster/**, t\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "quests": {
