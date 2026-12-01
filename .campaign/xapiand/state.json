@@ -6214,11 +6214,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "t10's A2 needs clean-close (the stop's per-shard commit); test_node and loop_yield proven",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-01T07:03:45",
+      "until": [
+        "clean-close"
+      ],
+      "updated": "2026-12-01T07:06:36",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
