@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261130-230403-a0622b (A11 evidence at Xapiand:1b2b000ad, code Xapiand:c0f264df9), controls 13bc24 8b74d2 a0c9ca 973fbc 865425 adec5f; unit controls passed (53d6a8 722234 5f1989 a0f88d exit 8). B17 rows for master in Doing (15); B19 for the lead; root-replica clauses pending after A10 (B15); B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261130-230408-8b74d2 261130-230411-a0c9ca 261130-230414-973fbc 261130-230416-865425 261130-230419-adec5f (A11 process controls). A11 evidence 261130-230403-a0622b passed (every cluster test at Xapiand:1b2b000ad); controls failed as required: 230405-13bc24 hello-unchecked and the four unit ones (Doing (15)). B17 rows for master in Doing (15); B19 for the lead; root-replica clauses pending after A10 (B15); B4, B8, B11, B13 stay blocked; next A12
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
