@@ -5665,6 +5665,93 @@
         "todo": "de5cff2c"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261201-000206-fc8fe5, 261201-000209-abb840, 261201-000211-4233ff, 261201-000213-84c377, 261201-000215-db5f31, 261201-000217-c0ffbe, 261201-000220-d1fe5f, 261201-000222-094a0d, 261201-000224-255781, 261201-000226-eb3df2, 261201-000229-b6e1ae, 261201-000231-9f7176 and 261201-000233-ccc422, which passed 29 min ago; new): `campaign status cluster`, read them, or park it with a reason\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 21 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:23:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:23:50",
+      "by": "campaign",
+      "closed": "answered on the record (message to index-delete); contributor already building, fix-round tests pass (1893b3)",
+      "id": "msg-453",
+      "settles": {
+        "todo": "a841676a"
+      },
+      "text": "to do, critical path first:\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; listed 26 min): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:29:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:29:08",
+      "by": "campaign",
+      "closed": "landed manifest-log-timing at strata:58dca8ef",
+      "id": "msg-454",
+      "settles": {
+        "todo": "dd27da4d"
+      },
+      "text": "to do, critical path first:\ntodo: resume manifest-log-timing (its journal waits on jobs 261201-001754-93df18, 261201-001742-3f98e8, 261201-001806-25e24d, 261201-001808-2cbc42, 261201-001810-e00afd, 261201-001812-a7af7b and 261201-001814-72d381, which passed 65 min ago; new): `campaign status manifest-log-timing`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:34:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:34:16",
+      "by": "campaign",
+      "closed": "cluster B24 answered (message to cluster, contributor told directly); format-freeze held until cluster lands (owner decision open, default hold)",
+      "id": "msg-456",
+      "settles": {
+        "todo": "e7634653"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: design check of the lifecycle table (B24, \"Root replicas\" in docs/mechanisms/cluster-membership.md, Xapiand:68cc53e82); waiting on jobs 261201-012948-a1922a (A12 evidence: every cluster test at Xapiand:333baca9d) and 261201-012951-db42a6 (A12 control check-then-mark). B4, B8, B11, B13 stay blocked; it asks: - B24 (lead, design check): A10's root replicas add a mechanism, so the table comes first: \"Root replicas (A10, D151, D5)\" in docs/mechanisms/cluster-membership.md (Xapiand:68cc53e82), with the proofs planned per claim. Choices in it for the check: (1) root voters 1 below 3 active nodes, 3 from 3,\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason\ntodo: start format-freeze (launchable; new): `campaign start format-freeze`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:46:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:46:13",
+      "by": "lead",
+      "closed": "Xapiand does not talk to detent-authority or detent-relay (no reference in src/ or harness/); nothing to change",
+      "id": "msg-457",
+      "text": "detent lead: relay-mirror-idle-wake landed at Detent:4f607f4e. Contract change (D165): detent-authority's long-poll replies now carry the authority's seal stamp in a response header, and detent-relay's mirror waits on upstream change instead of polling (idle authority 1.5% -> 0.14% of a core). If xapiand talks to detent-authority or a relay over HTTP, nothing is required of you; tell me if you parse those replies."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:50:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:50:10",
+      "by": "campaign",
+      "closed": "format-freeze held until cluster lands (owner decision 1 open, default hold: the freeze review must see cluster's formats); recheck at cluster's landing",
+      "id": "msg-458",
+      "settles": {
+        "todo": "8491431a"
+      },
+      "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 16 min): `campaign start format-freeze`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T02:21:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T02:21:37",
+      "by": "campaign",
+      "closed": "format-freeze set blocked with its reason (held until cluster lands)",
+      "id": "msg-459",
+      "settles": {
+        "todo": "b2706d80"
+      },
+      "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 47 min): `campaign start format-freeze`, or park it with a reason"
     }
   ],
   "quests": {
@@ -5933,6 +6020,39 @@
         "owner"
       ],
       "updated": "2026-11-20T05:28:38"
+    },
+    "arm64-flakes": {
+      "accepted": {},
+      "after": [],
+      "base": "7bc220445d561064a18798964913afb52b755645",
+      "branch": "quest/xapiand/arm64-flakes",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_loop_yield.cc",
+        "tests/test_node.cc",
+        "harness/lua_bounds.py",
+        "harness/gate7c_rows.sh",
+        "docs/perf/arm64-flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "active",
+      "title": "Root-cause master's arm64 flakes",
+      "updated": "2026-12-01T02:29:48",
+      "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
       "accepted": {
@@ -15968,11 +16088,15 @@
       "milestone": "Phase 8",
       "needs": [],
       "provides": [],
+      "reason": "held until cluster lands so the freeze review sees cluster's formats (owner decision open, lead default hold, 2026-12-01)",
       "repo": "../strata",
       "risk": "critical",
-      "status": "planned",
+      "status": "blocked",
       "title": "The freeze-readiness review before the first release",
-      "updated": "2026-11-20T18:28:33"
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-01T02:21:54"
     },
     "format13": {
       "accepted": {},
@@ -23557,18 +23681,52 @@
         "test/manifest_log_test.cc",
         "test/manifest_log_mutants.py"
       ],
-      "journal": "../Xapiand-wt/xapiand/manifest-log-timing",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-01T01:29:32",
+          "ci": {
+            "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+            "runs": [
+              46605774161
+            ]
+          },
+          "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+          "criteria": {
+            "A1": "261201-001754-93df18",
+            "A2": "261201-002517-46cfa4; fails without: 261201-001742-3f98e8, 261201-001806-25e24d, 261201-001808-2cbc42, 261201-001810-e00afd, 261201-001812-a7af7b, 261201-001814-72d381",
+            "A3": "[artifact] comments in test/manifest_log_test.cc at the replay_cost header (`struct cost`), the deletes lambda (\"A3's shape\") and at_bound (\"SR2 at the reader's bound\"): each names what it counts (operator new bytes or allocations), the healthy figure and the regression's"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-001754-93df18",
+              "level": "light",
+              "seconds": 353.4,
+              "state": "done",
+              "what": "manifest-log-timing check build-test at 58dca8ef6703"
+            }
+          ],
+          "final": true,
+          "from": "732c8a052cdfbefd32983ad908ab1a9d2fea9092",
+          "reason": "",
+          "tested": "58dca8ef6703db28b6f50e08410c423551f4428e"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata manifest_log bounds work, not wall-clock ratios",
-      "updated": "2026-12-01T00:19:38",
-      "worktree": "../strata-wt/xapiand/manifest-log-timing"
+      "updated": "2026-12-01T01:29:37",
+      "worktree": ""
     },
     "manifest-replay-flake": {
       "accepted": {},
