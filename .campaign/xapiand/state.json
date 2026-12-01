@@ -13001,7 +13001,60 @@
       "worktree": ""
     },
     "delete-intent-sync": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-01T15:36:34",
+          "base": "e904515c62c927449610c1daee8daf218793f762",
+          "blobs": {
+            "docs/mechanisms/index-delete.md": "100644:269537938f927532d7534fd405ca505c0313447f",
+            "src/database/index_delete.cc": "100644:7f14a030a918d0a3494d1e21340ef2a87a4e197b",
+            "src/database/index_delete.h": "100644:5f2934781c2dd7cb71f917c6fb279f5a88e2a5a8",
+            "tests/test_index_delete.cc": "100644:591522d880ea34f6484b7d56c4365c0d1dd5a332",
+            "tests/test_index_delete_mutants.sh": "100755:cf5e18d68fb78b2af0ef801d112a9738bcba83a0"
+          },
+          "by": "review",
+          "commit": "5bf69de72f2999233772351f10c50ad042ec7495",
+          "criteria": "1d0342e689474a79",
+          "diffs": {
+            "docs/mechanisms/index-delete.md": "f958a5110b775e7b",
+            "src/database/index_delete.cc": "966a8e3f59b90ae6",
+            "src/database/index_delete.h": "75071cea2bfa0329",
+            "tests/test_index_delete.cc": "44a37e6abb7c5f22",
+            "tests/test_index_delete_mutants.sh": "120eaf7a23f9fb62"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "bash /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/delete-intent-sync/.scratch/xapiand/review-delete-intent-sync-correctness/ordering_mutants.sh",
+                  "commit": "641ce37506af9bdb99690726a5095f242af973aa",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "src/**",
+                    "tests/**",
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "config.h.in",
+                    "package_config.h.in"
+                  ],
+                  "job": "261201-145648-b3ebf1",
+                  "level": "light",
+                  "seconds": 3.8,
+                  "state": "done",
+                  "what": "F1 confirming probe: the reviewer's ordering mutants (sync-after-rename, no-name-order) are all killed"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "a9650a18cc28e70eb069a5bfc6f1aa142c9e435b",
+          "reviewed": "0022390dfa786d42132c1c926902949b5aa3066e",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "e904515c62c927449610c1daee8daf218793f762",
       "branch": "quest/xapiand/delete-intent-sync",
@@ -13030,7 +13083,7 @@
       "risk": "high",
       "status": "review",
       "title": "The delete intent follows the flush mode and refuses a torn file",
-      "updated": "2026-12-01T14:20:23",
+      "updated": "2026-12-01T15:36:34",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "dir-shared-lock": {
