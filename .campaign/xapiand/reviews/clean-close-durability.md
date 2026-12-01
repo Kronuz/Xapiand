@@ -87,3 +87,40 @@ Options for F1, none of them chosen here:
   out a lone voter with a leaving member.
 - I did not verify that the note's cited job numbers inside the PROBE log lines match its tables
   beyond the graceful-stop lines and the Σclose/8 spans.
+
+## Re-check (Commit: 3e05b761f)
+
+Verdict: CHANGES
+
+The scope was `git diff 9245b659a..3e05b761f -- docs/mechanisms/clean-close.md`, checked against
+F1-F3 at the same pins. Nothing was built.
+
+| ID | Status | Reason |
+|---|---|---|
+| F1 | partly closed, blocking | Option 1 is sound where the note states it. The table record is the checkpoint's own manifest. That manifest is aligned, so it passes `restore_checkpoint`'s `sequence == base_sequence` check (journal.h:634) and its artifact binding (journal.h:488, 665-666). The entry's base moves to the last record's sequence, and the log forgets the ballot batches through it. Gap: the recovery merge is stated only for "a group recovered from its table record". A reopen from the table restages `entry->manifest` as the group's first checkpoint record (journal.h:609-610). Once that record is in the log, the next recovery takes the log path (journal.h:617-621), not the table path (journal.h:604-612). Crash case: reopen in a new process, the restaged record becomes durable, then kill -9 before the T+1 ballot persists. If the merge runs only on the table path, recovery takes the bundle's T-1 and the election reuses T. msg-490 rules that term reuse unsound. |
+| F2 | closed | The check runs once the group leads at E, after `caught_up`, with `chunked_term(id) < E`. It covers the kill -9 mid-upload case. A same-process reopen keeps the closed term, so a live upload survives (core.h:342, 752). The fallback is a no-op Command at E, which retires the commands too, because `effects` retires before its kind check (shard_group.cc:247-258). See N4 for where the hook lives. |
+| F3 | closed | (c) is now limited to Stop 3 after `finish()`, and sweep evictions keep their per-close commit (catalog.hh:844-860). The five staged-window cases are defined. A staged entry stays open and resident, so a slot commit writes it open and `.at()` finds it. A hold withdraws its staged record. Park skips staged groups. `commit_closes()` takes only the records still staged, so no `forget` reaches a reopened group. A failed commit leaves the entries in doubt and the log unforgotten. |
+
+Q2, where a table record and a log hard state disagree:
+
+- Record T, bundle T-1 (the close over a ballot). The merge takes T. That holds on the table path
+  and fails on the log path after a reopen: F1's open part.
+- Log above the record (after a reopen, a T+1 ballot follows the restaged record). Batch replay
+  raises the term, and `validate_hard` accepts it because the term only grows (storage.h:286-292).
+  No ambiguity.
+- Equal terms. Votes cannot differ within a term (storage.h:291). The record's `durable_` commit
+  equals the base, and the bundle's commit is no higher than it. No ambiguity.
+- A crash between the table commit and the forget. The table is closed, so recovery takes the
+  table path, and the log records at or below the entry's base are retired. Equal hard state. Safe.
+
+Q2, a journal close that accepts superseded hard-state batches. The journal cannot inspect batch
+bytes, so the guard is consensus's. `closed_state()` (core.h:329-333) requires base == applied ==
+commit and no persist in flight. The new rule adds base == last. Together these mean consensus's
+durable state is exactly the bundle plus `durable_`. Even a batch that once carried a log mutation
+since truncated holds nothing a recovery needs. So superseding is safe under that guard, and the
+note's extra "no log mutation" condition is redundant but harmless.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| F1-r | yes | gap | The merge of hard states covers only the table path. A table reopen restages the manifest into the log, and a crash before the next ballot then recovers through the log path. | journal.h:604-612, 609-610, 617-621; note (b) "Recovery", (d) "After the table record" | Say that recovery merges the hard state carried by any checkpoint record's manifest, on the log path as well as the table path. Add a (d) row: reopened from the table in a new process, the restaged record durable, kill -9 before the T+1 ballot, and the open recovers T. Test: that sequence, with a mutant that merges only on the table path and so elects T again. |
+| N4 | no | nit | The note puts the RoleChanged sink at shard_group.cc:83. The empty sink is strata's (group.hh:83, `operator()(GroupId, RoleChanged) const {}`). F2's check therefore needs strata to forward role changes, or Xapiand to read `driver().state()` after open. The strata file list names neither. | strata group.hh:83; shard_group.cc:75-90 | Add the forward to strata's file list, or name the polling alternative. |
