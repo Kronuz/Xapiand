@@ -19846,6 +19846,8 @@
     "journal-delete-released": {
       "accepted": {},
       "after": [],
+      "base": "d999ae2ce99596a07abdff0363890f2625a8fec7",
+      "branch": "quest/xapiand/journal-delete-released",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -19892,6 +19894,7 @@
           ]
         }
       ],
+      "journal": "../Xapiand-wt/xapiand/journal-delete-released",
       "landed": [],
       "lenses": [
         "durability"
@@ -19903,9 +19906,10 @@
       ],
       "repo": "../journal",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Host::delete_group also deletes a released group",
-      "updated": "2026-12-01T03:30:09"
+      "updated": "2026-12-01T03:30:15",
+      "worktree": "../journal-wt/xapiand/journal-delete-released"
     },
     "journal-group-delete": {
       "accepted": {
