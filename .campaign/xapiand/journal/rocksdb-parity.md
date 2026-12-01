@@ -1,6 +1,6 @@
 # rocksdb-parity: journal
 
-State: ready for review
+State: waiting on jobs 261130-160514-a7b698 261130-160518-7c5290 261130-160528-530109 261130-160537-62cd82; blocked on lead: merge pending/rocksdb-parity/d7-tests (two test files outside the file set)
 Quest: .campaign/xapiand/quests/rocksdb-parity.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -125,6 +125,42 @@ Launch 1 (2026-11-24): first commit, gap table, one strata-only task.
      "Measured" step 2 and "Why 64" on the exclusive rows). Docs only after the suite's 5f3ec344;
      not pushed (a push restarts CI).
 
+9. Launch 3 (2026-11-30): task 7 landed (strata:f5645094); strata main merged (fast-forward to
+   strata:98834302). Job 261130-083235-1ce080 (5 trials at the head, read): tenx1 fillrandom 1.009
+   [0.892, 1.127] tie, so step 2's open row closed with no regression.
+   Task choice: 5 (D7, one admission bound per log). Largest gap a strata-only change closes:
+   `wal` p99.99 130-193x (gap table), caused by one record a group a turn (design "Tails").
+   journal's half (6187a32, repeat sealer calls) is already in strata's pin (journal:9c7e31c), so
+   the diff is strata's alone. Task 3 (disk 39.5x) and 2 (peak memory 3.4x) need journal diffs
+   through Detent's lead; 6 needs journal's `covers`; 11 adds a public API.
+
+10. Task 5 (D7) at strata:b756dd38 (code, index_test, ab.py `packed` set + p99.9/p99.99 columns,
+   design "How it works (task 5, built)"):
+   - One admission bound per log in `turn_sealer` (`admitted_` in record_cost units against the
+     driver's half room); joins past it wait in arrival order (`turn_sealer::ticket`, a FIFO under
+     `admit_mu_`, waiting through `await_sealed` so D5's cohort counts them); `log_state::seal`
+     drops the one-record-a-group-a-turn gate and hands every record that fits. Checkpoint
+     records take the same bound; `detach_log` drops unsealed charges.
+   - First build: seal lag 2 (a record missed its next turn): a seal frees room mid-pass, and a
+     record admitted with it in a group the pass had not reached took the pass's room. Fix: passes
+     are counted (`pass_`, before `commit`), each record carries its admission pass, a pass seals
+     only earlier ones, and a join into an open record of an earlier pass closes it first.
+   - Local (quiet light, build-t): `index_test packed-turn` 1 writer: 42 turns, seal lag 1, sync
+     worst 2 turns, 150 records (3.6 a turn; one a turn before); 8 writers: seal lag 1, sync worst
+     2. Also pass: test_large_tx, test_ryw, test_checkpoint_window, test_barrier_cohort,
+     test_reopen_loops.
+   - Out-of-set tests that encode one record a group a turn (fail at b756dd38):
+     standalone_turn_log t8 (two near-command records split at admission now: the second join
+     writes the first's turn inline) and `lag` (worst <= 2 records: now the bound's records), and
+     test_reopen_damaged chunk_covered (100 KiB run packs into the log's last turn, so the flipped
+     bit reads as a torn tail; 200 KiB keeps two turns). Fixed on `pending/rocksdb-parity/d7-tests`
+     (strata:682e12a9, on b756dd38, pushed); locally both pass (lag worst 8, bounds 4 and 6).
+   - Mutant `mutant/rocksdb-parity/per-group-bound` (strata:b0660b79, pushed): the bound per group.
+   - Jobs: mutant 261130-160514-a7b698 (must fail at index_test.cc:547, seal lag); suite at
+     682e12a9 261130-160518-7c5290; strict smoke 261130-160528-530109 and exclusive A/B with A/A
+     261130-160537-62cd82 (A = 98834302, B = b756dd38, `packed` set: wal1 fillseq, fillrandom,
+     overwrite, sync1 fillrandom batch 1 and 100; `pmset -g therm` printed before and after).
+
 ## Next
 
 0. Read 261130-083235-1ce080 (runs set, 5 trials, at the head): tenx1 fillrandom within its A/A ->
@@ -210,7 +246,14 @@ journal test, before it lands):
 
 ## Blocked on
 
-Nothing. (The file-set widening and the run-cap question were settled by the lead: tier-test
+- Lead: merge `pending/rocksdb-parity/d7-tests` (strata:682e12a9) into the quest branch, or widen
+  the file set to `test/standalone_turn_log_test.cc` and `test/test_reopen_damaged.cc`. Recommend
+  the merge (as 7ba472a4 did): the tests assert the per-group cap D7 replaces. Until then the suite
+  at the quest head fails those two.
+- Lead (non-blocking): the mechanism note belongs in `docs/mechanisms/` (architecture book), which
+  is outside the file set; for now it is the design's "How it works (task 5, built)".
+
+Earlier: nothing. (The file-set widening and the run-cap question were settled by the lead: tier-test
 fixes merged at strata:7ba472a4; the cap follows the layout, step 7.)
 
 ## Evidence
@@ -232,6 +275,13 @@ unchanged. Notes: `docs/mechanisms/sorted-runs.md`, `docs/perf/search-runs.md`; 
 `bench/kv/probes/rocksdb-parity/runs-readall.sh`, `search-runs.sh`.
 
 ## Rulings I made
+
+- Task 5 charges `record_cost` (the driver's own check), not `turn_framed_bytes`: the latter adds
+  half a block per record and would cap a log at about 850 small records a turn (8,000 today).
+- A pass seals only records admitted before it began (fix for seal lag 2); the cost is a record
+  boundary at each pass per writing group, one header more a turn.
+- Host-staged records (a reopened group's table record) stay uncharged: rare, and at worst one
+  record slips one turn (stated in the design as a limit).
 
 - Layout cap: the number lives on `segment_policy` (the layout's existing declaration of its read
   shape), not a new trait; `merge_policy::run_cap` names 64 once, and a bare `merge_policy` keeps
