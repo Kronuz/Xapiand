@@ -6028,6 +6028,21 @@
         "todo": "67251821"
       },
       "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review; waiting on jobs 261201-073018-11acac (ASan probes), 261201-074811-e85666, 261201-074814-c701ec, 261201-074817-029df5, 261201-074819-ea4a66 (t10 Stop 3 timing: quiet/8 hogs x checkpoint/skipped) for (e); then launch its durability review; listed 17 min): `campaign set clean-close status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T08:00:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T08:00:24",
+      "by": "campaign",
+      "closed": "clean-close blocked by the lead on the timing jobs",
+      "id": "msg-479",
+      "settles": {
+        "todo": "40d08aae"
+      },
+      "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review; waiting on jobs 261201-074811-e85666 261201-074814-c701ec 261201-074817-029df5 261201-074819-ea4a66 (t10 Stop 3 breakdown for the note's (e)); then launch its durability review; listed 28 min): `campaign set clean-close status=review`"
     }
   ],
   "quests": {
