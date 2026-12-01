@@ -141,7 +141,7 @@ void Membership::serve() {
 			return;
 		}
 		post([this, call] {
-			rpc::DirectoryAnswer answer{version_, {}};
+			rpc::DirectoryAnswer answer{version_, {}, root_members_};
 			for (const auto& [node, member] : directory_) {
 				answer.members.push_back(member);
 			}
@@ -367,7 +367,7 @@ void Membership::tick() {
 			});
 		}
 		if (root_->version() > version_) {
-			apply(root_->version(), root_->members());
+			apply(root_->version(), root_->members(), root_->root_members());
 		}
 		root_moved(root_->epoch());
 		// The leader records itself as it records every node it hears.
@@ -577,7 +577,7 @@ void Membership::fetch(NodeId from, std::uint64_t known) {
 					  post([this, answer = std::move(answer)] {
 						  fetching_ = false;
 						  if (answer && answer->version > version_) {
-							  apply(answer->version, answer->members);
+							  apply(answer->version, answer->members, answer->root);
 						  }
 					  });
 				  });
@@ -605,7 +605,7 @@ void Membership::route(const rpc::DirectoryAnswer::Member& m) {
 	});
 }
 
-void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members) {
+void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root) {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> next;
 	for (const auto& m : members) {
 		next.emplace(m.node, m);
@@ -628,6 +628,7 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 		}
 	}
 	directory_ = std::move(next);
+	root_members_ = std::move(root);
 	const bool newer = version != version_;
 	version_ = version;
 	if (admitted_ && !refused_ && !hello_version_) {
@@ -681,7 +682,7 @@ void Membership::record(NodeId node, Root::Record r) {
 		}
 		recording_.erase(node);
 		if (version && running_ && leading() && root_->version() > version_) {
-			apply(root_->version(), root_->members());
+			apply(root_->version(), root_->members(), root_->root_members());
 		}
 	});
 }

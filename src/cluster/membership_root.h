@@ -23,6 +23,8 @@
 // The root group's node records as membership's Root (docs/mechanisms/cluster-membership.md):
 // strata::placement's node records (M1, M5) in the root group, which the node's Groups hosts: its
 // journal is the Groups' one, and the records' index is under records/ of the root's directory.
+// A node holds a root replica while the root's configuration names it (A10, "Root replicas"):
+// the founder's at founding, a learner's once the directory names it, none once it no longer does.
 
 #pragma once
 
@@ -31,6 +33,7 @@
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint64_t, std::uint32_t
 #include <filesystem>  // for std::filesystem::path
+#include <functional>  // for std::function
 #include <map>         // for std::map
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
@@ -43,6 +46,7 @@
 #include "cluster/membership_node.h"  // for Root
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
+#include "strata/placement/repair.hh"  // for strata::placement::liveness
 
 namespace cluster {
 class Groups;
@@ -61,23 +65,44 @@ struct RootSnapshot {
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
+	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
 };
+
+// The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
+std::size_t root_voters(std::size_t usable) noexcept;
 
 // strata::placement's view as Root's answer: retired nodes are no members.
 class RootRecords final : public Root {
   public:
-	// `home` is the membership's loop: Root's calls and `done` run there. `cluster` names the group,
-	// which `groups` hosts; `directory` holds its records' index.
+	// `home` is the membership's loop: Root's calls and `done` run there; `work` is a thread off
+	// the loops, where a replica is opened as a joiner or dropped. `cluster` names the group, which
+	// `groups` hosts; `directory` holds this node's replica: its incarnation and records' index.
 	RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
-				asio::any_io_executor home, std::chrono::milliseconds refresh = std::chrono::milliseconds(250));
+				asio::any_io_executor home, asio::any_io_executor work,
+				std::chrono::milliseconds refresh = std::chrono::milliseconds(250));
 	~RootRecords() override;
 	RootRecords(const RootRecords&) = delete;
 	RootRecords& operator=(const RootRecords&) = delete;
 
 	// Blocking, from a thread that is not a loop, once the loops and `groups` run, before start()
-	// and before the membership starts: opens the group, recovering what its journal holds, and
-	// reads its records once, so Root answers from them at once.
-	void open();
+	// and before the membership starts: reopens the replica `directory` holds, recovering what its
+	// journal holds, or with `found` and none held founds the root as its lone voter (incarnation
+	// 1); a lone voter's records are read once, so Root answers from them at once.
+	void open(bool found);
+	// On the home loop: the root's members as the applied directory names them. Named with no
+	// replica here, this node opens one as a joiner; holding one it is not named by, it drops it.
+	void named(std::vector<rpc::RootMember> root);
+	// On the home loop: whether this node holds a replica.
+	bool member() const noexcept { return group_ != nullptr; }
+	// From a thread that is no loop: this node's replica as its Driver knows it, none without one.
+	struct Replica {
+		std::uint64_t incarnation = 0, applied = 0;
+		bool voter = false, leader = false;
+	};
+	std::optional<Replica> replica();
+	// Set before start(), on the home loop: the keepalive table repair reads at the leader; unset,
+	// no repair runs.
+	std::function<strata::placement::liveness()> liveness;
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
@@ -88,6 +113,7 @@ class RootRecords final : public Root {
 	std::uint64_t version() const override { return snapshot_.version; }
 	std::uint64_t epoch() const override { return snapshot_.epoch; }
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
+	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;
 	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) override;
@@ -147,14 +173,23 @@ class RootRecords final : public Root {
 	void refresh();
 	void arm();
 	void take(RootSnapshot s);
+	void repair();
+	void join(std::uint64_t incarnation);
+	void drop();
+	void changed();
 
-	std::unique_ptr<Group> group_;
+	Groups& groups_;
+	std::filesystem::path directory_;
+	kronuz::consensus::Identity cluster_;
+	std::unique_ptr<Group> group_;  // the home loop's once started
 	NodeId self_;
-	asio::any_io_executor home_;
+	asio::any_io_executor home_, work_;
 	std::chrono::milliseconds every_;
 	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
 	RootSnapshot snapshot_;  // the home loop's
-	bool refreshing_ = false, opened_ = false;
+	std::vector<rpc::RootMember> named_;  // the home loop's: the last list named() heard
+	bool refreshing_ = false, repairing_ = false, opened_ = false;
+	std::atomic<bool> changing_{false}, closed_{false};  // a join or drop under way; close() ran
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 

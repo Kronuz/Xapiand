@@ -33,6 +33,7 @@
 
 #include <chrono>         // for std::chrono::steady_clock, std::chrono::milliseconds
 #include <cstdint>        // for std::uint8_t, std::uint64_t
+#include <map>            // for std::map
 #include <optional>       // for std::optional
 #include <unordered_map>  // for std::unordered_map
 #include <vector>         // for std::vector
@@ -77,6 +78,9 @@ public:
 	bool duplicate(std::uint64_t node, std::uint64_t admitted, std::uint64_t boot, Clock::time_point now) const;
 
 	std::size_t size() const noexcept { return entries_.size(); }
+	Clock::time_point elected() const noexcept { return elected_; }
+	// The nodes the last sweep judged down, each with when it was last heard (or expected).
+	std::map<std::uint64_t, Clock::time_point> down() const;
 
 private:
 	struct Entry {

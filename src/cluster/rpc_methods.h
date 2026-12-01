@@ -38,6 +38,7 @@
 #include <vector>       // for std::vector
 
 #include "cluster/rpc.h"  // for ServerCall, Status
+#include "cluster/tokens.h"  // for RootMember
 #include "msgpack.h"      // for MsgPack
 
 namespace cluster::rpc {
@@ -161,6 +162,8 @@ struct DirectoryRequest {
 	static DirectoryRequest decode(std::string_view bytes);
 	bool operator==(const DirectoryRequest&) const = default;
 };
+using cluster::RootMember;
+
 struct DirectoryAnswer {
 	struct Member {
 		std::uint64_t node = 0;
@@ -171,6 +174,7 @@ struct DirectoryAnswer {
 	};
 	std::uint64_t version = 0;
 	std::vector<Member> members;  // by node, each once, never node 0
+	std::vector<RootMember> root;  // by incarnation, each once
 	std::string encode() const;
 	static DirectoryAnswer decode(std::string_view bytes);
 	bool operator==(const DirectoryAnswer&) const = default;

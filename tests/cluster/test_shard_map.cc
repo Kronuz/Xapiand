@@ -96,8 +96,8 @@ struct Root {
 		thread = std::thread([this] { io.run(); });
 		groups = std::make_unique<cluster::Groups>(dir / "journal", std::vector<task::asio_scheduler*>{&scheduler});
 		groups->start();
-		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor());
-		records->open();
+		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor(), io.get_executor());
+		records->open(true);
 		records->start();
 	}
 	void close() {
@@ -386,6 +386,12 @@ bool names(const membership::RootRecords::Departure& d, const std::string& what)
 }
 
 void test_departure_size() {
+	{
+		Root solo;  // a cluster of one holds the root's only replica: its leave is refused
+		CHECK(solo.add(1));
+		const auto alone = solo.leave(1);
+		CHECK(alone.state == State::refused && alone.reason.starts_with("root"));
+	}
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(root.add(n));
@@ -396,8 +402,6 @@ void test_departure_size() {
 	CHECK(three.state == State::refused);
 	CHECK(names(three, "number_of_replicas") && names(three, "twitter") && !names(three, "logs") && !names(three, "solo"));
 	CHECK(root.departure(3, State::active).state == State::active);
-	const auto one = root.leave(1);
-	CHECK(one.state == State::refused && one.reason.starts_with("root"));
 	CHECK(root.leave(9).reason.starts_with("unknown"));
 	CHECK(root.add(4));
 	// A down node holds nothing: with node 4 down, two would remain for twitter's three copies.
@@ -523,13 +527,13 @@ void test_departure_remove() {
 	CHECK(root.create("twitter", 1, 3).has_value());
 	const auto up = root.remove(2, true, false);
 	CHECK(up.state == State::refused && up.reason.starts_with("up"));
-	CHECK(root.remove(1, false, false).reason.starts_with("root"));
 	CHECK(root.remove(9, false, false).reason.starts_with("unknown"));
 	CHECK(root.members(3).contains(2));
 	CHECK(root.remove(2, true, true).state == State::retired);
 	CHECK(root.remove(3, false, false).state == State::retired);
 	CHECK(root.remove(3, false, false).state == State::retired);
 	CHECK(root.members(1) == (std::set<NodeId>{1}));
+	CHECK(root.remove(1, false, false).reason.starts_with("root"));  // the last node: a cluster of one
 	std::printf("departure_remove: %s; nodes 2 (forced) and 3 (down) retired\n", up.reason.c_str());
 }
 

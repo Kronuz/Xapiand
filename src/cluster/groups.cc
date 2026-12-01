@@ -308,4 +308,12 @@ void Groups::forget(GroupId group) {
 	std::erase_if(l.heard, [group](const auto& h) { return h.first.first == group; });
 }
 
+void Groups::erase(GroupId group) {
+	try {
+		host_->delete_group(group);
+	} catch (const std::exception&) {
+		// not closed, or held: its rows stay, and a later open of the id recovers them
+	}
+}
+
 } // namespace cluster

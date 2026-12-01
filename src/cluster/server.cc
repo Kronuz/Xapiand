@@ -149,10 +149,9 @@ struct Server::Impl {
 		if (options.multicast)
 			n.multicast = SeedOptions{};
 		n.journal = std::filesystem::path(options.root).parent_path() / "groups";  // every hosted group's; .xapiand/journal is the local write path's
-		if (n.node == 1) {
-			n.root = options.root;  // the founder holds the root group until tokens place its replicas (M4)
-			n.founding = founder_record(state, options.cluster);
-		}
+		n.root = options.root;  // a replica while the root names this node (A10)
+		n.founding = founder_record(state, options.cluster);
+		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
 		n.boot = options.boot;
 		n.state = state;
 		try {

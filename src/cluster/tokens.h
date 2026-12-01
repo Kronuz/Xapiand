@@ -50,11 +50,20 @@ struct JoinTokenRecord {
 	bool operator==(const JoinTokenRecord&) const = default;
 };
 
+// A member of the root group (A10): its incarnation, its node and its role (consensus's
+// MemberRole: 0 voter, 1 learner, 2 witness).
+struct RootMember {
+	std::uint64_t incarnation = 0, node = 0;
+	std::uint8_t role = 0;
+	bool operator==(const RootMember&) const = default;
+};
+
 struct ClusterRecord {
 	std::string name;
 	std::string ca, ca_key;  // PEM: the CA certificate and its key (M8: the root's replicas hold it)
 	std::uint64_t next_token = 1;
 	std::vector<JoinTokenRecord> tokens;
+	std::vector<RootMember> root;  // the root group's membership as its leader last recorded it, by incarnation
 	bool operator==(const ClusterRecord&) const = default;
 };
 

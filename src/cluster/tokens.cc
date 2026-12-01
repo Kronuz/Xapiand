@@ -35,7 +35,7 @@ namespace {
 
 namespace ct = kronuz::consensus::transport;
 
-constexpr char record_version = 1;
+constexpr char record_version = 2;
 
 void put64(std::string& out, std::uint64_t v) {
 	for (int i = 0; i != 8; ++i)
@@ -87,6 +87,12 @@ std::string encode(const ClusterRecord& r) {
 		out += char(t.revoked);
 		put64(out, std::uint64_t(t.ended));
 	}
+	put64(out, r.root.size());
+	for (const auto& m : r.root) {
+		put64(out, m.incarnation);
+		put64(out, m.node);
+		out += char(m.role);
+	}
 	return out;
 }
 
@@ -115,6 +121,16 @@ ClusterRecord decode_cluster_record(std::string_view bytes) {
 		t.revoked = in.take(1)[0] != 0;
 		t.ended = std::int64_t(in.u64());
 		r.tokens.push_back(t);
+	}
+	const auto members = in.u64();
+	if (members > in.bytes.size() / 17)
+		throw std::runtime_error("cluster record: root member count");
+	for (std::uint64_t i = 0; i != members; ++i) {
+		RootMember m;
+		m.incarnation = in.u64();
+		m.node = in.u64();
+		m.role = std::uint8_t(in.take(1)[0]);
+		r.root.push_back(m);
 	}
 	if (!in.bytes.empty())
 		throw std::runtime_error("cluster record: bytes past its end");

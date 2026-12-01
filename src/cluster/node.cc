@@ -24,6 +24,7 @@
 
 #include "cluster/identity.h"  // for load_admission, save_admission, save_retired
 
+#include <limits>     // for std::numeric_limits
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
 
@@ -70,7 +71,8 @@ void Node::start() {
 	if (!options_.root.empty()) {
 		if (!groups_->hosting())
 			throw std::invalid_argument("cluster node: a root directory and no journal to host it in");
-		root_ = std::make_unique<membership::RootRecords>(*groups_, options_.root, options_.node, options_.cluster, home);
+		root_ = std::make_unique<membership::RootRecords>(*groups_, options_.root, options_.node, options_.cluster, home,
+														  writer_.io.get_executor());
 	}
 	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
 	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
@@ -135,9 +137,29 @@ void Node::start() {
 			on_admission(a, n);
 	};
 	membership_->on_directory = [this](std::uint64_t version, std::size_t members) {
+		if (root_)
+			root_->named(membership_->root_members());
 		if (on_directory)
 			on_directory(version, members);
 	};
+	if (root_) {
+		// The keepalive table at the root leader, as strata's repair reads it (ms, steady clock).
+		root_->liveness = [this] {
+			const auto ms = [](membership::Clock::time_point t) {
+				return std::uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count());
+			};
+			strata::placement::liveness l;
+			const auto* table = membership_->liveness();
+			if (!table) {
+				l.full_at = std::numeric_limits<std::uint64_t>::max();  // no table yet: no node known up
+				return l;
+			}
+			for (const auto& [node, heard] : table->down())
+				l.down_since[node] = ms(heard);
+			l.full_at = ms(table->elected() + options_.timing.interval * options_.timing.down_after);
+			return l;
+		};
+	}
 	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, std::function<bool(NodeId)>{}, home,
 											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
 	joins_ = std::make_unique<Joins>(root_.get(), options_.node, options_.cluster, home, task::scheduler_ref::of(loops_[0]->scheduler),
@@ -174,7 +196,7 @@ void Node::start() {
 	running_ = true;
 	groups_->start();
 	if (root_) {
-		root_->open();  // before the port serves: the first keepalive answered finds its records
+		root_->open(options_.found_root);  // before the port serves: the first keepalive answered finds its records
 	}
 	at_home([this] { transport_->serve(acceptor_); });
 	if (root_) {

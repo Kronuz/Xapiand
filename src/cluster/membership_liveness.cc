@@ -93,6 +93,16 @@ Liveness LivenessTable::state(std::uint64_t node) const {
 	return it == entries_.end() ? Liveness::down : it->second.state;
 }
 
+std::map<std::uint64_t, Clock::time_point> LivenessTable::down() const {
+	std::map<std::uint64_t, Clock::time_point> out;
+	for (const auto& [node, e] : entries_) {
+		if (e.state == Liveness::down) {
+			out.emplace(node, e.heard);
+		}
+	}
+	return out;
+}
+
 bool LivenessTable::duplicate(std::uint64_t node, std::uint64_t admitted, std::uint64_t boot, Clock::time_point now) const {
 	if (admitted == 0 || boot == admitted) {
 		return false;

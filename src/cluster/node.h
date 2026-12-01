@@ -85,7 +85,8 @@ struct NodeOptions {
 	std::string name, http;
 	std::vector<PeerAddress> seeds;      // --seed
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
-	std::filesystem::path root;          // the root group's directory on a node holding it
+	std::filesystem::path root;          // where this node holds a root replica while the root names it
+	bool found_root = false;             // with no replica in `root`, it founds the root as its lone voter
 	std::filesystem::path journal;       // every hosted group's journal; empty, the node hosts none
 	std::uint32_t loops = 1;
 	membership::Timing timing;

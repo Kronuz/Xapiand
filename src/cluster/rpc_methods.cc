@@ -381,11 +381,20 @@ std::string DirectoryAnswer::encode() const {
 		a.push_back(std::move(e));
 	}
 	m["m"] = std::move(a);
+	MsgPack r = MsgPack::ARRAY();
+	for (const auto& x : root) {
+		MsgPack e = MsgPack::MAP();
+		e["i"] = x.incarnation;
+		e["n"] = x.node;
+		e["r"] = std::uint64_t(x.role);
+		r.push_back(std::move(e));
+	}
+	m["r"] = std::move(r);
 	return m.serialize();
 }
 DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 	return strictly([&] {
-		const auto m = root(bytes);
+		const auto m = rpc::root(bytes);
 		DirectoryAnswer r;
 		r.version = u64(at(m, "v"));
 		for (const auto& e : array(at(m, "m"))) {
@@ -395,6 +404,12 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 			if (!member.node || (!r.members.empty() && member.node <= r.members.back().node))
 				throw Malformed("shard rpc: directory members not in ascending node order");
 			r.members.push_back(std::move(member));
+		}
+		for (const auto& e : array(at(m, "r"))) {
+			RootMember x{u64(at(e, "i")), u64(at(e, "n")), std::uint8_t(u64(at(e, "r"), 2))};
+			if (!x.incarnation || !x.node || (!r.root.empty() && x.incarnation <= r.root.back().incarnation))
+				throw Malformed("shard rpc: root members not in ascending incarnation order");
+			r.root.push_back(x);
 		}
 		return r;
 	});

@@ -64,6 +64,8 @@ class Root {
 	// so a placement cache keyed by it drops what it holds (shard-groups.md).
 	virtual std::uint64_t epoch() const = 0;
 	virtual std::vector<rpc::DirectoryAnswer::Member> members() const = 0;
+	// The root group's members as its records hold them (A10); none for a root that keeps no list.
+	virtual std::vector<rpc::RootMember> root_members() const { return {}; }
 	// What a node's record holds: its keepalive's name, HTTP and cluster ports, and the pin its first
 	// join recorded.
 	struct Record {
@@ -155,6 +157,8 @@ class Membership {
 	NodeId leader() const noexcept { return leader_; }
 	std::uint64_t version() const noexcept { return version_; }
 	const std::map<NodeId, rpc::DirectoryAnswer::Member>& directory() const noexcept { return directory_; }
+	// The root group's members the applied directory names (A10).
+	const std::vector<rpc::RootMember>& root_members() const noexcept { return root_members_; }
 	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
 	// This node's own liveness: `up` while it leads the root or the root leader answered its
 	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
@@ -170,7 +174,7 @@ class Membership {
 	void missed(NodeId to);
 	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);
-	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members);
+	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root);
 	void sweep();
 	void lead();
 	void heard(NodeId node, const rpc::Keepalive& k);
@@ -202,6 +206,7 @@ class Membership {
 	unsigned misses_ = 0;
 	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
+	std::vector<rpc::RootMember> root_members_;                // applied with it
 	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port

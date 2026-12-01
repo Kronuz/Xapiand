@@ -255,7 +255,8 @@ root's node is refused `root`); `node leave --cancel`; a removed node that still
 
 ## Root replicas (A10, D151, D5)
 
-Design passed the lead's check (B24); being built. The root is a `strata::group` like any shard:
+Design passed the lead's check (B24); the binding and repair are built, step (c) (peers, `cold`,
+`ca.key`, root timing) is not. The root is a `strata::group` like any shard:
 its voters are 1 while fewer than 3 nodes are active, 3 from 3 and 5 from 5 (D5), chosen by
 strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard with no record).
 No node is special: a node is a root member because the root's configuration names it, and it
@@ -275,6 +276,20 @@ frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, se
 `serve` under one mutex, so `forget` waits for a read in flight. `store` and `forget` per group, on
 its loop. `RootRecords` keeps its records and commands and has no loop thread or journal host of
 its own.
+
+Repair and roles (built): every node that hosts groups has a `RootRecords`; it holds a replica while
+`.xapiand/root/incarnation` names one. The founder's is incarnation 1, the lone voter of a fixed
+configuration; any other opens as a joiner (no voters, `local` its incarnation). Each refresh at the
+leader runs one repair pass: the root's members are recorded in the cluster record (`root`, by
+incarnation) whenever they differ from the configuration, which bumps the directory version; else
+one step of `plan(nullptr, root_voters(usable), report, nodes_of(view, liveness, now))` runs
+(`change_membership` or `transfer_leadership`). The keepalive table gives the liveness: down nodes
+by when last heard, and none known up until three intervals past the election. The directory
+answer carries the recorded `root` list; a node named in it with no replica opens one on the writer
+thread, and a node holding one it is not named by drops it there (forget, close, journal rows
+deleted, then the directory, incarnation first). `leader()` is the leader's node, mapped through
+the membership. A leave or remove is refused `root` only for a cluster of one, and a leaving node
+is drained only once the recorded root no longer names it.
 
 A node's root role, as the root's configuration and its state directory hold it:
 
@@ -311,13 +326,13 @@ Proofs planned, one test and one mutant per claim:
 
 | Claim | Test | Mutant that fails it |
 |---|---|---|
-| the root grows to 3 and 5 voters as nodes join, and back when they leave | `cluster_node` `root_grow` (in process, 5 nodes): the configuration after each join and leave | `voters-fixed-1` |
-| a learner catches up and holds the records | the same: records equal on every root member | `learner-unopened` |
+| the root grows to 3 and 5 voters as nodes join, and back when they leave | `cluster_server_root_grow` (in process, 5 nodes): the configuration after each join and leave | `voters-fixed-1` |
+| a learner catches up and holds the records | the same: every member votes and applies what the leader applied | `learner-unopened` |
 | no node is special (A10) | `cluster_process` `founder_emptied` as above: four serve, the emptied directory is node 6, a write of the root (token create) commits | `founder-root-only` (only node 1 opens a root) |
 | members find a restart from their state | the same, `--seed` naming node 1 alone | `peers-unsaved` |
 | a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
 | a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
-| a root member's leave hands its root role off (B21) | `cluster_node` `root_leave`: the leaving voter (the leader included) is replaced, then retired | `leave-keeps-root` |
+| a root member's leave hands its root role off (B21) | `cluster_server_root_leave`: the leaving voter (the leader) is replaced, then retired | `leave-keeps-root` |
 | concurrent leaves see each other's pending commands (A12's guard, testable once the root commits over the network) | `cluster_shard_map` `departure_concurrent` over three root voters | `committed-view` |
 | the CA key is on root members alone | `cluster_process` `founder_emptied`: a byte scan of every state directory | `ca-key-kept` |
 

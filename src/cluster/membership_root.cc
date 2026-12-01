@@ -22,13 +22,15 @@
 
 #include "cluster/membership_root.h"
 
-#include <algorithm>  // for std::max, std::replace, std::sort
+#include <algorithm>  // for std::any_of, std::max, std::replace, std::sort
+#include <fstream>    // for std::ifstream
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
 #include <type_traits>  // for std::is_void_v
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
+#include <consensus/transport/admission_join.h>  // for join_detail::replace_file
 
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
@@ -45,6 +47,7 @@ namespace ct = kronuz::consensus::transport;
 namespace jn = kronuz::journal;
 namespace sg = strata::group;
 namespace sp = strata::placement;
+namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
@@ -66,11 +69,32 @@ template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
+// The root's members the records hold (A10): none before the leader's first record of them.
+std::vector<rpc::RootMember> root_of(const sp::view& v) {
+	const auto d = v.directory();
+	try {
+		return decode_cluster_record(d ? d->record.attributes : std::string()).root;
+	} catch (const std::runtime_error&) {
+		return {};
+	}
+}
+
+bool in_root(const std::vector<rpc::RootMember>& root, NodeId node) {
+	return std::any_of(root.begin(), root.end(), [&](const rpc::RootMember& m) { return m.node == node; });
+}
+
+// What a node still holds: its load's groups, and the root's replica while the records name it.
+std::uint64_t held(const sp::view& v, const std::vector<rpc::RootMember>& root, NodeId node) {
+	const auto l = v.load(node);
+	return (l ? l->record.groups : 0) + (in_root(root, node) ? 1 : 0);
+}
+
 RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
 		s.version = d->version;
 	}
+	s.root = root_of(v);
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 		const auto n = sp::decode_node(value);
 		if (n.state == sp::node_state::retired) {
@@ -78,8 +102,7 @@ RootSnapshot collect(const sp::view& v) {
 		}
 		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin});
 		if (n.state == sp::node_state::leaving) {
-			const auto l = v.load(s.members.back().node);
-			s.leaving[s.members.back().node] = l ? l->record.groups : 0;
+			s.leaving[s.members.back().node] = held(v, s.root, s.members.back().node);
 		}
 		if (!n.attributes.empty()) {
 			const auto a = decode_admission(n.attributes);
@@ -212,14 +235,18 @@ Departure refused(std::string why) {
 	return {DepartureState::refused, 0, std::move(why)};
 }
 
-std::uint64_t groups_of(const sp::view& v, NodeId node) {
-	const auto l = v.load(node);
-	return l ? l->record.groups : 0;
+Departure leaving_state(const sp::view& v, NodeId node) {
+	const auto g = held(v, root_of(v), node);
+	return {g ? DepartureState::leaving : DepartureState::drained, g, {}};
 }
 
-Departure leaving_state(const sp::view& v, NodeId node) {
-	const auto g = groups_of(v, node);
-	return {g ? DepartureState::leaving : DepartureState::drained, g, {}};
+// The active nodes outside `node` and `down`: what would remain to hold the root and the indexes.
+std::size_t usable_without(const sp::view& v, NodeId node, const std::set<NodeId>& down) {
+	std::size_t usable = 0;
+	for (const auto& c : v.active()) {
+		usable += c.node != node && !down.count(c.node);
+	}
+	return usable;
 }
 
 // `node`'s record as `state`, or why not: absent or retired already.
@@ -245,7 +272,7 @@ sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, 
 // M6's check and mark, one command over the view with the pending commands, so two leaves see
 // each other: the rest must hold the root and every index's rf, counting only active nodes outside
 // `down`.
-sg::prepared prepare_leave(const sp::view& v, NodeId node, NodeId root, const std::set<NodeId>& down, Departure& decided) {
+sg::prepared prepare_leave(const sp::view& v, NodeId node, const std::set<NodeId>& down, Departure& decided) {
 	auto n = record_of(v, node, decided);
 	if (!n) {
 		return skip();
@@ -254,13 +281,10 @@ sg::prepared prepare_leave(const sp::view& v, NodeId node, NodeId root, const st
 		decided = leaving_state(v, node);
 		return skip();
 	}
-	if (node == root) {
-		decided = refused("root: node " + std::to_string(node) + " holds the root group's only replica");
+	const auto usable = usable_without(v, node, down);
+	if (!usable) {
+		decided = refused("root: node " + std::to_string(node) + " is a cluster of one and holds the root group's only replica");
 		return skip();
-	}
-	std::size_t usable = 0;
-	for (const auto& c : v.active()) {
-		usable += c.node != node && !down.count(c.node);
 	}
 	std::string short_of;
 	v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
@@ -286,20 +310,20 @@ sg::prepared prepare_retire(const sp::view& v, NodeId node, Departure& decided) 
 		decided = refused("active: node " + std::to_string(node) + " is not leaving");
 		return skip();
 	}
-	if (const auto g = groups_of(v, node)) {
-		decided = {DepartureState::leaving, g, {}};
+	if (const auto g = held(v, root_of(v), node)) {
+		decided = {DepartureState::leaving, g, {}};  // its groups and any root replica move first
 		return skip();
 	}
 	return prepare_retired(v, node, std::move(*n), decided);
 }
 
-sg::prepared prepare_remove(const sp::view& v, NodeId node, NodeId root, bool up, bool force, Departure& decided) {
+sg::prepared prepare_remove(const sp::view& v, NodeId node, bool up, bool force, Departure& decided) {
 	auto n = record_of(v, node, decided);
 	if (!n) {
 		return skip();
 	}
-	if (node == root) {
-		decided = refused("root: node " + std::to_string(node) + " holds the root group's only replica");
+	if (!usable_without(v, node, {})) {
+		decided = refused("root: node " + std::to_string(node) + " is a cluster of one and holds the root group's only replica");
 		return skip();
 	}
 	if (up && !force) {
@@ -325,17 +349,20 @@ struct RootRecords::Group {
 	std::unique_ptr<sg::writer<group_type>> writer;
 	std::atomic<bool> closed{false};
 	std::atomic<int> inflight{0};
-	NodeId self;
+	NodeId self, incarnation;
 	cs::Identity cluster;
 
-	// The records' index in `root`/records; the journal is the node's Groups'.
-	Group(Groups& groups_, const std::filesystem::path& root, NodeId self_, cs::Identity cluster_)
-		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), cluster(cluster_) {
+	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
+	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
+	Group(Groups& groups_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
+		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), incarnation(incarnation_), cluster(cluster_) {
 		std::filesystem::create_directories(root / "records");
 		group_type::config c;
 		c.id = root_group;
-		c.options.configuration.local = self;
-		c.options.configuration.voters = {self};
+		c.options.configuration.local = incarnation;
+		if (incarnation == 1) {
+			c.options.configuration.voters = {1};
+		}
 		c.options.configuration.cluster = cluster;
 		c.options.configuration.configuration[0] = 'R';
 		c.options.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
@@ -375,17 +402,38 @@ struct RootRecords::Group {
 		co_await group->open();
 		co_await task::schedule_on{loop->scheduler()};
 		auto* g = group.get();
-		groups.store(root_group, self, open_frame(), [g](std::string_view name) { return g->serve(name); });
+		groups.store(root_group, incarnation, open_frame(), [g](std::string_view name) { return g->serve(name); });
 	}
 
-	// The transport stops carrying it, then it closes at a checkpoint.
-	task::task<void> close() {
+	// The transport stops carrying it, then it closes at a checkpoint; `erase` then deletes its
+	// journal rows, so another incarnation can open here later.
+	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		groups.forget(root_group);
-		co_await group->close();
+		std::exception_ptr failed;
+		try {
+			co_await group->close();
+		} catch (...) {
+			failed = std::current_exception();
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		if (erase) {
+			groups.erase(root_group);
+		}
+		if (failed) {
+			std::rethrow_exception(failed);
+		}
 	}
 
-	// The leader the root's Driver knows, and at the leader its records once applied.
+	// Whether this replica is the lone voter: it elects itself, with nobody to hear from.
+	task::task<bool> alone() {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(root_group);
+		co_return state && cs::voter_count(state->membership) == 1 && cs::find_member(state->membership, incarnation) &&
+			cs::voting(cs::find_member(state->membership, incarnation)->role);
+	}
+
+	// The leader the root's Driver knows, by node, and at the leader its records once applied.
 	task::task<RootSnapshot> read() {
 		co_await task::schedule_on{loop->scheduler()};
 		RootSnapshot s;
@@ -393,7 +441,11 @@ struct RootRecords::Group {
 		if (!state) {
 			co_return s;
 		}
-		s.leader = state->role == cs::Role::Leader ? self : state->leader;
+		if (state->role == cs::Role::Leader) {
+			s.leader = self;
+		} else if (const auto* m = state->leader ? cs::find_member(state->membership, state->leader) : nullptr) {
+			s.leader = m->node;  // the leader's incarnation, as the node its membership names
+		}
 		if (s.leader != self) {
 			co_return s;
 		}
@@ -609,12 +661,72 @@ struct RootRecords::Group {
 		}
 		co_return decided;
 	}
+
+	task::task<std::optional<RootRecords::Replica>> replica() {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(root_group);
+		if (!state) {
+			co_return std::nullopt;
+		}
+		const auto* m = cs::find_member(state->membership, incarnation);
+		co_return RootRecords::Replica{incarnation, group->applied(), m && cs::voting(m->role), state->role == cs::Role::Leader};
+	}
+
+	// One repair pass at this leader (A10, D5): the members the records hold follow the
+	// configuration first; then one step of strata's plan for the root, which no record names.
+	task::task<void> repair(sp::liveness l, std::uint64_t now) {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(root_group);
+		if (!state || state->role != cs::Role::Leader) {
+			co_return;
+		}
+		std::vector<rpc::RootMember> members;
+		for (const auto& m : state->membership.members) {
+			members.push_back({m.incarnation, m.node, std::uint8_t(m.role)});
+		}
+		const sp::report report{state->membership, incarnation, false};
+		auto planned = co_await applied([&](const sp::view& v) {
+			const auto nodes = sp::nodes_of(v, l, now);
+			std::size_t usable = 0;
+			for (const auto& [id, n] : nodes) {
+				usable += !n.lost;
+			}
+			return std::pair{root_of(v), sp::plan(nullptr, std::uint32_t(root_voters(usable)), report, nodes)};
+		});
+		if (!planned) {
+			co_return;
+		}
+		if (planned->first != members) {
+			co_await submit([&](const sp::view& v) {
+				return prepare_cluster(v, [&](ClusterRecord& cur) {
+					cur.root = members;
+					return true;
+				});
+			});
+			co_return;
+		}
+		const auto step = std::move(planned->second);
+		co_await task::schedule_on{loop->scheduler()};
+		try {
+			if (step.kind == sp::step::change) {
+				co_await loop->driver().change_membership(root_group, step.next);
+			} else if (step.kind == sp::step::transfer) {
+				co_await loop->driver().transfer_leadership(root_group, step.target);
+			}
+		} catch (const std::exception&) {
+			// refused or aborted: the next pass plans again
+		}
+	}
 };
 
+std::size_t root_voters(std::size_t usable) noexcept {
+	return usable < 3 ? 1 : usable < 5 ? 3 : 5;
+}
+
 RootRecords::RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, cs::Identity cluster, asio::any_io_executor home,
-						 std::chrono::milliseconds refresh)
-	: group_(std::make_unique<Group>(groups, directory, self, cluster)), self_(self), home_(std::move(home)), every_(refresh),
-	  timer_(std::make_unique<asio::steady_timer>(home_)) {}
+						 asio::any_io_executor work, std::chrono::milliseconds refresh)
+	: groups_(groups), directory_(std::move(directory)), cluster_(cluster), self_(self), home_(std::move(home)), work_(std::move(work)),
+	  every_(refresh), timer_(std::make_unique<asio::steady_timer>(home_)) {}
 
 RootRecords::~RootRecords() {
 	try {
@@ -623,9 +735,41 @@ RootRecords::~RootRecords() {
 	}
 }
 
-void RootRecords::open() {
-	opened_ = true;  // a failed open closes too: the group tore itself down and the timer goes home
+namespace {
+
+// The incarnation `directory` holds a replica as, or 0 for none.
+std::uint64_t saved_incarnation(const std::filesystem::path& directory) {
+	std::ifstream in(directory / "incarnation");
+	std::uint64_t n = 0;
+	if (!(in >> n)) {
+		return 0;
+	}
+	return n;
+}
+
+// The replica's directory and its incarnation, durably, before its group is made.
+void save_incarnation(const std::filesystem::path& directory, std::uint64_t incarnation) {
+	std::filesystem::create_directories(directory);
+	cjd::replace_file(directory, "incarnation", std::to_string(incarnation) + "\n", false);
+	cjd::sync_directory(directory);
+}
+
+}  // namespace
+
+void RootRecords::open(bool found) {
+	opened_ = true;  // the loops run: close() goes through the home loop from here
+	auto incarnation = saved_incarnation(directory_);
+	if (!incarnation && found) {
+		save_incarnation(directory_, incarnation = 1);
+	}
+	if (!incarnation) {
+		return;  // no replica here: the directory names this node when the root adds it
+	}
+	group_ = std::make_unique<Group>(groups_, directory_, self_, incarnation, cluster_);
 	blocking(group_->loop->scheduler(), group_->open());
+	if (!blocking(group_->loop->scheduler(), group_->alone())) {
+		return;  // a replica among others: elected with them once the port serves
+	}
 	// The lone voter elects itself within its election timeout; its records answer from then.
 	for (int i = 0; i != 200; ++i) {
 		auto s = blocking(group_->loop->scheduler(), group_->read());
@@ -665,7 +809,7 @@ void RootRecords::take(RootSnapshot s) {
 }
 
 void RootRecords::refresh() {
-	if (refreshing_ || group_->closed.load()) {
+	if (refreshing_ || !group_ || group_->closed.load()) {
 		return;
 	}
 	refreshing_ = true;
@@ -679,14 +823,125 @@ void RootRecords::refresh() {
 			refreshing_ = false;
 			if (s) {
 				take(std::move(*s));
+				repair();
 			}
 		});
 		--g->inflight;
 	});
 }
 
+// At the leader, one pass at a time.
+void RootRecords::repair() {
+	if (repairing_ || !liveness || !group_ || group_->closed.load() || snapshot_.leader != self_) {
+		return;
+	}
+	repairing_ = true;
+	++group_->inflight;
+	auto* g = group_.get();
+	const auto now = std::uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
+	task::spawn(g->loop->scheduler(), g->repair(liveness(), now), [this, g, alive = alive_](std::exception_ptr) {
+		asio::post(home_, [this, alive] {
+			if (*alive) {
+				repairing_ = false;
+			}
+		});
+		--g->inflight;
+	});
+}
+
+std::optional<RootRecords::Replica> RootRecords::replica() {
+	std::promise<std::optional<Replica>> p;
+	auto f = p.get_future();
+	asio::post(home_, [this, &p] {
+		if (!group_ || group_->closed.load()) {
+			p.set_value(std::nullopt);
+			return;
+		}
+		auto* g = group_.get();
+		++g->inflight;
+		task::spawn(g->loop->scheduler(), g->replica(), [g, &p](std::exception_ptr e, std::optional<std::optional<Replica>> r) {
+			p.set_value(e || !r ? std::nullopt : *r);
+			--g->inflight;
+		});
+	});
+	return f.get();
+}
+
+void RootRecords::named(std::vector<rpc::RootMember> root) {
+	named_ = std::move(root);
+	changed();
+}
+
+// On the home loop: the replica follows the last list named() heard, one join or drop at a time.
+void RootRecords::changed() {
+	if (changing_.load() || closed_.load() || named_.empty()) {
+		return;  // an empty list is a root that recorded none yet: nothing to follow
+	}
+	const auto mine = std::find_if(named_.begin(), named_.end(), [&](const rpc::RootMember& m) { return m.node == self_; });
+	if (mine != named_.end() && !group_) {
+		join(mine->incarnation);
+	} else if (group_ && (mine == named_.end() || mine->incarnation != group_->incarnation)) {
+		drop();
+	}
+}
+
+// Off the loops: the replica's directory and incarnation saved, its group opened as a joiner;
+// the leader's frames catch it up, or its bundle installs it.
+void RootRecords::join(std::uint64_t incarnation) {
+	changing_ = true;
+	asio::post(work_, [this, alive = alive_, incarnation] {
+		std::unique_ptr<Group> g;
+		try {
+			save_incarnation(directory_, incarnation);
+			g = std::make_unique<Group>(groups_, directory_, self_, incarnation, cluster_);
+			blocking(g->loop->scheduler(), g->open());
+		} catch (const std::exception&) {
+			g.reset();  // tried again at the next list
+		}
+		// close() waits for this before the home loop stops answering.
+		asio::post(home_, [this, alive, g = std::move(g)]() mutable {
+			if (!*alive) {
+				return;
+			}
+			group_ = std::move(g);
+			changing_ = false;
+			refresh();
+			changed();
+		});
+	});
+}
+
+// The replica leaves this node: the transport stops carrying it, it closes and its journal rows
+// go, then its directory, the incarnation first, so a crash before the end reopens it and drops
+// it again.
+void RootRecords::drop() {
+	changing_ = true;
+	std::shared_ptr<Group> g(std::move(group_));
+	g->closed = true;
+	snapshot_ = RootSnapshot{};
+	asio::post(work_, [this, alive = alive_, g] {
+		while (g->inflight.load()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		try {
+			blocking(g->loop->scheduler(), g->close(true));
+			g->index->close();
+		} catch (const std::exception&) {
+		}
+		std::error_code ignored;
+		std::filesystem::remove(directory_ / "incarnation", ignored);
+		std::filesystem::remove_all(directory_, ignored);
+		asio::post(home_, [this, alive] {
+			if (*alive) {
+				changing_ = false;
+				changed();
+			}
+		});
+	});
+}
+
 void RootRecords::record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) {
-	if (group_->closed.load()) {
+	if (!group_ || group_->closed.load()) {
 		asio::post(home_, [done = std::move(done)] { done(std::nullopt); });
 		return;
 	}
@@ -709,7 +964,7 @@ void RootRecords::record(NodeId node, Record r, std::function<void(std::optional
 }
 
 template <class T, class Work, class Done> void RootRecords::run(T fallback, Work work, Done done) {
-	if (group_->closed.load()) {
+	if (!group_ || group_->closed.load()) {
 		asio::post(home_, [done = std::move(done), fallback = std::move(fallback)]() mutable { done(std::move(fallback)); });
 		return;
 	}
@@ -761,31 +1016,39 @@ void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
 }
 
 void RootRecords::close() {
-	if (!group_ || group_->closed.exchange(true)) {
+	if (closed_.exchange(true)) {
 		return;
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
 		return;
 	}
-	// The refresh timer is the home loop's: it goes there, and no step runs after.
-	std::promise<void> quiet;
+	while (changing_.load()) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));  // a join or drop under way ends first
+	}
+	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after.
+	std::promise<std::unique_ptr<Group>> quiet;
 	auto at_home = quiet.get_future();
 	asio::post(home_, [this, &quiet] {
 		*alive_ = false;
 		timer_.reset();
-		quiet.set_value();
+		if (group_) {
+			group_->closed = true;
+		}
+		quiet.set_value(std::move(group_));
 	});
-	at_home.get();
+	auto g = at_home.get();
+	if (!g) {
+		return;
+	}
 	try {
-		blocking(group_->loop->scheduler(), group_->close());
+		blocking(g->loop->scheduler(), g->close());
 	} catch (const std::exception&) {
 	}
-	while (group_->inflight.load()) {
+	while (g->inflight.load()) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	group_->index->close();
-	group_.reset();
+	g->index->close();
 }
 
 void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {
@@ -839,8 +1102,8 @@ void RootRecords::admit(NodeId node, std::uint64_t boot, std::uint64_t number, s
 }
 
 void RootRecords::leave(NodeId node, std::set<NodeId> down, std::function<void(Departure)> done) {
-	run(refused("unavailable: the root is closed"), [this, node, down = std::move(down)](Group& g) {
-		return g.depart([node, root = self_, down](const sp::view& v, Departure& d) { return prepare_leave(v, node, root, down, d); });
+	run(refused("unavailable: the root is closed"), [node, down = std::move(down)](Group& g) {
+		return g.depart([node, down](const sp::view& v, Departure& d) { return prepare_leave(v, node, down, d); });
 	}, [this, done = std::move(done)](Departure d) {
 		refresh();
 		done(std::move(d));
@@ -857,8 +1120,8 @@ void RootRecords::retire(NodeId node, std::function<void(Departure)> done) {
 }
 
 void RootRecords::remove(NodeId node, bool up, bool force, std::function<void(Departure)> done) {
-	run(refused("unavailable: the root is closed"), [this, node, up, force](Group& g) {
-		return g.depart([node, root = self_, up, force](const sp::view& v, Departure& d) { return prepare_remove(v, node, root, up, force, d); });
+	run(refused("unavailable: the root is closed"), [node, up, force](Group& g) {
+		return g.depart([node, up, force](const sp::view& v, Departure& d) { return prepare_remove(v, node, up, force, d); });
 	}, [this, done = std::move(done)](Departure d) {
 		refresh();
 		done(std::move(d));

@@ -89,6 +89,9 @@ class Groups {
 	void store(GroupId group, NodeId incarnation, kronuz::consensus::transport::GroupOpen open, Serve serve);
 	// On the group's loop, before it closes: its frames are refused and its fetches answer none.
 	void forget(GroupId group);
+	// On the group's loop, right after it closed: its journal rows and artifacts go, so another
+	// incarnation of the id opens here afresh (journal's delete_group).
+	void erase(GroupId group);
 
   private:
 	struct Hosted {

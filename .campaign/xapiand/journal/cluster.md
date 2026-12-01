@@ -572,23 +572,8 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B25 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at A10 step (a)
-  reports 10 unclassified (src/cluster/groups.*) and 2 rows over count; 2 rows shrink. Rows as TSV (path, rule,
-  pattern, class, count, reason):
-  src/cluster/groups.cc	wait	thread\.join|std::promise	allow	2	Groups' chore thread is joined at its teardown, and on_loop waits for one step on a loop, from Node::start and Node::stop on the server's main thread, never a loop (cluster A10)
-  src/cluster/groups.cc	file	.	allow	2	Groups' constructor makes the journal directory and opens its host, from Node::start on the server's main thread before the loops run (cluster A10)
-  src/cluster/groups.cc	sleep	.	allow	1	Groups::stop polls each loop's Driver and journal turns ending, from Node::stop on the server's main thread, never a loop (cluster A10)
-  src/cluster/groups.cc	mutex	hold\(serves_mutex_\)	allow	3	the transport's fetch reader (on a loop) holds it through one group's serve, strata's bounded read of at most 64 KiB of a pinned install file, so forget() waits for a read in flight; store and forget take it on the group's loop once per open and close (cluster A10)
-  src/cluster/groups.h	file	.	allow	2	Groups takes the journal directory, a path, made in its constructor on the server's main thread (cluster A10)
-  src/cluster/node.h	file	.	allow	3	(existing reason) plus NodeOptions::journal, a path only (cluster A10)
-  src/cluster/server.cc	file	.	allow	6	(existing reason) plus the journal path passed to the Node, a path only (cluster A10)
-  src/cluster/membership_root.cc	file	.	allow	3	(unchanged reason; the journal directory moved to Groups)
-  src/cluster/membership_root.cc	sleep	.	allow	2	open() waits for the root's election (at most 2 s) and close() for in-flight calls, from Node::start and Node::stop on the server's main thread (cluster R23, A10)
-  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	2	blocking() waits on the root group's work on its loop, and close() for one step on the home loop, from Node::start and Node::stop on the server's main thread, never a loop (cluster R23, A10)
-  The fetch reader's read is consensus's design (FetchReader is synchronous, on the connection's loop) and strata's
-  `serve` (one file read, at most 64 KiB, only during an install). Options: (a) the rows as worded; (b) the reader
-  posts the read to the writer thread and answers async: needs consensus's FetchReader to take a callback (consensus
-  repo). Recommendation (a): installs are rare (a learner's catch-up) and the read is bounded.
+- B25 ruled (lead, 2026-12-01): the rows as worded (option a), on master at Xapiand:923dc7038, merged; the fetch
+  reader's read on a loop is a hunt row for B4.
 - B24 ruled (lead, 2026-12-01, msg-4): the root-replica table passes; build it. (1) voters 1/3/5 by strata's
   repair; (2) one `cluster::Groups` for every transport group, B4's shards to use it unchanged; (3) `peers` saved
   and dialed at start; (4) a `cold` request with the saved admission number; (5) `ca.key` deleted once the
