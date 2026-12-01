@@ -40,9 +40,13 @@
 #include <asio/steady_timer.hpp>
 
 #include "cluster/membership_node.h"  // for Root
+#include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
 
 namespace cluster::membership {
+
+// Now, in Unix milliseconds: tokens' expiries.
+std::int64_t unix_ms();
 
 // Root's answers, a copy of the records the home loop reads.
 struct RootSnapshot {
@@ -91,6 +95,27 @@ class RootRecords final : public Root {
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);
+
+	// The cluster record (M1, M4) in the root directory's attributes: nullopt off the leader.
+	void cluster_record(std::function<void(std::optional<ClusterRecord>)> done);
+	// Founding: writes `r` when the root holds no CA yet; true once it holds one.
+	void found(ClusterRecord r, std::function<void(bool)> done);
+	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done);
+	void revoke(std::uint64_t id, std::function<void(bool)> done);
+	// A joiner's admission, by one command: a node already holding the key's pin answers itself
+	// and spends no use (a retry); else the token is checked and spent, and the key gets the
+	// directory's next id with its pin recorded. `refusal` names why not: a TokenVerdict's name,
+	// or "unavailable" off the leader.
+	struct Join {
+		std::string secret, name;
+		Fingerprint key{};
+	};
+	struct Admission {
+		NodeId node = 0;
+		std::string refusal;
+	};
+	void admit(Join join, std::function<void(Admission)> done);
 
   private:
 	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);

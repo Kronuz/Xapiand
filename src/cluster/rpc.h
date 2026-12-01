@@ -51,8 +51,8 @@ using Clock = lane::Clock;
 using Executors = std::vector<asio::any_io_executor>;  // one per transport loop, in its order
 
 // The service's methods (contract 11).
-enum class Method : std::uint32_t { forward_write = 1, stats, search_partial, get, count, info, keepalive, directory, placement };
-inline constexpr std::uint32_t method_count = 9;
+enum class Method : std::uint32_t { forward_write = 1, stats, search_partial, get, count, info, keepalive, directory, placement, join };
+inline constexpr std::uint32_t method_count = 10;
 inline constexpr std::uint32_t method_base = 0x58530000;  // "XS": apart from other lane users' ids
 inline constexpr lane::MethodId method_id(Method m) noexcept { return method_base + std::uint32_t(m); }
 std::string_view name(Method m) noexcept;

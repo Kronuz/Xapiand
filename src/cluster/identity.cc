@@ -1,0 +1,300 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+#include "cluster/identity.h"
+
+#include <algorithm>  // for std::all_of, std::min
+#include <charconv>   // for std::from_chars
+#include <fstream>    // for std::ifstream
+#include <iterator>   // for std::istreambuf_iterator
+#include <stdexcept>  // for std::runtime_error
+#include <thread>     // for std::this_thread::sleep_for
+
+#include <asio/io_context.hpp>
+#include <openssl/pem.h>
+#include <openssl/rand.h>
+#include <openssl/x509v3.h>
+
+#include "reactor_tls.h"  // for reactor::tls::configure
+#include "task_asio.hh"   // for task::asio_scheduler
+
+namespace cluster {
+
+namespace {
+
+namespace ct = kronuz::consensus::transport;
+namespace jd = kronuz::consensus::transport::join_detail;
+
+constexpr std::string_view uri_scheme = "spiffe://", uri_node = "/xapiand/node/";
+
+int hex_digit(char c) {
+	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+std::size_t asn1_length(const ASN1_STRING* s) {
+#if OPENSSL_VERSION_NUMBER >= 0x40100000L
+	return ASN1_STRING_get_length(s);
+#else
+	return static_cast<std::size_t>(ASN1_STRING_length(s));
+#endif
+}
+
+std::string read_file(const std::filesystem::path& path) {
+	std::ifstream in(path, std::ios::binary);
+	if (!in)
+		throw std::runtime_error("cluster: cannot read " + path.string());
+	return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+// Runs `t` to its end on a loop of its own.
+template <class T> T run(std::function<task::task<T>(asio::any_io_executor, task::scheduler_ref)> make) {
+	asio::io_context io;
+	task::asio_scheduler scheduler{io.get_executor()};
+	std::optional<T> value;
+	std::exception_ptr error;
+	task::spawn(task::scheduler_ref::of(scheduler), make(io.get_executor(), task::scheduler_ref::of(scheduler)),
+				[&](std::exception_ptr e, std::optional<T> v) {
+					error = e;
+					value = std::move(v);
+				});
+	io.run();
+	if (error)
+		std::rethrow_exception(error);
+	if (!value)
+		throw std::runtime_error("cluster: a join step ended with no value");
+	return std::move(*value);
+}
+
+jd::Certificate make_ca(EVP_PKEY* key, const Identity& cluster) {
+	jd::Certificate c(X509_new());
+	unsigned char serial[16];
+	if (!c || RAND_bytes(serial, sizeof serial) != 1)
+		throw std::runtime_error("cluster: the CA certificate");
+	serial[0] &= 0x7f;
+	std::unique_ptr<BIGNUM, decltype(&BN_free)> bn(BN_bin2bn(serial, sizeof serial, nullptr), BN_free);
+	X509_set_version(c.get(), 2);
+	BN_to_ASN1_INTEGER(bn.get(), X509_get_serialNumber(c.get()));
+	X509_gmtime_adj(X509_getm_notBefore(c.get()), -3600);
+	X509_gmtime_adj(X509_getm_notAfter(c.get()), 10L * 365 * 24 * 3600);
+	X509_set_pubkey(c.get(), key);
+	std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> subject(X509_NAME_new(), X509_NAME_free);
+	const auto cn = "Xapiand cluster " + hex(cluster);
+	X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>(cn.c_str()), -1, -1, 0);
+	X509_set_subject_name(c.get(), subject.get());
+	X509_set_issuer_name(c.get(), subject.get());
+	for (auto [nid, value] : {std::pair{NID_basic_constraints, "critical,CA:TRUE"}, {NID_key_usage, "critical,keyCertSign,cRLSign"},
+							  {NID_subject_key_identifier, "hash"}}) {
+		X509V3_CTX ctx;
+		X509V3_set_ctx(&ctx, c.get(), c.get(), nullptr, nullptr, 0);
+		X509_EXTENSION* ext = X509V3_EXT_conf_nid(nullptr, &ctx, nid, value);
+		const bool added = ext && X509_add_ext(c.get(), ext, -1);
+		X509_EXTENSION_free(ext);
+		if (!added)
+			throw std::runtime_error("cluster: the CA certificate's extensions");
+	}
+	if (!X509_sign(c.get(), key, EVP_sha256()))
+		throw std::runtime_error("cluster: signing the CA certificate");
+	return c;
+}
+
+std::string csr_der(EVP_PKEY* key) {
+	jd::Request csr(X509_REQ_new());
+	std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> subject(X509_NAME_new(), X509_NAME_free);
+	if (!csr || !subject || X509_REQ_set_pubkey(csr.get(), key) != 1 ||
+		X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("founder"), -1, -1, 0) != 1 ||
+		X509_REQ_set_subject_name(csr.get(), subject.get()) != 1 || X509_REQ_sign(csr.get(), key, EVP_sha256()) <= 0)
+		throw std::runtime_error("cluster: the founder's request");
+	return jd::der(csr.get());
+}
+
+std::string pem_of(X509* c) {
+	return jd::pem([&](BIO* b) { return PEM_write_bio_X509(b, c); });
+}
+
+} // namespace
+
+std::string hex(const Identity& cluster) {
+	static constexpr char digits[] = "0123456789abcdef";
+	std::string out;
+	for (char c : cluster) {
+		out += digits[static_cast<unsigned char>(c) >> 4];
+		out += digits[static_cast<unsigned char>(c) & 15];
+	}
+	return out;
+}
+
+std::string node_prefix(const Identity& cluster) {
+	return std::string(uri_scheme) + hex(cluster) + std::string(uri_node);
+}
+
+CertificateNames certificate_names(const X509* cert, const std::string& what) {
+	CertificateNames r;
+	if (!cert) {
+		r.error = what + " holds no certificate";
+		return r;
+	}
+	auto* names = static_cast<GENERAL_NAMES*>(X509_get_ext_d2i(cert, NID_subject_alt_name, nullptr, nullptr));
+	for (int i = 0; names && i < sk_GENERAL_NAME_num(names); ++i) {
+		const GENERAL_NAME* n = sk_GENERAL_NAME_value(names, i);
+		if (n->type != GEN_URI)
+			continue;
+		const std::string_view uri(reinterpret_cast<const char*>(ASN1_STRING_get0_data(n->d.uniformResourceIdentifier)),
+								   asn1_length(n->d.uniformResourceIdentifier));
+		if (!uri.starts_with(uri_scheme))
+			continue;
+		const auto rest = uri.substr(uri_scheme.size());
+		const auto slash = rest.find('/');
+		if (slash == std::string_view::npos || !rest.substr(slash).starts_with(uri_node))
+			continue;
+		const auto cluster = rest.substr(0, slash), digits = rest.substr(slash + uri_node.size());
+		std::uint64_t node = 0;
+		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), node);
+		const bool is_hex = cluster.size() == 32 && std::all_of(cluster.begin(), cluster.end(), [](char c) { return hex_digit(c) >= 0; });
+		if (!is_hex || error != std::errc{} || end != digits.data() + digits.size() || digits.empty() || digits[0] == '0' || !node) {
+			r.error = what + ": its URI " + std::string(uri) + " is not spiffe://<32 hex digits>/xapiand/node/<id>";
+			break;
+		}
+		if (r.node) {
+			r.error = what + " names two nodes";
+			break;
+		}
+		r.node = node;
+		for (std::size_t b = 0; b != r.cluster.size(); ++b)
+			r.cluster[b] = static_cast<char>(hex_digit(cluster[2 * b]) * 16 + hex_digit(cluster[2 * b + 1]));
+	}
+	GENERAL_NAMES_free(names);
+	if (r.error.empty() && !r.node)
+		r.error = what + " names no spiffe://<cluster>/xapiand/node/<id> URI";
+	if (!r.error.empty())
+		r.node = 0;
+	return r;
+}
+
+std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir) {
+	const auto pem = dir / "node.pem";
+	if (!std::filesystem::exists(pem))
+		return std::nullopt;
+	NodeIdentity id;
+	id.tls = std::make_shared<asio::ssl::context>(asio::ssl::context::tls);
+	try {
+		reactor::tls::configure(*id.tls, {pem.string(), (dir / "node.key").string(), (dir / "ca.pem").string()}, reactor::tls::Role::Peer);
+	} catch (const std::exception& e) {
+		throw std::runtime_error(std::string("cluster: TLS: ") + e.what());
+	}
+	// The leaf the context loaded names this node: one read of the certificate.
+	const auto names = certificate_names(SSL_CTX_get0_certificate(id.tls->native_handle()), pem.string());
+	if (!names.error.empty())
+		throw std::runtime_error("cluster: " + names.error);
+	id.node = names.node;
+	id.cluster = names.cluster;
+	return id;
+}
+
+Founded found_cluster(const std::filesystem::path& dir, std::string name) {
+	Founded f;
+	Identity cluster{};
+	if (RAND_bytes(reinterpret_cast<unsigned char*>(cluster.data()), int(cluster.size())) != 1)
+		throw std::runtime_error("cluster: the cluster id");
+	cluster[0] |= 1;  // never the zero id
+	jd::Key ca_key(EVP_EC_gen("P-256"));
+	if (!ca_key)
+		throw std::runtime_error("cluster: the CA key");
+	auto ca = make_ca(ca_key.get(), cluster);
+	f.record.name = std::move(name);
+	f.record.ca = pem_of(ca.get());
+	f.record.ca_key = jd::pem([&](BIO* b) { return PEM_write_bio_PrivateKey(b, ca_key.get(), nullptr, nullptr, 0, nullptr, nullptr); });
+	// Node 1's key and certificate, signed as any join's, by an issuer that names it node 1.
+	const auto key_pem = ct::fresh_join_key();
+	jd::Key key = jd::key_of(key_pem);
+	ct::Issuer issuer(ca.get(), ca_key.get(), node_prefix(cluster), [](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> {
+		co_return ct::Issuer::Assignment{1};
+	});
+	ct::JoinRequest request{cluster, {}, 1, {}, csr_der(key.get()), {}};
+	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) { return issuer.issue(request); });
+	if (answer.fault)
+		throw std::runtime_error("cluster: founding: node 1's certificate refused");
+	jd::replace_file(dir, "ca.key", f.record.ca_key, true);
+	ct::Joined joined{1, key_pem, pem_of(jd::certificate_of(answer.certificate).get()), f.record.ca};
+	joined.save(dir);
+	auto loaded = load_identity(dir);
+	if (!loaded || loaded->node != 1 || loaded->cluster != cluster)
+		throw std::runtime_error("cluster: founding: the saved identity does not load as node 1");
+	f.identity = std::move(*loaded);
+	return f;
+}
+
+std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name) {
+	if (!std::filesystem::exists(dir / "ca.key"))
+		return std::nullopt;
+	ClusterRecord r;
+	r.name = std::move(name);
+	r.ca = read_file(dir / "ca.pem");
+	r.ca_key = read_file(dir / "ca.key");
+	return r;
+}
+
+NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& text, const std::vector<PeerAddress>& seeds,
+						  std::string detail, std::chrono::milliseconds limit, std::function<void(const std::string&)> waiting) {
+	const auto token = ct::decode_join_token(text);  // malformed or another version: refused at once
+	if (seeds.empty())
+		throw std::runtime_error("cluster: joining " + hex(token.cluster) + ": no seed to ask");
+	std::string key;
+	if (std::filesystem::exists(dir / "node.key"))
+		key = read_file(dir / "node.key");  // a retry after a crash: the same key, the same node
+	else
+		ct::save_join_key(dir, key = ct::fresh_join_key());
+	const auto until = std::chrono::steady_clock::now() + limit;
+	auto pause = std::chrono::milliseconds(100);
+	for (;;) {
+		std::string last;
+		for (const auto& seed : seeds) {
+			try {
+				std::vector<asio::ip::address> addresses = ct::system_resolver(seed.host);
+				if (addresses.empty()) {
+					last = seed.host + " does not resolve";
+					continue;
+				}
+				const asio::ip::tcp::endpoint at(addresses.front(), seed.port);
+				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
+					return ct::join(executor, loop, at, token, key, detail);
+				});
+				joined.save(dir);
+				auto id = load_identity(dir);
+				if (!id || id->cluster != token.cluster)
+					throw std::runtime_error("cluster: the joined identity does not load as the token's cluster");
+				return std::move(*id);
+			} catch (const JoinRefused&) {
+				throw;
+			} catch (const std::exception& e) {
+				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.what();
+			}
+		}
+		if (std::chrono::steady_clock::now() + pause > until)
+			throw std::runtime_error("cluster: no member of " + hex(token.cluster) + " answered: " + last);
+		if (waiting)
+			waiting("cluster: waiting on cluster " + hex(token.cluster) + ": " + last);
+		std::this_thread::sleep_for(pause);
+		pause = std::min(pause * 2, std::chrono::milliseconds(5000));
+	}
+}
+
+} // namespace cluster

@@ -37,6 +37,7 @@
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
 
+#include "cluster/identity.h"
 #include "cluster/node.h"
 #include "hosts.h"
 #include "test_harness.h"
@@ -46,6 +47,7 @@
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit
 #include <cstring>    // for std::strcmp
+#include <future>     // for std::promise
 #include <mutex>      // for std::mutex
 #include <random>     // for std::random_device
 #include <unistd.h>   // for getpid
@@ -420,6 +422,106 @@ void test_placement() {
 	fourth.node.reset();
 }
 
+
+// The token join (M4): a founder's token joins an empty directory as node 2, which restarts from
+// its saved identity; a wrong secret, an expired token and a used one-use token are refused by
+// name, while a retry with a joined key gets its node again and spends no use.
+void test_join() {
+	namespace ct = kronuz::consensus::transport;
+	const auto dir = std::filesystem::current_path() / ("test_join." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	auto founded = cluster::found_cluster(dir / "one", "one");
+	CHECK_EQ(founded.identity.node, 1u);
+	const Identity cluster = founded.identity.cluster;
+	const auto options = [&](const cluster::NodeIdentity& id, const std::string& name) {
+		cluster::NodeOptions o;
+		o.node = id.node;
+		o.cluster = id.cluster;
+		o.tls = id.tls;
+		o.name = name;
+		o.dial = 1s;
+		o.boot = 2000 + id.node;
+		return o;
+	};
+	Member one, two;
+	{
+		auto o = options(founded.identity, "one");
+		o.root = dir / "root";
+		o.founding = founded.record;
+		one.begin(std::move(o));
+	}
+	const auto seeds = std::vector<cluster::PeerAddress>{{"127.0.0.1", one.node->port()}};
+	const auto mint = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {
+		std::string text;
+		until([&] {
+			std::promise<std::optional<std::string>> p;
+			auto f = p.get_future();
+			one.node->at_home([&] { one.node->mint_token(ttl, uses, [&p](std::optional<std::string> t) { p.set_value(std::move(t)); }); });
+			auto t = f.get();
+			if (t)
+				text = *t;
+			return t.has_value();
+		}, 5s);
+		return text;
+	};
+	const auto token = mint(std::nullopt, 0);
+	CHECK(!token.empty());
+	CHECK(ct::decode_join_token(token).cluster == cluster);
+	const auto refusal = [&](const std::string& text, const char* name) -> std::string {
+		try {
+			cluster::join_cluster(dir / name, text, seeds, name, 5s);
+		} catch (const ct::JoinRefused& e) {
+			return std::string(ct::join_fault_name(e.fault)) + ":" + e.reason;
+		} catch (const std::exception& e) {
+			return std::string("error:") + e.what();
+		}
+		return "joined";
+	};
+
+	// A valid token joins an empty directory as node 2, which forms with node 1.
+	const auto joined = cluster::join_cluster(dir / "two", token, seeds, "two", 10s);
+	CHECK_EQ(joined.node, 2u);
+	CHECK(joined.cluster == cluster);
+	{
+		auto o = options(joined, "two");
+		o.seeds = seeds;
+		two.begin(std::move(o));
+	}
+	CHECK(until([&] { return one.members() == 2u && two.members() == 2u && two.leader() == 1u; }, 5s));
+
+	// Refusals, each by name: another secret, an expired token, a one-use token used.
+	auto wrong = ct::decode_join_token(token);
+	wrong.secret[0] = char(wrong.secret[0] ^ 1);
+	CHECK_EQ(refusal(ct::encode_join_token(wrong), "wrong"), std::string("token:token"));
+	const auto brief = mint(1ms, 0);
+	std::this_thread::sleep_for(20ms);
+	CHECK_EQ(refusal(brief, "late"), std::string("refused:expired"));
+	const auto once = mint(std::nullopt, 1);
+	const auto third = cluster::join_cluster(dir / "three", once, seeds, "three", 10s);
+	CHECK_EQ(third.node, 3u);
+	CHECK_EQ(refusal(once, "fourth"), std::string("refused:used"));
+	CHECK_EQ(refusal("DTJT0002zz", "garbled"), std::string("malformed:"));
+	// A retry with node 3's saved key (its certificate lost) is node 3 again, the use not spent twice.
+	std::filesystem::remove(dir / "three" / "node.pem");
+	const auto again = cluster::join_cluster(dir / "three", once, seeds, "three", 10s);
+	CHECK_EQ(again.node, 3u);
+
+	// Node 2 restarts from its saved identity: the same node, no token, up with node 1 again.
+	two.node.reset();
+	const auto saved = cluster::load_identity(dir / "two");
+	CHECK(saved.has_value() && saved->node == 2u && saved->cluster == cluster);
+	if (saved) {
+		auto o = options(*saved, "two");
+		o.seeds = seeds;
+		two.begin(std::move(o));
+		CHECK(until([&] { return two.members() >= 2u && two.leader() == 1u && two.standing() == Liveness::up; }, 5s));
+	}
+	std::printf("join: node 2 joined and restarted; token, expired, used and malformed refused; node 3's retry is node 3\n");
+	two.node.reset();
+	one.node.reset();
+	std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -427,7 +529,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"root", test_root}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

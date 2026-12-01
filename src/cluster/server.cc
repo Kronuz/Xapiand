@@ -22,27 +22,20 @@
 
 #include "cluster/server.h"
 
-#include <algorithm>    // for std::count, std::all_of
-#include <charconv>     // for std::from_chars
+#include <algorithm>    // for std::count
 #include <stdexcept>    // for std::runtime_error
 #include <string_view>  // for std::string_view
 #include <utility>      // for std::move
 
 #include <openssl/ssl.h>
-#include <openssl/x509v3.h>
 
-#include "cluster/node.h"   // for Node
+#include "cluster/identity.h"  // for certificate_names
+#include "cluster/node.h"      // for Node
 #include "reactor_tls.h"    // for reactor::tls::configure
 
 namespace cluster {
 
 namespace {
-
-constexpr std::string_view uri_scheme = "spiffe://", uri_node = "/xapiand/node/";
-
-int hex_digit(char c) {
-	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-}
 
 // "HOST[:PORT]" (an IPv6 host bare or in brackets) as host:port, the port defaulting to 9880.
 PeerAddress seed_address(const std::string& seed) {
@@ -63,64 +56,6 @@ PeerAddress seed_address(const std::string& seed) {
 }
 
 std::string level_text(membership::Liveness l) { return membership::name(l); }
-
-std::size_t asn1_length(const ASN1_STRING* s) {
-#if OPENSSL_VERSION_NUMBER >= 0x40100000L
-	return ASN1_STRING_get_length(s);
-#else
-	return static_cast<std::size_t>(ASN1_STRING_length(s));
-#endif
-}
-
-// The node and cluster a certificate's URI names (as ServerOptions::cert says), or a message why not;
-// `pem_path` only names it in the message.
-struct CertificateNames {
-	std::uint64_t node = 0;
-	std::string cluster;  // 32 hex digits
-	std::string error;
-};
-
-CertificateNames certificate_names(const X509* cert, const std::string& pem_path) {
-	CertificateNames r;
-	if (!cert) {
-		r.error = pem_path + " holds no certificate";
-		return r;
-	}
-	auto* names = static_cast<GENERAL_NAMES*>(X509_get_ext_d2i(cert, NID_subject_alt_name, nullptr, nullptr));
-	for (int i = 0; names && i < sk_GENERAL_NAME_num(names); ++i) {
-		const GENERAL_NAME* n = sk_GENERAL_NAME_value(names, i);
-		if (n->type != GEN_URI)
-			continue;
-		const std::string_view uri(reinterpret_cast<const char*>(ASN1_STRING_get0_data(n->d.uniformResourceIdentifier)),
-								   asn1_length(n->d.uniformResourceIdentifier));
-		if (!uri.starts_with(uri_scheme))
-			continue;
-		const auto rest = uri.substr(uri_scheme.size());
-		const auto slash = rest.find('/');
-		if (slash == std::string_view::npos || !rest.substr(slash).starts_with(uri_node))
-			continue;
-		const auto cluster = rest.substr(0, slash), digits = rest.substr(slash + uri_node.size());
-		std::uint64_t node = 0;
-		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), node);
-		const bool hex = cluster.size() == 32 && std::all_of(cluster.begin(), cluster.end(), [](char c) { return hex_digit(c) >= 0; });
-		if (!hex || error != std::errc{} || end != digits.data() + digits.size() || digits.empty() || digits[0] == '0' || !node) {
-			r.error = pem_path + ": its URI " + std::string(uri) + " is not spiffe://<32 hex digits>/xapiand/node/<id>";
-			break;
-		}
-		if (r.node) {
-			r.error = pem_path + " names two nodes";
-			break;
-		}
-		r.node = node;
-		r.cluster = std::string(cluster);
-	}
-	GENERAL_NAMES_free(names);
-	if (r.error.empty() && !r.node)
-		r.error = pem_path + " names no spiffe://<cluster>/xapiand/node/<id> URI";
-	if (!r.error.empty())
-		r.node = 0;
-	return r;
-}
 
 } // namespace
 
@@ -143,8 +78,7 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 	if (!names.error.empty())
 		throw std::runtime_error("cluster: " + names.error);
 	n.node = names.node;
-	for (std::size_t i = 0; i != n.cluster.size(); ++i)
-		n.cluster[i] = static_cast<char>(hex_digit(names.cluster[2 * i]) * 16 + hex_digit(names.cluster[2 * i + 1]));
+	n.cluster = names.cluster;
 	n.bind = o.bind;
 	n.port = o.port;
 	n.name = o.name;

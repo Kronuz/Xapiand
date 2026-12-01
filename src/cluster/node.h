@@ -45,6 +45,7 @@
 
 #include "cluster/membership_node.h"  // for Membership
 #include "cluster/membership_root.h"  // for RootRecords
+#include "cluster/joins.h"              // for Joins
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
 #include "cluster/shard_map.h"        // for ShardMap
 
@@ -72,6 +73,7 @@ struct NodeOptions {
 	membership::Timing timing;
 	std::chrono::milliseconds dial{2000};
 	std::uint64_t boot = 0;  // this process start's random id
+	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
 };
 
 class Node {
@@ -111,6 +113,9 @@ class Node {
 	membership::RootRecords* root() { return root_.get(); }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// On the home loop, at the root leader: a join token's text (M4), or nullopt elsewhere or before
+	// founding. `ttl` none never expires; `uses` 0 is unlimited.
+	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done);
 
   private:
 	struct Loop {
@@ -132,6 +137,7 @@ class Node {
 	std::unique_ptr<rpc::Service> service_;
 	std::unique_ptr<membership::Membership> membership_;
 	std::unique_ptr<ShardMap> shard_map_;
+	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
 	bool started_ = false, running_ = false;
 };

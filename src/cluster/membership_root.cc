@@ -136,6 +136,66 @@ sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
 	return {sp::encode(c), true, std::nullopt};
 }
 
+// The command admitting a joiner (M4): a node holding the key's pin answers itself and spends no
+// use; otherwise the token is checked and spent and the key takes the directory's next id.
+// `decided` hears the node, or the refusal's name.
+sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std::int64_t now, RootRecords::Admission& decided) {
+	decided = {};
+	const auto refuse = [](strata::verdict::outcome why) {
+		strata::verdict verdict;
+		verdict.result = why;
+		return sg::prepared{{}, false, verdict};
+	};
+	const auto pin = bytes(join.key);
+	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
+		const auto n = sp::decode_node(value);
+		if (!decided.node && n.pin == pin && n.state != sp::node_state::retired) {
+			decided.node = *sp::node_of(key);
+		}
+	});
+	if (decided.node) {
+		return refuse(strata::verdict::skipped);
+	}
+	const auto d = v.directory();
+	sp::directory_record dr = d ? d->record : sp::directory_record{};
+	auto record = decode_cluster_record(dr.attributes);
+	const auto checked = check_token(record, join.secret, now);
+	if (checked.verdict != TokenVerdict::ok) {
+		decided.refusal = name(checked.verdict);
+		return refuse(strata::verdict::version_conflict);
+	}
+	spend_token(record, checked.id, now);
+	const sp::node_id id = std::max<sp::node_id>(dr.next_node, 2);  // node 1 is the founder's
+	dr.next_node = id + 1;
+	dr.attributes = encode(record);
+	sp::node_record n;
+	n.name = join.name;
+	n.pin = pin;
+	n.directory_version = (d ? d->version : 0) + 1;
+	sp::command c;
+	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
+	c.writes.push_back({sp::write::put, sp::node_key(id), 0, sp::encode(n)});
+	c.writes.push_back({sp::write::put, sp::load_key(id), 0, sp::encode(sp::load_record{})});
+	decided.node = id;
+	return {sp::encode(c), true, std::nullopt};
+}
+
+// The command replacing the cluster record with `change`'s result; `change` false refuses.
+template <class Change> sg::prepared prepare_cluster(const sp::view& v, Change change) {
+	const auto d = v.directory();
+	sp::directory_record dr = d ? d->record : sp::directory_record{};
+	auto record = decode_cluster_record(dr.attributes);
+	if (!change(record)) {
+		strata::verdict verdict;
+		verdict.result = strata::verdict::skipped;
+		return sg::prepared{{}, false, verdict};
+	}
+	dr.attributes = encode(record);
+	sp::command c;
+	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
+	return {sp::encode(c), true, std::nullopt};
+}
+
 }  // namespace
 
 struct RootRecords::Group {
@@ -338,6 +398,59 @@ struct RootRecords::Group {
 	task::task<bool> set_leaving(NodeId node) {
 		co_return co_await submit([&](const sp::view& v) { return (sp::drain)(v, node); }) == Outcome::applied;
 	}
+
+	task::task<std::optional<ClusterRecord>> cluster_record() {
+		co_return co_await applied([](const sp::view& v) {
+			const auto d = v.directory();
+			return decode_cluster_record(d ? d->record.attributes : std::string());
+		});
+	}
+
+	// Writes `r` when the root holds no CA yet; true once it holds one.
+	task::task<bool> found(ClusterRecord r) {
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (!cur.ca.empty()) {
+					return false;
+				}
+				cur.name = r.name;
+				cur.ca = r.ca;
+				cur.ca_key = r.ca_key;
+				return true;
+			});
+		});
+		co_return o == Outcome::applied || o == Outcome::skipped;
+	}
+
+	task::task<std::optional<MintedToken>> mint(std::int64_t now, std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {
+		std::optional<MintedToken> minted;
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (cur.ca.empty()) {
+					return false;  // nothing to join before founding wrote the CA
+				}
+				minted = mint_token(cur, now, ttl, uses);
+				return true;
+			});
+		});
+		co_return o == Outcome::applied ? minted : std::nullopt;
+	}
+
+	task::task<bool> revoke(std::uint64_t id, std::int64_t now) {
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) { return revoke_token(cur, id, now); });
+		});
+		co_return o == Outcome::applied;
+	}
+
+	task::task<RootRecords::Admission> admit(RootRecords::Join join, std::int64_t now) {
+		RootRecords::Admission decided;
+		const auto o = co_await submit([&](const sp::view& v) { return prepare_admit(v, join, now, decided); });
+		if (o == Outcome::failed) {
+			co_return RootRecords::Admission{0, "unavailable"};
+		}
+		co_return decided;
+	}
 };
 
 RootRecords::RootRecords(std::filesystem::path directory, NodeId self, cs::Identity cluster, asio::any_io_executor home,
@@ -502,6 +615,39 @@ void RootRecords::close() {
 	}
 	group_->index->close();
 	group_.reset();
+}
+
+void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [](Group& g) { return g.cluster_record(); }, std::move(done));
+}
+
+void RootRecords::found(ClusterRecord r, std::function<void(bool)> done) {
+	run(false, [r = std::move(r)](Group& g) mutable { return g.found(std::move(r)); }, [this, done = std::move(done)](bool ok) {
+		refresh();
+		done(ok);
+	});
+}
+
+void RootRecords::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done) {
+	run(std::optional<MintedToken>{}, [now = unix_ms(), ttl, uses](Group& g) { return g.mint(now, ttl, uses); }, std::move(done));
+}
+
+void RootRecords::revoke(std::uint64_t id, std::function<void(bool)> done) {
+	run(false, [now = unix_ms(), id](Group& g) { return g.revoke(id, now); }, std::move(done));
+}
+
+void RootRecords::admit(Join join, std::function<void(Admission)> done) {
+	run(Admission{0, "unavailable"}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
+		[this, done = std::move(done)](Admission a) {
+			if (a.node) {
+				refresh();
+			}
+			done(std::move(a));
+		});
+}
+
+std::int64_t unix_ms() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
 } // namespace cluster::membership

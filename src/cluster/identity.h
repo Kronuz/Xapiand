@@ -1,0 +1,93 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// A node's identity in its state directory (docs/design/cluster-membership.md M1, M2, M4): the
+// files consensus's Joined::save writes, node.key, ca.pem and node.pem, whose certificate names
+// spiffe://<cluster id: 32 hex digits>/xapiand/node/<node id>. A node without them founds a cluster
+// of one, or joins with a token (docs/mechanisms/cluster-membership.md, "Joining with a token").
+
+#pragma once
+
+#include <chrono>      // for std::chrono::milliseconds
+#include <filesystem>  // for std::filesystem::path
+#include <functional>  // for std::function
+#include <memory>      // for std::shared_ptr
+#include <optional>    // for std::optional
+#include <string>      // for std::string
+#include <vector>      // for std::vector
+
+#include <asio/ssl/context.hpp>
+#include <consensus/transport/admission_join.h>  // for JoinToken, JoinRefused
+#include <consensus/transport/resolve.h>         // for PeerAddress
+
+#include "cluster/tokens.h"  // for ClusterRecord
+
+namespace cluster {
+
+using kronuz::consensus::Identity;
+using kronuz::consensus::NodeId;
+using kronuz::consensus::transport::JoinRefused;
+using kronuz::consensus::transport::PeerAddress;
+
+struct NodeIdentity {
+	NodeId node = 0;
+	Identity cluster{};
+	std::shared_ptr<asio::ssl::context> tls;  // its certificate and key, trusting the cluster CA
+};
+
+// The certificates' URI prefix for `cluster`: spiffe://<32 hex digits>/xapiand/node/.
+std::string node_prefix(const Identity& cluster);
+std::string hex(const Identity& cluster);
+
+// The node and cluster a certificate's URI names, or why not (`what` names it in the message).
+struct CertificateNames {
+	NodeId node = 0;
+	Identity cluster{};
+	std::string error;
+};
+CertificateNames certificate_names(const X509* cert, const std::string& what);
+
+// The identity saved in `dir`: nullopt without node.pem; throws std::runtime_error naming what is
+// wrong with the files.
+std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir);
+
+// Founds a cluster of one in `dir`: a random id, a P-256 CA for ten years, and node 1's key and
+// certificate, which the CA signs as any join's; the CA key is saved as ca.key (0600) until the
+// root's cluster record holds it. Returns the identity and the record the root starts from.
+struct Founded {
+	NodeIdentity identity;
+	ClusterRecord record;
+};
+Founded found_cluster(const std::filesystem::path& dir, std::string name);
+// The cluster record a founder's ca.key and ca.pem make, for a root that holds none yet (a crash
+// between founding and the root's first write); nullopt without ca.key.
+std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
+
+// Joins with `token` (its text) through the first of `seeds` that answers, saving the key before
+// the first request so a retry is the same node; waits between rounds, 100 ms doubling to 5 s,
+// telling `waiting` the cluster id it waits on, until `limit`. Throws JoinRefused for a refusal
+// (malformed or another version's token included), std::runtime_error past `limit`.
+NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
+						  std::string detail, std::chrono::milliseconds limit,
+						  std::function<void(const std::string&)> waiting = {});
+
+} // namespace cluster

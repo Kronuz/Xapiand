@@ -155,6 +155,44 @@ boot, so the next start is never `duplicate`.
 
 The table is linear in nodes at the leader (cluster-release section 10) and owned by one loop.
 
+## Joining with a token
+
+A node's identity is three files in its state directory, as consensus's `Joined::save` writes
+them: `node.key` (0600), `ca.pem` and `node.pem`, whose URI names
+`spiffe://<cluster id>/xapiand/node/<id>` (`src/cluster/identity.*`). `load_identity` reads them;
+the certificate alone names the node and the cluster.
+
+- **Founding** (`found_cluster`): a random 16-byte cluster id, a P-256 CA for ten years, and node
+  1's key and certificate, signed by consensus's `Issuer` as any join's. The CA key is saved as
+  `ca.key` (0600) and handed to the node as `NodeOptions::founding`; once the root leads, `Joins`
+  writes it into the cluster record (`RootRecords::found`, a no-op once a CA is held).
+- **The cluster record** (`src/cluster/tokens.*`): the root directory record's `attributes` hold the
+  name, the CA certificate and key, and the tokens: id, the secret's SHA-256, expiry, uses left,
+  revoked, and when it died. At most 1,024 are kept; dead ones go a day after they died, at a mint.
+- **A token** is consensus's version 2 text: the cluster id, the CA key's pin and a 32-byte secret.
+  `Node::mint_token` at the root leader adds one (`RootRecords::mint`); the root keeps the digest.
+- **A join** (`join_cluster`): the joiner saves `node.key` before its first request, then runs
+  consensus's DTJN0002 exchange with each seed in turn, 100 ms doubling to 5 s between rounds.
+  Every member serves joins on its cluster port (`HostTransportOptions::join` to `Joins::request`):
+  the root leader answers with an `Issuer` over the record's CA, any other member relays the request
+  by the `join` method (0x5853000A), following one `not_leader` redirect.
+- **Admission** (`RootRecords::admit`, one root command): a node whose record holds the request's
+  key pin answers itself and spends no use (a retry after a lost answer or a crash); otherwise the
+  token is checked (`token`, `expired`, `revoked`, `used`), one use spent, and the key takes the
+  directory's next id (at least 2: node 1 is the founder's) with its pin recorded.
+
+| Joiner's directory | Token | What happens |
+|---|---|---|
+| `node.pem` present | ignored | runs as its node |
+| `node.key` alone | needed | joins with that key: the same node if its pin was recorded |
+| empty | needed | saves a fresh key, then joins |
+| empty | none | founds a cluster of one |
+
+A refusal reaches the joiner as consensus's `JoinRefused`: `token` for a secret no token has,
+`refused` with the reason (`expired`, `revoked`, `used`) for the rest, `malformed` or `version` for
+a token that is not version 2's text. Not yet: the run command's `--token`, the local socket's
+`token create/list/revoke`, and carrying a cluster of one's indexes (M3).
+
 ## Tests
 
 `tests/cluster/test_node.cc` over loopback TLS hosts, one ctest entry per case: `form` (nodes 2 and

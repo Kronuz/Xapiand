@@ -70,6 +70,7 @@ void Node::start() {
 							 options_.tls->native_handle());
 	transport::HostTransportOptions t;
 	t.member_of = [](transport::GroupId, NodeId) -> std::optional<kronuz::consensus::Member> { return std::nullopt; };
+	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
 	t.open_of = [cluster = options_.cluster](transport::GroupId) {  // no group rides the transport yet
 		transport::GroupOpen o;
 		o.cluster = cluster;
@@ -112,9 +113,15 @@ void Node::start() {
 	};
 	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, std::function<bool(NodeId)>{}, home,
 											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
-	membership_->on_root = [this](std::uint64_t epoch) { shard_map_->changed(epoch); };
+	joins_ = std::make_unique<Joins>(root_.get(), options_.node, options_.cluster, home, task::scheduler_ref::of(loops_[0]->scheduler),
+									 *client_, [this] { return membership_->leader(); }, options_.founding);
+	membership_->on_root = [this](std::uint64_t epoch) {
+		shard_map_->changed(epoch);
+		joins_->found();
+	};
 	membership_->serve();
 	shard_map_->serve(*service_);
+	joins_->serve(*service_);
 	transport_->serve(acceptor_);
 	for (auto& l : loops_)
 		l->thread = std::thread([l = l.get()] { l->io.run(); });
@@ -126,6 +133,10 @@ void Node::start() {
 	if (options_.multicast) {
 		at_home([this] { multicast(); });
 	}
+}
+
+void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<std::string>)> done) {
+	joins_->mint(ttl, uses, std::move(done));
 }
 
 // On the home loop: announces the cluster port, and dials each announced one as a seed.
@@ -191,6 +202,7 @@ void Node::stop() {
 	running_ = false;
 	seeds_.reset();
 	shard_map_.reset();
+	joins_.reset();
 	membership_.reset();
 	if (root_) {
 		root_->close();
