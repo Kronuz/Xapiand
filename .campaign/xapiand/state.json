@@ -8741,7 +8741,6 @@
         "src/database/shard.*",
         "src/database/shard_group.*",
         "src/engine/shard.h",
-        "tests/test_pool.cc",
         "tests/test_clean_close*",
         "docs/mechanisms/clean-close.md"
       ],
@@ -8760,7 +8759,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-01T12:39:55",
+      "updated": "2026-12-01T14:15:21",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
