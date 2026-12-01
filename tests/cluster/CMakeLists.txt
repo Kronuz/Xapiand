@@ -87,6 +87,12 @@ if (Python3_FOUND)
 		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 	endforeach()
+	foreach(r 2 3 4 5)
+		foreach(c peers cold_lagging)
+			add_test(NAME cluster_process_${c}_r${r} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+			set_tests_properties(cluster_process_${c}_r${r} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+		endforeach()
+	endforeach()
 endif ()
 
 # Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata

@@ -1302,8 +1302,10 @@ def main() -> int:
     finally:
         if FAILURES:
             for log in sorted(root.glob("*.log")):
-                print(f"--- {log.name} (last 40 lines)")
-                print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+                print(f"--- {log.name} (probe lines and the last 40)")
+                lines = log.read_text(errors="replace").splitlines()
+                print("\n".join(x for x in lines[:-40] if x.startswith("PROBE") or "Xapiand v" in x or "cluster:" in x))
+                print("\n".join(lines[-40:]))
         if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
             shutil.rmtree(root, ignore_errors=True)
     if FAILURES:

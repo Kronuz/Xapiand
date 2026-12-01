@@ -26,6 +26,10 @@
 #include <charconv>   // for std::from_chars
 #include <utility>    // for std::move
 
+#include <cstdio>
+#include <chrono>
+#define PROBE(...) do { auto _t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() % 100000; std::fprintf(stderr, "PROBE %05lld n%llu ", (long long)_t, (unsigned long long)self_); std::fprintf(stderr, __VA_ARGS__); std::fputc(10, stderr); std::fflush(stderr); } while (0)
+
 #include <asio/ip/tcp.hpp>
 #include <asio/post.hpp>
 #include <consensus/transport/connection.h>  // for Connection, late_deadline
@@ -159,6 +163,7 @@ void Membership::serve() {
 			} else if (standing_ != Liveness::up) {
 				a = root_->cold(from, c.number);  // no root leader answers here: this replica's copy
 			}
+			PROBE("cold from %llu number %llu answer %d leading %d standing %d", (unsigned long long)from, (unsigned long long)c.number, int(a), int(leading()), int(standing_));
 			if (a == ColdAnswer::accepted && c.boot) {
 				cold_[from] = c.boot;
 				opens(from);
@@ -203,6 +208,7 @@ void Membership::admit_here(NodeId node, const rpc::Keepalive& k, rpc::Keepalive
 		return;
 	}
 	if (!mine && rec.boot != 0 && liveness_->duplicate(node, rec.boot, k.boot, Clock::now())) {
+		PROBE("keepalive from %llu: duplicate (boot %llx, admitted %llx)", (unsigned long long)node, (unsigned long long)k.boot, (unsigned long long)rec.boot);
 		answer.admission = AdmissionOutcome::duplicate;
 		reply(answer);
 		return;
@@ -339,7 +345,11 @@ std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
 		}
 		const auto admitted = root_->admission(peer).boot;
 		const bool heard = admitted && liveness_->duplicate(peer, admitted, hello.boot, Clock::now());
-		return std::uint32_t(check_hello(hello, admitted, true, heard, version_));
+		const auto r = std::uint32_t(check_hello(hello, admitted, true, heard, version_));
+		if (r) {
+			PROBE("hello from %llu refused at the leader: reason %u heard %d", (unsigned long long)peer, r, int(heard));
+		}
+		return r;
 	}
 	if (hello.directory > version_) {
 		const NodeId from = leader_ ? leader_ : contact_;
@@ -351,7 +361,8 @@ std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
 	return std::uint32_t(check_hello(hello, it == directory_.end() ? 0 : it->second.boot, false, false, version_));
 }
 
-void Membership::boot_refused(NodeId, std::uint32_t reason) {
+void Membership::boot_refused(NodeId peer, std::uint32_t reason) {
+	PROBE("hello to %llu refused: reason %u", (unsigned long long)peer, reason);
 	if (running_ && reason == std::uint32_t(BootCheck::duplicate)) {
 		admission_step(AdmissionOutcome::duplicate, 0);
 	}
@@ -368,6 +379,7 @@ void Membership::opens(NodeId peer) {
 	if (open == passing_.count(peer) > 0) {
 		return;
 	}
+	PROBE("gate %llu %s", (unsigned long long)peer, open ? "open" : "closed");
 	if (open) {
 		passing_.insert(peer);
 	} else {
@@ -400,6 +412,7 @@ void Membership::cold() {
 							  if (!answer || !running_) {
 								  return;
 							  }
+							  PROBE("cold to %llu answered %d", (unsigned long long)peer, int(answer->answer));
 							  if (answer->answer == rpc::ColdReply::Answer::accepted) {
 								  accepted_by_.insert(peer);
 							  } else if (answer->answer == rpc::ColdReply::Answer::stale) {
@@ -434,6 +447,13 @@ void Membership::tick() {
 	}
 	if (admitted_ && !refreshing_ && Clock::now() - admitted_at_ >= options_.refresh) {
 		refreshing_ = true;
+	}
+	{
+		static thread_local int was = -1;
+		if (int(leading()) != was) {
+			PROBE("tick: leading %d", int(leading()));
+			was = int(leading());
+		}
 	}
 	if (leading()) {
 		if (!liveness_) {
@@ -677,6 +697,7 @@ void Membership::set_leader(NodeId leader) {
 	if (leader == leader_) {
 		return;
 	}
+	PROBE("leader %llu -> %llu", (unsigned long long)leader_, (unsigned long long)leader);
 	leader_ = leader;
 	if (on_leader) {
 		on_leader(leader_);
@@ -797,6 +818,7 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 
 void Membership::lead() {
 	const auto now = Clock::now();
+	PROBE("lead: new liveness table");
 	liveness_.emplace(now, options_.timing);
 	for (const auto& m : root_->members()) {
 		if (m.node != self_) {

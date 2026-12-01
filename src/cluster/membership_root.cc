@@ -21,6 +21,8 @@
  */
 
 #include "cluster/membership_root.h"
+#include <cstdio>
+#include <chrono>
 
 #include <algorithm>  // for std::any_of, std::max, std::replace, std::sort
 #include <fstream>    // for std::ifstream
@@ -735,6 +737,8 @@ struct RootRecords::Group {
 		const auto step = std::move(planned->second);
 		co_await task::schedule_on{loop->scheduler()};
 		try {
+			std::fprintf(stderr, "PROBE n%llu repair step kind %d target %llu usable-voters %zu\n", (unsigned long long)self, int(step.kind), (unsigned long long)step.target, step.next.members.size());
+			std::fflush(stderr);
 			if (step.kind == sp::step::change) {
 				co_await loop->driver().change_membership(root_group, step.next);
 			} else if (step.kind == sp::step::transfer) {
@@ -827,6 +831,17 @@ void RootRecords::arm() {
 }
 
 void RootRecords::take(RootSnapshot s) {
+	{
+		static thread_local std::uint64_t last_leader = ~0ull;
+		static thread_local int last_local = -1;
+		if (s.leader != last_leader || int(s.local) != last_local) {
+			auto t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() % 100000;
+			std::fprintf(stderr, "PROBE %05lld n%llu root leader %llu local %d peers %zu\n", (long long)t, (unsigned long long)self_, (unsigned long long)s.leader, int(s.local), s.peers.size());
+			std::fflush(stderr);
+			last_leader = s.leader;
+			last_local = int(s.local);
+		}
+	}
 	peers_ = s.peers;
 	copy_.reset();
 	if (s.local) {
