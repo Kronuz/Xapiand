@@ -115,6 +115,15 @@ try:
     status, data = call("GET", "/live/nested/1")
     check("the nested index is kept", status == 200 and b"yes" in data, status)
 
+    # `strata` past the first segment is the engine's own directory of the index above: no index is created there,
+    # and the refusal stores no settings; as the first segment it is a name.
+    status, data = call("PUT", "/live/strata/1", json.dumps({"kept": "no"}))
+    check("a nested index named strata is refused (400)", status == 400 and b"strata" in data, (status, data[:160]))
+    check("the refused index has no settings", call("GET", "/.xapiand/indexes/live%2Fstrata")[0] == 404, "")
+    status, _ = call("PUT", "/strata/1?commit", json.dumps({"kept": "yes"}))
+    check("an index named strata is created", status < 300, status)
+    check("its settings are stored", call("GET", "/.xapiand/indexes/strata")[0] == 200, "")
+
     # A new index at the path, in the same process, reuses a field name with another type: it has its own schema,
     # not the deleted index's (whose "user" is text).
     status, data = call("PUT", "/live/1?commit", json.dumps({"user": 7}))

@@ -28,6 +28,7 @@
 // - The journal no longer holds the deleted index's group (Host::delete_group).
 // - A missing index is not found; deleting a parent index leaves a nested one readable; a shard's directories go.
 // - A drop waits for the index's holders, and a request that wants the index after it gets a new one.
+// - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
 
 #include "test_harness.h"
 
@@ -47,6 +48,7 @@
 #include <unistd.h>
 
 #include "database/flags.h"
+#include "database/index_delete.h"
 #include "database/pool.h"
 #include "database/shard.h"
 #include "database/shard_group.h"
@@ -54,6 +56,7 @@
 #include "engine/error.h"
 #include "engine/host_asio.h"
 #include "engine/sync.h"
+#include "index_path.h"
 #include "reactor.h"
 #include "task.hh"
 
@@ -392,6 +395,83 @@ void test_a_drop_waits_for_its_holders() {
 	fs::remove_all(path);
 }
 
+// `strata` past an index path's first segment is the engine's own directory of the index above it: no index is
+// created there, so a parent's delete never takes a nested index with it (F1). As the first segment it is a name.
+void test_a_nested_strata_index_is_not_created() {
+	CHECK_TRUE(index_path::reserved("a/strata"));
+	CHECK_TRUE(index_path::reserved("a/strata/b"));
+	CHECK_TRUE(index_path::reserved("a/b/strata/.__1"));
+	CHECK_FALSE(index_path::reserved("strata"));
+	CHECK_FALSE(index_path::reserved("strata/b"));
+	CHECK_FALSE(index_path::reserved("a/stratas"));
+	const auto journal = fresh("journal_reserved");
+	const auto parent = fresh("reserved");
+	fs::remove_all("strata");
+	{
+		Server node(journal);
+		fill(node.pool, parent);
+		CHECK(error_kind([&] { pin(node.pool, parent + "/strata"); }) == engine::errc::invalid);
+		CHECK(error_kind([&] { pin(node.pool, parent + "/strata/x"); }) == engine::errc::invalid);
+		CHECK_EQ(doc_count(node.pool, parent), 5u);   // the parent's own files are untouched
+		fill(node.pool, "strata");
+		CHECK_EQ(doc_count(node.pool, "strata"), 5u);
+		drop(node.pool, "strata");
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(parent);
+	fs::remove_all("strata");
+}
+
+// The gates of the indexes' writes and deletes: a delete waits for the writes that hold its index's gate, a write or
+// a read that comes while a delete holds or awaits it waits for its end, other indexes are not held, and a gate is
+// there only while something holds or awaits it.
+void test_a_gate_orders_writes_and_a_delete() {
+	IndexGates gates;
+	auto first = engine::sync_wait(gates.write("g"));
+	auto other = engine::sync_wait(gates.write("h"));
+	CHECK_EQ(gates.size(), 2u);
+	std::atomic<bool> removing{false};
+	IndexGates::hold removal;
+	std::thread remover([&] {
+		removal = engine::sync_wait(gates.remove("g"));
+		removing = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());   // the write holds it
+	std::atomic<bool> second{false};
+	std::atomic<bool> passed{false};
+	IndexGates::hold later;
+	std::thread writer([&] {
+		later = engine::sync_wait(gates.write("g"));
+		second = true;
+	});
+	std::thread reader([&] {
+		engine::sync_wait(gates.pass("g"));
+		passed = true;
+	});
+	engine::sync_wait(gates.pass("h"));   // another index's read passes
+	auto third = engine::sync_wait(gates.write("h"));   // and its writes
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());   // a waiting delete stops new writes
+	CHECK_FALSE(passed.load());   // and reads
+	first.release();
+	remover.join();
+	CHECK_TRUE(removing.load());
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());
+	CHECK_FALSE(passed.load());
+	removal.release();
+	writer.join();
+	reader.join();
+	CHECK_TRUE(second.load());
+	CHECK_TRUE(passed.load());
+	later.release();
+	other.release();
+	third.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -403,6 +483,8 @@ int main(int argc, char** argv) {
 		{"test_deleting_a_parent_keeps_its_nested_index", test_deleting_a_parent_keeps_its_nested_index},
 		{"test_a_sharded_index_leaves_no_directory", test_a_sharded_index_leaves_no_directory},
 		{"test_a_drop_waits_for_its_holders", test_a_drop_waits_for_its_holders},
+		{"test_a_nested_strata_index_is_not_created", test_a_nested_strata_index_is_not_created},
+		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

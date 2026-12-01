@@ -234,13 +234,14 @@ schema_of_metadata([[maybe_unused]] const char* prefix, const std::string& schem
 
 // Reads the metadata of a first use and puts its schema in the cache, as the call that needs it would, before the flight ends.
 task::task<SchemasLRU::MetadataRead>
-SchemasLRU::load_metadata(const std::string& local_schema_path, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema)
+SchemasLRU::load_metadata(const std::string& local_schema_path, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch)
 {
 	MetadataRead read;
 	read.ser = co_await read_metadata(endpoints, read_flags, std::move(context), budget);
 	auto schema_ptr = schema_of_metadata("", read.ser, foreign_uri, endpoints_path, local_schema_path, new_schema);
+	std::shared_ptr<const MsgPack> unseen;
 	std::lock_guard<std::mutex> lk(schemas_mtx);
-	auto& schema = schemas[local_schema_path];
+	auto& schema = slot(local_schema_path, epoch, unseen);
 	if (!schema) {
 		schema = std::move(schema_ptr);
 	}
@@ -263,14 +264,18 @@ SchemasLRU::cached_metadata(const std::string& local_schema_path)
 
 // Reads a foreign schema and puts it in the cache before the flight ends.
 task::task<std::pair<engine::rev, MsgPack>>
-SchemasLRU::load_foreign(const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget)
+SchemasLRU::load_foreign(const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch)
 {
 	auto shared = co_await load_shared(foreign_id, foreign_endpoint, read_flags, std::move(context), budget);
+	if (before_foreign_insert) {
+		co_await before_foreign_insert();
+	}
 	auto schema_ptr = std::make_shared<const MsgPack>(shared.second);
 	schema_ptr->lock();
 	schema_ptr->set_flags(shared.first);
+	std::shared_ptr<const MsgPack> unseen;
 	std::lock_guard<std::mutex> lk(schemas_mtx);
-	auto& schema = schemas[foreign_uri];
+	auto& schema = slot(foreign_uri, epoch, unseen);
 	if (!schema) {
 		schema = std::move(schema_ptr);
 	}
@@ -311,6 +316,9 @@ task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::st
 SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget)
 {
 	L_CALL("SchemasLRU::_update({}, {}, {}, {}, {}, {}, <context>)", repr(prefix), writable, new_schema ? repr(new_schema->to_string()) : "nullptr", schema_obj ? repr(schema_obj->to_string()) : "nullptr", repr(endpoints.to_string()), read_flags);
+
+	// Before any read: what this call caches is refused once a forget runs after this (a delete's, forget()).
+	const auto epoch = epoch_.load(std::memory_order_acquire);
 
 	std::string foreign_uri, foreign_path, foreign_id;
 	std::shared_ptr<const MsgPack> schema_ptr;
@@ -370,7 +378,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 			}
 			auto read = co_await metadata_loads.run(
 				strings::format("{}:{}", local_schema_path, read_flags),
-				[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, foreign_uri, endpoints_path, new_schema); },
+				[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, foreign_uri, endpoints_path, new_schema, epoch); },
 				[&] { return cached_metadata(local_schema_path); },
 				budget ? budget->token() : task::cancel_token{});   // a joiner leaves when its request does
 			if (after_metadata_flight) {
@@ -408,8 +416,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 			} else {
 				schema_ptr->lock();
 				assert(schema_ptr);
+				std::shared_ptr<const MsgPack> unseen;
 				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = schemas[local_schema_path];
+				auto& schema = slot(local_schema_path, epoch, unseen);
 				if (!schema || schema == local_schema_ptr) {
 					schema = schema_ptr;
 					L_SCHEMA("{}" + GREEN + "Local Schema [{}] added new foreign link to the LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(local_schema_ptr->to_string()), repr(schema_ptr->to_string()));
@@ -433,8 +442,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 		// The schema just read
 		schema_ptr = schema_of_metadata(prefix, schema_ser, foreign_uri, endpoints_path, local_schema_path, new_schema);
 		assert(schema_ptr);
+		std::shared_ptr<const MsgPack> unseen;
 		std::lock_guard<std::mutex> lk(schemas_mtx);
-		auto& schema = schemas[local_schema_path];
+		auto& schema = slot(local_schema_path, epoch, unseen);
 		if (!schema || schema == local_schema_ptr) {
 			schema = schema_ptr;
 			L_SCHEMA("{}" + GREEN + "Local Schema [{}] was added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
@@ -481,8 +491,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 					schema_ptr->lock();
 					schema_ptr->set_flags(1);
 					assert(schema_ptr);
+					std::shared_ptr<const MsgPack> unseen;
 					std::lock_guard<std::mutex> lk(schemas_mtx);
-					auto& schema = schemas[local_schema_path];
+					auto& schema = slot(local_schema_path, epoch, unseen);
 					if (!schema || schema == local_schema_ptr) {
 						schema = schema_ptr;
 						L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded and added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
@@ -509,8 +520,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 			if (local_schema_ptr && (schema_ptr != local_schema_ptr && *schema_ptr != *local_schema_ptr)) {
 				// On error, try reverting
 				assert(local_schema_ptr);
+				std::shared_ptr<const MsgPack> unseen;
 				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = schemas[local_schema_path];
+				auto& schema = slot(local_schema_path, epoch, unseen);
 				if (!schema || schema == schema_ptr) {
 					schema = local_schema_ptr;
 					L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written, and was reverted: " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), repr(schema_ptr->to_string()), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr");
@@ -572,8 +584,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 				}
 				schema_ptr = new_schema;
 				assert(schema_ptr);
+				std::shared_ptr<const MsgPack> unseen;
 				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = schemas[foreign_uri];
+				auto& schema = slot(foreign_uri, epoch, unseen);
 				if (!schema || schema == foreign_schema_ptr) {
 					if (!context || context->find(foreign_path) == context->end()) {
 						schema = schema_ptr;
@@ -616,7 +629,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 						}
 						shared = co_await foreign_loads.run(
 							strings::format("{}:{}", foreign_uri, read_flags),
-							[&] { return load_foreign(foreign_uri, foreign_id, foreign_endpoint, read_flags, context, budget); },
+							[&] { return load_foreign(foreign_uri, foreign_id, foreign_endpoint, read_flags, context, budget, epoch); },
 							[&] { return cached_foreign(foreign_uri); },
 							budget ? budget->token() : task::cancel_token{});
 					} else {
@@ -668,8 +681,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 					}
 				}
 				assert(schema_ptr);
+				std::shared_ptr<const MsgPack> unseen;
 				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = schemas[foreign_uri];
+				auto& schema = slot(foreign_uri, epoch, unseen);
 				if (!schema || schema == foreign_schema_ptr) {
 					if (!context || context->find(foreign_path) == context->end()) {
 						schema = schema_ptr;
@@ -700,8 +714,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 					if (foreign_schema_ptr != schema_ptr) {
 						// On error, try reverting
 						assert(foreign_schema_ptr);
+						std::shared_ptr<const MsgPack> unseen;
 						std::lock_guard<std::mutex> lk(schemas_mtx);
-						auto& schema = schemas[foreign_uri];
+						auto& schema = slot(foreign_uri, epoch, unseen);
 						if (!schema || schema == schema_ptr) {
 							schema = foreign_schema_ptr;
 							L_SCHEMA("{}" + RED + "Foreign Schema [{}] couldn't be saved, and was reverted: " + DIM_GREY + "{} --> {}", prefix, repr(foreign_uri), repr(schema_ptr->to_string()), foreign_schema_ptr ? repr(foreign_schema_ptr->to_string()) : "nullptr");
@@ -724,8 +739,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 					schema_ptr->set_flags(schema_version);
 
 					{
+						std::shared_ptr<const MsgPack> unseen;
 						std::lock_guard<std::mutex> lk(schemas_mtx);
-						auto& schema = schemas[foreign_uri];
+						auto& schema = slot(foreign_uri, epoch, unseen);
 						if (!schema || schema == foreign_schema_ptr) {
 							schema = schema_ptr;
 							L_SCHEMA("{}" + GREEN + "Foreign Schema [{}] was saved and added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(foreign_uri), schema_ptr->get_flags(), foreign_schema_ptr ? repr(foreign_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
@@ -805,8 +821,9 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 						}
 					}
 					assert(schema_ptr);
+					std::shared_ptr<const MsgPack> unseen;
 					std::lock_guard<std::mutex> lk(schemas_mtx);
-					auto& schema = schemas[foreign_uri];
+					auto& schema = slot(foreign_uri, epoch, unseen);
 					if (!schema || schema == foreign_schema_ptr) {
 						if (!context || context->find(foreign_path) == context->end()) {
 							schema = schema_ptr;
@@ -930,10 +947,22 @@ SchemasLRU::updated(const std::string& uri, engine::rev version)
 }
 
 
+std::shared_ptr<const MsgPack>&
+SchemasLRU::slot(const std::string& key, std::uint64_t epoch, std::shared_ptr<const MsgPack>& unseen)
+{
+	if (epoch_.load(std::memory_order_acquire) != epoch) {
+		return unseen;
+	}
+	return schemas[key];
+}
+
+
 void
 SchemasLRU::forget(std::string_view path)
 {
 	L_CALL("SchemasLRU::forget({})", repr(path));
+
+	epoch_.fetch_add(1, std::memory_order_acq_rel);   // before the erase: a load that read before it caches nothing
 
 	const std::string keys[] = {
 		std::string(path) + "/",

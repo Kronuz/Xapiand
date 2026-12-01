@@ -477,9 +477,12 @@ place_shards(const std::string& unsharded_normalized_path, IndexSettings& index_
 
 // Puts the settings of an index, and of each of its shards, in the cache.
 void
-IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, const IndexSettings& index_settings)
+IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, const IndexSettings& index_settings, std::uint64_t epoch)
 {
 	std::lock_guard<std::mutex> lk(resolve_index_lru_mtx);
+	if (epoch_.load(std::memory_order_acquire) != epoch) {
+		return;   // read before an invalidation: maybe of a deleted index
+	}
 	resolve_index_lru[unsharded_normalized_path] = IndexSettings(
 		index_settings.version,
 		index_settings.loaded,
@@ -511,13 +514,17 @@ IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, c
 task::task<IndexSettings>
 IndexResolverLRU::load_and_publish(const std::string& unsharded_normalized_path)
 {
+	const auto epoch = epoch_.load(std::memory_order_acquire);
 	auto index_settings = co_await load_settings(unsharded_normalized_path);
+	if (before_settings_store) {
+		co_await before_settings_store();
+	}
 	bool rebuild = false;
 	initialize_loaded(unsharded_normalized_path, index_settings, rebuild);
 	if (rebuild || index_settings.shards.empty()) {
 		place_shards(unsharded_normalized_path, index_settings);
 	}
-	store_settings(unsharded_normalized_path, index_settings);
+	store_settings(unsharded_normalized_path, index_settings, epoch);
 	co_return index_settings;
 }
 
@@ -538,6 +545,9 @@ task::task<IndexSettings>
 IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
 {
 	L_CALL("IndexResolverLRU::resolve_index_settings({}, {}, {}, {}, {}, {})", repr(normalized_path), writable, settings ? settings->to_string() : "null", reload, rebuild, clear);
+
+	// Before any read: what this call caches is refused once an invalidation runs after this.
+	const auto epoch = epoch_.load(std::memory_order_acquire);
 
 	auto strict = opts.strict;
 
@@ -627,6 +637,9 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 		lk.unlock();
 		if (reload) {
 			index_settings = co_await load_settings(unsharded_normalized_path);   // a reload wants the settings as they are now
+			if (before_settings_store) {
+				co_await before_settings_store();
+			}
 		} else {
 			if (before_settings_claim) {
 				co_await before_settings_claim();
@@ -725,7 +738,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 		IndexSettings shard_settings;
 
 		if (store_lru) {
-			store_settings(unsharded_normalized_path, index_settings);
+			store_settings(unsharded_normalized_path, index_settings, epoch);
 		}
 		{
 			size_t shard_num = 0;
@@ -824,6 +837,7 @@ IndexResolverLRU::invalidate_settings(const std::string& uri)
 {
 	L_CALL("IndexResolverLRU::invalidate_settings({})", repr(uri));
 
+	epoch_.fetch_add(1, std::memory_order_acq_rel);   // before the erase: a load that read before it caches nothing
 	std::unique_lock<std::mutex> lk(resolve_index_lru_mtx);
 	Endpoint endpoint(uri);
 	auto unsharded = unsharded_path(endpoint.path);

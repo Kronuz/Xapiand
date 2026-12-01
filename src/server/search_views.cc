@@ -51,7 +51,7 @@
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
 #include "database/schema.h"                // for Schema
-#include "database/schemas_lru.h"            // for SchemasLRU::forget
+#include "database/index_delete.h"           // for index_delete::run, IndexGates
 #include "endpoint.h"                       // for Endpoints, Endpoint
 #include "epoch.hh"                         // for epoch::now
 #include "error.hh"                         // for error:name, error::description
@@ -59,6 +59,7 @@
 #include "field_parser.h"                   // for FieldParser, FieldParserError
 #include "hashes.hh"                        // for hhl
 #include "http_utils.h"                     // for catch_http_errors
+#include "index_path.h"                     // for index_path::reserved
 #include "http_accept.h"                    // for http::AcceptCache (content negotiation)
 #include "http_asio.h"                      // for http::HttpAsioService (the reactors' admission gates)
 #include "http_handler.h"                   // for http::ResponseWriter (Leg 2 stage 3c)
@@ -149,7 +150,7 @@ static int write_levels(Request& request, const query_field_t& query_field);
 static MsgPack node_obj();
 static task::task<MsgPack> retrieve_database(Request& request, const query_field_t& query_field, std::string_view selector);
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
-static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr);
+static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false);
 
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
 // response is formatted from `request` state (content negotiation, serialization) and
@@ -1561,41 +1562,10 @@ delete_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	// Each shard's index first, then the settings: a DELETE retried after a crash between them finds the shards gone
-	// and still removes the settings, which name them (docs/mechanisms/index-delete.md).
+	// The whole delete, ordered against the index's writes by its gate (docs/mechanisms/index-delete.md).
 	auto& pool = *XapiandManager::manager(true)->database_pool;
 	const auto cancel = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
-	bool found = false;
-	for (const auto& endpoint : request.endpoints) {
-		if (!endpoint.is_local()) {
-			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));
-		}
-		try {
-			co_await pool.drop(endpoint, cancel);
-			found = true;
-		} catch (const engine::Error& error) {
-			if (error.kind != engine::errc::not_found) { throw; }
-		}
-	}
-	{
-		std::vector<std::string> ids{path};
-		if (request.endpoints.size() > 1) {
-			for (const auto& endpoint : request.endpoints) {
-				ids.push_back(endpoint.path);
-			}
-		}
-		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
-		for (const auto& id : ids) {
-			try {
-				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
-				found = true;
-			} catch (const engine::Error& error) {
-				if (error.kind != engine::errc::not_found && error.kind != engine::errc::doc_not_found) { throw; }
-			}
-		}
-	}
-	XapiandManager::invalidate_settings(path);
-	XapiandManager::manager(true)->schemas->forget(path);
+	const bool found = co_await index_delete::run(pool, path, cancel);
 	if (!found) {
 		throw engine::Error(engine::errc::not_found, "No such database: " + path);
 	}
@@ -1666,7 +1636,7 @@ commit_database_view(Request& request)
 	L_CALL("commit_database_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_PRIMARY);
-	co_await resolve_index_endpoints(request, query_field);
+	co_await resolve_index_endpoints(request, query_field, nullptr, true);   // a commit creates the index
 
 	request.processing = std::chrono::steady_clock::now();
 
@@ -2352,12 +2322,39 @@ url_resolve(Request& request)
 }
 
 
+// The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
+// holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete.
+static task::task<void>
+pass_gates(Request& request, const std::vector<std::string>& paths, bool writes)
+{
+	auto& gates = XapiandManager::manager(true)->database_pool->gates();
+	for (const auto& name : paths) {
+		const std::string path(unsharded_path(Endpoint(name).path).first);
+		if (strings::startswith(path, ".xapiand")) {
+			continue;
+		}
+		if (!writes) {
+			co_await gates.pass(path);
+			continue;
+		}
+		if (index_path::reserved(path)) {
+			THROW(ClientError, "Index path {} has a segment named 'strata' past its first, the engine's own directory of an index: a reserved name", repr(path));
+		}
+		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
+		if (!held) {
+			request.gate_holds.push_back(co_await gates.write(path));
+		}
+	}
+}
+
+
 static task::task<size_t>
-resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings)
+resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings, bool creates)
 {
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
 	auto paths = co_await expand_paths(request, query_field.patterns);
+	co_await pass_gates(request, paths, query_field.writable || creates);
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
 	auto* const budget = query_field.patterns ? &*request.budget : nullptr;
 	static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget);

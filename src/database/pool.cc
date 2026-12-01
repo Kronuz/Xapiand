@@ -44,6 +44,7 @@
 
 #include "at_end.h"               // for at_end::assert_none
 #include "database/flags.h"       // for readable_flags
+#include "database/index_delete.h" // for index_delete::intents, index_delete::finish
 #include "database/shard.h"       // for Shard
 #include "database/shard_group.h" // for ShardGroups
 #include "completion/posix.h"     // for kronuz::journal::PosixIO
@@ -52,6 +53,7 @@
 #include "engine/host_asio.h"     // for engine::AsioHost
 #include "engine/strata/shard.h"  // for engine::strata::index_options, engine::strata::new_uuid
 #include "engine/sync.h"          // for engine::check_may_block, engine::sync_wait
+#include "index_path.h"           // for index_path::reserved
 #include "log.h"                  // for L_CALL
 #include "reactor.h"              // for reactor::inside_run
 #include "strata/core/counted_io.hh"          // for strata::counted_io
@@ -682,6 +684,9 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			if (!op.create) {
 				throw strata::index_not_created("No such database: " + path);
 			}
+			if (index_path::reserved(path)) {
+				throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " has a segment named 'strata' past its first, the engine's own directory of an index: a reserved name");
+			}
 			create_index_directory(dir, path);
 			io = open();
 		}
@@ -770,6 +775,20 @@ DatabasePool::set_journal(const std::string& directory)
 	}
 	journal_id_.emplace(st.st_dev, st.st_ino);
 	finish_drops();
+	finish_index_deletes();
+}
+
+
+void
+DatabasePool::finish_index_deletes()
+{
+	for (auto& intent : index_delete::intents(dropped_directory())) {
+		auto gate = gates_.claim(intent.path);
+		auto t = index_delete::finish(*this, std::move(gate), std::move(intent));
+		if (!post_detached(t)) {
+			L_WARNING("A delete is pending, but there is no control loop to finish it: a later start finishes it");
+		}
+	}
 }
 
 
@@ -910,6 +929,9 @@ DatabasePool::finish_drops()
 	std::vector<std::pair<std::string, std::uint64_t>> left;
 	for (const auto& entry : fs::directory_iterator(dropped)) {
 		const auto name = entry.path().filename().string();
+		if (index_delete::intent_file(name)) {
+			continue;   // a delete's intent: finish_index_deletes
+		}
 		std::uint64_t group = 0;
 		const auto parsed = std::from_chars(name.data(), name.data() + name.size(), group, 16);
 		if (name.size() != 16 || parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size()) {

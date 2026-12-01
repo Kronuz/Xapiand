@@ -47,6 +47,7 @@
 
 #include <sys/types.h>          // for dev_t, ino_t
 
+#include "database/index_delete.h"
 #include "database/name_index.h"  // for NameIndex
 #include "endpoint.h"           // for Endpoints, Endpoint
 #include <string_view>         // for std::string_view
@@ -475,8 +476,6 @@ class DatabasePool {
 	std::map<std::string, std::uint64_t, std::less<>> drops_;   // under drops_mtx_
 	std::atomic<std::size_t> drops_pending_{0};                 // drops_.size(), read by every open without the lock
 
-	// The dropped indexes' files, moved out of their paths before anything of them is deleted: `<journal>.deleted`.
-	std::string dropped_directory() const;
 	// The drop `key` owes, taken by the open that pays it; none when it owes none.
 	std::optional<std::uint64_t> take_drop(std::string_view key);
 	bool dropping(std::string_view key);
@@ -485,6 +484,11 @@ class DatabasePool {
 	void drop_files(const std::string& path, std::uint64_t group);
 	void finish_dropped(const std::string& at, std::uint64_t group);
 	void finish_drops();
+	// At set_journal: claims the gate of each delete a crash left pending, before anything is served, and posts its
+	// finish to the control loop (index_delete::finish).
+	void finish_index_deletes();
+
+	IndexGates gates_;
 
 public:
 	// `database_pool_size` is the open indexes the catalog's sweep keeps (soft_open). `readers_per_index` is the
@@ -603,6 +607,13 @@ public:
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;
+
+	// The dropped indexes' files, moved out of their paths before anything of them is deleted, and the intents of the
+	// deletes in progress: `<journal>.deleted`.
+	std::string dropped_directory() const;
+
+	// The gates that order each index's writes and its delete (docs/mechanisms/index-delete.md).
+	IndexGates& gates() noexcept { return gates_; }
 
 	// The indexes something still holds (a pin, a transition), one line each. For the shutdown's report of what
 	// it abandoned.

@@ -23,6 +23,8 @@
 
 #pragma once
 
+#include <atomic>                // for std::atomic
+#include <cstdint>               // for std::uint64_t
 #include <functional>            // for std::function
 #include <memory>                // for std::shared_ptr
 #include <mutex>                 // for std::mutex
@@ -59,18 +61,24 @@ class SchemasLRU {
 
 	// One metadata read, and one foreign-schema read, per schema at a time: concurrent first uses of a
 	// schema await the one load (D11). Each load puts its schema in the cache before its flight ends.
+	// Bumped by each forget(); a call that read before the bump puts nothing in the cache (docs/mechanisms/index-delete.md).
+	std::atomic<std::uint64_t> epoch_{0};
+	// The cache's slot for `key`, or `unseen`, a slot the cache never serves, once a forget ran since `epoch`. Under
+	// schemas_mtx.
+	std::shared_ptr<const MsgPack>& slot(const std::string& key, std::uint64_t epoch, std::shared_ptr<const MsgPack>& unseen);
+
 	SingleFlight<std::string, MetadataRead> metadata_loads;
 	SingleFlight<std::string, std::pair<engine::rev, MsgPack>> foreign_loads;
 
 	task::task<MetadataRead> load_metadata(
 		const std::string& local_schema_path, const Endpoints& endpoints, int read_flags,
 		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget,
-		const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema);
+		const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch);
 	std::optional<MetadataRead> cached_metadata(const std::string& local_schema_path);
 
 	task::task<std::pair<engine::rev, MsgPack>> load_foreign(
 		const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget);
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch);
 	std::optional<std::pair<engine::rev, MsgPack>> cached_foreign(const std::string& foreign_uri);
 
 	task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>
@@ -86,6 +94,8 @@ public:
 	std::function<task::task<void>()> before_metadata_claim;
 	std::function<task::task<void>()> before_foreign_claim;
 	std::function<task::task<void>()> after_metadata_flight;
+	// Test seam, awaited by a foreign load between its read and its insert.
+	std::function<task::task<void>()> before_foreign_insert;
 
 	SchemasLRU(ssize_t max_size, std::chrono::milliseconds max_age);
 

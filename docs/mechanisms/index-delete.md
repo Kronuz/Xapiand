@@ -1,7 +1,8 @@
 > Status: CURRENT (quest index-delete). `DatabasePool::drop` in `src/database/pool.cc`,
 > `ShardGroups::delete_group` in `src/database/shard_group.cc`, `delete_database_view` in
-> `src/server/search_views.cc`. Journal: `docs/mechanisms/host-delete.md` (`Host::delete_group`).
-> Tests: `tests/test_index_delete.cc`, `tests/test_index_delete_http.py` (a live node).
+> `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`. Journal:
+> `docs/mechanisms/host-delete.md` (`Host::delete_group`).
+> Tests: `tests/test_index_delete.cc`, `tests/test_index_delete_node.cc`, `tests/test_index_delete_http.py`.
 
 # Deleting an index (how it works)
 
@@ -59,17 +60,70 @@ both. Deleting `twitter` never touches `twitter/user`.
 
 ## The view
 
-The shards go first, then the settings documents (the index's, and each shard's when there are
-several): a `DELETE` retried after a crash between them resolves the shards from the settings,
-finds them gone, and removes the settings. `.xapiand` and its indexes are refused (`400`), and so is
-an index with a shard on another node. The settings documents are deleted whatever their version.
-
-Last, the view forgets what the process caches of the index: its settings (`invalidate_settings`)
+`delete_database_view` refuses `.xapiand` and its indexes (`400`) and runs `index_delete::run`
+(below), which refuses an index with a shard on another node (`400`). After the shards, it deletes
+the settings documents (the index's, and each shard's when there are several) whatever their
+version, then forgets what the process caches of the index: its settings (`invalidate_settings`)
 and its schemas (`SchemasLRU::forget`: the local schema at `<index>/` and the default foreign one at
-`.xapiand/indexes/<index>`, which the settings document held). A new index at the path then loads
-its own schema. Without the forget, the cached schema outlives the settings document: a new field
-rewrites the schema and finds it gone (a version conflict that reloads it), but a document that
-reuses a field name meets the deleted index's type (`{"user": 7}` refused as text).
+`.xapiand/indexes/<index>`, which the settings document held). Without the forget, a document that
+reuses a field name would meet the deleted index's type (`{"user": 7}` refused as text).
+
+## The whole DELETE
+
+`index_delete::run(path)` (`src/database/index_delete.cc`) is the whole DELETE; the view calls it, and
+a start finishes a pending one with `index_delete::finish`. Three mechanisms make it whole.
+
+### The index gate: one per index path, in `DatabasePool::gates()`
+
+A request that may create or write an index holds its gate shared, from before its resolve (settings
+read or saved) to its end: the view's resolve helper takes it for a writable resolve and for COMMIT,
+and the `Request` keeps it. `run` holds it exclusive from before its resolve to after its forget. A
+waiting delete stops new writes, so writes cannot starve it. A read holds nothing: it waits only
+while a delete holds or awaits its path (`pass`), which costs one atomic load when no delete runs.
+
+| State \ event | write begins | write ends | delete begins | delete ends |
+|---|---|---|---|---|
+| free (no entry) | writing(1) | (none) | deleting | (none) |
+| writing(n) | writing(n+1) | n=1: free; else writing(n-1) | draining(n) | (none) |
+| draining(n) | waits; runs at free | n=1: deleting; else draining(n-1) | waits behind it | (none) |
+| deleting | waits; runs at free | (none) | waits | free; the waiters retry |
+
+- An entry exists only while its path is held or awaited (`IndexGates::size()`).
+- A writer that waited resolves after the delete ends, so it sees no settings and makes a new index:
+  it never writes with settings read before the delete.
+- `.xapiand/*` paths take no gate.
+
+### The delete intent: durable, in `<journal>.deleted`
+
+| Step of `run` | On disk after it | A start that finds it |
+|---|---|---|
+| write `index.<fnv64 of path>` (path and shard keys, synced) | the intent; the index whole | finishes it |
+| drop each shard (the pool's six steps; step `shard` after each) | the intent; some shards gone | finishes it: a dropped shard is not found |
+| delete the settings documents (any version) | the intent; no index, no settings | finishes it: all not found |
+| forget the caches (below) | (memory only) | (nothing) |
+| remove the intent (synced) | nothing | nothing |
+
+`set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
+cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending
+delete's gate there, before anything is served, and posts `finish` to the control loop. Until it
+ends, every request on that path waits at the gate, READY or not. A `finish` that fails logs, keeps
+the intent for the next start, and releases the gate.
+
+### The cache epochs
+
+Each cache an index delete clears keeps an epoch: `SchemasLRU::forget` and
+`IndexResolverLRU::invalidate_settings` bump it before they erase. A call reads the epoch before its
+first read and inserts only if it is unchanged, compared under the cache's mutex (`SchemasLRU::slot`,
+`IndexResolverLRU::store_settings`). A call that read before the bump caches nothing; one that
+inserted before it is erased by the forget; one that reads after it reads after the settings delete.
+One counter per cache, not per key: a delete is rare and a refused insert costs one reload.
+
+### The reserved segment
+
+`strata` past the first segment of an index path is the engine's own directory of the index above
+it. `index_path::reserved` answers it: the walk's `listable` (name_index.cc) does not list it, the
+view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
+to create it, for every other creator.
 
 ## Limits
 
@@ -78,74 +132,6 @@ reuses a field name meets the deleted index's type (`{"user": 7}` refused as tex
 - A pool without a journal, or with another IO (`set_index_io`, tests), refuses a drop.
 - The index's name stays in the name index until the next start; a search that names it skips the
   missing index, as it skips any.
-
-## Fix round 1 design (pending the design check)
-
-The correctness review (`.campaign/xapiand/reviews/index-delete-correctness.md`) found the DELETE
-not whole: writers interleave with it (F2), a crash between the drops and the settings delete
-leaves half (F3), and a load in flight re-caches what it forgot (F4). One routine,
-`delete_index(path)` in `src/database/index_delete.cc`, is the whole DELETE; the view and the
-startup recovery both run it. It uses three mechanisms.
-
-### The index gate (F2): one per index path, in `DatabasePool`
-
-A write to an index holds the gate shared from before its resolve (settings read or saved) to the
-end of its request. `delete_index` holds it exclusive from before its resolve to after its forget.
-A waiting delete stops new writers, so writers cannot starve it. Reads take no gate: their caches
-are fenced by the epoch below.
-
-| State \ event | write begins | write ends | delete begins | delete ends |
-|---|---|---|---|---|
-| free (no entry) | writing(1) | (none) | deleting | (none) |
-| writing(n) | writing(n+1) | n=1: free; else writing(n-1) | draining(n) | (none) |
-| draining(n) | waits; runs at free | n=1: deleting; else draining(n-1) | waits behind it | (none) |
-| deleting | waits; runs at free | (none) | waits | free; the waiters run in order |
-
-- Held by: the view's resolve helper for `query_field.writable` (the hold lives in the `Request`),
-  RESTORE, and a Lua write; `delete_index` itself. `.xapiand/*` paths take no gate.
-- A writer that waited resolves after the delete ends, so it sees no settings and makes a new
-  index: it never writes with settings read before the delete.
-- The state is an entry in a map under a mutex, with a `task::event` per waiter; an entry goes
-  when it is free.
-
-### The delete intent (F3): durable, in `<journal>.deleted`
-
-| Step of `delete_index` | On disk after it | A start that finds it |
-|---|---|---|
-| 1. write `index.<hex path>` (synced) | the intent; the index whole | runs `delete_index(path)` |
-| 2. drop each shard (the pool's six steps) | the intent; some shards gone | runs it: the dropped shards are not found, the rest drop |
-| 3. delete the settings documents (any version) | the intent; no index, no settings | runs it: all not found |
-| 4. bump the epoch, forget the caches | (memory only) | (nothing) |
-| 5. remove the intent (synced) | nothing | nothing |
-
-- The start runs every intent before READY (`setup_node_task`, before `set_ready_impl`), so no
-  request sees half an index. Running it again is idempotent: each step treats not found as done.
-- `finish_drops` (the pool's six steps) still runs first, in `set_journal`.
-- The crash sweep kills at steps 1, 2 (between two shards), 3 and 5, restarts, and expects no
-  documents, no settings, a `{"user": 7}` recreate typed anew, and no intent left.
-
-### The cache epoch (F4): one counter, read by every cache an index delete clears
-
-| Event | Epoch | The schema cache (`SchemasLRU`) | The settings cache (`IndexResolverLRU`) |
-|---|---|---|---|
-| a load starts its read | read into the load | | |
-| a load inserts | compared under the cache's mutex | inserts only if unchanged | inserts only if unchanged |
-| `delete_index` step 4 | bumped, then the caches forget | `forget(path)` | `invalidate_settings(path)` |
-| a lookup | | answers what is cached | answers what is cached |
-
-- One bump suffices: a load that read before the bump and inserts after it is refused, one that
-  inserts before it is erased by the forget that follows, and one that reads after it reads after
-  the settings delete.
-- A global counter, not one per key: a delete is rare, a refused insert costs one reload, and it
-  needs no per-key map with its own aging. This differs from the lead's per-key ruling; the design
-  check decides.
-- The loads it covers: `load_metadata`, `load_foreign`, the non-flight metadata read in `_update`,
-  and the resolver's `load_and_publish`. A schema save (`SchemasLRU::set`) runs inside a write's
-  gate hold, so a delete never overlaps it.
-
-### The reserved segment (F1)
-
-`strata` past the first segment of an index path is the engine's own directory of an index.
-`index_path::nested_engine_dir(path)` (one predicate) answers it; the walk's `listable`
-(name_index.cc) uses it to not list, and a create refuses it (`400`): the view's resolve helper for
-a write, and the pool's `resolve` on create as the backstop for every other creator.
+- A gate wait is not cancellable: a write waits for a delete of its index to end.
+- A restore from the command line (`--restore`) takes no gate.
+- `index_pattern.cc`'s walk keeps its own copy of the `strata` rule (`src/index_pattern.cc:406`).
