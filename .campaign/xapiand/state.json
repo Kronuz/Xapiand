@@ -19638,7 +19638,8 @@
         "src/index_resolver_lru.*",
         "src/server/search_views.h",
         "src/index_path.h",
-        "src/database/name_index.cc"
+        "src/database/name_index.cc",
+        "tests/test_coverage_database.cc"
       ],
       "landed": [],
       "lenses": [
@@ -19653,7 +19654,7 @@
       "risk": "high",
       "status": "review",
       "title": "Index DELETE closes and deletes the index's group",
-      "updated": "2026-12-01T05:05:04",
+      "updated": "2026-12-01T05:07:08",
       "worktree": "../Xapiand-wt/xapiand/index-delete"
     },
     "index-restructure": {
