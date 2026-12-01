@@ -422,12 +422,12 @@ Records out of date (the lead's, not the owner's):
 | journal | Caller-chosen flush mode | `journal-sync-mode` (landed journal:fc5c59b49), D177 | landed |
 | journal | Lost bound survives a first-open power cut | `detent:journal-bound-first-open` (landed journal:a2d65da45), D171 | landed |
 | journal | Delete a left group's journal | `journal-group-delete`, `journal-delete-released` (ours, landed) | landed |
-| journal | Rule-5 damage kept across a power cut at epoch open | no quest (hunt.md:397; D171 keeps journal recovery in Detent's campaign) | X2 R2 (inferred) |
-| journal | A `FUZZ_DECODER` pin for C2's CPU-hour | no quest (hunt.md:373; asked 2026-11-21) | X2 R9 (inferred) |
+| journal | Rule-5 damage kept across a power cut at epoch open | no quest; Detent owns it (D171, asked 2026-12-01, msg-512) | X2 R2; not X1 |
+| journal | A `FUZZ_DECODER` pin for C2's CPU-hour | landed (journal:9cdaa34); Xapiand's journal pin moves with `cluster` | X2 R9 |
 | strata | Stale-journal refusal and applied term (D182-D184) | `strata-journal-behind` (strata:a16bd14fa), `strata-applied-term` (landed) | X2 A13: pin moves with `cluster` |
 | strata | Field ids checked at every map | `field-check-at-map` (landed strata:539fa10e5); needs Xapiand's strata pin at strata:c7debe2f+ (the cluster branch's has it, master's not) and prospect at prospect:abfeeda+ (neither pin has it) | `drop-open-verify` (no exit) |
-| strata | Re-found a group as a lone voter of another cluster (B13, M3) | no quest | X1 (A9) |
-| strata | `install()` into a logged index keeps its own identity across a crash | no quest (hunt.md:494) | X2 R2 (inferred) |
+| strata | Re-found a group as a lone voter of another cluster (B13, M3) | no quest; ours (strata), next after `cluster`'s current round | X1 (A9) |
+| strata | `install()` into a logged index keeps its own identity across a crash | no quest; ours (strata) | X2 R2; not X1 |
 | strata | A damaged replica has a path back | no quest (hunt.md:500, 508) | X2 (inferred) |
 | strata | `Flow{4, 4 MiB, 256 KiB}` in `strata::group` (D161) | no quest (hunt.md:374) | X2 R8 (inferred) |
 | strata | Pins moved to the heads (task, completion, journal, faultlab, crc32c) | no quest (hunt.md:594, 599) | X6 (inferred) |
@@ -451,8 +451,8 @@ Another campaign's work we depend on with no quest in that campaign:
 
 1. Detent's journal: rule-5 damage kept across a power cut at epoch open (hunt.md:397). Journal
    recovery stays in Detent's campaign (D171).
-2. Detent's journal: a `FUZZ_DECODER` pin, so C2's decoder fuzzing reaches its CPU-hour (hunt.md:373,
-   asked 2026-11-21).
+2. Detent's journal: a `FUZZ_DECODER` pin, so C2's decoder fuzzing reaches its CPU-hour: landed at
+   journal:9cdaa34 (Detent, msg-512).
 3. Detent's journal: call a sealer again with the room left until it returns nothing (D108, asked
    2026-11-17); strata then lifts its one-record cap. No Detent quest found (inferred).
 4. Detent's consensus: a fenced row parks its inbox (hunt.md:598).
