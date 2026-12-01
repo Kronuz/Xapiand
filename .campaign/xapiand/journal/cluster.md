@@ -1,9 +1,34 @@
 # cluster: journal
 
-State: A14 proven at Xapiand:e59cd52b2 (261130-213538-8e3be1 passed; six controls failed as required). A11 in progress: WIP at local branch wip/xapiand/cluster-a11 (Xapiand:cbc9e378f, not pushed, not passing: the hot copy's refusal needs the transport's check_boot, see Doing (12)); B4, B8, B11 stay blocked; B13 waits on its strata quest; B15's root-replica clauses pending after A10
+State: A11's single-root clauses built at Xapiand:914091190 (code Xapiand:f55e4d769): evidence and nine controls queued, ids in Doing (13); B17 (async_check rows) and B18 (the 3 s bound) for the lead; root-replica clauses pending after A10 (B15); B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (13): fresh contributor. Merged wip/xapiand/cluster-a11 (Xapiand:e356bcda9; the local branch deleted)
+and master (Xapiand:914091190). Built (Xapiand:2b2a4d402, f55e4d769): consensus's `check_boot` at both ends
+(`Node::check_boot` hops to the home loop; `Membership::check_boot` over the pure `check_hello`), `boot_refused`
+feeding `admission_step(duplicate)`, `LinkOptions::boot` from the u64 boot, hellos claiming the directory version
+that holds the boot's admission (`hello_version_`), directory members carrying their admitted boot (codec `b`),
+the first keepalive sent as soon as a seed answers (was the next tick: 500 ms off every start), the retry
+as `duplicate_ends` (pure, clock injected). Tests: `cluster_membership_hello` (verdicts at the leader and at a
+member, C1), `cluster_membership_retry` (2.5 s from the first refusal, outlasting the 2 s window),
+`cluster_process_admission` registered: hot copy, stale backup x3, kills ordered by events (`admitting`, the
+`admission` file changed, `admitted`) each restarted at once, C1 (SIGSTOP, a copy started at once admitted once
+the window closes and the frozen link dies, SIGCONT: the original exits `duplicate`, never admitted again).
+Local under `quiet light`: admission OK (hot copy exit measured 3.02 s after its `admitting` line, see B18);
+membership, node, server, process, rpc_methods: 28 of 28.
+Evidence: <ids below, filled at submit>.
+Controls (mutant branches `mutant/xapiand/cluster-a11-*`, each must fail its test): hello-unchecked,
+c1-ignored, stale-runs, no-retry, offer-unsaved (cluster_process_admission); c1-hello, member-unchecked
+(cluster_membership_hello); retry-short (cluster_membership_retry); directory-boot-dropped
+(cluster_rpc_methods_codec). Not a control: `heard` from any boot in `admit_here` (the WIP list's
+heard-any-boot): a copy's keepalive never reaches the leader now that its hello is refused, so no test can
+fail it; the guard stays as defense in depth.
+"Opens no group": no group rides the transport yet (Node's `member_of` answers none); the process test checks
+the copy and the healed original are never admitted, which is what gates groups. Group membership by boot is
+checkable once B4 opens shard groups.
+Next: read the jobs; then A12 (M6 leave and removal), with `release` on a clean stop (R50).
 
 2026-11-30 (12): lead's message (B13, B14 with C1, B15 ruled in the quest's Decisions, Xapiand:8fdd05a32): merged
 master (Xapiand:75bb523fd). Answered: C1 is built into the wiring below (an admitted boot whose keepalive finds another
@@ -403,6 +428,23 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B17 (lead, async_check rows, `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:914091190 reports 3 unclassified and 3 rows over count, all A11's: (1) `src/cluster/server.cc:196`
+  `std::lock_guard hold(admission_mutex)` in `on_admission`, on the cluster home loop once per boot (an
+  outcome stored under a mutex the start thread waits on); (2) `server.cc:214` `std::unique_lock` and
+  `server.cc:218` `admission_changed.wait_for(100 ms)` in `admitted()`, on the server's start thread before it
+  serves, never a loop; (3) `src/cluster/identity.cc` 12 -> 16 (`load_admission` in Node::start on the start
+  thread; `save_admission` on the home loop at each offer, once per start and per hourly refresh: a 20-byte file
+  replaced by rename and synced, which M7 orders before the offer is presented); (4) `identity.h` 5 -> 7
+  (their declarations); (5) `src/cluster/node.h` 1 -> 2 (`NodeOptions::state`, a path only). Recommendation:
+  rows as worded; (3)'s fsync on the home loop is the design's (save before present) and rare.
+- B18 (lead, A11's 3 s): the refusal is decided 2.5 s after the copy's first refused hello (B14's retry,
+  outlasting the 2 s window; `cluster_membership_retry`), and the first hello now goes as soon as a seed
+  answers, so the decision lands ~2.55 s after start. The process then tears down (~0.45 s here), so the exit
+  measured 3.02 s after its `admitting` line locally. Options: (a) the 3 s bounds the refusal (decision),
+  as the model's step does; (b) trim the teardown on a refusal before serving (exit at once, nothing opened);
+  (c) a shorter retry (2.2 s, 0.2 s over the window). Recommendation (a), and (b) as a follow-up if the owner
+  wants the process gone within 3 s.
 - B14 closed (lead, 2026-11-30): passed with C1 (built in the WIP); B15 ruled: single-root clauses now, root-replica
   ones pending after A10; B13 ruled: a strata quest re-founds, A9's carry waits on it.
 - B16 (lead, information): consensus's `JoinService` reads `steady_clock::now()` itself, so A14's rate check
@@ -485,7 +527,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
 | A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
-| A11 | none yet: WIP (Doing (12)). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
+| A11 | single-root clauses and C1 at Xapiand:914091190: jobs in Doing (13). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled) |
 | A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
@@ -501,6 +543,16 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R48 (A11): a member passes a hello whose directory version is newer than its own and starts a fetch, instead
+  of refusing it until fetched (B14's table said "fetching first"): the newcomer's own dials check members
+  newer than itself, and a refusal cuts the link it would fetch over (node 2 was never admitted that way). A
+  replaced boot reaching a member still behind is ended by the leader's answer to its next keepalive (C1).
+  Table row and note updated.
+- R49 (A11): timing clauses rest on unit cases with an injected clock (`retry`, `duplicate`); the process case
+  orders events (log lines, the admission file, SIGSTOP/SIGCONT) and only reports the copy's measured exit.
+- R50 (A11): a clean stop's `release` (B14's table) is not built this round: no single-root clause needs it (a
+  restart within 2 s of a clean stop waits out the window as a killed one does); it goes with A12's leave.
 
 - R47 (A11): the admission step rides the keepalive to the root leader (its `admitting` flag and number, the
   answer's outcome), not a method of its own: the keepalive already finds the leader with one redirect and carries
