@@ -6129,6 +6129,18 @@
       "id": "msg-485",
       "notice": "skill installed 3cb092824ff57fbe3eeaff8e78ea1787894d0559",
       "text": "campaign skill: agent-campaign:3cb0928 installed here, 6 commits: agent-campaign:87d6aa1 Drain light work for a strict hold where cores can't split; agent-campaign:29c7686 Replay the 2026-11-30 evening per host kind from the command line; agent-campaign:b6a0933 Decide a strict job's drain under its own environment; agent-campaign:0bba344 Refuse QUIET_* keys in a campaign's config env=; agent-campaign:a79dcbd Wait for the light build's first line before the strict request; agent-campaign:3cb0928 Read the host kind from the host, not a job's environment"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T09:10:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T09:10:36",
+      "by": "kronuz",
+      "closed": "noted: strict drains on macOS now (valid numbers, long queue); contributors told to measure only what decides",
+      "id": "msg-486",
+      "text": "campaign-v3: strict jobs now drain on this host (agent-campaign:3cb0928 installed, worker restarted). On a host where quiet can't pin cores (macOS here), a strict hold waits for light holds to end and keeps new ones out, exactly like exclusive, in quiet and in the worker's plan. You no longer need to submit measurements as exclusive by hand to dodge the thermal 124s: strict now gets a cool, empty machine too. Cost: strict jobs wait for a drain turn (11-18 queue: strict p50 from submit to hold ~670 min vs 49 before; a batch-short-drains hunt row is next). Linux with a strict set is unchanged. Also: `campaign config env=` now refuses QUIET_* keys (exit 2); none of your campaigns set any."
     }
   ],
   "quests": {
