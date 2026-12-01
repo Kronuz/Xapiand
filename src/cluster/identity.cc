@@ -77,6 +77,27 @@ void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
 	jd::replace_file(dir, "admission", std::to_string(number) + "\n", true);
 }
 
+std::vector<std::string> load_peers(const std::filesystem::path& dir) {
+	std::vector<std::string> out;
+	if (!std::filesystem::exists(dir / "peers"))
+		return out;
+	const auto text = read_file(dir / "peers");
+	for (std::size_t at = 0; at < text.size();) {
+		const auto end = std::min(text.find('\n', at), text.size());
+		if (end > at)
+			out.emplace_back(text.substr(at, end - at));
+		at = end + 1;
+	}
+	return out;
+}
+
+void save_peers(const std::filesystem::path& dir, const std::vector<std::string>& peers) {
+	std::string text;
+	for (const auto& p : peers)
+		text += p + "\n";
+	jd::replace_file(dir, "peers", text, true);
+}
+
 void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster) {
 	jd::replace_file(dir, "retired", "node " + std::to_string(node) + " of cluster " + hex(cluster) + " left the cluster\n", true);
 }

@@ -167,12 +167,14 @@ class Node {
 	void multicast();
 	// The transport's check of a peer's hello (M7), on any loop: the membership answers at home.
 	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
+	void save_peers();
 
 	NodeOptions options_;
 	std::vector<std::unique_ptr<Loop>> loops_;
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
+	std::vector<std::string> peers_;  // home loop: the peers last saved
 	std::unique_ptr<Groups> groups_;
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;

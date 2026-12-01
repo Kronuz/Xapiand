@@ -75,6 +75,12 @@ std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir);
 std::uint64_t load_admission(const std::filesystem::path& dir);
 void save_admission(const std::filesystem::path& dir, std::uint64_t number);
 
+// A10: the other members' cluster addresses (`peers`, one host:port a line) as the last applied
+// directory named them, replaced by rename, synced; dialed as seeds at the next start besides
+// --seed, so members find each other with any seed gone. None when absent.
+std::vector<std::string> load_peers(const std::filesystem::path& dir);
+void save_peers(const std::filesystem::path& dir, const std::vector<std::string>& peers);
+
 // M6: the marker a node that left saves in its state directory (`retired`, replaced by rename,
 // synced) before it asks to be retired; a directory holding it never runs (resolve_identity).
 void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster);

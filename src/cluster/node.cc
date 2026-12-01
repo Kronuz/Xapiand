@@ -22,8 +22,9 @@
 
 #include "cluster/node.h"
 
-#include "cluster/identity.h"  // for load_admission, save_admission, save_retired
+#include "cluster/identity.h"  // for load_admission, save_admission, save_retired, load_peers, save_peers
 
+#include <algorithm>  // for std::none_of, std::sort
 #include <limits>     // for std::numeric_limits
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
@@ -99,6 +100,15 @@ void Node::start() {
 	m.http = options_.http;
 	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" + std::to_string(port_);
 	m.seeds = options_.seeds;
+	if (!options_.state.empty()) {
+		// The members the last applied directory named (A10): found again with any seed gone.
+		for (const auto& line : load_peers(options_.state)) {
+			const auto a = membership::parse_peer(line);
+			if (a && line != m.peer &&
+				std::none_of(m.seeds.begin(), m.seeds.end(), [&](const PeerAddress& s) { return s.host == a->host && s.port == a->port; }))
+				m.seeds.push_back(*a);
+		}
+	}
 	m.timing = options_.timing;
 	m.dial = options_.dial;
 	m.boot = options_.boot;
@@ -139,6 +149,7 @@ void Node::start() {
 	membership_->on_directory = [this](std::uint64_t version, std::size_t members) {
 		if (root_)
 			root_->named(membership_->root_members());
+		save_peers();
 		if (on_directory)
 			on_directory(version, members);
 	};
@@ -207,6 +218,27 @@ void Node::start() {
 	if (options_.multicast) {
 		at_home([this] { multicast(); });
 	}
+}
+
+// On the home loop: the other members' cluster addresses, saved on the writer thread when changed.
+void Node::save_peers() {
+	if (options_.state.empty())
+		return;
+	std::vector<std::string> peers;
+	for (const auto& [node, m] : membership_->directory())
+		if (node != options_.node && !m.peer.empty())
+			peers.push_back(m.peer);
+	std::sort(peers.begin(), peers.end());
+	if (peers.empty() || peers == peers_)
+		return;
+	peers_ = peers;
+	asio::post(writer_.io, [this, state = options_.state, peers = std::move(peers)] {
+		try {
+			cluster::save_peers(state, peers);
+		} catch (const std::exception&) {
+			asio::post(loops_[0]->io, [this] { peers_.clear(); });  // saved again at the next directory
+		}
+	});
 }
 
 task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer) {

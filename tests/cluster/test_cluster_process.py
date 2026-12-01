@@ -560,6 +560,63 @@ def test_rejoin(binary: str, root: Path) -> None:
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
 
 
+def test_peers(binary: str, root: Path) -> None:
+    """A10: members find each other from their state. Three nodes form from node1's seed, the root
+    on all three; all stop; nodes 2 and 3 restart with `--seed` naming node1 alone, which stays
+    down: they dial the peers their last directory saved, elect the root (2 of 3), admit each other
+    and serve."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        ports = {"node2": free_port(), "node3": free_port()}
+
+        def start(name: str, text: str | None = None, http: int | None = None) -> Process:
+            p = Process(
+                binary,
+                root,
+                name,
+                ["--cluster-port", str(ports[name]), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                token=text,
+                http=http,
+            )
+            nodes.append(p)
+            return p
+
+        two, three = start("node2", token), start("node3", token)
+        for p in (two, three):
+            check(p.ready(), f"{p.name} joins")
+        def incarnation(p: Process) -> bool:
+            return (p.data / ".xapiand" / "root" / "incarnation").exists()
+
+        def peers(p: Process) -> str:
+            try:
+                return (p.data / ".xapiand" / "cluster" / "peers").read_text()
+            except OSError:
+                return ""
+
+        check(until(lambda: incarnation(two) and incarnation(three), 20.0), "nodes 2 and 3 hold root replicas")
+        check(
+            until(lambda: peers(two).count("\n") == 2 and peers(three).count("\n") == 2, 10.0),
+            f"each saved the other two members' addresses ({peers(two)!r}, {peers(three)!r})",
+        )
+        check(str(ports["node3"]) in peers(two) and str(ports["node2"]) in peers(three), "naming each other's cluster port")
+        time.sleep(3.0)  # the learners' promotion to voters (root_grow's bound) has no log line
+        for p in (one, two, three):
+            check(p.stop() == 0, f"{p.name} stops")
+        admitted = re.compile(r"cluster: admitted node \d+")
+        two = start("node2", http=two.http)
+        three = start("node3", http=three.http)
+        for p in (two, three):
+            check(p.ready(30.0), f"{p.name} restarts with node1 down and answers GET /")
+            check(until(lambda p=p: len(admitted.findall(p.text())) >= 2, 30.0), f"{p.name} is admitted again")
+    finally:
+        for node in nodes:
+            node.stop()
+
+
 def test_admission(binary: str, root: Path) -> None:
     """A11 (M7) on one root: a hot copy exits `duplicate` and is never admitted; a backup older
     than one admission exits `stale` on every restart; kills at each step, each restarted at once,
@@ -783,6 +840,7 @@ def main() -> int:
         "multicast_two": test_multicast_two,
         "rejoin": test_rejoin,
         "admission": test_admission,
+        "peers": test_peers,
         "leave": test_leave,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
