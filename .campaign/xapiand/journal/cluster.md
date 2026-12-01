@@ -1,9 +1,64 @@
 # cluster: journal
 
-State: waiting on jobs 261201-055134-87c4db (A11 admission x20 at the fix), 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64), 261201-060550-1c276a (departure_voters x3), 261201-062325-79a9f2 (peers x3); controls 261201-060554-8408d6 (check-then-mark), 261201-062328-50eae6 (peers-undialed); probes 261201-055137-d0c501 (step (a) x10, which check fails), 261201-060603-a198df (committed-view, expected to pass). Eager-host controls cd4e84, d66ca3 failed as required. B27 (async_check rows) for the lead. Step (c) left: `cold`, `ca.key`, founder_emptied, cold_lagging, leader_changes. B4, B8, B11, B13 stay blocked
+State: waiting on jobs 261201-085759-e38e03 (every cluster test at Xapiand:a880a5709 but root_leave_early),
+261201-085802-c353b4 (forged, three, leave, tokens x5); controls 261201-085806-e393b6 (ca-key-kept),
+261201-085811-788d9f (join-unavailable-final); probe 261201-085816-21d46e (B28's reproduction, expected to fail).
+The red suite is attributed (all three to step (b) at Xapiand:1a66c994e) and fixed but for B28 (a consensus bug:
+a TimeoutNow to a lone voter fences it), which `root_leave_early` reproduces. Step (c): `ca.key` deletion built;
+`cold`, founder_emptied, cold_lagging, leader_changes left. B27 (rows amended), B28 for the lead
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (22): fresh contributor. The red suite 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64, 3
+of 64) attributed: all three failures are introduced by A10 step (b) at Xapiand:1a66c994e (root replicas), none by
+the lazy host (684d52e9f), departure_voters (d6fd11f28) or peers (71afcef06), none pre-existing or load-only.
+Jobs (forged, process three, process leave, x5 each): 261201-074738-5ac930 at 1a66c994e failed 5 of 5, 5 of 5, 5 of
+5; 261201-074741-e19032 at its parent Xapiand:dae0aff31 passed 15 of 15.
+1. forged: the root records its member list in the cluster record after formation (`ClusterRecord::root`), a
+   version of its own, so the version read at `formed()` moves. Test fix: `Cluster::settled()` (formed, then the
+   version still 1 s later), used by forged and root.
+2. three: (a) "node1 alone holds the root group" is step (b)'s old truth: the root grows to all three. (b) The
+   waiter's join reached node1 right after its restart, before it knew the root leader (node1 is no longer the lone
+   voter that elects itself before serving), and "no root leader to ask" was a final refusal: exit 70. Fix:
+   refusals that are no verdict on the token carry the reason prefix `unavailable: ` (identity.h's
+   `join_unavailable`: no root leader known, the leader did not answer or issue, the admission not committed),
+   and the joiner waits and asks again. (c) the down line comes from the root leader, wherever it is now.
+3. leave: node1's leave is no longer refused `root` (B21: the handoff is A10's). Asked as soon as the third node
+   joined, it wedged the root for good (every node `this node down`, no leader answering). Reproduced in process:
+   `cluster_server_root_leave_early` (3 nodes, the leave while the root still grows: {1 voter, 2 learner}) fails
+   2 of 2 locally; settled (`root_leave3`, 3 voters) passes. Trace: the plan promotes 2 beside leaving 1 (no other
+   voter to take leadership first, so consensus hands off as the leader leaves, D4); node 1 commits its removal
+   (index 10) and hands off by TimeoutNow; node 2 campaigns on it as the lone voter (quorum 1), wins term 2, and
+   its replica is Fenced: "persistence lacks preowned reservation" (consensus worker.h), commit stuck at 9. Cause
+   (traced with temporary prints in consensus core.h/driver.h, reverted): consensus's admission plan for a
+   received TimeoutNow reserves the ballot alone (admission.h: "The target campaigns at once: its ballot"), while
+   a target that is the group's only voter wins at once and appends the no-op and its commit continuation, as a
+   Tick or a PreVoteResponse plan reserves. Unchanged at consensus:901b677. A consensus bug (Detent's): B28.
+   Test changes at Xapiand:d40b9e77e: forged and root use `Cluster::settled()`; three checks the root on all three
+   nodes and the kill's down line at whichever node leads; leave: the founder leaves once the root grew (3 s past
+   every `.xapiand/root`, as peers waits), then node4 joins through node2 with the founder's token, node3 leaves,
+   the node not holding the root is removed, and the last node's leave is refused `root`; root_leave runs at 3 and
+   4 nodes; `root_leave_early` is B28's reproduction (red until consensus is fixed). Code: the `unavailable: `
+   join refusals; control `mutant/xapiand/cluster-join-unavailable-final` (Xapiand:52081b815, every join refusal
+   final again). Note doc: "Joining with a token".
+Local at Xapiand:d40b9e77e: forged, root, root_leave, root_leave3, leave pass; three then failed on two more of
+step (b)'s assumptions, fixed in the test: token create/list/revoke run at the root leader, which moves (a member
+refuses naming it; `at_leader` asks each running node), and the kill's 2 s bound holds for a node that does not
+lead (a killed leader waits for an election, whose table counts silence from then: 2.54 s seen when node 3 led),
+so the test asks who leads and kills another root member.
+Step (c), `ca.key` deleted: `RootRecords::found` answers true only when the record holds the founding's own CA
+(written now, or held at a restart); `Joins::on_founded` then has the Node delete `ca.key` on the writer thread and
+sync the directory (`erase_ca_key`); a failed delete is retried at the next start (found is a no-op then). The
+founder necessarily leads when found commits (nothing joins before the record holds the CA). Test: process
+`tokens` checks `ca.key` is gone within 5 s of the first token; `three` restarts node1 without it. Control
+`mutant/xapiand/cluster-ca-key-kept` (the delete skipped). Note doc updated.
+msg-5 (B4 unblocked, pins consensus:901b677, journal:cf2bebb): noted, not moved this session: it is Next 3. The
+move alone does not carry B28's fix (consensus admission.h is unchanged from deb12f7 to 901b677). Planned as
+Xapiand-level FetchContent declarations of consensus and journal ahead of strata's (first declaration wins),
+strata at a16bd14 does not use `not_at_rest` (checked); the build decides the rest.
+msg-6 (D173 bulk loops, heads-up): nothing here builds against it until it lands; `Groups` keeps one
+`strata::group::loop` per transport loop, and B25's fetch-on-a-loop hunt row is to retire with it once it lands.
 
 2026-12-01 (21): fresh contributor. Merged master (Xapiand:aa9f00405; B26's rows from d522a9588).
 Step (a)'s admission regression root-caused (R59). Probes: 261201-040846-b3e073 at Xapiand:2059e4ed2 failed 7 of 20,
@@ -603,21 +658,19 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Record the State jobs: the fix (87c4db, 2f4269; controls cd4e84, d66ca3; probe d0c501 names the failing
-   check at step (a)), departure_voters (1c276a; control 8408d6; probe a198df expected to pass), peers (79a9f2;
-   control 50eae6). Evidence rows for A10, A11, A12.
+1. Record the State jobs in Evidence (A4, A9, A10, A12) and the controls.
 2. Step (c), the rest: `cold` request with `cold_check` (a voter's saved admission number, sent once to each peer
-   before root frames are accepted from it); `ca.key` deleted once `found` committed (Joins::found's done; then
-   founder_record is nullopt and `found_root` false); process cases `founder_emptied`, `cold_lagging`,
-   `leader_changes`; controls founder-root-only, cold-any-number, election-forgets-heard, ca-key-kept. Note: the
-   `peers` case already shows a cold restart of two voters without node 1 electing and admitting (no cold_check
-   yet), so `cold` is the safety part (a stale copy refused), not liveness.
+   before root frames are accepted from it); process cases `founder_emptied` (also the byte scan for the CA key),
+   `cold_lagging`, `leader_changes`; controls founder-root-only, cold-any-number, election-forgets-heard. The
+   `peers` case already shows a cold restart of two voters (no cold_check yet), so `cold` is the safety part.
+3. B4's pin move (msg-5): consensus:901b677 and journal:cf2bebb, declared in Xapiand's CMakeLists before strata;
+   a full cluster run at the move. Then B28's fix with Detent's next consensus pin; `root_leave_early` goes green.
 4. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
 5. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
    group by `install_of` on `Groups` (voters instead of the lone voter), and calls `route_write`.
 6. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
-7. The token join (M4) last; the cluster check's membership item (B8).
+7. The token join (M4) last; the cluster check's membership item (B8). B11, B13 as ruled.
 
 ## Dependencies at 2026-11-30
 
@@ -634,14 +687,27 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B28 (lead, for Detent: consensus): a leader leaving a root of {itself as the only voter, learners} (a founder's
+  `node leave` asked while the root still grows to three) wedges the root for good. strata's plan promotes a
+  learner beside the leaving leader (no other voter to take leadership first, so D4's handoff); the leader commits
+  its removal and sends TimeoutNow; the target, now the only voter, campaigns, wins at once and is Fenced:
+  "persistence lacks preowned reservation". consensus admission.h's plan for a received TimeoutNow reserves the
+  ballot (`hard`) alone; a quorum-1 target also appends the no-op and the commit continuation (Tick and
+  PreVoteResponse reserve hard, noop, hard). Unchanged at consensus:901b677. Reproduction:
+  `cluster_server_root_leave_early` (Xapiand:d40b9e77e; fails 2 of 2 locally, trace in Doing (22)). Options:
+  (a) consensus plans hard, noop, hard for a TimeoutNow (a one-line plan change plus a lone-voter transfer test
+  there), Xapiand takes it with B4's pin move; (b) Xapiand avoids the shape: the root's repair turns a change whose
+  `leaving` is this lone-voter leader into a plain promotion, so the next pass transfers leadership first (a special
+  case over a consensus bug). Recommendation (a); `root_leave_early` stays red until then.
 - B27 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
-  Xapiand:6c612cd64: 6 unclassified (groups.cc open_mutex_), 2 rows over count (identity.cc 29, identity.h 12).
+  the ca.key commit (Doing (22)): 6 unclassified (groups.cc open_mutex_), 2 rows over count (identity.cc 31,
+  identity.h 13; amended from 29 and 12 for erase_ca_key).
   Rows as TSV (path, rule, pattern, class, count, reason): a new row, and rows 84, 86, 95, 96 replaced:
   src/cluster/groups.cc	mutex	hold\(open_mutex_\)	allow	6	Groups' host open (loop_of, chore), bind, start, stop and opened() serialize on it, from the start thread, the Node's writer thread (a root replica's join) and the stop thread, never a loop; the host's open runs under it (cluster R59, A10)
   src/cluster/groups.cc	wait	thread\.join|std::promise	allow	2	Groups' chore thread is joined at its teardown, and on_loop waits for one step on a loop, from Node::start, Node::stop and the host's first open on the start or writer thread, never a loop (cluster R59, A10)
   src/cluster/groups.cc	file	.	allow	2	Groups::open makes the journal directory and opens its host at the first hosted group: RootRecords' open on the start thread or its join on the Node's writer thread, never a loop (cluster R59, A10)
-  src/cluster/identity.cc	file	.	allow	29	(existing reason) plus: load_peers in Node::start on the start thread, save_peers on the Node's writer thread (cluster A10)
-  src/cluster/identity.h	file	.	allow	12	paths of the state directory only (cluster M4, A10)
+  src/cluster/identity.cc	file	.	allow	31	(existing reason) plus: load_peers in Node::start on the start thread, save_peers and erase_ca_key (remove, directory sync) on the Node's writer thread (cluster A10)
+  src/cluster/identity.h	file	.	allow	13	paths of the state directory only (cluster M4, A10)
   Unrelated shrunk rows seen (pool.cc, schemas_lru.cc, shard_group.cc, index_delete.cc) are master's.
 
 - B26 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
