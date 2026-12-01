@@ -88,7 +88,7 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 	if (!h.directory || h.directory > version) {
 		return BootCheck::admitted;  // unadmitted, it finds the leader through members; or newer than here
 	}
-	return admitted && h.boot != admitted ? BootCheck::duplicate : BootCheck::admitted;
+	return BootCheck::admitted;
 }
 
 bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
