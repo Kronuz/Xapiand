@@ -1,45 +1,41 @@
 # index-delete: journal
 
-State: blocked on lead: design check of the lifecycle table (fix round 1), and the file set
+State: fix round 1 built (84334ce7b, b3fbde3f0); waiting on jobs, gate bench being written
 Quest: .campaign/xapiand/quests/index-delete.md (the lead's; never edit it)
 
 ## Doing
 
-Fix round 1 (review CHANGES, `.campaign/xapiand/reviews/index-delete-correctness.md`, F1-F5).
-Master merged (cc89c1cf9). Lifecycle tables committed at 3b7513a9e in
-`docs/mechanisms/index-delete.md`, "Fix round 1 design": the index gate (F2), the durable delete
-intent finished before READY (F3), the cache epoch (F4), the reserved `strata` segment (F1). No
-code yet.
+Fix round 1 (review CHANGES, F1-F5), design passed (msg-1). Built at 84334ce7b + b3fbde3f0:
+- F1 `index_path::reserved` (one predicate): name_index's `listable`, the view (400 before the
+  settings save) and the pool's create (backstop).
+- F2 `IndexGates` in the pool: writes (writable resolve, COMMIT) hold shared until the request
+  ends (`Request::gate_holds`); `index_delete::run` holds exclusive; reads `pass`.
+- F3 synced intent `<journal>.deleted/index.<fnv64>` (path + shard keys); `set_journal` claims
+  each pending intent's gate and posts `index_delete::finish` to the control loop.
+- F4 per-cache epoch: `SchemasLRU::forget` and `IndexResolverLRU::invalidate_settings` bump it;
+  inserts check it under the cache's mutex (`slot`, `store_settings`).
+- Tests: test_index_delete (+ reserved paths, gate ordering), new test_index_delete_node
+  (write during delete; schema load and settings reload across a delete; kill -9 at intent,
+  shard, dropped, settings, forgotten, removed, none + restart), live-node test (+ strata 400,
+  portable as root per the lead's F5 note). Mutants: tests/test_index_delete_mutants.sh.
+- Local: all pass; the settings-epoch mutant fails as predicted (500 "Inconsistency in number
+  of replicas", the reviewer's wedge).
 
-Reviewer jobs (failed, as the findings): 261201-003806-48d9a8 (race_probe.py), 261201-004121-6da0c5
-(race_probe_stop.py, F2b), 261201-004345-d60f23 (race_probe_wedge.py, F2a/F2b), 261201-003918-f25d6a
-(half_probe.py, F3), 261201-004047-dc60bd and 261201-004203-cd9bbe (nested strata, F1).
+Jobs at b3fbde3f0: pass 261201-012237-1893b3 (A1, A3); race probe 261201-012239-3b6384;
+mutants (--fails-without) reserved-pool 261201-012241-79aa2a, reserved-view 261201-012243-824a51,
+no-gate 261201-012244-1d0c3f, no-recovery 261201-012246-d557aa, schema-epoch 261201-012248-c07e03,
+settings-epoch 261201-012250-5988a8, no-forget 261201-012252-7f8772, version-zero 261201-012254-83c917.
 
 ## Next
 
-1. On a pass: build F1-F4 as designed, each with a deterministic test (tests/test_index_delete*,
-   an in-process node via tests/utils_node.h with seams in `delete_index`), --fails-without jobs,
-   the crash sweep's new kill points, and the reviewer's race_probe_wedge.py rerun as a job.
-2. F5: merge master once the lead's ctest registration of `tests/test_*_http.py` lands; one job.
+1. Gate cost A/B (base vs head, with an A/A) as a `--level exclusive` job:
+   tests/test_index_delete_gate_bench.py; stripe the map if head is outside the A/A.
+2. Docs E2E rerun; A2 rerun at the head; F5 once the lead re-lands the ctest registration.
+3. Fill F1=..F5= in Evidence, then "ready for review".
 
 ## Blocked on
 
-Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global
-epoch, not a per-key generation (reasons in the doc); recommend the global epoch.
-
-Lead, file set (each one a few lines; all needed by the design):
-1. `src/database/index_delete.*` (new): `delete_index(path)`, shared by the view and the start.
-   `src/database/*` is globbed by CMake, so no CMakeLists change.
-2. `src/manager.cc` (cluster's set): one `co_await` running the delete intents in
-   `setup_node_task` before `set_ready_impl`. Alternative without it: finish an intent lazily in
-   the view's resolve helper; worse, since a wildcard search before it sees half an index.
-3. `src/index_resolver_lru.*` (cluster's set): the epoch check in `store_settings` (F4's class:
-   a reader's settings load in flight across a DELETE re-caches settings with `saved`, and a
-   writer then skips the save and writes shards with no settings document).
-4. `src/server/search_views.h`: the `Request` holds the write's gate hold.
-5. `src/index_path.h` and `src/database/name_index.cc` (coverage-database-t13's set): the one
-   `strata` predicate for create and list (F1).
-Recommend widening all five; on 2 and 3 the cluster quest's lead coordinates the overlap.
+Nothing.
 
 ## Evidence
 
@@ -50,7 +46,11 @@ Recommend widening all five; on 2 and 3 the cluster quest's lead coordinates the
 | A3 | 261201-002301-f70676 (test_a_missing_index_is_not_found, test_deleting_a_parent_keeps_its_nested_index; HTTP: second DELETE 404, nested index kept) |
 | A4 | `site/src/content/docs/reference-guide/indexes/delete-api.md` (DELETE 204/404, recreate, nested; E2E blocks); docs E2E 261201-002334-7c9512 GREEN at ab2f7e7b7 (the round-1 run failed 4 of 800 on the 409, fixed in fd972d0a3) |
 
-Messages: msg-445 (mine to the lead, file set): answered, file set widened. Fix round 1 came by message: no msg id listed.
+Messages: msg-445 (mine to the lead, file set): answered, file set widened.
+- msg-1 (lead, design check passed, rulings): answered. Built as designed; F4 per-cache epoch
+  recorded as R11; F2 entries exist only while held (IndexGates::size, tested), cost A/B queued;
+  F3 recovery runs from set_journal (R12: claims the gates there, finishes on the control loop);
+  F5 test made portable (default TMPDIR, nobody as root); manager.cc untouched.
 
 ## Result
 
@@ -89,5 +89,16 @@ site/src/content/docs/reference-guide/indexes/delete-api.md.
   that no longer exist (F2b), so only holding across both closes it.
 - R10 F3: the start reruns the whole `delete_index` for each intent (idempotent), rather than
   finishing only the settings delete: an intent written before any drop is then whole too.
+- R11 F4 (lead msg-1 accepted the global epoch over per-key): built as one epoch per cache
+  (SchemasLRU, IndexResolverLRU), each bumped by its own forget/invalidate, same rule in both.
+- R12 F3: `set_journal` runs in the manager's constructor, before the control loop and the node
+  (`init`) exist, so a delete cannot run there: pins need the loop, the `.xapiand/indexes` endpoints
+  need the local node. It claims each pending delete's gate there, before anything is served, and
+  posts `index_delete::finish` to the control loop; requests on the path wait at the gate until it
+  ends (reads `pass`, writes hold), so READY first exposes nothing. No manager.cc change.
+- R13 Reads wait out a delete (`IndexGates::pass`: one atomic load when no delete runs), so a read
+  during a delete or a start's recovery never sees half an index.
+- R14 A recreate's settings reload (the resolver's conflict retry) is the path the F4 settings test
+  drives: a first-use load joins the flight the DELETE's own resolve awaits, so it cannot overtake it.
 - R6 `<key>` is removed when empty after the move, and the directory above a shard key
   (`.__N`); nothing above that, so a nested index's directories stay.
