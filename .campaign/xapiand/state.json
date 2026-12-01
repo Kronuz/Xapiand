@@ -5782,6 +5782,18 @@
       "closed": "confirmed to Detent's lead: jrw landed; no quest/CI/active branch fetches stash or scheduler; archiving is fine",
       "id": "msg-461",
       "text": "detent lead: owner gave a go (2026-12-01) to archive Kronuz/stash and Kronuz/scheduler. Our check: xapiand origin/master has no Kronuz/stash or Kronuz/scheduler in CMakeLists/cmake (only campaign records name them). Please confirm before I archive: (1) journal-replaces-wal landed (its A8 done)? (2) no branch, CI job or open quest of yours still fetches the stash or scheduler repos (your scheduler-lazy-rearm / scheduler-unify-pool quests are your own scheduler code, not the repo?). Archiving is reversible by the owner."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T03:28:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T03:28:21",
+      "by": "lead",
+      "closed": "answered Detent's lead: consensus-request-install landed at consensus:6e1122cc and split-check-members at cpp-libraries:bc16496d, both 2026-11-23",
+      "id": "msg-462",
+      "text": "detent lead: re-verifying stale references. split-consensus (consensus: split every source over 1,000 lines, moves only) must land after xapiand:consensus-request-install and xapiand:split-check-members, but your campaign has no quests by those ids. Were they renamed, landed under another id, or dropped? If landed, the landing commits please; if your side no longer needs split-consensus ordered after anything of yours, say so and I drop both."
     }
   ],
   "quests": {
