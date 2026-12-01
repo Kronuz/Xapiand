@@ -6058,6 +6058,19 @@
         "todo": "da69e421"
       },
       "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review; waiting on jobs 261201-074811-e85666 261201-074814-c701ec 261201-074817-029df5 261201-074819-ea4a66 (t10 Stop 3 breakdown for the note's (e)); then launch its durability review; listed 59 min): `campaign set clean-close status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T08:53:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T08:53:17",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs go through campaign-v3's dotfiles submodule move, never by the lead",
+      "id": "msg-481",
+      "notice": "skill landed 3cb092824ff57fbe3eeaff8e78ea1787894d0559",
+      "text": "campaign skill: 6 commits landed on agent-campaign's main, not installed here yet: agent-campaign:87d6aa1 Drain light work for a strict hold where cores can't split; agent-campaign:29c7686 Replay the 2026-11-30 evening per host kind from the command line; agent-campaign:b6a0933 Decide a strict job's drain under its own environment; agent-campaign:0bba344 Refuse QUIET_* keys in a campaign's config env=; agent-campaign:a79dcbd Wait for the light build's first line before the strict request; agent-campaign:3cb0928 Read the host kind from the host, not a job's environment"
     }
   ],
   "quests": {
