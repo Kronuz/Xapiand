@@ -242,7 +242,7 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 				end(a);
 				return;
 			}
-			if (duplicate_ends(duplicate_since_, now, options_.duplicate_retry)) {
+			if (true) {
 				end(a);
 			}
 			return;
