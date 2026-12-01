@@ -78,3 +78,74 @@ reuses a field name meets the deleted index's type (`{"user": 7}` refused as tex
 - A pool without a journal, or with another IO (`set_index_io`, tests), refuses a drop.
 - The index's name stays in the name index until the next start; a search that names it skips the
   missing index, as it skips any.
+
+## Fix round 1 design (pending the design check)
+
+The correctness review (`.campaign/xapiand/reviews/index-delete-correctness.md`) found the DELETE
+not whole: writers interleave with it (F2), a crash between the drops and the settings delete
+leaves half (F3), and a load in flight re-caches what it forgot (F4). One routine,
+`delete_index(path)` in `src/database/index_delete.cc`, is the whole DELETE; the view and the
+startup recovery both run it. It uses three mechanisms.
+
+### The index gate (F2): one per index path, in `DatabasePool`
+
+A write to an index holds the gate shared from before its resolve (settings read or saved) to the
+end of its request. `delete_index` holds it exclusive from before its resolve to after its forget.
+A waiting delete stops new writers, so writers cannot starve it. Reads take no gate: their caches
+are fenced by the epoch below.
+
+| State \ event | write begins | write ends | delete begins | delete ends |
+|---|---|---|---|---|
+| free (no entry) | writing(1) | (none) | deleting | (none) |
+| writing(n) | writing(n+1) | n=1: free; else writing(n-1) | draining(n) | (none) |
+| draining(n) | waits; runs at free | n=1: deleting; else draining(n-1) | waits behind it | (none) |
+| deleting | waits; runs at free | (none) | waits | free; the waiters run in order |
+
+- Held by: the view's resolve helper for `query_field.writable` (the hold lives in the `Request`),
+  RESTORE, and a Lua write; `delete_index` itself. `.xapiand/*` paths take no gate.
+- A writer that waited resolves after the delete ends, so it sees no settings and makes a new
+  index: it never writes with settings read before the delete.
+- The state is an entry in a map under a mutex, with a `task::event` per waiter; an entry goes
+  when it is free.
+
+### The delete intent (F3): durable, in `<journal>.deleted`
+
+| Step of `delete_index` | On disk after it | A start that finds it |
+|---|---|---|
+| 1. write `index.<hex path>` (synced) | the intent; the index whole | runs `delete_index(path)` |
+| 2. drop each shard (the pool's six steps) | the intent; some shards gone | runs it: the dropped shards are not found, the rest drop |
+| 3. delete the settings documents (any version) | the intent; no index, no settings | runs it: all not found |
+| 4. bump the epoch, forget the caches | (memory only) | (nothing) |
+| 5. remove the intent (synced) | nothing | nothing |
+
+- The start runs every intent before READY (`setup_node_task`, before `set_ready_impl`), so no
+  request sees half an index. Running it again is idempotent: each step treats not found as done.
+- `finish_drops` (the pool's six steps) still runs first, in `set_journal`.
+- The crash sweep kills at steps 1, 2 (between two shards), 3 and 5, restarts, and expects no
+  documents, no settings, a `{"user": 7}` recreate typed anew, and no intent left.
+
+### The cache epoch (F4): one counter, read by every cache an index delete clears
+
+| Event | Epoch | The schema cache (`SchemasLRU`) | The settings cache (`IndexResolverLRU`) |
+|---|---|---|---|
+| a load starts its read | read into the load | | |
+| a load inserts | compared under the cache's mutex | inserts only if unchanged | inserts only if unchanged |
+| `delete_index` step 4 | bumped, then the caches forget | `forget(path)` | `invalidate_settings(path)` |
+| a lookup | | answers what is cached | answers what is cached |
+
+- One bump suffices: a load that read before the bump and inserts after it is refused, one that
+  inserts before it is erased by the forget that follows, and one that reads after it reads after
+  the settings delete.
+- A global counter, not one per key: a delete is rare, a refused insert costs one reload, and it
+  needs no per-key map with its own aging. This differs from the lead's per-key ruling; the design
+  check decides.
+- The loads it covers: `load_metadata`, `load_foreign`, the non-flight metadata read in `_update`,
+  and the resolver's `load_and_publish`. A schema save (`SchemasLRU::set`) runs inside a write's
+  gate hold, so a delete never overlaps it.
+
+### The reserved segment (F1)
+
+`strata` past the first segment of an index path is the engine's own directory of an index.
+`index_path::nested_engine_dir(path)` (one predicate) answers it; the walk's `listable`
+(name_index.cc) uses it to not list, and a create refuses it (`400`): the view's resolve helper for
+a write, and the pool's `resolve` on create as the backstop for every other creator.
