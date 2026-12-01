@@ -768,7 +768,7 @@ endif ()
 # journal and completion ahead of strata's pins: the flush mode PosixIO requires (journal-sync-mode, D177).
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG b4600a82a8d30d4f63541d9c322a4ac5eceaee95)  # completion main: PosixIOOptions{FlushMode::plain|full}
 FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG fc5c59b492ff8275ab8be4aa9599c6ca2ae97859)  # journal main: a Host follows its IO's flush mode
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 7a4284c4cdb2511d9a69613acd73ed6be36b8335)  # strata main: file-set seals stream their CRC32C (file-set-seal-streaming)
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG a16bd14fa04581764c75a01e9cec84c16c4a65cf)  # strata main: quorum waiters answered at an index (strata-journal-behind); consensus deb12f7b: token v2 joins on the transport port
 FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
 FetchContent_MakeAvailable(prospect)
 
