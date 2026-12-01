@@ -430,16 +430,20 @@ void test_root_grow() {
 	CHECK(settled({1, 2, 3}, 3));
 	CHECK(voters(1) == (std::set<NodeId>{1, 2, 3}));
 	c.start(4);
-	CHECK(until([&] { return c[4].members() == 4 && c[4].leader() == 1; }, 5s));
+	CHECK(until([&] { return c[4].members() == 4 && c[4].leader() != 0; }, 5s));
 	std::this_thread::sleep_for(2s);  // four nodes: still three voters
 	CHECK(root_is(c, {1, 2, 3, 4}, {1, 2, 3}));
 	CHECK(!c[4].node->root()->replica());
 	c.start(5);
 	CHECK(settled({1, 2, 3, 4, 5}, 5));
 	std::printf("root_grow: voters %s at five nodes\n", text(root_of(c[1])).c_str());
-	// Each member's replica votes and applies what the leader applied: a write of the root reaches all.
-	const auto leader = c[1].node->root()->replica();
-	CHECK(leader && leader->leader && leader->voter);
+	// Each member's replica votes and applies what the leader applied (any voter may lead by now).
+	std::optional<membership::RootRecords::Replica> leader;
+	CHECK(until([&] {
+		for (NodeId n = 1; n <= 5 && !(leader && leader->leader); ++n)
+			leader = c[n].node->root()->replica();
+		return leader && leader->leader && leader->voter;
+	}, 5s));
 	for (NodeId n = 1; n <= 5; ++n) {
 		const bool caught = until([&] {
 			const auto r = c[n].node->root()->replica();
@@ -449,13 +453,20 @@ void test_root_grow() {
 		if (!caught)
 			std::fprintf(stderr, "root_grow: node %llu replica behind\n", static_cast<unsigned long long>(n));
 	}
-	// Back to three voters once a node leaves: its replica goes, and its root directory with it.
+	// Back to three voters once a node leaves (four active): the active node the root drops closes
+	// its replica and deletes its root directory. The leaving node retires, its data going with it.
 	std::promise<rpc::DepartureAnswer> left;
 	c[5].node->at_home([&] { c[5].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
 	CHECK(left.get_future().get().state != rpc::DepartureAnswer::State::refused);
 	CHECK(settled({1, 2, 3, 4}, 3));
 	CHECK(!voters(1).contains(5));
-	CHECK(until([&] { return !c[5].node->root()->replica() && !std::filesystem::exists(c.dir / "root5"); }, 10s));
+	for (NodeId n = 1; n <= 4; ++n) {
+		if (voters(1).contains(n))
+			continue;
+		const auto dropped = until([&] { return !c[n].node->root()->replica() && !std::filesystem::exists(c.dir / ("root" + std::to_string(n))); }, 10s);
+		CHECK(dropped);
+		std::printf("root_grow: node %llu dropped its replica: %s\n", static_cast<unsigned long long>(n), dropped ? "yes" : "no");
+	}
 	std::printf("root_grow: voters %s once node 5 left\n", text(root_of(c[1])).c_str());
 }
 

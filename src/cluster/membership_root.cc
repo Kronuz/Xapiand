@@ -370,7 +370,7 @@ struct RootRecords::Group {
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
-		c.options.timing = cs::Timing{20, 40, 100, 200, 60000};
+		c.options.timing = cs::Timing{50, 150, 250, 500, 60000};  // one group per cluster: heartbeat 50 ms, election 250-500 ms
 		c.identity = jn::Identity{'X', 'R', 'O', 'O', 'T'};
 		directory = std::make_unique<jn::PosixIO>((root / "records").string(), jn::PosixIOOptions{jn::FlushMode::full});
 		index_type::options o;
