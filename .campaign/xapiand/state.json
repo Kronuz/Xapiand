@@ -8044,7 +8044,6 @@
         "src/cluster/**",
         "tests/cluster/**",
         "harness/cluster/**",
-        "src/index_resolver_lru.*",
         "src/engine/search.*",
         "src/engine/strata/search.*",
         "src/index_pattern.*",
@@ -8369,7 +8368,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T00:14:08",
+      "updated": "2026-12-01T00:55:04",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
