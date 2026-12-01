@@ -32,7 +32,9 @@
 
 #pragma once
 
-#include <cstdint>  // for std::uint8_t, std::uint64_t
+#include <chrono>   // for std::chrono::steady_clock
+#include <cstdint>  // for std::uint8_t, std::uint32_t, std::uint64_t
+#include <optional>  // for std::optional
 #include <string>   // for std::string
 #include <string_view>  // for std::string_view
 
@@ -75,7 +77,29 @@ AdmitAnswer admit(AdmissionRecord& node, std::uint64_t& next, std::uint64_t boot
 enum class ColdAnswer : std::uint8_t { accepted, stale, wait };
 ColdAnswer cold_check(const AdmissionRecord& copy, std::uint64_t number) noexcept;
 
+// A transport hello's boot against the admitted one, each end checking its peer's (the
+// transport's check_boot): `duplicate` travels in the acceptor's refusing hello and ends the
+// boot at the dialer.
+enum class BootCheck : std::uint32_t { admitted = 0, duplicate = 1 };
+
+struct Hello {
+	std::uint64_t boot = 0;       // the peer's boot, 0 for none
+	std::uint64_t directory = 0;  // the directory version that admitted it, 0 before admission
+};
+
+// At the root leader: `admitted` is the root record's boot and `heard` the liveness table's
+// duplicate() for this boot; an unadmitted boot may present while the admitted one is silent.
+// At a member: `admitted` is the boot in the directory it holds at `version`; a hello admitted at
+// a newer version passes (the member fetches it; the leader answers a replaced boot, C1).
+BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool heard, std::uint64_t version) noexcept;
+
+// A boot's `duplicate` answers before admission: refused once `retry` passed since the first
+// (`since`, set by the first), which outlasts the leader's 2 s window for a supervisor's restart.
+bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
+					std::chrono::steady_clock::duration retry) noexcept;
+
 const char* name(Admission a) noexcept;
 const char* name(ColdAnswer a) noexcept;
+const char* name(BootCheck c) noexcept;
 
 } // namespace cluster::membership

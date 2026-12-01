@@ -173,10 +173,10 @@ salvages): 4,000 histories of 40 steps of starts, refreshes and kills at each st
 checks that no directory is admitted after another confirmed since the two diverged, and that the
 last directory to confirm is never locked out.
 
-### Wiring the admission (design check pending)
+### Wiring the admission
 
 The pure steps above (`membership_admission.*`) and the table's `duplicate` (below) are built; this
-is how a running node will use them. The node record's `attributes` hold `AdmissionRecord` (four
+is how a running node uses them. The node record's `attributes` hold `AdmissionRecord` (four
 `u64`: record, offered, offer boot, admitted boot); the cluster record holds `next`. The state
 directory holds `admission`, the number this directory last saved (replaced by rename, synced).
 
@@ -207,9 +207,24 @@ Events and what each does:
 | clean stop | `release(node, boot)` before the transport stops | clears `boot` when it is this boot | the next start is never `duplicate` |
 | root leader change | asks the next member for the leader (500 ms deadlines) | a new table, every admitted boot counted heard at the election | `duplicate` for 2 s from the election |
 | hourly refresh | `admit` with the saved number again | as `admit` | a backup older than one refresh is `stale` |
-| hello from a peer | | each acceptor's `check_boot`: refuses a peer boot other than the admitted one in the directory it holds, fetching first when the hello's version is newer | `duplicate` to the dialer |
+| hello from a peer | | each end's `check_boot`: refuses a peer boot other than the admitted one in the directory it holds; a hello newer than that directory passes and starts a fetch | `duplicate` to the dialer |
 
-Not in this wiring: root voters checking each other while the root has no leader (`cold_check`)
+The hello check (`check_hello`, the transport's `check_boot` at both ends, answered on the home
+loop): the directory's members carry their admitted boot, and a hello carries its boot and the
+directory version that holds its admission (0 until the node applies one that does). At the root
+leader, another boot than the record's is refused `duplicate` (code 1) while the record's boot is
+heard within the window, or at once when the hello claims an admission (C1); else an unadmitted boot
+passes and presents. At a member, unadmitted hellos pass (a restart finds the leader through any
+member); an admitted one whose version is newer than the member's passes and starts a fetch (a
+newcomer dials members newer than itself; a refusal would cut the link it fetches over), and
+otherwise its boot must be the directory's. A replaced boot that reaches a member still behind is
+ended by the leader's answer to its next keepalive (C1). Only `duplicate` reaches the dialer's
+admission; a refusal without a code is the tie-break, which keeps an
+established link, so a cut-off original's link holds its slot until the transport's `dead_after`
+(5 s) ends it.
+
+Not in this wiring: a clean stop's `release` (a restart within 2 s of a clean stop waits out the
+window as a killed one does); root voters checking each other while the root has no leader (`cold_check`)
 and re-admission after a root salvage need root replicas (B10) and salvage (M9).
 
 ## Liveness: the keepalive table

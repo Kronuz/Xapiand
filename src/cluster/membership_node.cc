@@ -242,13 +242,51 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 				end(a);
 				return;
 			}
-			if (!duplicate_since_) {
-				duplicate_since_ = now;
-			}
-			if (now - *duplicate_since_ >= options_.duplicate_retry) {
+			if (duplicate_ends(duplicate_since_, now, options_.duplicate_retry)) {
 				end(a);
 			}
 			return;
+	}
+}
+
+kronuz::consensus::Identity boot_identity(std::uint64_t boot) noexcept {
+	kronuz::consensus::Identity id{};
+	for (int i = 0; i < 8; ++i) {
+		id[std::size_t(i)] = char(boot >> (8 * i));
+	}
+	return id;
+}
+
+std::uint64_t boot_of(const kronuz::consensus::Identity& id) noexcept {
+	std::uint64_t boot = 0;
+	for (int i = 0; i < 8; ++i) {
+		boot |= std::uint64_t(static_cast<unsigned char>(id[std::size_t(i)])) << (8 * i);
+	}
+	return boot;
+}
+
+std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
+	if (leading()) {
+		if (!liveness_) {
+			lead();
+		}
+		const auto admitted = root_->admission(peer).boot;
+		const bool heard = admitted && liveness_->duplicate(peer, admitted, hello.boot, Clock::now());
+		return std::uint32_t(check_hello(hello, admitted, true, heard, version_));
+	}
+	if (hello.directory > version_) {
+		const NodeId from = leader_ ? leader_ : contact_;
+		if (from && !fetching_) {
+			fetch(from, version_);
+		}
+	}
+	const auto it = directory_.find(peer);
+	return std::uint32_t(check_hello(hello, it == directory_.end() ? 0 : it->second.boot, false, false, version_));
+}
+
+void Membership::boot_refused(NodeId, std::uint32_t reason) {
+	if (running_ && reason == std::uint32_t(BootCheck::duplicate)) {
+		admission_step(AdmissionOutcome::duplicate, 0);
 	}
 }
 
@@ -389,6 +427,9 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 								   [this, found, seed] { transport_.admit_node(found, seed); });
 						if (!leader_ && !contact_) {
 							contact_ = found;
+							if (running_ && !refused_ && !inflight_ && !leading()) {
+								keepalive(found);  // at once, not at the next tick: a start's admission waits on it
+							}
 						}
 					}
 					if (done) {
@@ -542,6 +583,13 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	directory_ = std::move(next);
 	const bool newer = version != version_;
 	version_ = version;
+	if (admitted_ && !refused_ && !hello_version_) {
+		// Hellos claim the admission once a directory holds it, so a member at that version checks them.
+		if (const auto mine = directory_.find(self_); mine != directory_.end() && mine->second.boot == options_.boot) {
+			hello_version_ = version;
+			transport_.boot(boot_identity(options_.boot), version);
+		}
+	}
 	if (newer && on_directory) {
 		on_directory(version_, directory_.size());
 	}

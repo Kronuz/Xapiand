@@ -30,6 +30,9 @@
 //   liveness   up, suspect at 1 s, down at 1.5 s, logged once each; a new leader counts from its
 //              election; a restart is a new boot
 //   duplicate  another boot is refused within 2 s of the admitted one's last keepalive
+//   hello      a transport hello's boot at the root leader and at a member: a hot copy, a
+//              restart past the window, an admission replaced (C1), a member behind the hello's
+//   retry      `duplicate` answers before admission end the boot 2.5 s after the first
 //   xapiand_cluster_test_membership [case]
 
 #include "cluster/membership_admission.h"
@@ -40,6 +43,7 @@
 #include <cstring>  // for std::strcmp
 #include <limits>   // for std::numeric_limits
 #include <map>      // for std::map
+#include <optional> // for std::optional
 #include <random>   // for std::mt19937_64
 #include <vector>   // for std::vector
 
@@ -47,6 +51,7 @@ namespace {
 
 using namespace cluster::membership;
 using std::chrono::milliseconds;
+constexpr std::uint64_t original_boot = 11;
 
 // The three steps for a boot whose directory holds `disk`; `crash` stops after the offer's commit
 // (1) or after the node saved it (2). Returns the last answer.
@@ -290,6 +295,59 @@ void test_duplicate() {
 	CHECK(!t2.duplicate(1, 11, 12, t0 + milliseconds(5000)));
 }
 
+void test_hello() {
+	const std::uint64_t original = 11, copy = 12;
+	const auto at_leader = [](Hello h, std::uint64_t admitted, bool heard) { return check_hello(h, admitted, true, heard, 9); };
+	const auto at_member = [](Hello h, std::uint64_t admitted, std::uint64_t version) { return check_hello(h, admitted, false, false, version); };
+	// The root leader: the admitted boot, none recorded, or a hello without a boot pass.
+	CHECK(at_leader({original, 0}, original, true) == BootCheck::admitted);
+	CHECK(at_leader({original, 5}, original, true) == BootCheck::admitted);
+	CHECK(at_leader({copy, 0}, 0, false) == BootCheck::admitted);
+	CHECK(at_leader({0, 0}, original, true) == BootCheck::admitted);
+	// A hot copy while the original is heard; the same boot presents once the window closed.
+	CHECK(at_leader({copy, 0}, original, true) == BootCheck::duplicate);
+	CHECK(at_leader({copy, 0}, original, false) == BootCheck::admitted);
+	// C1: a boot claiming an admission the record replaced, heard or not.
+	CHECK(at_leader({original, 5}, copy, false) == BootCheck::duplicate);
+	CHECK(at_leader({original, 5}, copy, true) == BootCheck::duplicate);
+
+	// A member: unadmitted hellos pass (they find the leader through it); an admitted one is checked
+	// against the directory it holds, and passes when its version is newer (a newcomer's dial).
+	CHECK(at_member({copy, 0}, original, 9) == BootCheck::admitted);
+	CHECK(at_member({original, 5}, original, 9) == BootCheck::admitted);
+	CHECK(at_member({original, 9}, original, 9) == BootCheck::admitted);
+	CHECK(at_member({original, 5}, copy, 9) == BootCheck::duplicate);
+	CHECK(at_member({original, 9}, copy, 9) == BootCheck::duplicate);
+	CHECK(at_member({copy, 10}, original, 9) == BootCheck::admitted);  // newer: fetched, the leader decides
+	CHECK(at_member({copy, 5}, 0, 9) == BootCheck::admitted);
+	CHECK(std::uint32_t(BootCheck::admitted) == 0 && std::uint32_t(BootCheck::duplicate) == 1);
+}
+
+void test_retry() {
+	const auto t0 = Clock::time_point{} + std::chrono::hours(1);
+	const auto retry = milliseconds(2500);
+	std::optional<Clock::time_point> since;
+	CHECK(!duplicate_ends(since, t0, retry));
+	CHECK(since == t0);
+	CHECK(!duplicate_ends(since, t0 + milliseconds(1000), retry));
+	CHECK(!duplicate_ends(since, t0 + milliseconds(2499), retry));
+	CHECK(since == t0);  // later answers keep the first
+	CHECK(duplicate_ends(since, t0 + milliseconds(2500), retry));
+	// The window a supervisor's restart waits out: the original's last keepalive at or before the
+	// first refusal, its window 2 s from it, so the retry outlasts it by 0.5 s.
+	LivenessTable table(t0 - std::chrono::hours(1));
+	table.expect(2, original_boot, t0);
+	table.heard(2, original_boot, t0);
+	std::optional<Clock::time_point> first;
+	auto now = t0;
+	bool ended = false;
+	for (; table.duplicate(2, original_boot, 99, now); now += milliseconds(100)) {
+		ended = ended || duplicate_ends(first, now, retry);
+	}
+	CHECK(!ended);
+	CHECK(now == t0 + milliseconds(2000));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -298,7 +356,8 @@ int main(int argc, char** argv) {
 		void (*run)();
 	};
 	const Case cases[] = {{"admission", test_admission}, {"histories", test_histories}, {"cold", test_cold},
-	                      {"liveness", test_liveness}, {"duplicate", test_duplicate}};
+	                      {"liveness", test_liveness}, {"duplicate", test_duplicate},
+	                      {"hello", test_hello}, {"retry", test_retry}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

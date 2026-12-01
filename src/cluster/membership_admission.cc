@@ -74,6 +74,31 @@ ColdAnswer cold_check(const AdmissionRecord& copy, std::uint64_t number) noexcep
 	return ColdAnswer::wait;
 }
 
+BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool heard, std::uint64_t version) noexcept {
+	if (!h.boot) {
+		return BootCheck::admitted;
+	}
+	if (leading) {
+		if (!admitted || h.boot == admitted) {
+			return BootCheck::admitted;
+		}
+		// A hello claiming an admission this record replaced is C1's; else the window decides.
+		return h.directory || heard ? BootCheck::duplicate : BootCheck::admitted;
+	}
+	if (!h.directory || h.directory > version) {
+		return BootCheck::admitted;  // unadmitted, it finds the leader through members; or newer than here
+	}
+	return admitted && h.boot != admitted ? BootCheck::duplicate : BootCheck::admitted;
+}
+
+bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
+					std::chrono::steady_clock::duration retry) noexcept {
+	if (!since) {
+		since = now;
+	}
+	return now - *since >= retry;
+}
+
 const char* name(Admission a) noexcept {
 	switch (a) {
 		case Admission::offer: return "offer";
@@ -88,6 +113,14 @@ const char* name(ColdAnswer a) noexcept {
 		case ColdAnswer::accepted: return "accepted";
 		case ColdAnswer::stale: return "stale";
 		case ColdAnswer::wait: return "wait";
+	}
+	return "?";
+}
+
+const char* name(BootCheck c) noexcept {
+	switch (c) {
+		case BootCheck::admitted: return "admitted";
+		case BootCheck::duplicate: return "duplicate";
 	}
 	return "?";
 }

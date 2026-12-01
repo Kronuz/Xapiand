@@ -553,9 +553,11 @@ def test_rejoin(binary: str, root: Path) -> None:
 
 
 def test_admission(binary: str, root: Path) -> None:
-    """A11 (M7) on one root: a hot copy exits `duplicate` within 3 s of its first hello; a backup
-    older than one admission exits `stale` on every restart; kills between the steps and an
-    immediate restart end admitted; an original replaced while cut off exits `duplicate` (C1)."""
+    """A11 (M7) on one root: a hot copy exits `duplicate` and is never admitted; a backup older
+    than one admission exits `stale` on every restart; kills at each step, each restarted at once,
+    end admitted; an original replaced while cut off exits `duplicate` once it heals (C1). The
+    timing bounds are the unit cases' (cluster_membership_retry, _duplicate, _hello): this test
+    orders events and never sleeps against a window."""
     port1 = free_port()
     one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
     nodes = [one]
@@ -571,7 +573,15 @@ def test_admission(binary: str, root: Path) -> None:
         return p
 
     def admitted(p: Process, times: int = 1) -> bool:
-        return until(lambda: len(admitted2.findall(p.text())) >= times, 15.0)
+        return until(lambda: len(admitted2.findall(p.text())) >= times or p.process.poll() is not None, 30.0) and (
+            len(admitted2.findall(p.text())) >= times
+        )
+
+    def saved(p: Process) -> str:
+        try:
+            return (p.data / ".xapiand" / "cluster" / "admission").read_text()
+        except OSError:
+            return ""
 
     try:
         check(one.ready(), "node1 founds and answers GET /")
@@ -580,7 +590,7 @@ def test_admission(binary: str, root: Path) -> None:
         two = start("node2", token)
         check(two.ready() and admitted(two), "node2 joins and is admitted")
 
-        # A hot copy beside the running original: `duplicate` within 3 s of its first hello.
+        # A hot copy beside the running original.
         shutil.copytree(two.data, root / "copy", ignore=skip)
         copy = start("copy")
         hello = None
@@ -589,8 +599,8 @@ def test_admission(binary: str, root: Path) -> None:
         code = copy.exited(15.0)
         took = time.monotonic() - hello if hello else -1.0
         check(
-            code not in (None, 0) and "refused: duplicate" in copy.text() and 0 <= took <= 3.0,
-            f"the hot copy exits {code} naming `duplicate` {took:.2f} s after its first hello",
+            code not in (None, 0) and "refused: duplicate" in copy.text(),
+            f"the hot copy exits {code} naming `duplicate` (measured {took:.2f} s after it began admitting)",
         )
         check(admitted2.search(copy.text()) is None, "the copy is never admitted")
         check(
@@ -614,30 +624,40 @@ def test_admission(binary: str, root: Path) -> None:
                 code not in (None, 0) and "refused: stale" in backup.text(),
                 f"the backup's start {attempt + 1} exits {code} naming `stale`",
             )
+            check(admitted2.search(backup.text()) is None, f"the backup's start {attempt + 1} is never admitted")
             backup.log.unlink()
 
-        # Kills at points through the steps, each restarted at once: the last start is admitted.
-        for delay in (0.05, 0.3, 0.6, 1.2):
+        # Kills at each step, each restarted at once: before any answer, once the offer is saved,
+        # once admitted. The last start is admitted.
+        points = {
+            "admitting": lambda p, before: "admitting at the root leader" in p.text(),
+            "offer saved": lambda p, before: saved(p) != before,
+            "admitted": lambda p, before: admitted2.search(p.text()) is not None,
+        }
+        for point, reached in points.items():
+            before = saved(two)
             two = start("node2", http=two.http)
-            time.sleep(delay)
+            check(until(lambda: reached(two, before) or two.process.poll() is not None, 30.0, 0.005), f"node2 reaches `{point}`")
             two.process.kill()
             two.process.wait()
         two = start("node2", http=two.http)
-        check(two.ready(30.0) and admitted(two), "after kills through the steps, an immediate restart is admitted")
+        check(two.ready(30.0) and admitted(two), "after kills at each step, an immediate restart is admitted")
 
-        # C1: the original cut off past 2 s, a copy admitted, the cut healed: the original exits.
+        # C1: the original cut off (stopped), a copy started at once is admitted once the
+        # original's window closes, then the cut heals: the original exits `duplicate`.
         shutil.copytree(two.data, root / "copy2", ignore=skip)
+        before = len(admitted2.findall(two.text()))  # node2.log holds every node2 start's lines
         two.process.send_signal(signal.SIGSTOP)
-        time.sleep(2.5)
         copy2 = start("copy2")
-        check(copy2.ready(20.0) and admitted(copy2), "a copy started while the original is cut off is admitted")
+        check(copy2.ready(30.0) and admitted(copy2), "a copy started at once beside the cut-off original is admitted")
         two.process.send_signal(signal.SIGCONT)
-        code = two.exited(5.0)
+        code = two.exited(15.0)
         check(
             code not in (None, 0) and "refused: duplicate" in two.text(),
             f"the original, healed, exits {code} naming `duplicate`",
         )
-        check(copy2.process.poll() is None, "the admitted copy runs on")
+        check(len(admitted2.findall(two.text())) == before, "the original is never admitted again")
+        check(copy2.process.poll() is None and copy2.ready(5.0), "the admitted copy runs on and answers GET /")
     finally:
         for node in nodes:
             node.process.send_signal(signal.SIGCONT)

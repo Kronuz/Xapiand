@@ -166,6 +166,7 @@ struct DirectoryAnswer {
 		std::uint64_t node = 0;
 		std::string peer;  // host:port of its cluster port
 		std::string pin;   // its certificate's SHA-256, 32 bytes (M5)
+		std::uint64_t boot = 0;  // its admitted boot (M7), 0 for none
 		bool operator==(const Member&) const = default;
 	};
 	std::uint64_t version = 0;

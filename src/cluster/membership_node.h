@@ -109,6 +109,10 @@ struct Options {
 // `duplicate` (it must exit).
 using AdmissionOutcome = rpc::KeepaliveAnswer::Admission;
 
+// The transport's 16-byte boot for this process's u64 boot (little-endian, zero-padded), and back.
+kronuz::consensus::Identity boot_identity(std::uint64_t boot) noexcept;
+std::uint64_t boot_of(const kronuz::consensus::Identity& id) noexcept;
+
 class Membership {
   public:
 	// `home` runs every membership step: its loop is the transport's loop 0. `pins` is a copy of
@@ -139,6 +143,11 @@ class Membership {
 	// (admitted once, or stale or duplicate, after which no keepalive goes out).
 	std::function<void(std::uint64_t)> on_offer;
 	std::function<void(AdmissionOutcome, std::uint64_t)> on_admission;
+
+	// On the home loop, M7: a transport hello's boot against the admitted one (BootCheck's code),
+	// and a peer's refusal of this boot's hello with `reason`.
+	std::uint32_t check_boot(NodeId peer, Hello hello);
+	void boot_refused(NodeId peer, std::uint32_t reason);
 
 	// On the home loop.
 	NodeId leader() const noexcept { return leader_; }
@@ -198,6 +207,7 @@ class Membership {
 	// when it was admitted or refreshed, and its first `duplicate` before admission.
 	bool admitted_ = false, refused_ = false, refreshing_ = false, admitting_self_ = false;
 	std::uint64_t number_ = 0;
+	std::uint64_t hello_version_ = 0;  // the directory version this boot's hellos carry, once admitted
 	Clock::time_point admitted_at_;
 	std::optional<Clock::time_point> duplicate_since_;
 	std::set<NodeId> admitting_;  // at the leader: nodes whose admission step is in flight

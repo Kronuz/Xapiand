@@ -97,7 +97,9 @@ RootSnapshot collect(const sp::view& v) {
 		}
 		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin});
 		if (!n.attributes.empty()) {
-			s.admissions[s.members.back().node] = decode_admission(n.attributes);
+			const auto a = decode_admission(n.attributes);
+			s.admissions[s.members.back().node] = a;
+			s.members.back().boot = a.boot;
 		}
 	});
 	return s;

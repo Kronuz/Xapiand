@@ -154,6 +154,8 @@ class Node {
 	};
 	rpc::Executors executors() const;
 	void multicast();
+	// The transport's check of a peer's hello (M7), on any loop: the membership answers at home.
+	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
 
 	NodeOptions options_;
 	std::vector<std::unique_ptr<Loop>> loops_;

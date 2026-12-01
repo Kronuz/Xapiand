@@ -81,6 +81,11 @@ void Node::start() {
 		o.epoch.fill('E');
 		return o;
 	};
+	t.links.boot = membership::boot_identity(options_.boot);
+	t.links.check_boot = [this](const transport::NodeHello& peer, task::scheduler_ref) { return check_boot(this, peer); };
+	t.links.boot_refused = [this](NodeId peer, std::uint32_t reason) {
+		asio::post(loops_[0]->io, [this, peer, reason] { membership_->boot_refused(peer, reason); });
+	};
 	std::vector<transport::HostLoop> at;
 	for (auto& l : loops_)
 		at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
@@ -144,6 +149,13 @@ void Node::start() {
 	if (options_.multicast) {
 		at_home([this] { multicast(); });
 	}
+}
+
+task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer) {
+	const membership::Hello hello{membership::boot_of(peer.boot), peer.directory};
+	co_return co_await task::await_asio<void(std::uint32_t)>([node, id = peer.node, hello](auto done) {
+		asio::post(node->loops_[0]->io, [node, id, hello, done = std::move(done)]() mutable { done(node->membership_->check_boot(id, hello)); });
+	});
 }
 
 void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
