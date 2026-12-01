@@ -6013,6 +6013,21 @@
         "todo": "5ec8b8a0"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261201-055134-87c4db, 261201-062331-2f4269, 261201-060550-1c276a, 261201-062325-79a9f2, 261201-060554-8408d6, 261201-062328-50eae6, 261201-055137-d0c501 and 261201-060603-a198df, which ended (done, failed) 2 min ago; new): `campaign status cluster`, read them, or park it with a reason\ntodo: review clean-close (its journal says ready for design review (docs/mechanisms/clean-close.md); probe jobs 261201-072553-927204 (release) and 261201-073018-11acac (ASan) running, their numbers fill the note's (e); then launch its durability review; listed 12 min): `campaign set clean-close status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T07:49:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T07:49:56",
+      "by": "campaign",
+      "closed": "design review waits on the t10-scale timing jobs (e85666, c701ec, 029df5, ea4a66), which decide whether the design is the fix",
+      "id": "msg-478",
+      "settles": {
+        "todo": "67251821"
+      },
+      "text": "to do, critical path first:\ntodo: review clean-close (its journal says ready for design review; waiting on jobs 261201-073018-11acac (ASan probes), 261201-074811-e85666, 261201-074814-c701ec, 261201-074817-029df5, 261201-074819-ea4a66 (t10 Stop 3 timing: quiet/8 hogs x checkpoint/skipped) for (e); then launch its durability review; listed 17 min): `campaign set clean-close status=review`"
     }
   ],
   "quests": {
