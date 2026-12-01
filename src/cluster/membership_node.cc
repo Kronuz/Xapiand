@@ -632,11 +632,6 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 		if (answer.leader != from) {
 			hurry();  // a redirect: the leader is asked at once
 		}
-	} else if (from == leader_) {
-		// The leader no longer leads (stepped down, removed): the next member is asked at once.
-		set_leader(0);
-		contact_ = next_member(from).value_or(0);
-		hurry();
 	} else if (!leader_) {
 		// A member that knows no leader is no way to one: the next member is asked, else the seeds
 		// again, so two nodes that found each other first never keep asking each other alone.
