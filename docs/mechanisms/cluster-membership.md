@@ -337,7 +337,7 @@ Proofs planned, one test and one mutant per claim:
 | a cold start admits every voter with one copy behind (B15) | `cluster_process` `cold_lagging`: one voter's state copied back before its last refresh | `cold-any-number` |
 | a hot copy exits `duplicate` within 3 s across 20 root leader changes (B15) | `cluster_process` `leader_changes`: each round kills the leader's host, starts a copy | `election-forgets-heard` |
 | a root member's leave hands its root role off (B21) | `cluster_server_root_leave`: the leaving voter (the leader) is replaced, then retired | `leave-keeps-root` |
-| concurrent leaves see each other's pending commands (A12's guard, testable once the root commits over the network) | `cluster_shard_map` `departure_concurrent` over three root voters | `committed-view` |
+| concurrent leaves see each other (A12's guard over a root committing over the network) | `cluster_server_departure_voters`: 20 rounds of 5 leaves at the leader of three voters, exactly 2 pass | `check-then-mark` (`committed-view` passes: each prepare waits for a read index that already covers the previous leave's commit, so the pending list is empty in practice; it stays for a read index that does not) |
 | the CA key is on root members alone | `cluster_process` `founder_emptied`: a byte scan of every state directory | `ca-key-kept` |
 
 The root's 50 ms heartbeat is one group's, the root's, once per cluster: no index or shard adds
