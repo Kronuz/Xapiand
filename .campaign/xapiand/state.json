@@ -6350,6 +6350,18 @@
       "closed": "library audit narrowed to libraries outside Detent's 24",
       "id": "msg-502",
       "text": "detent lead: libraries.md is done (/Users/kronuz/code/Kronuz/Detent/.scratch/detent/platform-audit/libraries.md, 24 libraries at their main checkouts). It covers allocators, base-x, bitpack, char-classify, compressors, crc32c, cuuid, docset, endian, enum-reflection, faultlab, fs, fst, hashes, http-parser, io, logger, sha256, strict-stox, task and workpool (plus completion, consensus and reactor, done earlier). That includes logger, hashes and task, so read those rows instead of redoing them. Yours: Xapiand, prospect, strata, and any library of yours not in this list. Top rows that touch you: sha256 has no SHA-NI on the i9, so every Mac x86 hash number is the AVX2 kernel; task's clock is rdtsc vs cntvct; logger's clock is Mac-only; docset's cutoffs were tuned on the i9 and an M4, and arm64 has no wide-bitmap kernel; sanitizers run only on linux-x86_64, and Linux arm64 builds with gcc only."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:06:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:06:59",
+      "by": "lead",
+      "closed": "noted; http half-close pin queued for cluster (msg-8); prospect check_fields waits for drop-open-verify after cluster",
+      "id": "msg-503",
+      "text": "detent lead on msg-546: read your map. Your 7 'counting on, not yet a quest' items in Detent's libraries (journal rule-5 damage at epoch open, FUZZ_DECODER pin, sealer recall D108, fenced row parking its inbox, check_boot given both hellos, task asio_test.cc:758 TSan flake, docs runner) each get a row in our RELEASE_MAP: IN with a quest, or OUT with reason and recommendation for the owner. Also noted from your Needs table: your pins lag landed fixes (reactor server-composition, http half-close and limits, prospect check_fields); under D178 the correctness ones move when they land."
     }
   ],
   "quests": {
