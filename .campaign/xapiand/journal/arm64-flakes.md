@@ -1,14 +1,21 @@
 # arm64-flakes: journal
 
-State: waiting on jobs 261201-050411-a2759e 261201-050414-3269e2 261201-050417-7db826
+State: waiting on jobs 261201-064221-aa8d90 (probe: the node log of a slow t10 stop)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
 
-Merged master (f7f89c15e). msg from the lead (A1 amended for host-dependent bounds): loop_yield A1 cites CI's
-0.2007 and 0.202 and job b47df8's 0.109-0.143 here; done.
-
-The three fixes are committed; the nine evidence jobs are queued.
+msg (lead, t10 A2 3269e2 failed 1 of 6: exit 75 after 66.1 s; another stop 49.4 s): root-causing that stop.
+The job kept no node log. Found so far:
+- The pre-join wait: shutdown_checks waits while `http_clients` > 0, retried every 5 s; the 8th retry (~40 s)
+  takes the immediate path. Then join() has its own 35 s deadline (D16). A stop over 40 s means something was
+  in flight (or counted) for 40 s; 66.1 s = ~40 s + join to its deadline, so join also overran.
+- Forced here, all exit 0: a 25 s body PUT (27.7-31.6 s, 6 of 6 beside 4 busy loops, harness with log kept);
+  a 38 s body (answered 37.3 s, stop 41.0 s); a 44 s body (cut by Stop 1, 41.1 s); a LONG_SCRIPT write
+  admitted at 40 s (46.9 s; Stop 1 3.6 s, Stop 3 2.1 s). Not reproduced without the job's load.
+- Hypothesis: under the job's load the write or the teardown (about 70 indexes; 1.3-3.1 s unloaded) is slow
+  enough that join reaches its deadline. Probe 261201-064221-aa8d90 (8 busy loops, x8) prints the node log with
+  ms timestamps on any stop over 35 s or nonzero exit: which Stop overran, and what it abandoned.
 
 ## Next
 
@@ -49,9 +56,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | test_node 261201-042846-6621ce (done: failed 1 of 6, CI's :628 and :630), loop_yield: CI run 46605156092 (0.2007) and job 142118258427 (0.202) failed it; here 261201-042904-b47df8 passes at base, 0.109-0.143 in 16 of 16 (amended A1), t10 261201-050411-a2759e (base, fails-without); pending |
-| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 (x6); pending |
-| A3 | test_node 261201-042853-1d8bbc (done: 3 of 3 failed), loop_yield 261201-042912-b536ae (done: failed, allocations 0.301), t10 261201-050417-7db826 (fails-without); pending |
+| A1 | test_node 261201-042846-6621ce (done: failed 1 of 6, CI's :628 and :630), loop_yield: CI run 46605156092 (0.2007) and job 142118258427 (0.202) failed it; here 261201-042904-b47df8 passes at base, 0.109-0.143 in 16 of 16 (amended A1), t10 261201-050411-a2759e (done: failed 2 of 2, the 20 s wait) |
+| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 FAILED 1 of 6 (exit 75 after 66.1 s): root-causing |
+| A3 | test_node 261201-042853-1d8bbc (done: 3 of 3 failed), loop_yield 261201-042912-b536ae (done: failed, allocations 0.301), t10 261201-050417-7db826 (done: failed, the 20 s bound) |
 | A4 | docs/perf/arm64-flakes.md |
 
 ## Result
