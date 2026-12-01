@@ -1,6 +1,6 @@
 # delete-intent-sync: journal
 
-State: ready for review
+State: ready for review; jobs pending at the head: 261201-145639-89587c 261201-145642-882e60 261201-145644-02b0b3 261201-145648-b3ebf1 261201-145650-bf3ac4 261201-145653-e913e3; CI at 4c1cd0eb6
 Quest: .campaign/xapiand/quests/delete-intent-sync.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -40,13 +40,14 @@ jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261201-135717-459847, 261201-140848-07fcee; fails without: 261201-135720-f01aba, 261201-140853-b227ac |
-| A2 | 261201-140859-b4095e (torn + start + node restart), fails without: 261201-140905-ab5bfa (skip-check); pending |
-| A3 | ci:Build + unit + smoke at 552c97e58 (pending) |
-| A4 | CI at 552c97e58 (running) |
+| A1 | 261201-145639-89587c (sync case, ordered); fails without: 261201-145642-882e60 (raw-fsync), 261201-145644-02b0b3 (sync-after-rename); F1 confirming probe 261201-145648-b3ebf1 (reviewer's ordering_mutants.sh, every mutant killed) |
+| A2 | 261201-145650-bf3ac4 (torn + start + node restart); fails without: 261201-145653-e913e3 (skip-check) |
+| A3 | ci:Build + unit + smoke at 4c1cd0eb6 |
+| A4 | CI at 4c1cd0eb6 |
 
-Jobs at 0022390df (261201-135722-4c767a, 261201-135725-646ebd) were superseded by the --inputs resubmissions at
-the head; the slot was checked clean after the stopped mutant job.
+Round 0 jobs (ran the code before F1/N1): 261201-135717-459847, 261201-140848-07fcee, 261201-135720-f01aba,
+261201-140853-b227ac, 261201-140859-b4095e, 261201-140905-ab5bfa passed; 261201-135722-4c767a, 261201-135725-646ebd
+superseded. Reviewer's probe 261201-141500-501782 showed `sync-after-rename` surviving (F1).
 
 msg-1 (slot jobs and --after): every job here has its own `--build`, none `--after` a separate build; nothing
 to recheck.
