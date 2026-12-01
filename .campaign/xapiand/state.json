@@ -13789,6 +13789,8 @@
     "drop-open-verify": {
       "accepted": {},
       "after": [],
+      "base": "5e8f7a291923cc45b88abb12beed62b2f2760b05",
+      "branch": "quest/xapiand/drop-open-verify",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -13815,9 +13817,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand drops its open-time field check; strata checks at map",
-      "updated": "2026-11-21T11:43:46"
+      "updated": "2026-12-01T12:24:22",
+      "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
       "accepted": {},
