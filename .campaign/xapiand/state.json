@@ -5615,6 +5615,26 @@
         "todo": "e661ea7d"
       },
       "text": "to do, critical path first:\ntodo: land rocksdb-parity (nothing keeps it from landing; new): `campaign land rocksdb-parity`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:01:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:01:04",
+      "by": "campaign",
+      "closed": "read; format-freeze held for the owner (critical: needs his approval to start)",
+      "id": "msg-450",
+      "items": {
+        "format-freeze": "frees fuzz/**, test/** for format-freeze"
+      },
+      "settles": {
+        "start": [
+          "format-freeze"
+        ]
+      },
+      "text": "rocksdb-parity landed: unlocks frees fuzz/**, test/** for format-freeze"
     }
   ],
   "quests": {
