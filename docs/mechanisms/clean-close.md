@@ -1,6 +1,6 @@
 # Clean close (design)
 
-Status: design for review (quest clean-close, lead ruling msg-1). Nothing here is implemented yet.
+Status: design for review (quest clean-close; lead's rulings msg-1, msg-2, msg-3). Nothing here is implemented yet.
 
 A shard's close should cost time and syncs only for what a recovery could not rebuild without it. Today
 Xapiand commits nothing for a clean shard: the catalog's shutdown runs the host commit only when
@@ -14,88 +14,121 @@ happen below Xapiand, in two places:
    bundle (2 journal artifacts and a checkpoint record).
 2. The journal's `Host::close_group` commits a table record for every close, clean or not.
 
-The fix has three parts, one per repository: strata skips the checkpoint (a), consensus rebases over a
-NoOp-only tail (b), and the journal cites the existing image and batches the stop's table records (c).
+The fix has three parts. Consensus defers a lone voter's election NoOp until the group needs one (b), so a group
+that is only read keeps an empty tail; strata's close then finds nothing to checkpoint (a); and the journal
+batches the stop's table records into one commit (c). Consensus's part is Detent's (lead's msg-489, relayed as
+msg-3).
 
-Measured at t10's scale (e): under load the close's checkpoint is about 80% of Stop 3, and at least 72-77% of that
-checkpoint is its publish and hops, which a rebase keeps. The rebase with batched table records leaves the run that
-overran at 25-33 s of the 35 s bound, not with margin. A close that writes no checkpoint ran Stop 3 in 0.7-2.2 s
-under the same load: a closed record over a NoOp-only tail (e, option 1) meets the bound where the rebase does not.
+Measured at t10's scale (e): under load the close's checkpoint is about 80% of Stop 3, and a rebase over the
+NoOp tail would keep most of it (its publish), leaving the run that overran at 25-33 s of the 35 s bound. With no
+close checkpoint the same runs spend 0.7-2.1 s in Stop 3 under load and 0.2-0.3 s quiet, which is what the lazy
+election NoOp plus batching gives t10.
 
-## (a) The predicate: nothing above P_b changes what a recovery rebuilds
+## (a) The predicate: nothing applied past the last bundle
 
-A recovery rebuilds a replica from four things: the bundle at P_b (the application state and the file
-set's lengths), strata's durable head P_H ≥ P_b, the committed log entries above P_b (replayed: file effects
-run again, and strata skips anything at or below P_H), and consensus's durable hard state. The close may
-skip its checkpoint only when replaying the tail above P_b rebuilds exactly what the replica holds now. In
-strata's group the predicate is:
+A recovery rebuilds a replica from the bundle at P_b (the application state and the file set's lengths),
+strata's durable head P_H ≥ P_b, the committed log entries above P_b (replayed), and consensus's durable hard
+state. The close may skip its checkpoint when it has nothing above P_b to cover:
 
 ```
-clean  ⇔  applied_ == commit index            (nothing committed and still unapplied)
-       ∧  no proposal placed and in flight    (no ack=none write placed and not yet committed)
-       ∧  last_effective_ ≤ published_        (no effective entry above the bundle)
-       ∧  !ix_->uncommitted()                 (strata holds no applied transaction short of a commit)
+clean  ⇔  applied_ ≤ published_      (nothing applied past the bundle P_b)
+       ∧  commit index ≤ published_  (nothing committed and still unapplied)
 ```
 
-`last_effective_` is the index of the last applied entry that is effective. An entry is effective when it
-is a Command or a Configuration entry, when its file effects ran (`effects` wrote, retired or unlinked
-anything in the file set), or when `advance` changed the application state. In practice only a NoOp with no
-effects is ineffective. strata records `last_effective_` at apply time, where it already holds the entry's
-kind and the `effects` and `advance` outcome. It costs a compare per entry and no encode.
+strata's close already ends there: `checkpoint_held` returns without a sync or a publish when the capture's
+position is at or below `published_`, and the loop stops once the bundle covers the commit index. With an empty
+tail the close's only costs are that capture (a chore hop) and the table record. strata adds a fast path that
+tests the predicate before the capture, so a clean close takes no chore hop.
 
-The predicate is complete because every kind of state a close could lose falls under one of its terms:
+The predicate needs no term for strata's own transactions: the bundle at P_b is published after
+`sync_and_commit` covers P_b, and any transaction strata holds short of a commit comes from an entry above P_b, so
+`!ix_->uncommitted()` follows from the first term (a debug assertion checks it). A write accepted with ack=none
+and placed but not committed keeps today's handling: the driver's close drains a waiter that holds a record
+(`holds_record`), and the loop then checkpoints what it commits.
 
-| State that must survive | Where it lives before the close | Term that makes it dirty |
+The predicate is complete because every kind of state a close could lose is an applied entry above P_b, an entry
+committed and not applied, or a placed proposal:
+
+| State that must survive | Where it lives before the close | What makes the close checkpoint |
 |---|---|---|
-| Document added, replaced or deleted | Command entry; strata transaction | last_effective_, uncommitted |
-| Schema, settings or metadata (`set_metadata`, the id counter `ID_HIGH_METADATA`) | Command entry | last_effective_ |
-| Write accepted with ack=none, placed and not applied | entry above applied_, or a proposal in flight | applied_ == commit; in-flight proposals |
-| Chunked upload or staging file; a blob volume freed (`app.freed`) | file effects, state.open | last_effective_ (effects or advance) |
-| Open chunked commands retired by a new term's first entry (a NoOp) | that NoOp's effects and advance | last_effective_: this NoOp is effective |
-| Membership change | Configuration entry | last_effective_ |
-| Term or vote | consensus hard state | already durable at election (not the close's) |
+| Document added, replaced or deleted | Command entry; strata transaction | applied_ > published_ |
+| Schema, settings or metadata (`set_metadata`, the id counter `ID_HIGH_METADATA`) | Command entry | applied_ > published_ |
+| Write accepted with ack=none, placed and not applied | entry above applied_, or a proposal in flight | commit > published_; the driver drains a placed proposal |
+| Chunked upload or staging file; a blob volume freed (`app.freed`) | file effects, state.open | applied_ > published_ |
+| Open chunked commands of an earlier term, retired by the term's first entry | that entry's effects | applied_ > published_ once the entry applies; see (b) for when it is appended |
+| Membership change | Configuration entry | applied_ > published_ |
+| An election NoOp (a non-lazy election, see (b)) | NoOp entry | applied_ > published_: checkpointed as today |
+| Term or vote | consensus hard state | durable at election (not the close's) |
 | A finished merge's unsynced output | strata segments | not state: its inputs are committed; skipping it loses merge work, not data |
 
 Xapiand's own predicate (`modified`, `applied_ != committed_`, `freed_ != freed_covered_`) stays as it is:
 it decides the catalog's commit chore, not the group's close. `engine_->dirty()` means "needs a refresh"
 and plays no part.
 
-The A2 mutants each drop one term (or treat one entry kind as ineffective). With a kill -9 after the close,
-each mutant loses the state in its row.
+The A2 mutants each drop one term or compare against the wrong position. With a kill -9 after the close, each
+mutant loses the state in its row.
 
-## (b) Consensus: a rebase over a NoOp-only tail (no closed_state change)
+## (b) Consensus: a lone voter's election NoOp waits for the first write
 
-A clean close writes a *rebase*: a checkpoint over the same application image, its base moved to the last
-NoOp of the tail. After it, base == applied holds, so today's `closed_state()`, `close_store`'s close into
-the journal table, and `Host::park` work unchanged.
+Today `become_leader` appends a NoOp at every election, so every group opened without a closed record (each first
+open in a process, and each group created in it) has an entry above its bundle and its close checkpoints. Under
+this design a lone voter elects itself lazily: it takes leadership and persists its ballot, and appends its term's
+NoOp only when the group needs an entry of its term. A group that is only read keeps base == applied, so
+`closed_state()`, `close_store`'s close into the journal table, and `Host::park` work unchanged.
 
-- Gate: the host's predicate (a), `last_effective_ ≤ P_b`, and every tail entry a NoOp. A Configuration
-  entry in the tail forces a real checkpoint.
-- What a rebase writes. The consensus bundle binds the base index and term, the storage sequence and the
-  image's identity (consensus checkpoint.h:83-113), so a rebase is a new small bundle plus its seal, one
-  sync. It is not "no artifact". The image itself is cited, not rewritten. The journal accepts as
-  dependencies only artifacts freshly prepared by this owner (journal.h:428-432), so citing the existing
-  image needs a journal change: a dependency carried over from the current frontier.
-- strata takes `applied = base` when the bundle's base is past the image's P_b over a NoOp-only gap. This
-  holds both in recovery and in install activation: a follower that installs a rebase activates at
-  applied_ = B while holding P_b's image (Detent, msg-476).
-- A reopen with the closed record resumes the term with no election. Per consensus's `reopen()`, the term
-  record goes out with the first storage batch, which a read-only use never makes. A reopen-close cycle in
-  the process therefore writes nothing in the log, and its close is clean with no rebase (the tail is
-  empty).
-- Per-open cost under this rule:
-  - With a closed record (same process): 0 syncs.
-  - Without one (new process, or the first open after creation): an election, which is a hard-state
-    persist plus a NoOp persist, 2 journal syncs, as today.
-  - The close after an election writes the rebase (bundle and seal, 1 sync) plus the table record. Today
-    it writes 4 index syncs, a bundle of the image, a record, and the table record.
+Detent's conditions (lead's msg-489, read at consensus:901b677). The general rule "a lone voter reads at its
+durable commit" is unsound: in group {L leaving, A}, L appends {A} and commits w; A holds w but its commit lags a
+batch (core.h:1406); TimeoutNow needs only matched == last (core.h:1094); A wins alone (core.h:1594, 800), and
+with no NoOp A's read index sits below w, a stale read of an acknowledged write. So:
 
-Open questions (Detent's, open):
+1. The NoOp is skipped only when `lone_voter()` and the durable `commit_index == last_index()` at
+   `become_leader` (core.h:756-759, 1596-1605). With commit == last the membership in force is committed and the
+   log holds every committed entry. Otherwise the NoOp stays: the D4/TimeoutNow path above, a crash that left
+   commit < last (recovery takes commit from the persisted hard state, core.h:124), and an uncommitted
+   configuration in the tail (it makes commit < last).
+2. `admit_read` (today it needs `log_term(commit) == term`, core.h:1139) admits a lazy lone voter only while no
+   earlier-term entry sits above commit. Follower reads go through `admit_read` too (core.h:1306), and a reopen
+   from a closed record, which already resumes without a NoOp (core.h:752), must satisfy the same clause.
+3. `ChangeMembership` needs a current-term commit (D3(a), core.h:302-304, 1003): on a lazy leader it appends the
+   deferred NoOp first, or it would answer NotReady forever.
+4. `leader_at_rest` needs `log_term(last) == term` (core.h:623): a lone voter with learners does not rest until
+   its first write. Accepted: learners are not a lone-voter shard's normal shape.
 
-1. Log matching after a rebase with several voters. The base keeps the NoOp's term, so the next append's
-   check is against (base, term). Confirm a follower behind the rebased base installs rather than appends.
-2. Truncation or compaction against a base that moved with no new image. Confirm that retention, the
-   log's forget, and any compaction keyed to the image's position accept a base past it.
+The change in consensus: `become_leader` leads and emits RoleChanged with no persist when (1) holds (the persist
+then has nothing to write, core.h:719), the `admit_read` clause (2), and the `ChangeMembership` trigger (3).
+Detent's test list (msg-489):
+
+- A lazy election persists only the ballot, serves reads, and `closed_state()` holds with base == applied.
+- The D4/TimeoutNow sequence still appends the NoOp; a mutant that drops `commit == last` fails it.
+- A crash that leaves commit < last takes the NoOp.
+- `ChangeMembership` on a lazy leader appends the deferred NoOp, then the change.
+- A learner's follower read on a lazy leader.
+- A reopen of a lazy group's closed record.
+- Xapiand's: chunked-command retirement, below.
+
+Planning: a consensus quest after consensus-timeoutnow-reservation (both touch admission and the core), pending
+the owner's yes.
+
+Chunked-command staging files. An open chunked command of an earlier term retires at the first entry of a higher
+term (shard_group.cc:247-255 retires its staging file and upload volume; :451 drops it from `state.open`). Today
+the election NoOp is that entry. Under lazy election a group that is never written appends none, so a staging file
+left by an upload that a crash or a leader change interrupted would stay for as long as the group is only read,
+across any number of opens. That is not acceptable for millions of mostly idle groups, so Xapiand retires them at
+the open: when the recovered state holds an open chunked command of an earlier term than the group's current one,
+`ShardGroup`'s open asks consensus for the deferred NoOp (a driver call next to the `ChangeMembership` trigger,
+part of Detent's quest). The NoOp is effective there: it retires the files, so that group's close checkpoints, as
+its image changed. Groups with no stale chunked command, nearly all of them, stay lazy. If Detent declines the
+call, the fallback is the first write, bounded per group by one staging file and one upload volume per open
+chunked command; the note then says so and A2's chunk test asserts retirement at the first write.
+
+Per-open cost:
+
+- With a closed record (same process): 0 syncs, as today.
+- Without one (a new process, or a group created in this one), lone voter, commit == last: the ballot persist,
+  1 journal sync (today 2: the ballot and the NoOp).
+- Otherwise (commit < last, several voters, a stale chunked command): the NoOp, as today.
+
+The close of a group that was only read: no checkpoint (a), and its table record staged for (c)'s commit.
 
 ## (c) Journal: the stop's table records in one commit
 
@@ -110,14 +143,17 @@ per group, and each close waits for it before the catalog posts the next. The ch
 
 ## (d) Crash points and what an open finds
 
+The clean close writes nothing in the group's log, so its crash points are the table record's.
+
 | Crash point | Table | Log | What the open finds |
 |---|---|---|---|
-| Before the close | open | bundle at P_b, NoOp tail | recover P_b, replay the NoOps (they apply nothing), elect: one more NoOp |
-| After the skip decision, before the rebase bundle is sealed | open | same (an unsealed artifact is not cited) | same as above; the unsealed artifact is swept |
-| After the rebase is sealed and published, before the table record | open | rebase record (base = last NoOp, image at P_b cited) | recover the image with applied = base, nothing to replay, elect |
+| Before the close, group only read | open | bundle at P_b (or none), ballot record, empty tail | recover P_b, nothing to replay, commit == last: lazy election (ballot only) |
+| During the close's skip decision | open | same | same: nothing was written |
+| With (c): after the close returned, before `commit_closes()` | open (record staged, not durable) | not forgotten | same as before the close |
 | During the table commit | open or closed (one commit, atomic) | not forgotten until durable | the row above, or the row below |
-| After the table record | closed, base = last NoOp | forgotten | reopen from the table record; in the same process, with the closed record, no election |
-| With (c): after the close returned, before `commit_closes()` | open (record staged, not durable) | not forgotten | as "after the rebase is sealed" |
+| After the table record | closed, base == applied | forgotten | reopen from the table record; in the same process, with the closed record, no election |
+| After a lazy leader's first write was appended, before it committed | open | an entry above commit | commit < last: the NoOp is appended at election (safe), the entry commits or is superseded |
+| A stale chunked command, group only read | open | its chunks below P_b, in state.open | the open asks for the NoOp, which retires the files; the close checkpoints |
 | A dirty shard at any point | as today: the close checkpoints, crash points unchanged | | |
 
 ## (e) Cost: measured today, expected after
@@ -180,8 +216,8 @@ close_ns            265.8 / 82.0    the catalog's whole shutdown close
 capture, encode, sync_commit, publish and unlink are timed inside `checkpoint_held`, which every checkpoint in the
 process runs: the workload's own checkpoints (92 to 127 in the skipped runs) count in them as well as the close's.
 They are therefore not a breakdown of ckpt_loop. In the busy runs publish alone sums 293.4 / 81.2 s, more than
-ckpt_loop. What they do give is an upper bound on what the rebase drops, since all of capture, encode, sync_commit
-and unlink of the close's checkpoints are at most their process-wide sums:
+ckpt_loop. What they do give is an upper bound on what a rebase would drop, since capture, encode, sync_commit and
+unlink of the close's checkpoints are at most their process-wide sums:
 
 | Busy, checkpoint runs | capture | encode | sync_commit | unlink | Their sum, against ckpt_loop | publish (process-wide) |
 |---|---|---|---|---|---|---|
@@ -192,64 +228,43 @@ So under load at least 72-77% of the close's checkpoint loop is its publish (the
 seal, the checkpoint record and the driver's queue) and the loop's hops. Quiet, the bound says nothing (83% in run
 1, where background checkpoints were heavy; 16% in run 2).
 
-### What a rebase and the batching remove
+### Why not a rebase over the NoOp tail
 
-| Part of today's close | Rebase | Rebase + batched table records |
-|---|---|---|
-| capture (`capture_work`, on a chore) | dropped | dropped |
-| encode (µs) | a smaller bundle | a smaller bundle |
-| sync_commit (the named files' syncs, strata's commit: 4 index syncs) | dropped | dropped |
-| publish (journal artifacts, seal, checkpoint record, driver queue) | kept, less the image artifact's bytes | kept |
-| unlink of retired files | dropped (nothing retired) | dropped |
-| driver_close: consensus close plus the table record (one commit each) | kept | the commit leaves the close: one commit per stop |
-| release, leave, hops | kept | kept |
+A rebase (a new small bundle and seal over the same image, its base moved past the NoOps) drops capture, encode,
+sync_commit and unlink but keeps the publish, through the same driver and turn log. Those four are at most their
+process-wide sums above: 28% / 23% of the close loop. Scaled to 360 closes, the rebase with batched table records
+leaves the busy runs at 24.8-32.7 s / 7.7-9.5 s of Stop 3 (low end: every process-wide nanosecond of the four was
+the close's; high end: none was). The run that overran stays under 35 s only without margin, so the rebase is
+dropped (lead's msg-2).
 
-Estimated Stop 3, scaled to 360 closes, against the 35 s bound. The low end assumes every process-wide capture,
-sync_commit and unlink nanosecond was the close's; the high end assumes none was. The batched column also drops
-all of driver_close, so it is optimistic by the consensus close's share.
+### Expected after the fix
 
-| Run | Today | After the rebase | After the rebase and batching | No close checkpoint (skipped runs) |
-|---|---|---|---|---|
-| quiet | 1.5 / 1.7 s | 0.5-1.5 / 1.5-1.7 s | 0.4-1.4 / 1.4-1.6 s | 0.27 / 0.19 s |
-| 8 busy loops, run 1 | 36.2 s (overran) | 28.3-36.2 s | 24.8-32.7 s | 2.1 s |
-| 8 busy loops, run 2 | 10.2 s | 8.4-10.2 s | 7.7-9.5 s | 0.70 s |
+Under the lazy election NoOp, t10's shards (created in the process; most never written) have empty tails at the
+stop, and the written ones are committed, so no close checkpoints: the skipped runs measure that close. They also
+wrote no table record, which (c) replaces with one commit per stop. Without (c), each close's table record adds
+the difference in driver_close between the runs with and without the checkpoint.
 
-Conclusion from these runs: what the rebase keeps is most of the close's cost under load. In the run that
-overran, the rebase with batching lands at 25-33 s, under 35 s but not with margin, while a close that writes no
-checkpoint at all runs Stop 3 in 0.7-2.2 s under the same load. The rebase's publish is a checkpoint record and a
-seal through the same driver and turn log as today's, so it pays the same queue.
+| Run | Today | Lazy election NoOp + (c) (skipped runs) | Lazy election NoOp alone |
+|---|---|---|---|
+| quiet | 1.5 / 1.7 s | 0.27 / 0.19 s, plus one table commit | about 0.27 / 0.27 s |
+| 8 busy loops, run 1 | 36.2 s (overran) | 2.1 s, plus one table commit | about 4.5 s |
+| 8 busy loops, run 2 | 10.2 s | 0.70 s, plus one table commit | about 1.1 s |
 
-Job 261201-090451-1583ab (strict, 8 busy loops, 2 runs, probe v2: .scratch/clean-close/strata-probe-v2.patch)
-splits capture, encode, sync_commit, publish and unlink into the close's own and the background's, and sums the
-close bundles' bytes. It replaces the bounds above with the close's own breakdown.
-
-### The cheaper mechanism: a close that writes no checkpoint
-
-The skipped runs measure the close with no checkpoint and no table record: 0.70-2.1 s of Stop 3 under load. Two
-ways reach it for a NoOp-only tail, both consensus's (Detent's):
-
-1. A closed record over a NoOp-only tail: `closed_state()` accepts base < applied when every entry in
-   (base, applied] is a NoOp with no effects. The NoOps are already durable in the log, the record lives in
-   memory, and a reopen replays NoOps that apply nothing. This is the `closed_state()` change msg-474 set aside
-   for the rebase; the numbers above are the case for it. With (c), the stop adds one table commit.
-2. No election NoOp until the group needs one: a group opened with no closed record does not append its term's
-   NoOp until its first proposal, so a group only read keeps an empty tail and its close is clean with nothing to
-   write. A leader's read index needs an entry of its term, so reads before the first write need consensus's rule
-   for a single voter; it also moves the open's 2 journal syncs to the first write.
-
-Option 1 changes one predicate and writes nothing new, so its crash table is (d)'s first row at every point.
+Under the same load as the run that overran, Stop 3 drops from 36.2 s to about 2.1 s (17× faster), leaving about
+33 s of the 35 s bound; A3 measures it at the head once the three parts land. All these runs carry quiet's
+invalid flag (above).
 
 ## Files each repository changes
 
-- strata: `include/strata/group/group.hh` (record `last_effective_` at apply, check the predicate in
-  `close()`, call the rebase, take `applied = base` over a NoOp-only gap in recovery and in install
-  activation), `docs/mechanisms/group-catalog.md`, and a group close test (`test/group/`).
-- consensus (Detent's): the rebase only. A checkpoint over the current image with its base moved to a
-  NoOp-only tail's end (`include/consensus/driver.h`, `include/consensus/checkpoint.h` for the bundle it
-  writes), and its doc. No `closed_state()` change.
-- journal: `include/journal/journal.h` (a checkpoint whose dependency is the current frontier's image, and
-  `Store::close(deferred)`), `include/journal/host.h` (staged close records, `commit_closes()`, forget once
-  durable), and a host test.
-- Xapiand: `src/database/pool.cc` (`commit_closes()` at the end of Stop 3 and after a sweep pass), the
-  pins in `CMakeLists.txt` (the lead's), the probes turned into A1/A2 tests in `tests/test_pool.cc`, and
-  this note.
+- consensus (Detent's quest, after consensus-timeoutnow-reservation, pending the owner's yes): the lazy
+  `become_leader` under condition (1), the `admit_read` clause (2), the deferred NoOp for `ChangeMembership` (3)
+  and on the host's request at open, their tests (b), and the doc.
+- strata: `include/strata/group/group.hh` (the close's fast path on the predicate before the capture, and the
+  debug assertion of `!ix_->uncommitted()`), `docs/mechanisms/group-catalog.md`, and a group close test
+  (`test/group/`). No recovery or install change.
+- journal: `include/journal/journal.h` (`Store::close(deferred)`), `include/journal/host.h` (staged close records,
+  `commit_closes()`, forget once durable), and a host test.
+- Xapiand: `src/database/pool.cc` (`commit_closes()` at the end of Stop 3 and after a sweep pass),
+  `src/database/shard_group.cc` (ask for the deferred NoOp at open when the recovered state holds a stale
+  chunked command), the pins in `CMakeLists.txt` (the lead's), the probes turned into A1/A2 tests in
+  `tests/test_pool.cc` (with the chunked-command retirement test), and this note.

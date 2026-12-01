@@ -1,19 +1,16 @@
 # clean-close: journal
 
-State: blocked on lead: the rebase plus batching does not meet the 35 s bound with margin under load (options under Blocked on); waiting on jobs 261201-090451-1583ab (close-only checkpoint split, confirms the bounds)
+State: ready for design review (lazy election NoOp design, msg-2/msg-3, in docs/mechanisms/clean-close.md)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the t10 breakdown is in the note's (e) at the commit after Xapiand:6c396b5bf; the lead decides the mechanism.
+Nothing: the design waits for the lead's design review and for Detent's consensus quest (owner's yes pending).
 
 ## Next
 
-1. When 261201-090451-1583ab ends (strict; the lead says p50 about 11 h): put its close-only capture, encode,
-   sync_commit, publish, unlink and bundle bytes into the note's (e) in place of the bounds. It builds with
-   .scratch/clean-close/build-v2.sh (probe v2: strata-probe-v2.patch, never landed) and runs run.sh with
-   HOGS_LIST=8 SKIP_LIST=0.
-2. After the lead's ruling: per-repository quests (the lead's); here, Stop 3's commit_closes() and the A1/A2 tests.
+1. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes(), the stale chunked
+   command's NoOp request at open (shard_group.cc), and the A1/A2 tests (chunk retirement included).
 
 ## Messages
 
@@ -35,6 +32,18 @@ Nothing: the t10 breakdown is in the note's (e) at the commit after Xapiand:6c39
   can't give the estimate, put the id in State, don't wait. The four runs can't split the close's publish from the
   workload's (the probe's capture..unlink fields are process-wide), so 261201-090451-1583ab (already queued) stays;
   its id is in State and nothing waits on it. The estimate in (e) is made from the four runs as bounds.
+
+- msg-2 (lead: rebase dropped, 261201-090451-1583ab cancelled, option 2 preferred, gated by (a), with (c)):
+  done in the note. (b) is the lazy election NoOp; (e) keeps the rebase's bound as "Why not a rebase". (a)'s
+  predicate is now applied_ ≤ published_ ∧ commit ≤ published_: with no rebase, last_effective_ has nothing
+  left to decide (a non-lazy NoOp tail checkpoints as today), see Rulings.
+- msg-3 (Detent's conditions for option 2, lead's msg-489): (b) cites conditions (1)-(2), the ChangeMembership
+  and leader_at_rest dependants, the consensus change and the test list from msg-489; (d) rewritten for a close
+  that writes nothing; (c) kept; (e) restates the expected Stop 3 from the skipped-checkpoint runs (0.70-2.1 s
+  under load, 0.19-0.27 s quiet, plus one table commit). Chunked-command staging files: not acceptable to wait
+  for a first write that may never come; Xapiand's open asks consensus for the deferred NoOp when the recovered
+  state holds an earlier-term open chunked command (a driver call in Detent's quest), with the first write as
+  the fallback if Detent declines it.
 
 ## Findings
 
@@ -81,19 +90,7 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-The lead: which close mechanism. Under load the rebase keeps most of the close's cost (its publish through the
-driver and turn log); in the run that overran, rebase + batching lands at 25-33 s of 35 s. Options (note (e)):
-
-1. Closed record over a NoOp-only tail (consensus `closed_state()` accepts base < applied when (base, applied] is
-   effect-free NoOps), plus (c)'s batched table records. Writes nothing per clean close; measured path 0.7-2.1 s
-   of Stop 3 under load. Reopens msg-474's ruling with numbers; Detent's call.
-2. No election NoOp until the first proposal (a group only read keeps an empty tail). Same cost as 1; needs
-   consensus's read-index rule for a single voter; moves the open's 2 syncs to the first write.
-3. Rebase + batching as designed: 25-33 s under the heavy run, 8-10 s under the other; no margin proven.
-4. Wait for 261201-090451-1583ab's close-only split before ruling (hours).
-
-Recommendation: 1, with (c); keep (a)'s predicate as its gate. 4 only refines 3's range: it cannot move 3 below
-its 24.8 s floor in the heavy run.
+Nothing in this quest's design; the consensus part waits on the owner's yes for Detent's quest.
 
 ## Evidence
 
@@ -111,3 +108,7 @@ Not ready: diagnosis only.
 ## Rulings I made
 
 - The probes stay in tests/test_pool.cc: they reproduce the diagnosis and become A1's test once the fix exists.
+- (a) drops last_effective_: under the lazy election NoOp a clean group has an empty tail, and strata's
+  checkpoint_held already returns at applied ≤ published_; a NoOp tail (non-lazy election) checkpoints as today.
+- A stale chunked command is retired at the open, not left to the first write (millions of mostly idle groups);
+  this needs a deferred-NoOp request in consensus, listed in the note for Detent's quest.
