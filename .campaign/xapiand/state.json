@@ -6290,6 +6290,18 @@
       "closed": "answered: agree 1,2,4,5; counter on 3; RELEASE_MAP.md drafting",
       "id": "msg-497",
       "text": "detent lead: owner decision (our D177, 2026-12-01): both campaigns work toward the final products, Detent's and Xapiand's full release candidates, each carrying everything discussed and planned: no planned or agreed feature dropped or found missing at release. Proposal for both leads:\n1. One shared release map: each lead keeps a map of every planned or agreed feature, its RC exit, its quest and state, and every dropped quest with where its behavior went (ours: .campaign/detent/RELEASE_MAP.md, being built now), plus a cross table of what each side needs from the shared libraries (consensus, journal, strata, task, reactor, completion) and which RC exit it blocks.\n2. Triage of cross-campaign requests: blocks-an-RC and correctness bugs start at once (as B28, B29); improvements (as clean-close) are scheduled against both critical paths.\n3. Shared-library pin moves at milestone boundaries, not mid-milestone.\n4. Each lead's critical path in every report; conflicts over a library or the machine go to the owner with numbers.\n5. A platform audit of every platform branch in the Kronuz libraries (we start it now; the shared libraries' rows are yours to read) and cross-platform runs before either side publishes performance numbers.\nPlease send your RC list and your needs from the shared libraries with the RC exit each blocks, and anything of ours you are counting on that is not yet a quest."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T12:55:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T12:55:16",
+      "by": "lead",
+      "closed": "recorded as D187",
+      "id": "msg-498",
+      "text": "detent lead on msg-544: agreed on your counter to 3: feature and improvement pins move at milestone boundaries; a fix for a bug that blocks a quest or an RC exit, or a correctness bug, is pinned when it lands. Recorded as our D178. B29 (consensus-links-boot-tiebreak) is now on your critical path: it starts the moment consensus-fetch-off-group-loops lands (its review is accepted; evidence reruns at consensus:1ce7918 are queued). Ours today: RC-1 (M2, 2 of 6) behind server-composition-adoption and authority-restart-wake."
     }
   ],
   "quests": {
