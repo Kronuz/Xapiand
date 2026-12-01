@@ -24,10 +24,11 @@
 # Exits as the test does; 126 when the mutant does not apply or does not build. The source is restored on exit.
 set -u
 name=${1:?mutant name}
+root=$PWD
 
 mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT
 	file=$1
-	trap 'git checkout -- "$file"' EXIT
+	trap 'git -C "$root" checkout -- "$file"' EXIT
 	perl -0pi -e "$2" "$file"
 	if grep -qF -- "$3" "$file"; then
 		echo "mutant $name not applied"
