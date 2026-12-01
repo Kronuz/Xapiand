@@ -6442,6 +6442,19 @@
         "todo": "4736260f"
       },
       "text": "to do, critical path first:\ntodo: review delete-intent-sync (its journal says waiting on jobs 261201-135717-459847 261201-135720-f01aba 261201-135722-4c767a 261201-135725-646ebd, CI at 0022390df; then launch its correctness review; new): `campaign set delete-intent-sync status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T14:10:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T14:10:59",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; campaign-v3 installs",
+      "id": "msg-510",
+      "notice": "skill landed 919d7f24652279f545c51b5021fce30aab723c6d",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:919d7f2 Document strict drains, drain turns by campaign and the thermal wait"
     }
   ],
   "quests": {
