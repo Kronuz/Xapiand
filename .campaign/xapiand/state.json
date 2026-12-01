@@ -6362,6 +6362,21 @@
       "closed": "noted; http half-close pin queued for cluster (msg-8); prospect check_fields waits for drop-open-verify after cluster",
       "id": "msg-503",
       "text": "detent lead on msg-546: read your map. Your 7 'counting on, not yet a quest' items in Detent's libraries (journal rule-5 damage at epoch open, FUZZ_DECODER pin, sealer recall D108, fenced row parking its inbox, check_boot given both hellos, task asio_test.cc:758 TSan flake, docs runner) each get a row in our RELEASE_MAP: IN with a quest, or OUT with reason and recommendation for the owner. Also noted from your Needs table: your pins lag landed fixes (reactor server-composition, http half-close and limits, prospect check_fields); under D178 the correctness ones move when they land."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:16:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:16:41",
+      "by": "campaign",
+      "closed": "delete-intent-sync started",
+      "id": "msg-504",
+      "settles": {
+        "todo": "581c4c08"
+      },
+      "text": "to do, critical path first:\ntodo: start delete-intent-sync (launchable; new): `campaign start delete-intent-sync`, or park it with a reason"
     }
   ],
   "quests": {
