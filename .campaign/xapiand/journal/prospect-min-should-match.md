@@ -1,6 +1,6 @@
 # prospect-min-should-match: journal
 
-State: waiting on jobs 261130-133028-22ae49 (exclusive rerun of the OR's m = 1 A/B, base c99e6be vs head dc6eb1d, 16 rounds x 5 runs, plus a head-vs-head A/A; 200,000 documents)
+State: ready for review (A1-A3 have evidence; head prospect fdd3ecd, code dc6eb1d)
 Quest: .campaign/xapiand/quests/prospect-min-should-match.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,11 +22,7 @@ Cancelled as superseded (at b584978): 261130-102907-59f160, 261130-102919-7b146b
 
 ## Next
 
-1. Read 261130-133028-22ae49 ("== base vs head" and "== head vs head (A/A)" in its log). If TOP_10 or
-   TOP_1000 still show head slower with intervals excluding 1: next round finds which change costs it
-   (the fill fix's lag check or the collect_window template); do not speculate in the docs. Else replace
-   the OR table and its paragraph in docs/mechanisms/query-operators.md with these numbers and set
-   ready for review.
+1. Review: the lead picks the lenses. Nothing else pending on this quest.
 
 ## Findings for the lead
 
@@ -39,14 +35,12 @@ Cancelled as superseded (at b584978): 261130-102907-59f160, 261130-102919-7b146b
 
 ## Blocked on
 
-The plain OR at m = 1 is not shown to cost nothing (the quest's "the fill fix must cost nothing
-measurable"). Job 261130-104919-ab2972, base c99e6be vs head fd53fb2, 200,000 documents, queries set:
-TOP_10 1.050 (1.027-1.072), TOP_1000 1.043 (1.026-1.062), COUNT 0.988 (0.966-1.011); terms set:
-TOP_10 1.006 (0.975-1.045), TOP_1000 0.964 (0.943-0.987), COUNT 1.052 (1.003-1.108). Rounds swing
-0.97-1.08, and the strict job ran beside 9 light holds, so noise is likely but the interval covers
-queries, not rounds. Options: (1) rerun it under `quiet exclusive` (recommended, one job, minutes);
-(2) accept about 5% worst case; (3) diff the m = 1 instructions (disassembly of the OR's TOP_10 path,
-base vs head) to find the cost. Docs record the numbers as measured.
+Nothing. Closed: the OR at m = 1 is shown free on the queries set by job 261130-213948-3028b8 (exclusive,
+base c99e6be vs head dc6eb1d, 16 rounds, 200,000 documents, head-vs-head A/A beside): TOP_10 0.977 vs A/A
+0.984, TOP_1000 1.004 vs 0.999, COUNT 0.996 vs 0.979, 0 mismatches. The terms set (21 queries) is
+unresolved, not a regression or a win: rounds swing 0.53-1.71 (COUNT) in the A/B and 0.50-1.85 in the
+A/A, round medians 1.01 and 1.00; the A/A's own pooled ratios (0.921, 0.955) exclude 1. This replaces the
+loaded-host 261130-104919-ab2972 numbers for the OR (cancelled predecessor 261130-133028-22ae49).
 
 ## Messages
 
@@ -63,10 +57,10 @@ base vs head) to find the cost. Docs record the numbers as measured.
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test 261130-104839-cf4a59 at fd53fb2 (60 of 60 ctest tests passed); fails-without 261130-102909-209fe0 (mutant: a window counts an essential clause twice; min_should_match_test exit 1, 16 failures) and 261130-104842-17e98b (the OR's fill unmasked under the lagging-fill check; exit 1, 2 failures); mutant sweep 261130-104847-9639e5 (21 of 21 caught) |
-| A2 | strict 261130-104919-ab2972 (smoke 261130-104853-8ae39b at 20,000 documents, one round, passed with 0 mismatches): 0 mismatches against the exhaustive top 10 and top 1000 in every row; reads below the OR's at every m >= 2 (0.934x at n = 4, m = 2 down to 0.014x); OR at m = 1 head/base 1.05 (1.027-1.072) on queries TOP_10, see Blocked on |
-| A3 | [artifact] docs/mechanisms/query-operators.md ("Minimum should match" and "Measured"), CHANGELOG.md (names `disjunction_scorer(children, need)` and `min_should_match`) |
+| A2 | strict 261130-104919-ab2972 (smoke 261130-104853-8ae39b at 20,000 documents, one round, passed with 0 mismatches): 0 mismatches against the exhaustive top 10 and top 1000 in every row; reads below the OR's at every m >= 2 (0.934x at n = 4, m = 2 down to 0.014x); OR at m = 1 head/base within the A/A (261130-213948-3028b8: queries TOP_10 0.977 vs A/A 0.984, TOP_1000 1.004 vs 0.999, COUNT 0.996 vs 0.979; terms unresolved) |
+| A3 | [artifact] docs/mechanisms/query-operators.md ("Minimum should match" and "Measured", with the A/B and A/A of 261130-213948-3028b8, prospect fdd3ecd), CHANGELOG.md (names `disjunction_scorer(children, need)` and `min_should_match`) |
 
-Jobs examined, none failed: 261130-104839-cf4a59, 261130-102909-209fe0, 261130-104842-17e98b,
+Jobs examined, none failed: 261130-213948-3028b8, 261130-104839-cf4a59, 261130-102909-209fe0, 261130-104842-17e98b,
 261130-104847-9639e5, 261130-104853-8ae39b, 261130-104919-ab2972. Messages: msg-407 and msg-1 are
 answered under Messages.
 
@@ -79,8 +73,9 @@ At 200,000 documents, minimum match against the OR, 0 mismatches against the exh
 - m = n behaves as AND: at n = 32, 0.014-0.017x reads, 0.07-0.08x time.
 - Losses: m = 2 at k = 10 is no cheaper at small n: n = 8, 1.062x the OR's time (reads 0.969x; the lazy
   set at m = 2 is one clause, so seven are scanned whole), n = 4 0.996x; n = 16 0.956x, n = 32 0.843x.
-- The OR at m = 1, base vs head: queries TOP_10 1.050 (1.027-1.072), TOP_1000 1.043 (1.026-1.062),
-  COUNT 0.988; terms 1.006, 0.964, 1.052. Not shown free; open (Blocked on).
+- The OR at m = 1, base vs head (exclusive, 16 rounds, A/A beside; 261130-213948-3028b8): queries TOP_10
+  0.977 (A/A 0.984), TOP_1000 1.004 (0.999), COUNT 0.996 (0.979): within the A/A. Terms (21 queries)
+  unresolved: rounds swing 0.53-1.71 in the A/B and the A/A.
 
 ## Rulings I made
 
@@ -97,5 +92,7 @@ At 200,000 documents, minimum match against the OR, 0 mismatches against the exh
   [doc(), end)), which the OR's fill does not need.
 - The window path is a template on need > 1 (`collect_window<Counted>`), so the OR's
   instantiation keeps its instructions apart from one unused pointer load.
+- The OR's m = 1 cost is judged against the A/A, not against 1: the A/A's intervals exclude 1 too (0.979-0.988
+  on TOP_10 queries), so an interval excluding 1 alone shows nothing.
 - Postings read are counted by a wrapper (`test/min_should_match_reads.hh`) that counts each
   clause's own window bits, so the OR is not undercounted by shared bits.
