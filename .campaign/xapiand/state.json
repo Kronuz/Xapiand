@@ -6251,6 +6251,21 @@
         ]
       },
       "text": "manifest-log-timing landed: unlocks frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T12:24:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T12:24:00",
+      "by": "campaign",
+      "closed": "drop-open-verify started",
+      "id": "msg-495",
+      "settles": {
+        "todo": "ef3e6284"
+      },
+      "text": "to do, critical path first:\ntodo: start drop-open-verify (launchable; new): `campaign start drop-open-verify`, or park it with a reason"
     }
   ],
   "quests": {
