@@ -17,6 +17,11 @@ happen below Xapiand, in two places:
 The fix has three parts, one per repository: strata skips the checkpoint (a), consensus rebases over a
 NoOp-only tail (b), and the journal cites the existing image and batches the stop's table records (c).
 
+Measured at t10's scale (e): under load the close's checkpoint is about 80% of Stop 3, and at least 72-77% of that
+checkpoint is its publish and hops, which a rebase keeps. The rebase with batched table records leaves the run that
+overran at 25-33 s of the 35 s bound, not with margin. A close that writes no checkpoint ran Stop 3 in 0.7-2.2 s
+under the same load: a closed record over a NoOp-only tail (e, option 1) meets the bound where the rebase does not.
+
 ## (a) The predicate: nothing above P_b changes what a recovery rebuilds
 
 A recovery rebuilds a replica from four things: the bundle at P_b (the application state and the file
@@ -136,26 +141,103 @@ shard, against 9 ms and 15 ms for the table record alone. At t10's 350 shards ov
 probes' close cost does not explain t10's overrun. Detent made the same challenge: 350 × 10.6 ms is about
 3.7 s serial.
 
-### t10 at its own scale (pending)
+### t10 at its own scale
 
-Jobs 261201-074811-e85666 (quiet, checkpoint on), 261201-074814-c701ec (quiet, checkpoint skipped),
-261201-074817-029df5 (8 busy loops, checkpoint on) and 261201-074819-ea4a66 (8 busy loops, checkpoint
-skipped) run t10_lua_asan twice each under a strict hold, at Xapiand:95db7a20d. They use arm64-flakes'
-harness and the in-flight PUT, plus a timing probe that is never landed (.scratch/clean-close/*.patch). The
-probe sums each shutdown close's wall time by step:
+Jobs at Xapiand:95db7a20d run t10_lua_asan twice each under a strict hold, with arm64-flakes' harness, a 25 s
+PUT in flight at the SIGTERM, and a timing probe that is never landed (.scratch/clean-close/strata-probe.patch,
+xapiand-probe.patch). "Skipped" sets STRATA_PROBE_SKIP_CLOSE_CHECKPOINT=1: the close's checkpoint loop does not
+run, and the journal's close then refuses, so no table record is written either. "8 busy loops" runs `nice -n
+10 yes` ×8 beside the node. Caveat: quiet flagged every run invalid (the CPU speed limit, 60%), and the busy job
+also ran beside 8 light holds, so its load is not controlled. The numbers show shape, not a publishable time.
 
-- the catalog's commit chore, the payload close and the index close;
-- in the group close: the checkpoint loop, capture, encode, sync and commit, the bundle's publish, the
-  unlink, the driver's close (the table record), the pin release and the leave;
-- the lease reposts;
-- the first-to-last close span, against Stop 3's own times in the node log.
+The stop's deadline is one 35 s bound from the join; the in-flight PUT ends before it, so Stop 3 has about 35 s.
+Stop 3's close span tracks the summed close time over the 8 serial partitions (Σclose / 8 is within 1 s of the
+span in every run), so the per-step sums below divide by 8 to give seconds of Stop 3.
 
-Queueing is the span × partitions minus the summed close time. Results go here as a table once the jobs end.
+| Job | Host | Close checkpoint | Graceful stop | Stop 3 span (Σclose / 8) | Close loop / Σclose |
+|---|---|---|---|---|---|
+| 261201-074811-e85666 | quiet | runs | 27.7 / 28.0 s | 1.6 / 1.8 s (1.5 / 1.7) | 82% / 80% |
+| 261201-074814-c701ec | quiet | skipped | 26.7 / 26.6 s | 0.28 / 0.20 s (0.27 / 0.19) | 0 |
+| 261201-074817-029df5 | 8 busy loops | runs | exit 75 at 65.7 s / 37.5 s | 34.2 s, 330 of 360 / 11.1 s (33.2 / 10.2) | 79% / 81% |
+| 261201-074819-ea4a66 | 8 busy loops | skipped | 28.5 / 26.9 s | 2.2 / 0.75 s (2.1 / 0.70) | 0 |
 
-### Expected after the fix
+The probe's fields and how they nest (seconds summed over every close, busy runs with the checkpoint, run 1 /
+run 2):
 
-Only after the t10 table above: whether the rebase and the batching are still the fix depends on how much
-of Stop 3 the syncs explain.
+```
+close_ns            265.8 / 82.0    the catalog's whole shutdown close
+├ commit_ns           0.0 / 0.03    the catalog's commit chore (nothing uncommitted)
+├ index_close_ns      0.05 / 0.02
+└ payload_ns        265.7 / 81.9    the payload close, which runs strata's group close:
+  ├ ckpt_loop_ns    210.6 / 66.3    the close's checkpoint loop (close only), nesting per checkpoint:
+  │   capture, encode, sync_commit, publish, unlink   (process-wide, see below)
+  ├ driver_close_ns  26.1 / 5.6     consensus close and the journal's table record
+  ├ release_ns        8.5 / 3.0     the pin release
+  ├ leave_ns          0.004 / 0.003
+  └ (rest)           20.5 / 7.0     hops between the steps
+```
+
+capture, encode, sync_commit, publish and unlink are timed inside `checkpoint_held`, which every checkpoint in the
+process runs: the workload's own checkpoints (92 to 127 in the skipped runs) count in them as well as the close's.
+They are therefore not a breakdown of ckpt_loop. In the busy runs publish alone sums 293.4 / 81.2 s, more than
+ckpt_loop. What they do give is an upper bound on what the rebase drops, since all of capture, encode, sync_commit
+and unlink of the close's checkpoints are at most their process-wide sums:
+
+| Busy, checkpoint runs | capture | encode | sync_commit | unlink | Their sum, against ckpt_loop | publish (process-wide) |
+|---|---|---|---|---|---|---|
+| run 1 (029df5) | 19.9 s | 0.001 s | 31.8 s | 6.2 s | ≤ 58.0 of 210.6 s (28%) | 293.4 s |
+| run 2 (029df5) | 4.5 s | 0.001 s | 8.9 s | 1.7 s | ≤ 15.1 of 66.3 s (23%) | 81.2 s |
+
+So under load at least 72-77% of the close's checkpoint loop is its publish (the bundle's journal artifacts, the
+seal, the checkpoint record and the driver's queue) and the loop's hops. Quiet, the bound says nothing (83% in run
+1, where background checkpoints were heavy; 16% in run 2).
+
+### What a rebase and the batching remove
+
+| Part of today's close | Rebase | Rebase + batched table records |
+|---|---|---|
+| capture (`capture_work`, on a chore) | dropped | dropped |
+| encode (µs) | a smaller bundle | a smaller bundle |
+| sync_commit (the named files' syncs, strata's commit: 4 index syncs) | dropped | dropped |
+| publish (journal artifacts, seal, checkpoint record, driver queue) | kept, less the image artifact's bytes | kept |
+| unlink of retired files | dropped (nothing retired) | dropped |
+| driver_close: consensus close plus the table record (one commit each) | kept | the commit leaves the close: one commit per stop |
+| release, leave, hops | kept | kept |
+
+Estimated Stop 3, scaled to 360 closes, against the 35 s bound. The low end assumes every process-wide capture,
+sync_commit and unlink nanosecond was the close's; the high end assumes none was. The batched column also drops
+all of driver_close, so it is optimistic by the consensus close's share.
+
+| Run | Today | After the rebase | After the rebase and batching | No close checkpoint (skipped runs) |
+|---|---|---|---|---|
+| quiet | 1.5 / 1.7 s | 0.5-1.5 / 1.5-1.7 s | 0.4-1.4 / 1.4-1.6 s | 0.27 / 0.19 s |
+| 8 busy loops, run 1 | 36.2 s (overran) | 28.3-36.2 s | 24.8-32.7 s | 2.1 s |
+| 8 busy loops, run 2 | 10.2 s | 8.4-10.2 s | 7.7-9.5 s | 0.70 s |
+
+Conclusion from these runs: what the rebase keeps is most of the close's cost under load. In the run that
+overran, the rebase with batching lands at 25-33 s, under 35 s but not with margin, while a close that writes no
+checkpoint at all runs Stop 3 in 0.7-2.2 s under the same load. The rebase's publish is a checkpoint record and a
+seal through the same driver and turn log as today's, so it pays the same queue.
+
+Job 261201-090451-1583ab (strict, 8 busy loops, 2 runs, probe v2: .scratch/clean-close/strata-probe-v2.patch)
+splits capture, encode, sync_commit, publish and unlink into the close's own and the background's, and sums the
+close bundles' bytes. It replaces the bounds above with the close's own breakdown.
+
+### The cheaper mechanism: a close that writes no checkpoint
+
+The skipped runs measure the close with no checkpoint and no table record: 0.70-2.1 s of Stop 3 under load. Two
+ways reach it for a NoOp-only tail, both consensus's (Detent's):
+
+1. A closed record over a NoOp-only tail: `closed_state()` accepts base < applied when every entry in
+   (base, applied] is a NoOp with no effects. The NoOps are already durable in the log, the record lives in
+   memory, and a reopen replays NoOps that apply nothing. This is the `closed_state()` change msg-474 set aside
+   for the rebase; the numbers above are the case for it. With (c), the stop adds one table commit.
+2. No election NoOp until the group needs one: a group opened with no closed record does not append its term's
+   NoOp until its first proposal, so a group only read keeps an empty tail and its close is clean with nothing to
+   write. A leader's read index needs an entry of its term, so reads before the first write need consensus's rule
+   for a single voter; it also moves the open's 2 journal syncs to the first write.
+
+Option 1 changes one predicate and writes nothing new, so its crash table is (d)'s first row at every point.
 
 ## Files each repository changes
 

@@ -1,22 +1,19 @@
 # clean-close: journal
 
-State: ready for design review; waiting on jobs 261201-074811-e85666 261201-074814-c701ec 261201-074817-029df5 261201-074819-ea4a66 (t10 Stop 3 breakdown for the note's (e))
+State: blocked on lead: the rebase plus batching does not meet the 35 s bound with margin under load (options under Blocked on); waiting on jobs 261201-090451-1583ab (close-only checkpoint split, confirms the bounds)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the design note waits for the lead's design review (durability) and Detent's lead on consensus's rule.
+Nothing: the t10 breakdown is in the note's (e) at the commit after Xapiand:6c396b5bf; the lead decides the mechanism.
 
 ## Next
 
-1. Fill the note's (e) t10 table from the four t10 timing jobs (927204 and 11acac are in (e) at Xapiand:2965f0b19; their
-   per-close cost explains about 1.4 s release / 3.3 s ASan of Stop 3, not 24-35 s) (msg-476: where Stop 3's
-   time goes at t10's scale, with and without the close's checkpoint, quiet and loaded). The timing probe is
-   two patches never landed: .scratch/clean-close/strata-probe.patch (sums each close step's wall time;
-   STRATA_PROBE_SKIP_CLOSE_CHECKPOINT=1 skips the close's checkpoint, so the journal close then refuses and
-   the table record is skipped too) and xapiand-probe.patch (prints the sums after Stop 3); build.sh/run.sh
-   apply them in the job's checkout.
-2. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes() and the A1/A2 tests.
+1. When 261201-090451-1583ab ends (strict; the lead says p50 about 11 h): put its close-only capture, encode,
+   sync_commit, publish, unlink and bundle bytes into the note's (e) in place of the bounds. It builds with
+   .scratch/clean-close/build-v2.sh (probe v2: strata-probe-v2.patch, never landed) and runs run.sh with
+   HOGS_LIST=8 SKIP_LIST=0.
+2. After the lead's ruling: per-repository quests (the lead's); here, Stop 3's commit_closes() and the A1/A2 tests.
 
 ## Messages
 
@@ -34,7 +31,19 @@ Nothing: the design note waits for the lead's design review (durability) and Det
   applied = base covers install activation; measure where t10's stop time goes first): the first three are in
   the note at Xapiand:95db7a20d; the measurement is the four t10 timing jobs above.
 
+- Lead (mid-task, no id): strict jobs now drain the host, p50 about 670 min; submit only if the four runs
+  can't give the estimate, put the id in State, don't wait. The four runs can't split the close's publish from the
+  workload's (the probe's capture..unlink fields are process-wide), so 261201-090451-1583ab (already queued) stays;
+  its id is in State and nothing waits on it. The estimate in (e) is made from the four runs as bounds.
+
 ## Findings
+
+t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
+CPU speed limit): Stop 3's span = Σclose / 8 within 1 s. Under 8 busy loops the close's checkpoint loop is 79-81%
+of Σclose; capture + encode + sync_commit + unlink (what a rebase drops) are at most 28% / 23% of it (process-wide
+sums). Stop 3 at 360 closes: today 36.2 / 10.2 s; rebase 28.3-36.2 / 8.4-10.2 s; rebase + batching 24.8-32.7 /
+7.7-9.5 s; no close checkpoint 2.1 / 0.70 s.
+
 
 Probes (tests/test_pool.cc `test_probe_clean_close`, `test_probe_many_clean_closes`): index files on faultfs,
 its syncs and mutations counted across `pool.finish(); pool.join()`; the journal compared byte for byte. Local runs
@@ -72,27 +81,19 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-The lead. Xapiand already commits nothing for a clean shard; the writes are strata's group close and journal's
-close_group, outside the file set. Options:
+The lead: which close mechanism. Under load the rebase keeps most of the close's cost (its publish through the
+driver and turn log); in the run that overran, rebase + batching lands at 25-33 s of 35 s. Options (note (e)):
 
-1. strata include/strata/group/group.hh `close()`: skip the closing checkpoint when nothing above P_b changes what a
-   recovery rebuilds (only NoOp/membership entries applied since the bundle, strata's index has nothing
-   uncommitted, no file-set change); the journal holds those entries durably and a reopen replays them. Catch:
-   consensus `closed_state()` (core.h:308) requires `base_index_ == applied_`, so no closed record, and the next
-   open in the process elects again (a term record and a NoOp per open/close cycle, bounded by the log's pressure
-   checkpoint) unless consensus also accepts a NoOp-only tail. Removes the 4 index syncs and the bundle per clean
-   close.
-2. journal include/journal/host.h `close_group`: one table commit per close. A batched close for the shutdown
-   (close_into_table already takes a vector), or none for a group whose table entry already covers it, removes the
-   last fsync. Needed for A1's "writes nothing" as written.
-3. Xapiand only (in the set): checkpoint a newly created group once at open (shard.cc open_blocking) and persist
-   closed records across processes (shard_group.*; no fsync needed, a stale or missing record only costs an
-   election). Moves t10's cost to creation and avoids the restart election, but every close still writes the table
-   record, so A1 as written fails. Not recommended: it shapes Xapiand around strata.
+1. Closed record over a NoOp-only tail (consensus `closed_state()` accepts base < applied when (base, applied] is
+   effect-free NoOps), plus (c)'s batched table records. Writes nothing per clean close; measured path 0.7-2.1 s
+   of Stop 3 under load. Reopens msg-474's ruling with numbers; Detent's call.
+2. No election NoOp until the first proposal (a group only read keeps an empty tail). Same cost as 1; needs
+   consensus's read-index rule for a single voter; moves the open's 2 syncs to the first write.
+3. Rebase + batching as designed: 25-33 s under the heavy run, 8-10 s under the other; no margin proven.
+4. Wait for 261201-090451-1583ab's close-only split before ruling (hours).
 
-Recommendation: 1 (strata, with consensus's closed_state rule) as the fix, 2 as its follow-on; amend A1 to "no
-index sync, no checkpoint" if 2 is deferred. Measure A3 after 1 alone first: the committed case's 1.9 ms per shard
-(table record only) suggests 1 already brings t10's Stop 3 well under the bound.
+Recommendation: 1, with (c); keep (a)'s predicate as its gate. 4 only refines 3's range: it cannot move 3 below
+its 24.8 s floor in the heavy run.
 
 ## Evidence
 
