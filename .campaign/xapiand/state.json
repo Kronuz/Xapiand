@@ -5695,6 +5695,21 @@
         "todo": "dd27da4d"
       },
       "text": "to do, critical path first:\ntodo: resume manifest-log-timing (its journal waits on jobs 261201-001754-93df18, 261201-001742-3f98e8, 261201-001806-25e24d, 261201-001808-2cbc42, 261201-001810-e00afd, 261201-001812-a7af7b and 261201-001814-72d381, which passed 65 min ago; new): `campaign status manifest-log-timing`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T01:34:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T01:34:16",
+      "by": "campaign",
+      "closed": "cluster B24 answered (message to cluster, contributor told directly); format-freeze held until cluster lands (owner decision open, default hold)",
+      "id": "msg-456",
+      "settles": {
+        "todo": "e7634653"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: design check of the lifecycle table (B24, \"Root replicas\" in docs/mechanisms/cluster-membership.md, Xapiand:68cc53e82); waiting on jobs 261201-012948-a1922a (A12 evidence: every cluster test at Xapiand:333baca9d) and 261201-012951-db42a6 (A12 control check-then-mark). B4, B8, B11, B13 stay blocked; it asks: - B24 (lead, design check): A10's root replicas add a mechanism, so the table comes first: \"Root replicas (A10, D151, D5)\" in docs/mechanisms/cluster-membership.md (Xapiand:68cc53e82), with the proofs planned per claim. Choices in it for the check: (1) root voters 1 below 3 active nodes, 3 from 3,\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason\ntodo: start format-freeze (launchable; new): `campaign start format-freeze`, or park it with a reason"
     }
   ],
   "quests": {
