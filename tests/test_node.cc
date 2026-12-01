@@ -507,6 +507,38 @@ Endpoints endpoints_of(const std::string& path) {
 	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), true));
 }
 
+// A series of a /:metrics text; -1 when it is not there.
+double metric_of(const std::string& text, const std::string& name) {
+	std::size_t at = 0;
+	while (at < text.size()) {
+		auto end = text.find('\n', at);
+		if (end == std::string::npos) {
+			end = text.size();
+		}
+		const auto line = text.substr(at, end - at);
+		if (line.rfind(name, 0) == 0 && line.size() > name.size() && (line[name.size()] == '{' || line[name.size()] == ' ')) {
+			return std::strtod(line.c_str() + line.rfind(' ') + 1, nullptr);
+		}
+		at = end + 1;
+	}
+	return -1;
+}
+
+// The autocommits armed and running; -1 when the node does not report them.
+double autocommits_in_flight() {
+	const auto text = XapiandManager::server_metrics();
+	const auto armed = metric_of(text, "xapiand_committers_queue_size");
+	const auto running = metric_of(text, "xapiand_committers_running");
+	return armed < 0 || running < 0 ? -1 : armed + running;
+}
+
+// Applies a write and leaves it unrefreshed, so that a read of the index takes its turn to refresh it. It waits for
+// the autocommits that earlier writes armed: one that ran before the turn is held would refresh the write.
+void apply_unrefreshed(Shard& shard, const std::string& key) {
+	CHECK(eventually([] { return autocommits_in_flight() == 0; }));
+	engine::sync_wait(shard.add_document(make(key)));
+}
+
 }  // namespace
 
 
@@ -519,13 +551,14 @@ static void test_concurrent_first_uses_of_a_schema_load_it_once() {
 	auto entry = pin_index(*manager()->database_pool, endpoints[0].path, WRITE);
 	// A write applied and not yet refreshed: a read of the index takes its turn to refresh first.
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));
+	apply_unrefreshed(shard, "K1");
 	const auto loads_before = manager()->schemas->loads();
 	std::atomic<int> done{0};
 	std::vector<std::shared_ptr<const MsgPack>> got(N);
 	std::vector<std::thread> threads;
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&, i] {
 				DatabaseHandler handler(endpoints, DB_OPEN);
@@ -610,12 +643,13 @@ static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("settings_once_marker")));   // so that a read of the index takes its turn
+	apply_unrefreshed(shard, "settings_once_marker");
 	const auto loads_before = manager()->index_settings_resolver->loads();
 	std::atomic<int> done{0};
 	std::vector<std::thread> threads;
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&] {
 				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once"));
@@ -770,12 +804,13 @@ static void test_the_control_loop_is_free_during_a_schema_load() {
 	const auto endpoints = endpoints_of("slow_schema");
 	auto entry = pin_index(*manager()->database_pool, endpoints[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied and not refreshed: the schema read takes the turn
+	apply_unrefreshed(shard, "K1");   // the schema read takes the turn
 	std::atomic<bool> loaded{false};
 	std::atomic<int> sentinels{0};
 	const auto before = manager()->control_lag().snapshot();
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](const Endpoints& endpoints, std::atomic<bool>& loaded) -> task::task<void> {
 			DatabaseHandler handler(endpoints, DB_OPEN);
 			co_await manager()->schemas->get(&handler, nullptr);
@@ -1556,12 +1591,13 @@ static void test_the_control_loop_is_free_during_a_settings_load() {
 	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("slow_settings_marker")));   // so that a read of the index takes its turn
+	apply_unrefreshed(shard, "slow_settings_marker");
 	std::atomic<bool> resolved{false};
 	std::atomic<int> sentinels{0};
 	const auto before = manager()->control_lag().snapshot();
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](std::atomic<bool>& resolved) -> task::task<void> {
 			co_await XapiandManager::resolve_index_settings("slow_settings");
 			resolved = true;
@@ -1677,10 +1713,11 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 		return std::uint64_t{0};
 	};
 	const auto before = pins();
-	engine::sync_wait(shard.add_document(make("K2")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K2");   // the search's read takes the turn
 	std::size_t twice = 0;
 	{
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
+		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
 			DatabaseHandler handler(endpoints, DB_OPEN);
 			twice = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body"))).hits.size();
@@ -1705,8 +1742,9 @@ static void test_a_cancelled_search_stops_waiting_for_its_index() {
 	const auto endpoints = endpoints_of("cancelled_search");
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K1");   // the search's read takes the turn
 	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	CHECK(entry.entry().engine().dirty());
 	task::cancel_source cancel;
 	task::budget budget(std::chrono::milliseconds(10), cancel.token());
 	std::atomic<bool> ended{false}, cancelled{false};
@@ -1753,7 +1791,7 @@ static void test_a_wide_batch_counts_a_repeated_index_once() {
 	auto endpoints = endpoints_of("wide_repeated");
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K1");   // the search's read takes the turn
 	Endpoint again = endpoints[0];
 	again.node_name += "_again";
 	endpoints.add(again);
@@ -1763,6 +1801,7 @@ static void test_a_wide_batch_counts_a_repeated_index_once() {
 	const auto before = pins.held();
 	{
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
+		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
 			DatabaseHandler handler(endpoints, DB_OPEN);
 			engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
@@ -1790,7 +1829,7 @@ static void test_a_cancelled_wide_search_gives_its_count_back() {
 	for (const auto& endpoint : endpoints) {
 		entries.push_back(pin_index(pool, endpoint.path, WRITE_QUIET));
 		Shard shard = use_index(entries.back(), WRITE_QUIET);
-		engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: a read takes the turn
+		apply_unrefreshed(shard, "K1");   // a read takes the turn
 	}
 	auto& pins = wide_search::pins();
 	const auto before = pins.held();
@@ -1800,6 +1839,8 @@ static void test_a_cancelled_wide_search_gives_its_count_back() {
 	{
 		HoldTurn first(entries[0].entry(), WRITE_QUIET);
 		HoldTurn second(entries[1].entry(), WRITE_QUIET);
+		CHECK(entries[0].entry().engine().dirty());
+		CHECK(entries[1].entry().engine().dirty());
 		std::thread search([&] {
 			DatabaseHandler handler(endpoints, DB_OPEN);
 			handler.budget = &budget;
@@ -3204,20 +3245,7 @@ static void test_versioned_writers_match_a_sequential_model() {
 
 // A series of the node's /:metrics; -1 when it is not there.
 static double metric(const std::string& name) {
-	const auto text = http_call(node_port.port(), "GET", "/:metrics");
-	std::size_t at = 0;
-	while (at < text.size()) {
-		auto end = text.find('\n', at);
-		if (end == std::string::npos) {
-			end = text.size();
-		}
-		const auto line = text.substr(at, end - at);
-		if (line.rfind(name, 0) == 0 && line.size() > name.size() && (line[name.size()] == '{' || line[name.size()] == ' ')) {
-			return std::strtod(line.c_str() + line.rfind(' ') + 1, nullptr);
-		}
-		at = end + 1;
-	}
-	return -1;
+	return metric_of(http_call(node_port.port(), "GET", "/:metrics"), name);
 }
 
 // A search on `index` whose client leaves while it waits for the index's turn frees its reactor at once (T9): the
@@ -3233,10 +3261,11 @@ static void client_leaves_a_search(const std::string& index, bool cached) {
 	const auto endpoints = endpoints_of(index);
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: a read takes the turn
+	apply_unrefreshed(shard, "K1");   // a read takes the turn
 	const auto before = metric("xapiand_http_requests_cancelled");
 	CHECK_GE(before, 0.0);
 	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	CHECK(entry.entry().engine().dirty());
 	const int fd = test_utils::connect_to(node_port.port());
 	CHECK_GE(fd, 0);
 	const std::string request = "SEARCH /" + index + "/?volatile HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";

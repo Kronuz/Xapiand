@@ -23,6 +23,13 @@ Building ASan (build-asan/) and Release (build/) in the worktree to reproduce t1
   ran to its end with the turn held, so the read did not need the turn (the marker was already refreshed).
 - test_loop_yield (run 46605156092): 76.0 / 378.7 ms = 0.2007 against 0.2; "1 children at most": a 4-core runner
   gives the work pool 4 threads, so children = min(5, 3 / 2) = 1, where this 16-core host runs 5.
+- This host is x86_64 (i9-9980HK, 16 threads), not arm64. LeakSanitizer is unsupported on macOS: local t10 runs
+  use detect_leaks=0. `.scratch/arm64-flakes/ncpu/libncpu.dylib` (DYLD_INSERT_LIBRARIES, NCPU=4) makes
+  hardware_concurrency 4, as on CI's runner.
+- loop_yield measured here: CPU ratio 0.15-0.17 at 16 cores, 0.14-0.15 at NCPU=4; idle loop CPU 0.3 ms/s (not
+  wakeups). The loop's chores-mode CPU is per-object platform cost (recv, parse, frees with madvise). Allocations on
+  the loop: 0.113 (16) and 0.116 (4) every run, to the hundred; serial-writes mutant (seams.serial) 0.382-0.383;
+  CPU ratio of that mutant 0.55-0.67. Fixed at Xapiand:b5c9021c1: bound `chores < on_loop / 5` on allocations.
 
 ## Blocked on
 
