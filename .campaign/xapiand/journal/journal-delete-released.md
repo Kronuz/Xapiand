@@ -1,6 +1,6 @@
 # journal-delete-released: journal
 
-State: working
+State: waiting on jobs 261201-040633-ea7719 261201-040635-6a6645 261201-040638-15b47c 261201-040642-8277b9 261201-040646-089ad6 261201-040650-db32e1 261201-040653-5df9bb; CI on journal:fc791ab
 Quest: .campaign/xapiand/quests/journal-delete-released.md (the lead's; never edit it)
 
 Code: journal worktree /Users/kronuz/code/Kronuz/journal-wt/xapiand/journal-delete-released,
@@ -8,15 +8,17 @@ branch quest/xapiand/journal-delete-released.
 
 ## Doing
 
-Building and running test/host_delete_test.cc locally (quiet light) on the implementation.
+Round 1 done at journal:fc791ab (pushed). Local run (quiet light, RelWithDebInfo): every
+host_delete case passes, 0 failures (reopen_empty 74 checks, crash 1552, crash_finish 9888,
+each case under 2 s).
 
 ## Next
 
-1. Local run of every host_delete case; fix what fails.
-2. Mutants on refs/scratch/journal-delete-released/{released-floor-at-base,released-skipped};
-   `--fails-without --for A4,A1` jobs on reopen_empty.
-3. Evidence jobs (A1 reopen_empty, A2 crash + crash_finish, A3 refused), `campaign verify`, push
-   for CI (asan-ubsan, tsan).
+1. Read the jobs: A1 ea7719, A2 6a6645, A3 15b47c; A4 fails-without 8277b9 (released-floor-at-base,
+   journal:c267d74), 089ad6 (released-skipped, journal:bf3848a); A1 fails-without db32e1
+   (released-not-forgotten, journal:93f232b); suite 5df9bb. Mutants live at
+   refs/scratch/journal-delete-released/<name> in the journal repo, each one commit on fc791ab.
+2. CI's linux-asan-ubsan and linux-tsan on the pushed branch.
 
 ## Blocked on
 
