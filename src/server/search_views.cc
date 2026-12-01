@@ -872,7 +872,7 @@ document_exists_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN);
+	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a read creates no index
 
 	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
 
@@ -1556,7 +1556,7 @@ delete_database_view(Request& request)
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
 	const std::string path(unsharded_path(request.endpoints[0].path).first);
-	if (path == ".xapiand" || strings::startswith(path, ".xapiand/")) {
+	if (index_path::internal(path)) {
 		THROW(ClientError, "Index {} is reserved and cannot be deleted", repr(path));
 	}
 
@@ -1864,7 +1864,7 @@ check_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints);
+	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a check creates no index
 
 	auto status = co_await db_handler.check();
 
@@ -2323,16 +2323,22 @@ url_resolve(Request& request)
 
 
 // The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
-// holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete.
+// holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
+// gates are taken in path order, so two requests cannot wait on each other's.
 static task::task<void>
-pass_gates(Request& request, const std::vector<std::string>& paths, bool writes)
+pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 {
 	auto& gates = XapiandManager::manager(true)->database_pool->gates();
-	for (const auto& name : paths) {
-		const std::string path(unsharded_path(Endpoint(name).path).first);
-		if (strings::startswith(path, ".xapiand")) {
-			continue;
+	std::vector<std::string> paths;
+	for (const auto& name : names) {
+		std::string path(unsharded_path(Endpoint(name).path).first);
+		if (!index_path::internal(path)) {
+			paths.push_back(std::move(path));
 		}
+	}
+	std::sort(paths.begin(), paths.end());
+	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+	for (auto& path : paths) {
 		if (!writes) {
 			co_await gates.pass(path);
 			continue;
@@ -2342,7 +2348,7 @@ pass_gates(Request& request, const std::vector<std::string>& paths, bool writes)
 		}
 		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
 		if (!held) {
-			request.gate_holds.push_back(co_await gates.write(path));
+			request.gate_holds.push_back(co_await gates.write(std::move(path)));
 		}
 	}
 }

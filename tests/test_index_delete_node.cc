@@ -236,6 +236,74 @@ void test_a_write_during_a_delete_waits_for_it() {
 	CHECK_EQ(call("GET", "/race/2").status, 404);
 }
 
+// ---- F6 ----
+
+// Whether the index at `index` is whole: shard files only with its settings document, and the other way round.
+bool whole(const std::string& index) {
+	bool files = false;
+	std::error_code ec;
+	if (std::filesystem::is_directory(index, ec)) {
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(index, ec)) {
+			files = files || entry.path().filename() == "strata";
+		}
+	}
+	XapiandManager::invalidate_settings(index);
+	const auto settings = call("GET", "/.xapiand/indexes/" + index);
+	if (files != (settings.status == 200)) {
+		std::fprintf(stderr, "  %s: shard files %s, settings %d\n", index.c_str(), files ? "yes" : "no", settings.status);
+	}
+	return files == (settings.status == 200);
+}
+
+// A write whose schema lives in another user index (`_foreign`) saves it there, a write of that index: it holds that
+// index's gate, so it waits for a delete of it, then makes it anew, settings and all, never shards without settings.
+void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
+	const auto made = call("PUT", "/fa/", R"({"_schema": {"_type": "foreign/object", "_foreign": "fs/schema1"}})");
+	show("foreign", made);
+	CHECK(ok(made));
+	const auto seed = call("PUT", "/fa/seed?commit", R"({"f0": "x"})");
+	show("seed", seed);
+	CHECK(ok(seed));
+	CHECK_EQ(call("GET", "/fs/schema1").status, 200);
+	task::event reached;
+	task::event go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "dropped") {
+			reached.set();
+			co_await go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/fs/"); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	std::atomic<bool> written{false};
+	Response put;
+	std::thread writer([&] {
+		put = call("PUT", "/fa/w1?commit", R"({"f1": "x"})");   // a new field: the schema is saved into fs
+		written = true;
+	});
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(written.load());   // the save waits for the delete of fs
+	go.set();
+	deleter.join();
+	writer.join();
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	show("write", put);
+	CHECK(ok(put));
+	CHECK(whole("fs"));
+	CHECK_EQ(call("GET", "/fa/w1").status, 200);
+}
+
+// A read creates no index: a HEAD or a CHECK of a missing one leaves nothing on disk.
+void test_a_read_creates_no_index() {
+	CHECK_EQ(call("HEAD", "/nothere/1").status, 404);
+	call("CHECK", "/nothere2/");
+	CHECK_FALSE(std::filesystem::exists("nothere"));
+	CHECK_FALSE(std::filesystem::exists("nothere2"));
+}
+
 // ---- F4 ----
 
 // A schema load that read the deleted index's schema before the delete and inserts it after the delete forgot it
@@ -416,6 +484,8 @@ int main(int argc, char** argv) {
 		{"test_a_write_during_a_delete_waits_for_it", [] { in_node(test_a_write_during_a_delete_waits_for_it, "index_delete_race_data"); }},
 		{"test_a_schema_load_across_a_delete_caches_nothing", [] { in_node(test_a_schema_load_across_a_delete_caches_nothing, "index_delete_schema_data"); }},
 		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
+		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
+		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {

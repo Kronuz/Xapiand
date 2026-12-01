@@ -120,6 +120,34 @@ IndexGates::write(std::string path)
 
 
 task::task<IndexGates::hold>
+IndexGates::enter(std::string path)
+{
+	for (;;) {
+		std::shared_ptr<task::event> wait;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			auto& e = entries_[path];
+			if (!e.removing) {
+				++e.writers;
+				co_return hold(this, std::move(path), false);
+			}
+			wait = waiting(e);
+		}
+		co_await *wait;
+	}
+}
+
+
+bool
+IndexGates::deleting(std::string_view path) const
+{
+	std::lock_guard<std::mutex> lk(mtx_);
+	const auto it = entries_.find(path);
+	return it != entries_.end() && it->second.removing;
+}
+
+
+task::task<IndexGates::hold>
 IndexGates::remove(std::string path)
 {
 	{

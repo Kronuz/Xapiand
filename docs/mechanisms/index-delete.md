@@ -75,23 +75,42 @@ a start finishes a pending one with `index_delete::finish`. Three mechanisms mak
 
 ### The index gate: one per index path, in `DatabasePool::gates()`
 
-A request that may create or write an index holds its gate shared, from before its resolve (settings
-read or saved) to its end: the view's resolve helper takes it for a writable resolve and for COMMIT,
-and the `Request` keeps it. `run` holds it exclusive from before its resolve to after its forget. A
-waiting delete stops new writes, so writes cannot starve it. A read holds nothing: it waits only
-while a delete holds or awaits its path (`pass`), which costs one atomic load when no delete runs.
+Every creator holds the gate of each index it creates or writes, shared, for the whole write; a
+delete holds it exclusive from before its resolve to after its forget.
 
-| State \ event | write begins | write ends | delete begins | delete ends |
-|---|---|---|---|---|
-| free (no entry) | writing(1) | (none) | deleting | (none) |
-| writing(n) | writing(n+1) | n=1: free; else writing(n-1) | draining(n) | (none) |
-| draining(n) | waits; runs at free | n=1: deleting; else draining(n-1) | waits behind it | (none) |
-| deleting | waits; runs at free | (none) | waits | free; the waiters retry |
+- A request's own indexes: the view's resolve helper takes their gates for a writable resolve and
+  for COMMIT, in path order, and the `Request` keeps them to its end (`write`).
+- A foreign schema's index, learned mid-request from the schema: `save_shared`, and `load_shared`
+  when it may create, hold its gate for the call (`foreign_gate` in schemas_lru.cc).
+- A read holds nothing: it waits only while a delete holds or awaits its path (`pass`), which costs
+  one atomic load when no delete runs. A read opens (`DB_OPEN`): it never creates an index.
+
+| State \ event | write begins | entered write begins | write ends | delete begins | delete ends |
+|---|---|---|---|---|---|
+| free (no entry) | writing(1) | writing(1) | (none) | deleting | (none) |
+| writing(n) | writing(n+1) | writing(n+1) | n=1: free; else writing(n-1) | draining(n) | (none) |
+| draining(n) | waits; runs at free | draining(n+1) | n=1: deleting; else draining(n-1) | waits behind it | (none) |
+| deleting | waits; runs at free | waits; runs at free | (none) | waits | free; the waiters retry |
+
+The order, so no cycle of waits closes. A waiting delete stops new writes (writes cannot starve it),
+so a write that waits while it holds another gate is an edge of a possible cycle:
+
+- A request takes its own gates sorted by path, before it holds any other.
+- A foreign index's gate is taken after the request's own (`held`). A path after it (`fs` > `fa`)
+  keeps the order, so it is a plain `write`: it waits its turn behind a waiting delete.
+- A path at or before it, or one inside another foreign call (the chain's gates are not known), is
+  `enter`ed: it waits only while a delete *holds* the path, never behind one that awaits it. A
+  holding delete waits on no gate (its drains wait for shard holders, which hold or await no gate),
+  so a wait on one ends no cycle. The cost: such a write may join a draining delete's writers.
+
+Backstop: the pool's `resolve` with create refuses a path whose gate a delete holds
+(`not_available`, "is being deleted"), so a creator that took no gate meets an error, never a new
+index under the delete.
 
 - An entry exists only while its path is held or awaited (`IndexGates::size()`).
 - A writer that waited resolves after the delete ends, so it sees no settings and makes a new index:
   it never writes with settings read before the delete.
-- `.xapiand/*` paths take no gate.
+- `.xapiand` and the paths under it (`index_path::internal`) take no gate.
 
 ### The delete intent: durable, in `<journal>.deleted`
 
@@ -133,5 +152,7 @@ to create it, for every other creator.
 - The index's name stays in the name index until the next start; a search that names it skips the
   missing index, as it skips any.
 - A gate wait is not cancellable: a write waits for a delete of its index to end.
+- An entered write (a foreign schema's save into an index before the request's own) may join a
+  delete that awaits its index, so a steady stream of them delays that delete.
 - A restore from the command line (`--restore`) takes no gate.
 - `index_pattern.cc`'s walk keeps its own copy of the `strata` rule (`src/index_pattern.cc:406`).

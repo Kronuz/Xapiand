@@ -47,6 +47,7 @@
 #include "database/index_delete.h" // for index_delete::intents, index_delete::finish
 #include "database/shard.h"       // for Shard
 #include "database/shard_group.h" // for ShardGroups
+#include "database/utils.h"       // for unsharded_path
 #include "completion/posix.h"     // for kronuz::journal::PosixIO
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/error.h"         // for engine::Error, engine::errc
@@ -686,6 +687,9 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			}
 			if (index_path::reserved(path)) {
 				throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " has a segment named 'strata' past its first, the engine's own directory of an index: a reserved name");
+			}
+			if (const auto index = unsharded_path(path).first; gates_.deleting(index)) {
+				throw engine::Error(engine::errc::not_available, "Index " + repr(index) + " is being deleted: it is not created");
 			}
 			create_index_directory(dir, path);
 			io = open();

@@ -141,6 +141,35 @@ try:
     check("the new index's schema has only its field, typed anew", status == 200 and list(fields) == ["user"] and fields["user"] != "text", (status, fields))
     status, data = call("SEARCH", "/live/", json.dumps({"_query": "*"}))
     check("the new index holds only its document", status == 200 and json.loads(data)["total"] == 1, (status, data[:160]))
+
+    # Writers whose schema lives in another user index (`_foreign`) save it there while that index is DELETEd: each
+    # save holds its gate, so the index is whole after the 204, shard files only with its settings document.
+    def foreign_race(i):
+        fs, fa = "fs%d" % i, "fa%d" % i
+        call("PUT", "/%s/" % fa, json.dumps({"_schema": {"_type": "foreign/object", "_foreign": "%s/schema1" % fs}}))
+        call("PUT", "/%s/seed?commit" % fa, json.dumps({"f0": "x"}))
+        stop, statuses, counter = threading.Event(), [], iter(range(1, 10**9))
+
+        def writer():
+            while not stop.is_set():
+                k = next(counter)
+                statuses.append(call("PUT", "/%s/w%d?commit" % (fa, k), json.dumps({"f%d" % k: "x"}))[0])
+
+        writers = [threading.Thread(target=writer) for _ in range(3)]
+        for t in writers:
+            t.start()
+        time.sleep(0.15)
+        deleted = call("DELETE", "/%s/" % fs)[0]
+        stop.set()
+        for t in writers:
+            t.join()
+        settings = call("GET", "/.xapiand/indexes/%s" % fs)[0]
+        shards = [r for r, _, _ in os.walk(os.path.join(work, "data", fs)) if os.path.basename(r) == "strata"]
+        return deleted, bool(shards), settings, sorted(set(statuses))
+
+    races = [foreign_race(i) for i in range(10)]
+    broken = [r for r in races if r[0] != 204 or r[1] != (r[2] == 200) or any(st >= 300 for st in r[3])]
+    check("foreign-schema writers racing a DELETE leave the index whole (10 races)", not broken, broken or races[:2])
 finally:
     node.kill()
     node.wait()

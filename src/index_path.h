@@ -71,6 +71,13 @@ valid(std::string_view path) noexcept
 	return true;
 }
 
+// Whether `path` is the node's own index or one under it (`.xapiand`, `.xapiand/indexes`): not a user index.
+inline bool
+internal(std::string_view path) noexcept
+{
+	return path == ".xapiand" || (path.size() > 9 && path.substr(0, 9) == ".xapiand/");
+}
+
 // Whether the segment at `position` (0 the first) of an index path is reserved: `strata` past the first segment is the
 // engine's own directory of the index above it, so no index is created or listed there.
 inline bool

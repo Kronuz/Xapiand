@@ -423,6 +423,75 @@ void test_a_nested_strata_index_is_not_created() {
 	fs::remove_all("strata");
 }
 
+// The pool creates no index at a path a delete holds, whoever asks (F6's backstop): a creator that took no gate
+// meets a named error, not a new index under the delete. Once the delete ends, the path is created again.
+void test_a_path_being_deleted_is_not_created() {
+	const auto journal = fresh("journal_backstop");
+	const auto path = fresh("backstop");
+	{
+		Server node(journal);
+		{
+			auto deleting = node.pool.gates().claim(path);
+			std::string what;
+			try {
+				pin(node.pool, path);
+			} catch (const engine::Error& error) {
+				what = error.reason();
+				CHECK(error.kind == engine::errc::not_available);
+			}
+			CHECK(what.find("is being deleted") != std::string::npos);
+			CHECK(error_kind([&] { pin(node.pool, path + "/.__1"); }) == engine::errc::not_available);   // a shard of it
+			CHECK_FALSE(fs::exists(path));
+			CHECK(error_kind([&] { pin(node.pool, path + "x"); }) == engine::errc::internal);   // another index is created (no error)
+		}
+		// The refused open is a failed open: the path's creates back off from it (10 ms), then create the index.
+		std::this_thread::sleep_for(50ms);
+		CHECK(error_kind([&] { pin(node.pool, path); }) == engine::errc::internal);   // no error
+		CHECK_TRUE(fs::exists(fs::path(path) / "strata"));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(path);
+	fs::remove_all(path + "x");
+}
+
+// A write a request learns of while it holds another gate (a foreign schema's index) enters past a delete that only
+// awaits the path, so no cycle of waits can close, and waits while a delete holds it.
+void test_an_entered_write_waits_only_for_a_holding_delete() {
+	IndexGates gates;
+	auto first = engine::sync_wait(gates.write("e"));
+	std::atomic<bool> removing{false};
+	IndexGates::hold removal;
+	std::thread remover([&] {
+		removal = engine::sync_wait(gates.remove("e"));
+		removing = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());
+	auto entered = engine::sync_wait(gates.enter("e"));   // the delete only awaits it: no wait
+	first.release();
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(removing.load());   // the entered write holds it too
+	CHECK_FALSE(gates.deleting("e"));
+	entered.release();
+	remover.join();
+	CHECK_TRUE(gates.deleting("e"));
+	std::atomic<bool> second{false};
+	IndexGates::hold later;
+	std::thread enterer([&] {
+		later = engine::sync_wait(gates.enter("e"));
+		second = true;
+	});
+	std::this_thread::sleep_for(100ms);
+	CHECK_FALSE(second.load());   // the delete holds it
+	removal.release();
+	enterer.join();
+	CHECK_TRUE(second.load());
+	CHECK_FALSE(gates.deleting("e"));
+	later.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
 // The gates of the indexes' writes and deletes: a delete waits for the writes that hold its index's gate, a write or
 // a read that comes while a delete holds or awaits it waits for its end, other indexes are not held, and a gate is
 // there only while something holds or awaits it.
@@ -485,6 +554,8 @@ int main(int argc, char** argv) {
 		{"test_a_drop_waits_for_its_holders", test_a_drop_waits_for_its_holders},
 		{"test_a_nested_strata_index_is_not_created", test_a_nested_strata_index_is_not_created},
 		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
+		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
+		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

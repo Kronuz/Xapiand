@@ -28,7 +28,9 @@ root=$PWD
 
 mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT
 	file=$1
-	trap 'git -C "$root" checkout -- "$file"' EXIT
+	mkdir -p "$root/.scratch/mutant"
+	cp "$file" "$root/.scratch/mutant/original"   # restored from the copy: a tree's uncommitted work survives
+	trap 'cp "$root/.scratch/mutant/original" "$root/$file"' EXIT
 	perl -0pi -e "$2" "$file"
 	if grep -qF -- "$3" "$file"; then
 		echo "mutant $name not applied"
@@ -71,6 +73,19 @@ case $name in
 	settings-epoch)  # F4: a settings read caches what it read before an invalidation
 		mutate src/index_resolver_lru.cc 's/\tif \(epoch_.load\(std::memory_order_acquire\) != epoch\) \{\n\t\treturn;[^\n]*\n\t\}\n//' 'read before an invalidation'
 		node_test test_a_settings_load_across_a_delete_caches_nothing
+		;;
+	no-foreign-gate) # F6: a foreign schema's read or save takes no gate of its index
+		mutate src/database/schemas_lru.cc 's/\tif \(!has_db_create_or_open\(flags\) \|\| index_path::internal\(path\)\) \{/\tif (true) {/' '!has_db_create_or_open(flags) ||'
+		node_test test_a_foreign_schema_save_during_a_delete_waits_for_it
+		;;
+	no-backstop)     # F6: the pool creates an index at a path a delete holds
+		mutate src/database/pool.cc 's/gates_\.deleting\(index\)/false/' 'gates_.deleting(index)'
+		cmake --build build -j4 --target xapiand_test_index_delete >mutant.log 2>&1 || { tail -20 mutant.log; exit 126; }
+		mkdir -p .scratch/mutant && cd .scratch/mutant && ../../build/bin/xapiand_test_index_delete test_a_path_being_deleted_is_not_created
+		;;
+	read-creates)    # F6's class: a HEAD creates the index it reads
+		mutate src/server/search_views.cc 's/DB_OPEN\);   \/\/ a read creates no index/DB_CREATE_OR_OPEN);/' 'a read creates no index'
+		node_test test_a_read_creates_no_index
 		;;
 	no-forget)       # round 2: the delete leaves the deleted index's schemas cached
 		mutate src/database/index_delete.cc 's/\tXapiandManager::manager\(true\)->schemas->forget\(intent.path\);\n//' 'schemas->forget(intent.path)'

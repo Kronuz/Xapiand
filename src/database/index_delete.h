@@ -67,12 +67,18 @@ public:
 
 	// Held by a write to the index at `path`, from before its resolve to the end of its request.
 	task::task<hold> write(std::string path);
+	// Held by a write a request learns of while it holds another gate (a foreign schema's index): it waits only while
+	// a delete holds `path`, never behind one that awaits it, so it cannot close a cycle of waits.
+	task::task<hold> enter(std::string path);
 	// Held by a delete of the index at `path`, once the writes that hold it have ended.
 	task::task<hold> remove(std::string path);
 	// Held by a delete at once, where nothing can hold the gate yet (a start's pending delete).
 	hold claim(std::string path);
 	// Waits while a delete holds or awaits `path`: a read sees the index before the delete or after it.
 	task::task<void> pass(std::string_view path);
+
+	// Whether a delete holds `path`: nothing may create the index there now.
+	bool deleting(std::string_view path) const;
 
 	// The paths with a gate now.
 	std::size_t size() const;

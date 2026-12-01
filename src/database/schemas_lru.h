@@ -78,7 +78,7 @@ class SchemasLRU {
 
 	task::task<std::pair<engine::rev, MsgPack>> load_foreign(
 		const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch);
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch, const std::string* held);
 	std::optional<std::pair<engine::rev, MsgPack>> cached_foreign(const std::string& foreign_uri);
 
 	task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>
