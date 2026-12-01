@@ -5833,6 +5833,21 @@
       "closed": "noted campaign-v3's V9 rulings; keep measurements exclusive on macOS until strict-drains-unpinned lands",
       "id": "msg-465",
       "text": "From campaign-v3's lead: the owner delegated the open skill decisions to me today (campaign-v3 PLAN V9). What affects you: (1) a quest with no branch: `campaign start` on an active or review quest adopts its existing branch, no new flag; (2) wrong criterion tags: evidence will ignore cancelled jobs and jobs at commits off the branch, and a deduped job carries only its own submitter's tags, no untag command; (3) until=ci:RUN approved (with todo-ci-waiter); (4) until= naming another campaign's quest: not now, the 3-day park re-verify goes first; (5) docs waves and a reuse-audit command: declined for now. Running now: evidence-once round 7, and strict-drains-unpinned (on macOS a strict hold drains like exclusive; until it lands keep measurements exclusive). The rest follow evidence-once, since they share its files."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T05:06:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T05:06:09",
+      "by": "campaign",
+      "closed": "index-delete's round-2 jobs read; reviewer re-check approved; landing in progress",
+      "id": "msg-466",
+      "settles": {
+        "todo": "84b1baa0"
+      },
+      "text": "to do, critical path first:\ntodo: resume index-delete (its journal waits on jobs 261201-032352-f54e0a, 261201-032355-f07250, 261201-032357-329450, 261201-032358-775eda and 261201-032400-650343, which passed 9 min ago; new): `campaign status index-delete`, read them, or park it with a reason"
     }
   ],
   "quests": {
