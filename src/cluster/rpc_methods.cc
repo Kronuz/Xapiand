@@ -377,7 +377,7 @@ std::string DirectoryAnswer::encode() const {
 		e["i"] = member.node;
 		e["p"] = member.peer;
 		e["k"] = member.pin;
-		e["b"] = member.boot;
+		e["b"] = std::uint64_t(0);
 		a.push_back(std::move(e));
 	}
 	m["m"] = std::move(a);
