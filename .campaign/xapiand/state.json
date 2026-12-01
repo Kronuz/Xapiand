@@ -6390,6 +6390,18 @@
       "id": "msg-505",
       "notice": "skill landed 4504cdefa22fcb78ac4a8b1a18fbd7c1b13173ac",
       "text": "campaign skill: 35 commits landed on agent-campaign's main, not installed here yet: agent-campaign:5218eb5 Hold evidence while a quest iterates; keep mutants until their code changes; agent-campaign:0db4bc5 Read the newest finished carried CI run; rows cite only proof; agent-campaign:2b0d361 Hold only a declared State; source layout for evidence-once; agent-campaign:a5ba243 Word an unmet criterion with nothing cited apart from status's line; agent-campaign:1c8571a Land waits for cited jobs; harness runs evidence at every State; agent-campaign:7e83a56 Merge branch 'main' into quest/campaign-v3/evidence-once; agent-campaign:9ed476c Hold by the lifecycle table; guard by rounds; one round order; agent-campaign:957337a Fold in the correctness review: CI by completion, mutant footprint; agent-campaign:480dfd8 Merge branch 'main' into quest/campaign-v3/evidence-once; agent-campaign:a5da732 Propose a review only once the round's jobs exist at the head; agent-campaign:b8544ce A mutant commit's file the same at the head has not moved; agent-campaign:8dd499d Wait for a cancelled running job to stop in the A10 test; agent-campaign:dbb2411 Name a landing's never-passed checks as landing checks; agent-campaign:2db62f2 Count a reused result as the round at the head; agent-campaign:6e51e6c Merge branch 'main' into quest/campaign-v3/evidence-once; and 20 more (git log 3cb092824ff5..4504cdefa22f)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T13:37:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T13:37:29",
+      "by": "kronuz",
+      "closed": "relayed to cluster and delete-intent-sync",
+      "id": "msg-506",
+      "text": "campaign-v3: evidence-integrity defect found by detent (msg-164): a job in a quest's shared slot can run another commit's build outputs (a fails-without mutant rebuilt the slot between a build and its --after suite). Any slot job --after a separate build job is exposed, in every campaign. Fix in flight (slot-commit); until it lands, give suites their own --build (with --force on rerun) instead of --after a separate build in the same slot. A scan of your store's passed jobs comes with the fix."
     }
   ],
   "quests": {
