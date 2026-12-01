@@ -216,7 +216,8 @@ e2e:end -->
   with status 65 when that check fails.
 - `--name` sets the node name.
 - `--shards` sets the default number of shards per index (5).
-- `--port` sets the HTTP REST API port (8880).
+- `--port` sets the HTTP REST API port (8880). A port another process holds ends the start
+  naming it; without `--port`, the next of ten ports is tried.
 - `--bind-address` sets the address the node listens on (all addresses by default).
 - `-d`, `--detach` runs the process in the background. It writes the log to
   `<prefix>/var/log/xapiand.log` and the process ID to `<prefix>/var/run/xapiand.pid`

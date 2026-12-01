@@ -317,6 +317,30 @@ def test_single(binary: str, root: Path) -> None:
     check(not (node.data / ".xapiand" / "cluster" / "control.sock").exists(), "the local socket is gone after the stop")
 
 
+def test_http_port_taken(binary: str, root: Path) -> None:
+    """B31: a second node on a taken HTTP port exits naming it; the first keeps the port alone."""
+    first = Process(binary, root, "first", [])
+    second: Process | None = None
+    try:
+        check(first.ready(), "the first node answers GET /")
+        second = Process(binary, root, "second", [], http=first.http)
+        code = second.exited(30.0)
+        check(code is not None and code != 0, f"the second node exits nonzero ({code})")
+        check(
+            f"The HTTP port 127.0.0.1:{first.http} cannot be bound" in second.text(),
+            "its log names the taken port",
+        )
+        names = set()
+        for _ in range(20):
+            view = nodes_view(first.http)
+            names |= view[0] if view else {"?"}
+        check(names == {"first"}, f"every GET / reaches the first node ({names})")
+    finally:
+        if second is not None:
+            second.stop()
+        check(first.stop() == 0, "the first node exits 0 on SIGTERM")
+
+
 def test_tokens(binary: str, root: Path) -> None:
     """A7: token create opens the cluster port; list and revoke manage tokens; no secret leaks."""
     port = free_port()
@@ -1259,6 +1283,7 @@ def main() -> int:
     cases = {
         "single": test_single,
         "tokens": test_tokens,
+        "http_port_taken": test_http_port_taken,
         "three": test_three,
         "multicast_two": test_multicast_two,
         "rejoin": test_rejoin,

@@ -123,6 +123,12 @@ so no keepalive or announcement leaves a stopping node. Liveness transitions, re
 directory applied are logged (`cluster: node 3 suspect -> down`, `cluster: directory version 3, 3
 members`).
 
+The HTTP port is claimed before the node is set up: a bind without `SO_REUSEPORT`, held until the
+reactors bind it, so a port another process listens on ends the start (`EX_UNAVAILABLE`, naming it)
+instead of being shared by the reactors' `SO_REUSEPORT` on Linux; with no `--port`, the next of ten
+ports is tried (`cluster_process` `http_port_taken`). The cluster port's acceptor binds without
+`SO_REUSEPORT`, so a taken one already fails the start.
+
 `GET /` (and `:info`) lists the directory as `nodes`: each member's id, name, cluster port and
 whether it leads the root, as this node knows. The name is its keepalive's, which its node record
 holds; the `directory` answer carries it. The HTTP side never waits on a cluster loop: the server

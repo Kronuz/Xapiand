@@ -37,13 +37,14 @@
 #include <memory>                                // for std::shared_ptr
 #include <mutex>                                 // for mutex, lock_guard, uniqu...
 #include <net/if.h>                              // for IFF_LOOPBACK
+#include <optional>                              // for std::optional
 #include <netinet/in.h>                          // for sockaddr_in, INET_ADDRST...
 #include <regex>                                 // for std::regex
 #include <signal.h>                              // for SIGTERM, SIGINT
 #include <string>                                // for std::string, std::to_string
 #include <sys/resource.h>                        // for getrlimit, RLIMIT_FSIZE
 #include <sys/socket.h>                          // for AF_INET, sockaddr
-#include <sysexits.h>                            // for EX_IOERR, EX_NOINPUT, EX_SOFTWARE
+#include <sysexits.h>                            // for EX_IOERR, EX_NOINPUT, EX_SOFTWARE, EX_UNAVAILABLE
 #include <unistd.h>                              // for ssize_t
 #include <utility>                               // for std::move
 #include <vector>                                // for std::vector
@@ -186,6 +187,9 @@ struct XapiandManager::Reactors {
 	std::unique_ptr<control::Periodic> shutdown_retry;   // try_shutdown every 5 s once an asap shutdown starts
 	reactor::Signal setup_node_async;
 	reactor::Signal shutdown_async;
+	// The HTTP port, bound without SO_REUSEPORT from make_servers until the reactors bind it: a port
+	// another process holds is refused instead of shared (B31).
+	std::optional<asio::ip::tcp::acceptor> http_claim;
 
 	int sig_pipe[2];                             // [0] read end (watched), [1] write end (signal handler)
 	asio::posix::stream_descriptor sig_reader;
@@ -987,8 +991,32 @@ XapiandManager::make_servers()
 
 	auto local_node = Node::get_local_node();
 
+	// The reactors bind with SO_REUSEPORT where it balances (Linux), which would share a port another
+	// node listens on: the port is claimed first without it, and the next one tried when none was given.
 	int http_tries = opts.http_port ? 1 : 10;
 	int http_port = opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT;
+	for (;; ++http_port) {
+		const auto ep = opts.bind_address.empty()
+			? asio::ip::tcp::endpoint(asio::ip::tcp::v4(), static_cast<unsigned short>(http_port))
+			: asio::ip::tcp::endpoint(asio::ip::make_address(opts.bind_address), static_cast<unsigned short>(http_port));
+		auto& claim = _rx->http_claim.emplace(_rx->reactor.io());
+		asio::error_code ec;
+		claim.open(ep.protocol(), ec);
+		if (!ec) {
+			claim.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec);
+		}
+		if (!ec) {
+			claim.bind(ep, ec);
+		}
+		if (!ec) {
+			break;
+		}
+		_rx->http_claim.reset();
+		if (ec != asio::error::address_in_use || --http_tries == 0) {
+			L_CRIT("The HTTP port {}:{} cannot be bound: {}", opts.bind_address.empty() ? "0.0.0.0" : opts.bind_address, http_port, ec.message());
+			throw SystemExit(EX_UNAVAILABLE);
+		}
+	}
 
 
 	// Create and initialize servers.
@@ -1069,6 +1097,7 @@ XapiandManager::set_ready_impl()
 	assert(local_node->is_active());
 
 	// READY means the listener accepts: start() returns once every reactor's acceptor listens.
+	_rx->http_claim.reset();  // the reactors bind it now
 	if (http_service) {
 		http_service->start(static_cast<unsigned short>(http_port));
 	}
