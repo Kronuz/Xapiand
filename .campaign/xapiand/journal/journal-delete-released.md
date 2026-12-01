@@ -27,7 +27,7 @@ Nothing.
 | A1 | caf981 (reopen_empty; stays_deleted closed + released); suite 5d1236; fails-without 20f15e (r1-not-forgotten, journal:4150279) |
 | A2 | f3401d (crash, crash_finish: closed + released x3); suite 5d1236 |
 | A3 | 7858c1 (refused: EWOULDBLOCK held/staged/in flight, EIO in doubt and failed driver; loop_thread); suite 5d1236 |
-| A4 | fails-without fd5ba6 (r1-floor-at-base, journal:9daecf6), 87f9d0 (r1-released-skipped, journal:3c796af) |
+| A4 | caf981 (reopen_empty passes at the head); fails-without fd5ba6 (r1-floor-at-base, journal:9daecf6), 87f9d0 (r1-released-skipped, journal:3c796af) |
 | A5 | docs/mechanisms/host-delete.md: "Lifecycle" (with the failed-driver and in-doubt rows), steps (step-2 failure leaves the group in doubt), tests |
 
 Review findings, fix round 1 (review: reviews/journal-delete-released-durability.md at journal:fc791ab):
