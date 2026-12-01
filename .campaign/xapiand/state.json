@@ -5635,6 +5635,21 @@
         ]
       },
       "text": "rocksdb-parity landed: unlocks frees fuzz/**, test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T00:57:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T00:57:54",
+      "by": "campaign",
+      "closed": "answered: design check passed, global epoch accepted, file set widened (index_resolver_lru from cluster), recovery from the pool's startup path; contributor resumed",
+      "id": "msg-451",
+      "settles": {
+        "todo": "c90e2206"
+      },
+      "text": "to do, critical path first:\ntodo: answer index-delete (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1), and the file set; it asks: Lead, design check: the three tables above. One deviation from the ruling: F4 uses one global epoch, not a per-key generation (reasons in the doc); recommend the global epoch.; new): `campaign status index-delete`, answer it (`campaign message index-delete TEXT`), or park it with a reason"
     }
   ],
   "quests": {
