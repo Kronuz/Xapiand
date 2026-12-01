@@ -42,7 +42,7 @@ jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | 261201-145639-89587c (sync case, ordered); fails without: 261201-145642-882e60 (raw-fsync), 261201-145644-02b0b3 (sync-after-rename); F1 confirming probe 261201-145648-b3ebf1 (reviewer's ordering_mutants.sh, every mutant killed) |
 | A2 | 261201-145650-bf3ac4 (torn + start + node restart); fails without: 261201-145653-e913e3 (skip-check) |
-| A3 | ci:Build + unit + smoke at 4c1cd0eb6 |
+| A3 | `ci:Build + unit + smoke` at 4c1cd0eb6 |
 | A4 | CI at 4c1cd0eb6 |
 
 Round 0 jobs (ran the code before F1/N1): 261201-135717-459847, 261201-140848-07fcee, 261201-135720-f01aba,
