@@ -195,13 +195,42 @@ Launch 1 (2026-11-24): first commit, gap table, one strata-only task.
      at this head they would A/B 31fcb7b3 against task 7 + D7 and prove neither. The Evidence
      table now cites D7's jobs (ruling below).
 
+12. Launch 5 (2026-11-30): durability re-check (D7) CHANGES, R1 (a discharge that is not a seal
+   wakes no waiter). Fixed by class at strata:d0fafb1c: `turn_sealer::discharge` lowers
+   `admitted_` and then notifies `cv_` under `mu_`; the seal path's separate `sealed()` call is
+   gone. Every path that lowers `admitted_` (its only `fetch_sub`, turn_seal.hh:404) and the line
+   that now wakes each (turn_seal.hh:405-406, inside `discharge`):
+   1. Seal of a closed record: index.hh:560 `log->discharge(c.charge)`.
+   2. Seal of the open record: index.hh:569 `log->discharge(open_charge)`.
+   3. Join retry after a pass began: index.hh:512 `log->discharge(grown - open_charge)`.
+   4. Detach: index.hh:584 `drop_charges`, from `detach_log` (index_turns.hh:274).
+   A failed CAS in `admit` lowers nothing; the queue's other wake, a ticket leaving, is
+   `dequeue` (turn_seal.hh:455, unchanged). New lock edge: a group's `mu` then `mu_` (a seal,
+   join or drop discharging); nothing takes a group's `mu` under `mu_` (watchers run outside it).
+   Tests (strata:732c8a05, standalone_turn_log): `wake` (the reviewer's probe as a test: drop
+   with no turn after it; the waiter must return and `turns_written` stay put) and `wake_retry`
+   (`turn_sealer::admit_seam`, a test seam after each charge: inside A's join a waiter B queues
+   and a pass begins, so A's retry discharges and queues behind B; B must return with no turn).
+   No sleeps order anything: each wait polls a state (`waiting()`, `pass()`, done flags) under a
+   10 s deadline that only bounds a failure. Locally (light): both pass at the fix; on the
+   mutant both fail, at test lines 1432 and 1469.
+   - Mutant `mutant/rocksdb-parity/discharge-no-wake` (strata:3102f453 = 732c8a05 with d0fafb1c
+     reverted): 261130-224338-91f03c (`wake`), 261130-224340-805a66 (`wake_retry`), both
+     `--fails-without`.
+   - TSan, turn-log and index suites (`standalone_turn_log`, `index`, `index_prereq`) at
+     strata:732c8a05: 261130-224348-3d7aeb.
+   - R3 (nit) fixed at strata:02725e49: `log_state::handed` removed. R2 (nit) not fixed: see
+     "Blocked on".
+
 ## Next
 
-1. Read 261130-220637-73912f (mutant at the head: must fail at index_test.cc:547) and
-   261130-220639-3b1115 (A/B at the head; kv_strata's code is b756dd38's, so the rows should
-   repeat 94c849's) and the build-test job `campaign verify` queues; any miss reopens the step.
-2. Review: durability lens scoped by "Re-check scope for durability" below.
-3. After landing: the next task by the gap table (3, 2 or 6 need journal diffs through Detent's
+1. Read 261130-224338-91f03c and 261130-224340-805a66 (must fail: `wake` at test line 1432,
+   `wake_retry` at 1469), 261130-224348-3d7aeb (TSan, must pass) and `campaign verify`'s
+   build-test 261130-224427-8c4a4b at strata:732c8a05; any miss reopens step 12.
+2. Earlier, still to read: 261130-220637-73912f (mutant per-group-bound at the old head) and
+   261130-220639-3b1115 (A/B at the old head).
+3. Review: durability re-check of R1 (step 12).
+4. After landing: the next task by the gap table (3, 2 or 6 need journal diffs through Detent's
    lead; 11 adds a public API).
 
 ## Jobs read (launch 1)
@@ -280,7 +309,13 @@ journal test, before it lands):
 
 ## Blocked on
 
-Nothing. (Earlier: the d7-tests merge, settled by the lead widening the file set, launch 4; the
+Lead's call (non-blocking): R2 (a charge taken before an allocation leaks on `bad_alloc` in
+`join_chunk` and `checkpoint`) is not a line or two: a deque `push_back` allocates too, so moving
+the payload build first is not enough; the fix is a try/catch that discharges, four lines a site.
+Options: (a) take it now as a follow-up commit; (b) leave it (the index fences on that
+`bad_alloc` and only the log's room is lost). Recommendation: (a), in the next round.
+
+Otherwise nothing. (Earlier: the d7-tests merge, settled by the lead widening the file set, launch 4; the
 mechanism note's home in `docs/mechanisms/` stays the design's "How it works (task 5, built)"
 until the lead widens the set to it.)
 
@@ -322,7 +357,7 @@ Durability was accepted at strata:f5645094. Since then, at the head strata:9f6a7
 | Criterion | Evidence |
 |---|---|
 | A1 | Whole quest, not met by this increment (it needs the exclusive rerun of every gate row). D7's rows: exclusive 261130-213951-94c849 (b756dd38 vs 98834302, 5 trials): wal1 fillseq 1.42x, fillrandom 1.31x (at the edge of a 26% A/A spread: holds as not slower), overwrite 1.62x; p99.99 9.8-16.2 ms -> 0.42-0.55 ms; sync1 batch 1 and 100 tie. At the head: 261130-220639-3b1115. Task 7's rows landed with strata:f5645094. Lands as an increment under "May land early". |
-| A2 | D7 changes no log or record format: record kinds, framing and payloads are the journal's, unchanged; only how many records a turn takes changes. No journal diff (journal's half, 6187a32, was already in the pin). Suite 261130-160518-7c5290 (139/139 at 682e12a9, the turn-log and reopen-damaged crash tests included); build-test at the head from `campaign verify`. Mutant (bound per group) fails at its named line: 261130-160514-a7b698, at the head 261130-220637-73912f. |
+| A2 | R1 (durability re-check D7): fix strata:d0fafb1c; `wake` fails without it 261130-224338-91f03c, `wake_retry` 261130-224340-805a66 (mutant strata:3102f453); TSan turn-log and index suites at strata:732c8a05 261130-224348-3d7aeb; build-test 261130-224427-8c4a4b. D7 changes no log or record format: record kinds, framing and payloads are the journal's, unchanged; only how many records a turn takes changes. No journal diff (journal's half, 6187a32, was already in the pin). Suite 261130-160518-7c5290 (139/139 at 682e12a9, the turn-log and reopen-damaged crash tests included); build-test at the head from `campaign verify`. Mutant (bound per group) fails at its named line: 261130-160514-a7b698, at the head 261130-220637-73912f. |
 | A3 | Whole quest: the gate table at the landed commit is A1's. Task 7's rows are in strata `docs/mechanisms/sorted-runs.md` "Measured" and `docs/perf/search-runs.md` (strata:da6611f4); D7's are this journal's step 11 until A1's rerun fills the table. |
 
 ## Result
@@ -340,6 +375,13 @@ Earlier increment: task 7 (D9 sorted runs), landed at strata:f5645094.
 
 ## Rulings I made
 
+- R1's fix notifies on every discharge, not only while `queued_count_` is non-zero: that check
+  would need sequentially consistent orders on both counters to avoid a lost wake, and the
+  unconditional lock and notify costs what the removed `sealed()` cost per sealed record. The
+  waiter woken by a seal may now block briefly on its group's `mu`, which the sealer holds.
+- `wake_retry` needs a seam inside the join's window (between charge and pass check):
+  `turn_sealer::admit_seam`, a public `std::function` checked after each successful charge; an
+  empty function's test is the hot path's only cost.
 - Launch 4: task 7's evidence jobs are not rerun at this head (they proved a landed increment;
   an A/B of 31fcb7b3 against task 7 + D7 proves neither); the Evidence table cites D7's jobs.
 - Launch 4: the mutant at the head is a new commit (strata:72a5e2a5, head + b0660b79's one
