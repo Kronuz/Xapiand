@@ -1,9 +1,35 @@
 # cluster: journal
 
-State: 261130-210529-322ad5 (every cluster test at Xapiand:caeb4c610, xapiand rebuilt: M4 tokens, A7-A9) PASSED; waiting on controls 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210541-cd3afe (founder-open), 261130-210543-5f1662 (log-secret), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok), and CI on this push; B12 (allowlist rows) and B13 (M3) for the lead; B4, B8 and B11 stay blocked
+State: blocked on lead: design check of the admission lifecycle table (B14, docs/mechanisms/cluster-membership.md "Wiring the admission", Xapiand:e59cd52b2) before A11's code; waiting on jobs 261130-213538-8e3be1 (every cluster test at Xapiand:e59cd52b2: M4, A14), A14 controls 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key), and CI on this push; B4, B8, B11, B13 stay blocked
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-11-30 (11): fresh contributor. Merged master (Xapiand:9798381ee: A7-A14 under Acceptance criteria, B12's rows).
+Recorded: M4 proven at Xapiand:caeb4c610: 261130-210529-322ad5 passed, all nine `cluster-m4-*` controls failed as
+required (ea0a38, 485237, 204631, f03b0a, a40385, cd3afe, 5f1662, d0e117, e2c138); re-filed under A7, A8, A9 below.
+A14 built (Xapiand:10438fbb6):
+1. `cluster::join_limits()` (src/cluster/node.h) names M4's join pool, consensus's `JoinService`: 64 at once, 8 per
+   address, refused past either with no eviction, an address's bucket of 10 refilled at 10 a second, a 10 s slot;
+   `NodeOptions::joins` carries it to `HostTransportOptions::joins`; `Node::join_service()` reads its counters.
+2. `cluster_server_joincap`: 8 held from one address, the 9th closed at once, `busy` 1, none evicted; the 8 freed by
+   the slot deadline at >= 10 s (`cut` 8) and closed; a 16-joiner burst from a refilled bucket delays at least every
+   joiner past `10 + 10 T` (T measured) and at most 6; 64 held and the 65th closed with the per-address cap lifted;
+   the real caps from 8 addresses of 127/8 fill 64 and refuse a 9th address where 127/8 is local (Linux CI; macOS has
+   127.0.0.1 alone, so locally it prints that and fails only under CI). Arrivals are ordered: each joiner opens once
+   the pool took or refused the last, since the handshakes' pool (2 per address before a first byte) evicts.
+3. `cluster_process_rejoin`: a one-use token joins node 2; SIGKILL; its directory cut back to `node.key` alone (the
+   state a kill between the root's commit and the save leaves, deterministic); restarted with the same token it
+   logs `joined ... as node 2` again, is one of two members, node 1 never lists a third, and a new directory with the
+   token exits naming `used`.
+Local (quiet light, build/): joincap 102 checks passed (burst 0.045 s: 5 owed, 6 delayed); rejoin passed.
+A11 not coded: its wiring is a state machine over the root, keepalives and hellos, so its lifecycle table went to
+the note first (Xapiand:e59cd52b2) for the lead's design check (B14); the clauses needing root replicas or salvage
+are B15.
+Next: once B14 passes, build the wiring as the table says (admit command and method, state file, keepalives of
+unadmitted boots never heard, release on clean stop, check_boot), then the process cases: hot copy `duplicate`
+within 3 s and no group, backup `stale` on each restart, a kill between steps admitted, an immediate restart
+admitted; m7_admission.py's cases beside them. Then A12 (M6).
 
 2026-11-30 (10): fresh contributor. Read last round's jobs: 261130-200841-487cec (every cluster test, xapiand rebuilt,
 at Xapiand:057f3a7c8) passed; 261130-200843-53afac (process single and three) passed; all nine
@@ -325,7 +351,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-1. Read this round's jobs (State) and CI at the pushed head.
+1. Read this round's jobs (State) and CI at the pushed head; on B14's pass, A11's wiring as the table says; then A12.
 2. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
    the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
 3. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
@@ -348,26 +374,27 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B12 (lead): `async_check --strict` has 33 unclassified hits in this quest's files (identity.* from the join core,
-  control.*, server.cc from this round), so CI's Build + unit + smoke is red on them. Rows, tab separated, checked
-  on a copy (`--allowlist`: unclassified 0), are in the worktree at `.scratch/cluster/m4/rows.tsv`:
-  ```
-  src/cluster/identity.cc	file	.	allow	12	the state directory's identity files are read, written and checked by resolve_identity, found_cluster and join_cluster, from Server's constructor on the server's main thread before any loop runs (cluster M4)
-  src/cluster/identity.cc	sleep	.	allow	1	join_cluster's backoff between rounds (100 ms doubling to 5 s) runs on the server's main thread at startup, before any loop runs (cluster M4)
-  src/cluster/identity.h	file	.	allow	5	paths of the state directory only (cluster M4)
-  src/cluster/control.cc	file	.	allow	8	the local socket's file is replaced, made 0600 and removed by ControlSocket's constructor and stop, on the server's main thread (cluster M4)
-  src/cluster/control.cc	wait	thread\.join	allow	1	ControlSocket::stop joins the socket's own thread from the server's main thread, never a loop's (cluster M4)
-  src/cluster/control.h	file	.	allow	2	the local socket's path only (cluster M4)
-  src/cluster/server.cc	file	.	allow	4	the state directory's mode and open marker, written by Server's constructor on the main thread and by token create on the local socket's own thread, never a loop's (cluster M4)
-  ```
-  Options: (a) the lead adds them to `harness/async_allowlist.tsv`; (b) widen the file set to it. Recommendation (a).
+- B14 (lead): design check of the admission wiring's lifecycle table (docs/mechanisms/cluster-membership.md,
+  "Wiring the admission", Xapiand:e59cd52b2) before A11's code. Choices in it worth a look: the duplicate check at
+  the root leader reads the record, checks the table on the home loop, then commits only if the record's boot is
+  unchanged; keepalives from an unadmitted boot are answered but never `heard`, so a copy cannot replace the
+  original's entry; a clean stop releases its boot by a root command. Recommendation: pass as written.
+- B15 (lead): A11's "across 20 root leader changes, each killing the leader's host", "a cold whole-cluster start
+  with one lagging voter copy admits every voter" and "after a root salvage ... rejoin with their data" need root
+  replicas (B10: the root is node 1's lone voter until M4 places root replicas) and M9's salvage (A13). Options:
+  (a) A11 lands with the single-root clauses (hot copy across root leader restarts, stale backup, crash points,
+  immediate restart) and the rest moves to the quest that places root replicas; (b) root replicas join this
+  quest's scope before A11. Recommendation (a), with the model's cases in `m7_admission.py` kept beside the tests.
+- B16 (lead, information): consensus's `JoinService` reads `steady_clock::now()` itself, so A14's rate check
+  cannot inject the clock; it orders arrivals and owes delays from the burst's measured length, retrying a burst
+  too slow to owe one (5 tries). A `JoinOptions::clock` in consensus would make it exact. No action needed for A14.
+- B12 closed: the lead added the rows on master (Xapiand:260d86b20), merged here.
 - B13 (lead): A9's last clause, "a never-peered solo node joins carrying its indexes (M3)", is not built: it needs
   strata to re-found a group from its checkpoint as a lone voter of the new cluster (M3, "strata must add this").
   Today a founder given another cluster's token is refused `cluster`, naming both ids. Options: (a) a strata quest
   for the re-founding, then M3 here; (b) drop carrying for the first release (join only when empty).
   Recommendation (a), as a separate quest after this one lands.
-- Note (lead): the tool knows only A1-A6 for this quest (A7-A14 sit under "When done"), so M4's jobs are filed
-  `--for A4`; the Evidence table names A7-A9 inside A4's row.
+- Note closed: A7-A14 are criteria now (Xapiand:197d82b0b); M4's rows re-filed under A7, A8, A9.
 - B11 (lead): B9's `called_from_lib:libcrypto.so` drops TSan's happens-before through every TLS link
   (OpenSSL's socket BIO calls `read()` from libcrypto; consensus `Connection` uses `SSL_set_rfd`). Tests now
   order teardown by joins, but any test that orders by a reply across nodes can report falsely again.
@@ -434,7 +461,12 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A1 | none yet |
 | A2 | at Xapiand:2a86e7c2e: the map from any node (placement RPC, cache, create from a non-root node, a replace at the root, join, leave, root restart): 261130-173625-724534; control 261130-173630-575134 (placement-keeps-cache). At Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
 | A3 | none yet |
-| A4 | at Xapiand:caeb4c610 (M4: --token, state directory, token create/list/revoke, local socket; A7, A8, A9): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A4 | at Xapiand:e59cd52b2: every cluster test 261130-213538-8e3be1 (pending). At Xapiand:caeb4c610 (M4, re-filed under A7-A9 below): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet) |
+| A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (pending) |
+| A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (pending) |
+| A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (pending) |
+| A11 | none: design check first (B14); B15 for the root-replica and salvage clauses |
+| A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 (pending: cluster_server_joincap, cluster_process_rejoin); controls (pending): 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | none yet |
 
@@ -449,6 +481,14 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R44 (A14): the join pool's values live in Xapiand (`join_limits()`), equal to consensus's defaults, so the caps
+  are named where the node is configured and a wiring mutant can fail them; the test checks each by what joiners
+  get, never the options' values.
+- R45 (A14): "killed after the root commits" is tested by cutting the killed joiner's directory back to the key
+  alone, the exact state such a kill leaves, instead of timing a kill against the commit, which races the answer.
+- R46 (A11): the admission wiring is a state machine across the root, keepalives and hellos; its lifecycle table
+  goes to the lead's design check before code, as the rules ask of a new mechanism's state machine.
 
 - R40 (M4): the membership routes are not routes of the HTTP server at all; it answers GET and DELETE 404 and POST
   405 (its method check comes first). The test accepts 404 or 405 with no token in the body: no HTTP path reaches them.
