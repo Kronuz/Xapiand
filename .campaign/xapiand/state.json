@@ -23481,6 +23481,32 @@
       "title": "Manifest framing and codec",
       "updated": "2026-11-08T15:39:34"
     },
+    "manifest-log-timing": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/manifest_log_test.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "planned",
+      "title": "strata manifest_log bounds work, not wall-clock ratios",
+      "updated": "2026-12-01T00:02:16"
+    },
     "manifest-replay-flake": {
       "accepted": {},
       "after": [],
