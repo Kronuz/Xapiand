@@ -9725,10 +9725,25 @@
           ],
           "merged": "5e1dedbbacc60942e501a8a9bc641ebfe1f2e3de",
           "worktree": ""
+        },
+        "tls-required": {
+          "base": "20a61c91470c4fbfdfa6d7608c51a43e7859a2b7",
+          "branch": "quest/xapiand/cluster--tls-required",
+          "files": [
+            "CMakeLists.txt",
+            "src/tls.*",
+            "src/main.cc",
+            "src/manager.*",
+            "src/opts.*",
+            "site/src/content/docs/building.md",
+            "site/src/content/docs/changelog.md",
+            "docs/design/transport-security.md"
+          ],
+          "worktree": "../Xapiand-wt/xapiand/cluster--tls-required"
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T21:46:30",
+      "updated": "2026-12-01T21:46:39",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
