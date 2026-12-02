@@ -13105,20 +13105,54 @@
         "CHANGELOG.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/datetime-isdigit",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-01T17:11:43",
+          "ci": {
+            "commit": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+            "runs": [
+              46781658072
+            ]
+          },
+          "commit": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+          "criteria": {
+            "A1": "261201-164548-1c3625",
+            "A2": "261201-164540-ce88e7; fails without: 261201-164544-290fc7",
+            "A3": "CI green at 7f7ce8247fe2"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-164548-1c3625",
+              "level": "light",
+              "seconds": 46.2,
+              "state": "done",
+              "what": "datetime-isdigit check suite at 7f7ce8247fe2"
+            }
+          ],
+          "final": true,
+          "from": "2afe1565af2adc1474c731001f9e6ec31786c57e",
+          "reason": "",
+          "tested": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../datetime",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "datetime classifies digits on unsigned chars",
-      "updated": "2026-12-01T16:48:09",
-      "worktree": "../datetime-wt/xapiand/datetime-isdigit"
+      "updated": "2026-12-01T17:11:58",
+      "worktree": ""
     },
     "datetime-range-zone": {
       "accepted": {
