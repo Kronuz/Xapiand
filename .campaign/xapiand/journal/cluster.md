@@ -33,6 +33,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   t1-no-tombstone. Local (quiet light, try_mutant.sh): each fails T1: no-ancestor-sync and row-before-marker at
   the retried create ("would found group 2a, which the journal already holds with no marker here"),
   no-tombstone at the create after the drop (it founds 42, not 43).
+- msg (coordinator, round 42): 060437-847de0 "failed" only at build (shard.cc:314 `founded` undeclared): mutant.py
+  wrote each edit from the base, so a file with several edits kept only the last. Fixed (edits accumulate per
+  file); rebuilt refs/mutants/t1-row-before-marker (8cb02f992, the code run locally) and t12-grouptable
+  (8fc62f738: builds, and locally fails T12's `per <= 64.0`); the old t12 job a8e4dd cancelled; resubmitted
+  062947-4cb777 and 063321-c75218 (--force: the State held them; no code changed). The other six mutants have one
+  edit each. Kill check per ended job: .scratch/xapiand/cluster-r42/check_kills.sh JOB... (build exit, then the
+  test's FAIL lines). So far 060445-815567 (no ancestor sync): build 0, T1's checks fail (test_index_delete.cc
+  :1044 group == 42, :1046 docs, :1090 holds(42)).
 - Found for step 4 (T4, D8), not tested here: a power cut between the tombstone's write and the move leaves a
   tombstone over a whole index; the pool then answers not_available ("being deleted") to the open and to the
   client's retried drop (its pin is DB_OPEN), until D8's reconcile finishes the steps. The faultfs model cannot
