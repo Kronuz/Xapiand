@@ -199,8 +199,9 @@ Next for step 3 (the next contributor):
    round's head. A mutant passing its test is a weak test: fix the test, never the mutant.
 4. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
    ruling R76 below. The pool's wake hook is not installed (R77).
-5. Step 4 (T4): a tombstone over a whole index (a cut between the tombstone and the move) answers not_available
-   to the open and to the retried drop until D8's reconcile (Doing 42).
+5. Step 4 (T4), per B55: start's reconcile (D8) finishes a half-dropped index (tombstone written, files not
+   moved), which until then answers not_available to the open and to the retried drop (Doing 42). Extend T1's
+   sweep to cut between the tombstone and the move, with a mutant that leaves the drop unfinished.
 
 2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
 - D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
@@ -1681,6 +1682,9 @@ Not yet.
   `FlushMode::full` (B41 Q2) is not changed here.
 - R81 (round 39): a TLS-off build no longer links (the pool calls cluster::Groups); D189 removes that build
   (task tls-required, not merged yet).
+- B55 (lead, Xapiand:e4a856e23), on R82 and the half-dropped index: R82 stands (an empty `.xapiand/groups` opens
+  no group). The half-dropped index goes to step 4's start reconcile, which finishes the drop; T1's sweep extends
+  to that cut, with its mutant (Next for step 3, item 5).
 - R82 (round 42): "the copy opens no journal host" means the host's open (turn logs, the delay before a hello),
   not the directory: `set_groups` makes it empty at start for J1b's identity, as set_journal made
   `.xapiand/journal`. The admission and leader_changes copies check the directory holds nothing. Not chosen: a
