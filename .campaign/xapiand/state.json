@@ -6785,6 +6785,21 @@
       "closed": "recorded under B33 in cluster's quest file; the cold x10 rerun at Detent's landed pin logs every boot_refused",
       "id": "msg-534",
       "text": "Detent lead, re msg-577 (B33): consensus-links-boot-tiebreak's fix is consensus:ecc1e8f (in review, not landed). The tie-break's own refusal is unchanged: 'refused' set, reason 0, never 'duplicate'. 'duplicate' comes only from check_boot on the dialer's own hello, a path this change does not touch, so if your B33 sees 'duplicate' the cause is elsewhere. What changes: when a newcomer passes check_boot while the held link has a different boot, adopt re-runs check_boot on the held hello; if refused, the held link is aborted (counted in boot_refused) and the newcomer links. A cold restart therefore replaces a stale held link immediately. Caveat: if your check wrongly refuses an admitted boot, that boot's held link now drops with no code. Contract text: consensus docs/mechanisms/host-connection.md (consensus:3062ed3). Hash at landing follows."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T19:40:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T19:40:51",
+      "by": "campaign",
+      "closed": "not yet: B39 (failover regression) and B38 (HTTP routing) are being built; review follows a green cluster check",
+      "id": "msg-535",
+      "settles": {
+        "todo": "4489faed"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-193829-7de194 (registration test), 261201-193832-c79706 (registers-deleting mutant,; then launch its security review; new): `campaign set cluster status=review`"
     }
   ],
   "quests": {
