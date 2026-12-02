@@ -869,6 +869,12 @@ XapiandManager::run()
 		}
 #endif
 
+	} catch (const SystemExit& exc) {
+		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
+		int sig = 0;
+		atom_sig.compare_exchange_strong(sig, -exc.code);
+		shutdown_sig(atom_sig.load(), false);
+		join();
 	} catch (...) {
 		L_EXC("Exception");
 		int sig = 0;
