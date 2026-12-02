@@ -1,6 +1,10 @@
 # cluster: journal
 
-State: ready for review: B46 at Xapiand:b185cf523 (process tests wait on the root's promotion). Blocked on B45.
+State: blocked on consensus:4cd5f91 landing (B45). Waiting on jobs at Xapiand:81533b336 (code b185cf523, B46):
+261201-233255-cc80e3 (every cluster test; root growth stays slow until 4cd5f91). Queued earlier at 609cafa92 (code
+a8299fc43, B42): 261201-232746-82899b (root_grow_reopened x50), mutant 261201-232749-06aa88 (refs/mutants/b42-lazy-host:
+root_grow must fail); suite 261201-232758-f9b58c superseded. Next round at the hash: the pin move, the root's flight
+back to the default, root_grow_reopened x50 and the suite.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
