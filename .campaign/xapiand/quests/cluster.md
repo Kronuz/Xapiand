@@ -269,6 +269,22 @@ Runs once, when the feature is complete and before it lands.
   deadline? No longer deadline and no retry loop without a named cause. Evidence: the cause shown in
   a failing run's logs, the fix, root_grow_reopened x50 passing, and a mutant.
 
+- Lead B43 (2026-12-01), on the group-host durability review (CHANGES, reviews/cluster-group-host-durability.md
+  at Xapiand:e107ed565): one rule answers R1 and R2. Deleting a replica needs positive evidence, never
+  absence: a committed drop (the group's `drop` entry or a tombstone the root recorded), or the
+  group's committed membership excluding this member. A record read that returns nothing, times out
+  or finds no leader is "unknown" and changes nothing on disk (R1; the root read API returns three
+  outcomes: present, absent-at-a-named-root-index, unknown). A live replica that no record names
+  stays closed and is reported, never deleted, until a drop, a membership change or M9's rebuild
+  settles it (R2, option (a), with (c): M9's rebuild re-creates its record and it reopens).
+  The owner may override (a) for (b), a salvage epoch. R3: a removed member learns it from the
+  group's membership at the next contact, which is positive evidence; a partitioned member waits.
+  R4: the marker names the group id and incarnation; a new group at a reused path never adopts an
+  old marker. R5: a join from a newer incarnation of a node is a `leave` of the old member first
+  (consensus's rule). R6: the marker's directory chain is synced to the root before the host row.
+  N1-N4 are taken as written. The fix round settles every finding with the model, extended to the
+  reads, the record's lag, path reuse and the leave calls (N3); one fix round, then build.
+
 ## May land early
 
 None: wire format and public behavior.
