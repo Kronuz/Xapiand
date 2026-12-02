@@ -42544,36 +42544,36 @@
     "traceback-name-race": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-01T16:57:35",
+          "at": "2026-12-01T18:25:26",
           "base": "ee5debb3ae28a9e54407837bec054d9cab845684",
           "blobs": {
-            "CHANGELOG.md": "100644:5f52bbb555699e9203175e225636892a09b4cb7d",
+            "CHANGELOG.md": "100644:e470f0951ddbb8d695e89673965831ee02abc6bb",
             "CMakeLists.txt": "100644:228d0fbef56ab0531cfcfaeae5ee52c0b1b0caca",
-            "test/hooks_test.cc": "100644:ad5a561b53b73b2c383ebfc0e92a39f28cebbfb8",
+            "test/hooks_test.cc": "100644:e9f51ea39349b4fc14ffea51044f8f42f3e395d4",
             "test/reuse_test.cc": "100644:7d9e34c5105d90491499375f8bd0e5a5bb9248b8",
-            "traceback.cc": "100644:9052cc205b367b230b83c1c8f27dd5547911ded8"
+            "traceback.cc": "100644:f58ab080139be0beeaa6b8a71aba80ae8c1c7834"
           },
           "by": "review",
-          "commit": "aec9dc266f297c5b521588956a0efcd55ab327a7",
+          "commit": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
           "criteria": "c144b4358ec919d8",
           "diffs": {
-            "CHANGELOG.md": "4c0a10b0c7bdc7f6",
+            "CHANGELOG.md": "23ee641ec0134b0a",
             "CMakeLists.txt": "a55dc7dec42ae8d7",
-            "test/hooks_test.cc": "b1fa2e146d032196",
+            "test/hooks_test.cc": "de314baedd7cd82b",
             "test/reuse_test.cc": "845c4efe3d69a585",
-            "traceback.cc": "af6410ff405a1c47"
+            "traceback.cc": "1ee7651cfef87a59"
           },
           "findings": {
             "F1": {
               "jobs": [
                 {
                   "cmd": "bash -c './build-tsan/traceback_reuse_test && ./build-tsan/traceback_hooks_test'",
-                  "commit": "aec9dc266f297c5b521588956a0efcd55ab327a7",
+                  "commit": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261201-165252-ea606f",
+                  "job": "261201-182205-b1a21d",
                   "level": "light",
-                  "seconds": 3.0,
+                  "seconds": 3.6,
                   "state": "done",
                   "what": "TSan: forced reuse test + churn test, no report"
                 }
@@ -42587,10 +42587,10 @@
               "CMakeLists.txt",
               "test/reuse_test.cc"
             ],
-            "reason": "test/reuse_test.cc is F1's regression test and CMakeLists.txt only registers it on the test-only traceback_hooks target; the reviewer's re-check at traceback:aec9dc2 read both and approves"
+            "reason": "test/reuse_test.cc is F1's regression test and CMakeLists.txt only registers it on the test-only traceback_hooks target; the reviewer's re-checks at traceback:aec9dc2 and traceback:1335cbe read both and approve (errno guard included)"
           },
           "note": "",
-          "review": "8b18bc6cbd729e82a2c42b40a96654a4668b476c",
+          "review": "eabca504c1acd725eb3ebdc925c497f4e0e7874a",
           "reviewed": "c6a9178f21d6f63b36d441c6f26047ba6c3d057b",
           "verdict": "CHANGES"
         }
@@ -42626,7 +42626,7 @@
       "risk": "high",
       "status": "review",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T16:57:35",
+      "updated": "2026-12-01T18:25:26",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {

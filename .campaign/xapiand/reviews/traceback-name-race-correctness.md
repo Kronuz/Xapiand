@@ -162,3 +162,43 @@ Not run in the re-check:
 - No probe of R1 or R2.
 - I did not re-read the churn test beyond its changed acceptance of `?`: hooks_test.cc:154-165
   now rejects `?`, which is right, since no churn thread registers with a null name.
+
+## Re-check (Commit: traceback:1335cbe)
+
+Verdict: APPROVE
+Scope: `git diff aec9dc2..1335cbe` (traceback.cc, test/hooks_test.cc, CHANGELOG.md). The review
+file was missing from the journal worktree, so I copied it from the home checkout before appending.
+
+Evidence relied on:
+- 261201-182203-18ce3a: the suite at traceback:1335cbe.
+- 261201-182205-b1a21d: TSan run of the reuse and churn tests at traceback:1335cbe, both clean.
+- The fails-without jobs from the aec9dc2 re-check still stand: 261201-165256-67ed4e,
+  261201-165300-d21743 and 261201-165304-a532e4. The lines they mutate (the claim CAS, the name
+  load and the pthread reload) and test/reuse_test.cc are unchanged in this diff.
+- I ran no probe.
+
+Answers:
+1. **The errno guard covers every exit and adds no unsafe call.**
+   - `keep_errno` is the first statement of `collect_callstack_sig_handler` (traceback.cc:696-701),
+     so it saves errno before `sysconf`, `mincore` or `backtrace` can run.
+   - The handler leaves only two ways: the `return` once it finds its slot, and falling off the
+     end. The destructor runs on both. The handler has no `longjmp`, `abort` or `throw`.
+   - Reading and writing `errno` in a signal handler is the standard pattern (POSIX); it adds no
+     call beyond the thread-local errno accessor.
+2. **The test change still forces what A2 needs.**
+   - The forced interleavings that kill the A2 mutants are in test/reuse_test.cc, which this diff
+     does not touch.
+   - The churn test still frees and reclaims slots and checks each name against its buffer. Each
+     registration now stays live for at least 50 µs on a deadline instead of `sleep_for`.
+   - The 60 s abort fires only on a stall, and prints each churner's progress.
+
+Findings:
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| E1 | no | gap | The errno fix's test (`CHECK(errno == EDOM)` in `test_junk_frame_register`, hooks_test.cc:234-238) runs only on Linux x86-64 and arm64. Both jobs above ran on macOS, where it is compiled out, so no job shows the test failing without the guard. Linux CI passing shows only that it holds with the guard. | hooks_test.cc:217-241 `#if defined(__linux__) && ...` | Option: cite the earlier Linux TSan report of the handler clobbering errno as the fails-without evidence, or run the test once on Linux with the guard removed. |
+| E2 | no | nit | The 60 s stall abort is a wall-clock bound. On a heavily loaded runner it could fire on a slow run that was not hung. Local TSan churn runs took a few seconds. | hooks_test.cc:194-205 | Keep, or scale the bound by build type. |
+
+Not run in this re-check:
+- No Linux or arm64 run. CI was still running.
+- No probe of the deadline loop's timing.
