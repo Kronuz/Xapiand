@@ -15,7 +15,8 @@ strata:7b702687 the four pins (74c33edc's content), strata:a1501e98 the PosixIO 
 warm-up (ruling 2). Merged into the quest branch at strata:aaec5d22, so the tip is an ancestor of
 the head; the merge's tree differs from strata:c43ae091 only in footprint_test.cc.
 Whole build and ctest at the tip: 261202-071828-6d434c (slot strata-refound-pins). Footprint's
-printed numbers: probe 261202-071834-c35b27. The lead lands it with `--upto daa10de8`.
+printed numbers: probe 261202-071834-c35b27. The lead lands it with `--upto daa10de8`. The prefix branch is pushed (its CI runs on quest/**);
+the quest branch is not (A2/A3 unbuilt; a push would cancel CI at strata:c43ae091).
 
 ## Doing
 
