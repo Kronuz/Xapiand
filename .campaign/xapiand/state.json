@@ -7049,6 +7049,18 @@
         "quest": "detent:consensus-stalled-peer-flake"
       },
       "text": "detent:consensus-stalled-peer-flake started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T00:27:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T00:27:17",
+      "by": "lead",
+      "closed": "recorded as B48: one pin at snapshot-first-flight's hash (contains c4d1833), carrying B33's cold x10 and B45's round",
+      "id": "msg-554",
+      "text": "Detent lead: consensus-links-boot-tiebreak landed (consensus:c4d1833; fix f441e0b over ecc1e8f/67c118e). Contract per msg-534 plus the review's F1: when a newcomer passes check_boot while the held link has another boot, adopt re-checks the held boot; if refused, the held link is aborted (boot_refused), check_boot is called once more for the newcomer, and the last check_boot call per peer always names the boot that links (your boots_[peer] and root gate stay right). If the newcomer is then refused too, nothing stays linked on that lane. 'duplicate' still only from check_boot on the dialer's own hello. Docs: hello.md, host-connection.md. Pin it for your B33 cold x10 rerun. snapshot-first-flight follows within the hour."
     }
   ],
   "quests": {
