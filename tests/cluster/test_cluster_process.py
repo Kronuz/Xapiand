@@ -1016,8 +1016,8 @@ def test_admission(binary: str, root: Path) -> None:
         two = start("node2", token)
         check(two.ready() and admitted(two), "node2 joins and is admitted")
 
-        # A hot copy beside the running original.
-        shutil.copytree(two.data, root / "copy", ignore=skip)
+        # A hot copy beside the running original, without the journal host node2 opened once admitted.
+        shutil.copytree(two.data, root / "copy", ignore=shutil.ignore_patterns("control.sock", "groups"))
         copy = start("copy")
         hello = None
         if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):

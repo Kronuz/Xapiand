@@ -100,8 +100,9 @@ Groups::Groups(std::filesystem::path journal, std::vector<task::asio_scheduler*>
 	}
 }
 
-// The host's open recovers and flushes its turn logs (a fraction of a second on a loaded disk), so
-// it waits for the first hosted group: an admission never waits on it (M7).
+// The host's open recovers its turn logs and preallocates their segments (64 MiB of zeros each,
+// flushed: seconds on a loaded disk). It runs at the first hosted group or at prepare(), once this
+// boot is a member: an admission never waits on it (M7).
 void Groups::open() {
 	if (host_) {
 		return;
@@ -136,6 +137,13 @@ void Groups::open() {
 		}
 	}
 	running_ = started_;
+}
+
+void Groups::prepare() {
+	std::lock_guard hold(open_mutex_);
+	if (hosting() && !stopped_) {
+		open();
+	}
 }
 
 bool Groups::opened() const {

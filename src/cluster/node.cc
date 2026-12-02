@@ -156,12 +156,16 @@ void Node::start() {
 		});
 	};
 	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
-		if (a == membership::AdmissionOutcome::admitted)
+		if (a == membership::AdmissionOutcome::admitted) {
 			departures_->resume();
+			prepare_host();
+		}
 		if (on_admission)
 			on_admission(a, n);
 	};
-	membership_->on_directory = [this](std::uint64_t version, std::size_t members) {
+	membership_->on_directory = [this, admit = m.admit](std::uint64_t version, std::size_t members) {
+		if (!admit && membership_->directory().count(options_.node))
+			prepare_host();  // a member without M7's admission: listed is its admission
 		if (root_)
 			root_->named(membership_->root_members());
 		save_peers();
@@ -314,6 +318,21 @@ void Node::multicast() {
 		});
 	};
 	seeds_->start();
+}
+
+// On the home loop, once this boot is a member: the journal host opens off the loops, before the
+// root or a shard group names this node, so a learner's open finds it ready.
+void Node::prepare_host() {
+	if (preparing_ || !groups_->hosting())
+		return;
+	preparing_ = true;
+	asio::post(writer_.io, [g = groups_.get()] {
+		try {
+			g->prepare();
+		} catch (const std::exception&) {
+			// the first hosted group opens it, or fails there
+		}
+	});
 }
 
 void Node::stop() {

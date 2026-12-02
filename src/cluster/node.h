@@ -161,6 +161,7 @@ class Node {
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 
   private:
+	void prepare_host();
 	struct Loop {
 		asio::io_context io;
 		task::asio_scheduler scheduler{io.get_executor()};
@@ -176,6 +177,7 @@ class Node {
 	NodeOptions options_;
 	std::vector<std::unique_ptr<Loop>> loops_;
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
+	bool preparing_ = false;  // on the home loop: the journal host's open was posted to the writer
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved

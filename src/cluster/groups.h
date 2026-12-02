@@ -91,6 +91,9 @@ class Groups {
 	strata::group::loop& loop_of(GroupId group);
 	// The groups' chore: apply, capture, checkpoints and recovery.
 	task::scheduler_ref chore();
+	// From a thread that is none of the loops, once this boot is a member: opens the host ahead of
+	// its first group, so a learner's open never waits on the turn logs. A no-op once open or stopped.
+	void prepare();
 
 	// On the group's loop, once it opened: the transport stores it as `incarnation` with `open`,
 	// and `serve` answers its fetches (install's serve).

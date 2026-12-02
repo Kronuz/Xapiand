@@ -329,10 +329,13 @@ to the node its membership names for the peer incarnation, else the node whose a
 frames came from that incarnation (a joiner's leader); deliveries go to `Driver::receive`, transfer
 frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served by the group's
 `serve` under one mutex, so `forget` waits for a read in flight. `store` and `forget` per group, on
-its loop. The journal host opens with the first hosted group (`loop_of` or `chore`, off the loops),
-not at start: its open recovers and flushes the turn logs, up to 0.64 s measured on a loaded host,
-and a boot that hosts nothing (a joiner, a copy being refused) must reach its first hello without it
-(M7's "nothing opened before admission"). A node holding a root replica opens it at start, before
+its loop. The journal host opens off the loops once the boot is a member (admitted, or listed by the
+directory without M7's admission; `Groups::prepare` on the writer thread), or at the first hosted
+group (`loop_of` or `chore`) if that comes first; never at start: its open recovers the turn logs
+and preallocates their segments (64 MiB of zeros each, flushed; 1.4 to 2.5 s on a loaded host), and
+a boot that hosts nothing yet (a joiner, a copy being refused) must reach its first hello without it
+(M7's "nothing opened before admission"). Opened ahead, it is off a learner's path: a root learner
+on a loaded host opened in 2.5 to 3.4 s with the host's open in it (B42). A node holding a root replica opens it at start, before
 the port serves. `RootRecords` keeps its records and commands and has no loop thread or journal host of
 its own.
 
