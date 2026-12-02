@@ -1,15 +1,60 @@
 # cluster: journal
 
-State: step 3 partial, handed off at Xapiand:2c3a3e71f (+ the test_node include): not ready for review. Built:
-D3 marker and chain sync, D4 options, D6 stored-closed in Groups, rf 1 founders, ShardGroups and `.xapiand/journal`
-gone (exit 65). Open (round 39, "Next for step 3"): T1 not written; T12 fails (68.8 B per stored group, over 64);
-the root-at-group-1 refusal exits 70, not 65, already at e78d6c834 (B47's process test found it); the speed gate
-shows a single-write loss beyond the A/A (Blocked on); no mutants built; no jobs queued. Step 2's round (T5
-261202-001121-f631e4, T6 261202-001125-bfb337, mutants 261202-001146-544d3b, 261202-001152-525a9d, suite
-261202-001156-2421b1) stays as it was; T5 and T6 go in as A15 with step 3's round (B47).
+State: step 3 partial, round 40 (B50, T12, exit 65, the four unit tests): not ready for review. The write loss
+is root-caused to completion's Darwin queue (Blocked on, with numbers); T12 56-57 B; exit 65 fixed; test_pool,
+test_node, test_shard_group and test_index_delete build. Open: the write-loss fix (library), B51's pin move and
+round, T1, D6's start stores, mutants and the A15 round ("Next for step 3").
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-02 (40): fresh contributor, B50 then T12, exit 65 and the unit tests. Commits Xapiand:c8dec272b (T12),
+f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for holds/delete_group), 90cfe3c19
+(two tests on Groups), e2f412ddf (T5/T6 bounded steps).
+- B50, the write loss. Probes at named commits on 09024b72e, one change each (refs/probes/b50-inline 98cfb2af0:
+  Groups' loops on InlineCompletion; b50-timing 47f343f82: shard Timing {20, 40, 100, 200, 3000}; b50-noquiesce
+  53777f9fb), job 261202-015250-1ca49e (strict, 500 PUTs x 3 trials per arm, arms A B I T Q Q T I B A;
+  .scratch/xapiand/cluster-step3/probes/ab1). p50 / p99 ms per trial:
+  A e78d6c834: 0.99/1.65 0.86/1.37 0.85/2.20; 0.83/1.26 0.96/2.26 0.87/1.13
+  B head:      1.35/4.57 1.17/4.09 1.09/2.81; 1.08/2.62 1.07/3.04 1.19/4.58
+  inline:      0.99/1.71 1.00/1.60 1.00/1.33; 1.06/1.62 0.96/1.18 1.02/1.35
+  timing:      1.11/3.78 1.04/2.71 1.10/2.81; 1.12/5.00 1.01/2.73 1.12/4.20
+  noquiesce:   1.08/3.62 1.15/3.72 1.10/2.79; 1.06/2.86 1.14/4.12 1.03/2.66
+  Timing and quiesce: no change. The completion driver is the cause: inline recovers p99 fully (1.2-1.7 vs B
+  2.6-4.6, A 1.1-2.3) and most of p50 (0.96-1.06 vs B 1.07-1.35, A 0.83-0.99; ~0.1 ms left, the asio loop's
+  cross-thread post against the blocking scheduler's, unmeasured). Mechanism (completion 834bbbd): on Darwin,
+  BsdCompletionQueue submits a write as aio_write with SIGEV_NONE (bsd_completion.h:119-123, "Darwin 24 rejects
+  SIGEV_KEVENT"), so nothing signals its end; AsioCompletionDriver::drive reaps it on its bounded poll, a 1 ms
+  timer (asio_completion.h:310-312). Every turn-log write waits up to 1 ms; fsyncs go through the fallback worker,
+  which wakes the loop by EVFILT_USER at once. Linux (io_uring) and FreeBSD (SIGEV_KEVENT) are not measured and
+  have no such poll. The fix is the library's (Blocked on); InlineCompletion on the loops would put fsync on the
+  transport's thread, against D1.
+  Confirming probe, job 261202-024420-73228f (strict; arms e78d6c834, head3 = 09c00ed33, inline, nonative): nonative
+  is head3 built with completion's Darwin writes forced through the fallback worker (patch
+  .scratch/xapiand/cluster-step3/probes/nonative.patch on completion 834bbbd, the build's copy reverted after).
+  If nonative matches inline, the 1 ms poll is the whole cause.
+- T12 (Xapiand:c8dec272b): `cluster::StoredGroups` (src/cluster/stored_groups.h): the ids in an open-addressed
+  set (8 B a slot, load 0.5-0.75, backward-shift erase), one usual incarnation (the first stored) and a GroupTable
+  for the others; keep() reserves once. 68.8 B -> 56.1-57.0 B per stored closed group at 1,000,000; the rest is the
+  transport's GroupTable<Stored> (24 B entries, consensus). Test `cluster_server_stored_set` (model check, 200,000
+  random set/restore/erase steps).
+- Exit 65 (Xapiand:f3c2c6553): the refusal was mapped (start_cluster's catch throws SystemExit(65)), but
+  XapiandManager::run's catch(...) set status 70 before its shutdown rethrew; a SystemExit now keeps its code.
+  cluster_process_root_layout: 70 -> 65; journal_layout 65.
+- T5 mutant hang (coordinator): RootRecords::open dropped its Group only on strata's fence, so another failure
+  (the mutant's "group is attached to this loop") left a never-attached group that close() then awaited forever,
+  inside the stand-in's constructor. Xapiand:d4152b529 drops it on every failed open. Probe job 261202-021402-464f74
+  runs root_id at refs/mutants/d2-root-at-1-v2 (52581b2ca, HEAD d4152b529 + root_group = 1): it must fail, not hang.
+- The host opens lazily (first hosted group, or Node::open_host at membership), and two calls answered from a
+  closed host: `holds` said false (test_pool's six reopen tests refused every index with state: "holds no group"),
+  `delete_group` deleted nothing (test_index_delete's crash-at-"moved" drop never finished). Both open the host
+  first. Class: Groups calls that read host_ (holds, delete_group, erase; erase runs only right after a close, so
+  the host is open). In a server a restart that pins an index before open_host would have refused it as corrupt.
+- tests/test_shard_group.cc and tests/test_index_delete.cc moved to cluster::Groups (io options and thread names
+  JL, JC00 root, JC01-JC02 shards; the pool over a Groups; group ids from the marker).
+- Local (quiet light) at e2f412ddf's code: stored_set, stored_closed (56.1-58.1 B over runs), root_id, first_token
+  pass; root_layout and journal_layout pass; test_pool 2707, test_index_delete 313, test_shard_group 134, test_node
+  3434 pass (test_node's http grace check, test_node.cc:1146, failed once under load and passed both other runs).
 
 2026-12-02 (39): fresh contributor, shard-group host step 3 (D3, D4, D6, rf 1 founders, ShardGroups gone).
 - Groups (D4, D177, D6): the host's IO takes `engine::strata::posix_io_options()` (plain, `--full-flush-ordering` full);
@@ -47,19 +92,26 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
 
 Next for step 3 (the next contributor):
-1. The write loss (Blocked on): find the cause before any change; candidates to measure one at a time are the
-   host's completion (Groups: AsioCompletionDriver on an asio loop; ShardGroups: InlineCompletion on a blocking
-   scheduler), quiesce on, and consensus's default timing (ShardGroups ran {20, 40, 100, 200}).
-2. T12 to 64 B: Groups' copy of the stored set costs ~31 B; a founder's member incarnation is its node id, so a
-   GroupId-only set (exceptions in a small map) would bring it near 54 B. Measure.
-3. Exit 65 for the root at group 1: map LayoutRefused where the root's open runs at admission, not only in
-   start_cluster's catch; cluster_process_root_layout is its test.
-4. T1 (found and close under faultfs): marker IO through `set_marker_io` (faultlab io over a faultfs directory),
+1. The write loss: its fix is completion's (Blocked on). After the lead's answer, rerun the speed gate (.scratch/
+   xapiand/cluster-step3/probes/ab.sh, arms e78d6c834 head inline) at the fix.
+2. B51: move consensus to 6118511 with its own pins (it pins completion 9ca83cc and journal dbd0dc4; Xapiand pins
+   834bbbd and cf2bebb; strata a16bd14 pins completion d8b538c, journal 9c7e31c), single-write p50/p99 before and
+   after the pin; the root's install flight back to the default (membership_root.cc Timing's 3000 and
+   shard_group_options' snapshot_timeout); root_grow_reopened x50 (bar 0 of 50); B33's cold-restart x10 logging
+   boot_refused; a check_boot "last call wins" test.
+3. T1 (found and close under faultfs): marker IO through `set_marker_io` (faultlab io over a faultfs directory),
    the chain through `directory_ops` with a model that drops a directory whose parent was not synced; mutants: row
    before marker, no ancestor sync, no tombstone.
-5. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
+4. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
    ruling R76 below. The pool's wake hook is not installed (R77).
-6. Mutants for T7, T12, B47's test; then the round: `--fails-without --for A15` for each, T5/T6 retagged A15.
+5. T5's mutant (coordinator, 2026-12-02): job 261202-001146-544d3b (refs/mutants/d2-root-at-1) hung to quiet's
+   deadline after "group 1 did not open". Read probe 261202-021402-464f74 (the same mutant on d4152b529): if it
+   fails within seconds, submit it as `--fails-without --for A15`. T6's mutant job 261202-001152-525a9d
+   (refs/mutants/d1-node-owned-host) also hung to the deadline. Both tests now run their blocking steps under
+   `within(bound, what, f)` (test_cluster_node.cc), which ends the test failed when a step does not return: T5's
+   stand-in block, the root's stop and the legacy start (30 s each), T6's closed node's stop (10 s). Rebase both
+   mutants on the new head and submit each `--fails-without --for A15`.
+6. Mutants for T7, T12 (refs: Groups' GroupTable back), B47's test, the holds/delete_group host opens; then the round: `--fails-without --for A15` for each, T5/T6 retagged A15.
 
 2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
 - D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
@@ -1218,16 +1270,15 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Step 3's speed gate (B41 Q6), round 39: single-write latency lost beyond the A/A: p50 0.80-0.87 ms before
-  (e78d6c834, two arms) vs 1.08-1.12 ms after (2c3a3e71f), +29%; p99 1.09-1.54 ms vs 2.55-3.79 ms, about 2.2x.
-  RESTORE (shakespeare) unchanged within noise: 7.41/7.46 s vs 7.57/7.49 s. Not tuned. Options: (a) root-cause it
-  first (Next for step 3, item 1), recommended; (b) accept the loss for one host. Numbers: .scratch/xapiand/
-  cluster-step3/gate.log.
-- Step 3 file set (round 39): deleting `ShardGroups` and `.xapiand/journal` reaches files outside the quest's set:
-  tests/test_shard_group.cc (two tests build `ShardGroups`: the IO-options probe and the thread names; both move to
-  `cluster::Groups`), tests/test_index_delete.cc (`pool.set_journal`, `ShardGroups::group_id`, the dropped directory
-  `<journal>.deleted`) and docs/mechanisms/journal-durability.md (names `.xapiand/journal`). Ask: add the three to
-  `cluster`'s files. Until then the step's code builds and its in-set tests run; those two test binaries do not build.
+- B50, the single-write loss (round 40, cause found, fix is a library's): Groups' AsioCompletionDriver over
+  completion's BsdCompletionQueue. On Darwin a write is aio_write with SIGEV_NONE and is reaped only by the
+  driver's 1 ms poll timer (bsd_completion.h:119-123, asio_completion.h:310-312). Job 261202-015250-1ca49e:
+  p50/p99 ms, A (e78d6c834) 0.83-0.99 / 1.13-2.26, B (head) 1.07-1.35 / 2.62-4.58, B on InlineCompletion
+  0.96-1.06 / 1.18-1.71; consensus timing and quiesce change nothing. Options: (a) completion: wake the loop when
+  a Darwin aio write ends (the fallback worker for writes too, as for syncs, which wakes by EVFILT_USER; or
+  aio_suspend on the worker), recommended, for Detent's completion owner; (b) InlineCompletion on Groups' loops,
+  which recovers it but runs fsync on the transport's thread (against D1); (c) accept ~0.25 ms p50 and ~2x p99 on
+  macOS only. Linux and FreeBSD are not measured.
 - consensus:4cd5f91 landing (B45). Then: the pin move, the root's flight back to the default, root_grow_reopened
   x50 and the suite.
 - Ruling asked: keep or drop Xapiand:a8299fc43 (a member opens its journal host before it hosts). It is not a
