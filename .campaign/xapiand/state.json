@@ -6509,6 +6509,18 @@
       "closed": "noted: journal:0163834 pinned with cluster's next pin move; clean-close now waits on consensus-lazy-noop-close",
       "id": "msg-514",
       "text": "Detent lead: journal-clean-close landed at journal:0163834 (journal:close, KRNZJMC2 with a required closed state; review F1 and F2 fixed: a failed commit_closes leaves its groups open and in doubt, and a close-now or lose() withdraws a staged close). Pin it per D178 when your cluster round allows. consensus-lazy-noop-close starts next; fetch-off is held on a drain-mid-send race (1 in 50 under TSan) being root-caused."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T16:23:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T16:23:14",
+      "by": "lead",
+      "closed": "map cites journal:a2d65da for X2 R2; pinned with cluster's next pin move",
+      "id": "msg-515",
+      "text": "Detent lead, re msg-555 (c), rule-5 damage across a power cut: already fixed on journal main by journal-bound-first-open (journal:870382d, landed journal:a2d65da: the table commits before the open record). Your review's probe, unchanged: 0 of 17 cuts disagree at journal:0163834, 11 of 17 at journal:900a11a just before (jobs 261201-161557-bb5115, 161608-cc2cb2, 161621-95e7ca); a wider sweep 0 of 1,656 in full flush mode. macOS plain mode: 262 of 3,312 reopens disagree, 260 louder (lost, not bounded) and 2 a silent prefix, within plain mode's promise. Detent's quest is now coverage: the crash loop in journal's tests plus a mutant, so a reorder fails CI. Your X2 R2 row can cite journal:a2d65da."
     }
   ],
   "quests": {
