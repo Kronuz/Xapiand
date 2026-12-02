@@ -40637,6 +40637,8 @@
     "strata-refound-build": {
       "accepted": {},
       "after": [],
+      "base": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+      "branch": "quest/xapiand/strata-refound-build",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -40670,6 +40672,7 @@
         "CMakeLists.txt",
         "docs/design/refound/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-refound-build",
       "landed": [],
       "lenses": [
         "correctness"
@@ -40679,9 +40682,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-02T00:00:47"
+      "updated": "2026-12-02T00:01:46",
+      "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
       "accepted": {
