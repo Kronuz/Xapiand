@@ -5,32 +5,58 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata builds the re-found that the accepted design specifies (D188, strata `docs/design/refound.md`
+at strata:f833f5ef). A lone voter's group is founded again at its last checkpoint as a new group
+with a new identity, through consensus's `Driver::create_from_capture` (consensus:4dedd18 over
+journal:dbd0dc4). The marker is the commit point. Full device flushes run in every mode, and an
+old copy of the data never votes in the new group. A crash at any step ends either serving the
+old group, where a second `refound` completes it, or serving the new group with identical records.
+Xapiand's token join (M3) and index salvage build on it.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A crash at every step ends whole (design C1): kill and power cut on faultfs, in full and plain
+  modes, on one and two devices, at each write from the first journal flush to the unlink, with
+  writes in flight at both ack levels. The design's seven C1 mutants each fail only their case.
+- A2 An old copy never votes (C2 (a)-(c)), and mutant `identity-kept` fails (b).
+- A3 The records are identical (C3): the digest before, after the open, after a restart and on two
+  installed learners, with a `refound` at every lifetime `points` event. Mutants `found-empty` and
+  `marker-on-released` fail.
+- A4 Refusals change nothing (C4): every refusal listed in the design leaves the index, the set and
+  the journal's recovered state byte-equal. Mutants `voters-unchecked` and `target-unchecked` fail.
+- A5 The cost (C6): 1,000 lone voters re-founded on one host under `quiet exclusive`, on APFS and
+  ext4 (the Linux VM), with wall time and flushes per group and batched per phase, reported as
+  measured.
+- A6 [artifact] docs/mechanisms/refound.md: how the re-found works, its lifecycle and crash points,
+  and the model's job.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group refuses with
+`exists`, a failed loop surfaces EIO and changes nothing), `journal:found` (journal:dbd0dc4),
+`journal:flush-device` (journal:ad42bb7), completion:9ca83cc and faultlab:0d1d33d. Provides the
+`refound`, `refound_pending` and `refound_finish` group operations named in the design's Contracts.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-02): every ask has landed (msg-536, msg-543, msg-547). Pin consensus:4dedd18,
+  journal:dbd0dc4 and completion:9ca83cc and faultlab:0d1d33d, in the order consensus's own pins
+  give. faultlab's op enum gained `flush_device` in the middle, so check strata's tests for fixed
+  op-name tables (hunt.md). Journal manifests grew 4 bytes, so exact pool-size assertions shift;
+  update them on that evidence, not by loosening them.
+- Lead: the design's model scripts are in the strata-refound worktree's .scratch; commit them
+  beside the design (docs/design/refound/) as this quest's first commit, then the lead cleans that
+  worktree.
+- Lead: Q1 (index salvage) is refused here, as the design recommends; M9's design decides it.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
+flushes, the open's rules or `refound_finish`: they are the part the review exists for.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 Step 2: the marker, R, the close-at-bundle check, `refound` through Left, C4 (implementation,
+  strong, high).
+- T2 Step 3: the pins, the flushes, the open's rules, `refound_pending`, `refound_finish`, C1-C3
+  and C6 (implementation, strong, high; after T1).
