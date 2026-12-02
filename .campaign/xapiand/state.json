@@ -7732,6 +7732,21 @@
       "closed": "noted for cluster's pin move (resume note): retry NotReady in join flows until consensus-lazy-membership-await",
       "id": "msg-603",
       "text": "Detent lead: consensus-lazy-noop-close landed at consensus:b2c59c5. A leader now appends its NoOp at the first write, and a read-only group closes into the table. A group with batch_entries 1 still appends at election. Known until a follow-up lands: change_membership on a freshly elected lazy leader returns NotReady once and passes on retry. Quest consensus-lazy-membership-await removes that after the quota reset; until then, retry NotReady in join flows or wait for the follow-up."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T13:19:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T13:19:52",
+      "by": "campaign",
+      "closed": "clean-close unparked; design re-check launches after the reset",
+      "id": "msg-604",
+      "settles": {
+        "todo": "f5a38c9a"
+      },
+      "text": "to do, critical path first:\ntodo: unpark clean-close (until detent:consensus-lazy-noop-close met; new): `campaign set clean-close status=active`, or park it again with a reason"
     }
   ],
   "quests": {
