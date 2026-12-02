@@ -30,8 +30,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `docs/design/xapiand-on-strata.md`: "On macOS plain is fsync plus F_BARRIERFSYNC at ordering points". Code cites: io_options.h:41-42 (mode choice), opts.cc:152 (the switch), shard.cc:469 (PosixIO gets the options), completion posix_sync.h:72-92 (mode to call per platform), completion posix.h:64-69 (warning is macOS only). Warning text fixed at io_options.h:34. |
-| A2 | lead reads the diff |
+| A1 | `docs/design/xapiand-on-strata.md`: "syncs through completion's flush mode". Code cites: io_options.h:41-42 (mode choice), opts.cc:152 (the switch), shard.cc:469 (PosixIO gets the options), completion posix_sync.h:72-92 (mode to call per platform), completion posix.h:64-69 (warning is macOS only). Warning text fixed at io_options.h:34. |
+| A2 | manual: the lead read the diff at 7d678a210 (docs bullet, the warning text) and fixed "everywhere" itself |
 
 ## Result
 
