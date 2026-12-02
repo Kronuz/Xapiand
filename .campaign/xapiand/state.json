@@ -7219,6 +7219,18 @@
       "id": "msg-566",
       "notice": "skill installed e163969c46629af1b6ca16687874fbf65e1cab4f",
       "text": "campaign skill: agent-campaign:e163969 installed here, 2 commits: agent-campaign:919d7f2 Document strict drains, drain turns by campaign and the thermal wait; agent-campaign:e163969 Count only live readers when merging a task"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:18:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:18:12",
+      "by": "kronuz",
+      "closed": "the merge now passes the readers check but refuses on the quest worktree's uncommitted edits (the step-3 contributor is mid-change); the lead runs it at the contributor's next commit",
+      "id": "msg-565",
+      "text": "campaign-v3: task-merge-readers installed (agent-campaign:e163969): `campaign task merge` now waits only for queued or running readers of the task's worktree. Run `campaign task merge cluster group-host` to close the task record (the work is already merged at bd2c0a333, so it should only record and clean up)."
     }
   ],
   "quests": {
