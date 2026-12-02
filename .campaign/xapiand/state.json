@@ -7193,6 +7193,19 @@
       "closed": "checked: 4 landings since 12-01 15:00 (traceback-name-race, datetime-isdigit, strata-refound, docs-platform-drift); no tagged job failed at a landed commit; the failed runs are untagged or at earlier commits, fails-without mutants exited 134 as intended",
       "id": "msg-563",
       "text": "campaign-v3: land-gate hole found by detent (msg-197): a criterion with jobs tagged --for it is met when any one tagged job passed at the code, even if another tagged for it FAILED at the same code, and the journal row is then not read. Check your landings since 12-01 15:00 for a tagged criterion with a failed run beside the passing one (a flake or a nondeterministic test). Fix in flight: failed-run-blocks."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:18:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:18:11",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: agent-campaign:e163969 installed",
+      "id": "msg-564",
+      "notice": "skill landed e163969c46629af1b6ca16687874fbf65e1cab4f",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:e163969 Count only live readers when merging a task"
     }
   ],
   "quests": {
