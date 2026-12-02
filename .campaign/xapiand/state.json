@@ -6593,6 +6593,21 @@
         "todo": "2c579a3f"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:f819295e2 (ready for review; code: cluster at 29005c251): 261201-170203-af73ce; then launch its security review; new): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T17:12:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T17:12:58",
+      "by": "campaign",
+      "closed": "answered: ruling B35 in cluster's quest file (Xapiand:0a88c1f0f); a fresh contributor is building (a), (b) and (d); (c) waits on the owner",
+      "id": "msg-521",
+      "settles": {
+        "todo": "d7e24249"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: B35 (B1(a), the walk's removal: the root holds no record of an index the HTTP path; it asks: - B35 (lead; msg on no-walk 261201-170101-0adfc2, B1(a)): the root's expansion cannot replace the walk yet, so nothing is built (no second path). Read at Xapiand:f819295e2: 1. The root knows only indexes created through `ShardMap::create` (placement `create`, src/cluster/shard_map.cc:309). The HTTP\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "quests": {
