@@ -190,6 +190,11 @@ Runs once, when the feature is complete and before it lands.
   `duplicate`, boots its own cold gate admitted) changes M7's contract, so it waits for a failing
   trace that shows it. No change to cold code without one.
 
+- Lead B34 (2026-12-01): if the attribution jobs confirm http 33c3f7f (a FIN is a half-close that
+  keeps the response; a reset or failed write cancels), client_leaves models a leaving client with a
+  reset (SO_LINGER 0), as http's 2026-11-18 changelog says, and a new case checks a half-closed
+  client still gets its response. Not a weakened test: http's contract changed on purpose.
+
 ## May land early
 
 None: wire format and public behavior.
