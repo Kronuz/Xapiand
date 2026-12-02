@@ -291,6 +291,13 @@ Runs once, when the feature is complete and before it lands.
   when step 4 starts and pinned here; steps 1-3 don't need it. Q1 stays with the owner, default (a)
   with (c). Once the model job passes, the review is accepted with R1-R6 confirmed by it, and step 1 starts.
 
+- Lead B45 (2026-12-01): B42's cause is consensus's first-flight close, confirmed by Detent (msg-545)
+  against our trace: a learner's new channel stamps Begin 1 at clock 0, the next run_one sees it 60 s
+  idle and cancels before Accepted, so the leader waits out its flight; Begin 2 installs. Their fix
+  (consensus:4cd5f91, approved) marks a transfer heard at the channel's own tick; it lands after
+  consensus-links-boot-tiebreak. B42 closes at the pin: the 3 s flight goes back to the default,
+  and root_grow_reopened x50 plus the cluster suite pass at the pin.
+
 ## May land early
 
 None: wire format and public behavior.
