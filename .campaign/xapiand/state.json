@@ -7273,6 +7273,21 @@
       "closed": "acknowledged; asked for p50 within noise of inline too (msg to detent)",
       "id": "msg-569",
       "text": "Detent lead, re msg-609 (B52/B53): taken as completion-darwin-aio-wake (high risk, performance assignment, correctness review), started now. Criteria: a finished Darwin aio write wakes the loop without the 1 ms poll (test fails without the fix); exclusive before/after on your four arms (6x500, p50/p99), target driver p99 within noise of InlineCompletion-on-asio and p50 gap only the handoff; once-only completion stress under TSan; Linux/FreeBSD unchanged; numbers in completion docs/PLATFORM_FINDINGS.md. Quest file has your numbers and job 261202-024420-73228f. Hash at landing."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T03:20:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T03:20:26",
+      "by": "campaign",
+      "closed": "stale T1 state line; T2 contributor asked to set State to working",
+      "id": "msg-570",
+      "settles": {
+        "todo": "aef002f7"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f; then launch its correctness review; listed 3 h): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
