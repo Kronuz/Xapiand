@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: waiting on jobs 261201-165250-fa945c 261201-165252-ea606f 261201-165256-67ed4e 261201-165300-d21743 261201-165304-a532e4
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,7 +15,7 @@ traceback:aec9dc2. Mutant commits on local branches mutant/traceback-name-race-{
 
 ## Next
 
-1. Read the round-2 jobs: A1 suite 261201-165250-fa945c; A2 TSan 261201-165252-ea606f; fails-without 261201-165256-67ed4e (cas-acquire), 261201-165300-d21743 (name-load-relaxed), 261201-165304-a532e4 (no-reload). Branch pushed at traceback:aec9dc2; CI is A3.
+1. Correctness re-review of round 2 (lead); CI on traceback:aec9dc2 is A3.
 
 ## Blocked on
 
@@ -25,9 +25,14 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <round 2 pending> |
-| A2 | <round 2 pending> |
-| A3 | CI on the pushed head |
+| A1 | 261201-165250-fa945c |
+| A2 | 261201-165252-ea606f; fails without: 261201-162553-7f913a, 261201-165256-67ed4e, 261201-165300-d21743, 261201-165304-a532e4 |
+| A3 | CI at traceback:aec9dc2 (running at handoff) |
+
+Round 2 at traceback:aec9dc2: 261201-165252-ea606f ran the reuse test (both cases) and the churn
+test (1953 dumps, 7384 names) under TSan with no report: F1 confirmed. Mutants:
+261201-165256-67ed4e (CAS acquire) and 261201-165300-d21743 (name load relaxed) 1 TSan race each,
+exit 134; 261201-165304-a532e4 (no reload) CHECK failed, reuse_test.cc:169.
 
 Round 1 (traceback:c6a9178, superseded): A1 261201-162546-9bb71b, A2 261201-162549-e739cd,
 both-relaxed mutant 261201-162553-7f913a (TSan reported). The reviewer's probes
