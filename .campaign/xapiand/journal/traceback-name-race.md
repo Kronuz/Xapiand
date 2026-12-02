@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: ready for review
+State: waiting on jobs 261201-165250-fa945c 261201-165252-ea606f 261201-165256-67ed4e 261201-165300-d21743 261201-165304-a532e4
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,7 +15,7 @@ traceback:aec9dc2. Mutant commits on local branches mutant/traceback-name-race-{
 
 ## Next
 
-1. Read the round-2 jobs (ids in State once submitted); CI on the pushed head is A3.
+1. Read the round-2 jobs: A1 suite 261201-165250-fa945c; A2 TSan 261201-165252-ea606f; fails-without 261201-165256-67ed4e (cas-acquire), 261201-165300-d21743 (name-load-relaxed), 261201-165304-a532e4 (no-reload). Branch pushed at traceback:aec9dc2; CI is A3.
 
 ## Blocked on
 
