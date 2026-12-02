@@ -8859,9 +8859,7 @@
       ],
       "consumes": [],
       "files": [
-        "src/database/pool.*",
         "src/database/shard.*",
-        "src/database/shard_group.*",
         "src/engine/shard.h",
         "tests/test_clean_close*",
         "docs/mechanisms/clean-close.md"
@@ -8881,7 +8879,7 @@
       "until": [
         "detent:consensus-lazy-noop-close"
       ],
-      "updated": "2026-12-01T16:11:06",
+      "updated": "2026-12-01T17:09:17",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
