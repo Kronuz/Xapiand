@@ -7762,6 +7762,21 @@
         "todo": "8bbeabf7"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md)': set State ready for review at fb31d5454dfa; new): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T13:56:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T13:56:50",
+      "by": "campaign",
+      "closed": "journal State set to waiting for the reset",
+      "id": "msg-606",
+      "settles": {
+        "todo": "e718dfc5"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md)': set State ready for review at fb31d5454dfa; listed 32 min): `campaign status clean-close`, or park it with a reason"
     }
   ],
   "quests": {
