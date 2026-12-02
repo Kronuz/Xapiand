@@ -218,6 +218,17 @@ Runs once, when the feature is complete and before it lands.
   index-delete and reader-views docs, and the site's api, changelog, internals and coverage pages).
   The name-index design is labelled superseded by B35, not deleted; the others say what is true now.
 
+- Lead B38 (2026-12-01): the HTTP write and read paths route through the shard map in this quest
+  (B4's remaining wiring: write_route, forward_write and get, from search_views and handler.* to the
+  owning group). No `--expect-fail` on the cluster check: B35's done condition stands, and read,
+  search, aggregations and replay go green by routing, not by expecting red.
+- Lead B39 (2026-12-01): failover regressed with B35. Since then the root's learner is never made a
+  voter (NotReady about 77 times in 20 s); at 6fe2018c2 all three nodes hold a root replica. Find the
+  B35 commit by bisecting 6fe2018c2..e966655ce with jobs, fix it at the cause, and add a test that
+  fails without the fix. This comes before B38: no building on a regression.
+- Lead (2026-12-01): docs/design/cluster-release.md joins the set (its :591 names the walk). The
+  docs/status pages are dated records and stay as written.
+
 ## May land early
 
 None: wire format and public behavior.
