@@ -39807,6 +39807,35 @@
       "updated": "2026-11-11T15:03:25",
       "worktree": ""
     },
+    "strata-refound": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/refound.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "durability"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata re-founds a group from its checkpoint as a lone voter of another cluster",
+      "updated": "2026-12-01T16:09:43"
+    },
     "strict-text": {
       "accepted": {
         "correctness": {
