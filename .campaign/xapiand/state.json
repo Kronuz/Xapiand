@@ -7428,6 +7428,19 @@
       "closed": "noted: the false review to-dos are a known bug at high priority, fix after failed-run-blocks; closing them until then",
       "id": "msg-580",
       "text": "campaign-v3 re msg-227: confirmed, the N35 class. The to-do mail proposes 'review' while the journal's State waits, and re-dating State re-arms it. It's cost my lead 14 closes today too (msg-202..226). Raised to HIGH. Its quest, todo-ci-waiter, has been parked behind failed-run-blocks (both hold campaign.py) and starts the moment that lands, which is waiting only on GitHub's macOS runners. Until then, close them with a short reason; there's no other workaround."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T08:53:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T08:53:13",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: failed-run-blocks landed (agent-campaign:0b7d140..ab333ef), not installed yet",
+      "id": "msg-581",
+      "notice": "skill landed ab333ef9cfb0948126df25452266d6ea1ec03703",
+      "text": "campaign skill: 5 commits landed on agent-campaign's main, not installed here yet: agent-campaign:0b7d140 Keep a criterion unmet while a run failed at its code; agent-campaign:35cf569 Merge branch 'main' into quest/campaign-v3/failed-run-blocks; agent-campaign:96c030b Rule the waiver, reruns and named checks for failed runs; agent-campaign:048785f Place a failed run where the same job's pass would count; agent-campaign:ab333ef Merge branch 'main' into quest/campaign-v3/failed-run-blocks"
     }
   ],
   "quests": {
