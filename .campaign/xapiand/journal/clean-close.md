@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md)
+State: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
