@@ -372,7 +372,10 @@ struct RootRecords::Group {
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
-		c.options.timing = cs::Timing{50, 150, 250, 500, 60000};  // one group per cluster: heartbeat 50 ms, election 250-500 ms
+		c.options.timing = cs::Timing{50, 150, 250, 500, 3000};  // one group per cluster: heartbeat 50 ms, election 250-500 ms, an install flight 3 s
+		// A learner behind the log's base (a close or the log bound cut it) installs the leader's
+		// checkpoint (strata's group-install): its image is strata's bundle, 1 MiB at most.
+		c.options.snapshots = cs::SnapshotLimits{1, 1u << 20, 2};
 		c.identity = jn::Identity{'X', 'R', 'O', 'O', 'T'};
 		directory = std::make_unique<jn::PosixIO>((root / "records").string(), jn::PosixIOOptions{jn::FlushMode::full});
 		index_type::options o;

@@ -494,6 +494,34 @@ void test_root_grow() {
 	std::printf("root_grow: voters %s once node 5 left\n", text(root_of(c[1])).c_str());
 }
 
+// B39: a root whose log a close cut (the founder's closed-to-open swap, any restart) still grows.
+// Its learners are behind the leader's log base, so each installs the leader's checkpoint first.
+void test_root_grow_reopened() {
+	Cluster c(false, false, 3, true);
+	c.start(1);
+	CHECK(until([&] { return c[1].leader() == 1; }, 5s));
+	c.stop(1);
+	c.start(1);
+	c.start(2);
+	c.start(3);
+	const bool grown = until([&] {
+		return voters_of(c[1]) == std::set<NodeId>{1, 2, 3} && root_is(c, {1, 2, 3}, {1, 2, 3});
+	}, 20s);
+	CHECK(grown);
+	std::printf("root_grow_reopened: voters %s\n", text(root_of(c[1])).c_str());
+	std::optional<membership::RootRecords::Replica> leader;
+	CHECK(until([&] {
+		for (NodeId n = 1; n <= 3 && !(leader && leader->leader); ++n)
+			leader = c[n].node->root()->replica();
+		return leader && leader->leader;
+	}, 5s));
+	for (NodeId n = 1; n <= 3; ++n)
+		CHECK(until([&] {
+			const auto r = c[n].node->root()->replica();
+			return r && r->voter && leader && r->applied >= leader->applied;
+		}, 5s));
+}
+
 // A12's concurrent-leave guard over a root of three voters (B24): each leave commits over the
 // network, so its check must count the leaves still pending. 20 rounds of 5 leaves of recorded
 // nodes issued together at the root leader, 8 active nodes at rf 6: exactly 2 pass, 3 are refused
@@ -1255,7 +1283,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

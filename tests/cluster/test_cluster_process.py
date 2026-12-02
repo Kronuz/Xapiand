@@ -287,7 +287,10 @@ def test_single(binary: str, root: Path) -> None:
             if time.monotonic() - started >= 10.0:
                 break
             time.sleep(min(2.5, max(0.1, 10.0 - (time.monotonic() - started))))
-        check(not (node.data / ".xapiand" / "root").exists(), "it makes no root directory until a token")
+        check(
+            (node.data / ".xapiand" / "root" / "incarnation").exists(),
+            "it holds the root records as their lone voter, its cluster port closed (B35)",
+        )
         view = nodes_view(node.http)
         check(view == ({"solo"}, ["solo"]), f"GET / lists the node alone, leading ({view})")
         for method, path in (
@@ -739,6 +742,31 @@ def test_peers(binary: str, root: Path) -> None:
             node.stop()
 
 
+PEM_KEY = re.compile(rb"-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+-----END PRIVATE KEY-----\n")
+
+
+def root_ca_key(p: Process, timeout: float = 10.0) -> bytes:
+    """The CA key a founder's root holds: its root opens at the founding (B35), which moves the key
+    out of `ca.key`; read from the root's files (the node's own key in `cluster/` aside) once no
+    `ca.key` is left, b"" if none shows."""
+    state = p.data / ".xapiand"
+
+    def found() -> bytes:
+        if any(p.data.rglob("ca.key")):
+            return b""
+        for f in state.rglob("*"):
+            try:
+                m = None if (state / "cluster") in f.parents or not f.is_file() else PEM_KEY.search(f.read_bytes())
+            except OSError:
+                m = None
+            if m:
+                return m.group(0)
+        return b""
+
+    until(lambda: bool(found()), timeout)
+    return found()
+
+
 def ca_key_scan(nodes: list[Process], key: bytes) -> tuple[list[str], list[str], set[str]]:
     """The nodes whose data directory holds a `ca.key` file; the files holding the CA key's PEM
     body (its bytes) in a node that holds no root replica; the root members holding it."""
@@ -785,9 +813,8 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         check(one.ready(), "node1 founds and answers GET /")
         m = CLUSTER_ID.search(one.text())
         cluster_id = m.group(1) if m else "?"
-        key_file = one.data / ".xapiand" / "cluster" / "ca.key"
-        key = key_file.read_bytes() if key_file.exists() else b""
-        check(b"PRIVATE KEY" in key, "the founding saved the CA key as ca.key")
+        key = root_ca_key(one)
+        check(b"PRIVATE KEY" in key, "the founding put the CA key in node1's root records, its ca.key gone")
         token = one.create("--ttl", "never")
         made.append(token)
         rest = [start(f"node{i}", token, [seed1]) for i in range(2, 6)]
