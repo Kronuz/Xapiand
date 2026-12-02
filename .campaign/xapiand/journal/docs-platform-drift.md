@@ -1,6 +1,6 @@
 # docs-platform-drift: journal
 
-State: ready for review
+State: ready for review (at 7d678a210, the lead's wording fix included)
 Quest: .campaign/xapiand/quests/docs-platform-drift.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
