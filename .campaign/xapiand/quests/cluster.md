@@ -195,6 +195,12 @@ Runs once, when the feature is complete and before it lands.
   hello. After it lands, a cold restart replaces a stale held link at once, but a held link whose boot
   our check wrongly refuses is dropped with no code: the cold x10 rerun at that pin must log every
   boot_refused with its boot, so a wrong refusal shows.
+  Detent (msg-537): its review found the re-check calls our check_boot for the held boot after the
+  newcomer's, leaving boots_[peer] and the root gate (membership_node.cc:331-335) on the refused boot.
+  Their fix calls check_boot once more for the newcomer, so the last call per peer names the linked
+  boot; hello.md will say check_boot may run more than once per hello. Our check_boot must hold
+  that contract (last call wins, no one-call-per-hello assumption), tested at the re-pin; the pin
+  waits for the landed hash, not consensus:3062ed3.
 
 - Lead B34 (2026-12-01): if the attribution jobs confirm http 33c3f7f (a FIN is a half-close that
   keeps the response; a reset or failed write cancels), client_leaves models a leaving client with a
