@@ -1,13 +1,36 @@
 # cluster: journal
 
-State: waiting on jobs 261201-193829-7de194 (registration test), 261201-193832-c79706 (registers-deleting mutant,
-must fail), 261201-193834-0743c1 (probe: process_three, root_grow), 261201-193837-66cbde (cluster check; expected:
-membership green, failover/read/search/aggregations/replay red), 261201-193837-80a371 (no-walk), at Xapiand:35cafcec2
-(code 21ff6e13b). Still queued from e966655ce: 281616, fb0a43, 9c52a2 (B35 mutants). Not done: the root's third voter
-(Doing (35)); B4's wiring for the check's read items (Blocked on).
+State: ready for review: B39 fixed at Xapiand:04fd08497 (round at that code); B38 not built (too large for this
+session: design and files per step in Next, "B38 design"); the cluster check's read, search, aggregations and replay
+stay red until it is.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
+design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
+B39 cause: the root group opened without `GroupOptions::snapshots`, so a learner behind the leader's log base can
+never catch up (no install), and any close cuts the root's log at a checkpoint. B35's closed founder closes its root
+at the closed-to-open swap, so every founding hit it; before B35 only a founder restarted before its first join did.
+Bisect jobs (harness .scratch/xapiand/cluster/exp/formjob.sh, 3 processes, 20 s): 261201-195814-022e2c at
+6fe2018c2 restart 0: three replicas (passed); 261201-195816-109fd0 at 6fe2018c2 with the founder restarted before
+the joins: two (failed): the same failure before B35, so B35 exposed it, not made it. Trace (temporary prints, in
+process): leader term 2 committed 20, learner term 2 committed 0 last 0; with snapshots on, the leader sends Begin,
+the learner reserves the image, then its channel closes the session in the same step (see consensus finding below),
+the flight times out at snapshot_timeout (60 s) and only then retries.
+Consensus finding (Detent's, not fixed here): on a learner's first transfer frame `Driver::installing` makes the
+Install, `install_step` runs `channel.receive` (Begin: `Receiving{..., active = now_}` with the channel's `now_` still
+0) before `channel.run_one(tick)`, whose timeout check (`now_ - active >= timeout_`) then closes the session at once;
+the Accepted never leaves. The second flight, on a channel that has ticked, works. Root workaround in our set: an
+install flight of 3 s (`Timing` snapshot_timeout 3000; the root's image is at most 1 MiB), so a learner installs on
+the second flight about 3 s in (5 s: two learners did not finish in the test's 20 s; 3 s: 3 of 3 passed, 15 s a run).
+Fix: root `snapshots = {1, 1 MiB, 2}`, snapshot_timeout 3 s. Test `cluster_server_root_grow_reopened`
+(found, close, reopen, two joins: three voters within 20 s, each applied the leader's): fails without (local: voters
+1v 2l, 3 of 6 checks failed). Process tests updated for B35's closed founder: `single` checks the founder holds the
+root records closed (it opened them at the founding); `founder_emptied` reads the CA key from node1's root files
+(the founding moves it out of ca.key at once now), then scans as before.
+Class (B39): every consensus group Xapiand opens with peers. Today only the root (src/cluster/membership_root.cc);
+B4's rf shard groups must open with snapshots too (Next, B38 design, step 1).
 
 2026-12-01 (35): fresh contributor; B36 done, the lead's msg on the cluster check (harness formation) acted on.
 B36 (Xapiand:6ee685d81): wide-search, index-delete, reader-views, testing, the site's api, changelog, internals and
@@ -1005,6 +1028,51 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 6. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
 7. The token join (M4) last; the cluster check's membership item (B8). B11, B13 as ruled.
 
+### B38 design (2026-12-01, contributor 36): the HTTP paths through the shard map
+
+What exists: `route_write`, `serve_forward_write`, `RpcWritePeers`, `LeaderHints` (src/cluster/write_route.*),
+`cluster::search` fan-out with `Nodes`/`LocalShards` (src/cluster/search.*), `ShardMap::shards/create/record`,
+`install_of`/`installs_of`. None is called from the HTTP side: `grep route_write\|cluster::search src/server
+src/database` is empty, and no node serves `forward_write`, `get`, `stats` or `search` (node.cc:232-234 serve
+departures, placement, joins only). Two journal hosts run per process: `ShardGroups` (src/database/shard_group.*,
+`.xapiand/journal`, every shard a lone voter, its own loop) and `cluster::Groups` (src/cluster/groups.*,
+`.xapiand/groups`, over the cluster transport; only the root uses it). An rf > 1 shard needs its group's frames on
+the cluster transport, so B4 is one host, not a bridge: the gap is that mechanism, not wiring.
+
+Call graph to build (one path, every node, a cluster of one included):
+```
+ write view (search_views.cc write_document_view, update/delete/restore/commit)
+   -> resolve_index_endpoints -> ShardMap::shards(index)  (record; create places shards from _settings)
+   -> this node leads the shard's group?  yes: DatabaseHandler as today, on the group (LocalWrites::serve)
+                                          no:  route_write(Relayed{verb,path,query,ct,accept,group,inc})
+                                               -> RpcWritePeers::forward -> peer serve_forward_write
+                                               -> peer LocalWrites::serve = the same view, in process
+ read view (retrieve_document_view, get): holder? local (prefix) / leader read (linearizable)
+                                          else get over the RPC to replica_order(map, shard)
+ search/count view -> cluster::search(map, RpcNodes, indexes, request) -> serve_stats/serve_search at holders
+```
+Steps and files:
+1. One group host (B4 core): `ShardGroups` opens a shard's group on `cluster::Groups` (its journal, loops and
+   transport) with the record's voters by `install_of`, `GroupOptions::snapshots` set (B39's lesson: a learner
+   past the log base installs); a cluster of one keeps rf 1 on the same host. Files: src/database/shard_group.*,
+   src/database/pool.*, src/cluster/groups.*, src/cluster/node.*, src/cluster/server.*, src/manager.*. A
+   lifecycle table first (shard group states x events: open, join as learner, install, promote, drop, close).
+2. Create places shards from `_settings` (`number_of_shards`, `number_of_replicas`): `record_index` (rf 1, one
+   shard, R69) becomes `ShardMap::create(index, shards, rf)`; the pool opens only the groups `installs_of` names
+   for this node. Files: src/database/pool.*, src/cluster/shard_map.*.
+3. `LocalWrites` over the view: a `Relayed` request run through `dispatch_request` on a synthetic `Request`
+   whose response is captured (status, content type, headers, body). Files: src/server/search_views.cc (and the
+   Request/response seam it needs, likely src/server/http_*.h: outside the set, a Blocked-on ask).
+4. Write views call `route_write` when this node does not lead; the node serves `forward_write` (node.cc
+   service). `ShardMap::forget` on redirect/unknown group. Files: src/server/search_views.cc,
+   src/database/handler.*, src/cluster/node.*.
+5. Reads: `get` served and called (replica_order); `linearizable` at the leader after its quorum probe.
+6. Search and count: `RpcNodes` over `stats`/`search`, `LocalShards` over the pool; search_view and count_view
+   call `cluster::search`; aggregations merge as the fan-out does. Files: src/cluster/search.*, rpc_methods.*,
+   src/server/search_views.cc.
+7. The cluster check (harness/cluster/run.sh check) read, search, aggregations, replay green at 3 and 5.
+Estimate: step 1 alone is a multi-round mechanism (high risk: durability, installs); 2-6 are about 1,500 lines.
+
 ## Dependencies at 2026-11-30
 
 | Contract | State | What it gates here |
@@ -1276,6 +1344,15 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | A6 | B31 (msg-9) at Xapiand:123c0288a: control 261201-133447-4b0b43 (port-unclaimed) failed as required on macOS, on the named-port line only (this host cannot share a port: the reactors bind without SO_REUSEPORT here); the test at the head 261201-133438-985b37 pending; the Linux run of the control is CI on quest/xapiand/cluster-b31-control. B8 at Xapiand:d9447088e: control 261201-123559-994da7 (nodes-unlisted) failed as required; tests 261201-123543-d70fb2 pending. Not met: the rest of A6 |
 
 ## Tasks for other agents
+
+- For Detent (consensus, found 2026-12-01 (36), B39): a learner's first snapshot flight always fails. In
+  `Driver::install_step` the first frame reaches `SnapshotChannel::receive` before any `run_one` tick, so Begin's
+  `Receiving.active` takes the channel's `now_` of 0; the `run_one(tick)` right after sets `now_` to the steady ms
+  and its timeout check (`now_ - active >= timeout_`) closes the session, dropping the queued Accepted. The leader's
+  flight then waits `snapshot_timeout` (60 s by default) before a second flight, which works. Repro: Xapiand
+  `cluster_server_root_grow_reopened` with the root's snapshot_timeout at 60000 (voters stay 1v 2l for 20 s).
+  Fix suggestion: tick the channel (or set `now_` from the tick) before the first receive. Xapiand's root works
+  around it with a 3 s install flight.
 
 Parallel writers pay only once the strata contracts exist. Once `group-core` and
 `journal-replaces-wal` land, `shard-map` and then `search` (after `shard-map`'s contract) are the
