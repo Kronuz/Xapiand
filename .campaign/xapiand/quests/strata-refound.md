@@ -46,6 +46,8 @@ Xapiand's `cluster` A9 makes, named in A1.
 - Lead (2026-12-01): completion-flush-device landed at completion:9ca83cc (msg-528): syncfs on Linux,
   F_FULLFSYNC on macOS, directory fsync on FreeBSD (no UFS cache flush). Still waiting:
   journal-flush-device (after faultlab's crash-model support) and consensus-create-from-capture.
+  faultlab-flush-device landed at faultlab:0d1d33d (msg-529): faultfs injects faults on flush_device
+  and models it; the build re-pins faultlab with completion:9ca83cc.
 
 ## May land early
 
