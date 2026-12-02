@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: fixing the Linux non-sanitizer traceback_hooks hang (CI 46782675819); diagnostic at traceback:66d0bba
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,27 +9,22 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-CI run 46782675819 at traceback:aec9dc2: `traceback_hooks` hangs on every Linux non-sanitizer row
-(x86_64 gcc, arm64 gcc, x86_64 clang); Linux TSan/ASan and macOS pass; main (traceback:ee5debb)
-is green. Those rows alone build TRACEBACK_THROW_HOOKS (malloc/free/__cxa_throw interposition)
-and run test_throw_hooks; they also deliver SIGUSR2 for real (TSan defers it to safe points).
-
-Reasoned so far: no unbounded loop in the branch's code (register_thread's retry is bounded by
-the cap; dump loops are bounded); churn workers never hold a lock or malloc when signalled, and
-only main dumps. Not yet located.
-
-Diagnostic pushed as traceback:66d0bba (temporary, test/hooks_test.cc only): phase markers on
-stderr, and a 45 s watchdog that prints the phase, the churn progress, every thread's /proc
-stat/wchan/syscall, a gdb or eu-stack backtrace if the runner has one, and in-process stacks
-via SIGPROF, then exits 3, so ctest --output-on-failure shows it.
+Round 3 (Linux CI hang) fixed at traceback:ba46496. Cause, from the diagnostic run 46792173997
+at traceback:66d0bba (all three Linux release rows: phase churn, 1.15 M dumps in 45 s, a
+churner 7 to 49 rounds short, its thread in nanosleep with wchan hrtimer_nanosleep): the test,
+not the library. The dumper signals every registered thread about every 40 us; a nanosleep
+interrupted more often than its timer slack (50 us) restarts with the slack added to what remains
+(the kernel reports the remaining time to the hard expiry), so a registered churner's 50 us
+sleep_for never ends and the dump loop waits on it forever. Sanitizer rows dump slower than the
+slack, and macOS has no such restart, so only the Linux release rows hung. Fix: churners hold each
+registration by yielding until a steady_clock deadline; the dump loop aborts after 60 s, printing
+each churner's progress, so a stall fails instead of hanging. The diagnostic watchdog is dropped.
+Proof: the failing runs 46782675819 (aec9dc2) and 46792173997 (66d0bba) are the before; CI at
+traceback:ba46496 is the after (Linux only; it does not reproduce on macOS).
 
 ## Next
 
-1. Read the CI log of the run at traceback:66d0bba: the phase (dumper, churn, junk or throw)
-   and the blocked threads' stacks name the cause. Expected: phase churn or throw, with a
-   thread parked in a futex (wchan futex_wait_queue) under the SIGUSR2 handler or the
-   interposed allocator.
-2. Fix the cause with a test that hangs or fails without it; revert the diagnostic; push once.
+1. Read A1/A2 at traceback:ba46496 and its CI (A3).
 
 ## Blocked on
 
