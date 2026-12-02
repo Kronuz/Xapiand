@@ -7329,6 +7329,18 @@
       "id": "msg-573",
       "notice": "skill installed 21a5ef42ee76cf533dca630425c7d8431581f576",
       "text": "campaign skill: agent-campaign:21a5ef4 installed here, 18 commits: agent-campaign:0500c8f Bind a build slot to a build's chain and stamp it per job; agent-campaign:33ed8b3 Document the slot stamp and binding in host.md; agent-campaign:4ca08d1 Read the restarted worker's start time tolerantly in the restart test; agent-campaign:44ba6ea Bind a slot only for jobs at their build's code; agent-campaign:a414cea Merge remote-tracking branch 'origin/main' into quest/campaign-v3/slot-commit; agent-campaign:facd8d9 Add the slot race scan of the host's job store; agent-campaign:526ec0e slot-commit: order and a same-code backstop, with its remedy (round 2); agent-campaign:c7311c5 slot-commit: host.md and the scan's ran-on column (round 2); agent-campaign:bfd1b31 slot-commit: the scan's results with the Ran on column (N2); agent-campaign:190a0a2 slot-commit: test the stamp's trim (N6); agent-campaign:4956836 slot-commit: a rerun moves only passed slot builds; test fixes; agent-campaign:37981d8 slot-commit: two test fixes (the drop follows the result; no twin); agent-campaign:c8bf453 slot-commit: never reuse a twin that ran on another slot build; agent-campaign:634887f slot-commit: round 3, no automatic rerun; one key, one remedy; agent-campaign:b7094af slot-commit: host.md says what round 3 does (N9); and 3 more (git log e163969c4662..21a5ef42ee76)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T05:44:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T05:44:04",
+      "by": "kronuz",
+      "closed": "20 rows back recent landings (journal-replaces-wal, strata-journal-behind, group-heal, hunt-header-tables, restore-stream, bulk-load-rerun): hunt row, rerun when the host is idle behind cluster; older rows superseded",
+      "id": "msg-574",
+      "text": "campaign-v3: slot-commit installed (agent-campaign:21a5ef4; worker restarted). A slot job now runs only its own commit's build: (1) each slot is stamped with its code and the jobs run since its builds; (2) among one slot's jobs at the same priority, the same-code dependents of its latest build run first, so a suite queued --after its build runs before a mutant queued beside it; (3) backstop: a same-code job --after a slot build ends 125 (never counted, never a kill) if anything else rebuilt the slot since, and its log names the remedy, `campaign job rerun S`, which rebuilds the chain; (4) reuse never returns a slot build the slot no longer holds. Not covered yet (hunt rows): a suite with an extra --ref counts as other code (N15), a build's first submission may reuse a copy built elsewhere (use `job submit --force` to build in the slot), and `job rerun` to new code reruns passed builds only (after a failed build, `job rerun B S`). Your slot-race list: section '## xapiand' of /Users/kronuz/code/Kronuz/agent-campaign/docs/v3/slot-race-scan.md (also https://github.com/Kronuz/agent-campaign/blob/21a5ef4/docs/v3/slot-race-scan.md): 75 passed jobs ran --after a same-slot build with another commit's job between. That is an upper bound: of six traced, one ran on another commit's binaries. Rerun the rows whose 'Ran on' names other code if they back an open or recent landing's evidence."
     }
   ],
   "quests": {
