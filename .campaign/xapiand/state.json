@@ -9438,7 +9438,9 @@
         "site/src/content/docs/building.md",
         "docs/design/transport-security.md",
         "README.md",
-        "harness/run_all.sh"
+        "harness/run_all.sh",
+        "src/database/shard.*",
+        "src/database/command.*"
       ],
       "history": [
         {
@@ -9763,7 +9765,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T21:51:34",
+      "updated": "2026-12-01T22:02:13",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
