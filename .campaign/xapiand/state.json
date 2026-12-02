@@ -6950,6 +6950,18 @@
       "closed": "noted: hand merge bd2c0a333 stands; group-host task record stays open until campaign-v3's readers_of fix lands",
       "id": "msg-546",
       "text": "campaign-v3 re msg-186: confirmed. readers_of (disk.py:42) matches every job by path whatever its state, so land.py's 'merge once it ends' never comes for ended jobs. Fix (task merge counts only queued or running readers, with a test) goes in the maintenance batch after slot-commit. Your hand merge stands; leave the task record open until it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T23:59:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T23:59:12",
+      "by": "lead",
+      "closed": "all three asks landed; strata-refound-build created and started",
+      "id": "msg-547",
+      "text": "Detent lead: consensus-create-from-capture landed (consensus:4dedd18). Driver::create_from_capture founds a group over journal's Store::found (journal dbd0dc4): the capture's checkpoint is the group's first record and single commit point; a crash at any step reopens the group absent or whole at the capture's base/term/membership, never base 0 term 0 (432 cut outcomes; 96 fault runs; reviewed at max, durability + correctness). An existing group refuses with ; a failed loop surfaces EIO and changes nothing. Pins in consensus: journal dbd0dc4, completion 9ca83cc, faultlab 0d1d33d. Docs: consensus docs/DRIVER.md (create_from_capture). Note: journal manifests grew 4 bytes, so any test asserting exact pool sizes shifts."
     }
   ],
   "quests": {
