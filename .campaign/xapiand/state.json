@@ -42627,18 +42627,52 @@
         "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/traceback-name-race",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T18:39:25",
+          "ci": {
+            "commit": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
+            "runs": [
+              46794460685
+            ]
+          },
+          "commit": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
+          "criteria": {
+            "A1": "261201-182203-18ce3a",
+            "A2": "261201-182205-b1a21d; fails without: 261201-162553-7f913a, 261201-165256-67ed4e, 261201-165300-d21743, 261201-165304-a532e4",
+            "A3": "CI green at 1335cbea9ecd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-182203-18ce3a",
+              "level": "light",
+              "seconds": 29.6,
+              "state": "done",
+              "what": "traceback-name-race check suite at 1335cbea9ecd"
+            }
+          ],
+          "final": true,
+          "from": "ee5debb3ae28a9e54407837bec054d9cab845684",
+          "reason": "",
+          "tested": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T18:25:26",
+      "updated": "2026-12-01T18:39:31",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {
