@@ -22,6 +22,12 @@ done
 # tls-required's build-test: each try resumes the slot's build past the 30-minute build cap.
 step "w1202-tls-build-test" -- campaign job rerun 261202-105020-247711
 
+# cluster with tls-required merged (Xapiand:516a095e1, guard fix 2e129cd76): the whole build and suite.
+step "w1202-cluster-tls-merged" -- campaign job submit --quest cluster --commit 2e129cd76f90d4f0e95bb17e2836e035da7e0aa1 --level light --minutes 150 \
+	--long "cold build and the suite" --slot cluster-tls-merged \
+	--what "cluster at the tls-required merge: build and whole suite (peers failed at the task's pre-R82 base)" \
+	-- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4'
+
 # Slot-race reruns at their original commits (msg-574; hunt.md).
 for j in 261121-020723-9399ae 261121-020724-73f7ef; do
 	step "w1202-slotrace-$j" -- campaign job rerun --commit a131ad2b22b6bae7fbc43f6cf70522c1fb1b350c "$j"
