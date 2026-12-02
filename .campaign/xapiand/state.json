@@ -42207,9 +42207,9 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T16:11:13",
+      "updated": "2026-12-01T16:30:45",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {
