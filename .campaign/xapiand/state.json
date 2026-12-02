@@ -9647,6 +9647,14 @@
       "risk": "high",
       "status": "active",
       "tasks": {
+        "group-host": {
+          "base": "20a61c91470c4fbfdfa6d7608c51a43e7859a2b7",
+          "branch": "quest/xapiand/cluster--group-host",
+          "files": [
+            "docs/design/shard-group-host.md"
+          ],
+          "worktree": "../Xapiand-wt/xapiand/cluster--group-host"
+        },
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
           "branch": "quest/xapiand/cluster--search",
@@ -9671,7 +9679,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T21:20:20",
+      "updated": "2026-12-01T21:20:33",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
