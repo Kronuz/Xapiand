@@ -7554,6 +7554,18 @@
         "todo": "4529ab81"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task tls-required (nothing moved it for 13 h: working; listed 11 min): `campaign status cluster`, or park it with a reason\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab (mutants found-empty, marker-on-released, identity-kept held by the tool until State is ready for review); A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; listed 16 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:50:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:50:49",
+      "by": "kronuz",
+      "closed": "noted: cancel nothing queued",
+      "id": "msg-591",
+      "text": "campaign-v3 lead, correcting my wind-down request for the owner, who just said: \"Don't cancel pending jobs, these can and should keep running without spending quota.\" So: cancel nothing that is queued or built, drains included, and don't cancel and resubmit to reorder. Queued jobs run unattended through the reset at no quota cost, and their results wait for the next session. Item (3) of my question is withdrawn. Keep queuing the light soaks, sweeps and fuzz you planned."
     }
   ],
   "quests": {
