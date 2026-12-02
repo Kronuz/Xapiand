@@ -3221,9 +3221,9 @@ static double metric(const std::string& name) {
 }
 
 // A search on `index` whose client leaves while it waits for the index's turn frees its reactor at once (T9): the
-// client's EOF requests its token, its turn wait ends, and its admission is let go while the turn is still held. The
-// cancel is counted in /:metrics. With `cached`, a search first loads the schema, so the wait is the search's own;
-// without, it is the schema's first load.
+// client's reset requests its token, its turn wait ends, and its admission is let go while the turn is still held.
+// The cancel is counted in /:metrics. With `cached`, a search first loads the schema, so the wait is the search's
+// own; without, it is the schema's first load. A leave is a reset: a FIN alone is a half-close, which is answered.
 static void client_leaves_a_search(const std::string& index, bool cached) {
 	create_index(index, 1);
 	if (cached) {
@@ -3245,6 +3245,8 @@ static void client_leaves_a_search(const std::string& index, bool cached) {
 	std::this_thread::sleep_for(200ms);
 	CHECK_EQ(requests_inflight(), 1u);   // the search waits for the held turn
 	const auto left = std::chrono::steady_clock::now();
+	const linger reset{1, 0};   // close() sends a reset, not a FIN
+	::setsockopt(fd, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset));
 	::close(fd);
 	CHECK(eventually([] { return requests_inflight() == 0; }, 2s));
 	const auto freed = std::chrono::steady_clock::now() - left;
@@ -3262,6 +3264,45 @@ static void test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted()
 static void test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled() {
 	Watchdog watchdog("a search whose client leaves in its first schema load", 60s);
 	client_leaves_a_search("left_cold_search", false);
+}
+
+// A count whose client half-closes while it waits for the index's turn is answered once the turn is free: the
+// FIN ends reading and cancels nothing, and /:metrics counts no cancel. A count, since K1's raw data is no object.
+static void test_a_count_whose_client_half_closes_is_answered() {
+	Watchdog watchdog("a count whose client half-closes", 60s);
+	const std::string index = "half_closed_count";
+	create_index(index, 1);
+	CHECK(success(call("SEARCH", "/" + index + "/?volatile", "{}")));
+	auto& pool = *manager()->database_pool;
+	auto entry = pin_index(pool, endpoints_of(index)[0].path, WRITE_QUIET);
+	Shard shard = use_index(entry, WRITE_QUIET);
+	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: a read takes the turn
+	const auto before = metric("xapiand_http_requests_cancelled");
+	CHECK_GE(before, 0.0);
+	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	const int fd = test_utils::connect_to(node_port.port());
+	CHECK_GE(fd, 0);
+	const std::string request = "COUNT /" + index + "/?volatile HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+	::send(fd, request.data(), request.size(), 0);
+	CHECK(eventually([] { return requests_inflight() == 1; }));
+	::shutdown(fd, SHUT_WR);
+	std::this_thread::sleep_for(300ms);   // the server reads the EOF while the count waits for its turn
+	CHECK_EQ(requests_inflight(), 1u);
+	hold.release();
+	timeval timeout{10, 0};
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	std::string response;
+	char buf[4096];
+	ssize_t n;
+	while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+		response.append(buf, static_cast<std::size_t>(n));
+	}
+	::close(fd);
+	std::fprintf(stderr, "  the half-closed count was answered: %s\n", response.substr(0, response.find('\r')).c_str());
+	CHECK_EQ(response.substr(0, 12), "HTTP/1.1 200");
+	CHECK(response.find("\"total\":1") != std::string::npos);
+	CHECK(eventually([] { return requests_inflight() == 0; }, 2s));
+	CHECK_EQ(metric("xapiand_http_requests_cancelled"), before);
 }
 
 // Both admission peaks rise under load and /:metrics shows them (T8): writers that wait for a held turn fill the
@@ -4048,6 +4089,7 @@ int main(int argc, char** argv) {
 		{"test_ids_route_by_bucket", test_ids_route_by_bucket},
 		{"test_a_dump_and_restore_keeps_every_id", test_a_dump_and_restore_keeps_every_id},
 		{"test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted", test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted},
+		{"test_a_count_whose_client_half_closes_is_answered", test_a_count_whose_client_half_closes_is_answered},
 		{"test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled", test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled},
 		{"test_the_admission_peaks_rise_under_load", test_the_admission_peaks_rise_under_load},
 		{"test_ack_quorum_answers_once_applied", test_ack_quorum_answers_once_applied},
