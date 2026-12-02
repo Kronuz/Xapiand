@@ -12930,6 +12930,35 @@
       "updated": "2026-11-11T12:09:39",
       "worktree": ""
     },
+    "datetime-isdigit": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "*.cc",
+        "*.h",
+        "test/**",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../datetime",
+      "risk": "normal",
+      "status": "planned",
+      "title": "datetime classifies digits on unsigned chars",
+      "updated": "2026-12-01T16:10:09"
+    },
     "datetime-range-zone": {
       "accepted": {
         "correctness": {
