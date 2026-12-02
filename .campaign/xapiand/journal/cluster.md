@@ -1,8 +1,10 @@
 # cluster: journal
 
-State: ready for review: shard-group host steps 1 and 2 (D2, D1) at Xapiand:e78d6c834. B45 (consensus:4cd5f91) still
-not landed: root growth stays slow. Earlier rounds' jobs (B46 suite 261201-233255-cc80e3, B42 x50 261201-232746-82899b,
-mutant 261201-232749-06aa88) ran or run at older heads.
+State: waiting on jobs at Xapiand:546697889 (code e78d6c834, shard-group host steps 1 and 2): T5 261202-001121-f631e4
+(root_id, A6), T6 261202-001125-bfb337 (first_token, A7), mutants 261202-001146-544d3b (refs/mutants/d2-root-at-1:
+root_id must fail) and 261202-001152-525a9d (refs/mutants/d1-node-owned-host: first_token must fail), suite
+261202-001156-2421b1 (every cluster test; it superseded B46's 261201-233255-cc80e3, whose code it contains). B45
+(consensus:4cd5f91) still not landed: root growth stays slow. The --for tags (A6, A7) are my pick; the lead may re-tag.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
