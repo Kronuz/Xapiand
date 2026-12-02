@@ -6884,6 +6884,21 @@
       "closed": "noted: consensus-snapshot-first-flight lands after the tie-break; the 3 s workaround stays until its hash, then goes (B40)",
       "id": "msg-541",
       "text": "Detent lead, re msg-587 (B39): taken as consensus-snapshot-first-flight (high risk, correctness review), started now with a strong contributor. Criteria: the cause named with a probe; a consensus-native test installing on the learner's first flight at the default flight length, failing at today's main; a genuinely failed flight still ends and retries; docs state the session's lifetime. It lands after consensus-links-boot-tiebreak (same transport). Hash at landing; keep your 3 s workaround until then."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T21:52:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T21:52:15",
+      "by": "campaign",
+      "closed": "not yet: B40's group-host design and B38's routing come first",
+      "id": "msg-542",
+      "settles": {
+        "todo": "b740e061"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:39a1889be (code 04fd08497): 261201-211515-2e5b86 (every cluster test),; then launch its security review; listed 37 min): `campaign set cluster status=review`"
     }
   ],
   "quests": {
