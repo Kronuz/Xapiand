@@ -9,7 +9,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T1 done: strata docs/design/refound.md at strata:04bf2d34 (quest/xapiand/strata-refound).
+T1 done: strata docs/design/refound.md at strata:645cbac7 (quest/xapiand/strata-refound).
 
 ## Next
 
@@ -41,7 +41,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] strata `docs/design/refound.md` at strata:04bf2d34: D1 identity table, D2 marker, Lifecycle table (states x exit events, restart findings), "Why an old copy never votes", Contracts (`refound`, `refound_pending`, `refound_finish`) |
+| A1 | [artifact] strata `docs/design/refound.md` at strata:645cbac7: D1 identity table, D2 marker, Lifecycle table (states x exit events, restart findings), "Why an old copy never votes", Contracts (`refound`, `refound_pending`, `refound_finish`) |
 | A2 | [artifact] same file, Checks C1-C6 with mutants: crash at every step (`marker-after-delete`, `marker-unsynced`, `id-only`, `plain-capture`), old copy refused (`identity-kept`), records identical (`found-empty`, `close-unwaited`), refusals (`voters-unchecked`) |
 | A3 | pending: the design review's acceptance (lead) |
 
