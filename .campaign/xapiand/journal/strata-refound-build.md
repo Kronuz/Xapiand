@@ -1,13 +1,32 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 round 1 at strata:c43ae091; Blocked on lead: the plain-mode found, group_footprint's leftover, A5's job length)
+State: waiting on jobs 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged into the head strata:7a820055; A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
 status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
+## Pin prefix
+
+Tip strata:daa10de8 on branch quest/xapiand/strata-refound-build-pins (from main strata:f833f5ef):
+strata:7b702687 the four pins (74c33edc's content), strata:a1501e98 the PosixIO migration
+(2163bb2f's), strata:dada5300 reopen_damaged (c43ae091's), strata:daa10de8 group_footprint's
+warm-up (ruling 2). Merged into the quest branch at strata:aaec5d22, so the tip is an ancestor of
+the head; the merge's tree differs from strata:c43ae091 only in footprint_test.cc.
+Whole build and ctest at the tip: 261202-071828-6d434c (slot strata-refound-pins). Footprint's
+printed numbers: probe 261202-071834-c35b27. The lead lands it with `--upto daa10de8`.
+
 ## Doing
+
+T2 part 3 (this session): the pin prefix (above); A3 `records` and A2 `old-copy` with mutants
+`found-empty`, `marker-on-released`, `identity-kept` at strata:7a820055 (not yet built: the host
+sat at load 54, so the first build is probe 261202-071857-a0efcc, slot strata-refound-a23); A5's
+four APFS jobs queued (exclusive, 250 groups per arm, full mode, `--inputs` the bench and headers):
+261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Untagged:
+`--for A5` is held until State is ready for review; they are measurements and carry by inputs.
+
+Round 1 (part 2):
 
 T2 (design step 3) round 1 at strata:c7bf2221, pushed:
 - strata:d7e4e353 Left, `refound_pending`, `refound_finish`; the marker's codec in refound_marker.hh.
@@ -27,12 +46,13 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Local C1 mutants (seven), then queue the round's evidence once (A1 sweep and mutants, A4
-   cases and mutants, A5 at exclusive) and `campaign verify strata-refound-build`.
-2. A2 (C2 (a), (b), mutant `identity-kept`) and A3 (C3 digests, learners, lifetime points,
-   mutants `found-empty`, `marker-on-released`): tests not built; the next round.
-3. A5's ext4 half is owed (the Linux VM; never Detent's VMs).
-4. Job 261202-045707-176f47 (build and ctest at strata:2163bb2f): record its result.
+1. Read probe 261202-071857-a0efcc (records, old-copy); fix until both pass; then the three new
+   mutants locally, and C3's `refound` at every lifetime `points` event (not written yet).
+2. Read round 1's jobs at strata:c43ae091 as they end (a mutant counts only if it built: check
+   for FAILED or error lines before calling it killed); record verdicts below the Evidence table.
+3. Read the pin prefix's build-test and footprint probe; record the retained bytes per peak group.
+4. When A2/A3 pass locally: State ready for review at the head, then the round's evidence once
+   (A1-A4 tagged, `campaign verify`); A5's rows cite the four APFS jobs.
 
 ## Findings
 
@@ -96,7 +116,7 @@ Recommend (a): the found's atomicity is the journal's promise, and (b) would hid
 the journal should not produce. Until then `group_refound_crash_plain` fails on main's contract,
 and the plain mutants run against `crash plain two power equal`, which passes.
 
-Lead: group_footprint's leftover (Findings) is journal's TurnLog pools and two hash tables'
+Resolved by ruling 2 (the warm-up, strata:daa10de8): Lead: group_footprint's leftover (Findings) is journal's TurnLog pools and two hash tables'
 capacity, kept past the groups. Options: (a) Detent's journal releases or bounds the TurnLog
 node pool and stage vectors as groups leave (the bound stays zero); (b) the test warms the host
 first with 2x COUNT rows opened, closed and destroyed, as it warms the schedulers, so the windows
@@ -104,7 +124,17 @@ compare like with like. Recommend (a) for the 8192 B node pool (it grows with li
 many-indexes cost), (b) for the two rehashes. No change made; the build-test fails on it until
 then.
 
-Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
+Lead: A5's ext4 half. The quest's A5 names "ext4 (the Linux VM)" but no recipe or job path for
+it, and `campaign job submit` has no VM option; the strata Linux VM guest (D122) has no documented
+way in for a contributor, and Detent's VMs are off limits. Options: (a) the lead names the VM's
+job path (QUIET_VM pattern, guest checkout); (b) the lead runs the four ext4 rows; (c) A5 accepts
+APFS only for this landing and ext4 follows. Recommend (a). APFS's four jobs are queued.
+
+Lead: `group_refound_crash_plain` fails on Detent's side until `consensus:create-from-capture`'s
+plain power cut is all-or-nothing (ruling 1, cuts 53-74 of `crash plain two power distinct`);
+the plain mutants run on `crash plain two power equal`.
+
+Superseded by ruling 3 (A5 runs as exclusive jobs under the cap): Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
 defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
 loaded host: 720 ms per group re-found plus 400 ms open, serial, full mode) may exceed 10
 minutes. Options: (a) `--long` and accept A5 after landing; (b) run it myself under `quiet
@@ -139,6 +169,19 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- The pin prefix is a new branch from main with the pin commits cherry-picked and the warm-up on
+  top, merged into the quest branch (no history rewritten); its jobs use their own slot so they do
+  not queue behind the quest slot's round.
+- group_footprint warms to the run's peak, min(COUNT, 256) rows + COUNT groups (2x COUNT at the
+  default), with bare rows opened, written, closed and destroyed; the destroyed bound is 0 B.
+- C2 (b) models the transport's hello in the world (`admits`, validate_hello on both ends'
+  cluster and configuration identities), with the copy at node 1's address (`speaks_as`): the
+  world has no transport of its own, and the design names the hello as what refuses the copy.
+- C2 runs with equal ids: the world routes one group id, and equal ids are the case where the
+  copy's frames reach the new group at all. C3's learners likewise run with equal ids.
+- `marker-on-released` is killed by `released`, whose check "the marker's bundle covers the placed
+  write" is the case the mutant breaks.
 
 - R's identity check refuses a target whose configuration identity or journal identity equals
   the old group's; an equal cluster identity alone is not refused (the configuration identity
