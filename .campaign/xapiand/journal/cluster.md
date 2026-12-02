@@ -1,11 +1,39 @@
 # cluster: journal
 
-State: step 3 partial, round 41 (B54): waiting on jobs 261202-044744-0467f5 (root_grow and root_grow_reopened at
-the fix, Xapiand:ab2b4e595) and 261202-044758-7b27ea (root_grow at the fix reverted, refs/mutants/b54-wire-at-bind,
-must fail). Cause found in our code (Doing 41). The pin move waits on strata-refound-build's pin (B54's rulings).
+State: step 3 partial, round 42: B54 closed (0467f5 passed, 7b27ea failed as required); suite at its fix 81 of
+82, the one failure root-caused and fixed (Doing 42); T1 built. Next: the A15 round (Next for step 3, item 3).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-02 (42): fresh contributor; the suite at B54's fix, T1, the A15 jobs without the pin.
+- B54 closed: root_grow and root_grow_reopened pass at Xapiand:ab2b4e595 (261202-044744-0467f5); root_grow fails at
+  refs/mutants/b54-wire-at-bind (261202-044758-7b27ea).
+- Cluster suite at Xapiand:2bd7b9542 (B54's fix), probe 261202-052123-77ae23: 81 of 82 (13 failed at e78d6c834).
+  The one failure, cluster_process_admission "the copy opens no journal host": the copy holds an empty
+  `.xapiand/groups`. Probe (.scratch/xapiand/cluster-r42/probe_process.py, admission-probe.log): the copy holds no
+  root replica (no `.xapiand/root`), and the directory is empty. Cause: `DatabasePool::set_groups` (round 39, was
+  set_journal) creates the host's directory at start for its device and inode (J1b's another-spelling refusal),
+  as set_journal made `.xapiand/journal`; the host never opened. Not B38, not B45, not a host open: the check's
+  proxy was too strict. Fixed in the test (Xapiand:2947cef59): the directory holds nothing (ruling R82). Passed
+  locally after.
+- T1 (Xapiand:f031a901a), tests/test_index_delete.cc `test_a_power_cut_at_each_marker_step_keeps_the_marker_first`:
+  `PowerCut`: markers on faultlab's faultfs (one filesystem), the directories the pool makes (`directory_ops`) on
+  the disk and in a model that loses, at a power cut, each one made since its parent's last sync, with all under
+  it; `power_off_after(k)` cuts every marker and directory step (a model step checks the power, its sync is a
+  faultfs mutation); `crash()` keeps only synced names and bytes (names/sizes durable, epochs none) and the disk
+  follows. A fake `IndexRecords` names group 42 (43 after its drop). Create (then a commit and a clean close: the
+  last point is the close's power loss): the retried create founds 42 and keeps the committed write. Drop: the
+  index is whole (the retry deletes it) or gone; 42 is not held; a create founds 43 with no document. 22 cuts,
+  79 checks, pass locally. Mutant specs (.scratch/xapiand/cluster-r42/*.json, made by mutant.py with no checkout):
+  t1-row-before-marker (found writes no marker; the open writes it after `stored()`), t1-no-ancestor-sync,
+  t1-no-tombstone.
+- Found for step 4 (T4, D8), not tested here: a power cut between the tombstone's write and the move leaves a
+  tombstone over a whole index; the pool then answers not_available ("being deleted") to the open and to the
+  client's retried drop (its pin is DB_OPEN), until D8's reconcile finishes the steps. The faultfs model cannot
+  cut between them (the move is on the disk). Also: faultfs models full flushes; under the default plain flush on
+  macOS a directory sync persists nothing across a power cut (D177's choice), so T1 holds under
+  `--full-flush-ordering`.
 
 2026-12-02 (41): fresh contributor, B51's pin move and round; the lead's message (round 41): root_grow once at
 bd2c0a333 (e78d6c834's parent) and once at e78d6c834 under quiet light before any x50.
@@ -142,29 +170,24 @@ f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for ho
   Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
 
 Next for step 3 (the next contributor):
-0. Read jobs 261202-044744-0467f5 (must pass) and 261202-044758-7b27ea (must fail) for B54's fix; then the cluster
-   suite once. The pin follows strata-refound-build's pin commit (strata:74c33edc forwards flush_device); bulk loops in
-   Groups, one loop; faultlab 0d1d33d with it (B54 rulings).
+0. Done (42): B54 closed; the suite at its fix 81 of 82, the admission check fixed (R82).
 1. The write loss: its fix is completion's (Blocked on). After the lead's answer, rerun the speed gate (.scratch/
    xapiand/cluster-step3/probes/ab.sh, arms e78d6c834 head inline) at the fix.
 2. B51 (round 41 state): the pin move is parked at refs/probes/r41-pin (Xapiand:bd12bb1ad; cherry-pick it). It
-   builds once strata forwards `flush_device` (Blocked on) and the bulk loops are wired (Doing 41). Then, at the pin:
-   root_grow_reopened x50 (bar 0 of 50), cold_lagging x10 with the boot-refusal log lines grepped into the job's
-   output, `cluster_membership_gate`, and the single-write A/B (.scratch/xapiand/cluster-step3/probes/ab.sh; arms
-   head3 = the pre-pin code, the pin, head3 again as the A/A, under quiet strict).
-3. T1 (found and close under faultfs): marker IO through `set_marker_io` (faultlab io over a faultfs directory),
-   the chain through `directory_ops` with a model that drops a directory whose parent was not synced; mutants: row
-   before marker, no ancestor sync, no tombstone.
+   waits for strata-refound-build's pin commit (strata:74c33edc forwards `flush_device`; the lead says when it
+   lands), with the bulk loops in Groups (one loop) and faultlab 0d1d33d. Then, at the pin: root_grow_reopened
+   x50 (bar 0 of 50), cold_lagging x10 with the boot-refusal log lines grepped into the job's output,
+   `cluster_membership_gate`, the suite, and the single-write A/B (.scratch/xapiand/cluster-step3/probes/ab.sh).
+3. The A15 round without the pin (round 42, Evidence and State name the jobs): T1 (test_index_delete power_cut)
+   with mutants t1-row-before-marker, t1-no-ancestor-sync, t1-no-tombstone; T5 root_id (t5-root-at-1), T6
+   first_token (t6-node-owned-host), T7 journal_layout (t7-journal-unrefused), T12 stored_closed
+   (t12-grouptable: Groups' GroupTable back), B47 root_layout (b47-exit-70). Specs in
+   .scratch/xapiand/cluster-r42/*.json; refs/mutants/<name> made by .scratch/xapiand/cluster-r42/mutant.py on the
+   round's head. A mutant passing its test is a weak test: fix the test, never the mutant.
 4. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
    ruling R76 below. The pool's wake hook is not installed (R77).
-5. T5's mutant (coordinator, 2026-12-02): job 261202-001146-544d3b (refs/mutants/d2-root-at-1) hung to quiet's
-   deadline after "group 1 did not open". Read probe 261202-021402-464f74 (the same mutant on d4152b529): if it
-   fails within seconds, submit it as `--fails-without --for A15`. T6's mutant job 261202-001152-525a9d
-   (refs/mutants/d1-node-owned-host) also hung to the deadline. Both tests now run their blocking steps under
-   `within(bound, what, f)` (test_cluster_node.cc), which ends the test failed when a step does not return: T5's
-   stand-in block, the root's stop and the legacy start (30 s each), T6's closed node's stop (10 s). Rebase both
-   mutants on the new head and submit each `--fails-without --for A15`.
-6. Mutants for T7, T12 (refs: Groups' GroupTable back), B47's test, the holds/delete_group host opens; then the round: `--fails-without --for A15` for each, T5/T6 retagged A15.
+5. Step 4 (T4): a tombstone over a whole index (a cut between the tombstone and the move) answers not_available
+   to the open and to the retried drop until D8's reconcile (Doing 42).
 
 2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
 - D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
@@ -1323,8 +1346,6 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Steps 1-2 regression (B54): cause found, fix Xapiand:ab2b4e595, its jobs pending (State). If 0467f5 passes and
-  7b27ea fails, it closes; then rerun the cluster suite (13 failures at e78d6c834, job 261202-001156-2421b1).
 - B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
   pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
   wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
@@ -1647,6 +1668,12 @@ Not yet.
   `FlushMode::full` (B41 Q2) is not changed here.
 - R81 (round 39): a TLS-off build no longer links (the pool calls cluster::Groups); D189 removes that build
   (task tls-required, not merged yet).
+- R82 (round 42): "the copy opens no journal host" means the host's open (turn logs, the delay before a hello),
+  not the directory: `set_groups` makes it empty at start for J1b's identity, as set_journal made
+  `.xapiand/journal`. The admission and leader_changes copies check the directory holds nothing. Not chosen: a
+  pool that makes no directory, which needs J1b's another-spelling refusal for a journal not yet created (a
+  symlink to it, a case-folded name). Lead may overturn: then the pool resolves the journal's identity at each
+  miss and J1b's test spells a journal that does not exist yet.
 
 - R73 (D1, round 38): the manager owns `Groups`, but its host does not open at construction. M7's process tests
   (A11: "the copy opens no journal host", test_cluster_process.py:976 and :1051) require a refused copy to create
