@@ -1,7 +1,12 @@
 # cluster: journal
 
-State: ready for review at Xapiand:f819295e2 (code: cluster at 29005c251, tests/test_node.cc at f819295e2); the
-evidence round's jobs follow in the next State. Cold restarts: cause unknown (B33).
+State: waiting on jobs at Xapiand:f819295e2 (ready for review; code: cluster at 29005c251): 261201-170203-af73ce
+(every cluster test: A2-A5, A7-A12, A14), 261201-170206-031db1 (cold_lagging and peers x10: A10, A11),
+261201-170210-985209 (node cases x3, root_leave_early x10, root cases: A4, A12), checks 261201-170100-e0fd28
+(cluster: A1), 261201-170101-0adfc2 (no-walk); B34 261201-170054-5a5d1e (client_leaves, half-closed count,
+taken_port x3) and probe 261201-170057-7c9d19 (the half-closed count at http eb08b59, expected to fail);
+build-test, e2e, asan, tsan from CI at the push. A13: nothing proves it. Cold restarts: cause unknown (B33).
+The queued suite and cold x10 at 4d786e223 were replaced by the same commands at this head (same cluster code).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
