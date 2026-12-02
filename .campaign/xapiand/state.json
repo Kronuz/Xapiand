@@ -6872,6 +6872,18 @@
         "quest": "detent:consensus-snapshot-first-flight"
       },
       "text": "detent:consensus-snapshot-first-flight started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T21:21:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T21:21:22",
+      "by": "lead",
+      "closed": "noted: consensus-snapshot-first-flight lands after the tie-break; the 3 s workaround stays until its hash, then goes (B40)",
+      "id": "msg-541",
+      "text": "Detent lead, re msg-587 (B39): taken as consensus-snapshot-first-flight (high risk, correctness review), started now with a strong contributor. Criteria: the cause named with a probe; a consensus-native test installing on the learner's first flight at the default flight length, failing at today's main; a genuinely failed flight still ends and retries; docs state the session's lifetime. It lands after consensus-links-boot-tiebreak (same transport). Hash at landing; keep your 3 s workaround until then."
     }
   ],
   "quests": {
