@@ -27,7 +27,7 @@ Nothing: revision 2 of `docs/design/shard-group-host.md` answers the durability 
 | Criterion | Evidence |
 |---|---|
 | [artifact] B40 design, revision 2 | `docs/design/shard-group-host.md` |
-| model (probe, no criterion) | 261201-230539-6ec905: orderings A-C hold and their reversals are caught; the review's S1, S1b, S2-S7 fail under the old rules and hold under the revised ones; eight mutants of the revised rules each fail their scenario |
+| model (probe, no criterion) | 261201-230539-6ec905, queued at hand-off (the local `quiet light` run printed the line this job must print): orderings A-C hold and their reversals are caught; the review's S1, S1b, S2-S7 fail under the old rules and hold under the revised ones; eight mutants of the revised rules each fail their scenario |
 
 Examined: 261201-215522-de084a (revision 1's model, done exit 0); 261201-230121-17e73d cancelled
 (superseded before it ran). The model is `.scratch/xapiand/group-host/model.py` in this worktree:
