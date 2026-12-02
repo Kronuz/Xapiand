@@ -1,9 +1,9 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:609cafa92 (code a8299fc43, B42): 261201-232746-82899b (root_grow_reopened x50,
-A10), mutant 261201-232749-06aa88 (refs/mutants/b42-lazy-host: root_grow must fail), suite 261201-232758-f9b58c
-(every cluster test). Probe 261201-223333-8cb472 (x30 at the trace) cancelled after 55 min queued; the failure was
-reproduced locally instead (.scratch/xapiand/b42-trace/t2, 4 of 4).
+State: blocked on consensus:4cd5f91 landing (B45). B42 root-caused (Doing (37)): consensus's first-flight close.
+Jobs queued at Xapiand:609cafa92 before B45 arrived: 261201-232746-82899b (root_grow_reopened x50), mutant
+261201-232749-06aa88 (refs/mutants/b42-lazy-host), suite 261201-232758-f9b58c. Next round at the hash: the pin move,
+the root's flight back to the default, root_grow_reopened x50 and the suite.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -39,6 +39,19 @@ frames), Begin 2 comes 3.0 s later and installs. Detent's consensus-snapshot-fir
 Mutant refs/mutants/b42-lazy-host (Xapiand:55608cfa1, prepare_host a no-op): root_grow's `groups()->opened()` checks
 fail. Process test: the hot copy leaves out node2's journal (opened now at admission), so "the copy opens no journal
 host" still tests the copy.
+B45 (lead, 2026-12-01, msg-545): Detent confirmed the cause from this trace: Begin 1 is stamped at the channel's clock 0
+and run_one cancels it as idle before its Accepted leaves; fix consensus:4cd5f91, approved, lands after
+consensus-links-boot-tiebreak. No consensus workaround here. The trace (Xapiand:ffb416a58, 2d379a8bc: Replica's Driver
+fields, Groups' transfer counters, root_grow_reopened's sampler printing on failure only) stays as a diagnostic: a few
+atomics and fields, and it is what named the cause.
+The process failures in suite 261201-211515-2e5b86, checked against the tests: no separate cause. cold_lagging and
+peers wait for each joiner's `root/incarnation` file (written when the learner's replica opens, before its install)
+and then sleep 3 s for the promotion; with the lost first flight the second learner is still a learner when nodes 2
+and 3 stop, so voters are {1, 2} and node 3 restarted beside node 1 has no quorum: every later check there follows
+(not admitted, no `stale`, the cold start). founder_emptied waits the same way then sleeps 5 s: node 5's replica is
+open but not installed, so it does not hold the CA bytes yet ("every root member holds them" lists node1-4); its other
+checks pass. three: the root not three voters in time. All four end with consensus:4cd5f91. Recommendation for the
+next round: those waits read the promotion (a voter field in GET / or a log line) instead of a fixed sleep.
 
 2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
 design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
@@ -1121,6 +1134,13 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- consensus:4cd5f91 landing (B45). Then: the pin move, the root's flight back to the default, root_grow_reopened
+  x50 and the suite.
+- Ruling asked: keep or drop Xapiand:a8299fc43 (a member opens its journal host before it hosts). It is not a
+  consensus workaround: it takes the host's first open (turn-log preallocation, 1.4-2.5 s on a loaded disk, measured
+  by prints in join) off every learner's path, root and shard groups alike, and holds after 4cd5f91. Measured under a
+  disk-write loop: learner named-to-open 0.58-0.87 s before, 0.10-0.19 s after. Recommendation: keep (its evidence is
+  queued); drop is `git revert a8299fc43` with the root_grow and process-test lines it changed.
 - B42, consensus's part (Detent, consensus-snapshot-first-flight, msg-587): each root learner still loses its first
   install flight (3 s with the workaround). Evidence (.scratch/xapiand/b42-trace/t2/run1.log, node 2): its replica
   opens at 5407 ms, Groups hands Begin 1 to Driver::transfer at 5517 ms (taken 1; unhosted 0, gated 0, Driver dropped
