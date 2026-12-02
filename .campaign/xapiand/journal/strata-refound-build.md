@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged into the head strata:7a820055; A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
+State: waiting on jobs 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:4ef693d0; A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -125,11 +125,14 @@ compare like with like. Recommend (a) for the 8192 B node pool (it grows with li
 many-indexes cost), (b) for the two rehashes. No change made; the build-test fails on it until
 then.
 
-Lead: A5's ext4 half. The quest's A5 names "ext4 (the Linux VM)" but no recipe or job path for
-it, and `campaign job submit` has no VM option; the strata Linux VM guest (D122) has no documented
-way in for a contributor, and Detent's VMs are off limits. Options: (a) the lead names the VM's
-job path (QUIET_VM pattern, guest checkout); (b) the lead runs the four ext4 rows; (c) A5 accepts
-APFS only for this landing and ext4 follows. Recommend (a). APFS's four jobs are queued.
+Resolved by the lead (2026-12-02: strata's own QEMU Linux VM, BENCHMARKS.md item 4): A5's ext4
+half. bench/refound/vm.sh (strata:4ef693d0) drives document-gate's Linux VM (port 18782, never
+Detent's 18762/18763): 8 vCPU, 16 GiB, HVF `-cpu host`, virtio disk `cache=none,discard=unmap,
+detect-zeroes=unmap`; each run prints uname, the root mount's file system and options, and a 4
+KiB fsync latency (median, p90, p99 of 200) before both arms. Jobs, all exclusive: the first
+in-VM build 261202-072859-ca173f (`--long`, 30 min: strata's first build in that VM may pass 10),
+then runs 261202-072905-d96711, 261202-072910-dbf9b9, 261202-072916-c8b3bf, 261202-072922-ee3e71
+(250 groups per arm, full mode, after the build).
 
 Lead: `group_refound_crash_plain` fails on Detent's side until `consensus:create-from-capture`'s
 plain power cut is all-or-nothing (ruling 1, cuts 53-74 of `crash plain two power distinct`);
