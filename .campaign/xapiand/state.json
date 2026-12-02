@@ -40990,7 +40990,8 @@
         "CMakeLists.txt",
         "docs/design/refound/**",
         "include/strata/core/counted_io.hh",
-        "test/**"
+        "test/**",
+        "bench/**"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-refound-build",
       "landed": [],
@@ -41004,7 +41005,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-02T00:37:03",
+      "updated": "2026-12-02T04:40:20",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
