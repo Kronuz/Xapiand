@@ -47,7 +47,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | [artifact] strata `docs/design/refound.md`, Checks C1-C6, each mutant named with its case; model job 261201-170029-f845b6 (passed at strata:f833f5ef): the design passes plain and full modes on one and two devices, and the nine mutants the Model paragraph names die (they are the future tests' names, not code at this commit) |
 | A3 | pending: the design re-review's acceptance (lead) |
 
-Suite at strata:f833f5ef: 261201-165451-c279a8 (queued; docs-only change).
+Suite at strata:f833f5ef: 261201-170550-4c89df (queued; docs-only change). Model rev 3: 261201-170029-f845b6 (queued; passed locally under quiet light).
 Examined: the review's probes 261201-164042-151b15, 261201-164356-2c71a5 (strata:645cbac7; the
 design then failed plain mode, F1). The model is `.scratch/xapiand/strata-refound/refound_model.py`
 in the strata worktree (ignored; the review's switch model extended with F3 and F4 parts).
