@@ -13013,9 +13013,9 @@
       "provides": [],
       "repo": "../datetime",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "datetime classifies digits on unsigned chars",
-      "updated": "2026-12-01T16:34:26",
+      "updated": "2026-12-01T16:35:11",
       "worktree": "../datetime-wt/xapiand/datetime-isdigit"
     },
     "datetime-range-zone": {
