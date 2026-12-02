@@ -6823,7 +6823,6 @@
       "consumes": [],
       "files": [
         "tests/test_loop_yield.cc",
-        "tests/test_node.cc",
         "harness/lua_bounds.py",
         "harness/gate7c_rows.sh",
         "docs/perf/arm64-flakes.md"
@@ -6841,7 +6840,7 @@
       "until": [
         "clean-close"
       ],
-      "updated": "2026-12-01T07:06:36",
+      "updated": "2026-12-01T16:28:57",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
