@@ -40634,6 +40634,54 @@
       "updated": "2026-12-01T17:21:35",
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
+    "strata-refound-build": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "none",
+          "minutes": 1,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "none",
+          "minutes": 1,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/refound*.hh",
+        "include/strata/group/group.hh",
+        "include/strata/group/install.hh",
+        "test/group/test_refound*",
+        "test/group/refound*",
+        "test/group/CMakeLists.txt",
+        "docs/mechanisms/refound.md",
+        "docs/design/refound.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "Phase 7b",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata re-founds a group from its checkpoint (build)",
+      "updated": "2026-12-02T00:00:12"
+    },
     "strict-text": {
       "accepted": {
         "correctness": {
