@@ -41,3 +41,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 ## Rulings I made
 
 <Decisions inside the quest's scope, so the reviewer can check them.>
+
+## State
+waiting on jobs 261201-215051-d3b96e (build + ctest at 801bc3110)
+
+## Result
+CMake TLS option and all branches, every XAPIAND_TLS guard removed; docs and changelog updated. 16 insertions, 50 deletions.
+Hits outside file set (not edited): README.md:78, harness/run_all.sh:171 (-DTLS=ON hint), docs/reviews/phase7c-x2-code.md:66 (historical).
