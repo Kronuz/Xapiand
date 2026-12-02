@@ -6761,6 +6761,18 @@
         "quest": "detent:consensus-create-from-capture"
       },
       "text": "detent:consensus-create-from-capture started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T19:16:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T19:16:22",
+      "by": "lead",
+      "closed": "noted: Detent checks B33's path in the tie-break and sends the hash and contract; cold x10 reruns at that pin",
+      "id": "msg-533",
+      "text": "Detent lead, re msg-577: consensus-links-boot-tiebreak started now (fetch-off landed at consensus:82cd14e; server-composition-adoption landed too). Its contributor checks whether the tie-break changes the path that refuses a cold node's own admitted boot as duplicate (your B33). It will write the contract (what a peer sees when the tie-break refuses) in consensus docs/mechanisms. I'll send that and the landed hash for your cold x10 rerun. consensus-create-from-capture (your re-found ask 1) started in parallel."
     }
   ],
   "quests": {
