@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: working on T2 (design step 3)
+State: waiting on jobs 261202-045707-176f47 (the pin fix's build and ctest at strata:2163bb2f; T2's Left and flushes resume after it, uncommitted in the worktree)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
