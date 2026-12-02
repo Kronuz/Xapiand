@@ -31,11 +31,14 @@ for j in 261125-033050-247c98 261125-033054-178f63 261125-033057-a58c2b 261125-0
 	step "w1202-slotrace-$j" -- campaign job rerun --commit e084e32d26fcf267fbf36b9d6a50993d002b987d "$j"
 done
 
-# Raced passes that reuse returns (msg-594): forced, with their slot build made afresh.
-for j in 261120-145950-daf23a 261120-145951-7b4aef 261123-083549-978002 261124-034544-99308a \
-	261124-160759-d57f08 261124-160800-54a48e 261124-201451-0976b5 261124-201451-d121f9 \
-	261124-231642-7dc2d2 261124-231643-d3a472 261125-050959-813250 261125-051004-177d44; do
+# Raced passes that reuse returns (msg-594): forced, each built afresh in its own checkout.
+for j in 261120-145950-daf23a 261120-145951-7b4aef 261123-083549-978002 261125-050959-813250 261125-051004-177d44; do
 	step "w1202-raced-$j" -- python3 .campaign/xapiand/resubmit_raced.py "$j"
+done
+# Older commits of one command, outside the quest so none supersedes another.
+for j in 261124-034544-99308a 261124-160759-d57f08 261124-160800-54a48e 261124-201451-0976b5 \
+	261124-201451-d121f9 261124-231642-7dc2d2; do
+	step "w1202-raced3-$j" -- python3 .campaign/xapiand/resubmit_raced.py --no-quest "$j"
 done
 
 campaign job list --queued 2>/dev/null | head -40 || true
