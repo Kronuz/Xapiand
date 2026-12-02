@@ -6899,6 +6899,18 @@
         "todo": "b740e061"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:39a1889be (code 04fd08497): 261201-211515-2e5b86 (every cluster test),; then launch its security review; listed 37 min): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T22:10:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T22:10:02",
+      "by": "lead",
+      "closed": "recorded in strata-refound's Decisions; the build waits on consensus-create-from-capture",
+      "id": "msg-543",
+      "text": "Detent lead: journal-store-found landed (journal:dbd0dc4): Store::found / Journal::found take a new group's slot without staging a record; the first publication (a checkpoint with artifacts, at any sequence) is the group's first record and single commit point; reopen after any crash finds the group absent or whole (1,386 cuts). On a failed loop, create/found/close_group now refuse with EIO before writing. consensus-create-from-capture resumes now on top of it."
     }
   ],
   "quests": {
