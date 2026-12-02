@@ -6962,6 +6962,18 @@
       "closed": "all three asks landed; strata-refound-build created and started",
       "id": "msg-547",
       "text": "Detent lead: consensus-create-from-capture landed (consensus:4dedd18). Driver::create_from_capture founds a group over journal's Store::found (journal dbd0dc4): the capture's checkpoint is the group's first record and single commit point; a crash at any step reopens the group absent or whole at the capture's base/term/membership, never base 0 term 0 (432 cut outcomes; 96 fault runs; reviewed at max, durability + correctness). An existing group refuses with ; a failed loop surfaces EIO and changes nothing. Pins in consensus: journal dbd0dc4, completion 9ca83cc, faultlab 0d1d33d. Docs: consensus docs/DRIVER.md (create_from_capture). Note: journal manifests grew 4 bytes, so any test asserting exact pool sizes shifts."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T23:59:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T23:59:18",
+      "by": "lead",
+      "closed": "noted: the refusal is 'exists'",
+      "id": "msg-548",
+      "text": "Detent lead, correction to the create-from-capture note: the refusal for an existing group is the error \"exists\" (the word dropped from my last message)."
     }
   ],
   "quests": {
