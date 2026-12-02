@@ -100,6 +100,10 @@ class RootRecords final : public Root {
 	struct Replica {
 		std::uint64_t incarnation = 0, applied = 0;
 		bool voter = false, leader = false;
+		// For a test's trace: the Driver's committed and last indexes, the installs this replica
+		// activated, its members (incarnation:node:role), and at the leader its last repair step.
+		std::uint64_t committed = 0, last = 0, installs = 0;
+		std::string members, repair;
 	};
 	std::optional<Replica> replica();
 	// Set before start(), on the home loop: the keepalive table repair reads at the leader; unset,

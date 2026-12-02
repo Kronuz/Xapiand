@@ -504,11 +504,38 @@ void test_root_grow_reopened() {
 	c.start(1);
 	c.start(2);
 	c.start(3);
+	// Each replica as its Driver knows it, a line per change, printed when the root does not grow.
+	const auto began = steady::now();
+	std::atomic<bool> sampling{true};
+	std::vector<std::string> trace;
+	std::thread sampler([&] {
+		std::string seen[3];
+		while (sampling.load()) {
+			const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(steady::now() - began).count();
+			for (NodeId n = 1; n <= 3; ++n) {
+				const auto r = c[n].node->root()->replica();
+				std::string line = "record [" + text(root_of(c[n])) + "]";
+				if (r)
+					line += " inc " + std::to_string(r->incarnation) + " applied " + std::to_string(r->applied) + " committed " +
+						std::to_string(r->committed) + " last " + std::to_string(r->last) + " installs " + std::to_string(r->installs) +
+						(r->leader ? " leader" : "") + " members [" + r->members + "] repair " + r->repair;
+				if (line != seen[n - 1])
+					trace.push_back(std::to_string(ms) + " ms node " + std::to_string(n) + ": " + (seen[n - 1] = line));
+			}
+			std::this_thread::sleep_for(100ms);
+		}
+	});
 	const bool grown = until([&] {
 		return voters_of(c[1]) == std::set<NodeId>{1, 2, 3} && root_is(c, {1, 2, 3}, {1, 2, 3});
 	}, 20s);
+	sampling = false;
+	sampler.join();
 	CHECK(grown);
-	std::printf("root_grow_reopened: voters %s\n", text(root_of(c[1])).c_str());
+	std::printf("root_grow_reopened: voters %s in %lld ms\n", text(root_of(c[1])).c_str(),
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(steady::now() - began).count()));
+	if (!grown || std::getenv("XAPIAND_TRACE"))
+		for (const auto& line : trace)
+			std::fprintf(stderr, "root_grow_reopened: %s\n", line.c_str());
 	std::optional<membership::RootRecords::Replica> leader;
 	CHECK(until([&] {
 		for (NodeId n = 1; n <= 3 && !(leader && leader->leader); ++n)

@@ -352,6 +352,7 @@ struct RootRecords::Group {
 	NodeId self, incarnation;
 	cs::Identity cluster;
 	task::scheduler_ref chore;
+	std::string last_repair;  // on the loop: the last repair step and its outcome, for replica()
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
@@ -715,7 +716,16 @@ struct RootRecords::Group {
 			co_return std::nullopt;
 		}
 		const auto* m = cs::find_member(state->membership, incarnation);
-		co_return RootRecords::Replica{incarnation, group->applied(), m && cs::voting(m->role), state->role == cs::Role::Leader};
+		RootRecords::Replica r{incarnation, group->applied(), m && cs::voting(m->role), state->role == cs::Role::Leader};
+		r.committed = state->committed;
+		r.last = state->last;
+		r.installs = group->installs();
+		for (const auto& x : state->membership.members) {
+			r.members += (r.members.empty() ? "" : " ") + std::to_string(x.incarnation) + ":" + std::to_string(x.node) + ":" +
+				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");
+		}
+		r.repair = last_repair;
+		co_return r;
 	}
 
 	// One repair pass at this leader (A10, D5): the members the records hold follow the
@@ -743,6 +753,7 @@ struct RootRecords::Group {
 			co_return;
 		}
 		if (planned->first != members) {
+			last_repair = "record";
 			co_await submit([&](const sp::view& v) {
 				return prepare_cluster(v, [&](ClusterRecord& cur) {
 					cur.root = members;
@@ -753,14 +764,17 @@ struct RootRecords::Group {
 		}
 		const auto step = std::move(planned->second);
 		co_await task::schedule_on{loop->scheduler()};
+		last_repair = step.kind == sp::step::wait ? std::string("wait: ") + step.why : step.kind == sp::step::change ? "change" : step.kind == sp::step::transfer ? "transfer" : "none";
 		try {
 			if (step.kind == sp::step::change) {
 				co_await loop->driver().change_membership(root_group, step.next);
 			} else if (step.kind == sp::step::transfer) {
 				co_await loop->driver().transfer_leadership(root_group, step.target);
 			}
-		} catch (const std::exception&) {
-			// refused or aborted: the next pass plans again
+		} catch (const cs::rejected& e) {
+			last_repair += " rejected " + std::to_string(static_cast<int>(e.reason));  // the next pass plans again
+		} catch (const std::exception& e) {
+			last_repair += std::string(" failed: ") + e.what();
 		}
 	}
 };
