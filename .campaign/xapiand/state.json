@@ -9467,7 +9467,8 @@
         "README.md",
         "harness/run_all.sh",
         "src/database/shard.*",
-        "src/database/command.*"
+        "src/database/command.*",
+        "docs/design/shard-group-host/**"
       ],
       "history": [
         {
@@ -9792,7 +9793,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T22:02:13",
+      "updated": "2026-12-01T23:13:09",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
