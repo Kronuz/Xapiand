@@ -7359,6 +7359,21 @@
         "quest": "detent:consensus-seeds-rate-flake-2"
       },
       "text": "detent:consensus-seeds-rate-flake-2 started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T06:55:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T06:55:42",
+      "by": "campaign",
+      "closed": "not ready for review: T2 part 3 running (pin prefix, footprint, A2/A3, A5); blocked items ruled at 7c40255d9",
+      "id": "msg-576",
+      "settles": {
+        "todo": "a9a5ddf0"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 round 1 at strata:c43ae091; Blocked on lead: the plain-mode found, group_footprint's leftover, A5's job length); then launch its correctness review; new): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
