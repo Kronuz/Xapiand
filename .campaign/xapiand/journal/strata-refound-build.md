@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: blocked on lead: group_footprint under the warm-up ruling still fails (Pin prefix, options (a)/(b)); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad; A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
+State: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
