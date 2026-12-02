@@ -1,6 +1,6 @@
 # datetime-isdigit: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/datetime-isdigit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,35 +9,35 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Code committed; evidence jobs submitted (see State).
 
 ## Next
 
-1. <step>
+1. Lead: A3 CI after push.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | verify job (suite) |
+| A2 | UBSan job + fails-without job |
+| A3 | CI after push |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Every cctype call in datetime's sources, audited by grep:
+- datetime_time.cc isTime (30 isdigit calls, lines ~280-301): fixed, via static isdig() casting to unsigned char.
+- datetime_time.cc isTimedelta (isdigit calls, lines ~489-501): fixed, same helper.
+- datetime.cc:50 isspace: already safe (static_cast<unsigned char>).
+- datetime_math.cc:121 isspace: already safe.
+- datetime.cc :163/:733 digit reads: already unsigned char.
+- No tolower/toupper/isalpha/other is* calls exist.
+Test: test/isdigit_test.cc (20096 byte-substituted strings, each refused, values checked, CHECK not assert). CHANGELOG 2026-12-01 line added.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+Local isdig() helper in datetime_time.cc rather than a public API change.
