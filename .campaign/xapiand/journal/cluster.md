@@ -1,10 +1,9 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:546697889 (code e78d6c834, shard-group host steps 1 and 2): T5 261202-001121-f631e4
-(root_id, A6), T6 261202-001125-bfb337 (first_token, A7), mutants 261202-001146-544d3b (refs/mutants/d2-root-at-1:
-root_id must fail) and 261202-001152-525a9d (refs/mutants/d1-node-owned-host: first_token must fail), suite
-261202-001156-2421b1 (every cluster test; it superseded B46's 261201-233255-cc80e3, whose code it contains). B45
-(consensus:4cd5f91) still not landed: root growth stays slow. The --for tags (A6, A7) are my pick; the lead may re-tag.
+State: working on shard-group host step 3 (D3, D4, D6, rf 1 founders, ShardGroups and `.xapiand/journal` gone) from
+Xapiand:4ce217886. Step 2's round (T5 261202-001121-f631e4, T6 261202-001125-bfb337, mutants 261202-001146-544d3b,
+261202-001152-525a9d, suite 261202-001156-2421b1) stays queued; T5 and T6 are resubmitted as A15 with step 3's round
+(B47). Blocked on the file set for two test files and one doc (see Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1166,6 +1165,11 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Step 3 file set (round 39): deleting `ShardGroups` and `.xapiand/journal` reaches files outside the quest's set:
+  tests/test_shard_group.cc (two tests build `ShardGroups`: the IO-options probe and the thread names; both move to
+  `cluster::Groups`), tests/test_index_delete.cc (`pool.set_journal`, `ShardGroups::group_id`, the dropped directory
+  `<journal>.deleted`) and docs/mechanisms/journal-durability.md (names `.xapiand/journal`). Ask: add the three to
+  `cluster`'s files. Until then the step's code builds and its in-set tests run; those two test binaries do not build.
 - consensus:4cd5f91 landing (B45). Then: the pin move, the root's flight back to the default, root_grow_reopened
   x50 and the suite.
 - Ruling asked: keep or drop Xapiand:a8299fc43 (a member opens its journal host before it hosts). It is not a
