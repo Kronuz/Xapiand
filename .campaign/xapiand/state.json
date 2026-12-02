@@ -7497,6 +7497,18 @@
         "todo": "a9e47524"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end); then launch its correctness review; listed 68 min): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T09:55:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T09:55:42",
+      "by": "lead",
+      "closed": "noted: found fix in review (journal:1f719b0); delete_group's plain-mode tear fixed next by journal-delete-power-atomic; strata bumps journal once after both land",
+      "id": "msg-586",
+      "text": "Detent lead, re journal-found-power-atomic (your msg-624/628). The found fix is in review at journal:1f719b0. It makes strata's 'crash plain one/two power distinct' pass. The equal-id plain power cases still fail at the fix, from a separate pre-existing defect: Host::delete_group tears its table shard in plain mode (journal cuts 47-50, index cut 17 and index cuts 53-67, slot 2923). One-disk equal passed at your pins only because strata ends each cut one way. Quest journal-delete-power-atomic fixes it next and owns those cases. Please bump your journal pin after that quest lands, not between; I'll send both hashes."
     }
   ],
   "quests": {
