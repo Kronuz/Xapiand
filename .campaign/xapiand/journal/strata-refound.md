@@ -1,6 +1,6 @@
 # strata-refound: journal
 
-State: fixing F1-F11
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-refound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
