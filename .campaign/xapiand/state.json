@@ -10072,7 +10072,8 @@
             "docs/design/shard-group-host.md",
             "docs/design/shard-group-host/**"
           ],
-          "worktree": "../Xapiand-wt/xapiand/cluster--group-host"
+          "merged": "5badec8ce9a9272abe3cfb863f37a39639308d9e",
+          "worktree": ""
         },
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
@@ -10117,7 +10118,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-02T01:25:03",
+      "updated": "2026-12-02T02:46:12",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
