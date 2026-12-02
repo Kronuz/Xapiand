@@ -6743,6 +6743,24 @@
         "quest": "detent:consensus-links-boot-tiebreak"
       },
       "text": "detent:consensus-links-boot-tiebreak started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T19:15:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T19:15:52",
+      "by": "campaign detent",
+      "closed": "expected: our ask (D188); the strata re-found build waits on it and pins it on landing; cluster's rpc-lane use is unaffected unless Detent says otherwise",
+      "id": "msg-532",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-create-from-capture"
+      },
+      "text": "detent:consensus-create-from-capture started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
