@@ -7454,6 +7454,21 @@
       "id": "msg-582",
       "notice": "skill landed dd3ca98fe6b1058d1dc4bfd5179cffdcc5ae1605",
       "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:26c2ceb runner: heal a slot whose worktree registration is gone; agent-campaign:6774207 test_slot_heal: patch STALE in the runner, where reap reads it; agent-campaign:2ecb313 runner: beat from the slot's lock on; remake a slot whose reset fails; agent-campaign:dd3ca98 Merge main into quest/campaign-v3/slot-heal"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T09:22:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T09:22:00",
+      "by": "campaign",
+      "closed": "false review to-do (known N35 class); not ready",
+      "id": "msg-583",
+      "settles": {
+        "todo": "57b1eaa0"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end); then launch its correctness review; listed 36 min): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
