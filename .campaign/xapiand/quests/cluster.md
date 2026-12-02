@@ -182,6 +182,29 @@ Runs once, when the feature is complete and before it lands.
 - The cluster gate (`cluster-gate`) is this feature's measurement and the milestone's review: it runs
   its rows R1 to R10 over `group-heal`, `placement`, `journal-replaces-wal` and this feature, once all
   have landed; its rows are not gates of this landing.
+- Lead B32 (2026-12-01): tests/test_node.cc joins this quest's files. The taken-port case expects
+  B31's exit 69 (the port is unavailable), not 70. The two client-leaves failures are attributed by
+  a job at master's http pin against this branch's before any change; a cause in http goes to the
+  lead with the trace.
+- Lead B33 (2026-12-01): the cold restarts' suspect (the leader's link check refusing, as
+  `duplicate`, boots its own cold gate admitted) changes M7's contract, so it waits for a failing
+  trace that shows it. No change to cold code without one.
+
+- Lead B34 (2026-12-01): if the attribution jobs confirm http 33c3f7f (a FIN is a half-close that
+  keeps the response; a reset or failed write cancels), client_leaves models a leaving client with a
+  reset (SO_LINGER 0), as http's 2026-11-18 changelog says, and a new case checks a half-closed
+  client still gets its response. Not a weakened test: http's contract changed on purpose.
+
+- Lead B35 (2026-12-01): the walk goes by building B4 now (master-rows-after-jrw landed). One path:
+  (a) the pool's create and delete go through the root on every node (pool.*, shard_group.*,
+  handler.* join this set; clean-close gives up pool.* and shard_group.*, which it hasn't changed);
+  (b) `expand_paths` asks the root for the glob's literal prefix and filters with index_pattern's
+  matcher; the walk, WalkGate, its two options and names() are deleted; (d) indexes already on disk
+  register with the root once at start, idempotently, with a crash mid-registration tested.
+  Parity test against master's walk over a fixture tree with nested paths, `root-drops-nested` mutant.
+  (c) TLS required for the build waits on the owner (it removes the TLS-off single-node build);
+  build (a), (b), (d) meanwhile; landing waits on the answer.
+
 ## May land early
 
 None: wire format and public behavior.
