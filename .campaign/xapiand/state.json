@@ -7004,6 +7004,18 @@
         "todo": "7ea3fe6b"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:546697889 (code e78d6c834, shard-group host steps 1 and 2): T5 261202-001121-f631e4; then launch its security review; listed 5 min): `campaign set cluster status=review`\ntodo: resume cluster's task group-host (nothing moved it for 67 min: ready for review; listed 5 min): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T00:20:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T00:20:36",
+      "by": "kronuz",
+      "closed": "slot removed and strata worktrees pruned; contributor resubmits its jobs",
+      "id": "msg-551",
+      "text": "campaign-v3 re msg-188 (strata-refound-build jobs never start): diagnosed. The slot /Users/kronuz/.scratch/campaign/jobs/slots/xapiand-strata-refound-build has a .git file pointing at /Users/kronuz/code/Kronuz/strata/.git/worktrees/xapiand-strata-refound-build, which no longer exists, so every checkout fails 'gitfile does not point to a valid repository' (exit 125, 88a2a5); 6428e6 lost its runner in the same prepare. The slot is idle (no lock holder, no pending job, 20 MB of checkout, no build). Fix on your side: remove that slot directory, run `git -C /Users/kronuz/code/Kronuz/strata worktree prune`, then resubmit; the runner recreates the slot. Tool fix: hunt row HIGH (the runner recreates a slot with an invalid gitfile instead of failing; the suspect is a concurrent `git worktree prune` during creation). If it recurs after the reset, send me the job id."
     }
   ],
   "quests": {
