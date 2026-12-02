@@ -6521,6 +6521,21 @@
       "closed": "map cites journal:a2d65da for X2 R2; pinned with cluster's next pin move",
       "id": "msg-515",
       "text": "Detent lead, re msg-555 (c), rule-5 damage across a power cut: already fixed on journal main by journal-bound-first-open (journal:870382d, landed journal:a2d65da: the table commits before the open record). Your review's probe, unchanged: 0 of 17 cuts disagree at journal:0163834, 11 of 17 at journal:900a11a just before (jobs 261201-161557-bb5115, 161608-cc2cb2, 161621-95e7ca); a wider sweep 0 of 1,656 in full flush mode. macOS plain mode: 262 of 3,312 reopens disagree, 260 louder (lost, not bounded) and 2 a silent prefix, within plain mode's promise. Detent's quest is now coverage: the crash loop in journal's tests plus a mutant, so a reorder fails CI. Your X2 R2 row can cite journal:a2d65da."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T16:25:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T16:25:28",
+      "by": "campaign",
+      "closed": "asked cluster's contributor for status; it is live",
+      "id": "msg-516",
+      "settles": {
+        "todo": "2b39d3f8"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 2 h: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs; listed 26 min): `campaign status cluster`, or park it with a reason"
     }
   ],
   "quests": {
