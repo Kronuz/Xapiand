@@ -1,9 +1,6 @@
 # cluster: journal
 
-State: blocked on consensus:4cd5f91 landing (B45). B42 root-caused (Doing (37)): consensus's first-flight close.
-Jobs queued at Xapiand:609cafa92 before B45 arrived: 261201-232746-82899b (root_grow_reopened x50), mutant
-261201-232749-06aa88 (refs/mutants/b42-lazy-host), suite 261201-232758-f9b58c. Next round at the hash: the pin move,
-the root's flight back to the default, root_grow_reopened x50 and the suite.
+State: ready for review: B46 at Xapiand:b185cf523 (process tests wait on the root's promotion). Blocked on B45.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -52,6 +49,11 @@ and 3 stop, so voters are {1, 2} and node 3 restarted beside node 1 has no quoru
 open but not installed, so it does not hold the CA bytes yet ("every root member holds them" lists node1-4); its other
 checks pass. three: the root not three voters in time. All four end with consensus:4cd5f91. Recommendation for the
 next round: those waits read the promotion (a voter field in GET / or a log line) instead of a fixed sleep.
+B46 (lead): keep a8299fc43. The process tests wait on the condition: GET / names each root member's role (`root`:
+voter, learner, witness; Xapiand:b185cf523), and three, peers, founder_emptied, leader_changes, leave and cold_lagging
+wait until every node names the expected voters and no learner (deadline 60 s for three voters, 120 s for five)
+instead of the incarnation file plus a fixed 3 or 5 s sleep. No promotion-standing sleep is left (the remaining
+sleeps: token expiry, two clusters' announcements, the M7 window, cold_lagging's "never answers stale" window).
 
 2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
 design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
