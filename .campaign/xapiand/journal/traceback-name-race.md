@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: fixing F1, N1
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
