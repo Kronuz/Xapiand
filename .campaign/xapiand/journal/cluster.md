@@ -1,15 +1,17 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:f819295e2 (ready for review; code: cluster at 29005c251): 261201-170203-af73ce
-(every cluster test: A2-A5, A7-A12, A14), 261201-170206-031db1 (cold_lagging and peers x10: A10, A11),
-261201-170210-985209 (node cases x3, root_leave_early x10, root cases: A4, A12), checks 261201-170100-e0fd28
-(cluster: A1), 261201-170101-0adfc2 (no-walk); B34 261201-170054-5a5d1e (client_leaves, half-closed count,
-taken_port x3) and probe 261201-170057-7c9d19 (the half-closed count at http eb08b59, expected to fail);
-build-test, e2e, asan, tsan from CI at the push. A13: nothing proves it. Cold restarts: cause unknown (B33).
-The queued suite and cold x10 at 4d786e223 were replaced by the same commands at this head (same cluster code).
+State: blocked on lead: B35 (B1(a), the walk's removal: the root holds no record of an index the HTTP path
+creates, so its expansion cannot serve a node yet). Nothing changed in code since Xapiand:f819295e2, so its evidence
+round stands: 261201-170203-af73ce (every cluster test), 261201-170206-031db1 (cold x10), 261201-170210-985209 (node
+and root cases), 261201-170100-e0fd28 (cluster check), 261201-170054-5a5d1e (B34 cases), probe 261201-170057-7c9d19;
+no-walk 261201-170101-0adfc2 red as before (B35). A13: nothing proves it. Cold restarts: cause unknown (B33).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (33): lead's message on no-walk red (B1(a) due now): read the walk, `names()`, the root's `indexes` and the
+create path; the root never hears of an HTTP-created index (B35), so nothing built. Evidence round at f819295e2
+stands (no code change).
 
 2026-12-01 (32): B32 attributed, B34 applied. 261201-163452-fd6e4f (http eb08b59, master's pin): client_leaves 0 of 3
 failed; 261201-163513-3acdc1 (ec273dd, ours): 3 of 3 failed (requests_inflight held 2 s, no cancel counted), and
@@ -956,6 +958,29 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- B35 (lead; msg on no-walk 261201-170101-0adfc2, B1(a)): the root's expansion cannot replace the walk yet, so
+  nothing is built (no second path). Read at Xapiand:f819295e2:
+  1. The root knows only indexes created through `ShardMap::create` (placement `create`, src/cluster/shard_map.cc:309).
+     The HTTP path creates an index with `create_index_directory` in `src/database/pool.cc:694` (the pool's open
+     with `op.create`) and never asks the root; deletes never tell it either. So `ShardMapView::indexes(prefix)` on
+     a running node answers none of its HTTP-created indexes: every pattern (`_all`, `test*`, `twitter/*`) would
+     match nothing, single node and cluster alike. This is B4's wiring (the write path through the map), with
+     `src/database/pool.*` and `handler.*` outside the file set.
+  2. The cluster side builds only with `XAPIAND_TLS` (CMakeLists.txt:1214, `option(TLS ... ON)`): a TLS-off build has
+     no root at all.
+  3. A data directory from before the root records exists (indexes on disk, no records): nothing registers them.
+  Shape I'd propose (one path): (a) the pool's create and delete of an index go through the root (`ShardMap::create`,
+  and a `drop` op), on every node, a cluster of one included, which is B4 and widens the set to
+  `src/database/pool.*` (and `handler.*` for the delete); (b) `expand_paths` asks `indexes(literal prefix of each
+  glob)` and filters with `index_pattern`'s matcher (`fnmatch` rules, nested paths kept), then WalkGate,
+  `--search-walk-queue/-wait`, `index_pattern::expand(Endpoint::cwd)`, the `names()` index and their tests go;
+  (c) TLS becomes required (the cluster is the node), or the lead rules TLS-off builds out; (d) a one-time
+  registration at startup of indexes on disk with no record (an upgrade step, which `upgrade.md` names), not a
+  per-search walk. Parity test as asked: the root's answer against master's walk over a fixture tree (twitter,
+  twitter/user, nested deeper, `-` exclusions, `_all`), mutant `root-drops-nested`. Options: (i) widen the set and
+  build (a)-(d) here, after master-rows-after-jrw; (ii) leave no-walk red until B4 lands, as R11 had it.
+  Recommendation (i), with (c) ruled first: it is one mechanism for patterns and creation, and A1/A2 need (a) anyway.
 
 - B32 closed (lead B32, B34; Doing (32)): taken port 69 at Xapiand:96a61ce85; client_leaves attributed to http
   33c3f7f and moved to a reset at Xapiand:f819295e2. Was: CI at Xapiand:8f6b55e11 (job 143018530531) fails
