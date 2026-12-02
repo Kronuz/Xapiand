@@ -9737,13 +9737,15 @@
             "src/opts.*",
             "site/src/content/docs/building.md",
             "site/src/content/docs/changelog.md",
-            "docs/design/transport-security.md"
+            "docs/design/transport-security.md",
+            "docs/dev/testing.md",
+            "docs/mechanisms/cluster-membership.md"
           ],
           "worktree": "../Xapiand-wt/xapiand/cluster--tls-required"
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T21:46:39",
+      "updated": "2026-12-01T21:49:33",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
