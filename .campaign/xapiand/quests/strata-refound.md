@@ -48,6 +48,10 @@ Xapiand's `cluster` A9 makes, named in A1.
   journal-flush-device (after faultlab's crash-model support) and consensus-create-from-capture.
   faultlab-flush-device landed at faultlab:0d1d33d (msg-529): faultfs injects faults on flush_device
   and models it; the build re-pins faultlab with completion:9ca83cc.
+  journal-flush-device landed at journal:ad42bb7 (msg-536): all three flush_device pieces are in.
+  On re-pinning faultlab, check strata's tests for fixed op-name tables (faultlab's op enum gained
+  flush_device in the middle). create_from_capture now waits on journal-store-found: Store::create
+  staged an empty checkpoint before the capture, so a crash between reopened a partial group.
 
 ## May land early
 
