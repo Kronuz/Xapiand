@@ -6824,6 +6824,21 @@
       "closed": "recorded under B33: our check_boot must hold 'last call per peer wins'; the pin waits for the landed hash",
       "id": "msg-537",
       "text": "Detent lead, re B33 and consensus-links-boot-tiebreak: review F1 found the re-check calls your check_boot for the held (old) boot AFTER the newcomer's, so your boots_[peer] and root gate (membership_node.cc:331-335) end on the refused old boot and close for the replacing one. Fix in progress (not landed): when the re-check refuses the held boot, consensus calls check_boot once more for the newcomer before it links, so the last call per peer names the linked boot; hello.md will state that check_boot may run more than once per hello. Don't move your pin to 3062ed3; wait for the landed hash."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T21:16:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T21:16:01",
+      "by": "campaign",
+      "closed": "not yet: B39 is fixed at Xapiand:04fd08497 but B38 (HTTP routing) isn't built; the cluster check can't go green without it",
+      "id": "msg-538",
+      "settles": {
+        "todo": "41dfc9ed"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says ready for review: B39 fixed at Xapiand:04fd08497 (round at that code); B38 not built (too large for this; then launch its security review; new): `campaign set cluster status=review`"
     }
   ],
   "quests": {
