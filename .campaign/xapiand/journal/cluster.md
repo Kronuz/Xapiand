@@ -1,8 +1,10 @@
 # cluster: journal
 
-State: ready for review (partial round at Xapiand:21ff6e13b: B36, the registration fix, the harness formation).
-Not done: B35's cluster check (failover: the root never grows past two voters since B35, Doing (35); read, search,
-aggregations, replay: B4's wiring, Blocked on).
+State: waiting on jobs 261201-193829-7de194 (registration test), 261201-193832-c79706 (registers-deleting mutant,
+must fail), 261201-193834-0743c1 (probe: process_three, root_grow), 261201-193837-66cbde (cluster check; expected:
+membership green, failover/read/search/aggregations/replay red), 261201-193837-80a371 (no-walk), at Xapiand:35cafcec2
+(code 21ff6e13b). Still queued from e966655ce: 281616, fb0a43, 9c52a2 (B35 mutants). Not done: the root's third voter
+(Doing (35)); B4's wiring for the check's read items (Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
