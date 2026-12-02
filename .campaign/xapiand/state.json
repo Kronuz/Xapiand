@@ -9317,7 +9317,8 @@
         "site/src/content/docs/reference-guide/api.md",
         "site/src/content/docs/changelog.md",
         "site/src/content/docs/architecture/internals.md",
-        "site/src/content/docs/tests/coverage.md"
+        "site/src/content/docs/tests/coverage.md",
+        "docs/design/cluster-release.md"
       ],
       "history": [
         {
@@ -9615,7 +9616,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T18:24:33",
+      "updated": "2026-12-01T19:39:25",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
