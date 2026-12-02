@@ -207,6 +207,10 @@ Runs once, when the feature is complete and before it lands.
   The `cluster` check (job 261201-170100-e0fd28, red at f819295e2) is B35's end-to-end proof:
   HTTP writes on node 1 never reach nodes 2 and 3 (membership, read, search, aggregations,
   failover, replay red; history green). B35 is done only when that check is green.
+- Lead B36 (2026-12-01): name_index.*, tests/name_index_mutants.sh and every file still naming the
+  name index or the walk join this set (the async allowlist, wide-search, name-index design, testing,
+  index-delete and reader-views docs, and the site's api, changelog, internals and coverage pages).
+  The name-index design is labelled superseded by B35, not deleted; the others say what is true now.
 
 ## May land early
 
