@@ -5,32 +5,32 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+datetime never passes a negative `char` to the cctype classifiers: every `isdigit` (and any
+other `is*` or `to*` call) on a `char` casts to `unsigned char`, as the file already does at :163
+and :733. Today a byte >= 0x80 in a parsed string is undefined behavior where `char` is signed
+(x86_64, macOS arm64), so results can differ by platform. Found by the D187 platform audit
+(libraries.md row 8).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The suite passes (the gate).
+- A2 A test parses strings holding bytes 0x80-0xFF at each position a digit is read, and each is
+  refused (values checked, not counts), under UBSan where the build supports it. A job.
+- A3 [ci] datetime's CI is green on every platform it runs.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+`datetime.h`'s public API is unchanged.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-01): a correctness fix, pinned in Xapiand with the next pin move (D187).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+- T1 The casts and the test (implementation, economical, medium). (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>

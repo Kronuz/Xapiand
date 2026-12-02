@@ -5,32 +5,32 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's docs say which sync behavior is macOS-only and which holds everywhere. Today
+`docs/design/xapiand-on-strata.md:353` (and its status copy) and `docs/mechanisms/reader-views.md:72`
+state macOS-only behavior (F_FULLFSYNC and the barrier, per the D187 audit, Xapiand
+`.scratch/xapiand/platform-audit/xapiand-prospect.md`, asymmetries 6 and 18) as general.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] Each statement the audit names says the platforms it holds on, checked against the
+  code it describes (completion's flush modes, `posix_io_options()`); the journal cites the code's
+  file:line for each.
+- A2 [manual] The lead reads the diff.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-01): the barrier warning text itself lives in completion, outside this quest; if it
+  is also wrong, the contributor files it under Blocked on for the lead.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Everything: docs only.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+- T1 The edits (documentation, economical, medium). (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
