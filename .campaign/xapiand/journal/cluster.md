@@ -1,15 +1,25 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:39a1889be (code 04fd08497): 261201-211515-2e5b86 (every cluster test),
-261201-211518-39cf0e (root_grow_reopened x5), mutants 261201-211522-afc943 (root-no-install) and 261201-211526-144739
-(root-install-60s) must fail; B35 reruns 261201-211532-b6e3ed, 261201-211535-5964dc and mutants 261201-211540-d74b91
-(root-drops-nested), 261201-211544-06e58f (create-unrecorded), 261201-211548-b515e3 (registers-nothing); checks
-261201-211555-35f8d5 (cluster: read, search, aggregations, replay expected red until B38) and 261201-211555-dc1b52
-(no-walk). Bisect 261201-195820-4b82de at 0762c8917: two replicas (failed), as at the head. B38 not built: design in
-Next ("B38 design"); it needs its own rounds (step 1 is a mechanism with a lifecycle table first).
+State: B42 root-caused (Doing (37)); A/B of the cause's half in our set (root and journal host flushes) running.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (37): fresh contributor, B42 only. Trace Xapiand:ffb416a58 (each replica's Driver state, installs and
+the leader's last repair step; Groups' transfer frames: sent, taken, unhosted, gated), sampled every 100 ms by
+root_grow_reopened and printed on failure. Reproduced locally on a loaded host (load 10): 4 of 4 failed at 20.0-20.1 s,
+voters 1v 2v 3l (logs .scratch/xapiand/b42-trace/t2/run1-4.log); idle host 10 of 10 passed in 13.0-16.1 s.
+Cause, per learner, from those logs (run1; node 2, ms): config adds the learner 1540, the record names it 2529, its
+replica opens 5407 (+2.9 s), Begin 1 taken 5517 and never answered (consensus's fresh-channel close, msg-587), Begin 2
+taken 8509 (+3.0 s, the 3 s flight), first reply 9381, installed 11987 (+3.5 s from Begin 2), voter 12425. Node 3:
+named 14069, opened 17160 (+3.1 s), Begin 1 17270 unanswered, deadline at 20.0 s. Idle host: open +0.2-1.0 s,
+install +0.1-0.4 s. So nothing is lost or stuck: the learners are serial (strata's plan adds one, promotes it, then the
+next) and each costs open + one wasted 3 s flight + install; under I/O load the open and the install take ~3 s each,
+so two learners take ~21-22 s. No unhosted or gated frame in any run: the leader's first Begin waits for the
+learner's open. Promotion fires on the first repair pass after the install (NotReady, reason 2, until then).
+The B39 suite's process failures follow from it: three and peers (root not three voters in time), cold_lagging and
+peers' restarts with node 1 down (node 3 still a learner: no quorum without node 1), founder_emptied (node 5 a
+learner, not holding the records).
 
 2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
 design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
