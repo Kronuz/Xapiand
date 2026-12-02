@@ -9746,7 +9746,8 @@
           "base": "20a61c91470c4fbfdfa6d7608c51a43e7859a2b7",
           "branch": "quest/xapiand/cluster--group-host",
           "files": [
-            "docs/design/shard-group-host.md"
+            "docs/design/shard-group-host.md",
+            "docs/design/shard-group-host/**"
           ],
           "worktree": "../Xapiand-wt/xapiand/cluster--group-host"
         },
@@ -9793,7 +9794,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T23:13:09",
+      "updated": "2026-12-01T23:13:14",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
