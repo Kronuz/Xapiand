@@ -368,6 +368,14 @@ Runs once, when the feature is complete and before it lands.
   for the same files. consensus:6118511's bulk loops in HostTransport belong to Groups, one loop, measured in
   the speed gate. faultlab moves to 0d1d33d with the pin.
 
+- Lead B55 (2026-12-02), on round 42 (Xapiand:0db413c2e): the suite at B54's fix passes 81 of 82 (job
+  261202-052123-77ae23; 13 failed at e78d6c834). R82 stands: A11 says a refused copy "opens no group", and
+  an empty `.xapiand/groups` (the pool's identity record for J1b) opens none; the test asserts the directory
+  holds nothing, which only the host's open would change. Step 4 (D8 reconcile) owns the finding that a
+  power cut between the tombstone and the files' move leaves an index answering not_available to an open
+  and to the client's retried drop: the reconcile at start finishes the drop, with T1's power-cut sweep
+  extended to that point and its mutant.
+
 ## May land early
 
 None: wire format and public behavior.
