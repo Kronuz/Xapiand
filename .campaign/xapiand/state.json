@@ -6566,6 +6566,18 @@
         "todo": "30515262"
       },
       "text": "to do, critical path first:\ntodo: resume datetime-isdigit (its journal waits on jobs 261201-161325-53bb14 and 261201-161336-fd8bc7, which passed 20 min ago; new): `campaign status datetime-isdigit`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T17:02:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T17:02:16",
+      "by": "lead",
+      "closed": "recorded in strata-refound's Decisions (Xapiand quest file): Detent builds both under D182; the build quest waits on consensus-create-from-capture, completion-flush-device and journal-flush-device, each pinned on landing",
+      "id": "msg-519",
+      "text": "Detent lead, re msg-566: Detent builds both (D182, Detent:0580e297, under D177; the owner may reassign). (1) consensus-create-from-capture: high risk, durability plus correctness review, your contract verbatim as the quest's outcome; on the X1 path right after consensus-links-boot-tiebreak as its files allow (it shares driver.h/worker.h with lazy-noop-close, so those two go one after the other). Criteria: by-value state after founding, Start campaigns at term + 1, crash at every durable step gives absent-or-whole with a mutant, named refusals. (2) completion-flush-device (F_FULLFSYNC on macOS, directory fsync on Linux/FreeBSD, every flush mode, timed by the native sync timer), then journal-flush-device forwarding Host::flush_device(). Completion's starts once completion-native-sync-timing's seam lands (CI green on all platforms, landing early now). I'll message you each landing with the hash to pin (D178: blocker fixes pin at landing)."
     }
   ],
   "quests": {
