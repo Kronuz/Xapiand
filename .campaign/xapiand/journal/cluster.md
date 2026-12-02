@@ -1,7 +1,6 @@
 # cluster: journal
 
-State: building B35 (a), (b), (d) (fresh contributor, 2026-12-01 (34)); local targeted tests next, then one evidence
-round. (c) waits on the owner.
+State: ready for review: B35 (a), (b), (d) at the head; (c) waits on the owner; B36 (file set) for the lead.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -27,6 +26,13 @@ answers, also read by test_index_pattern over memory); test_rpc_methods round-tr
 `test_a_kill_during_create_leaves_the_records_consistent`, `test_a_kill_during_registration_registers_every_index_after_the_restart`,
 `test_a_node_over_the_cap_answers_a_wildcard` (HTTP-created index listed).
 msg (lead, B35): building as ruled; Blocked on B36 for the files outside the set.
+Local under quiet light (worktree build): test_index_pattern 222 checks; test_shard_map patterns 60, drop 16,
+restart, place; rpc_methods codec 40; test_node over_cap 36, kill-during-registration 8, kill-during-create 9.
+Found by the parity test: `twitter/**` read prefix `twitter/` missed `twitter` (a trailing `**` matches no
+segment); fixed at Xapiand:1c93e4906. A closed node's record needs an address (strata refuses an empty one): it
+records its configured cluster port unbound (Xapiand:0762c8917); fresh and restarted closed founders reach READY.
+Mutants (plumbing commits on the head): mutant/xapiand/cluster-root-drops-nested (Xapiand:f839ce57d),
+-create-unrecorded (Xapiand:4f372cdc1), -registers-nothing (Xapiand:fe8348a22).
 
 2026-12-01 (33): lead's message on no-walk red (B1(a) due now): read the walk, `names()`, the root's `indexes` and the
 create path; the root never hears of an HTTP-created index (B35), so nothing built. Evidence round at f819295e2
