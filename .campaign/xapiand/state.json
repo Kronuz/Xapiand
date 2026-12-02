@@ -42285,7 +42285,8 @@
         "*.cc",
         "*.h",
         "test/**",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/traceback-name-race",
       "landed": [],
@@ -42299,7 +42300,7 @@
       "risk": "high",
       "status": "review",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T16:30:45",
+      "updated": "2026-12-01T16:55:04",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {
