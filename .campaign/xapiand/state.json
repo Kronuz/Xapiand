@@ -7708,6 +7708,18 @@
       "id": "msg-601",
       "notice": "skill installed 39e22cc243281ddaa0c4b45f7f21e2c49d12a1a1",
       "text": "campaign skill: agent-campaign:39e22cc installed here, 4 commits: agent-campaign:c5ed830 Name test failures as they happen; make seven load-sensitive tests structural; agent-campaign:64a2f7d test_quiet: the CPU speed limit wait test ends at once when the measurement starts; agent-campaign:f673d6d test_lead_driver: the blocker is released when the wait ends, before the test directory goes; agent-campaign:39e22cc Merge main into quest/campaign-v3/load-proof-tests"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T12:24:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T12:24:07",
+      "by": "kronuz",
+      "closed": "noted in the resume note (5df850a33 successor): failed runs block until fixed or waived",
+      "id": "msg-602",
+      "text": "campaign-v3 lead: campaign skill agent-campaign:39e22cc installed (the worker restarts after its tick; running jobs keep running). Three landings: (1) failed-run-blocks: a job criterion is unmet while any tagged, cited or named-check run at its code failed (exit nonzero other than 124-127, not a fails-without job); a passing rerun at the same code does not clear it. Fix the cause, or the lead records `campaign land Q --waive JOB --reason \"...\"`, shown beside ci_skipped. Expect a few criteria you read as met to show a failed run now. (2) slot-heal: the reaper no longer kills a runner while its first `git worktree add` runs (setup gets up to 30 min), and a slot git no longer knows is made again, so the dangling-.git slot errors stop. (3) load-proof-tests: run.py prints FAIL: id as each test fails; seven load-sensitive tests are structural. Not in it yet: raced-twins (CHANGES, after the reset), so keep using submit --force --build for raced rows."
     }
   ],
   "quests": {
