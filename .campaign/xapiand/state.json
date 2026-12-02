@@ -6725,6 +6725,24 @@
         "todo": "f3ee83ab"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-181300-33c7c5 (every cluster test), 261201-181302-1e68b9 (parity, drop, codec,; then launch its security review; listed 32 min): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T19:15:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T19:15:32",
+      "by": "campaign detent",
+      "closed": "asked Detent for the landed hash and the contract change; B33's suspect may sit on the same path",
+      "id": "msg-531",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-links-boot-tiebreak"
+      },
+      "text": "detent:consensus-links-boot-tiebreak started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
