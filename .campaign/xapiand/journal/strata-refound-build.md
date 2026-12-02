@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,15 +9,29 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+T1 (design step 2) done at strata:e7313453: `include/strata/group/refound.hh` (the marker codec,
+write/read/remove, R, the close-at-bundle check, `refound` through Marked), group.hh's
+`configuration()`/`identity()`, `test/group/refound_test.cc` (ctest `group_refound`, 33 cases
+locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
 
 ## Next
 
-1. <step>
+1. Jobs: the plain test, the two mutants, `campaign verify`.
+2. Left once the pin move is ruled (Blocked on); then T2.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead: the pin move is outside this quest's file set. `refound` through Left needs
+`Driver::leave` (consensus:5106335, after the current pin deb12f7b), so T1 needs the pins at
+consensus:4dedd18 / journal:dbd0dc4 / completion:9ca83cc / faultlab:0d1d33d. completion's
+`IO::flush_device()` is pure virtual (hunt.md), so the move must add it to every IO strata owns:
+`include/strata/core/counted_io.hh`, `include/strata/group/install.hh` and 19 test IOs
+(`test/*.cc`, `test/*.hh`, `test/group/host_io.hh`, `test/group/file_set_test.cc`,
+`test/group/group_catalog_test.cc`), none but install.hh in the file set. Options:
+(a) widen the file set to `include/strata/core/counted_io.hh, test/**` for the pin move, and I
+add Left here; (b) Left moves to T2 with the pins. Recommend (b): T1 lands everything up to the
+marker, all within the set; Left is one call (`co_await l.driver().leave(old.id())` guarded by
+the marker's incarnation) that T2 adds with its pins.
 
 ## Evidence
 
@@ -40,4 +54,28 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- R's identity check refuses a target whose configuration identity or journal identity equals
+  the old group's; an equal cluster identity alone is not refused (the configuration identity
+  binds the group in hello and Recovery).
+- A lone voter: the Driver's membership is one Voter whose incarnation is the configuration's
+  `local`, or, with no membership change made, the fixed voters are exactly `{local}`. The
+  target: voters exactly `{local}`, and a founding membership, if any, one Voter at `local`.
+- D4's held check counts the host's status (not `none`) and the loop's table.
+- "Holds a stage" is a complete stage (`staged()`), the one the open's binding reads.
+- A marker naming the same target does not refuse (the design refuses only another target).
+- The marker is written on the loop after the close (blocking IO there, once per re-found), to
+  the directory `refound` takes before the close: the close's teardown lets go of `files().io()`.
+- The marker's magic and version are "STRF" and a 4-byte version; `encode(refound_marker)`
+  beside the bundle's and pin's `encode`, `decode_marker` as the pin's `decode_pin`.
+- C4's open-rule refusals (rule 2's identities, rule 3's H off the bundle) are T2's: they test
+  the open's rules, which T2 builds.
+
 <Decisions inside the quest's scope, so the reviewer can check them.>
+
+## Jobs that never started (tool)
+
+- Model job (`python3 -I docs/design/refound/refound_model.py` at strata:fe19630e): 261202-000300-88a2a5,
+  261202-001420-6428e6 (--fresh, runner lost), 261202-002126-6820fa (after the slot fix: the
+  slot's gitfile still points at a pruned worktree, `.../strata/.git/worktrees/xapiand-strata-refound-build`).
+  261202-002402-82b347 (after the second slot reset) passed. Locally under quiet light the model prints "all cases pass, every
+  mutant dies" (iteration only, not evidence).
