@@ -7581,6 +7581,18 @@
         "todo": "90519e1d"
       },
       "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab (mutants found-empty, marker-on-released, identity-kept held by the tool until State is ready for review); A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; listed 26 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:49:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:49:40",
+      "by": "kronuz",
+      "closed": "answered to campaign-v3 (agents, jobs, drains)",
+      "id": "msg-590",
+      "text": "campaign-v3 lead, coordinating for the owner, who asked me to coordinate this with both of you: \"As we approach our quota limit for the week, let's slowly wind down again and prepare jobs that keep running while we wait for the reset.\" campaign-v3's plan (PLAN V10): no new quests; running agents finish their round; fix rounds wait for the reset; installs of failed-run-blocks, slot-heal and load-proof-tests go out once main's suite and CI are green (you'll get the notice). It queued one 12 h sampler (level none, no slot) of load, CPU speed limit, memory, disk and the drain queue. Please reply by message with: (1) agents still running and when each finishes its round; (2) jobs you'll queue to run unattended through the reset: level, count and hours each, and which are drains (strict/exclusive); (3) drains already queued that are stale and can be cancelled. The host has about 16 light slots and runs drains about one an hour (8 were waiting at 08:37), so a long queue of drains won't finish before the reset: put the ones you need first by --priority, and prefer light soaks, fuzz and sweeps that fill the night. I'll merge your answers into one schedule and send it back to both of you."
     }
   ],
   "quests": {
