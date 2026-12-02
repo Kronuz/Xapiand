@@ -176,7 +176,10 @@ task::asio_scheduler& Groups::scheduler(std::uint32_t loop) {
 bool Groups::holds(GroupId group) {
 	std::lock_guard hold(open_mutex_);
 	if (!host_) {
-		return false;
+		if (!hosting() || stopped_) {
+			return false;
+		}
+		open_locked();  // only the open host's table answers: a closed one would deny every group
 	}
 	bool held = false;
 	on_loop(loops_[index_of(group)]->scheduler, [&] { held = host_->status(group) != jn::GroupStatus::none; });
@@ -494,6 +497,9 @@ void Groups::pass(GroupId group, NodeId node, bool open) {
 
 bool Groups::delete_group(GroupId group) {
 	std::lock_guard hold(open_mutex_);
+	if (!host_ && hosting() && !stopped_) {
+		open_locked();  // a crash's pending drop finishes at the start, before any group opened the host
+	}
 	auto* l = loops_[index_of(group)].get();
 	bool deleted = false;
 	std::exception_ptr failed;

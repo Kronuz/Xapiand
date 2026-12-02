@@ -106,7 +106,8 @@ class Groups {
 	// The journal's directory, as constructed.
 	const std::filesystem::path& directory() const noexcept { return journal_; }
 	// From a thread that is none of the loops: deletes `group`'s rows (journal's delete_group) when the
-	// host holds it closed, and it is no longer stored. False when the host holds no closed `group`.
+	// host holds it closed, and it is no longer stored, opening the host first if it is not. False
+	// when the host holds no closed `group`.
 	bool delete_group(GroupId group);
 	// Whether the node may host groups (it has a journal directory).
 	bool hosting() const noexcept { return !journal_.empty(); }
@@ -117,7 +118,7 @@ class Groups {
 	// Whether the journal host is open.
 	bool opened() const;
 	// From a thread that is none of the loops: whether the host holds `group` (stored, closed,
-	// bounded or lost).
+	// bounded or lost), opening the host first if it is not.
 	bool holds(GroupId group);
 	// From a thread that is none of the loops; each opens the host first if it is not.
 	// The strata loop a group runs on: the transport's and the journal host's loop for its id.
