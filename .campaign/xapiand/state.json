@@ -13594,7 +13594,8 @@
       "files": [
         "docs/design/xapiand-on-strata.md",
         "docs/status/xapiand-on-strata.md",
-        "docs/mechanisms/reader-views.md"
+        "docs/mechanisms/reader-views.md",
+        "src/engine/strata/io_options.h"
       ],
       "landed": [],
       "lenses": [],
@@ -13605,7 +13606,7 @@
       "risk": "low",
       "status": "active",
       "title": "Docs state macOS-only sync behavior as macOS-only",
-      "updated": "2026-12-01T16:11:20",
+      "updated": "2026-12-01T16:16:47",
       "worktree": "../Xapiand-wt/xapiand/docs-platform-drift"
     },
     "docs-site-audit": {
