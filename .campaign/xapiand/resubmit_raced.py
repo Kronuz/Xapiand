@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resubmits a job whose pass raced another commit's build: same commit, command and level,
 forced, with its build made afresh in its own checkout."""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 
 jobs = os.path.expanduser("~/.scratch/campaign/jobs/")
 spec = lambda j: json.load(open(jobs + j + "/spec.json"))
@@ -12,7 +12,8 @@ build, after = None, []
 for a in d.get("after", []):
     b = spec(a)
     if build is None and "cmake" in b["cmd"]:
-        build = b["cmd"]
+        # a shared dependency folder may hold another generator's cache; each rerun fetches its own
+        build = re.sub(r"-DFETCHCONTENT_BASE_DIR=\S+", '-DFETCHCONTENT_BASE_DIR="$PWD/.deps"', b["cmd"])
     else:
         after.append(a)
 # A non-timing job builds inside its own command: --build stops at 30 minutes, too short for a cold build under load.
