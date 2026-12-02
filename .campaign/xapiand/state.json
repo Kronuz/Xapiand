@@ -13580,6 +13580,8 @@
     "docs-platform-drift": {
       "accepted": {},
       "after": [],
+      "base": "230e62ee0f2bbd6ec0e36b7f12f7f8097949e625",
+      "branch": "quest/xapiand/docs-platform-drift",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -13601,9 +13603,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Docs state macOS-only sync behavior as macOS-only",
-      "updated": "2026-12-01T16:10:12"
+      "updated": "2026-12-01T16:11:20",
+      "worktree": "../Xapiand-wt/xapiand/docs-platform-drift"
     },
     "docs-site-audit": {
       "accepted": {},
