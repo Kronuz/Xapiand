@@ -145,6 +145,7 @@ void Groups::open_locked() {
 			l->io_driver = std::make_shared<Completion>(l->scheduler, std::make_shared<jn::NativeCompletionQueue>());
 			l->strata = std::make_unique<sg::loop>(task::scheduler_ref::of(l->scheduler), jn::completion_ref::of(*l->io_driver), *host_, l->index,
 												   std::random_device{}());
+			wire(*l);  // its sends go through whichever transport is bound when they run
 			const auto at = task::scheduler_ref::of(l->scheduler);
 			task::spawn(at, host_->driver(l->index).run(jn::completion_ref::of(*l->io_driver), l->stop.token()),
 						[l](std::exception_ptr) { l->turns_done.store(true); });
@@ -348,9 +349,6 @@ void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 			l->stored.each([&t](GroupId group, NodeId incarnation) {
 				t.store(group, incarnation);  // the groups stored through the last transport, open or closed
 			});
-			if (l->strata) {
-				wire(*l);
-			}
 		});
 	}
 }

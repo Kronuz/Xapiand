@@ -176,7 +176,7 @@ class Groups {
 	// Opens the journal host, the chore and each loop's strata loop, and runs each loop's turns and
 	// Driver, once (open_mutex_ held).
 	void open_locked();
-	// Each loop's sends, transfers and fetches over its transport (on the loop).
+	// A loop's strata sends, transfers and fetches, over the transport bound when each runs; at the open.
 	void wire(Loop& l);
 	// The node of `group`'s member `incarnation`: by its membership, else by the frames it sent.
 	NodeId node_of(Loop& l, GroupId group, NodeId incarnation) const;
