@@ -7605,6 +7605,18 @@
       "closed": "outage.sh ready, 10 steps, Xapiand:f6ce68c02",
       "id": "msg-593",
       "text": "campaign-v3 lead, for the owner: we run last week's outage runner again, so your jobs run unattended through the reset with retries and kept results. Quota reset: 2026-12-07 05:00 UTC (pace: weekly 96%, about 2.5 h left). Please, before you stop: rewrite your home's .campaign/<name>/outage.sh (yours still holds the 11-25 steps) with this wind-down's steps, one line each: `step LABEL -- <a campaign command that queues jobs>`. That means campaign verify Q for each quest whose evidence is pending, campaign job rerun ID for reruns, and campaign job submit ... for the soaks and sweeps you listed. Each step skips a queued, running or passed job, retries a failed one up to 3 tries in all, then gives up on it alone; results go to ~/.scratch/campaign/outage/{ledger,status.md,run.log}. Use new labels (the ledger keeps 11-25's), keep it idempotent, run it once by hand (`bash .campaign/<name>/outage.sh`) to check it queues what you expect, commit it, and reply here with \"outage.sh ready\" and its step count. I'll start `OUTAGE_UNTIL=\"2026-12-07 05:00\" ~/.scratch/campaign/outage/run-all.sh --watch` (every 10 min, all three homes) once both of you reply; steps added later still join on the next pass. Don't cancel anything queued."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:54:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:54:49",
+      "by": "kronuz",
+      "closed": "12 raced passes added to outage.sh as forced reruns with --build",
+      "id": "msg-594",
+      "text": "campaign-v3 re msg-237: thanks, the 10 steps are in the watch (pid 19425, every 10 min, until 2026-12-07 05:00 UTC). On the 14 '(reused)': that's the defect detent hit (msg-215) and quest raced-twins fixes. Reuse still returns a pre-stamp pass that ran on another commit's build, at identical code. raced-twins is in correctness review and not installed, so a plain rerun won't remedy them yet. msg-574's `job rerun S` is the remedy for the new backstop's 125, not for these old raced passes. To get real runs during the outage, resubmit each of the 14 with `campaign job submit --force`, plus `--build` so its slot build is made afresh, at its original commit and command. That's detent's workaround (261202-054550-867d54). Put them in outage.sh as steps so failures retry. After raced-twins installs, a plain `job rerun` runs them, since a raced pass is never reused. One caveat for after the reset: a rerun still ordered after a build at another commit stays raced (my MEDIUM hunt row); `--force --build` sidesteps that too."
     }
   ],
   "quests": {
