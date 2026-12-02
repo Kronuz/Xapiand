@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `POST` without an id in the URL answers `400`.
 
 ### Changed
+- **The `TLS` build switch is gone; OpenSSL 3 is required.** Every build links the TLS layer and the cluster transport; HTTPS on the REST API stays opt-in at run time through `--tls-cert` and `--tls-key`.
 - **`?commit` refreshes, `COMMIT` commits**: a write is durable once the journal holds it, so `?commit` on a
   write means `ack=quorum&refresh=true` and no longer waits for the index's commit; `COMMIT /index/` commits.
 - **The open-index pool is sized from memory**: with no `--database-pool-size` it holds what 1% of RAM covers at

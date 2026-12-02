@@ -51,7 +51,6 @@ option(CPPLINT              "Enable CppLint"                        OFF)
 option(BUILD_TESTS "Build all tests"                                OFF)
 option(DEBUGINFO_EXTERNALIZE "Externalize debug information"        OFF)
 
-option(TLS           "Enable HTTPS for the REST API (needs OpenSSL 3)" ON)
 option(TRACEBACKS    "Enable tracebacks (on by default in Debug)"   OFF)
 option(ASSERTS       "Enable asserts (on by default in Debug)"      OFF)
 option(TRACKED_MEM   "Enable tracked memory allocator"              OFF)
@@ -395,12 +394,10 @@ endif ()
 
 # OpenSSL 3, for TLS: found before reactor is fetched, so reactor builds its TLS layer
 # (reactor::tls) against the same library.
-if (TLS)
-	if (APPLE AND NOT OPENSSL_ROOT_DIR)
-		set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
-	endif ()
-	find_package(OpenSSL 3.0 REQUIRED)
+if (APPLE AND NOT OPENSSL_ROOT_DIR)
+	set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
 endif ()
+find_package(OpenSSL 3.0 REQUIRED)
 
 
 
@@ -758,9 +755,7 @@ include_directories("${ZSTD_INCLUDE_DIR}")
 # over its transport, which needs reactor and OpenSSL 3: switched on before strata makes consensus
 # available, with reactor declared here so Xapiand's pin wins. The server links it through src/cluster.
 FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
-if (TLS)
-	set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
-endif ()
+set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 
 # prospect: the search layout on the strata segment core, behind the strata engine
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
@@ -1209,13 +1204,10 @@ target_include_directories(XAPIAND_OBJ PUBLIC
 	${UUID_INCLUDE_DIRS}
 )
 
-if (TLS)
-	target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
-	target_compile_definitions(XAPIAND_OBJ PUBLIC XAPIAND_TLS=1)
-	# The cluster side (src/cluster/server.h): its node runs over consensus's TLS transport.
-	add_subdirectory(src/cluster)
-	target_link_libraries(XAPIAND_OBJ PUBLIC xapiand_cluster_run)
-endif ()
+target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
+# The cluster side (src/cluster/server.h): its node runs over consensus's TLS transport.
+add_subdirectory(src/cluster)
+target_link_libraries(XAPIAND_OBJ PUBLIC xapiand_cluster_run)
 target_link_libraries(XAPIAND_OBJ PUBLIC
 	md5::md5
 	sha256::sha256
@@ -1924,9 +1916,7 @@ if (BUILD_TESTS)
 		endforeach ()
 
 		# The cluster's tests (src/cluster) need consensus's transport, hence OpenSSL 3.
-		if (TLS)
-			add_subdirectory(tests/cluster)
-		endif ()
+		add_subdirectory(tests/cluster)
 
 		# faultlab's faultfs, the crash model test_pool runs its indexes on; it reuses strata's completion target.
 		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 83fbde73c008e15e64ea7aa73c4c3b9b94e0599c)  # faultlab main: plain and full syncs, journal's pin

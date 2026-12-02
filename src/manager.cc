@@ -80,10 +80,8 @@
 #include "serialize.h"                           // for KEYWORD_STR
 #include "serialize_list.h"                      // for StringList
 #include "http_asio.h"                           // Kronuz/http: HttpAsioService (the Asio transport)
-#ifdef XAPIAND_TLS
 #include "http_asio_tls.h"                       // Kronuz/http: the TLS connection factory
 #include "tls.h"                                 // for tls_context
-#endif
 #include "reactor.h"                             // Kronuz/reactor: reactor::Reactor (the control-plane loop)
 #include "reactor_lag.h"                         // Kronuz/reactor: reactor::LagProbe, LagSnapshot
 #include "task_asio.hh"                           // for task::await_asio
@@ -862,12 +860,10 @@ XapiandManager::run()
 
 		shutdown_sig(0, false);
 		join();
-#ifdef XAPIAND_TLS
 		if (cluster_retired.load()) {
 			cluster::erase_retired(".", ".xapiand/cluster");
 			L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
 		}
-#endif
 
 	} catch (const SystemExit& exc) {
 		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
@@ -892,7 +888,6 @@ XapiandManager::run()
 void
 XapiandManager::start_cluster()
 {
-#ifdef XAPIAND_TLS
 	auto local_node = Node::get_local_node();
 	const auto address = opts.bind_address.empty() ? inet_ntop(local_node->addr()) : opts.bind_address;
 	cluster::ServerOptions o;
@@ -945,7 +940,6 @@ XapiandManager::start_cluster()
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_CONFIG);
 	}
-#endif
 }
 
 
@@ -1078,7 +1072,6 @@ XapiandManager::make_servers()
 	// node is set up, just before READY (set_ready_impl).
 	{
 		std::size_t reactors = opts.num_http_servers > 0 ? static_cast<std::size_t>(opts.num_http_servers) : 1;
-		#ifdef XAPIAND_TLS
 		if (tls_context) {
 			// HTTPS (transport-security D1): http's handshake deadline and caps, the connection
 			// bound, and the idle, header, and inactivity timeouts, which plain HTTP leaves off.
@@ -1101,7 +1094,6 @@ XapiandManager::make_servers()
 			http_service->set_header_timeout(std::chrono::seconds(30));
 			http_service->set_inactivity_timeout(std::chrono::seconds(60));
 		} else
-#endif
 		http_service = std::make_unique<http::HttpAsioService>(logged_search_service, reactors, 1000);
 		http::AsioBindOptions bind_options;
 		bind_options.address = opts.bind_address;

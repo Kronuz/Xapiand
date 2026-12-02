@@ -1134,7 +1134,6 @@ int main(int argc, char **argv) {
 			return traceback::traceback(nullptr, nullptr, 0);
 		};
 
-#ifdef XAPIAND_TLS
 		// HTTPS: the key is read and checked while the process can still read it, before
 		// demote() and before any service or discovery starts (transport-security D1.6).
 		if (!opts.tls_cert.empty()) {
@@ -1145,7 +1144,6 @@ int main(int argc, char **argv) {
 				throw SystemExit(EX_CONFIG);
 			}
 		}
-#endif
 
 		demote(opts.uid.c_str(), opts.gid.c_str());
 
