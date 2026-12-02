@@ -1,9 +1,8 @@
 # cluster: journal
 
-State: step 3 partial, round 41: blocked on lead. Steps 1-2 (Xapiand:e78d6c834) break the root's growth: root_grow
-passes at bd2c0a333 and fails at e78d6c834 and at head (Blocked on, first item). The pin move does not build (strata
-lacks IO::flush_device; consensus 6118511 needs bulk loops), parked at refs/probes/r41-pin. Committed: the root gate's
-last-call test (Xapiand:611d24603) and boot-refusal logs.
+State: step 3 partial, round 41 (B54): waiting on jobs 261202-044744-0467f5 (root_grow and root_grow_reopened at
+the fix, Xapiand:ab2b4e595) and 261202-044758-7b27ea (root_grow at the fix reverted, refs/mutants/b54-wire-at-bind,
+must fail). Cause found in our code (Doing 41). The pin move waits on strata-refound-build's pin (B54's rulings).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -44,6 +43,17 @@ bd2c0a333 (e78d6c834's parent) and once at e78d6c834 under quiet light before an
   sends path after D1's bind (sends that exist only while bound, or a group stored before `bind` re-stores it), or the
   root at 2^64-1 in the transport's or snapshot channel's group lookups. Next: the same trace at e78d6c834 with the
   leader's Driver outgoing messages to node 2 counted (appends and transfers), to see which layer drops them.
+- B54 cause (code read against the trace; Xapiand:ab2b4e595): bd2c0a333's Groups wired a loop's strata hooks (send,
+  send_transfer, fetch) when it made the loop's strata if a transport was bound, and at bind. e78d6c834's open_locked
+  makes the strata without wiring, and bind wires only `if (l->strata)`. Since D1 the Node binds at start and the host
+  opens later (Node::open_host at membership, or the first hosted group), so a learner's loop is never wired: its
+  Raft replies and every transfer are dropped at `strata->send` (empty hooks). The leader hears no answer from the
+  learner and never learns it needs an install: `transfers sent 0` on every node, the learner at applied 0. The
+  founder's root opens its host before bind (its root opens in the Node's constructor), which is why the lone voter
+  and every single-node test worked. Fix: wire once when the strata is made (hooks read `l->transport` when each
+  runs, null while unbound); bind no longer wires. Local runs under quiet light starved (load 309); evidence queued.
+  Before (quiet light, this round): root_grow fails at e78d6c834 and at 611d24603 (head before the fix), passes at
+  bd2c0a333 in 16.6 s.
 - B33's log: `Node::on_boot_refused(peer, boot, reason, here)` from both ends (our check_boot refusing a peer's hello,
   and a peer refusing this boot's hello); the server logs `cluster: boot check refused node N boot B: duplicate` and
   `cluster: node N refused this boot B: duplicate` at warning, so the cold x10 at the pin shows every refusal.
@@ -132,8 +142,9 @@ f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for ho
   Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
 
 Next for step 3 (the next contributor):
-0. First: root-cause steps 1-2's root growth regression (Blocked on, first item; Doing 41 has the trace and the
-   suspects). Test servers for bd2c0a333 and e78d6c834 are in .scratch/xapiand/cluster-r41 (test_server-*).
+0. Read jobs 261202-044744-0467f5 (must pass) and 261202-044758-7b27ea (must fail) for B54's fix; then the cluster
+   suite once. The pin follows strata-refound-build's pin commit (strata:74c33edc forwards flush_device); bulk loops in
+   Groups, one loop; faultlab 0d1d33d with it (B54 rulings).
 1. The write loss: its fix is completion's (Blocked on). After the lead's answer, rerun the speed gate (.scratch/
    xapiand/cluster-step3/probes/ab.sh, arms e78d6c834 head inline) at the fix.
 2. B51 (round 41 state): the pin move is parked at refs/probes/r41-pin (Xapiand:bd12bb1ad; cherry-pick it). It
@@ -1312,11 +1323,8 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Steps 1-2 regression (round 41, the lead's check): the root no longer grows. root_grow passes at bd2c0a333 (16.6 s)
-  and fails at e78d6c834 and at head: the learner gets no append and no install for 20 s, the leader's Groups send
-  no transfer (Doing 41). This explains the cluster suite's 13 failures at e78d6c834 (job 261202-001156-2421b1) and
-  makes B49's x50 bar unmeetable until fixed. Stopped here per the lead's message: root-cause next (the Driver's
-  outgoing messages to the learner at e78d6c834), before the pin move or any x50.
+- Steps 1-2 regression (B54): cause found, fix Xapiand:ab2b4e595, its jobs pending (State). If 0467f5 passes and
+  7b27ea fails, it closes; then rerun the cluster suite (13 failures at e78d6c834, job 261202-001156-2421b1).
 - B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
   pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
   wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
