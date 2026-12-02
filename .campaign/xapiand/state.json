@@ -9741,13 +9741,15 @@
             "site/src/content/docs/changelog.md",
             "docs/design/transport-security.md",
             "docs/dev/testing.md",
-            "docs/mechanisms/cluster-membership.md"
+            "docs/mechanisms/cluster-membership.md",
+            "README.md",
+            "harness/run_all.sh"
           ],
           "worktree": "../Xapiand-wt/xapiand/cluster--tls-required"
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T21:51:22",
+      "updated": "2026-12-01T21:51:34",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
