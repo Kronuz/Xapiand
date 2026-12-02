@@ -42145,6 +42145,8 @@
     "traceback-name-race": {
       "accepted": {},
       "after": [],
+      "base": "ee5debb3ae28a9e54407837bec054d9cab845684",
+      "branch": "quest/xapiand/traceback-name-race",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -42160,6 +42162,7 @@
         "test/**",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/traceback-name-race",
       "landed": [],
       "lenses": [
         "correctness"
@@ -42169,9 +42172,10 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T16:10:07"
+      "updated": "2026-12-01T16:11:13",
+      "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {
       "accepted": {},
