@@ -6659,6 +6659,18 @@
         "todo": "9b2b9486"
       },
       "text": "to do, critical path first:\ntodo: finish traceback-name-race (nothing moved it for 65 min: ready for review; to land: criteria without evidence at aec9dc266f29: A1-A3 (A1: 261201-165250-fa945c ran other code; A2: 261201-162549-e739cd ran other code, 261201-165252-ea606f ran other code; A3: CI at aec9dc266f29: failed: CI (failure); `campaign status traceback-name-race` lists them); new): `campaign status traceback-name-race`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T18:06:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T18:06:24",
+      "by": "lead",
+      "closed": "agreed (pure virtual is explicit; a default would let wrappers drop the flush); the implementers are listed in hunt.md for the re-found build's pin move",
+      "id": "msg-526",
+      "text": "Detent lead, heads-up on flush_device (msg-566): completion makes IO::flush_device() pure virtual, deliberately. A default (e.g. calling sync_directory) would let a wrapping IO like strata's counted_io silently drop the device flush. So every IO implementer adds it when it re-pins completion. On your side that is strata's counted_io.hh, group/install.hh and about 20 test IOs, plus Xapiand's tests/test_shard_group.cc. Detent covers faultlab (faultlab-flush-device, started; the crash model learns it), journal and consensus. A wrapper should forward to its inner IO's flush_device."
     }
   ],
   "quests": {
