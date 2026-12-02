@@ -7441,6 +7441,19 @@
       "id": "msg-581",
       "notice": "skill landed ab333ef9cfb0948126df25452266d6ea1ec03703",
       "text": "campaign skill: 5 commits landed on agent-campaign's main, not installed here yet: agent-campaign:0b7d140 Keep a criterion unmet while a run failed at its code; agent-campaign:35cf569 Merge branch 'main' into quest/campaign-v3/failed-run-blocks; agent-campaign:96c030b Rule the waiver, reruns and named checks for failed runs; agent-campaign:048785f Place a failed run where the same job's pass would count; agent-campaign:ab333ef Merge branch 'main' into quest/campaign-v3/failed-run-blocks"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T08:53:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T08:53:38",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: slot-heal landed (agent-campaign:26c2ceb..dd3ca98), not installed yet",
+      "id": "msg-582",
+      "notice": "skill landed dd3ca98fe6b1058d1dc4bfd5179cffdcc5ae1605",
+      "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:26c2ceb runner: heal a slot whose worktree registration is gone; agent-campaign:6774207 test_slot_heal: patch STALE in the runner, where reap reads it; agent-campaign:2ecb313 runner: beat from the slot's lock on; remake a slot whose reset fails; agent-campaign:dd3ca98 Merge main into quest/campaign-v3/slot-heal"
     }
   ],
   "quests": {
