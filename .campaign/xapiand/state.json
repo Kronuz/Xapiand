@@ -9660,7 +9660,10 @@
         "harness/run_all.sh",
         "src/database/shard.*",
         "src/database/command.*",
-        "docs/design/shard-group-host/**"
+        "docs/design/shard-group-host/**",
+        "tests/test_shard_group.cc",
+        "tests/test_index_delete.cc",
+        "docs/mechanisms/journal-durability.md"
       ],
       "history": [
         {
@@ -9986,7 +9989,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T23:13:14",
+      "updated": "2026-12-02T01:25:03",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
