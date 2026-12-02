@@ -99,6 +99,45 @@ bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since,
 	return now - *since >= retry;
 }
 
+RootGate::Moved RootGate::hello(std::uint64_t peer, std::uint64_t boot, std::uint64_t admitted) {
+	boots_[peer] = boot;
+	return settle(peer, admitted);
+}
+
+RootGate::Moved RootGate::cold(std::uint64_t peer, std::uint64_t boot, std::uint64_t admitted) {
+	cold_[peer] = boot;
+	return settle(peer, admitted);
+}
+
+RootGate::Moved RootGate::admitted(std::uint64_t peer, std::uint64_t admitted) {
+	return settle(peer, admitted);
+}
+
+std::vector<std::uint64_t> RootGate::peers() const {
+	std::vector<std::uint64_t> out;
+	out.reserve(boots_.size());
+	for (const auto& [peer, boot] : boots_) {
+		out.push_back(peer);
+	}
+	return out;
+}
+
+RootGate::Moved RootGate::settle(std::uint64_t peer, std::uint64_t admitted) {
+	const auto boot = boots_.find(peer);
+	const auto accepted = cold_.find(peer);
+	const bool open = boot != boots_.end() && boot->second &&
+		((accepted != cold_.end() && accepted->second == boot->second) || admitted == boot->second);
+	if (open == (passing_.count(peer) != 0)) {
+		return std::nullopt;
+	}
+	if (open) {
+		passing_.insert(peer);
+	} else {
+		passing_.erase(peer);
+	}
+	return open;
+}
+
 const char* name(Admission a) noexcept {
 	switch (a) {
 		case Admission::offer: return "offer";

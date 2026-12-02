@@ -160,8 +160,7 @@ void Membership::serve() {
 				a = root_->cold(from, c.number);  // no root leader answers here: this replica's copy
 			}
 			if (a == ColdAnswer::accepted && c.boot) {
-				cold_[from] = c.boot;
-				opens(from);
+				pass(from, gate_.cold(from, c.boot, admitted_boot(from)));
 			}
 			const rpc::ColdReply reply{a == ColdAnswer::accepted ? rpc::ColdReply::Answer::accepted
 									   : a == ColdAnswer::stale  ? rpc::ColdReply::Answer::stale
@@ -330,8 +329,7 @@ std::uint64_t boot_of(const kronuz::consensus::Identity& id) noexcept {
 
 std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
 	if (options_.admit && root_) {
-		boots_[peer] = hello.boot;
-		opens(peer);
+		pass(peer, gate_.hello(peer, hello.boot, admitted_boot(peer)));
 	}
 	if (leading()) {
 		if (!liveness_) {
@@ -357,23 +355,15 @@ void Membership::boot_refused(NodeId, std::uint32_t reason) {
 	}
 }
 
-// M7's root gate: a peer's root frames pass while its hello's boot is the one a `cold` answer here
-// accepted, or the one the applied directory admitted.
-void Membership::opens(NodeId peer) {
-	const auto boot = boots_.find(peer);
-	const auto accepted = cold_.find(peer);
+std::uint64_t Membership::admitted_boot(NodeId peer) const {
 	const auto member = directory_.find(peer);
-	const bool open = boot != boots_.end() && boot->second &&
-		((accepted != cold_.end() && accepted->second == boot->second) || (member != directory_.end() && member->second.boot == boot->second));
-	if (open == passing_.count(peer) > 0) {
-		return;
+	return member == directory_.end() ? 0 : member->second.boot;
+}
+
+void Membership::pass(NodeId peer, RootGate::Moved moved) {
+	if (moved) {
+		root_->pass(peer, *moved);
 	}
-	if (open) {
-		passing_.insert(peer);
-	} else {
-		passing_.erase(peer);
-	}
-	root_->pass(peer, open);
 }
 
 // Before admission, or while no root leader answers: this boot's saved number to each root peer
@@ -778,8 +768,8 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	}
 	directory_ = std::move(next);
 	root_members_ = std::move(root);
-	for (const auto& [peer, boot] : boots_) {
-		opens(peer);
+	for (const NodeId peer : gate_.peers()) {
+		pass(peer, gate_.admitted(peer, admitted_boot(peer)));
 	}
 	const bool newer = version != version_;
 	version_ = version;

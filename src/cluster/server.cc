@@ -181,6 +181,11 @@ struct Server::Impl {
 			if (out)
 				out(ServerOptions::Level::warning, "cluster: seed " + r.seed.host + ":" + std::to_string(r.seed.port) + " refused (" + r.reason + "): " + r.text);
 		};
+		c.on_boot_refused = [out](NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here) {
+			if (out)
+				out(ServerOptions::Level::warning, here ? "cluster: boot check refused node " + std::to_string(peer) + " boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason))
+														: "cluster: node " + std::to_string(peer) + " refused this boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason)));
+		};
 		c.on_directory = [out](std::uint64_t version, std::size_t members) {
 			if (out)
 				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");

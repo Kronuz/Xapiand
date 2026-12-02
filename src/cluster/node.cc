@@ -83,7 +83,11 @@ void Node::start() {
 	t.links.boot = membership::boot_identity(options_.boot);
 	t.links.check_boot = [this](const transport::NodeHello& peer, task::scheduler_ref) { return check_boot(this, peer); };
 	t.links.boot_refused = [this](NodeId peer, std::uint32_t reason) {
-		asio::post(groups_.io(0), [this, peer, reason] { membership_->boot_refused(peer, reason); });
+		asio::post(groups_.io(0), [this, peer, reason] {
+			if (on_boot_refused)
+				on_boot_refused(peer, options_.boot, reason, false);
+			membership_->boot_refused(peer, reason);
+		});
 	};
 	std::vector<transport::HostLoop> at;
 	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
@@ -266,7 +270,12 @@ void Node::save_peers() {
 task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer) {
 	const membership::Hello hello{membership::boot_of(peer.boot), peer.directory};
 	co_return co_await task::await_asio<void(std::uint32_t)>([node, id = peer.node, hello](auto done) {
-		asio::post(node->groups_.io(0), [node, id, hello, done = std::move(done)]() mutable { done(node->membership_->check_boot(id, hello)); });
+		asio::post(node->groups_.io(0), [node, id, hello, done = std::move(done)]() mutable {
+			const auto code = node->membership_->check_boot(id, hello);
+			if (code && node->on_boot_refused)
+				node->on_boot_refused(id, hello.boot, code, true);
+			done(code);
+		});
 	});
 }
 

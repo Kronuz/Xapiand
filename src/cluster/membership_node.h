@@ -200,7 +200,8 @@ class Membership {
 	void admit_here(NodeId node, const rpc::Keepalive& k, rpc::KeepaliveAnswer answer, std::function<void(rpc::KeepaliveAnswer)> reply);
 	bool presenting() const;
 	void cold();
-	void opens(NodeId peer);
+	std::uint64_t admitted_boot(NodeId peer) const;  // the applied directory's, 0 for none
+	void pass(NodeId peer, RootGate::Moved moved);    // M7's root gate moved for `peer`
 
 
 	kronuz::consensus::transport::HostTransport& transport_;
@@ -239,11 +240,8 @@ class Membership {
 	Clock::time_point admitted_at_;
 	std::optional<Clock::time_point> duplicate_since_;
 	std::set<NodeId> admitting_;  // at the leader: nodes whose admission step is in flight
-	// M7's root gate (docs/mechanisms/cluster-membership.md, "Root replicas"): each peer's boot as
-	// its last hello carried it, the boot a `cold` answer here accepted, the peers whose root frames
-	// pass, and the peers this boot's `cold` is in flight to or was accepted by.
-	std::map<NodeId, std::uint64_t> boots_, cold_;
-	std::set<NodeId> passing_, asking_, accepted_by_;
+	RootGate gate_;  // M7's root gate
+	std::set<NodeId> asking_, accepted_by_;  // the peers this boot's `cold` is in flight to or was accepted by
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

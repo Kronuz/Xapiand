@@ -124,6 +124,8 @@ class Node {
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 	std::function<void()> on_members;  // the directory or the root leader membership() knows changed
 	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
+	// M7: a boot check's refusal, of `peer`'s hello carrying `boot` (`here`), or of this boot's hello by `peer`.
+	std::function<void(NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here)> on_boot_refused;
 	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
 
 	std::uint16_t port() const { return port_; }

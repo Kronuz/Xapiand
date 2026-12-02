@@ -33,10 +33,13 @@
 #pragma once
 
 #include <chrono>   // for std::chrono::steady_clock
+#include <map>      // for std::map
+#include <set>      // for std::set
 #include <cstdint>  // for std::uint8_t, std::uint32_t, std::uint64_t
 #include <optional>  // for std::optional
 #include <string>   // for std::string
 #include <string_view>  // for std::string_view
+#include <vector>   // for std::vector
 
 namespace cluster::membership {
 
@@ -97,6 +100,26 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 // (`since`, set by the first), which outlasts the leader's 2 s window for a supervisor's restart.
 bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
 					std::chrono::steady_clock::duration retry) noexcept;
+
+// M7's root gate (cluster-membership.md, "Root replicas"): a peer's root frames pass while the
+// boot its last hello carried is the one a `cold` answer here accepted or the directory admitted
+// (`admitted`, 0 for none). The last hello per peer wins: the transport's last check_boot call
+// per peer names the boot that links (consensus c4d1833). Each call answers the peer's new state
+// when it changed.
+class RootGate {
+  public:
+	using Moved = std::optional<bool>;
+	Moved hello(std::uint64_t peer, std::uint64_t boot, std::uint64_t admitted);
+	Moved cold(std::uint64_t peer, std::uint64_t boot, std::uint64_t admitted);
+	Moved admitted(std::uint64_t peer, std::uint64_t admitted);  // a directory applied
+	bool passes(std::uint64_t peer) const { return passing_.count(peer) != 0; }
+	std::vector<std::uint64_t> peers() const;  // each peer a hello named
+
+  private:
+	Moved settle(std::uint64_t peer, std::uint64_t admitted);
+	std::map<std::uint64_t, std::uint64_t> boots_, cold_;
+	std::set<std::uint64_t> passing_;
+};
 
 const char* name(Admission a) noexcept;
 const char* name(ColdAnswer a) noexcept;

@@ -32,6 +32,7 @@
 //   duplicate  another boot is refused within 2 s of the admitted one's last keepalive
 //   hello      a transport hello's boot at the root leader and at a member: a hot copy, a
 //              restart past the window, an admission replaced (C1), a member behind the hello's
+//   gate       M7's root gate holds the last hello per peer, in every order of two hellos
 //   retry      `duplicate` answers before admission end the boot 2.5 s after the first
 //   xapiand_cluster_test_membership [case]
 
@@ -323,6 +324,41 @@ void test_hello() {
 	CHECK(std::uint32_t(BootCheck::admitted) == 0 && std::uint32_t(BootCheck::duplicate) == 1);
 }
 
+// The root gate holds the last hello per peer (consensus c4d1833: the last check_boot call per peer
+// names the boot that links): each sequence of hellos leaves the gate as its last one says, whatever
+// came before, and only moves report a state.
+void test_gate() {
+	const std::uint64_t peer = 2, admitted = 11, copy = 12, accepted = 13;
+	RootGate gate;
+	CHECK(!gate.passes(peer));
+	CHECK(gate.hello(peer, admitted, admitted) == RootGate::Moved{true});
+	CHECK(gate.hello(peer, copy, admitted) == RootGate::Moved{false});   // a copy dialed last: closed
+	CHECK(!gate.passes(peer));
+	CHECK(gate.hello(peer, admitted, admitted) == RootGate::Moved{true});  // the admitted boot again, last
+	CHECK(gate.passes(peer));
+	CHECK(gate.hello(peer, admitted, admitted) == std::nullopt);            // no move, no report
+	// Every order of two calls ends as the last.
+	for (const auto first : {admitted, copy, accepted, std::uint64_t(0)}) {
+		for (const auto last : {admitted, copy, accepted, std::uint64_t(0)}) {
+			RootGate g;
+			g.cold(peer, accepted, admitted);
+			g.hello(peer, first, admitted);
+			g.hello(peer, last, admitted);
+			CHECK(g.passes(peer) == (last == admitted || last == accepted));
+		}
+	}
+	// A cold acceptance opens the boot the last hello named; a directory that admits it keeps it open
+	// after the cold answer names another boot.
+	RootGate c;
+	CHECK(c.hello(peer, accepted, 0) == std::nullopt);
+	CHECK(c.cold(peer, accepted, 0) == RootGate::Moved{true});
+	CHECK(c.cold(peer, copy, 0) == RootGate::Moved{false});
+	CHECK(c.admitted(peer, accepted) == RootGate::Moved{true});
+	CHECK(c.admitted(peer, admitted) == RootGate::Moved{false});
+	CHECK(c.peers() == std::vector<std::uint64_t>{peer});
+	CHECK(!c.passes(3) && c.hello(3, 0, 0) == std::nullopt);  // no boot never passes
+}
+
 void test_retry() {
 	const auto t0 = Clock::time_point{} + std::chrono::hours(1);
 	const auto retry = milliseconds(2500);
@@ -357,7 +393,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"admission", test_admission}, {"histories", test_histories}, {"cold", test_cold},
 	                      {"liveness", test_liveness}, {"duplicate", test_duplicate},
-	                      {"hello", test_hello}, {"retry", test_retry}};
+	                      {"hello", test_hello}, {"gate", test_gate}, {"retry", test_retry}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -390,7 +390,10 @@ Events, at the root leader unless said; "lookup" is what `directory` and `keepal
 
 The root gate (M7, on with an admission, `Groups::gate`): a node holding a root replica takes a
 peer's root frames and transfers only while that peer's boot, as its last hello carried it, is the
-boot a `cold` answer here accepted, or the boot the applied directory admitted. A boot's own
+boot a `cold` answer here accepted, or the boot the applied directory admitted (`RootGate`,
+membership_admission.h). The last hello per peer wins: when another boot dials, the transport's last
+`check_boot` call per peer names the boot that links (consensus c4d1833), so the gate follows it
+(test `cluster_membership_gate`). A boot's own
 replica opens before admission (it is the authority admission needs), so this is what keeps a
 stale copy of a voter, or a copy of a running one, out of the root's elections and commits: its
 number is below the record in the copies that hold it (`stale`), and its boot is in no directory.
