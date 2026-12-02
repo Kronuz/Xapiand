@@ -13002,7 +13002,8 @@
         "*.cc",
         "*.h",
         "test/**",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/datetime-isdigit",
       "landed": [],
@@ -13014,7 +13015,7 @@
       "risk": "normal",
       "status": "active",
       "title": "datetime classifies digits on unsigned chars",
-      "updated": "2026-12-01T16:11:16",
+      "updated": "2026-12-01T16:34:26",
       "worktree": "../datetime-wt/xapiand/datetime-isdigit"
     },
     "datetime-range-zone": {
