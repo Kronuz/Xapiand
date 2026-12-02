@@ -16,8 +16,9 @@ left to replay into it.
 ```
  drop(key):  pin ─▶ drops_[key] = group ─▶ hand the pin back (replace close) ─▶ pin again
  the close:  holders drain ─▶ commit ─▶ group closes (checkpoint, closed in the journal) ─▶ index closes
- the open:   resolve(key) finds drops_[key] ─▶ move <key>/strata to <journal>.deleted/<group>
-             ─▶ Host::delete_group ─▶ remove the moved files ─▶ rmdir <key> if empty ─▶ index_not_created
+ the open:   resolve(key) finds drops_[key] ─▶ note <journal>.deleted/<group>.drop ─▶ tombstone <key>/group
+             ─▶ move <key>/strata to <journal>.deleted/<group> ─▶ Host::delete_group ─▶ remove the moved files
+             ─▶ remove the tombstone, rmdir <key> if empty ─▶ remove the note ─▶ index_not_created
 ```
 
 The drop hands its pin back as a fenced holder does (`catalog::reopen`): new pins wait, the other
@@ -40,27 +41,40 @@ and the next start finishes the delete; that start's registration of the indexes
 whose delete holds its gate (`IndexGates::deleting`), so the record is not made again behind the
 delete. The node's own indexes (`.xapiand/...`) have no record.
 
-## The atomic step
+## The decision and the atomic step
 
-Moving the index's `strata` directory out of its path (one `rename`, then both directories synced)
-is the deletion's point of no return:
+The drop's note, `<journal>.deleted/<group>.drop` (the index's path and a newline, written as the marker is: a
+synced temporary file renamed over the name, the directory synced), goes first, so a start can find the drop.
+The tombstone (the marker's state `dropped`, D3 in `docs/design/shard-group-host.md`) decides the drop: from it
+on, the index never opens again, and a start finishes the drop. Moving the index's `strata` directory out of its
+path (one `rename`, then both directories synced) is the one atomic step on the files. A path on another volume
+than `<journal>.deleted` is refused before the note.
 
 | Killed at | On disk | The next start |
 |---|---|---|
-| `begin`, `closed` | the index whole, its group closed | serves it; the client's retry deletes it |
-| `moved` | the files in `<journal>.deleted/<group>`, the group closed | deletes the group, removes the files |
-| `group deleted` | the files there, no group | removes the files |
-| `files removed`, `removed` | nothing of it | nothing |
+| `begin`, `closed` | the index whole, its group closed; maybe the note | serves it; removes the note; the client's retry deletes it |
+| `tombstoned` | the note, the tombstone, the files at the path | moves the files, deletes the group and the files, the tombstone, then the note |
+| `moved` | the note, the tombstone, the files in `<journal>.deleted/<group>` | deletes the group and the files, the tombstone, then the note |
+| `group deleted` | the files there, no group | removes the files, the tombstone, then the note |
+| `files removed` | the note, the tombstone | removes the tombstone, then the note |
+| `removed` | nothing of it | nothing |
 
-`set_groups` finishes every entry of `<journal>.deleted` before the first open, so a crash past the
-move never leaves the group in the journal. The group goes before the files, so no start meets a
-closed group without its index directory's files in hand, and an index whose group is gone is never
-at its path (an index there whose journal lacks its group refuses to open, `refuse_without_journal`).
-A group still open in the journal (its close failed) keeps its files until a later start finds it
-closed.
+`set_groups` runs `finish_drops` before the first open: each note is finished as the table says
+(`finish_noted`), then each `<group>` directory no note named. The note's path is touched only when its marker
+names the note's group, and a live marker there means the tombstone never became durable: the index is whole and
+only the note goes. A note's temporary file (`.drop.tmp`) is a note never published, whose drop wrote no
+tombstone: it is removed. The group goes before the files, so no start meets a closed group without its index
+directory's files in hand, and an index whose group is gone is never at its path (an index there whose journal
+lacks its group refuses to open, `refuse_without_journal`). A group still open in the journal (its close failed)
+keeps its files and the note until a later start finds it closed.
+
+A client's retried drop after such a start finds no index (`not_found`), as after a drop that ended.
 
 The moved files are named by the group (`{:016x}`), which is the uuid's first 8 bytes: the next
 start needs nothing else to delete the group.
+
+This is the local half of the start reconcile's tombstone row (D8): the tombstone is removed with the files,
+without the root's scan, and no ack is sent; the scan, pending leaves and acks come with D7.
 
 ## Nested indexes and shards
 

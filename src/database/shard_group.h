@@ -192,8 +192,13 @@ std::string encode_marker(const GroupMarker& marker);
 GroupMarker decode_marker(std::string_view bytes);
 // The marker in `directory`, nullopt when it has none; throws engine::Error (corrupt) for a damaged one.
 std::optional<GroupMarker> read_marker(kronuz::journal::IO& directory);
-// Writes the marker durably in `directory`: a temporary file, synced, renamed over the name, the directory synced.
+// Writes the marker durably in `directory` (write_file).
 void write_marker(kronuz::journal::IO& directory, const GroupMarker& marker);
+
+// At most `limit` bytes of the file `name` in `directory`, nullopt when there is none.
+std::optional<std::string> read_file(kronuz::journal::IO& directory, std::string_view name, std::size_t limit);
+// Writes `bytes` durably as `name` in `directory`: `<name>.tmp`, synced, renamed over the name, the directory synced.
+void write_file(kronuz::journal::IO& directory, std::string_view name, std::string_view bytes);
 
 // The options every shard group opens with (D4): the founder's voters (none for a joiner), snapshots on as the root's,
 // the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing with a 3 s install flight and quiescence.

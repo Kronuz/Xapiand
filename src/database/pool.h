@@ -485,11 +485,18 @@ class DatabasePool {
 	// The drop `key` owes, taken by the open that pays it; none when it owes none.
 	std::optional<std::uint64_t> take_drop(std::string_view key);
 	bool dropping(std::string_view key);
-	// A drop's deletion, in the open of `path` after its close: the files move to the dropped directory (the point of
-	// no return), then the group and the files go. Every dropped directory left by a crash is finished by set_groups.
+	// A drop's deletion, in the open of `path` after its close: its note, its tombstone, then the files move to the
+	// dropped directory, and the group, the files, the tombstone and the note go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
-	void finish_dropped(const std::string& at, std::uint64_t group);
+	// The steps past the tombstone: the move, then finish_moved.
+	void move_files(const std::string& path, std::uint64_t group);
+	void finish_moved(const std::string& path, std::uint64_t group);
+	// The group's rows, then its moved files; false when the journal still holds the group open, files kept.
+	bool finish_dropped(const std::string& at, std::uint64_t group);
+	// At set_groups, before any open: every drop a crash stopped past its note is finished, or left whole when its
+	// tombstone was not written (D8's tombstone row, at start).
 	void finish_drops();
+	void finish_noted(const std::string& path, std::uint64_t group);
 	// At set_groups: claims the gate of each delete a crash left pending, before anything is served, and posts its
 	// finish to the control loop (index_delete::finish).
 	void finish_index_deletes();
@@ -595,12 +602,13 @@ public:
 		marker_io_ = std::move(io);
 	}
 
-	// Test seam: how a new index's directory chain is made (D3, R6): `make` creates one directory, `sync` syncs one.
-	// Empty: mkdir and PosixIO's sync_directory.
+	// Test seam: how a new index's directory chain is made (D3, R6): `make` creates one directory, `sync` syncs one;
+	// and how a drop's `move` renames an index's files out of its path. Empty: mkdir, PosixIO's sync_directory, rename.
 	struct DirectoryOps {
 		std::function<bool(const std::string&)> exists;
 		std::function<void(const std::string&)> make;
 		std::function<void(const std::string&)> sync;
+		std::function<void(const std::string& from, const std::string& to)> move;
 	};
 	DirectoryOps directory_ops;
 

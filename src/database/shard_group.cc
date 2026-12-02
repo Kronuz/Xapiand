@@ -614,16 +614,34 @@ decode_marker(std::string_view bytes)
 std::optional<GroupMarker>
 read_marker(jn::IO& directory)
 {
+	auto bytes = read_file(directory, GROUP_MARKER, GROUP_MARKER_BYTES + 1);
+	if (!bytes) {
+		return std::nullopt;
+	}
+	return decode_marker(*bytes);
+}
+
+
+void
+write_marker(jn::IO& directory, const GroupMarker& marker)
+{
+	write_file(directory, GROUP_MARKER, encode_marker(marker));
+}
+
+
+std::optional<std::string>
+read_file(jn::IO& directory, std::string_view name, std::size_t limit)
+{
 	std::unique_ptr<jn::File> file;
 	try {
-		file = directory.open_existing_read_only(GROUP_MARKER);
+		file = directory.open_existing_read_only(name);
 	} catch (const std::system_error& exc) {
 		if (exc.code() == std::errc::no_such_file_or_directory) {
 			return std::nullopt;
 		}
 		throw;
 	}
-	std::string bytes(GROUP_MARKER_BYTES + 1, '\0');
+	std::string bytes(limit, '\0');
 	std::size_t at = 0;
 	while (at < bytes.size()) {
 		const auto n = file->read_at(at, std::span<char>(bytes.data() + at, bytes.size() - at));
@@ -633,15 +651,14 @@ read_marker(jn::IO& directory)
 		at += n;
 	}
 	bytes.resize(at);
-	return decode_marker(bytes);
+	return bytes;
 }
 
 
 void
-write_marker(jn::IO& directory, const GroupMarker& marker)
+write_file(jn::IO& directory, std::string_view name, std::string_view bytes)
 {
-	static constexpr std::string_view tmp = "group.tmp";
-	const auto bytes = encode_marker(marker);
+	const auto tmp = std::string(name) + ".tmp";
 	try {
 		directory.remove(tmp);   // a crash's leftover
 	} catch (const std::system_error& exc) {
@@ -652,11 +669,11 @@ write_marker(jn::IO& directory, const GroupMarker& marker)
 	{
 		auto file = directory.create_exclusive(tmp);
 		for (std::size_t at = 0; at < bytes.size();) {
-			at += file->write_at(at, std::string_view(bytes).substr(at));
+			at += file->write_at(at, bytes.substr(at));
 		}
 		file->sync();
 	}
-	directory.replace(tmp, GROUP_MARKER);
+	directory.replace(tmp, name);
 	directory.sync_directory();
 }
 

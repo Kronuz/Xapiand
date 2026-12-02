@@ -1025,9 +1025,56 @@ DatabasePool::dropping(std::string_view key)
 }
 
 
-// In the open of `path`, the catalog's open chore, after the index's close: nothing else holds its files. Moving its
-// "strata" directory out of the path is the deletion's one atomic step: before it the index is whole, after it there
-// is none at the path, and what is left of it, in the dropped directory, is finished here or by the next start.
+namespace {
+
+// A drop's note in the dropped directory: `<group>.drop`, the index's path and a newline. It is written before the
+// tombstone and removed last, so a start finds every drop that a crash stopped between its tombstone and its end.
+constexpr std::string_view NOTE_SUFFIX = ".drop";
+
+std::string
+note_name(std::uint64_t group)
+{
+	return strings::format("{:016x}{}", group, NOTE_SUFFIX);
+}
+
+// The group a name of the dropped directory holds (`<group>` or `<group>.drop`), by its 16 hex digits.
+std::optional<std::uint64_t>
+dropped_group(std::string_view name)
+{
+	std::uint64_t group = 0;
+	const auto parsed = std::from_chars(name.data(), name.data() + std::min<std::size_t>(name.size(), 16), group, 16);
+	if (name.size() < 16 || parsed.ec != std::errc{} || parsed.ptr != name.data() + 16) {
+		return std::nullopt;
+	}
+	return group;
+}
+
+kronuz::journal::PosixIO
+dropped_io(const std::filesystem::path& dropped)
+{
+	return kronuz::journal::PosixIO(dropped, engine::strata::posix_io_options());
+}
+
+void
+remove_note(const std::filesystem::path& dropped, const std::string& name)
+{
+	auto io = dropped_io(dropped);
+	try {
+		io.remove(name);
+	} catch (const std::system_error& exc) {
+		if (exc.code() != std::errc::no_such_file_or_directory) {
+			throw;
+		}
+	}
+	io.sync_directory();
+}
+
+}  // namespace
+
+
+// In the open of `path`, the catalog's open chore, after the index's close: nothing else holds its files. Its note
+// goes first, then its tombstone: from the tombstone on, the drop is decided, and the next start finishes it from the
+// note (finish_noted). Moving its "strata" directory out of the path is the deletion's one atomic step on the files.
 void
 DatabasePool::drop_files(const std::string& path, std::uint64_t group)
 {
@@ -1037,7 +1084,6 @@ DatabasePool::drop_files(const std::string& path, std::uint64_t group)
 	}
 	const fs::path dropped(dropped_directory());
 	const auto at = dropped / strings::format("{:016x}", group);
-	const auto dir = fs::path(path) / "strata";
 	if (!fs::is_directory(dropped)) {
 		fs::create_directories(dropped);
 		sync_directory(dropped.parent_path());
@@ -1045,42 +1091,29 @@ DatabasePool::drop_files(const std::string& path, std::uint64_t group)
 	if (fs::exists(at)) {
 		finish_dropped(at.string(), group);   // a drop of the group a crash left half done
 	}
-	// The marker turns into a tombstone first (D3): a replica that marks its group dropped never opens again.
-	auto marker_dir = marker_io(path);
-	std::optional<GroupMarker> marker;
-	if (marker_dir) {
-		marker = read_marker(*marker_dir);
+	// The files move by rename: a path on another volume is refused before anything is written.
+	struct stat from, to;
+	if (::stat((fs::path(path) / "strata").c_str(), &from) == 0 && ::stat(dropped.c_str(), &to) == 0 && from.st_dev != to.st_dev) {
+		throw engine::Error(engine::errc::invalid, "The index " + repr(path) + " is on another volume than " + repr(dropped.string()) + ", where a deleted index's files move: it cannot be deleted");
+	}
+	{
+		auto io = dropped_io(dropped);
+		write_file(io, note_name(group), path + "\n");
+	}
+	// The marker turns into a tombstone (D3): a replica that marks its group dropped never opens again.
+	if (auto marker_dir = marker_io(path)) {
+		auto marker = read_marker(*marker_dir);
 		if (marker && marker->group == group && marker->state == GroupMarker::State::live) {
 			marker->state = GroupMarker::State::dropped;
 			write_marker(*marker_dir, *marker);
 		}
 	}
-	if (::rename(dir.c_str(), at.c_str()) != 0) {
-		const int error = errno;
-		if (error == EXDEV) {
-			throw engine::Error(engine::errc::invalid, "The index " + repr(path) + " is on another volume than " + repr(dropped.string()) + ", where a deleted index's files move: it cannot be deleted");
-		}
-		throw std::system_error(error, std::generic_category(), "Moving " + repr(dir.string()) + " to " + repr(at.string()));
-	}
-	sync_directory(dropped);
-	sync_directory(path);
 	if (drop_step) {
-		drop_step("moved");
+		drop_step("tombstoned");
 	}
+	move_files(path, group);
 	try {
-		finish_dropped(at.string(), group);
-		// The tombstone goes once the rows and files are gone.
-		if (marker_dir && marker && marker->group == group) {
-			marker_dir->remove(GROUP_MARKER);
-			marker_dir->sync_directory();
-		}
-		marker_dir.reset();
-		// The path's directory, and a shard's index directory above it, when nothing is left in them: a nested
-		// index's directory keeps them.
-		remove_if_empty(path);
-		if (fs::path(path).filename().string().starts_with(".__")) {
-			remove_if_empty(fs::path(path).parent_path());
-		}
+		finish_moved(path, group);
 	} catch (const std::exception& exc) {
 		L_ERR("The index {} is deleted, but not all of it is removed yet ({}): the next start removes the rest", repr(path), exc.what());
 		return;
@@ -1091,15 +1124,62 @@ DatabasePool::drop_files(const std::string& path, std::uint64_t group)
 }
 
 
+void
+DatabasePool::move_files(const std::string& path, std::uint64_t group)
+{
+	namespace fs = std::filesystem;
+	const fs::path dropped(dropped_directory());
+	const auto at = dropped / strings::format("{:016x}", group);
+	const auto dir = fs::path(path) / "strata";
+	if (directory_ops.move) {
+		directory_ops.move(dir.string(), at.string());
+	} else if (::rename(dir.c_str(), at.c_str()) != 0) {
+		throw std::system_error(errno, std::generic_category(), "Moving " + repr(dir.string()) + " to " + repr(at.string()));
+	}
+	sync_directory(dropped);
+	sync_directory(path);
+	if (drop_step) {
+		drop_step("moved");
+	}
+}
+
+
+// The rest of a drop past its move: the group and its files, the tombstone, the empty directories, then the note. A
+// group the journal still holds open keeps its files and the note, for a later start.
+void
+DatabasePool::finish_moved(const std::string& path, std::uint64_t group)
+{
+	namespace fs = std::filesystem;
+	const fs::path dropped(dropped_directory());
+	if (!finish_dropped((dropped / strings::format("{:016x}", group)).string(), group)) {
+		return;
+	}
+	if (auto marker_dir = marker_io(path)) {
+		const auto marker = read_marker(*marker_dir);
+		if (marker && marker->group == group && marker->state == GroupMarker::State::dropped) {
+			marker_dir->remove(GROUP_MARKER);
+			marker_dir->sync_directory();
+		}
+	}
+	// The path's directory, and a shard's index directory above it, when nothing is left in them: a nested index's
+	// directory keeps them.
+	remove_if_empty(path);
+	if (fs::path(path).filename().string().starts_with(".__")) {
+		remove_if_empty(fs::path(path).parent_path());
+	}
+	remove_note(dropped, note_name(group));
+}
+
+
 // The rest of a deletion past its move: the group leaves the journal, then the files go. A group the journal still
 // holds open (its close failed) keeps its files, for a later start to finish once the journal holds it closed.
-void
+bool
 DatabasePool::finish_dropped(const std::string& at, std::uint64_t group)
 {
 	namespace fs = std::filesystem;
 	if (!groups_->delete_group(group) && groups_->holds(group)) {
 		L_WARNING("The deleted index's group {:016x} is still open in the journal: its files in {} stay until a later start", group, repr(at));
-		return;
+		return false;
 	}
 	if (drop_step) {
 		drop_step("group deleted");
@@ -1109,10 +1189,39 @@ DatabasePool::finish_dropped(const std::string& at, std::uint64_t group)
 	if (drop_step) {
 		drop_step("files removed");
 	}
+	return true;
 }
 
 
-// At set_journal, before any open: every deletion a crash left past its move is finished.
+// A drop a crash stopped past its note (D8's tombstone row, at start). Its tombstone decides: with one, the steps
+// still owed run (the move when the files are still at the path); with a live marker, the index is whole and the
+// client's retry deletes it. The path's index is touched only when its marker names the note's group.
+void
+DatabasePool::finish_noted(const std::string& path, std::uint64_t group)
+{
+	namespace fs = std::filesystem;
+	const auto at = fs::path(dropped_directory()) / strings::format("{:016x}", group);
+	std::optional<GroupMarker> marker;
+	if (auto marker_dir = marker_io(path)) {
+		marker = read_marker(*marker_dir);
+	}
+	const bool tombstone = marker && marker->group == group && marker->state == GroupMarker::State::dropped;
+	if (!tombstone && !fs::exists(at)) {
+		L_INFO("The deletion of the index {} stopped before its tombstone: the index is whole", repr(path));
+		remove_note(at.parent_path(), note_name(group));
+		return;
+	}
+	if (tombstone && !fs::exists(at) && fs::is_directory(fs::path(path) / "strata")) {
+		L_INFO("Finishing the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
+		move_files(path, group);
+	} else {
+		L_INFO("Finishing the deletion of the index {}: group {:016x}", repr(path), group);
+	}
+	finish_moved(path, group);
+}
+
+
+// At set_groups, before any open: every drop a crash left past its note, and every deletion left past its move.
 void
 DatabasePool::finish_drops()
 {
@@ -1122,23 +1231,40 @@ DatabasePool::finish_drops()
 	if (!fs::is_directory(dropped, ec)) {
 		return;
 	}
-	std::vector<std::pair<std::string, std::uint64_t>> left;
+	std::vector<std::pair<std::string, std::uint64_t>> notes, left;
+	auto io = dropped_io(dropped);
 	for (const auto& entry : fs::directory_iterator(dropped)) {
 		const auto name = entry.path().filename().string();
 		if (index_delete::intent_file(name)) {
 			continue;   // a delete's intent: finish_index_deletes
 		}
-		std::uint64_t group = 0;
-		const auto parsed = std::from_chars(name.data(), name.data() + name.size(), group, 16);
-		if (name.size() != 16 || parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size()) {
-			L_WARNING("The deleted indexes' directory {} holds {}, which no deletion made: left as it is", repr(dropped.string()), repr(name));
+		const auto group = dropped_group(name);
+		if (group && name.size() == 16) {
+			left.emplace_back(entry.path().string(), *group);
 			continue;
 		}
-		left.emplace_back(entry.path().string(), group);
+		if (group && name.substr(16) == std::string(NOTE_SUFFIX) + ".tmp") {
+			remove_note(dropped, name);   // a note never published: its drop wrote no tombstone
+			continue;
+		}
+		if (group && name.substr(16) == NOTE_SUFFIX) {
+			auto bytes = read_file(io, name, 4096 + 1);
+			if (bytes && bytes->size() > 1 && bytes->size() <= 4096 && bytes->back() == '\n') {
+				bytes->pop_back();
+				notes.emplace_back(std::move(*bytes), *group);
+				continue;
+			}
+		}
+		L_WARNING("The deleted indexes' directory {} holds {}, which no deletion made whole: left as it is", repr(dropped.string()), repr(name));
+	}
+	for (const auto& [path, group] : notes) {
+		finish_noted(path, group);
 	}
 	for (const auto& [at, group] : left) {
-		L_INFO("Finishing the deletion of an index: group {:016x}, files in {}", group, repr(at));
-		finish_dropped(at, group);
+		if (fs::exists(at)) {
+			L_INFO("Finishing the deletion of an index: group {:016x}, files in {}", group, repr(at));
+			finish_dropped(at, group);
+		}
 	}
 }
 

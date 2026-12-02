@@ -111,7 +111,12 @@ struct Server {
 	ControlLoop loop;
 	cluster::Groups groups;
 	DatabasePool pool{loop.host, 8};
-	explicit Server(const std::string& journal) : groups(journal, 1, engine::strata::posix_io_options()) { pool.set_groups(groups); }
+	explicit Server(const std::string& journal) : Server(journal, [](DatabasePool&) {}) {}
+	// `before` sets the pool's seams before set_groups' start finishes what a crash left.
+	Server(const std::string& journal, const std::function<void(DatabasePool&)>& before) : groups(journal, 1, engine::strata::posix_io_options()) {
+		before(pool);
+		pool.set_groups(groups);
+	}
 };
 
 constexpr int WRITE = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
@@ -232,8 +237,8 @@ void test_a_drop_then_a_create_starts_empty_after_a_restart() {
 	fs::remove_all(path);
 }
 
-// The steps of a drop the crash sweep kills the process at, in order; the files move at "moved".
-const std::vector<std::string_view> STEPS{"begin", "closed", "moved", "group deleted", "files removed", "removed"};
+// The steps of a drop the crash sweep kills the process at, in order; the tombstone decides it at "tombstoned".
+const std::vector<std::string_view> STEPS{"begin", "closed", "tombstoned", "moved", "group deleted", "files removed", "removed"};
 
 // kill -9 at each step of a drop: before the move the index is whole and the client's retry deletes it; from the
 // move on there is none at the path, and the next start finishes what is left. Either way a create then starts
@@ -282,7 +287,7 @@ void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
 		std::uint64_t old = 0;
 		std::ifstream(group_file) >> old;
 		CHECK_NE(old, 0u);
-		const bool moved = at >= 2;   // killed at or past "moved": the files had left the path
+		const bool moved = at >= 2;   // killed at or past "tombstoned": the start finishes the drop
 		{
 			Server node(journal);
 			if (moved) {
@@ -896,6 +901,16 @@ struct PowerCut {
 			std::ofstream(fs::path(p) / "keep");
 		}
 	}
+	// A drop's move, on the disk: refused once the power is off, as a dead process moves nothing.
+	void move(const std::string& from, const std::string& to) {
+		std::lock_guard<std::mutex> lk(mutex);
+		if (fs->powered_off()) {
+			throw std::system_error(EIO, std::generic_category(), "power cut");
+		}
+		if (::rename(from.c_str(), to.c_str()) != 0) {
+			throw std::system_error(errno, std::generic_category(), "rename " + from);
+		}
+	}
 	void sync(const std::string& p) {
 		const auto dir = p == "." ? std::string() : p;
 		fl::io(*fs, dir).sync_directory();
@@ -978,13 +993,14 @@ struct T1Records final : cluster::IndexRecords {
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
 };
 
-void attach(Server& node, PowerCut& cut, T1Records& records) {
-	node.pool.set_records(&records);
-	node.pool.set_marker_io([&cut](const std::string& p) { return cut.marker_io(p); });
-	node.pool.directory_ops = {
+void attach(DatabasePool& pool, PowerCut& cut, T1Records& records) {
+	pool.set_records(&records);
+	pool.set_marker_io([&cut](const std::string& p) { return cut.marker_io(p); });
+	pool.directory_ops = {
 		[&cut](const std::string& p) { return cut.exists(p); },
 		[&cut](const std::string& p) { cut.make(p); },
 		[&cut](const std::string& p) { cut.sync(p); },
+		[&cut](const std::string& from, const std::string& to) { cut.move(from, to); },
 	};
 }
 
@@ -1006,7 +1022,8 @@ std::pair<std::uint64_t, std::size_t> found_at(DatabasePool& pool, const std::st
 // directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
 // chain before the group's row, so the retried create founds the record's group, and a committed write survives
 // the close; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
-// deleted one.
+// deleted one. A cut between the tombstone and the move leaves a drop the next start finishes from its note (D8's
+// tombstone row): the index is gone, and the client's retried drop finds it done.
 void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 	const auto journal = fresh("journal_t1");
 	const auto root = fresh("t1");
@@ -1024,8 +1041,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		T1Records records;
 		bool cut_off = false;
 		{
-			Server node(journal);
-			attach(node, cut, records);
+			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			cut.fs->power_off_after(at);
 			try {
 				Shard shard = use(node.pool, path);
@@ -1038,8 +1054,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		}
 		cut.crash();
 		{
-			Server node(journal);
-			attach(node, cut, records);
+			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			const auto [group, docs] = found_at(node.pool, path, "create", at);
 			CHECK_EQ(group, 42u);
 			if (!cut_off) {
@@ -1057,14 +1072,12 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.index = path;
 		T1Records records;
 		{
-			Server node(journal);
-			attach(node, cut, records);
+			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			fill(node.pool, path);
 		}
 		bool cut_off = false;
 		{
-			Server node(journal);
-			attach(node, cut, records);
+			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			cut.fs->power_off_after(at);
 			try {
 				drop(node.pool, path);
@@ -1074,9 +1087,15 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 			cut_off = cut.fs->powered_off();
 		}
 		cut.crash();
+		// The tombstone decides (D3, D8): a live marker after the cut keeps the index whole, and a tombstone, or none,
+		// leaves it gone once the start finished the drop.
+		bool live = false;
+		if (auto marker_dir = cut.marker_io(path)) {
+			const auto marker = read_marker(*marker_dir);
+			live = marker && marker->state == GroupMarker::State::live;
+		}
 		{
-			Server node(journal);
-			attach(node, cut, records);
+			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			bool whole = false;
 			try {
 				CHECK_EQ(doc_count(node.pool, path), 5u);
@@ -1084,9 +1103,13 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 			} catch (const engine::Error& error) {
 				CHECK(error.kind == engine::errc::not_found);
 			}
+			CHECK_EQ(whole, live);
 			if (whole) {
 				drop(node.pool, path);   // the client's retry
+			} else {
+				CHECK(error_kind([&] { drop(node.pool, path); }) == engine::errc::not_found);   // a retry finds it done
 			}
+			CHECK_TRUE(dropped_empty(journal));
 			CHECK_FALSE(node.pool.groups()->holds(42));
 			const auto [group, docs] = found_at(node.pool, path, "drop", at);
 			CHECK_EQ(group, records.group);
