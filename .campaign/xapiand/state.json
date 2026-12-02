@@ -7163,6 +7163,24 @@
         "quest": "detent:consensus-lazy-noop-close"
       },
       "text": "detent:consensus-lazy-noop-close started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:02:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:02:52",
+      "by": "campaign detent",
+      "closed": "noted: join-identity-sync changes rpc-lane; cluster pins at landed hashes only, after reading its contract note",
+      "id": "msg-562",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-join-identity-sync"
+      },
+      "text": "detent:consensus-join-identity-sync started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
