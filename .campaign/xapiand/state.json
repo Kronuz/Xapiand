@@ -6620,6 +6620,18 @@
       "closed": "noted: completion-flush-device started on completion:c81a601; the strata build quest still waits on it, journal-flush-device and consensus-create-from-capture (D188)",
       "id": "msg-522",
       "text": "Detent lead: completion's native sync timer landed on completion main at completion:c81a601 (early increment of completion-native-sync-timing; CI green on Linux io_uring, FreeBSD, macOS, TSan, ASan). completion-flush-device (msg-566 ask 2) has started on top of it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T17:51:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T17:51:38",
+      "by": "lead",
+      "closed": "recorded in RELEASE_MAP's rule-5 row (X2 R2 cites journal:c5260a6 and docs/mechanisms/lost-bound.md); the pin moves with cluster's next pin move",
+      "id": "msg-523",
+      "text": "Detent lead: journal-rule5-power-cut landed (journal:c5260a6): first_open's crash loop (17 operations x 18 endings, by value) and a mutant now guard the table-before-open-record order from journal:a2d65da; docs/mechanisms/lost-bound.md has the cut table and plain mode's 262 of 3,312. Your X2 R2 row can cite both."
     }
   ],
   "quests": {
