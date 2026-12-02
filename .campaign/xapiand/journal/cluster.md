@@ -1,10 +1,8 @@
 # cluster: journal
 
-State: waiting on jobs 261201-181300-33c7c5 (every cluster test), 261201-181302-1e68b9 (parity, drop, codec,
-test_index_pattern), 261201-181304-281616 (root-drops-nested, must fail), 261201-181306-d107ef (node: over_cap,
-kill during create, kill during registration), 261201-181308-fb0a43 (create-unrecorded, must fail),
-261201-181310-9c52a2 (registers-nothing, must fail), 261201-181312-680908 (cluster check), 261201-181312-21a5cf
-(no-walk), all at Xapiand:e966655ce. B35 (c) waits on the owner; B36 (file set) and B37 (TLS-off) for the lead.
+State: ready for review (partial round at Xapiand:21ff6e13b: B36, the registration fix, the harness formation).
+Not done: B35's cluster check (failover: the root never grows past two voters since B35, Doing (35); read, search,
+aggregations, replay: B4's wiring, Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -32,6 +30,14 @@ first joiner hold .xapiand/root, the second never does, with or without the clos
 founder too). cluster_process_three fails the same way locally at the head ("the root grows to three voters");
 cluster_server_root_grow (in process) passes. Linux CI at Xapiand:8f6b55e11 passed process_three, so the suspects are
 Xapiand:29005c251, aa268ea32, 0762c8917 (or macOS only).
+Bisect (local probe .scratch/xapiand/cluster/exp/form.sh, 3 processes, 20 s; temporary fprintf in RootRecords repair):
+src at Xapiand:6fe2018c2 (pre-B35 merge): all three hold a root replica; head with 29005c251 reverted: two; head with
+registration disabled: two. At the head the leader's repair plans 3 voters (3 usable, none down) and its promotion
+of the learner (`change`, 2 members, joining 0) is rejected NotReady about 77 times in 20 s: by consensus D3 the
+learner's matched index stays below the commit index (or no entry of the term is committed). So B35's cluster-side
+changes (Xapiand:aa268ea32 node.cc/server.cc/membership_root.cc/shard_map.cc/rpc_methods.cc, or 0762c8917) stop the
+learner catching up; not found yet which. The joiner with the replica logs nothing. Next: log the learner's progress
+and the leader's commit/term at the rejection, then the root frames between node 1 and the learner.
 
 2026-12-01 (34): B35 (a), (b), (d) built as ruled (one path):
 (a) `IndexRecords` (src/cluster/shard_map_view.h: record_index, drop_index, index_paths; blocking, off the loops),
