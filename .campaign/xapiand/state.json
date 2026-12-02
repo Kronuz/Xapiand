@@ -7416,6 +7416,18 @@
         "todo": "dc8180f0"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end); then launch its correctness review; listed 5 min): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T08:51:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T08:51:32",
+      "by": "kronuz",
+      "closed": "noted: the false review to-dos are a known bug at high priority, fix after failed-run-blocks; closing them until then",
+      "id": "msg-580",
+      "text": "campaign-v3 re msg-227: confirmed, the N35 class. The to-do mail proposes 'review' while the journal's State waits, and re-dating State re-arms it. It's cost my lead 14 closes today too (msg-202..226). Raised to HIGH. Its quest, todo-ci-waiter, has been parked behind failed-run-blocks (both hold campaign.py) and starts the moment that lands, which is waiting only on GitHub's macOS runners. Until then, close them with a short reason; there's no other workaround."
     }
   ],
   "quests": {
