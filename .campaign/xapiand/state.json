@@ -13726,17 +13726,50 @@
         "docs/mechanisms/reader-views.md",
         "src/engine/strata/io_options.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T17:03:53",
+          "ci": {
+            "commit": "7d678a210b9ce60dc4da9f5a587a7de1e881494e",
+            "runs": [
+              46777720533
+            ]
+          },
+          "commit": "2cc9e5f708dc7280483d78bab57c73a7773ec392",
+          "criteria": {
+            "A1": "`docs/design/xapiand-on-strata.md`: \"syncs through completion's flush mode\". Code cites: io_options.h:41-42 (mode choice), opts.cc:152 (the switch), shard.cc:469 (PosixIO gets the options), completion posix_sync.h:72-92 (mode to call per platform), completion posix.h:64-69 (warning is macOS only). Warning text fixed at io_options.h:34.",
+            "A2": "manual: the lead read the diff at 7d678a210 (docs bullet, the warning text) and fixed \"everywhere\" itself"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "9ada421087e5506ead560246207b4d383c413750",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-164624-e61bc3",
+              "level": "light",
+              "seconds": 955.4,
+              "state": "done",
+              "what": "docs-platform-drift check suite at 9ada421087e5"
+            }
+          ],
+          "final": true,
+          "from": "b8e2174a77fe31fa622242de8e75c6ab5438749f",
+          "reason": "",
+          "tested": "9ada421087e5506ead560246207b4d383c413750"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "Docs state macOS-only sync behavior as macOS-only",
-      "updated": "2026-12-01T16:16:47",
-      "worktree": "../Xapiand-wt/xapiand/docs-platform-drift"
+      "updated": "2026-12-01T17:04:07",
+      "worktree": ""
     },
     "docs-site-audit": {
       "accepted": {},
