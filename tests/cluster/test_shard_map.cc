@@ -29,6 +29,8 @@
 //   leave    a leaving node takes no shard of a later index; its earlier shard stays recorded
 //   restart  the map reads the same after the root group closes and reopens; nested paths by prefix
 //   install  what each node opens of a shard's group: founders with the voters, a joiner, none
+//   drop     an index's record deleted, its loads given back; a drop of none is done; the map forgets it
+//   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
 //   departure_race    two leaves issued together on 4 nodes at rf 3: one passes, one refused naming the index
@@ -42,6 +44,8 @@
 
 #include "cluster/groups.h"
 #include "cluster/shard_map.h"
+#include "index_pattern.h"
+#include "nested_patterns.h"
 #include "test_harness.h"
 
 #include <algorithm>   // for std::sort
@@ -140,7 +144,7 @@ struct Root {
 		return call<std::optional<sp::namespace_record>>([&](auto done) { records->index_at(path, done); });
 	}
 	std::vector<std::string> paths(const std::string& prefix) {
-		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, done); });
+		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, done); });
 	}
 	bool set_leaving(NodeId n) {
 		return call<bool>([&](auto done) { records->set_leaving(n, done); });
@@ -344,6 +348,50 @@ void test_restart() {
 	std::printf("restart: %zu indexes read back equal\n", paths.size());
 }
 
+void test_drop() {
+	Root root;
+	for (NodeId n = 1; n <= 3; ++n)
+		CHECK(root.add(n));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	CHECK(map.record_index("twitter"));
+	CHECK(map.record_index("twitter/user"));
+	CHECK(map.record_index("twitter"));  // a create of a recorded index finds it
+	CHECK(map.index_paths("", 0) == (std::vector<std::string>{"twitter", "twitter/user"}));
+	CHECK(map.drop_index("twitter"));
+	CHECK(!root.at("twitter").has_value());
+	CHECK(map.index_paths("", 0) == (std::vector<std::string>{"twitter/user"}));  // the nested index stays
+	CHECK(map.drop_index("twitter"));  // none left: done
+	CHECK(!map.drop_index("/bad"));
+	CHECK(map.index_paths("twitter", 1) == (std::vector<std::string>{"twitter/user"}));
+	CHECK(map.record_index("a"));
+	CHECK(map.record_index("b"));
+	CHECK(map.index_paths("", 2) == (std::vector<std::string>{"a", "b"}));  // the first `limit` of them
+	std::printf("drop: records deleted, nested ones kept\n");
+}
+
+// A3's parity: master's walk fixture recorded at the root as the pool records it, and every pattern set expanded over
+// the root's answer by literal prefix is what the walk listed over the tree.
+void test_patterns() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	for (const auto& index : nested_patterns::recorded)
+		CHECK(map.record_index(index));
+	const index_pattern::Source source = [&](const std::string& prefix, std::size_t limit) {
+		auto found = map.index_paths(prefix, limit);
+		CHECK(found.has_value());
+		return found ? *found : std::vector<std::string>{};
+	};
+	for (const auto& c : nested_patterns::cases) {
+		const auto got = index_pattern::expand(c.items, {100, 1000}, source);
+		if (got != c.walked) {
+			std::fprintf(stderr, "pattern %s: %zu names, the walk's %zu\n", c.items.at(0).c_str(), got.size(), c.walked.size());
+		}
+		CHECK(got == c.walked);
+	}
+	std::printf("patterns: %zu pattern sets answer as master's walk\n", nested_patterns::cases.size());
+}
+
 void test_install() {
 	sp::shard s{7, 3, {{2, sp::role::voter}, {3, sp::role::voter}, {1, sp::role::witness}}};
 	const auto two = cluster::install_of(cluster_id(), s, 2), three = cluster::install_of(cluster_id(), s, 3);
@@ -544,7 +592,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"patterns", test_patterns},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};

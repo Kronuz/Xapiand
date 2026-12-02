@@ -70,12 +70,13 @@ foreach(c multicast forged crossed root root_grow root_leave root_leave3 root_le
 	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
 
-# The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts.
-add_executable(xapiand_cluster_test_shard_map test_shard_map.cc)
+# The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
+# drops, and index patterns over the records (src/index_pattern.cc).
+add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURCE_DIR}/src/index_pattern.cc")
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install departure_size departure_race departure_concurrent departure_retire departure_remove)
+foreach(c place join leave restart install drop patterns departure_size departure_race departure_concurrent departure_retire departure_remove)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()

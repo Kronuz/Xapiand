@@ -82,6 +82,7 @@ struct NodeOptions {
 	std::shared_ptr<asio::ssl::context> tls;  // its certificate and key, trusting the cluster CA
 	std::string bind = "127.0.0.1";  // the cluster port's address, as others dial it
 	std::uint16_t port = 0;          // the cluster port; 0 picks one
+	bool closed = false;             // no cluster port: a founder's cluster of one before its first token
 	std::string name, http;
 	std::vector<PeerAddress> seeds;      // --seed
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
@@ -102,7 +103,7 @@ struct NodeOptions {
 
 class Node {
   public:
-	// Binds the cluster port; nothing runs until start().
+	// Binds the cluster port unless closed; nothing runs until start().
 	explicit Node(NodeOptions options);
 	~Node();
 	Node(const Node&) = delete;
@@ -127,6 +128,7 @@ class Node {
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }
 	bool running() const noexcept { return running_; }
+	bool closed() const noexcept { return options_.closed; }
 
 	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.
 	template <class F> auto at_home(F f) -> decltype(f()) {

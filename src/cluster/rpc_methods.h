@@ -185,11 +185,12 @@ struct DirectoryAnswer {
 // (docs/mechanisms/shard-groups.md, "The shard map from any node"). A node that does not lead
 // answers not_leader naming the leader it knows.
 struct PlacementRequest {
-	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2 };
+	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3 };
 	Op op = Op::record;
-	std::string path;              // record and create: the index; paths: the prefix
+	std::string path;              // record, create and drop: the index; paths: the prefix
 	std::uint64_t shards = 0;      // create's
 	std::uint32_t rf = 0;          // create's
+	std::uint64_t limit = 0;       // paths': at most this many, 0 for all
 	std::string encode() const;
 	static PlacementRequest decode(std::string_view bytes);
 	bool operator==(const PlacementRequest&) const = default;
@@ -198,6 +199,7 @@ struct PlacementAnswer {
 	std::uint64_t root_epoch = 0;       // the leader's root epoch when it answered
 	std::optional<std::string> record;  // record and create: strata::placement's namespace record bytes
 	std::vector<std::string> paths;     // paths': sorted as strings
+	bool done = false;                  // drop's: no record is left at the path
 	std::string encode() const;
 	static PlacementAnswer decode(std::string_view bytes);
 	bool operator==(const PlacementAnswer&) const = default;

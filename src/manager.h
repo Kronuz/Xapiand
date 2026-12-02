@@ -152,6 +152,7 @@ private:
 	std::shared_ptr<Logging> log;
 
 	void start_cluster();
+	task::task<void> register_indexes();
 
 	// The HTTP service whose stop() did not return within the bound: its thread still uses it, so it is kept.
 	std::unique_ptr<http::HttpAsioService> abandoned_http_;

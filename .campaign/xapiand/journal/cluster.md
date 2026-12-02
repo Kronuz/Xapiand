@@ -1,13 +1,32 @@
 # cluster: journal
 
-State: blocked on lead: B35 (B1(a), the walk's removal: the root holds no record of an index the HTTP path
-creates, so its expansion cannot serve a node yet). Nothing changed in code since Xapiand:f819295e2, so its evidence
-round stands: 261201-170203-af73ce (every cluster test), 261201-170206-031db1 (cold x10), 261201-170210-985209 (node
-and root cases), 261201-170100-e0fd28 (cluster check), 261201-170054-5a5d1e (B34 cases), probe 261201-170057-7c9d19;
-no-walk 261201-170101-0adfc2 red as before (B35). A13: nothing proves it. Cold restarts: cause unknown (B33).
+State: building B35 (a), (b), (d) (fresh contributor, 2026-12-01 (34)); local targeted tests next, then one evidence
+round. (c) waits on the owner.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (34): B35 (a), (b), (d) built as ruled (one path):
+(a) `IndexRecords` (src/cluster/shard_map_view.h: record_index, drop_index, index_paths; blocking, off the loops),
+implemented by `ShardMap` over the placement RPC (new op `drop`, `limit` on `paths`, `done` on the answer; root:
+`RootRecords::drop_index` over strata's `delete_namespace`, `paths` takes a limit) and served by
+`cluster::Server::records()`. The pool's create (resolve with the create intent) records the unsharded index after
+its directory is made (root silent: the directory goes, 503); `DatabasePool::drop` deletes the record before the
+files (root silent: 503, the intent reruns at the next start). Every node, a cluster of one included: a founder
+before its first token now runs a closed `Node` (no acceptor, no multicast, empty peer) holding the root as lone
+voter; `open_port` swaps it for an open node on the same replica under an exclusive hold.
+(b) `index_pattern::expand(items, bounds, source, checkpoint)` reads `source(literal prefix, cap+1)` once per kept
+prefix and matches with `match`; `.` segments never listed. Deleted: the walk (`Walk`, old `expand(root,...)`,
+`Unreadable`, `walk_work`), src/walk_gate.h, `--search-walk-queue/-wait`, `names()`/`build_names`/`stop_names`,
+src/database/name_index.*, tests/name_index_mutants.sh. fuzz_index_expand runs over in-memory records.
+(d) `DatabasePool::register_indexes` (sorted on-disk list vs `index_paths("", 0)`, `record_index` for each missing,
+static seam `register_step`), run by `XapiandManager::register_indexes` in a merge chore before make_servers,
+retrying 30 s while the root has no leader.
+Tests: test_shard_map `drop`, `patterns` (parity: tests/cluster/nested_patterns.h, master's walk fixture and its
+answers, also read by test_index_pattern over memory); test_rpc_methods round-trips drop/limit/done; test_node
+`test_a_kill_during_create_leaves_the_records_consistent`, `test_a_kill_during_registration_registers_every_index_after_the_restart`,
+`test_a_node_over_the_cap_answers_a_wildcard` (HTTP-created index listed).
+msg (lead, B35): building as ruled; Blocked on B36 for the files outside the set.
 
 2026-12-01 (33): lead's message on no-walk red (B1(a) due now): read the walk, `names()`, the root's `indexes` and the
 create path; the root never hears of an HTTP-created index (B35), so nothing built. Evidence round at f819295e2
@@ -959,6 +978,20 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
+- B36 (file set; not blocking the build): B35 deletes `names()` and the name-index build, which live in files
+  outside the set. Done anyway, as B35 orders it: deleted src/database/name_index.cc, src/database/name_index.h,
+  tests/name_index_mutants.sh. Still naming them (outside the set, left as they are): harness/async_allowlist.tsv
+  rows 7, 8 (name_index.cc) and 42 (index_pattern.cc's `file` row: no file I/O is left there);
+  docs/mechanisms/wide-search.md (the walk, WalkGate, the options), docs/design/name-index.md (superseded),
+  docs/dev/testing.md:110 (`FUZZ_ROOT`, no longer read), site/src/content/docs/reference-guide/api.md,
+  site/src/content/docs/changelog.md, site/src/content/docs/architecture/internals.md,
+  site/src/content/docs/tests/coverage.md, docs/mechanisms/index-delete.md, docs/mechanisms/reader-views.md.
+  Ask: add the three deleted paths and those files to the set (or say who edits them). Recommendation: add them; I
+  update them in one commit.
+- B37 (TLS-off build, record per B35 (c)): with TLS off there is no root: an index's create records nothing, and
+  any pattern (`_all`, `test*`) answers 400 ("Index patterns read the root's records ..., which a build without TLS
+  has none of"). Plain names, writes and deletes work. Nothing changed in CMakeLists.txt.
+
 - B35 (lead; msg on no-walk 261201-170101-0adfc2, B1(a)): the root's expansion cannot replace the walk yet, so
   nothing is built (no second path). Read at Xapiand:f819295e2:
   1. The root knows only indexes created through `ShardMap::create` (placement `create`, src/cluster/shard_map.cc:309).
@@ -1207,6 +1240,19 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R69 (B35 (a)): the pool records an index with one shard at rf 1 (`ShardMap::record_index`); the record names the
+  path, and B4's write path places its shards from the settings. Node-local indexes (a `.` segment) are never
+  recorded. Order: directory, then record (a kill between is healed by (d) at the next start); delete: record, then
+  files (the intent reruns both).
+- R70 (B35 (b)): an expansion's work bound counts the recorded names read (cap + 1 asked per prefix, 400 past the
+  cap), the "index names" work; the root answers at most `limit` paths so an RPC answer is bounded. Prefixes that
+  extend another's are not read again.
+- R71 (B35 (d)): registration runs at every start, before the HTTP listeners: one `paths("")` read and a create for
+  each index on disk without a record, so it costs one read when nothing is missing; root silent 30 s: logged, the
+  node serves, the next start registers.
+- R72 (B35 (a)): a closed founder runs a `Node` with no cluster port (A7's "binds only the HTTP port", no datagram)
+  so the root exists on every node; the first token swaps it for an open one.
 
 - R68 (lead's design check of "Whom a node asks", 2026-12-01, approved with C1): (1) every "asked at once"
   is a hurried ask through `hurry` alone, at most two a tick across every row (the seed's first keepalive moves

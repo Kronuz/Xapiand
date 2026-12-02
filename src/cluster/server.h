@@ -33,6 +33,8 @@
 #include <string>      // for std::string
 #include <vector>      // for std::vector
 
+#include "cluster/shard_map_view.h"  // for IndexRecords
+
 namespace cluster {
 
 inline constexpr std::uint16_t default_cluster_port = 9880;
@@ -95,6 +97,9 @@ class Server {
 	void stop();  // idempotent
 
 	std::uint64_t node() const noexcept;
+	// The root's index records, from any thread that is no loop: unanswered (false, nullopt) before
+	// start() and after stop().
+	IndexRecords& records() noexcept;
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 
   private:

@@ -26,6 +26,7 @@
 #include <atomic>       // for std::atomic
 #include <condition_variable>  // for std::condition_variable
 #include <mutex>        // for std::mutex
+#include <shared_mutex> // for std::shared_mutex
 #include <charconv>     // for std::from_chars
 #include <ctime>        // for gmtime_r, strftime
 #include <cstdio>       // for std::fputs
@@ -113,8 +114,11 @@ struct Server::Impl {
 	ServerOptions options;
 	NodeIdentity identity;
 	std::filesystem::path state;
-	std::unique_ptr<Node> cluster;  // set once, on the main thread or the socket's, then read
-	std::atomic<Node*> running{nullptr};
+	// The node: closed (no cluster port, the root a lone voter here) for a founder before its first
+	// token, then replaced by an open one under `swap`'s exclusive hold.
+	std::unique_ptr<Node> cluster;
+	std::shared_mutex swap;
+	std::atomic<Node*> running{nullptr};  // the open node, once it serves its cluster port
 	// M7: the boot's admission outcome, set on the home loop and awaited by start().
 	std::mutex admission_mutex;
 	std::condition_variable admission_changed;
@@ -134,19 +138,21 @@ struct Server::Impl {
 			options.log(level, line);
 	}
 
-	// Binds the cluster port: a joined node, or a founder once a token was made.
-	void make_node() {
+	// Binds the cluster port: a joined node, or a founder once a token was made; a `closed` node
+	// binds none and announces nothing.
+	void make_node(bool closed = false) {
 		NodeOptions n;
 		n.node = identity.node;
 		n.cluster = identity.cluster;
 		n.tls = identity.tls;
 		n.bind = options.bind;
 		n.port = options.port;
+		n.closed = closed;
 		n.name = options.name;
 		n.http = options.http;
 		for (const auto& s : options.seeds)
 			n.seeds.push_back(seed_address(s));
-		if (options.multicast)
+		if (options.multicast && !closed)
 			n.multicast = SeedOptions{};
 		n.journal = std::filesystem::path(options.root).parent_path() / "groups";  // every hosted group's; .xapiand/journal is the local write path's
 		n.root = options.root;  // a replica while the root names this node (A10)
@@ -253,6 +259,10 @@ struct Server::Impl {
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
 		cluster->start();
 		admitted();
+		if (cluster->closed()) {
+			log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " holds the root records, its cluster port closed");
+			return;
+		}
 		running = cluster.get();
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " of cluster " + hex(identity.cluster) +
 											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");
@@ -454,12 +464,38 @@ struct Server::Impl {
 		});
 	}
 
-	// A founder's first token opens its cluster port, and every start after.
+	// A founder's first token opens its cluster port, and every start after: the closed node stops
+	// and an open one starts on the same root replica.
 	void open_port() {
 		replace_marker();
+		std::unique_lock hold(swap);
+		if (cluster) {
+			cluster->stop();
+			cluster.reset();
+		}
 		make_node();
 		start_node();
 	}
+
+	// The root's index records, through whichever node runs (closed or open).
+	struct Records final : IndexRecords {
+		Impl& i;
+		explicit Records(Impl& impl) : i(impl) { }
+		template <class T, class F> T at_node(T fallback, F f) {
+			std::shared_lock hold(i.swap);
+			return i.cluster && i.cluster->running() ? f(i.cluster->shard_map()) : fallback;
+		}
+		bool record_index(const std::string& index) override {
+			return at_node(false, [&](ShardMap& m) { return m.record_index(index); });
+		}
+		bool drop_index(const std::string& index) override {
+			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
+		}
+		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
+			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit); });
+		}
+	};
+	Records records{*this};
 
 	void replace_marker() {
 		const auto open = state / "open";
@@ -489,9 +525,9 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 												 " as a cluster of one; `xapiand token create` opens it to joins");
 	else if (resolved.joined)
 		i.log(ServerOptions::Level::notice, "cluster: joined cluster " + hex(i.identity.cluster) + " as node " + std::to_string(i.identity.node));
-	if (i.identity.node != 1 || std::filesystem::exists(i.state / "open"))
-		i.make_node();
-	else if (i.options.on_members)
+	const bool closed = i.identity.node == 1 && !std::filesystem::exists(i.state / "open");
+	i.make_node(closed);
+	if (closed && i.options.on_members)
 		i.options.on_members({{i.identity.node, i.options.name, {}, true}});
 	i.control = std::make_unique<ControlSocket>(i.state / "control.sock", [&i](ControlRequest r, std::function<void(ControlAnswer)> done) {
 		i.route(std::move(r), std::move(done));
@@ -510,8 +546,7 @@ void Server::start() {
 	if (i.started)
 		return;
 	i.started = true;
-	if (i.cluster)
-		i.start_node();
+	i.start_node();
 	i.control->start();
 }
 
@@ -519,12 +554,15 @@ void Server::stop() {
 	auto& i = *impl_;
 	if (i.control)
 		i.control->stop();  // no route runs after: the socket's thread is joined
+	std::unique_lock hold(i.swap);
 	if (i.cluster)
 		i.cluster->stop();
 	i.running = nullptr;
 }
 
 std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
+
+IndexRecords& Server::records() noexcept { return impl_->records; }
 
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();

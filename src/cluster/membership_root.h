@@ -132,8 +132,11 @@ class RootRecords final : public Root {
 					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
 	// The record at `path`; nullopt when there is none or this node does not lead.
 	void index_at(std::string path, std::function<void(std::optional<strata::placement::namespace_record>)> done);
-	// The index paths starting with `prefix` (nested ones included), sorted as strings.
-	void paths(std::string prefix, std::function<void(std::vector<std::string>)> done);
+	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
+	// `limit` of them (0: all).
+	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);
+	// Deletes the record at `path` (strata::placement's delete_namespace): true once none is there.
+	void drop_index(std::string path, std::function<void(bool)> done);
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
 	// false when it did not commit.
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);

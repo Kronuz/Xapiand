@@ -23,19 +23,12 @@
 
 #include "index_pattern.h"
 
-#include <dirent.h>
-#include <sys/stat.h>
-
 #include <algorithm>               // for std::sort, std::unique, std::any_of
-#include <cerrno>                  // for errno, ENOENT, ENOTDIR
 #include <cstdint>                 // for std::uint32_t
 #include <iterator>                // for std::make_move_iterator
-#include <memory>                  // for std::unique_ptr
 #include <string>                  // for std::to_string
-#include <system_error>            // for std::system_error
 
 #include "engine/error.h"          // for Error, errc
-#include "index_path.h"            // for index_path::valid
 
 
 namespace index_pattern {
@@ -54,21 +47,6 @@ too_much_work(std::size_t limit, const char* what)
 
 
 namespace {
-
-// The walk read more entries than its budget.
-struct OutOfBudget { };
-
-struct DirCloser {
-	void operator()(DIR* dirp) const noexcept { ::closedir(dirp); }
-};
-using DirPtr = std::unique_ptr<DIR, DirCloser>;
-
-bool
-is_directory(const std::string& path, bool follow = true)
-{
-	struct stat st;
-	return (follow ? ::stat(path.c_str(), &st) : ::lstat(path.c_str(), &st)) == 0 && S_ISDIR(st.st_mode);
-}
 
 // The length of the character at `s[i]`: a well-formed UTF-8 sequence, else the one byte.
 std::size_t
@@ -266,205 +244,18 @@ match(std::string_view pattern, std::string_view name, std::size_t& steps)
 
 namespace {
 
-// A directory that could not be opened: empty, unless `unreadable` says to fail and it is not gone (D110).
-void
-unopened(const std::string& dir, Unreadable unreadable)
-{
-	const int error = errno;
-	if (unreadable == Unreadable::fail && error != ENOENT && error != ENOTDIR) {
-		throw std::system_error(error, std::generic_category(), "cannot read " + dir);
-	}
-}
-
-// Whether a directory is an index, for one that is not read for what is in it: it holds `strata` (an index of one shard)
-// or a shard `.__N`, which may be any of the node's shards of the index. `entry()` is called for each entry it reads.
-template <typename Entry>
+// A name with a segment that starts with `.`: the node's own, which no pattern lists.
 bool
-holds_index(const std::string& dir, Unreadable unreadable, Entry&& entry)
+hidden(std::string_view name) noexcept
 {
-	if (is_directory(dir + "/strata") || is_directory(dir + "/.__1")) {
-		return true;
-	}
-	DirPtr dirp(::opendir(dir.c_str()));
-	if (!dirp) {
-		unopened(dir, unreadable);
-		return false;
-	}
-	while (const dirent* ent = ::readdir(dirp.get())) {
-		const std::string_view name(ent->d_name);
-		if (name == "." || name == "..") {
-			continue;
-		}
-		entry();
-		if (name.starts_with(".__") && ent->d_type != DT_REG) {
-			return true;
-		}
-	}
-	return false;
+	return name.starts_with('.') || name.find("/.") != std::string_view::npos;
 }
-
-// The indexes under a directory that the wanted patterns match and the excluded ones do not, found in one walk. Each
-// pattern is a Glob, and the walk carries the live positions of every Glob down with the directory it reads: an entry
-// costs a step of each pattern, whatever the tree below, and a directory is entered only while a wanted pattern is live
-// in it. The walk reads at most `bounds.visits` directory entries, in index directories too, however few of them match,
-// and calls `checkpoint` before each.
-class Walk {
-public:
-	Walk(std::span<const std::string> wanted, std::span<const std::string> excluded, const Bounds& bounds, const Checkpoint& checkpoint, Unreadable unreadable, std::vector<std::string>& out)
-		: wanted_count_(wanted.size()), bounds_(bounds), checkpoint_(checkpoint), unreadable_(unreadable), out_(out)
-	{
-		for (const auto& pattern : wanted) {
-			globs_.emplace_back(pattern);
-		}
-		for (const auto& pattern : excluded) {
-			globs_.emplace_back(pattern);
-		}
-	}
-
-	void run(const std::string& dir)
-	{
-		Level start;
-		for (const auto& glob : globs_) {
-			start.push_back(glob.start());
-		}
-		scan(dir, "", start, true);
-	}
-
-	std::size_t visits() const noexcept { return visits_; }
-
-private:
-	using Level = std::vector<Glob::States>;   // the live positions of each pattern, wanted first
-
-	void visit()
-	{
-		if (++visits_ > bounds_.visits || steps_ > bounds_.steps) {
-			throw OutOfBudget{};
-		}
-		if (checkpoint_) {
-			checkpoint_();
-		}
-	}
-
-	Level step(const Level& level, std::string_view name)
-	{
-		Level next;
-		next.reserve(level.size());
-		for (std::size_t i = 0; i < level.size(); ++i) {
-			next.push_back(globs_[i].step(level[i], name, steps_));
-		}
-		return next;
-	}
-
-	bool matched(const Level& level) const
-	{
-		bool wanted = false;
-		for (std::size_t i = 0; i < level.size(); ++i) {
-			if (globs_[i].accepts(level[i])) {
-				if (i >= wanted_count_) {
-					return false;
-				}
-				wanted = true;
-			}
-		}
-		return wanted;
-	}
-
-	bool deeper(const Level& level) const
-	{
-		for (std::size_t i = 0; i < wanted_count_; ++i) {
-			if (globs_[i].live(level[i])) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	// Reads `dir` (`rel` is its index path with a `/`, `level` the state of the patterns after it), lists the indexes it holds
-	// that match and goes into every directory a wanted pattern can still match below, an index's too. Returns whether `dir`
-	// is an index: it holds `strata` or a shard `.__N`. Those two are the engine's own names for the data of the index
-	// and are never taken for a nested index; the rest of the index's directories are its children. The data directory
-	// itself (`top`) is no index: a top-level index may be called `strata`.
-	bool scan(const std::string& dir, const std::string& rel, const Level& level, bool top = false)
-	{
-		DirPtr dirp(::opendir(dir.c_str()));
-		if (!dirp) {
-			unopened(dir, unreadable_);
-			return false;
-		}
-		struct Child {
-			std::string name;
-			bool matches;
-		};
-		bool index = false;
-		std::vector<Child> children;   // the directories to look inside or to list, after this one is closed
-		while (const dirent* ent = ::readdir(dirp.get())) {
-			const std::string_view name(ent->d_name);
-			if (name == "." || name == "..") {
-				continue;
-			}
-			visit();
-			if (name == "strata" && !top) {
-				index = index || ent->d_type == DT_DIR || ((ent->d_type == DT_UNKNOWN || ent->d_type == DT_LNK) && is_directory(dir + "/strata"));
-				continue;
-			}
-			if (name.starts_with(".__")) {
-				index = index || ent->d_type != DT_REG;
-				continue;
-			}
-			if (name.empty() || name[0] == '.' || !index_path::valid(name)) {
-				continue;
-			}
-			if (ent->d_type != DT_DIR && (ent->d_type != DT_UNKNOWN || !is_directory(dir + "/" + std::string(name), false))) {
-				continue;
-			}
-			const auto below = step(level, name);
-			const bool matches = matched(below);
-			if (matches || deeper(below)) {
-				children.push_back({std::string(name), matches});
-			}
-		}
-		dirp.reset();
-		for (const auto& child : children) {
-			const auto path = dir + "/" + child.name;
-			const auto name = rel + child.name;
-			const auto below = step(level, child.name);
-			const bool inside = deeper(below);
-			const bool is_index = inside ? scan(path, name + "/", below) : holds_index(path, unreadable_, [this] { visit(); });
-			if (child.matches && is_index) {
-				out_.push_back(name);
-				if (out_.size() > bounds_.names) {
-					too_many(bounds_.names);
-				}
-			}
-		}
-		return index;
-	}
-
-	std::vector<Glob> globs_;
-	std::size_t wanted_count_;
-	Bounds bounds_;
-	const Checkpoint& checkpoint_;
-	Unreadable unreadable_;
-	std::vector<std::string>& out_;
-	std::size_t visits_ = 0;
-	std::size_t steps_ = 0;
-};
 
 void
 sort_unique(std::vector<std::string>& names)
 {
 	std::sort(names.begin(), names.end());
 	names.erase(std::unique(names.begin(), names.end()), names.end());
-}
-
-std::string
-trimmed(const std::string& root)
-{
-	std::string dir = root.empty() ? "." : root;
-	while (dir.size() > 1 && dir.back() == '/') {
-		dir.pop_back();
-	}
-	return dir;
 }
 
 }  // namespace
@@ -522,16 +313,63 @@ merged(Items& parsed, std::vector<std::string>& found, const Bounds& bounds)
 }
 
 
-std::vector<std::string>
-expand(const std::string& root, std::span<const std::string> items, const Bounds& bounds, const Checkpoint& checkpoint, Unreadable unreadable)
+std::string
+literal_prefix(std::string_view pattern)
 {
-	auto parsed = parse(items, bounds, walk_work);
+	if (pattern == "_all") {
+		return {};
+	}
+	for (std::size_t i = 0; i < pattern.size(); ++i) {
+		if (pattern[i] == '*' || pattern[i] == '?' || (pattern[i] == '[' && class_end(pattern, i) != std::string_view::npos)) {
+			return std::string(pattern.substr(0, i));
+		}
+	}
+	return std::string(pattern);
+}
+
+
+std::vector<std::string>
+expand(std::span<const std::string> items, const Bounds& bounds, const Source& source, const Checkpoint& checkpoint)
+{
+	auto parsed = parse(items, bounds, names_work);
 	std::vector<std::string> found;   // apart from the plain names, so a name in both counts once
 	if (!parsed.wanted.empty()) {
-		try {
-			Walk(parsed.wanted, parsed.excluded, bounds, checkpoint, unreadable, found).run(trimmed(root));   // stops at the bounds
-		} catch (const OutOfBudget&) {
-			too_much_work(bounds.visits, walk_work);
+		std::vector<std::string> prefixes;
+		for (const auto& pattern : parsed.wanted) {
+			prefixes.push_back(literal_prefix(pattern));
+		}
+		sort_unique(prefixes);
+		std::vector<std::string> read;   // sorted, a prefix that extends a kept one reads nothing new
+		for (auto& prefix : prefixes) {
+			if (read.empty() || !prefix.starts_with(read.back())) {
+				read.push_back(std::move(prefix));
+			}
+		}
+		std::size_t visits = 0;
+		std::size_t steps = parsed.steps;
+		const auto listed = [&](const std::string& name) {
+			if (hidden(name)) {
+				return false;
+			}
+			const auto matches = [&](const std::string& pattern) { return match(pattern, name, steps); };
+			return std::any_of(parsed.wanted.begin(), parsed.wanted.end(), matches) && std::none_of(parsed.excluded.begin(), parsed.excluded.end(), matches);
+		};
+		for (const auto& prefix : read) {
+			const auto names = source(prefix, bounds.visits - visits + 1);
+			for (const auto& name : names) {
+				if (++visits > bounds.visits) {
+					too_much_work(bounds.visits, names_work);
+				}
+				if (checkpoint) {
+					checkpoint();
+				}
+				if (listed(name)) {
+					found.push_back(name);
+				}
+				if (steps > bounds.steps) {
+					too_much_work(bounds.visits, names_work);
+				}
+			}
 		}
 	}
 	return merged(parsed, found, bounds);

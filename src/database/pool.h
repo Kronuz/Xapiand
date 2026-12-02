@@ -47,8 +47,8 @@
 
 #include <sys/types.h>          // for dev_t, ino_t
 
+#include "cluster/shard_map_view.h"  // for cluster::IndexRecords
 #include "database/index_delete.h"
-#include "database/name_index.h"  // for NameIndex
 #include "endpoint.h"           // for Endpoints, Endpoint
 #include <string_view>         // for std::string_view
 
@@ -458,7 +458,7 @@ class DatabasePool {
 	struct Shutdown;
 	std::mutex shutdown_mtx_;
 	std::shared_ptr<Shutdown> shutdown_;  // under shutdown_mtx_
-	NameIndex names_;  // kept by the catalog's resolve, so it goes after the catalog
+	std::atomic<cluster::IndexRecords*> records_{nullptr};
 	// One catalog per pool partition (cheap-reopen D1, strata cold-tier D4): each runs its transitions in a lane of
 	// its own, so opens and closes of different partitions run at once. A key's partition is a hash of the key.
 	std::vector<std::unique_ptr<IndexCatalog>> catalogs_;
@@ -519,33 +519,33 @@ public:
 		return *catalogs_[i];
 	}
 
-	// The names of the indexes under the data directory, for index patterns (docs/design/name-index.md).
-	NameIndex& names() noexcept {
-		return names_;
+	// The root's index records (docs/mechanisms/distributed-search.md, "Patterns from the root"): an index's create
+	// and delete go through them. Null (a TLS-off build, a pool a test makes) records nothing. The cluster side sets
+	// it before the node serves and outlives every call.
+	void set_records(cluster::IndexRecords* records) noexcept {
+		records_.store(records, std::memory_order_release);
+	}
+	cluster::IndexRecords* records() const noexcept {
+		return records_.load(std::memory_order_acquire);
 	}
 
-	// Starts the names' build over `root` as a task of the control loop, unless one runs, one ended well, or there
-	// is no control loop (D5). It never waits: until the build ends, patterns walk.
-	void build_names(const std::string& root);
+	// Blocking, once at a start before the node serves: records each index under `root` the root holds no record of
+	// (one from before the records, or one a crash left between its directory and its record). Idempotent; false when
+	// the root did not record them all.
+	bool register_indexes(const std::string& root);
+	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
+	// the node starts.
+	static inline std::function<void(std::string_view path)> register_step;
 
 	// The open indexes the sweep keeps (soft_open): the pool size, at most what the descriptors' soft cap holds (D11).
 	std::size_t soft_open() const noexcept {
 		return soft_open_;
 	}
 
-	// A null control also stops the names' build: it is a task of the control loop (name-index D5). Its owner clears
-	// it when the loop's scheduler closes, not before: a detached task run on the thread that drains the loop could
-	// wait for a task of that loop.
+	// Its owner clears the control when the loop's scheduler closes, not before: a detached task run on the thread
+	// that drains the loop could wait for a task of that loop.
 	void set_control(engine::Host* control) noexcept {
-		if (control == nullptr) {
-			names_.request_stop();
-		}
 		control_.store(control, std::memory_order_release);
-	}
-
-	// Stops the names' build, a task of the control loop, so a shutdown's drain does not wait for it.
-	void stop_names() noexcept {
-		names_.request_stop();
 	}
 
 	void set_turn_timeout(double seconds) noexcept {

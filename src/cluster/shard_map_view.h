@@ -32,6 +32,7 @@
 #include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint64_t
 #include <map>          // for std::map
+#include <optional>     // for std::optional
 #include <set>          // for std::set
 #include <string>       // for std::string
 #include <string_view>  // for std::string_view
@@ -69,6 +70,20 @@ public:
 
 	// False for a node the directory holds `down` (cluster-membership); a search asks it last.
 	virtual bool up(NodeId node) const = 0;
+};
+
+// The root's index records as the pool and index patterns use them (docs/mechanisms/distributed-search.md,
+// "Patterns from the root"): every node creates and deletes indexes through them, a cluster of one
+// included. Blocking, from a thread that is no loop; false or nullopt when the root did not answer.
+class IndexRecords {
+public:
+	virtual ~IndexRecords() = default;
+	// Records `index`, placed on the active nodes, or finds it recorded.
+	virtual bool record_index(const std::string& index) = 0;
+	// Deletes `index`'s record: true once none is left.
+	virtual bool drop_index(const std::string& index) = 0;
+	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all).
+	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) = 0;
 };
 
 // The order a search asks a shard's replicas in: this node first when it holds one, then the others

@@ -28,6 +28,7 @@
 #include <cassert>                               // for assert
 #include <cctype>                                // for isspace
 #include <chrono>                                // for std::chrono, std::chrono::steady_clock
+#include <thread>                                // for std::this_thread
 #include <cstdlib>                               // for size_t, exit
 #include <errno.h>                               // for errno
 #include <exception>                             // for exception
@@ -917,6 +918,7 @@ XapiandManager::start_cluster()
 	try {
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));
 		cluster_server->start();
+		database_pool->set_records(&cluster_server->records());
 	} catch (const cluster::AdmissionRefused& exc) {
 		// Refused before serving (M7): nothing was opened, so the process exits now, without the teardown.
 		L_CRIT("{}", exc.what());
@@ -955,6 +957,7 @@ task::task<void>
 XapiandManager::setup_node_task()
 {
 	try {
+		co_await register_indexes();
 		make_servers();
 
 		// Once all threads have started, get a callstacks snapshot:
@@ -970,6 +973,36 @@ XapiandManager::setup_node_task()
 		control_task_failed("The node setup", EX_SOFTWARE);
 	}
 	co_return;
+}
+
+
+// The indexes on disk the root holds no record of register before the node serves (docs/mechanisms/distributed-search.md,
+// "Patterns from the root"), retried while the root has no leader, for 30 s at most.
+task::task<void>
+XapiandManager::register_indexes()
+{
+	if (database_pool->records() == nullptr) {
+		co_return;
+	}
+	IndexChores chores(database_pool->work_pool());
+	co_await chores.run(engine::ChoreClass::merge, [this] {
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		for (;;) {
+			try {
+				if (database_pool->register_indexes(Endpoint::cwd)) {
+					return;
+				}
+			} catch (const std::exception& exc) {
+				L_ERR("The indexes on disk could not be listed to register them with the root: {}", exc.what());
+				return;
+			}
+			if (std::chrono::steady_clock::now() >= until || atom_sig.load() != 0) {
+				L_WARNING("The root did not record every index on disk; patterns list them once the next start registers them");
+				return;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		}
+	});
 }
 
 
@@ -1146,10 +1179,10 @@ XapiandManager::join()
 	const auto signals_at_join = shutdown_signals.load();
 	const auto insisted = [this, signals_at_join] { return shutdown_signals.load() > signals_at_join; };
 
-	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains.
+	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains. It goes with
+	// the manager, so a drain's create or delete finds the root unanswered rather than gone.
 	if (cluster_server) {
 		cluster_server->stop();
-		cluster_server.reset();
 	}
 
 	// The stop has one bound (D16): the drains, the HTTP service and the registry's close all end by this time.
@@ -1171,7 +1204,6 @@ XapiandManager::join()
 	// The index registry's tasks that timers start (an idle close, a commit) still go to the control loop, which
 	// the drains run here: run on this thread instead, one could wait for a turn or a commit that a task of that
 	// loop holds, which only this thread resumes. The control is cleared when its scheduler closes (Stop 2).
-	database_pool->stop_names();
 	// This drain leaves the HTTP stop its two graces: a detached task that cannot end (it waits for an index that a
 	// request or a held chore keeps) must not take the requests' time; Stop 2 drains what is left to the deadline.
 	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);

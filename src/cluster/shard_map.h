@@ -28,6 +28,7 @@
 #pragma once
 
 #include <array>       // for std::array
+#include <chrono>      // for std::chrono::seconds
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
@@ -79,7 +80,7 @@ struct RootLeaderPeer {
 // RPC and keeps the records it heard in an LRU, dropped whole when the root epoch moves and by path
 // on a redirect, an unknown group or an incarnation mismatch. Reads resume on the awaiting task's
 // scheduler; the cache and the calls below marked so are the home loop's.
-class ShardMap final : public ShardMapView {
+class ShardMap final : public ShardMapView, public IndexRecords {
 public:
 	using Remote = RootLeaderPeer;
 	// About 100 bytes a record at rf 3: 65,536 records hold under 8 MiB; a miss costs one RPC.
@@ -98,11 +99,20 @@ public:
 	// creates. nullopt when the root did not commit it (no leader, no active node).
 	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
 	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
+	// Deletes an index's record and forgets it here: true once none is left.
+	task::task<bool> drop(std::string index) const;
+
+	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
+	// recorded with one shard at rf 1 until the write path places its shards (B4).
+	static constexpr std::chrono::seconds wait{10};
+	bool record_index(const std::string& index) override;
+	bool drop_index(const std::string& index) override;
+	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override;
 
 	// Home loop: the root epoch moved, so every cached record may be stale.
 	void changed(std::uint64_t epoch);
 	// Home loop: a redirect, an unknown group or an incarnation mismatch named `index` stale.
-	void forget(const std::string& index);
+	void forget(const std::string& index) const;
 	// Home loop: the records cached.
 	std::size_t cached() const noexcept { return cache_.size(); }
 
@@ -118,6 +128,8 @@ private:
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const;
 	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t generation) const;
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
+	Answer blocking(rpc::PlacementRequest request) const;
 
 	membership::RootRecords* root_;
 	NodeId self_;

@@ -41,10 +41,18 @@ Node::Node(NodeOptions options)
 			  loops.push_back(std::make_unique<Loop>());
 		  return loops;
 	  }()),
-	  acceptor_(loops_[0]->io, {asio::ip::make_address(options_.bind), options_.port}) {
+	  acceptor_(loops_[0]->io) {
 	if (!options_.node || !options_.tls) {
 		throw std::invalid_argument("cluster node: no node id or no TLS context");
 	}
+	if (options_.closed) {
+		return;
+	}
+	const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), options_.port);
+	acceptor_.open(at.protocol());
+	acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+	acceptor_.bind(at);
+	acceptor_.listen();
 	port_ = acceptor_.local_endpoint().port();
 }
 
@@ -98,7 +106,9 @@ void Node::start() {
 	membership::Options m;
 	m.name = options_.name;
 	m.http = options_.http;
-	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" + std::to_string(port_);
+	if (!options_.closed) {
+		m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" + std::to_string(port_);
+	}
 	m.seeds = options_.seeds;
 	if (!options_.state.empty()) {
 		// The members the last applied directory named (A10): found again with any seed gone.
@@ -228,7 +238,9 @@ void Node::start() {
 	if (root_) {
 		root_->open(options_.found_root);  // before the port serves: the first keepalive answered finds its records
 	}
-	at_home([this] { transport_->serve(acceptor_); });
+	if (!options_.closed) {
+		at_home([this] { transport_->serve(acceptor_); });
+	}
 	if (root_) {
 		root_->start();
 	}

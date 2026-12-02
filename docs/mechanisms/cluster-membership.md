@@ -137,9 +137,11 @@ A join refusal ends the start (`EX_CONFIG`) as `the token is refused: <name>`, t
 token's pin; the secret never went out) or `cluster`. No message, log line or listing holds a token
 or its secret: tokens are printed only by `token create`, and the root keeps each secret's SHA-256.
 
-A founder keeps its cluster port closed (HTTP alone, no UDP socket) until its first `token create`,
-which writes `open`, binds the port, starts the node and its announcements, and mints; every start
-after opens it too. A joined node always opens it. Node 1 holds the root group in `.xapiand/root`,
+A founder keeps its cluster port closed (HTTP alone, no UDP socket) until its first `token create`:
+it runs a closed node, which binds no port, announces nothing and holds the root as its lone voter,
+so its indexes are recorded like any node's (distributed-search.md, "Patterns from the root"). The
+first `token create` writes `open`, replaces the closed node with one that binds the port and
+announces on the same root replica, and mints; every start after opens it too. A joined node always opens it. Node 1 holds the root group in `.xapiand/root`,
 as the founder's id does until tokens place the root's replicas.
 
 | Option | What it gives the node |

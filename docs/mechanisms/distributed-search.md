@@ -76,8 +76,35 @@ class ShardMapView {
 ```
 
 `replicas` are a record's members less its witnesses, the preferred leader first; `indexes` is
-the prefix scan an index pattern reads instead of the directory walk; `up` is false for a node the
-directory holds `down`. `StaticShardMap` stands in until then.
+the root's prefix scan; `up` is false for a node the directory holds `down`. `StaticShardMap`
+stands in for tests that lay out a placement.
+
+## Patterns from the root
+
+The root's namespace records are the cluster's list of indexes, so an index pattern reads them, not
+a disk. `IndexRecords` (`src/cluster/shard_map_view.h`) is their blocking face for code off the
+loops, implemented by `ShardMap` and served by `cluster::Server::records()`:
+
+| Event | Where | What the root does | What a pattern sees after |
+|---|---|---|---|
+| Index created | the pool's open with the create intent, once its directory is made | `create`: records the path (placed with one shard at rf 1 until the write path places shards, B4); a recorded path answers its record | listed |
+| Root does not answer a create | same | nothing | the directory made for it is removed; the request answers 503 |
+| Index deleted | `DatabasePool::drop`, before the index's files go | `drop`: deletes the record; none there is done | not listed; a nested index's own record stays |
+| Root does not answer a delete | same | nothing | the delete answers 503; its intent runs again at the next start |
+| Start | `XapiandManager::register_indexes`, before the HTTP listeners open | `create` for each index on disk with no record (from before the records, or a kill between a directory and its record); retried 30 s while there is no leader | every index on disk listed |
+| Pattern | `expand_paths`, in a query chore | `paths` for each pattern's literal prefix (one read for prefixes that extend another), at most `--max-search-indexes` + 1 names | `index_pattern::expand` matches them; names with a `.` segment (the node's own) are never listed |
+
+Every node goes through the root, a cluster of one included: a founder before its first token runs
+a closed node (no cluster port, no announcements) that holds the root as its lone voter, and the
+first token replaces it with an open one on the same replica. The node's own indexes (a segment
+starting with `.`) are never recorded. A build without TLS has no root: its creates record nothing
+and a pattern answers 400.
+
+Evidence: `tests/cluster/test_shard_map.cc` `patterns` (master's walk fixture, nested paths, against
+the walk's answers in `tests/cluster/nested_patterns.h`; `tests/test_index_pattern.cc` reads the same
+table over memory) and `drop`; `tests/test_node.cc` `test_a_node_over_the_cap_answers_a_wildcard`
+(an index made over HTTP is listed), `test_a_kill_during_create_leaves_the_records_consistent` and
+`test_a_kill_during_registration_registers_every_index_after_the_restart`.
 
 ## Serving a part
 
@@ -103,6 +130,4 @@ last).
 - The RPC binding of `Nodes` (`stats` and `search_partial` over `src/cluster/rpc*`): the stats
   envelope carries the query, not only its terms, and answers the expansions; `search_partial`
   carries the finished statistics and the spy's serialized form.
-- Index patterns from `ShardMapView::indexes` instead of the walk (`index_pattern::expand(Endpoint::cwd`
-  in `src/server/search_views.cc`).
 - Fan-out trees, cached statistics, threshold sharing and hedging follow the release (D10).

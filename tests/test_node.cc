@@ -84,7 +84,6 @@
 #include "engine/error.h"
 #include "engine/sync.h"
 #include "http_asio.h"
-#include "index_pattern.h"
 #include "index_resolver_lru.h"
 #include "manager.h"
 #include "opts.h"
@@ -1325,7 +1324,26 @@ static void test_a_half_closed_commit_of_a_list_commits_durably() {
 	}
 }
 
-// ---- a kill during create, and the names after the restart (docs/design/name-index.md, D8) ----
+// ---- a kill during create, and the root's records after the restart (B35 (a), (d)) ----
+
+// The indexes under a data directory as the pool lays them out: a directory holding `strata` or `.__1`, nested ones too.
+static std::vector<std::string> indexes_on_disk(const std::string& dir) {
+	std::vector<std::string> out;
+	for (auto it = std::filesystem::recursive_directory_iterator(dir); it != std::filesystem::recursive_directory_iterator(); ++it) {
+		const auto name = it->path().filename().string();
+		if (!it->is_directory() || name.starts_with('.') || name == "strata") {
+			if (it->is_directory()) {
+				it.disable_recursion_pending();
+			}
+			continue;
+		}
+		if (std::filesystem::is_directory(it->path() / "strata") || std::filesystem::is_directory(it->path() / ".__1")) {
+			out.push_back(std::filesystem::relative(it->path(), dir).string());
+		}
+	}
+	std::sort(out.begin(), out.end());
+	return out;
+}
 
 static const test_utils::ReservedPort names_crash_port;
 static const char* const names_crash_dir = "node_names_crash_data";
@@ -1355,8 +1373,8 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	}
 }
 
-// The restart: the names, once built, list exactly what the walk lists over what the kills left, every index whose
-// create answered among them.
+// The restart: the root records exactly the indexes the kills left on disk, every index whose create answered among
+// them, and the patterns list them.
 [[noreturn]] static void names_crash_restart_child(const char* log_path, const char* done_path) {
 	std::freopen(log_path, "w", stderr);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
@@ -1365,15 +1383,14 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	if (!node.ready()) {
 		std::_Exit(2);
 	}
-	auto& names = manager()->database_pool->names();
-	manager()->database_pool->build_names(Endpoint::cwd);
-	if (!eventually([&] { return names.complete(); }, 30s)) {
+	auto* records = manager()->database_pool->records();
+	const auto recorded = records != nullptr ? records->index_paths("", 0) : std::nullopt;
+	if (!recorded) {
 		std::_Exit(3);
 	}
-	const index_pattern::Bounds big(1000000, 1000000);
-	const auto walked = index_pattern::expand(Endpoint::cwd, std::vector<std::string>{"**"}, big);
-	if (names.expand(std::vector<std::string>{"**"}, big) != walked) {
-		std::fprintf(stderr, "THE NAMES DIFFER from the walk's %zu names\n", walked.size());
+	const auto walked = indexes_on_disk(names_crash_dir);
+	if (*recorded != walked) {
+		std::fprintf(stderr, "THE RECORDS DIFFER: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
 		std::_Exit(4);
 	}
 	std::size_t created = 0;
@@ -1388,20 +1405,19 @@ static const char* const names_crash_dir = "node_names_crash_data";
 		}
 		++created;
 	}
-	for (const char* pattern : {"crash/*", "crash/*/*", "crash/**/u", "crash/r1/t1*", "crash/r?/*/s", "**/t?"}) {
-		const std::vector<std::string> items{pattern};
-		if (names.expand(items, big) != index_pattern::expand(Endpoint::cwd, items, big)) {
-			std::fprintf(stderr, "PATTERN %s differs\n", pattern);
-			std::_Exit(6);
-		}
+	const auto listed = http_call(names_crash_port.port(), "COUNT", "/crash/**/");
+	if (listed.rfind("HTTP/1.1 200", 0) != 0) {
+		std::fprintf(stderr, "PATTERN crash/** answered %s\n", listed.substr(0, listed.find('\n')).c_str());
+		std::_Exit(6);
 	}
 	std::fprintf(stderr, "NAMES %zu, created %zu\n", walked.size(), created);
 	std::_Exit(created == 0 ? 7 : 0);
 }
 
-// A5: a kill during create leaves the names consistent with the data directory after the restart. Three rounds of
-// creates are each killed while they run; then a node restarts on what they left and its names are the walk's.
-static void test_a_kill_during_create_leaves_the_names_consistent() {
+// B35 (a), (d): a kill during create leaves the root's records consistent with the data directory after the restart.
+// Three rounds of creates are each killed while they run; then a node restarts on what they left, and its start
+// registers what a kill left between an index's directory and its record.
+static void test_a_kill_during_create_leaves_the_records_consistent() {
 	const char* log_path = "node_names_crash.log";
 	const char* done_path = "node_names_crash.done";
 	std::filesystem::remove_all(names_crash_dir);
@@ -1433,6 +1449,60 @@ static void test_a_kill_during_create_leaves_the_names_consistent() {
 	CHECK_EQ(restart.code, 0);
 	if (restart.code != 0) {
 		std::fprintf(stderr, "%s\n", read_file("node_names_crash_restart.log").c_str());
+	}
+}
+
+// B35 (d): indexes on disk from before the root's records (made by hand here) register at the start. The first start
+// is killed after its fifth registration; the restart registers the rest, each once, and the root then records them all.
+static const char* const register_dir = "node_register_data";
+
+[[noreturn]] static void register_child(const char* log_path, int kill_after, const char* count_path) {
+	std::freopen(log_path, "a", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	int registered = 0;
+	const auto counted = std::filesystem::absolute(count_path).string();
+	DatabasePool::register_step = [&](std::string_view) {
+		++registered;
+		if (FILE* file = std::fopen(counted.c_str(), "w")) {
+			std::fprintf(file, "%d\n", registered);
+			std::fclose(file);
+		}
+		if (registered == kill_after) {
+			std::_Exit(9);   // a crash in the middle of the registration
+		}
+	};
+	RunningNode node(register_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto recorded = manager()->database_pool->records()->index_paths("reg/", 0);
+	if (!recorded || *recorded != indexes_on_disk(register_dir)) {
+		std::fprintf(stderr, "RECORDS %zu, on disk %zu\n", recorded ? recorded->size() : 0, indexes_on_disk(register_dir).size());
+		std::_Exit(4);
+	}
+	std::_Exit(0);
+}
+
+static void test_a_kill_during_registration_registers_every_index_after_the_restart() {
+	std::filesystem::remove_all(register_dir);
+	for (int i = 0; i < 20; ++i) {
+		std::filesystem::create_directories(std::string(register_dir) + "/reg/i" + std::to_string(i) + "/strata");
+		if (i % 4 == 0) {
+			std::filesystem::create_directories(std::string(register_dir) + "/reg/i" + std::to_string(i) + "/sub/.__1/strata");
+		}
+	}
+	const char* count_path = "node_register.count";
+	std::filesystem::remove(count_path);
+	const auto killed = run_child([&] { register_child("node_register.log", 5, count_path); }, 90s);
+	CHECK(killed.exited);
+	CHECK_EQ(killed.code, 9);
+	CHECK_EQ(read_file(count_path), std::string("5\n"));
+	const auto restart = run_child([&] { register_child("node_register_restart.log", 0, count_path); }, 90s);
+	CHECK(restart.exited);
+	CHECK_EQ(restart.code, 0);
+	CHECK_EQ(read_file(count_path), std::string("20\n"));   // 25 on disk, 5 recorded before the kill: 20 registered once
+	if (restart.code != 0) {
+		std::fprintf(stderr, "%s\n", read_file("node_register_restart.log").c_str());
 	}
 }
 
@@ -3970,8 +4040,8 @@ static void test_numeric_text_with_white_space_is_no_number() {
 }
 
 
-// A4: a node with more indexes than --max-search-indexes answers a narrow wildcard from its names, where the walk
-// alone reads past the cap; an index made after the build is listed through the catalog's resolve.
+// A4, B35 (a): a node with more indexes than --max-search-indexes answers a narrow wildcard from the root's records
+// of its prefix, and an index made over HTTP is recorded, so the next pattern lists it.
 static void test_a_node_over_the_cap_answers_a_wildcard() {
 	Watchdog watchdog("a node over the cap answers a wildcard", 120s);
 	for (int i = 0; i < 30; ++i) {
@@ -3979,10 +4049,6 @@ static void test_a_node_over_the_cap_answers_a_wildcard() {
 	}
 	const auto saved = opts.max_search_indexes;
 	opts.max_search_indexes = 20;
-	auto& names = manager()->database_pool->names();
-	call("COUNT", "/over_cap/i10*/?q=n:1");   // a pattern starts the build
-	CHECK(eventually([&] { return names.complete(); }, 30s));
-	CHECK_THROW(index_pattern::expand(Endpoint::cwd, std::vector<std::string>{"over_cap/i10*"}, {20, 20}), engine::Error);
 	auto reply = call("COUNT", "/over_cap/i10*/?q=n:1");
 	CHECK_EQ(reply.status, 200);
 	CHECK_EQ(field_of(reply, "total").as_u64(), 10u);
@@ -4024,7 +4090,8 @@ int main(int argc, char** argv) {
 		{"test_a_second_signal_ends_the_shutdowns_wait", test_a_second_signal_ends_the_shutdowns_wait},
 		{"test_a_put_whose_client_half_closes_completes_durably", test_a_put_whose_client_half_closes_completes_durably},
 		{"test_a_half_closed_commit_of_a_list_commits_durably", test_a_half_closed_commit_of_a_list_commits_durably},
-		{"test_a_kill_during_create_leaves_the_names_consistent", test_a_kill_during_create_leaves_the_names_consistent},
+		{"test_a_kill_during_create_leaves_the_records_consistent", test_a_kill_during_create_leaves_the_records_consistent},
+		{"test_a_kill_during_registration_registers_every_index_after_the_restart", test_a_kill_during_registration_registers_every_index_after_the_restart},
 	};
 	for (const auto& f : forked) {
 		if (std::getenv("SKIP_FORKED") != nullptr || !wanted(f.name)) {

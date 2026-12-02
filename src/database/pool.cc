@@ -555,6 +555,43 @@ create_index_directory(const std::string& dir, const std::string& path)
 	}
 }
 
+// Whether an index is the node's own: a segment starts with `.`. The root holds no record of it, and no pattern lists it.
+bool
+node_local(std::string_view index)
+{
+	for (std::size_t at = 0; at < index.size(); ) {
+		if (index[at] == '.') {
+			return true;
+		}
+		const auto slash = index.find('/', at);
+		at = slash == std::string_view::npos ? index.size() : slash + 1;
+	}
+	return false;
+}
+
+// The indexes under `root`, sorted: a directory holding `strata` or a shard `.__N` is one, and may hold others in its
+// other directories. Names starting with `.` and the engine's own `strata` below the top are no index.
+void
+indexes_under(const std::filesystem::path& dir, const std::string& rel, bool top, std::vector<std::string>& out)
+{
+	namespace fs = std::filesystem;
+	for (const auto& entry : fs::directory_iterator(dir)) {
+		const auto name = entry.path().filename().string();
+		if (name.empty() || name[0] == '.' || (name == "strata" && !top) || !index_path::valid(name) || !entry.is_directory()) {
+			continue;
+		}
+		const auto path = rel + name;
+		bool index = fs::is_directory(entry.path() / "strata");
+		for (const auto& inner : fs::directory_iterator(entry.path())) {
+			index = index || (inner.path().filename().string().starts_with(".__") && inner.is_directory());
+		}
+		if (index) {
+			out.push_back(path);
+		}
+		indexes_under(entry.path(), path + "/", false, out);
+	}
+}
+
 // The path lexically normal, absolute when `like` is, without a trailing separator.
 std::filesystem::path
 comparable_path(const std::string& path, bool absolute)
@@ -692,9 +729,16 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 				throw engine::Error(engine::errc::not_available, "Index " + repr(index) + " is being deleted: it is not created");
 			}
 			create_index_directory(dir, path);
+			// The root records the index once its directory is made: a crash between the two leaves an index the
+			// next start registers (register_indexes).
+			const auto index = std::string(unsharded_path(path).first);
+			if (auto* records = this->records(); records != nullptr && !node_local(index) && !records->record_index(index)) {
+				std::error_code ec;
+				std::filesystem::remove(dir, ec);
+				throw engine::Error(engine::errc::not_available, "The root did not record index " + repr(index) + ": it is not created");
+			}
 			io = open();
 		}
-		names_.opened(path);   // the walk lists the index from here on, so the names do (name-index D3)
 		return io;
 	};
 	// The options are read at each open, so a test that resizes them affects the indexes opened from then on.
@@ -960,6 +1004,16 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 	if (!groups_ || index_io_) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
 	}
+	// The record goes first: an index's delete runs again from its intent at the next start, record and all.
+	const auto index = std::string(unsharded_path(key).first);
+	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
+		bool dropped = false;
+		IndexChores chores(*work_pool_);
+		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index); });
+		if (!dropped) {
+			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
+		}
+	}
 	auto pinned = co_await pin(endpoint, DB_OPEN, std::move(cancel));
 	const auto group = ShardGroups::group_id(pinned.pin_.index().manifest().uuid);
 	{
@@ -1074,27 +1128,6 @@ counted(task::task<void> t, Uncount done)
 	co_await std::move(t);
 }
 
-// The names' build (name-index D5): one walk in a merge chore of its own group, so it holds a worker of the
-// pool and never a loop. Whatever ends it, the build is unclaimed, so a later pattern may start it again.
-task::task<void>
-run_names_build(WorkPool& pool, NameIndex& names, std::string root)
-{
-	IndexChores chores(pool);
-	try {
-		co_await chores.run(engine::ChoreClass::merge, [&] {
-			if (names.build(root)) {
-				L_NOTICE("The index names are complete: {} names", names.size());
-			} else if (!names.failure().empty()) {
-				L_ERR("The index names could not be built; patterns walk the data directory: {}", names.failure());
-			}
-		});
-	} catch (const task::cancelled&) {
-	} catch (...) {
-		L_EXC("The index names could not be built; patterns walk the data directory");
-	}
-	names.unclaim();
-}
-
 }  // namespace
 
 
@@ -1113,16 +1146,35 @@ DatabasePool::post_detached(task::task<void>& t)
 }
 
 
-void
-DatabasePool::build_names(const std::string& root)
+bool
+DatabasePool::register_indexes(const std::string& root)
 {
-	if (!names_.claim()) {
-		return;
+	auto* records = this->records();
+	if (records == nullptr) {
+		return true;
 	}
-	auto t = run_names_build(*work_pool_, names_, root);
-	if (!post_detached(t)) {
-		names_.unclaim();   // no control loop: patterns walk
+	std::vector<std::string> disk;
+	indexes_under(root.empty() ? std::filesystem::path(".") : std::filesystem::path(root), "", true, disk);
+	std::sort(disk.begin(), disk.end());
+	const auto recorded = records->index_paths("", 0);
+	if (!recorded) {
+		return false;
 	}
+	bool all = true;
+	for (const auto& index : disk) {
+		if (std::binary_search(recorded->begin(), recorded->end(), index)) {
+			continue;
+		}
+		if (!records->record_index(index)) {
+			all = false;
+			continue;
+		}
+		L_INFO("Index {} registered with the root", repr(index));
+		if (register_step) {
+			register_step(index);
+		}
+	}
+	return all;
 }
 
 
@@ -1293,7 +1345,6 @@ DatabasePool::finish()
 	L_CALL("DatabasePool::finish()");
 
 	finished_.store(true);
-	names_.request_stop();   // the names' build is a task of the control loop (name-index D5)
 }
 
 

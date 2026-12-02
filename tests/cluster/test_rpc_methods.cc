@@ -61,12 +61,14 @@ void test_codec() {
 	CHECK(rpc::Keepalive::decode(k.encode()) == k);
 	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99, max64}.encode()) == rpc::KeepaliveAnswer{3, 99, max64}));
 	using Op = rpc::PlacementRequest::Op;
-	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0},
-						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}})
+	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0, max64},
+						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::drop, "twitter/user", 0, 0}})
 		CHECK(rpc::PlacementRequest::decode(r.encode()) == r);
-	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}}, listed{7, std::nullopt, {"a", "a/b"}};
+	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}}, listed{7, std::nullopt, {"a", "a/b"}},
+		dropped{8, std::nullopt, {}, true};
 	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
 	CHECK(rpc::PlacementAnswer::decode(listed.encode()) == listed);
+	CHECK(rpc::PlacementAnswer::decode(dropped.encode()) == dropped);
 	using DOp = rpc::DepartureRequest::Op;
 	for (const auto& r : {rpc::DepartureRequest{DOp::state, 0, false}, rpc::DepartureRequest{DOp::leave, 0, false},
 						  rpc::DepartureRequest{DOp::retire, 0, false}, rpc::DepartureRequest{DOp::remove, max64, true}})

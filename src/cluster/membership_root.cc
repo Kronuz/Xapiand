@@ -557,7 +557,20 @@ struct RootRecords::Group {
 		co_return co_await index_at(std::move(path));  // refused: it exists, or no active node (nullopt)
 	}
 
-	task::task<std::vector<std::string>> paths(std::string prefix) {
+	// True once no record is at `path`: deleted now, or none was there.
+	task::task<bool> drop_index(std::string path) {
+		if (!sp::valid_path(path)) {
+			co_return false;
+		}
+		const auto o = co_await submit([&](const sp::view& v) { return sp::delete_namespace(v, path); });
+		if (o != Outcome::refused) {
+			co_return o == Outcome::applied;
+		}
+		const auto held = co_await applied([&](const sp::view& v) { return v.namespace_at(path).has_value(); });
+		co_return held && !*held;
+	}
+
+	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
 		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
 		std::string from = sp::namespaces_begin() + prefix, to;
 		std::replace(from.begin() + 1, from.end(), '/', '\0');
@@ -583,6 +596,9 @@ struct RootRecords::Group {
 			co_return std::vector<std::string>{};
 		}
 		std::sort(found->begin(), found->end());
+		if (limit != 0 && found->size() > limit) {
+			found->resize(limit);
+		}
 		co_return std::move(*found);
 	}
 
@@ -1054,8 +1070,15 @@ void RootRecords::index_at(std::string path, std::function<void(std::optional<sp
 	run(std::optional<sp::namespace_record>{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
 }
 
-void RootRecords::paths(std::string prefix, std::function<void(std::vector<std::string>)> done) {
-	run(std::vector<std::string>{}, [prefix = std::move(prefix)](Group& g) mutable { return g.paths(std::move(prefix)); }, std::move(done));
+void RootRecords::drop_index(std::string path, std::function<void(bool)> done) {
+	run(false, [path = std::move(path)](Group& g) mutable { return g.drop_index(std::move(path)); }, [this, done = std::move(done)](bool ok) {
+		refresh();
+		done(ok);
+	});
+}
+
+void RootRecords::paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done) {
+	run(std::vector<std::string>{}, [prefix = std::move(prefix), limit](Group& g) mutable { return g.paths(std::move(prefix), limit); }, std::move(done));
 }
 
 void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {

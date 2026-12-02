@@ -422,16 +422,18 @@ std::string PlacementRequest::encode() const {
 	m["p"] = path;
 	m["s"] = shards;
 	m["r"] = std::uint64_t(rf);
+	m["m"] = limit;
 	return m.serialize();
 }
 PlacementRequest PlacementRequest::decode(std::string_view bytes) {
 	return strictly([&] {
 		const auto m = root(bytes);
 		PlacementRequest r;
-		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::create)));
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::drop)));
 		r.path = str(at(m, "p"));
 		r.shards = u64(at(m, "s"));
 		r.rf = std::uint32_t(u64(at(m, "r"), std::numeric_limits<std::uint32_t>::max()));
+		r.limit = u64(at(m, "m"));
 		return r;
 	});
 }
@@ -445,6 +447,7 @@ std::string PlacementAnswer::encode() const {
 	for (const auto& p : paths)
 		a.push_back(p);
 	m["l"] = std::move(a);
+	m["d"] = std::uint64_t(done);
 	return m.serialize();
 }
 PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
@@ -456,6 +459,7 @@ PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
 			r.record = str(at(m, "n"));
 		for (const auto& p : array(at(m, "l")))
 			r.paths.push_back(str(p));
+		r.done = u64(at(m, "d"), 1) != 0;
 		return r;
 	});
 }

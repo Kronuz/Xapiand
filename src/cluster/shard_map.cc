@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::max
 #include <chrono>     // for std::chrono::seconds
+#include <future>     // for std::promise
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
@@ -128,7 +129,7 @@ ShardMap::changed(std::uint64_t)
 
 
 void
-ShardMap::forget(const std::string& index)
+ShardMap::forget(const std::string& index) const
 {
 	if (const auto it = cache_.find(index); it != cache_.end()) {
 		++generation_;
@@ -179,8 +180,13 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf, reply(std::move(done)));
 			break;
 		case rpc::PlacementRequest::Op::paths:
-			root->paths(std::move(request.path), [root, done = std::move(done)](std::vector<std::string> paths) {
+			root->paths(std::move(request.path), std::size_t(request.limit), [root, done = std::move(done)](std::vector<std::string> paths) {
 				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)});
+			});
+			break;
+		case rpc::PlacementRequest::Op::drop:
+			root->drop_index(std::move(request.path), [root, done = std::move(done)](bool dropped) {
+				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, {}, dropped});
 			});
 			break;
 	}
@@ -319,6 +325,62 @@ ShardMap::create(std::string index, std::size_t shards, std::uint32_t rf) const
 						 });
 		});
 	});
+}
+
+
+task::task<bool>
+ShardMap::drop(std::string index) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(bool)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
+			self->lookup({rpc::PlacementRequest::Op::drop, index, 0, 0}, [self, index, done = std::move(done)](Answer a) mutable {
+				self->forget(index);
+				done(a && a->done);
+			});
+		});
+	});
+}
+
+
+ShardMap::Answer
+ShardMap::blocking(rpc::PlacementRequest request) const
+{
+	auto answered = std::make_shared<std::promise<Answer>>();
+	auto future = answered->get_future();
+	lookup(std::move(request), [answered](Answer a) { answered->set_value(std::move(a)); });
+	if (future.wait_for(wait) != std::future_status::ready) {
+		return std::nullopt;
+	}
+	return future.get();
+}
+
+
+bool
+ShardMap::record_index(const std::string& index)
+{
+	const auto a = blocking({rpc::PlacementRequest::Op::create, index, 1, 1});
+	return decoded(a).has_value();
+}
+
+
+bool
+ShardMap::drop_index(const std::string& index)
+{
+	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0});
+	asio::post(home_, [this, index] { forget(index); });
+	return a && a->done;
+}
+
+
+std::optional<std::vector<std::string>>
+ShardMap::index_paths(const std::string& prefix, std::size_t limit)
+{
+	auto a = blocking({rpc::PlacementRequest::Op::paths, prefix, 0, 0, limit});
+	if (!a) {
+		return std::nullopt;
+	}
+	return std::move(a->paths);
 }
 
 
