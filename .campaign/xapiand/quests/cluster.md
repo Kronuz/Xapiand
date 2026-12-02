@@ -352,6 +352,13 @@ Runs once, when the feature is complete and before it lands.
   completion pin; Linux and FreeBSD are measured at that pin. Meanwhile B51's pin move (consensus:6118511 with
   completion:9ca83cc and journal:dbd0dc4) and its round proceed.
 
+- Lead B53 (2026-12-02), B52's probe (job 261202-024420-73228f, 6 trials x 500 writes per arm, medians ms):
+  before (e78d6c834) p50 0.84 / p99 1.26; head p50 1.12 / p99 3.95; writes through completion's fallback
+  worker p50 1.09 / p99 1.63; InlineCompletion p50 0.93 / p99 1.50. The poll reap is the p99 cause (the worker
+  recovers it); the p50 cost is the handoff off the loop (the worker keeps it, inline recovers most). The
+  completion ask names both: a finished write wakes the loop at once, and a write's round trip on the
+  driver costs within the A/A of inline. The speed gate's bar is the before arm.
+
 ## May land early
 
 None: wire format and public behavior.
