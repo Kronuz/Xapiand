@@ -38,6 +38,12 @@ Xapiand's `cluster` A9 makes, named in A1.
 - Open: whether consensus needs a change (a reset of membership from a checkpoint). If so, the
   design names it as an ask for Detent's lead, with its smallest shape.
 
+- Lead (2026-12-01): Detent builds both asks (Detent D182 at Detent:0580e297, msg-519).
+  consensus-create-from-capture (high risk; this design's contract verbatim) follows
+  consensus-links-boot-tiebreak and lazy-noop-close (shared driver.h/worker.h). completion-flush-device
+  starts after completion-native-sync-timing's seam lands, then journal-flush-device forwards it.
+  Each pins on landing (D178). The strata build waits on all three.
+
 ## May land early
 
 None: a design.
