@@ -262,6 +262,13 @@ Runs once, when the feature is complete and before it lands.
   The design gets one durability review (D7, D5's founding guard, D6's per-open-index cost at
   millions of indexes per host) before step 1 is built.
 
+- Lead B42 (2026-12-01): B39's fix is flaky: job 261201-211518-39cf0e ran root_grow_reopened 4
+  times, and the 4th ended at voters 1v 2v 3l (test_cluster_node.cc:510, CHECK(grown)). Root-cause it
+  before anything else on the quest branch: is the learner's install still failing past the 3 s
+  flight (consensus's first-flight close, msg-587), a promotion that never fires, or the test's own
+  deadline? No longer deadline and no retry loop without a named cause. Evidence: the cause shown in
+  a failing run's logs, the fix, root_grow_reopened x50 passing, and a mutant.
+
 ## May land early
 
 None: wire format and public behavior.
