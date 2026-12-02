@@ -1,7 +1,9 @@
 # cluster: journal
 
-State: ready for review: step 4, round 43 (Xapiand:c4911e7fc): start finishes a drop its tombstone decided (D8's
-tombstone row, local half; B55), T1 cuts between the tombstone and the move. S1-S5 blocked (Blocked on).
+State: step 4 partial, round 43: waiting on jobs (all 261202-) 114542-bcdb3b (A15 tests at Xapiand:64cfa932b, code
+c4911e7fc: T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47; must pass), mutants that must fail: 114549-ca21ce
+t4-unfinished-at-start, 114600-ce59e2 t4-note-decides, 114611-1f90b2 t1-no-tombstone (rebuilt on the new drop);
+gate: 114623-aada64 cluster, 114625-c05883 no-walk; build-test is CI's at the push. S1-S5 blocked (Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
