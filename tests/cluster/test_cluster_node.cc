@@ -48,6 +48,7 @@
 #include "cluster/control.h"
 #include "cluster/identity.h"
 #include "cluster/node.h"
+#include "cluster/stored_groups.h"
 #include "hosts.h"
 #include "test_harness.h"
 
@@ -63,6 +64,7 @@
 #include <cstdlib>    // for std::getenv, std::exit
 #include <cstring>    // for std::strcmp
 #include <future>     // for std::promise
+#include <map>        // for std::map
 #include <mutex>      // for std::mutex
 #include <random>     // for std::random_device
 #include <sys/stat.h>  // for stat
@@ -863,6 +865,39 @@ std::size_t heap_in_use() {
 
 // T12 (shard-group-host D6, N1): 1,000,000 closed groups stored in a bound host, each at most 64 B
 // across Groups' table and the transport's; none opens; a frame for one would wake it, not open it.
+// The stored set against a model: ids inserted, restored as another incarnation and erased at
+// random (backward-shift deletion across rehashes), each lookup and the walk checked.
+void test_stored_set() {
+	cluster::StoredGroups set;
+	std::map<cluster::Groups::GroupId, NodeId> model;
+	std::mt19937_64 rng(7);
+	for (int step = 0; step != 200'000; ++step) {
+		const auto id = cluster::Groups::GroupId(1 + rng() % 5000);
+		const auto incarnation = NodeId(rng() % 8 == 0 ? 2 + rng() % 3 : 1);
+		if (step == 50'000)
+			set.reserve(set.size() + 3000);  // a bulk store's one rehash
+		if (rng() % 3 == 0) {
+			CHECK_EQ(set.erase(id), model.erase(id) == 1);
+		} else {
+			set.set(id, incarnation);
+			model[id] = incarnation;
+		}
+		if (step % 997 == 0 || model.size() < 4) {
+			CHECK_EQ(set.size(), model.size());
+			std::map<cluster::Groups::GroupId, NodeId> walked;
+			set.each([&](auto g, auto n) { walked[g] = n; });
+			CHECK(walked == model);
+		}
+		CHECK_EQ(set.contains(id), model.contains(id));
+		if (model.contains(id))
+			CHECK_EQ(set.incarnation(id), model[id]);
+	}
+	for (auto it = model.begin(); it != model.end(); it = model.erase(it))
+		CHECK(set.erase(it->first));
+	CHECK_EQ(set.size(), 0u);
+	CHECK(!set.contains(1));
+}
+
 void test_stored_closed() {
 	Cluster c(false, false, 1);
 	c.start(1);
@@ -1487,7 +1522,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

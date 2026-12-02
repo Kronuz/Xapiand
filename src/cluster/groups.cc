@@ -33,6 +33,7 @@
 #include <asio/executor_work_guard.hpp>
 #include <asio/post.hpp>
 
+#include "cluster/stored_groups.h"        // for cluster::StoredGroups
 #include "completion/asio_completion.h"   // for kronuz::journal::AsioCompletionDriver
 #include "completion/native_completion.h" // for kronuz::journal::NativeCompletionQueue
 #include "completion/posix.h"             // for kronuz::journal::PosixIO
@@ -61,7 +62,7 @@ struct Groups::Loop {
 	task::cancel_source stop;
 	std::atomic<bool> turns_done{false}, driver_done{false};
 	std::map<GroupId, Hosted> hosted;  // the loop's own: the open groups
-	ct::GroupTable<NodeId> stored;     // every stored group, open or closed, by its incarnation here (D6)
+	StoredGroups stored;               // every stored group, open or closed, by its incarnation here (D6)
 	// Senders the membership does not name yet (a joiner's leader), by the frames they sent.
 	std::map<std::pair<GroupId, NodeId>, NodeId> heard;
 	// Gated groups' senders let through (gate, pass); a group absent here takes every sender.
@@ -341,9 +342,9 @@ void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 				}
 				return true;
 			});
-			for (const auto& e : l->stored) {
-				t.store(e.id, e.value);  // the groups stored through the last transport, open or closed
-			}
+			l->stored.each([&t](GroupId group, NodeId incarnation) {
+				t.store(group, incarnation);  // the groups stored through the last transport, open or closed
+			});
 			if (l->strata) {
 				wire(*l);
 			}
@@ -406,7 +407,7 @@ void Groups::stop() {
 void Groups::store(GroupId group, NodeId incarnation, ct::GroupOpen open, Serve serve) {
 	auto& l = *loops_[index_of(group)];
 	l.hosted[group] = {incarnation, open};
-	l.stored[group] = incarnation;
+	l.stored.set(group, incarnation);
 	{
 		std::lock_guard hold(serves_mutex_);
 		serves_[group] = std::move(serve);
@@ -420,9 +421,14 @@ void Groups::keep(const std::vector<std::pair<GroupId, NodeId>>& groups) {
 	for (auto& lp : loops_) {
 		auto* l = lp.get();
 		on_loop(l->scheduler, [this, l, &groups] {
+			std::size_t mine = 0;
+			for (const auto& entry : groups) {
+				mine += index_of(entry.first) == l->index;
+			}
+			l->stored.reserve(l->stored.size() + mine);
 			for (const auto& [group, incarnation] : groups) {
 				if (index_of(group) == l->index) {
-					l->stored[group] = incarnation;
+					l->stored.set(group, incarnation);
 					if (l->transport) {
 						l->transport->store(group, incarnation);
 					}
