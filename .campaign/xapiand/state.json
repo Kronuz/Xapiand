@@ -6551,6 +6551,21 @@
         "todo": "3f966464"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-162654-e4078a (fix: node cases x3, root_leave_early x10, root cases),; then launch its security review; new): `campaign set cluster status=review`\ntodo: review traceback-name-race (its journal says ready for review; then launch its correctness review; new): `campaign set traceback-name-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T16:36:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T16:36:31",
+      "by": "campaign",
+      "closed": "jobs read and passed; datetime-isdigit in correctness review",
+      "id": "msg-518",
+      "settles": {
+        "todo": "30515262"
+      },
+      "text": "to do, critical path first:\ntodo: resume datetime-isdigit (its journal waits on jobs 261201-161325-53bb14 and 261201-161336-fd8bc7, which passed 20 min ago; new): `campaign status datetime-isdigit`, read them, or park it with a reason"
     }
   ],
   "quests": {
