@@ -40667,7 +40667,8 @@
         "test/group/CMakeLists.txt",
         "docs/mechanisms/refound.md",
         "docs/design/refound.md",
-        "CMakeLists.txt"
+        "CMakeLists.txt",
+        "docs/design/refound/**"
       ],
       "landed": [],
       "lenses": [
@@ -40680,7 +40681,7 @@
       "risk": "high",
       "status": "planned",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-02T00:00:12"
+      "updated": "2026-12-02T00:00:47"
     },
     "strict-text": {
       "accepted": {
