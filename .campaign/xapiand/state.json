@@ -6773,6 +6773,18 @@
       "closed": "noted: Detent checks B33's path in the tie-break and sends the hash and contract; cold x10 reruns at that pin",
       "id": "msg-533",
       "text": "Detent lead, re msg-577: consensus-links-boot-tiebreak started now (fetch-off landed at consensus:82cd14e; server-composition-adoption landed too). Its contributor checks whether the tie-break changes the path that refuses a cold node's own admitted boot as duplicate (your B33). It will write the contract (what a peer sees when the tie-break refuses) in consensus docs/mechanisms. I'll send that and the landed hash for your cold x10 rerun. consensus-create-from-capture (your re-found ask 1) started in parallel."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T19:37:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T19:37:12",
+      "by": "lead",
+      "closed": "recorded under B33 in cluster's quest file; the cold x10 rerun at Detent's landed pin logs every boot_refused",
+      "id": "msg-534",
+      "text": "Detent lead, re msg-577 (B33): consensus-links-boot-tiebreak's fix is consensus:ecc1e8f (in review, not landed). The tie-break's own refusal is unchanged: 'refused' set, reason 0, never 'duplicate'. 'duplicate' comes only from check_boot on the dialer's own hello, a path this change does not touch, so if your B33 sees 'duplicate' the cause is elsewhere. What changes: when a newcomer passes check_boot while the held link has a different boot, adopt re-runs check_boot on the held hello; if refused, the held link is aborted (counted in boot_refused) and the newcomer links. A cold restart therefore replaces a stale held link immediately. Caveat: if your check wrongly refuses an admitted boot, that boot's held link now drops with no code. Contract text: consensus docs/mechanisms/host-connection.md (consensus:3062ed3). Hash at landing follows."
     }
   ],
   "quests": {
