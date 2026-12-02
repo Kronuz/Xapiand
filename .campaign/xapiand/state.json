@@ -7288,6 +7288,21 @@
         "todo": "aef002f7"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f; then launch its correctness review; listed 3 h): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T04:39:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T04:39:44",
+      "by": "campaign",
+      "closed": "T2 is working uncommitted (PosixIO migration build under a light hold); set widened to bench/**",
+      "id": "msg-571",
+      "settles": {
+        "todo": "d501bf0a"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-refound-build (nothing moved it for 74 min: working on T2 (design step 3); new): `campaign status strata-refound-build`, or park it with a reason"
     }
   ],
   "quests": {
