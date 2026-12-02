@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (T2 round 1 at strata:c43ae091; the plain-mode found and group_footprint's leftover Blocked on lead; A2 and A3's tests not built yet)
+State: waiting on jobs 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 round 1 at strata:c43ae091; Blocked on lead: the plain-mode found, group_footprint's leftover, A5's job length)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,6 +57,21 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 - A plain-mode power cut also lost the history before the re-found (the index's commit at 5 from
   `prepared`, or the old group itself at cut 0): the ordinary checkpoint's plain-mode hazard,
   pre-existing and outside the re-found. The sweep settles both devices before its cut window.
+- Build-test 261202-045707-176f47 at strata:2163bb2f: 2 of 149 failed, both from the pin move.
+  (1) reopen_damaged aborted, "faultfs: name must be a single component": not a path. journal
+  dbd0dc4's turn log writes 512-byte sectors of 504 data bytes and an 8-byte trailer
+  (turn_log_format.h:111), so the test's 600-byte commands are no longer contiguous (longest runs
+  504/382/360 B); `find` returned no segment and `flip` passed "" to faultlab, which 0d1d33d
+  rightly refuses (types.h:241). Fixed at strata:c43ae091 (first and last 64-byte pieces, both in
+  the damaged block); locally the test passes, 0 failures. (2) group_footprint, "a destroyed
+  group leaves nothing of ours: 359.875 B": live blocks by size and their stacks
+  (GROUP_FOOTPRINT_TRACE) name the owners. Journal's TurnLog: two 6144 B vectors (`TurnLog::Copy`
+  and `TurnLog::Note`, grown in `TurnLog::stage` from `TurnDriver::start`) and an 8192 B vector of
+  `TurnLog::Live` map node handles (`TurnLog::Nodes::give`, from `TurnLog::note` in `completed`):
+  host-wide pools sized to the peak live groups (64 rows + 64 groups) and kept after the groups
+  are gone. Also two 1576 B rehashes: strata's loop member table (group::open) and consensus's
+  Driver group table (Driver::open), growth at the peak count past the test's 16 B gone_slack.
+  Net 23,032 B over 64 groups. Not ours, so no strata fix: Blocked on.
 - journal:dbd0dc4 / completion:9ca83cc made `PosixIOOptions::flush_mode` required and moved
   the options before the mode (`PosixIO(dir, options, mode)`): the pin commit alone did not
   build (probe 261202-032529-3a4548, footprint_test.cc:199). The benches and tests that build
@@ -81,6 +96,21 @@ Recommend (a): the found's atomicity is the journal's promise, and (b) would hid
 the journal should not produce. Until then `group_refound_crash_plain` fails on main's contract,
 and the plain mutants run against `crash plain two power equal`, which passes.
 
+Lead: group_footprint's leftover (Findings) is journal's TurnLog pools and two hash tables'
+capacity, kept past the groups. Options: (a) Detent's journal releases or bounds the TurnLog
+node pool and stage vectors as groups leave (the bound stays zero); (b) the test warms the host
+first with 2x COUNT rows opened, closed and destroyed, as it warms the schedulers, so the windows
+compare like with like. Recommend (a) for the 8192 B node pool (it grows with live groups, a
+many-indexes cost), (b) for the two rehashes. No change made; the build-test fails on it until
+then.
+
+Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
+defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
+loaded host: 720 ms per group re-found plus 400 ms open, serial, full mode) may exceed 10
+minutes. Options: (a) `--long` and accept A5 after landing; (b) run it myself under `quiet
+exclusive` (30 minutes) and record the numbers; (c) 10-minute rows of fewer groups. Recommend (b),
+as the assignment said; not started this session (budget). ext4 is still owed.
+
 ## Evidence
 
 Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
@@ -92,7 +122,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | sweep 261202-065214-63185c (full), 261202-065217-22393c (plain, passing configurations); mutants 261202-065219-4cd190 close-unbarriered, 261202-065221-37a45e close-flush-early, 261202-065224-93146c unlink-unbarriered, 261202-065226-c4f283 marker-unsynced, 261202-065228-c9f09a marker-after-delete, 261202-065231-de008a unlink-before-found, 261202-065234-e3df8c id-only; partial: plain two power distinct Blocked on |
+| A2 | not built (C2 (a), (b), identity-kept) |
+| A3 | not built (C3, found-empty, marker-on-released) |
+| A4 | 261202-065236-ac8ebe (cases incl. open-rules 2 and 3); mutants 261202-065239-e9acf4 voters-unchecked, 261202-065241-614e9f target-unchecked |
+| A5 | not run (Blocked on: job length); bench strata:c7bf2221 |
+| A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
+
+Build-test at strata:c43ae091: 261202-065248-bb635f (expected to fail group_refound_crash_plain
+and group_footprint, both Blocked on).
 
 ## Result
 
