@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-084446-7d3ddf 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
+State: waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -134,9 +134,13 @@ in-VM build 261202-072859-ca173f (`--long`, 30 min: strata's first build in that
 then runs 261202-072905-d96711, 261202-072910-dbf9b9, 261202-072916-c8b3bf, 261202-072922-ee3e71
 (250 groups per arm, full mode, after the build).
 
-Lead: `group_refound_crash_plain` fails on Detent's side until `consensus:create-from-capture`'s
-plain power cut is all-or-nothing (ruling 1, cuts 53-74 of `crash plain two power distinct`);
-the plain mutants run on `crash plain two power equal`.
+Detent: `group_refound_crash_plain` fails until `consensus:create-from-capture`'s plain power cut
+is all-or-nothing (ruling 1; the lead's addendum to Detent's journal-found-power-atomic quest).
+Two configurations break: `crash plain two power distinct` (journal cuts 53-74) and, from job
+261202-065217-22393c, `crash plain one power distinct` at both ack levels (index cuts 72 and
+79-92 of 95, "the restart opens: storage fenced outside worker"). Every other plain row passed
+there (`one kill`, `one power equal`); `two kill` and `two power equal` did not run (the `&&` stopped).
+The plain mutants run on `crash plain one power equal` (strata:f629edf5).
 
 Superseded by ruling 3 (A5 runs as exclusive jobs under the cap): Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
 defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
@@ -156,12 +160,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | sweep 261202-065214-63185c (full), 261202-065217-22393c (plain, passing configurations); mutants 261202-065219-4cd190 close-unbarriered, 261202-065221-37a45e close-flush-early, 261202-065224-93146c unlink-unbarriered, 261202-065226-c4f283 marker-unsynced, 261202-065228-c9f09a marker-after-delete, 261202-065231-de008a unlink-before-found, 261202-065234-e3df8c id-only; partial: plain two power distinct Blocked on |
+| A1 | sweep 261202-065214-63185c (full), 261202-084446-7d3ddf (plain: one kill, one power equal, two kill, two power equal); mutants on `crash plain one power equal` 261202-084509-27ff0f close-unbarriered, 261202-084518-3112fc close-flush-early, 261202-084522-f2db78 unlink-unbarriered, 261202-084526-1df151 marker-unsynced, 261202-065228-c9f09a marker-after-delete, 261202-065231-de008a unlink-before-found, 261202-065234-e3df8c id-only; partial: plain two power distinct Blocked on |
 | A2 | not built (C2 (a), (b), identity-kept) |
 | A3 | not built (C3, found-empty, marker-on-released) |
 | A4 | 261202-065236-ac8ebe (cases incl. open-rules 2 and 3); mutants 261202-065239-e9acf4 voters-unchecked, 261202-065241-614e9f target-unchecked |
 | A5 | not run (Blocked on: job length); bench strata:c7bf2221 |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
+
+Examined: 261202-065217-22393c (plain sweep at strata:c43ae091) failed, `crash plain one power
+distinct` (Blocked on); its plain mutants 261202-065219-4cd190 (stopped), -065221-37a45e,
+-065224-93146c, -065226-c4f283 superseded by the one-power-equal runs.
 
 Build-test at strata:c43ae091: 261202-065248-bb635f (expected to fail group_refound_crash_plain
 and group_footprint, both Blocked on).
