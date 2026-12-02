@@ -39879,6 +39879,8 @@
     "strata-refound": {
       "accepted": {},
       "after": [],
+      "base": "58dca8ef6703db28b6f50e08410c423551f4428e",
+      "branch": "quest/xapiand/strata-refound",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -39891,6 +39893,7 @@
       "files": [
         "docs/design/refound.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-refound",
       "landed": [],
       "lenses": [
         "design",
@@ -39901,9 +39904,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata re-founds a group from its checkpoint as a lone voter of another cluster",
-      "updated": "2026-12-01T16:09:43"
+      "updated": "2026-12-01T16:11:10",
+      "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strict-text": {
       "accepted": {
