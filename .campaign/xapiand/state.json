@@ -12945,6 +12945,8 @@
     "datetime-isdigit": {
       "accepted": {},
       "after": [],
+      "base": "2afe1565af2adc1474c731001f9e6ec31786c57e",
+      "branch": "quest/xapiand/datetime-isdigit",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -12960,6 +12962,7 @@
         "test/**",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/datetime-isdigit",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -12967,9 +12970,10 @@
       "provides": [],
       "repo": "../datetime",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "datetime classifies digits on unsigned chars",
-      "updated": "2026-12-01T16:10:09"
+      "updated": "2026-12-01T16:11:16",
+      "worktree": "../datetime-wt/xapiand/datetime-isdigit"
     },
     "datetime-range-zone": {
       "accepted": {
