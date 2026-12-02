@@ -9,41 +9,41 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Nothing: the design (B40) is written, `docs/design/shard-group-host.md`.
+Nothing: revision 2 of `docs/design/shard-group-host.md` answers the durability review
+(reviews/cluster-group-host-durability.md, CHANGES) under B43.
 
 ## Next
 
-1. The design review B40 asks for (durability and design lenses); then fold findings by id.
-2. Building follows the doc's "First steps" after review and the answers to Q1-Q6.
+1. A second review of revision 2 (durability lens; design if the lead wants it); then build by the
+   doc's First steps.
 
 ## Blocked on
 
-Answers, each with a default in the doc's "Open questions":
-
-- Owner: Q1 TLS required (B35 (c); default yes), Q2 the one host's flush mode (D177; default
-  plain, `--full-flush-ordering` for full).
-- Lead: Q3 drop order reversed, group first (B35 (a); default yes), Q4 registration becomes
-  reconciliation (B35 (d); default yes), Q5 `src/database/shard.*` and `command.*` join the file set,
-  Q6 step 3's speed gate (RESTORE wall time, single-write p50/p99).
+- Owner: Q1, R2's mechanism; default (a) with (c) as B43 rules, (b) a salvage epoch on override.
+- Lead: Q2, strata's `drop` answering with the membership in force at its index (step 4 needs it).
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| [artifact] B40 design | `docs/design/shard-group-host.md` |
-| ordering model (probe, no criterion) | 261201-215522-de084a, done exit 0: marker before row, drop in the group before the record, tombstone before the directory all hold; each reversed order caught |
+| [artifact] B40 design, revision 2 | `docs/design/shard-group-host.md` |
+| model (probe, no criterion) | 261201-230539-6ec905: orderings A-C hold and their reversals are caught; the review's S1, S1b, S2-S7 fail under the old rules and hold under the revised ones; eight mutants of the revised rules each fail their scenario |
 
-Examined: 261201-215147-10e567 (done exit 0) ran the model's first version, whose part C lacked
-the removal case; superseded by 261201-215522-de084a. The model is
-`.scratch/xapiand/group-host/model.py` in this worktree (not committed, per the assignment).
+Examined: 261201-215522-de084a (revision 1's model, done exit 0); 261201-230121-17e73d cancelled
+(superseded before it ran). The model is `.scratch/xapiand/group-host/model.py` in this worktree:
+not committed, since the branch tracks no `.scratch/`.
 
-## Result
+## Review answers (B43)
 
-`docs/design/shard-group-host.md` (Xapiand quest/xapiand/cluster--group-host): one journal host,
-`cluster::Groups`, owned by the manager, for the root and every shard group; D1-D8, the lifecycle
-and crash tables, migration (refuse `.xapiand/journal` with exit 65; the re-found is not reused),
-interfaces, limits with three silent failures, tests T1-T8 with mutants, Q1-Q6, five first steps.
-Nothing built; no measurement yet (step 3 measures).
+| Finding | Answer | Model |
+|---|---|---|
+| R1 | D8: one scan, answered at a root index or unknown; unknown changes nothing; D5 founds only on a call, after its disk check, on an answered read; T9 | S1, S1b |
+| R2 | D8: a live replica no record names is `unclaimed` (closed, reported) until M9's rebuild, a drop or a removal; T10; owner Q1 | S2 |
+| R3 | D7: pending leaves from the drop's membership (learners included); D8: epoch moves read them; a removed member asks the group's leader; T3, T4 | S3, S4 |
+| R4 | D3: never adopts another group's marker; lifecycle row finishes G1 on evidence or refuses; routed requests name their group (404); T11 | S5 |
+| R5 | D5: join as m' leaves m first when the call attests m's removal, else refuses; T3 | S6 |
+| R6 | D3: each missing ancestor created and its parent synced before the marker; crash row; T1 under faultfs | S7 |
+| N1-N4 | D6 and Limits (64 B per stored closed group, T12); Migration (group 1 exits 65, T5); real steps in T1/T4; epoch scans read pending leaves only | |
 
 ## Rulings I made
 
@@ -52,8 +52,11 @@ Nothing built; no measurement yet (step 3 measures).
 - Log bounds stay 16 MiB / 65,536 entries, not cluster-release D12's 64 MiB: a separate measured
   change (D4).
 - Chores: 2 for shard groups plus 1 for the root (Limits).
-- Removal comes by the repair binding's `leave` call, never from the record at start: the record can
-  name an uncommitted membership, and consensus asks the host to leave on the committed one
-  (consensus DRIVER.md:284-289) (D5, D8).
-- The doc is 2.2k words counting its tables (1.6k of prose): the assignment's required sections
-  (lifecycle, crash points, interfaces, limits, tests) are tables.
+- Removal comes by positive evidence only, the binding's `leave` call or the group leader's committed
+  membership, never from the record, which lags the group (consensus DRIVER.md:284-289) (D5, D8).
+- Tombstones go only when an answered scan shows neither a record nor a pending leave naming the
+  replica, not on the ack alone: the model (S1b, lag variant) shows a tombstone removed between the
+  group's drop and the root's commit lets a delayed found refound it.
+- Founding needs a call; a record naming a node with no marker founds nothing (stronger than the
+  review's fix, which kept founding at open behind a fresh read).
+- Revision 2 is 1.7k words of prose and 1.4k in tables (lifecycle, tests, review answers).
