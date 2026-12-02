@@ -1,6 +1,9 @@
 # cluster: journal
 
-State: ready for review: B42 fix at Xapiand:a8299fc43 (a member opens its journal host before it hosts).
+State: waiting on jobs at Xapiand:609cafa92 (code a8299fc43, B42): 261201-232746-82899b (root_grow_reopened x50,
+A10), mutant 261201-232749-06aa88 (refs/mutants/b42-lazy-host: root_grow must fail), suite 261201-232758-f9b58c
+(every cluster test). Probe 261201-223333-8cb472 (x30 at the trace) cancelled after 55 min queued; the failure was
+reproduced locally instead (.scratch/xapiand/b42-trace/t2, 4 of 4).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
