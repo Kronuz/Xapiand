@@ -1,9 +1,11 @@
 # cluster: journal
 
-State: ready for review at this commit: root_leave_early's fix (Xapiand:29005c251, R68) and test_pool
-(Xapiand:38ec7aee8, job 261201-141741-3c387e passed). Cold restarts: no code change; not reproduced at this head
-(local 23 of 23, Linux TSan CI 10 of 10 on the probe branch); evidence x10 and the full suite queued (ids in Doing
-(30)). B32 for the lead.
+State: waiting on jobs 261201-162654-e4078a (fix: node cases x3, root_leave_early x10, root cases),
+261201-162657-97645e (every cluster test, root_leave_early included), 261201-162701-6af206 (cold_lagging and peers
+x10), controls 261201-162710-6d1c9d (leader-none-kept), 261201-162713-788ec7 (nobody-seeds-only),
+261201-162717-8b890e (hurry-uncapped), all at Xapiand:4d786e223 (code at 29005c251). Cold restarts: cause unknown,
+not reproduced at this head (Doing (30)). B32 for the lead. Throwaway CI branch quest/xapiand/cluster-cold-probe
+may be deleted.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
