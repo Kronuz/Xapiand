@@ -6536,6 +6536,21 @@
         "todo": "2b39d3f8"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 2 h: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs; listed 26 min): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T16:30:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T16:30:51",
+      "by": "campaign",
+      "closed": "traceback-name-race review launched; cluster not yet: B32 and its jobs open (fresh contributor working)",
+      "id": "msg-517",
+      "settles": {
+        "todo": "3f966464"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-162654-e4078a (fix: node cases x3, root_leave_early x10, root cases),; then launch its security review; new): `campaign set cluster status=review`\ntodo: review traceback-name-race (its journal says ready for review; then launch its correctness review; new): `campaign set traceback-name-race status=review`"
     }
   ],
   "quests": {
