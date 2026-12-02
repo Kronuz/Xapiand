@@ -574,15 +574,14 @@ node_local(std::string_view index)
 void
 indexes_under(const std::filesystem::path& dir, const std::string& rel, bool top, std::vector<std::string>& out)
 {
-	namespace fs = std::filesystem;
-	for (const auto& entry : fs::directory_iterator(dir)) {
+	for (const auto& entry : std::filesystem::directory_iterator(dir)) {
 		const auto name = entry.path().filename().string();
 		if (name.empty() || name[0] == '.' || (name == "strata" && !top) || !index_path::valid(name) || !entry.is_directory()) {
 			continue;
 		}
 		const auto path = rel + name;
-		bool index = fs::is_directory(entry.path() / "strata");
-		for (const auto& inner : fs::directory_iterator(entry.path())) {
+		bool index = std::filesystem::is_directory(entry.path() / "strata");
+		for (const auto& inner : std::filesystem::directory_iterator(entry.path())) {
 			index = index || (inner.path().filename().string().starts_with(".__") && inner.is_directory());
 		}
 		if (index) {
@@ -1164,6 +1163,9 @@ DatabasePool::register_indexes(const std::string& root)
 	for (const auto& index : disk) {
 		if (std::binary_search(recorded->begin(), recorded->end(), index)) {
 			continue;
+		}
+		if (gates_.deleting(index)) {
+			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
 		}
 		if (!records->record_index(index)) {
 			all = false;

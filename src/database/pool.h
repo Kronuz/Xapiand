@@ -530,8 +530,8 @@ public:
 	}
 
 	// Blocking, once at a start before the node serves: records each index under `root` the root holds no record of
-	// (one from before the records, or one a crash left between its directory and its record). Idempotent; false when
-	// the root did not record them all.
+	// (one from before the records, or one a crash left between its directory and its record), but for one a pending
+	// delete holds. Idempotent; false when the root did not record them all.
 	bool register_indexes(const std::string& root);
 	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
 	// the node starts.

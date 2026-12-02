@@ -1683,6 +1683,43 @@ void chore_dropped_by_its_resume() {
 #endif
 
 // A chore is over for its owner when its task resumes: the owner may drop the chores then, while the worker is still leaving.
+// Registration records the indexes on disk the root lacks, but for one whose delete a start resumed (its gate held):
+// that delete drops the record before the files, so recording it beside the delete would outlive the index.
+void test_registration_skips_an_index_being_deleted() {
+	struct Records final : cluster::IndexRecords {
+		std::set<std::string> paths;
+		bool record_index(const std::string& index) override { paths.insert(index); return true; }
+		bool drop_index(const std::string& index) override { paths.erase(index); return true; }
+		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
+			std::vector<std::string> out;
+			for (const auto& p : paths) {
+				if (p.starts_with(prefix) && (limit == 0 || out.size() < limit)) {
+					out.push_back(p);
+				}
+			}
+			return out;
+		}
+	};
+	const auto root = fresh("register");
+	std::filesystem::create_directories(root + "/kept/strata");
+	std::filesystem::create_directories(root + "/gone/strata");
+	std::filesystem::create_directories(root + "/kept/inner/.__0");
+	Records records;
+	{
+		DatabasePool pool(control_loop(), 8);
+		pool.set_records(&records);
+		{
+			auto gate = pool.gates().claim("gone");
+			CHECK_TRUE(pool.register_indexes(root));
+			CHECK((records.paths == std::set<std::string>{"kept", "kept/inner"}));
+		}
+		CHECK_TRUE(pool.register_indexes(root));
+		CHECK((records.paths == std::set<std::string>{"gone", "kept", "kept/inner"}));
+		pool.set_records(nullptr);
+	}
+	std::filesystem::remove_all(root);
+}
+
 void test_a_detached_task_may_block_once_the_control_is_gone() {
 #ifndef NDEBUG
 	Watchdog watchdog("detached without control");
@@ -3493,6 +3530,7 @@ int main(int argc, char** argv) {
 		{"test_a_cancelled_pin_stops_waiting", test_a_cancelled_pin_stops_waiting},
 		{"test_a_cancelled_flush_stops_waiting_for_a_held_turn", test_a_cancelled_flush_stops_waiting_for_a_held_turn},
 		{"test_a_detached_task_may_block_once_the_control_is_gone", test_a_detached_task_may_block_once_the_control_is_gone},
+		{"test_registration_skips_an_index_being_deleted", test_registration_skips_an_index_being_deleted},
 		{"test_the_autocommit_comes_back_while_a_merge_is_pending", test_the_autocommit_comes_back_while_a_merge_is_pending},
 		{"test_a_busy_autocommit_comes_back", test_a_busy_autocommit_comes_back},
 		{"test_the_sweep_closes_only_an_unpinned_index", test_the_sweep_closes_only_an_unpinned_index},
