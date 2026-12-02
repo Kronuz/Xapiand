@@ -57,7 +57,9 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
 
 ## May land early
 
-The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
+The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
+`flush_device` forwarded in counted_io, install.hh and the test IOs), once its build-test is green:
+Xapiand's cluster pin move needs it (cluster B54). The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
 flushes, the open's rules or `refound_finish`: they are the part the review exists for.
 
 ## Tasks

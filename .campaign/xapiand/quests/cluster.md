@@ -359,6 +359,15 @@ Runs once, when the feature is complete and before it lands.
   completion ask names both: a finished write wakes the loop at once, and a write's round trip on the
   driver costs within the A/A of inline. The speed gate's bar is the before arm.
 
+- Lead B54 (2026-12-02), on round 41 (Xapiand:611d24603): root growth broke at steps 1-2. root_grow passes at
+  bd2c0a333 (22 checks, 16.6 s) and fails at e78d6c834 and the head, with low CPU (not load). The leader never
+  sends the install (`transfers sent 0` on every node). It is root-caused at e78d6c834 before any other
+  step-3 work; B49's 2-of-50 is a separate, older count. The pin move waits on strata: completion:9ca83cc
+  makes `IO::flush_device` pure, and strata-refound-build's pin commit (strata:74c33edc, which forwards it in
+  counted_io and install.hh) lands early as an increment once its build is green; no second strata quest
+  for the same files. consensus:6118511's bulk loops in HostTransport belong to Groups, one loop, measured in
+  the speed gate. faultlab moves to 0d1d33d with the pin.
+
 ## May land early
 
 None: wire format and public behavior.
