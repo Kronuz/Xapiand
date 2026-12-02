@@ -10641,11 +10641,12 @@
             "README.md",
             "harness/run_all.sh"
           ],
-          "worktree": "../Xapiand-wt/xapiand/cluster--tls-required"
+          "merged": "755310bc7c31c88bcade0ec5d8ace7958020d4e6",
+          "worktree": ""
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-02T02:46:12",
+      "updated": "2026-12-02T14:44:28",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
