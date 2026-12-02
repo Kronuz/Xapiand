@@ -39912,9 +39912,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata re-founds a group from its checkpoint as a lone voter of another cluster",
-      "updated": "2026-12-01T16:11:10",
+      "updated": "2026-12-01T16:22:39",
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strict-text": {
