@@ -8793,15 +8793,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "design approved (D186); building waits on the owner's yes for Detent's consensus and journal pieces (lazy election NoOp, closed hard state in the table record), after consensus-timeoutnow-reservation",
+      "reason": "design approved (durability second re-check APPROVE at fb31d5454; D186, owner's yes 2026-12-01); building waits on Detent's journal-clean-close (in review, journal:881e0c1) and consensus-lazy-noop-close (Detent's X1 order, msg-512)",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "A clean shard's close costs no commit",
       "until": [
-        "owner"
+        "detent:journal-clean-close"
       ],
-      "updated": "2026-12-01T14:15:21",
+      "updated": "2026-12-01T16:09:17",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
