@@ -7777,6 +7777,21 @@
         "todo": "e718dfc5"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md)': set State ready for review at fb31d5454dfa; listed 32 min): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T14:44:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T14:44:08",
+      "by": "campaign",
+      "closed": "tls-required merged into cluster (516a095e1, guard fix 2e129cd76); the merged head's suite is queued in the outage",
+      "id": "msg-607",
+      "settles": {
+        "todo": "a364005a"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task tls-required (nothing moved it for 17 h: working; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "quests": {
