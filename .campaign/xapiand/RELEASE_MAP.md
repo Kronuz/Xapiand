@@ -422,7 +422,7 @@ Records out of date (the lead's, not the owner's):
 | journal | Caller-chosen flush mode | `journal-sync-mode` (landed journal:fc5c59b49), D177 | landed |
 | journal | Lost bound survives a first-open power cut | `detent:journal-bound-first-open` (landed journal:a2d65da45), D171 | landed |
 | journal | Delete a left group's journal | `journal-group-delete`, `journal-delete-released` (ours, landed) | landed |
-| journal | Rule-5 damage kept across a power cut at epoch open | no quest; Detent owns it (D171, asked 2026-12-01, msg-512) | X2 R2; not X1 |
+| journal | Rule-5 damage kept across a power cut at epoch open | fixed (journal-bound-first-open, landed journal:a2d65da; 0 of 17 cuts at journal:0163834, 0 of 1,656 in full mode); Detent adds the crash loop to journal's CI (msg-515) | X2 R2: cite journal:a2d65da |
 | journal | A `FUZZ_DECODER` pin for C2's CPU-hour | landed (journal:9cdaa34); Xapiand's journal pin moves with `cluster` | X2 R9 |
 | strata | Stale-journal refusal and applied term (D182-D184) | `strata-journal-behind` (strata:a16bd14fa), `strata-applied-term` (landed) | X2 A13: pin moves with `cluster` |
 | strata | Field ids checked at every map | `field-check-at-map` (landed strata:539fa10e5); needs Xapiand's strata pin at strata:c7debe2f+ (the cluster branch's has it, master's not) and prospect at prospect:abfeeda+ (neither pin has it) | `drop-open-verify` (no exit) |
@@ -449,8 +449,8 @@ Records out of date (the lead's, not the owner's):
 
 Another campaign's work we depend on with no quest in that campaign:
 
-1. Detent's journal: rule-5 damage kept across a power cut at epoch open (hunt.md:397). Journal
-   recovery stays in Detent's campaign (D171).
+1. Detent's journal: rule-5 damage across a power cut: fixed at journal:a2d65da (msg-515); Detent's
+   crash-loop test in CI follows.
 2. Detent's journal: a `FUZZ_DECODER` pin, so C2's decoder fuzzing reaches its CPU-hour: landed at
    journal:9cdaa34 (Detent, msg-512).
 3. Detent's journal: call a sealer again with the room left until it returns nothing (D108, asked
