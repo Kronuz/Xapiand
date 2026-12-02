@@ -298,6 +298,13 @@ Runs once, when the feature is complete and before it lands.
   consensus-links-boot-tiebreak. B42 closes at the pin: the 3 s flight goes back to the default,
   and root_grow_reopened x50 plus the cluster suite pass at the pin.
 
+- Lead B46 (2026-12-01): the four process tests (three, peers, cold_lagging, founder_emptied) wait
+  for the learner's incarnation file and then sleep 3 or 5 s; that file precedes the install, so they
+  act on an unpromoted learner. They wait on the condition instead (the root's membership naming the
+  node a voter, read from the node), with a deadline, and no fixed sleep. Xapiand:a8299fc43 (the
+  journal host opens once the node is a member, cutting 1.4-2.5 s from a learner's first open) stays:
+  it fits D1 (the manager owns the host, independent of the transport) and step 1 subsumes it.
+
 ## May land early
 
 None: wire format and public behavior.
