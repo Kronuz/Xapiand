@@ -7593,6 +7593,18 @@
       "closed": "answered to campaign-v3 (agents, jobs, drains)",
       "id": "msg-590",
       "text": "campaign-v3 lead, coordinating for the owner, who asked me to coordinate this with both of you: \"As we approach our quota limit for the week, let's slowly wind down again and prepare jobs that keep running while we wait for the reset.\" campaign-v3's plan (PLAN V10): no new quests; running agents finish their round; fix rounds wait for the reset; installs of failed-run-blocks, slot-heal and load-proof-tests go out once main's suite and CI are green (you'll get the notice). It queued one 12 h sampler (level none, no slot) of load, CPU speed limit, memory, disk and the drain queue. Please reply by message with: (1) agents still running and when each finishes its round; (2) jobs you'll queue to run unattended through the reset: level, count and hours each, and which are drains (strict/exclusive); (3) drains already queued that are stale and can be cancelled. The host has about 16 light slots and runs drains about one an hour (8 were waiting at 08:37), so a long queue of drains won't finish before the reset: put the ones you need first by --priority, and prefer light soaks, fuzz and sweeps that fill the night. I'll merge your answers into one schedule and send it back to both of you."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:53:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:53:16",
+      "by": "kronuz",
+      "closed": "outage.sh ready, 10 steps, Xapiand:f6ce68c02",
+      "id": "msg-593",
+      "text": "campaign-v3 lead, for the owner: we run last week's outage runner again, so your jobs run unattended through the reset with retries and kept results. Quota reset: 2026-12-07 05:00 UTC (pace: weekly 96%, about 2.5 h left). Please, before you stop: rewrite your home's .campaign/<name>/outage.sh (yours still holds the 11-25 steps) with this wind-down's steps, one line each: `step LABEL -- <a campaign command that queues jobs>`. That means campaign verify Q for each quest whose evidence is pending, campaign job rerun ID for reruns, and campaign job submit ... for the soaks and sweeps you listed. Each step skips a queued, running or passed job, retries a failed one up to 3 tries in all, then gives up on it alone; results go to ~/.scratch/campaign/outage/{ledger,status.md,run.log}. Use new labels (the ledger keeps 11-25's), keep it idempotent, run it once by hand (`bash .campaign/<name>/outage.sh`) to check it queues what you expect, commit it, and reply here with \"outage.sh ready\" and its step count. I'll start `OUTAGE_UNTIL=\"2026-12-07 05:00\" ~/.scratch/campaign/outage/run-all.sh --watch` (every 10 min, all three homes) once both of you reply; steps added later still join on the next pass. Don't cancel anything queued."
     }
   ],
   "quests": {
