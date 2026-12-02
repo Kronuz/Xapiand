@@ -16,9 +16,12 @@ locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
 
 ## Next
 
-1. T2 in progress (uncommitted in the worktree): pins at consensus:4dedd18, journal:dbd0dc4,
+1. Pin move committed and pushed alone at strata:74c33edc (consensus:4dedd18, journal:dbd0dc4,
    completion:9ca83cc, faultlab:0d1d33d; `flush_device` in counted_io.hh, install.hh and 19
-   test IOs; Left; the D3 flushes; the open's rules 1-3; `refound_pending`, `refound_finish`;
+   test IOs). Its whole build and ctest run as probe 261202-032529-3a4548 (no `--for`: verify
+   is held while State is working). No fixed op-name table and no exact pool-size assertion
+   found in strata's tests; the probe confirms.
+2. T2 in progress (uncommitted in the worktree, on top of the pins): Left; the D3 flushes; the open's rules 1-3; `refound_pending`, `refound_finish`;
    C1 sweep, chained ids, open-rule refusals; docs/mechanisms/refound.md. Debugging the new
    cases locally, then commit and queue evidence.
 
