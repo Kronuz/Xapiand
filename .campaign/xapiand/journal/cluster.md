@@ -9,6 +9,30 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-01 (35): fresh contributor; B36 done, the lead's msg on the cluster check (harness formation) acted on.
+B36 (Xapiand:6ee685d81): wide-search, index-delete, reader-views, testing, the site's api, changelog, internals and
+coverage say patterns read the root's records; docs/design/name-index.md labelled superseded by B35, kept; the API
+verbs table loses a stray 429 row (a merge's). async_check --strict was red at e966655ce (CI's gate): 7 unclassified
+B35 sites and 3 pool.cc rows over count; now 0 unclassified, --strict and --owed exit 0 (rows: node swap, records'
+shared hold, ShardMap::blocking, registration listing and its 200 ms retry, the resolve's cleanup of an unrecorded
+create; name_index.cc's and the walk's rows gone). Repo grep for name_index, names(), WalkGate, search_walk_*:
+outside the set only docs/status/behavior-changes-audit.md:138, docs/status/phase7c-wide-sr8.md:25 (Blocked on),
+docs/design/cluster-release.md:591 (names src/walk_gate.h in quest 14's file list).
+Found while writing index-delete's record section: a start's pending delete (posted at set_journal) races
+registration (a merge chore in setup_node_task): the delete drops the record, registration lists the index still on
+disk and records it again, a record that outlives the index. Fixed at Xapiand:a416c80c5 (skip a path whose delete
+gate is held); `test_registration_skips_an_index_being_deleted` 4 checks, fails without the skip (local, 1 of 4).
+Cluster check (msg from the lead): harness/cluster ran three founders, each its own cluster. Xapiand:21ff6e13b forms
+it as A7/A9 do (node 1 founds; `token create --uses N-1` on node 1; the others join with XAPIAND_TOKEN and --seed).
+Local run at that harness (build of the worktree): membership 3/3 and one leader; history green; read, search,
+aggregations red (a PUT on node 1 is not on node 2/3: the HTTP write path does not route, B4's wiring, Next 5);
+failover red (no new leader within 30 s after node 1's kill -9); replay red (read on 2/3).
+Failover cause, being found: the root never grows to three voters. Local probe (3 processes, 20 s): node 1 and the
+first joiner hold .xapiand/root, the second never does, with or without the closed-to-open swap (a restarted
+founder too). cluster_process_three fails the same way locally at the head ("the root grows to three voters");
+cluster_server_root_grow (in process) passes. Linux CI at Xapiand:8f6b55e11 passed process_three, so the suspects are
+Xapiand:29005c251, aa268ea32, 0762c8917 (or macOS only).
+
 2026-12-01 (34): B35 (a), (b), (d) built as ruled (one path):
 (a) `IndexRecords` (src/cluster/shard_map_view.h: record_index, drop_index, index_paths; blocking, off the loops),
 implemented by `ShardMap` over the placement RPC (new op `drop`, `limit` on `paths`, `done` on the answer; root:
@@ -988,16 +1012,20 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B36 (file set; not blocking the build): B35 deletes `names()` and the name-index build, which live in files
-  outside the set. Done anyway, as B35 orders it: deleted src/database/name_index.cc, src/database/name_index.h,
-  tests/name_index_mutants.sh. Still naming them (outside the set, left as they are): harness/async_allowlist.tsv
-  rows 7, 8 (name_index.cc) and 42 (index_pattern.cc's `file` row: no file I/O is left there);
-  docs/mechanisms/wide-search.md (the walk, WalkGate, the options), docs/design/name-index.md (superseded),
-  docs/dev/testing.md:110 (`FUZZ_ROOT`, no longer read), site/src/content/docs/reference-guide/api.md,
-  site/src/content/docs/changelog.md, site/src/content/docs/architecture/internals.md,
-  site/src/content/docs/tests/coverage.md, docs/mechanisms/index-delete.md, docs/mechanisms/reader-views.md.
-  Ask: add the three deleted paths and those files to the set (or say who edits them). Recommendation: add them; I
-  update them in one commit.
+- B36 done (Xapiand:6ee685d81). Outside the set, still naming the walk: docs/status/behavior-changes-audit.md:138
+  (row 35: `--search-walk-queue`, `--search-walk-wait`) and docs/status/phase7c-wide-sr8.md:25 (`WalkGate` "is
+  untouched"), both status records of past rounds; docs/design/cluster-release.md:591 lists `src/walk_gate.h` in
+  quest 14's files. Ask: who edits them (recommendation: the lead marks the two status rows "removed by B35" and drops
+  walk_gate.h from the design's list).
+- B35's end-to-end proof needs B4's wiring (contract question for the lead). With the harness forming one cluster
+  (Xapiand:21ff6e13b), the cluster check's read, search and aggregations items fail because a PUT on node 1 writes
+  node 1's local index only: the HTTP write path does not resolve the shard through the map nor route the write
+  (Next 5, B4's wiring); replay's reads on nodes 2 and 3 fail the same way. B35 (a), (b), (d) do not include it.
+  Options: (1) widen this round to B4's wiring (handler.* and shard_group.* are in the set: the write path places
+  shards at the root, opens rf groups by `install_of` and calls `route_write`; reads on a non-holder route to a
+  holder), a multi-round build; (2) B35 is done when membership, failover and history are green and read, search,
+  aggregations, replay stay red, named by `--expect-fail`, until B4 lands. Recommendation: (2) for B35, then (1) as
+  the next round. Failover is mine either way: the root does not grow to three voters (Doing (35)).
 - B37 (TLS-off build, record per B35 (c)): with TLS off there is no root: an index's create records nothing, and
   any pattern (`_all`, `test*`) answers 400 ("Index patterns read the root's records ..., which a build without TLS
   has none of"). Plain names, writes and deletes work. Nothing changed in CMakeLists.txt.
