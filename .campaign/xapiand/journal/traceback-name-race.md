@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: waiting on jobs 261201-180744-13136e 261201-180745-5a996a
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,9 +22,20 @@ each churner's progress, so a stall fails instead of hanging. The diagnostic wat
 Proof: the failing runs 46782675819 (aec9dc2) and 46792173997 (66d0bba) are the before; CI at
 traceback:ba46496 is the after (Linux only; it does not reproduce on macOS).
 
+Then CI 46792654860 at traceback:ba46496: the three Linux release rows passed (the hang is gone);
+linux-tsan failed with "signal handler spoils errno" in collect_callstack_sig_handler: the
+handler's mincore() probe (ENOMEM on an unmapped frame) or backtrace() can change errno, and
+the churn workers, no longer in nanosleep, now take the signal outside a blocking call. A library
+defect present on main (the handler never kept errno), exposed by the test change; fixed at
+traceback:1335cbe (save errno on entry, restore on return). Test: the Linux junk-frame test sets
+errno before each direct handler call and checks it after (its unmapped frame makes mincore()
+fail). Linux only: CI is the proof. Seen in passing, not investigated: on macOS a direct handler
+call with an unmapped frame register segfaulted, so frame_is_mapped() may not guard unmapped
+frames there (the junk test is Linux-only); the lead's to file.
+
 ## Next
 
-1. Read A1 261201-180744-13136e and A2 261201-180745-5a996a at traceback:ba46496, and its CI (A3).
+1. Read A1/A2 at traceback:1335cbe (ids in State) and its CI (A3).
 
 ## Blocked on
 
@@ -113,6 +124,8 @@ with their own acquire and never the name, so they stay as they are.
   would again sync with the newcomer's pthread store and hide the CAS mutant from TSan. Residual:
   a dump that reads only the next owner's relaxed zero counts with the old name prints the old
   name with no frames; nothing else mixes.
+- Fixed in scope: the handler's errno (above), same class as the dump's async-signal safety;
+  recorded here because it was present on main.
 - Outside the file set: CMakeLists.txt gains TRACEBACK_TEST_SEAMS on `traceback_hooks` and the
   `traceback_reuse` test (5 lines). The lead's instruction ("a macro the test target defines")
   needs it; the lead widens the file set or rules otherwise.
