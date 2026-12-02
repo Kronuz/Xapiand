@@ -1047,8 +1047,11 @@ def test_admission(binary: str, root: Path) -> None:
         # case) and the process exits at once, nothing opened.
         check(0 <= took <= 3.0, f"the hot copy exits {took:.2f} s after it began admitting, within 3 s")
         check(admitted2.search(copy.text()) is None, "the copy is never admitted")
-        # It opens no group: not even the journal host, whose open would delay its first hello.
-        check(not (copy.data / ".xapiand" / "groups").exists(), "the copy opens no journal host")
+        # It opens no group: not even the journal host, whose open would delay its first hello. The
+        # pool makes the host's directory at start (its identity, for J1b's refusal); the host's open
+        # is what fills it.
+        groups = copy.data / ".xapiand" / "groups"
+        check(not groups.exists() or not any(groups.iterdir()), "the copy opens no journal host")
         check(
             two.process.poll() is None and len(admitted2.findall(two.text())) == 1,
             "the original runs on, admitted once",
