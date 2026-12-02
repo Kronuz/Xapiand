@@ -45,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | [artifact] strata `docs/design/refound.md` at strata:f833f5ef: D1 identity, D2 marker, D3 flushes, D4 ids, Lifecycle (states x exit events, restart findings), old copies, Contracts |
 | A2 | [artifact] strata `docs/design/refound.md`, Checks C1-C6, each mutant named with its case; model job 261201-170029-f845b6 (passed at strata:f833f5ef): the design passes plain and full modes on one and two devices, and the nine mutants the Model paragraph names die (they are the future tests' names, not code at this commit) |
-| A3 | pending: the design re-review's acceptance (lead) |
+| A3 | [decision] D188 |
 
 Suite at strata:f833f5ef: 261201-170550-4c89df (queued; docs-only change). Model rev 3: 261201-170029-f845b6 (queued; passed locally under quiet light).
 Examined: the review's probes 261201-164042-151b15, 261201-164356-2c71a5 (strata:645cbac7; the
