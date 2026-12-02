@@ -1,7 +1,7 @@
 # cluster: journal
 
-State: step 3 partial, round 42: B54 closed (0467f5 passed, 7b27ea failed as required); suite at its fix 81 of
-82, the one failure root-caused and fixed (Doing 42); T1 built. Next: the A15 round (Next for step 3, item 3).
+State: ready for review (round 42): T1 and the A15 tests without the pin, with their mutants (Next for step 3,
+item 3). B54 closed; suite at its fix 81 of 82, the failure root-caused (R82).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -27,7 +27,9 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   index is whole (the retry deletes it) or gone; 42 is not held; a create founds 43 with no document. 22 cuts,
   79 checks, pass locally. Mutant specs (.scratch/xapiand/cluster-r42/*.json, made by mutant.py with no checkout):
   t1-row-before-marker (found writes no marker; the open writes it after `stored()`), t1-no-ancestor-sync,
-  t1-no-tombstone.
+  t1-no-tombstone. Local (quiet light, try_mutant.sh): each fails T1: no-ancestor-sync and row-before-marker at
+  the retried create ("would found group 2a, which the journal already holds with no marker here"),
+  no-tombstone at the create after the drop (it founds 42, not 43).
 - Found for step 4 (T4, D8), not tested here: a power cut between the tombstone's write and the move leaves a
   tombstone over a whole index; the pool then answers not_available ("being deleted") to the open and to the
   client's retried drop (its pin is DB_OPEN), until D8's reconcile finishes the steps. The faultfs model cannot
