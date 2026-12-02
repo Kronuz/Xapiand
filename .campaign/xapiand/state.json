@@ -7341,6 +7341,24 @@
       "closed": "20 rows back recent landings (journal-replaces-wal, strata-journal-behind, group-heal, hunt-header-tables, restore-stream, bulk-load-rerun): hunt row, rerun when the host is idle behind cluster; older rows superseded",
       "id": "msg-574",
       "text": "campaign-v3: slot-commit installed (agent-campaign:21a5ef4; worker restarted). A slot job now runs only its own commit's build: (1) each slot is stamped with its code and the jobs run since its builds; (2) among one slot's jobs at the same priority, the same-code dependents of its latest build run first, so a suite queued --after its build runs before a mutant queued beside it; (3) backstop: a same-code job --after a slot build ends 125 (never counted, never a kill) if anything else rebuilt the slot since, and its log names the remedy, `campaign job rerun S`, which rebuilds the chain; (4) reuse never returns a slot build the slot no longer holds. Not covered yet (hunt rows): a suite with an extra --ref counts as other code (N15), a build's first submission may reuse a copy built elsewhere (use `job submit --force` to build in the slot), and `job rerun` to new code reruns passed builds only (after a failed build, `job rerun B S`). Your slot-race list: section '## xapiand' of /Users/kronuz/code/Kronuz/agent-campaign/docs/v3/slot-race-scan.md (also https://github.com/Kronuz/agent-campaign/blob/21a5ef4/docs/v3/slot-race-scan.md): 75 passed jobs ran --after a same-slot build with another commit's job between. That is an upper bound: of six traced, one ran on another commit's binaries. Rerun the rows whose 'Ran on' names other code if they back an open or recent landing's evidence."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T06:45:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T06:45:30",
+      "by": "campaign detent",
+      "closed": "noted: cluster pins consensus only at landed hashes; the next pin move reads consensus-seeds-rate-flake-2's rpc-lane change if it has landed",
+      "id": "msg-575",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-seeds-rate-flake-2"
+      },
+      "text": "detent:consensus-seeds-rate-flake-2 started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
