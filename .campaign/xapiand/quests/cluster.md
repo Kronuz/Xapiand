@@ -235,6 +235,16 @@ Runs once, when the feature is complete and before it lands.
 - Lead (2026-12-01): docs/design/cluster-release.md joins the set (its :591 names the walk). The
   docs/status pages are dated records and stay as written.
 
+- Lead B40 (2026-12-01): B38's step 1, one group host (shard groups on `cluster::Groups` with the
+  record's voters, snapshots on, rf 1 on the same host for a cluster of one), is a durability
+  mechanism: it gets a design first, as task `group-host` (docs/design/shard-group-host.md: a
+  lifecycle table of shard-group states x events, open, join as learner, install, promote, drop and
+  close, crash points, what replaces `.xapiand/journal`, migration of existing lone-voter groups, and
+  the tests with their mutants), and one design review before any code. Steps 2-7 (placement from
+  `_settings`, LocalWrites, write routing, reads, search fan-out, the cluster check) follow on the
+  quest branch. The 3 s install flight stays until Detent fixes consensus's first-flight close
+  (msg-587), then goes.
+
 ## May land early
 
 None: wire format and public behavior.
