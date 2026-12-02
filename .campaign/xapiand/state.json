@@ -42268,7 +42268,59 @@
       "worktree": ""
     },
     "traceback-name-race": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-01T16:57:35",
+          "base": "ee5debb3ae28a9e54407837bec054d9cab845684",
+          "blobs": {
+            "CHANGELOG.md": "100644:5f52bbb555699e9203175e225636892a09b4cb7d",
+            "CMakeLists.txt": "100644:228d0fbef56ab0531cfcfaeae5ee52c0b1b0caca",
+            "test/hooks_test.cc": "100644:ad5a561b53b73b2c383ebfc0e92a39f28cebbfb8",
+            "test/reuse_test.cc": "100644:7d9e34c5105d90491499375f8bd0e5a5bb9248b8",
+            "traceback.cc": "100644:9052cc205b367b230b83c1c8f27dd5547911ded8"
+          },
+          "by": "review",
+          "commit": "aec9dc266f297c5b521588956a0efcd55ab327a7",
+          "criteria": "c144b4358ec919d8",
+          "diffs": {
+            "CHANGELOG.md": "4c0a10b0c7bdc7f6",
+            "CMakeLists.txt": "a55dc7dec42ae8d7",
+            "test/hooks_test.cc": "b1fa2e146d032196",
+            "test/reuse_test.cc": "845c4efe3d69a585",
+            "traceback.cc": "af6410ff405a1c47"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "bash -c './build-tsan/traceback_reuse_test && ./build-tsan/traceback_hooks_test'",
+                  "commit": "aec9dc266f297c5b521588956a0efcd55ab327a7",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261201-165252-ea606f",
+                  "level": "light",
+                  "seconds": 3.0,
+                  "state": "done",
+                  "what": "TSan: forced reuse test + churn test, no report"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "CMakeLists.txt",
+              "test/reuse_test.cc"
+            ],
+            "reason": "test/reuse_test.cc is F1's regression test and CMakeLists.txt only registers it on the test-only traceback_hooks target; the reviewer's re-check at traceback:aec9dc2 read both and approves"
+          },
+          "note": "",
+          "review": "8b18bc6cbd729e82a2c42b40a96654a4668b476c",
+          "reviewed": "c6a9178f21d6f63b36d441c6f26047ba6c3d057b",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "ee5debb3ae28a9e54407837bec054d9cab845684",
       "branch": "quest/xapiand/traceback-name-race",
@@ -42300,7 +42352,7 @@
       "risk": "high",
       "status": "review",
       "title": "traceback publishes a callstack's name with release ordering",
-      "updated": "2026-12-01T16:55:04",
+      "updated": "2026-12-01T16:57:35",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "track-c": {
