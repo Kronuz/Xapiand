@@ -55,8 +55,8 @@ Node::~Node() {
 }
 
 rpc::Executors Node::executors() const {
-	rpc::Executors r;
-	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
+	rpc::Executors r;  // by the transport's loop index: the group loops, then the bulk loop
+	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
 		r.push_back(groups_.io(k).get_executor());
 	return r;
 }
@@ -89,10 +89,10 @@ void Node::start() {
 			membership_->boot_refused(peer, reason);
 		});
 	};
-	std::vector<transport::HostLoop> at;
-	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
-		at.push_back({groups_.io(k).get_executor(), task::scheduler_ref::of(groups_.scheduler(k))});
-	transport_ = std::make_unique<transport::HostTransport>(at, options_.tls, pins, options_.cluster,
+	std::vector<transport::HostLoop> at, bulk;
+	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
+		(k < groups_.loops() ? at : bulk).push_back({groups_.io(k).get_executor(), task::scheduler_ref::of(groups_.scheduler(k))});
+	transport_ = std::make_unique<transport::HostTransport>(at, bulk, options_.tls, pins, options_.cluster,
 															std::map<NodeId, PeerAddress>{}, t);
 	groups_.bind(*transport_, options_.cluster);
 	client_ = std::make_unique<rpc::Client>(*transport_, executors());
@@ -351,7 +351,7 @@ void Node::stop() {
 	if (root_)
 		root_->close();  // on the loops, which still run
 	transport_->stop();
-	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
+	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
 		for (int i = 0; ![&] {
 				 std::packaged_task<bool()> call([&] { return transport_->drained(k); });
 				 auto r = call.get_future();
@@ -370,7 +370,7 @@ void Node::stop() {
 	// The loops run on: what the stops above posted (cancelled timers, closed links) runs before
 	// anything it names is destroyed.
 	for (int round = 0; round != 2; ++round)
-		for (std::uint32_t k = 0; k != groups_.loops(); ++k) {
+		for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k) {
 			std::promise<void> p;
 			asio::post(groups_.io(k), [&p] { p.set_value(); });
 			p.get_future().get();

@@ -46,6 +46,7 @@
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
 
 #include "cluster/control.h"
+#include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "cluster/identity.h"
 #include "cluster/node.h"
 #include "cluster/stored_groups.h"
@@ -1463,7 +1464,10 @@ void test_resolve() {
 	CHECK(!std::filesystem::exists(dir / "c" / "node.pem"));
 	// A saved key and no certificate, no token: refused naming the token.
 	std::filesystem::create_directories(dir / "d");
-	ct::save_join_key(dir / "d", ct::fresh_join_key());
+	{
+		kronuz::journal::PosixIO io(dir / "d", {kronuz::journal::FlushMode::full});
+		ct::save_join_key(io, ct::fresh_join_key());
+	}
 	const auto e4 = error(dir / "d", "");
 	CHECK(e4.find("refused: token") != std::string::npos);
 	CHECK(!std::filesystem::exists(dir / "d" / "node.pem"));

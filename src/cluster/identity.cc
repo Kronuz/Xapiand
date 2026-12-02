@@ -34,8 +34,9 @@
 #include <openssl/rand.h>
 #include <openssl/x509v3.h>
 
-#include "reactor_tls.h"  // for reactor::tls::configure
-#include "task_asio.hh"   // for task::asio_scheduler
+#include "completion/posix.h"  // for kronuz::journal::PosixIO
+#include "reactor_tls.h"         // for reactor::tls::configure
+#include "task_asio.hh"          // for task::asio_scheduler
 
 namespace cluster {
 
@@ -43,6 +44,20 @@ namespace {
 
 namespace ct = kronuz::consensus::transport;
 namespace jd = kronuz::consensus::transport::join_detail;
+namespace jn = kronuz::journal;
+
+// The state directory's IO: full syncs (the identity survives a power cut as the root's records do),
+// admitting the symlinked or shared directories the data root's IOs admit.
+jn::PosixIO identity_io(const std::filesystem::path& dir) {
+	return jn::PosixIO(dir, jn::PosixIOOptions{jn::FlushMode::full, true, true});
+}
+
+// Publishes `bytes` as `name` in `dir`, owner-only and crash-whole (join_detail::publish).
+void publish(const std::filesystem::path& dir, const char* name, std::string_view bytes) {
+	auto io = identity_io(dir);
+	const jd::IdentityFile file{name, bytes, true};
+	jd::publish(io, {&file, 1});
+}
 
 constexpr std::string_view uri_scheme = "spiffe://", uri_node = "/xapiand/node/";
 
@@ -74,7 +89,7 @@ std::uint64_t load_admission(const std::filesystem::path& dir) {
 }
 
 void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
-	jd::replace_file(dir, "admission", std::to_string(number) + "\n", true);
+	publish(dir, "admission", std::to_string(number) + "\n");
 }
 
 std::vector<std::string> load_peers(const std::filesystem::path& dir) {
@@ -95,11 +110,11 @@ void save_peers(const std::filesystem::path& dir, const std::vector<std::string>
 	std::string text;
 	for (const auto& p : peers)
 		text += p + "\n";
-	jd::replace_file(dir, "peers", text, true);
+	publish(dir, "peers", text);
 }
 
 void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster) {
-	jd::replace_file(dir, "retired", "node " + std::to_string(node) + " of cluster " + hex(cluster) + " left the cluster\n", true);
+	publish(dir, "retired", "node " + std::to_string(node) + " of cluster " + hex(cluster) + " left the cluster\n");
 }
 
 bool is_retired(const std::filesystem::path& dir) {
@@ -300,9 +315,10 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	if (answer.fault)
 		throw std::runtime_error("cluster: founding: node 1's certificate refused");
 	std::filesystem::create_directories(dir);  // an empty state directory may not exist yet
-	jd::replace_file(dir, "ca.key", f.record.ca_key, true);
+	publish(dir, "ca.key", f.record.ca_key);
 	ct::Joined joined{1, key_pem, pem_of(jd::certificate_of(answer.certificate).get()), f.record.ca};
-	joined.save(dir);
+	auto io = identity_io(dir);
+	joined.save(io);
 	auto loaded = load_identity(dir);
 	if (!loaded || loaded->node != 1 || loaded->cluster != cluster)
 		throw std::runtime_error("cluster: founding: the saved identity does not load as node 1");
@@ -312,7 +328,7 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 
 void erase_ca_key(const std::filesystem::path& dir) {
 	if (std::filesystem::remove(dir / "ca.key"))
-		jd::sync_directory(dir);
+		identity_io(dir).sync_directory();
 }
 
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name) {
@@ -333,8 +349,10 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 	std::string key;
 	if (std::filesystem::exists(dir / "node.key"))
 		key = read_file(dir / "node.key");  // a retry after a crash: the same key, the same node
-	else
-		ct::save_join_key(dir, key = ct::fresh_join_key());
+	else {
+		auto io = identity_io(dir);
+		ct::save_join_key(io, key = ct::fresh_join_key());
+	}
 	const auto until = std::chrono::steady_clock::now() + limit;
 	auto pause = std::chrono::milliseconds(100);
 	for (;;) {
@@ -350,7 +368,8 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
 					return ct::join(executor, loop, at, token, key, detail);
 				});
-				joined.save(dir);
+				auto io = identity_io(dir);
+				joined.save(io);
 				auto id = load_identity(dir);
 				if (!id || id->cluster != token.cluster)
 					throw std::runtime_error("cluster: the joined identity does not load as the token's cluster");

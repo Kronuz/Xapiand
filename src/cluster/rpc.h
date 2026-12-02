@@ -25,7 +25,7 @@
  * request lane, one connection per node pair (cluster-release D9). A call's stream is a header,
  * an envelope (the method's message) and a payload streamed under the lane's credit; a failure
  * is the lane's Error frame with a Status. Everything here runs on the call's loop
- * (HostTransport::loop_of_node) unless it says otherwise.
+ * (HostTransport::bulk_loop_of_node) unless it says otherwise.
  */
 
 #pragma once

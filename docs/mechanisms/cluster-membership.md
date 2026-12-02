@@ -320,13 +320,17 @@ reopens the root at start because its state holds `.xapiand/root`, never because
 
 One journal host, `cluster::Groups` (`src/cluster/groups.*`), owned by the manager, hosts every
 strata group that rides the transport: the root now, shard groups with B4
-(docs/design/shard-group-host.md). It owns the loops (one by default) and binds to whichever
+(docs/design/shard-group-host.md). It owns the group loops (one by default, threads `JL`) and one
+bulk loop (thread `JB`), and binds to whichever
 Node's transport runs on them (`bind` stores every hosted group in it; `unbind` drops sends and the
 gates until the next). The root is group 2^64 − 1, past every id placement's counter gives a shard
 group (D2). A data directory whose host holds the root at group 1 with its records, a layout no
 release wrote, is refused before any group opens (`LayoutRefused`, exit 65, naming DUMP and
 RESTORE): the root's open finds records with state and no row for its id (strata's fence) while
-the host holds group 1. Per loop a `strata::group::loop`
+the host holds group 1. The bulk loop carries no group: consensus runs each peer's Bulk
+connection there, with its RPC calls (shard RPC, membership's calls) and the install fetches it
+serves and asks, so a send the kernel holds on Bulk never delays a group's heartbeats. Per group
+loop a `strata::group::loop`
 on that loop's scheduler, whose Driver serves the groups the transport and the journal host place
 on that loop (both by the group id's slot); one journal host for every group, at
 `.xapiand/groups`, the root's and every shard group's (`docs/mechanisms/shard-groups.md`, "The
