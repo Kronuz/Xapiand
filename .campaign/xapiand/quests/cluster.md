@@ -204,6 +204,9 @@ Runs once, when the feature is complete and before it lands.
   Parity test against master's walk over a fixture tree with nested paths, `root-drops-nested` mutant.
   (c) TLS required for the build waits on the owner (it removes the TLS-off single-node build);
   build (a), (b), (d) meanwhile; landing waits on the answer.
+  The `cluster` check (job 261201-170100-e0fd28, red at f819295e2) is B35's end-to-end proof:
+  HTTP writes on node 1 never reach nodes 2 and 3 (membership, read, search, aggregations,
+  failover, replay red; history green). B35 is done only when that check is green.
 
 ## May land early
 
