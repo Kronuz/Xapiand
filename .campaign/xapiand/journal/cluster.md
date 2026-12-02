@@ -1,6 +1,10 @@
 # cluster: journal
 
-State: ready for review: B35 (a), (b), (d) at the head; (c) waits on the owner; B36 (file set) for the lead.
+State: waiting on jobs 261201-181300-33c7c5 (every cluster test), 261201-181302-1e68b9 (parity, drop, codec,
+test_index_pattern), 261201-181304-281616 (root-drops-nested, must fail), 261201-181306-d107ef (node: over_cap,
+kill during create, kill during registration), 261201-181308-fb0a43 (create-unrecorded, must fail),
+261201-181310-9c52a2 (registers-nothing, must fail), 261201-181312-680908 (cluster check), 261201-181312-21a5cf
+(no-walk), all at Xapiand:e966655ce. B35 (c) waits on the owner; B36 (file set) and B37 (TLS-off) for the lead.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
