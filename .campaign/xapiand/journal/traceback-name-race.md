@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: ready for review
+State: waiting on jobs 261201-162546-9bb71b 261201-162549-e739cd 261201-162553-7f913a
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,8 +15,8 @@ publish relaxed).
 
 ## Next
 
-1. Submit A1 (verify), A2 (TSan churn test at the head) and the A2 mutant (--fails-without at
-   traceback:1bc0199); push the branch (CI is A3).
+1. Read the jobs: A1 suite 261201-162546-9bb71b; A2 TSan 261201-162549-e739cd; A2 mutant 261201-162553-7f913a (--fails-without at
+   traceback:1bc0199). Branch pushed; CI is A3.
 
 ## Blocked on
 
