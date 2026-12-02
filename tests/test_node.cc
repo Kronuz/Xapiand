@@ -1540,7 +1540,7 @@ static void test_a_node_on_a_taken_port_ends_the_process() {
 	const char* log_path = "node_taken.log";
 	const auto result = run_child([&] { taken_port_child(log_path); }, 60s);
 	CHECK(result.exited);
-	CHECK_EQ(result.code, 70);   // EX_SOFTWARE
+	CHECK_EQ(result.code, 69);   // EX_UNAVAILABLE: the port is unavailable
 	CHECK_LT(result.took, 15s);
 	const auto log = read_file(log_path);
 	CHECK(log.find("Address already in use") != std::string::npos);
