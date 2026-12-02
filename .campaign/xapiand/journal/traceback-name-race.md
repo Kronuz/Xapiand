@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: waiting on jobs 261201-162546-9bb71b 261201-162549-e739cd 261201-162553-7f913a
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,8 +15,7 @@ publish relaxed).
 
 ## Next
 
-1. Read the jobs: A1 suite 261201-162546-9bb71b; A2 TSan 261201-162549-e739cd; A2 mutant 261201-162553-7f913a (--fails-without at
-   traceback:1bc0199). Branch pushed; CI is A3.
+1. Correctness review (lead launches it); CI run 46778844064 on the pushed head is A3.
 
 ## Blocked on
 
@@ -26,9 +25,12 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending> |
-| A2 | <pending> |
-| A3 | CI green at the head |
+| A1 | 261201-162546-9bb71b |
+| A2 | 261201-162549-e739cd; fails without: 261201-162553-7f913a |
+| A3 | CI run 46778844064 at traceback:c6a9178 (queued at handoff) |
+
+A2 at the head: 2215 dumps checked 8437 churn names, no TSan report. Mutant at traceback:1bc0199:
+exit 134, 4 TSan races (main's read of a churn name buffer vs churn_worker's write).
 
 Local iteration (not evidence), macOS x86-64 AppleClang TSan, build-tsan: fix clean (2598 dumps,
 7650 churn names checked, 0 warnings); mutant reported 4 races (buffer write in churn_worker vs
