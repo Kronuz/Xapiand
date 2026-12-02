@@ -5,32 +5,44 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata can carry a group's committed data into another cluster: a group whose replica set held
+one voter re-founds from its own checkpoint as the lone voter of a group in a cluster it never
+peered with, keeping its records, and no copy of the old group can later rejoin as a member of the
+new one. Xapiand's `cluster` A9 (the last clause: a solo node's indexes carried into a cluster by
+`--token`, M3) builds on it; today such a founder is refused `cluster`, naming both ids (B13).
+This quest designs the mechanism; building follows in its own quest once the design is approved.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/design/refound.md` in strata: the re-found's states and events as a lifecycle
+  table (each state leaves by an event at this node); what identity the new group takes (group id,
+  incarnation, terms, the journal's binding) and why an old copy can never vote in it; the crash
+  points (before, during and after the identity switch) with what recovery finds at each; what
+  Xapiand calls and what it gets back.
+- A2 [artifact] The same file names the tests that will prove it, each with the mutant it kills:
+  at least a crash at every step of the switch, an old copy refused after the re-found, and the
+  records identical before and after.
+- A3 [decision] The design review's acceptance, recorded in PLAN.md's Decisions.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes: strata's group, placement and checkpoint APIs; Detent's consensus membership and the
+journal binding (`docs/design/journal-binding.md`). Provides (designed here, built later): the call
+Xapiand's `cluster` A9 makes, named in A1.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead B13 (Xapiand cluster quest, 2026-11-30): its own strata quest, in parallel with `cluster`.
+- Lead (2026-12-01): gates X1 (RELEASE_MAP, Needs from shared libraries); design first, since group
+  identity and durability decisions are expensive to reverse.
+- Open: whether consensus needs a change (a reset of membership from a checkpoint). If so, the
+  design names it as an ask for Detent's lead, with its smallest shape.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: a design.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+- T1 The design (docs/design/refound.md; design, strong, high). (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>

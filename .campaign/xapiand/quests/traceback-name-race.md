@@ -5,32 +5,35 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+traceback publishes each thread's `name` so that any thread that sees the thread's entry also
+sees its name: the store happens-before the publication (an atomic pointer stored with release, or
+stored before the CAS that publishes the entry, read with acquire). Today `name` is a plain field
+written at traceback.cc:1001 and :1013 and read at :825 with no ordering, a data race that can show
+a torn or stale pointer on weak-memory hosts (arm64). Found by the D187 platform audit
+(Xapiand `.scratch/xapiand/platform-audit/libraries.md`, row 7).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The suite passes on the running platform (the gate).
+- A2 A test where threads set and clear names while another dumps callstacks repeatedly passes
+  under TSan with no report; a mutant that makes the store relaxed (or plain) is reported by TSan.
+  Both as jobs (the mutant with `--fails-without`).
+- A3 [ci] traceback's CI is green on every platform it runs.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+`traceback.h`'s public API is unchanged.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-01): a correctness fix, pinned in Xapiand when it lands (D187); the pin rides
+  `cluster`'s next pin move.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+- T1 The ordering, the TSan test and its mutant (traceback.cc, test/**; implementation, strong, high). (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
