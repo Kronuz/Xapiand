@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-045707-176f47 (the pin fix's build and ctest at strata:2163bb2f; T2's Left and flushes resume after it, uncommitted in the worktree)
+State: ready for review (T2's round at strata:c7bf2221: Left, the flushes, the open's rules, C1 sweep, C6 bench; plain-mode found Blocked on lead; A2 and A3's tests not built yet)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,41 +9,53 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T1 (design step 2) done at strata:e7313453: `include/strata/group/refound.hh` (the marker codec,
-write/read/remove, R, the close-at-bundle check, `refound` through Marked), group.hh's
-`configuration()`/`identity()`, `test/group/refound_test.cc` (ctest `group_refound`, 33 cases
-locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
+T2 (design step 3) round 1 at strata:c7bf2221, pushed:
+- strata:d7e4e353 Left, `refound_pending`, `refound_finish`; the marker's codec in refound_marker.hh.
+- strata:f59bd586 the three device flushes (D3) and the open's rules 1-3 in group.hh.
+- strata:cb7bc445 tests: C1 sweep (ctest `group_refound_crash_full`/`_plain`), chained ids,
+  open-rules, old-open (its abort fixed, Findings); the seven C1 mutants.
+- strata:cff9d804 docs/mechanisms/refound.md (A6).
+- strata:fed2e8f9 the sweep made non-vacuous (Findings); plain mutants on a passing case.
+- strata:c7bf2221 bench/refound/refound_cost.cc (C6).
+Commits 1 and 2 each built `group_refound_test` in a scratch worktree (commit 2's build was cut
+short when I removed that worktree; its headers equal HEAD's, which builds whole).
+
+Local (quiet light, strata:c7bf2221 tree): `group_refound_test` 45 cases ok; `crash full` 16
+configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails at journal cuts
+53-74 (Blocked on); bench smoke, 8 groups, ok.
 
 ## Next
 
-1. Pin move committed and pushed alone at strata:74c33edc (consensus:4dedd18, journal:dbd0dc4,
-   completion:9ca83cc, faultlab:0d1d33d; `flush_device` in counted_io.hh, install.hh and 19
-   test IOs). Its whole build and ctest run as probe 261202-032529-3a4548 (no `--for`: verify
-   is held while State is working). It failed to build: completion:9ca83cc's PosixIO API
-   (Findings). Fixed at strata:2163bb2f (tests and benches, bench/** now in the set); whole
-   tree builds locally; build and ctest probe 261202-045707-176f47 at 2163bb2f (no `--for`;
-   `campaign verify --force` was refused by the permission classifier, so a probe instead).
-   No fixed op-name table and no exact pool-size assertion found in strata's tests.
-2. T2 in progress (uncommitted in the worktree, on top of the pins): Left; the D3 flushes; the open's rules 1-3; `refound_pending`, `refound_finish`;
-   C1 sweep, chained ids, open-rule refusals; docs/mechanisms/refound.md. Debugging the new
-   cases locally, then commit and queue evidence.
-
-T1's jobs at strata:e7313453 all passed: group_refound_test 261202-003003-6f597f (A4, exit 0);
-mutants voters-unchecked 261202-003005-d8eaf8 and target-unchecked 261202-003007-c851fc
-(--fails-without, A4, both killed: exit 1); build-test 261202-003010-ae4a7f (exit 0; tagged A1
-by the verify call, but it does not prove C1, which is T2's). A4 stays partial until T2's rule 2
-and rule 3 refusals. Model job 261202-002402-82b347 passed at strata:fe19630e.
+1. Local C1 mutants (seven), then queue the round's evidence once (A1 sweep and mutants, A4
+   cases and mutants, A5 at exclusive) and `campaign verify strata-refound-build`.
+2. A2 (C2 (a), (b), mutant `identity-kept`) and A3 (C3 digests, learners, lifetime points,
+   mutants `found-empty`, `marker-on-released`): tests not built; the next round.
+3. A5's ext4 half is owed (the Linux VM; never Detent's VMs).
+4. Job 261202-045707-176f47 (build and ctest at strata:2163bb2f): record its result.
 
 ## Findings
 
-- Process 66237 (`group_refound_test old-open`, 3 h 17 min, killed 2026-12-02): not a wait
-  in the test. Its stack (`sample`): `main` -> `world::~world` -> `world::shut` ->
-  `inline_scheduler::run` -> `std::terminate` -> `abort`. The equal-ids case of `old-open`
-  (the old configuration opened over the new group, C2 (c)) throws out of a task during the
-  world's shutdown; `lldb --batch` stays attached to a crashed process, so the abort looked
-  like a hang. Every wait in refound_test is already bounded (400,000 steps). Fix: find the
-  throw (the refused open's teardown, or `shut` on a group whose open failed) and test it;
-  run debuggers with `--one-line-on-crash quit`, never bare `--batch`.
+- The old-open abort (process 66237, 3 h 17 min): a use after free in the test, not a throw in
+  strata's shutdown. `old_open` handed the live target group to `open_refused`, which destroyed
+  it (`x.p->g.reset()`) with its `drain()` still queued on the chore scheduler; `~group`'s
+  contract (group.hh:230) allows destruction only after `close()`, a failed `open()`, or fenced
+  and drained. The queued drain then ran on freed memory, `std::mutex::lock` on a null mutex
+  threw, and `task::spawn`'s handler called `std::terminate` (lldb, breaking on every throw:
+  `group::drain` at group.hh:875 with `__m=0x0`). At strata:2163bb2f's tree it aborts in the
+  distinct-ids case under `world::step`; the earlier trace caught it under `world::shut`. Fix
+  (strata:cb7bc445): the case closes the target before the old configuration's open replaces it.
+  Without the fix `group_refound_test old-open` exits 134 (abort); with it, 4 cases pass, rule
+  refusals named ("holds no group under strata's durable head", "fixed configuration mismatch").
+- The C1 sweep as first written was vacuous: its uncut run's re-found was always refused (the
+  write in flight lands past the close's checkpoint, D2's released case), so the cuts covered 2
+  journal writes and 0 index writes, never the marker, Left, the found or the unlink. Fixed: on
+  that refusal the run reopens the old group, settles it and re-founds again inside the cut
+  window (as the host does); the uncut run must now serve the target, and the sweep checks the
+  index is written. Per configuration: 75 journal and 20 index writes, 97 cuts (two disks); 95
+  index writes, 96 cuts (one disk).
+- A plain-mode power cut also lost the history before the re-found (the index's commit at 5 from
+  `prepared`, or the old group itself at cut 0): the ordinary checkpoint's plain-mode hazard,
+  pre-existing and outside the re-found. The sweep settles both devices before its cut window.
 - journal:dbd0dc4 / completion:9ca83cc made `PosixIOOptions::flush_mode` required and moved
   the options before the mode (`PosixIO(dir, options, mode)`): the pin commit alone did not
   build (probe 261202-032529-3a4548, footprint_test.cc:199). The benches and tests that build
@@ -51,18 +63,22 @@ and rule 3 refusals. Model job 261202-002402-82b347 passed at strata:fe19630e.
 
 ## Blocked on
 
-Nothing. (Resolved by the lead's 2026-12-02 Decision, option (b): Left and the pins moved to T2.
-The original ask follows.) The pin move is outside this quest's file set. `refound` through Left needs
-`Driver::leave` (consensus:5106335, after the current pin deb12f7b), so T1 needs the pins at
-consensus:4dedd18 / journal:dbd0dc4 / completion:9ca83cc / faultlab:0d1d33d. completion's
-`IO::flush_device()` is pure virtual (hunt.md), so the move must add it to every IO strata owns:
-`include/strata/core/counted_io.hh`, `include/strata/group/install.hh` and 19 test IOs
-(`test/*.cc`, `test/*.hh`, `test/group/host_io.hh`, `test/group/file_set_test.cc`,
-`test/group/group_catalog_test.cc`), none but install.hh in the file set. Options:
-(a) widen the file set to `include/strata/core/counted_io.hh, test/**` for the pin move, and I
-add Left here; (b) Left moves to T2 with the pins. Recommend (b): T1 lands everything up to the
-marker, all within the set; Left is one call (`co_await l.driver().leave(old.id())` guarded by
-the marker's incarnation) that T2 adds with its pins.
+Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture`
+contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75
+(both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the
+target's `create_from_capture` runs leaves the target id `lost` in the host's table (cuts 53-55;
+the open then falls to D4, "the journal holds no group under strata's durable head P_H = 7") or
+a journal store that fences on recover ("storage fenced outside worker", cuts 56-74), with the
+marker durable and the old group left. The contract says a cut found leaves the host without the
+group or with it whole; under plain mode's barriers it does neither. Options:
+(a) Detent's lane makes `create_from_capture` all-or-nothing under plain-mode power cuts (its C5
+    asks only for cuts at each write; add a plain power cut row); strata unchanged.
+(b) strata's rule 3 drops a remnant under the marker (the target `lost` or refused at recover
+    while the marker names it: `Driver::leave` of the target, then found again); a design change
+    to rule 3 and the Lifecycle's Left row.
+Recommend (a): the found's atomicity is the journal's promise, and (b) would hide a torn store
+the journal should not produce. Until then `group_refound_crash_plain` fails on main's contract,
+and the plain mutants run against `crash plain two power equal`, which passes.
 
 ## Evidence
 
@@ -101,6 +117,19 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - C4's open-rule refusals (rule 2's identities, rule 3's H off the bundle) are T2's: they test
   the open's rules, which T2 builds.
 
+- The old-open abort is fixed in the test, not in `~group`: the case broke `~group`'s documented
+  contract (group.hh:230); the target now closes before the old configuration's open replaces it.
+- C1's write in flight makes the first re-found refused by design (D2); the sweep then re-founds
+  again inside the cut window, so the completing re-found runs with no write in flight. The
+  in-flight write's ack levels are covered on the refused path and its reopen.
+- The sweep settles both devices before its cut window: plain mode's loss of history written
+  before the re-found is the ordinary checkpoint's, not a re-found crash point.
+- The plain mutants (`close-unbarriered`, `close-flush-early`, `unlink-unbarriered`,
+  `marker-unsynced`) run `crash plain two power equal` until the found's plain power cut is ruled
+  (Blocked on): a case that fails without a mutant proves nothing with one.
+- C6's bench (`bench/refound/refound_cost.cc`) has two arms: `serial` (one group's phase at a
+  time) and `batched` (each phase for all groups at once, the turns and flushes shared); it
+  counts file syncs and device flushes (F_FULLFSYNC) apart.
 <Decisions inside the quest's scope, so the reviewer can check them.>
 
 ## Jobs that never started (tool)
