@@ -70,6 +70,13 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   3. A5 runs as exclusive jobs under the cap, never as a local hold. Each job is 250 groups per
      arm; four per platform give the 1,000, reported per group with the jobs' spread.
 
+- Lead (2026-12-02), on group_footprint after the warm-up (strata:dd7421c2, 152 B left, all of it journal's TurnLog
+  nodes and reclaim blocks): a pool settles and a leak grows. The test runs the warm-up cycle (COUNT groups
+  opened, written, closed and destroyed) until one full cycle adds no bytes, at most 8 cycles, then measures. A
+  destroyed group's bound stays 0 B. Never settling within 8 cycles is a failure that prints the per-cycle growth,
+  because that's a leak. The cycles it took and the retained bytes per peak group are printed; journal's shrink
+  (Detent's journal-turnlog-shrink) owns that number.
+
 ## May land early
 
 The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
