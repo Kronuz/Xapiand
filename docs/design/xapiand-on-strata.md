@@ -353,7 +353,7 @@ moves onto the 7a path; L1's design starts in parallel with the X steps.
 - **Commit cost.** `commit()` syncs through completion's flush mode: `plain` by default, `full`
   under `--full-flush-ordering` (`io_options.h:41-42`), handed to each shard's `PosixIO`
   (`shard.cc:469`). On macOS plain is `fsync` plus `F_BARRIERFSYNC` at ordering points (an
-  order, not a device flush) and full is `F_FULLFSYNC` everywhere. On Linux both modes are
+  order, not a device flush) and full is `F_FULLFSYNC` at every sync. On Linux both modes are
   `fsync` (`fdatasync` for data); elsewhere, `fsync` (`posix_sync.h:72-92`). The debounced
   autocommit decides the cost. Not measured here; the lead measures on `main`.
 - **Many small indexes.** Open and idle cost per shard through the pool is `small-indexes.md`'s
