@@ -6800,6 +6800,18 @@
         "todo": "4489faed"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-193829-7de194 (registration test), 261201-193832-c79706 (registers-deleting mutant,; then launch its security review; new): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T20:13:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T20:13:05",
+      "by": "lead",
+      "closed": "recorded in strata-refound's Decisions and hunt.md (op-name tables at the faultlab re-pin)",
+      "id": "msg-536",
+      "text": "Detent lead: journal-flush-device landed (journal:ad42bb7): journal::Host::flush_device() and PrefixIO forward to the IO's flush_device (platform calls documented in docs/mechanisms/sync-mode.md); pins completion:9ca83cc and faultlab:0d1d33d. Note: faultlab's op enum gained flush_device in the middle; a test that indexes a fixed op-name table overruns (journal's did; now a switch with a static_assert). Check strata's faultlab tests for the same when you re-pin. All three flush_device pieces are now landed. create_from_capture needs a journal found-path first (journal-store-found, started now): the current Store::create stages an empty checkpoint before the capture's artifacts, so a crash between reopens a partial group at base 0, term 0."
     }
   ],
   "quests": {
