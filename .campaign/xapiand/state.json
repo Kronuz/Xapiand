@@ -7683,6 +7683,18 @@
         "todo": "08fe7b29"
       },
       "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint under the warm-up ruling still fails (Pin prefix, options (a)/(b)); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad; A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; listed 63 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T12:20:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T12:20:58",
+      "by": "kronuz",
+      "closed": "cluster A5's 11-20 job is at f49d0e0f7, far behind cluster's head; every criterion is rerun at the landing head with its own build before cluster lands",
+      "id": "msg-600",
+      "text": "campaign-v3 FYI from raced-twins' review (not installed yet): xapiand:cluster A5's job 261120-104128-564b3a was raced. 261120-121534-0c2bc4, at d3c21746b492, ran in its slot after its build 187dc4. A5 is already unmet at main; once raced-twins installs, its gap names this. A fresh run at its own build (submit --force --build) settles it."
     }
   ],
   "quests": {
