@@ -171,30 +171,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run). A search sees the index as of the moment it started.
 - **Too many searches of one index at once answer `503`.** Each index admits a fixed number of concurrent readers
   (16 per HTTP loop plus the pool's workers); a search that finds the index at its cap answers `503` instead of waiting.
-- **Index patterns resolve from the node's index names.** The node's first pattern builds a sorted list of its index
-  names (one walk of the data directory), which every index the node opens or creates joins. From then on a pattern
-  reads the names under its prefix instead of the data directory, so a node with more indexes than
-  `--max-search-indexes` answers `logs-2026*`; a pattern that reads more index names than the cap answers `400` naming
-  "index names". The list is rebuilt at each start, so nothing new is written.
+- **Index patterns resolve from the cluster's root.** Every node, a node of its own included, records each index it
+  creates with the cluster's root and deletes the record before the index's files; at start it records the indexes
+  already on its disk. A pattern reads the root's records under its literal prefix (the part before its first
+  wildcard), so a cluster with more indexes than `--max-search-indexes` answers `logs-2026*`; a pattern that reads
+  more index names than the cap answers `400` naming "index names". A create, a delete or a pattern the root does not
+  answer answers `503`. A build without TLS has no root: its patterns answer `400`.
 - **A search over many indexes reads them in batches.** A search holds at most `--concurrent-search-indexes` shards open
   at once (by default a loop's share of the database pool) and merges each batch's best hits as the batch ends, so a
   search over thousands of indexes is served. Hits, order, weights, totals and aggregations do not depend on the batch
   size. `--max-search-indexes` (100,000, at least 1) is a cap on a runaway pattern: a search over more, counting what a
-  wildcard expands to, or whose patterns read more directory entries than that to find them, answers `400` with the
+  wildcard expands to, or whose patterns read more index names than that to find them, answers `400` with the
   limit in the message. `:metrics` reports `xapiand_search_pinned_indexes`
   and `xapiand_search_pinned_indexes_peak`.
 - **A search and a count take `_all`, wildcards and exclusions in the index list.** `SEARCH /_all/`, `/test*/`,
-  `/*test/` and `/test*,-test3/` search the indexes on the node that match; before, a pattern was taken as a name and
-  found nothing. The names are listed in a chore of the work pool, not on the loop. A pattern that matches nothing
-  answers `200` with no hits. A search names at most 32 patterns, and the walk is cancelled when the client goes away.
-  The node reads its data directory for one such search at a time: at most `--search-walk-queue` (8) wait behind it, and
-  a search over that answers `429`; one that waits `--search-walk-wait` (10 s) for its turn answers `503`, both with `Retry-After: 1`.
+  `/*test/` and `/test*,-test3/` search the indexes that match; before, a pattern was taken as a name and
+  found nothing. The names are matched in a chore of the work pool, not on the loop. A pattern that matches nothing
+  answers `200` with no hits. A search names at most 32 patterns, and the expansion stops when the client goes away.
 - **Index patterns are globs over path segments, and indexes nest.** `*`, `?` and `[...]` match inside one segment and
   never a `/`; a segment `**` stands for any number of segments (`**/some-??` finds `some-ab` at any depth, and a
-  pattern may hold several `**`); `_all` is `**`. The search goes only into the directories a pattern can still match
-  below, so `logs/2026/*` reads `logs` and `logs/2026` and nothing else, and it goes into index directories too: `twitter`
-  and `twitter/user` can both exist, and creating `tenant` does not hide `tenant/a` from `_all` or a prefix. Every
-  entry read, at any depth, counts against `--max-search-indexes`. Before, a `*` matched a `/` too (`test*` found
+  pattern may hold several `**`); `_all` is `**`. Indexes nest: `twitter` and `twitter/user` can both exist, each
+  recorded on its own, and creating `tenant` does not hide `tenant/a` from `_all` or a prefix. Every name read counts
+  against `--max-search-indexes`. Before, a `*` matched a `/` too (`test*` found
   `test1/old`); write `test*/*` or `test*/**` for that. An index name with a `?` or a `[...]` class in a search is a pattern now,
   as one with a `*` was.
 - **A relevance weight is read against the statistics of its own index.** A document weighs the same in a search of its

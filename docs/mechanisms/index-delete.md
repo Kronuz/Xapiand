@@ -30,6 +30,16 @@ index meanwhile gets the open's outcome: not found, or a new index when it asked
 A pin that finds the index open again met no close (the slot was waking or replacing), so the drop
 hands it back once more; the drop's entry tells the two apart, since the open that deletes takes it.
 
+### The record at the root
+
+Before its pin, the drop deletes the index's record at the cluster's root (`IndexRecords::drop_index`,
+in a `query` chore; `docs/mechanisms/distributed-search.md`, "Patterns from the root"), so a pattern
+stops listing the index before its files go. A root that does not answer fails the drop with
+`not_available` (`503`) and nothing deleted. A kill after the record went leaves the delete's intent,
+and the next start finishes the delete; that start's registration of the indexes on disk skips a path
+whose delete holds its gate (`IndexGates::deleting`), so the record is not made again behind the
+delete. The node's own indexes (`.xapiand/...`) have no record.
+
 ## The atomic step
 
 Moving the index's `strata` directory out of its path (one `rename`, then both directories synced)
@@ -162,7 +172,7 @@ One counter per cache, not per key: a delete is rare and a refused insert costs 
 ### The reserved segment
 
 `strata` past the first segment of an index path is the engine's own directory of the index above
-it. `index_path::reserved` answers it: the walk's `listable` (name_index.cc) does not list it, the
+it. `index_path::reserved` answers it: a start's registration (`indexes_under`) does not record it, the
 view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
 to create it, for every other creator.
 
@@ -171,10 +181,8 @@ to create it, for every other creator.
 - The index's directory must be on the journal's volume: `rename` across volumes (`EXDEV`) refuses
   the delete, with nothing changed.
 - A pool without a journal, or with another IO (`set_index_io`, tests), refuses a drop.
-- The index's name stays in the name index until the next start; a search that names it skips the
-  missing index, as it skips any.
 - A gate wait is not cancellable: a write waits for a delete of its index to end.
 - An entered write (a foreign schema's save into an index before the request's own) may join a
   delete that awaits its index, so a steady stream of them delays that delete.
 - A restore from the command line (`--restore`) takes no gate.
-- `index_pattern.cc`'s walk keeps its own copy of the `strata` rule (`src/index_pattern.cc:406`).
+- `indexes_under` in `src/database/pool.cc` keeps its own copy of the `strata` rule.
