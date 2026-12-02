@@ -786,6 +786,18 @@ struct Standin {
 	}
 };
 
+// Runs `f`, ending the test as failed when it has not returned within `bound`: a hang (a mutant's)
+// is a failed check, never a stall to the runner's deadline.
+template <class F> void within(std::chrono::seconds bound, const char* what, F f) {
+	auto done = std::async(std::launch::async, std::move(f));
+	if (done.wait_for(bound) != std::future_status::ready) {
+		std::fprintf(stderr, "  FAIL: %s did not return within %lld s\n", what, static_cast<long long>(bound.count()));
+		std::fflush(nullptr);
+		std::_Exit(1);
+	}
+	done.get();
+}
+
 // T5 (shard-group-host D2): the root and the first index's shard group, placement's first id 1, on
 // one journal host both open and commit; a host holding the root at group 1, the layout before D2,
 // is refused naming the remedy (the server exits 65 on it).
@@ -793,13 +805,13 @@ void test_root_id() {
 	Cluster c(false, false, 1);
 	c.start(1);
 	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
-	{
+	within(30s, "the group-1 stand-in beside the root", [&] {
 		Standin shard(*c[1].groups, c.dir / "shard", cluster::Groups::legacy_root_group);
 		CHECK(shard.records != nullptr);
 		CHECK(shard.records && shard.write("a"));
 		CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
-	}
-	c.stop(1);
+	});
+	within(30s, "the root's stop", [&] { c.stop(1); });
 
 	const auto root = c.dir / "root1";
 	std::filesystem::remove_all(root);
@@ -810,11 +822,13 @@ void test_root_id() {
 		CHECK(legacy.records && legacy.write("a"));
 	}
 	std::string refused;
-	try {
-		c.start(1);
-	} catch (const cluster::LayoutRefused& e) {
-		refused = e.what();
-	}
+	within(30s, "the start over the legacy layout", [&] {
+		try {
+			c.start(1);
+		} catch (const cluster::LayoutRefused& e) {
+			refused = e.what();
+		}
+	});
 	std::printf("root_id: %s\n", refused.c_str());
 	CHECK(refused.find("at group 1") != std::string::npos);
 	CHECK(refused.find("RESTORE") != std::string::npos);
@@ -834,7 +848,7 @@ void test_first_token() {
 	std::vector<std::future<std::optional<std::uint64_t>>> inflight;
 	for (int i = 0; i != 50; ++i)
 		inflight.push_back(shard.post("w" + std::to_string(i)));
-	c[1].node.reset();
+	within(10s, "the closed node's stop", [&] { c[1].node.reset(); });
 	if (!groups.opened()) {
 		std::fprintf(stderr, "first_token: the journal host closed with the node\n");
 		std::_Exit(1);  // its groups are gone: nothing below can run
