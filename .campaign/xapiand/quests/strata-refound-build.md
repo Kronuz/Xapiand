@@ -49,6 +49,12 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   worktree.
 - Lead: Q1 (index salvage) is refused here, as the design recommends; M9's design decides it.
 
+- Lead (2026-12-02), on T1 (strata:e7313453): Left moves to T2 with the pins (option 2). It needs
+  `Driver::leave` (consensus:5106335) and the pin move needs `flush_device` in counted_io.hh and the
+  test IOs, so the set gains include/strata/core/counted_io.hh, install.hh and test/**. T2 also
+  completes A4 (rules 2 and 3 need the open's rules). The build-test job tagged A1 proves no criterion;
+  C1's evidence is T2's.
+
 ## May land early
 
 The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
