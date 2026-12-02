@@ -7246,6 +7246,21 @@
         "todo": "d90310f7"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task group-host (nothing moved it for 3 h: ready for review; listed 2 h): `campaign status cluster`, or park it with a reason\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f; then launch its correctness review; listed 2 h): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:48:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:48:22",
+      "by": "campaign",
+      "closed": "T1's journal state is stale (all four jobs green); T2 is building and the review follows T2",
+      "id": "msg-568",
+      "settles": {
+        "todo": "be9b2dcf"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f; then launch its correctness review; listed 2 h): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
