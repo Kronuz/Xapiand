@@ -973,7 +973,8 @@ def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: b
                 f"round {r + 1}: the hot copy exits {code} naming `duplicate` {took[-1]:.2f} s after it began admitting",
             )
             check(not admitted(copy), f"round {r + 1}: the copy is never admitted")
-            check(not (copy.data / ".xapiand" / "groups").exists(), f"round {r + 1}: the copy opens no group")
+            groups = copy.data / ".xapiand" / "groups"   # the pool's empty directory; the host's open fills it
+            check(not groups.exists() or not any(groups.iterdir()), f"round {r + 1}: the copy opens no group")
             check(original.process.poll() is None, f"round {r + 1}: the original runs on")
             before = len(admitted(leader))
             back = start(leader.name)
