@@ -105,7 +105,7 @@ public:
 	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
 	// recorded with one shard at rf 1 until the write path places its shards (B4).
 	static constexpr std::chrono::seconds wait{10};
-	bool record_index(const std::string& index) override;
+	std::optional<std::vector<Founding>> record_index(const std::string& index) override;
 	bool drop_index(const std::string& index) override;
 	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override;
 

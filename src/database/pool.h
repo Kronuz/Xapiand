@@ -80,7 +80,8 @@ class Shard;
 class Locator;
 class DatabasePool;
 class IndexPin;
-class ShardGroups;
+namespace cluster { class Groups; }
+struct GroupMarker;
 struct ShardGroup;
 class ChunkedUpload;
 struct CommandWrite;
@@ -314,7 +315,7 @@ private:
 	void open_blocking(kronuz::journal::IO& directory, prospect::index& index);
 	// The open's refusals, each logged once with its cause: an index that holds state whose group the journal lacks
 	// (nothing touched), and a failure after the group opened (the group closed first, on its loop).
-	void refuse_without_journal(ShardGroups& groups, kronuz::journal::IO& directory, prospect::index& index);
+	void refuse_without_journal(cluster::Groups& groups, const GroupMarker& marker, kronuz::journal::IO& directory, prospect::index& index);
 	[[noreturn]] void refuse_opened_group(std::exception_ptr failed);
 
 	// The catalog's commit chore (x-pool D7, C24): runs with no pin held, under the chore's lease, at the bound
@@ -445,10 +446,15 @@ class DatabasePool {
 	std::chrono::milliseconds patience_{30s};           // how long the destructor waits for the shutdown before debug builds abort
 	// The IO of an index's files, by the index's path; empty: a PosixIO on <path>/strata. Set before the first pin.
 	std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> index_io_;
-	// The journal the indexes' groups log in (cluster-release D2), once set; it outlives the catalogs.
-	std::unique_ptr<ShardGroups> groups_;
+	// The IO of an index's own directory, where its group marker lives, by the index's path; empty: a PosixIO on it.
+	std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> marker_io_;
+	// The node's journal host the indexes' groups run on (shard-group-host D1), once set; it outlives the catalogs.
+	cluster::Groups* groups_ = nullptr;
 	std::string journal_;   // its directory, lexically normal, without a trailing separator
-	std::optional<std::pair<dev_t, ino_t>> journal_id_;   // its directory's device and inode, read once at set_journal
+	std::optional<std::pair<dev_t, ino_t>> journal_id_;   // its directory's device and inode, read once at set_groups
+	std::atomic<std::size_t> log_bytes_;                  // the log's bound in bytes a group opens with
+	std::mutex closed_mtx_;
+	std::map<std::uint64_t, std::string> closed_;          // a group's last close's record in this process, under closed_mtx_
 
 	// The catalogs' timer (on the control loop), their budget, their shutdown, and the catalogs, in the order they
 	// are made: the catalogs go first, once the timer has run what is still armed (their destructors wait for them).
@@ -480,11 +486,11 @@ class DatabasePool {
 	std::optional<std::uint64_t> take_drop(std::string_view key);
 	bool dropping(std::string_view key);
 	// A drop's deletion, in the open of `path` after its close: the files move to the dropped directory (the point of
-	// no return), then the group and the files go. Every dropped directory left by a crash is finished by set_journal.
+	// no return), then the group and the files go. Every dropped directory left by a crash is finished by set_groups.
 	void drop_files(const std::string& path, std::uint64_t group);
 	void finish_dropped(const std::string& at, std::uint64_t group);
 	void finish_drops();
-	// At set_journal: claims the gate of each delete a crash left pending, before anything is served, and posts its
+	// At set_groups: claims the gate of each delete a crash left pending, before anything is served, and posts its
 	// finish to the control loop (index_delete::finish).
 	void finish_index_deletes();
 
@@ -561,14 +567,42 @@ public:
 		buffered_docs_cap_.store(cap, std::memory_order_relaxed);
 	}
 
-	// The journal over `directory`: every index opened from here on is a lone-voter group logged there. Set before
-	// the first pin. An index path at or inside `directory` is refused (errc::invalid) before anything is created: by
-	// name first, and on a path that does not open, by the identity of its deepest existing ancestor (any spelling).
-	void set_journal(const std::string& directory);
+	// The node's journal host: every index opened from here on is a shard group on it, named by its marker (D3).
+	// Set before the first pin. An index path at or inside its directory is refused (errc::invalid) before anything
+	// is created: by name first, and on a path that does not open, by the identity of its deepest existing ancestor.
+	void set_groups(cluster::Groups& groups);
 
-	ShardGroups* groups() const noexcept {
-		return groups_.get();
+	cluster::Groups* groups() const noexcept {
+		return groups_;
 	}
+
+	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
+	std::size_t log_bytes() const noexcept { return log_bytes_.load(std::memory_order_relaxed); }
+	void log_bytes(std::size_t bytes) noexcept { log_bytes_.store(bytes, std::memory_order_relaxed); }
+
+	// A group's record its close kept, taken by its next open in this process; nullopt erases it.
+	std::optional<std::string> take_closed(std::uint64_t group);
+	void keep_closed(std::uint64_t group, std::optional<std::string> record);
+
+	// Founds the group of the index at `path` (D3, D5, founders at rf 1): the root's record names its group, else the
+	// node picks one; the marker is written before any row of it. A marker already there is the answer.
+	GroupMarker found(const std::string& path);
+
+	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
+	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
+	// Gives the markers another IO (a test's faultfs); set before the first pin.
+	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
+		marker_io_ = std::move(io);
+	}
+
+	// Test seam: how a new index's directory chain is made (D3, R6): `make` creates one directory, `sync` syncs one.
+	// Empty: mkdir and PosixIO's sync_directory.
+	struct DirectoryOps {
+		std::function<bool(const std::string&)> exists;
+		std::function<void(const std::string&)> make;
+		std::function<void(const std::string&)> sync;
+	};
+	DirectoryOps directory_ops;
 
 	// Gives the indexes' files another IO (a test's faultlab faultfs); set before the first pin. An IO with no index
 	// in it is a missing index, created by a create pin.

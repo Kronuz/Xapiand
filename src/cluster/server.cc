@@ -489,8 +489,14 @@ struct Server::Impl {
 			std::shared_lock hold(i.swap);
 			return i.cluster && i.cluster->running() ? f(i.cluster->shard_map()) : fallback;
 		}
-		bool record_index(const std::string& index) override {
-			return at_node(false, [&](ShardMap& m) { return m.record_index(index); });
+		std::optional<std::vector<Founding>> record_index(const std::string& index) override {
+			auto out = at_node(std::optional<std::vector<Founding>>{}, [&](ShardMap& m) { return m.record_index(index); });
+			if (out) {
+				for (auto& f : *out) {
+					f.cluster = i.identity.cluster;
+				}
+			}
+			return out;
 		}
 		bool drop_index(const std::string& index) override {
 			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });

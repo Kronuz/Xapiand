@@ -44,7 +44,8 @@
 #include <vector>      // for std::vector
 
 #include <asio/io_context.hpp>
-#include <consensus/transport/host_transport.h>  // for HostTransport, HostTransportOptions, GroupOpen
+#include <consensus/transport/host_transport.h>  // for HostTransport, HostTransportOptions, GroupOpen, GroupTable
+#include <completion/posix.h>                    // for kronuz::journal::PosixIOOptions
 
 #include "task.hh"       // for task::scheduler_ref, task::blocking_scheduler
 #include "task_asio.hh"  // for task::asio_scheduler
@@ -76,8 +77,10 @@ class Groups {
 	static constexpr GroupId legacy_root_group = 1;
 
 	// Starts `loops` loops (at least one). `journal` holds every hosted group's journal, opened by
-	// open() or the first hosted group; empty, the node hosts no group.
-	explicit Groups(std::filesystem::path journal, std::uint32_t loops = 1);
+	// open() or the first hosted group, its files synced per `io` (D177); empty, the node hosts no
+	// group. The root applies on a chore of its own, shard groups on `chores` others (D4).
+	explicit Groups(std::filesystem::path journal, std::uint32_t loops = 1, kronuz::journal::PosixIOOptions io = {kronuz::journal::FlushMode::full},
+					std::uint32_t chores = 2);
 	~Groups();
 	Groups(const Groups&) = delete;
 	Groups& operator=(const Groups&) = delete;
@@ -90,8 +93,9 @@ class Groups {
 	// Before the transport is made: its open_of, member_of and fetch reader.
 	void options(kronuz::consensus::transport::HostTransportOptions& t);
 	// From a thread that is none of the loops, once the transport is made and before it serves:
-	// each loop's sends, deliveries and fetches go through it, and every hosted group is stored in it.
-	void bind(kronuz::consensus::transport::HostTransport& t);
+	// each loop's sends, deliveries and fetches go through it, and every stored group is stored in
+	// it, a closed one's open derived from `cluster`.
+	void bind(kronuz::consensus::transport::HostTransport& t, const kronuz::consensus::Identity& cluster = {});
 	// From a thread that is none of the loops, once the bound transport stopped and drained: sends
 	// are dropped and its gates go, until the next bind. Every hosted group stays open.
 	void unbind();
@@ -99,6 +103,11 @@ class Groups {
 	// bound: ends each loop's Driver and turns, closes the host and ends the loops. Idempotent.
 	void stop();
 
+	// The journal's directory, as constructed.
+	const std::filesystem::path& directory() const noexcept { return journal_; }
+	// From a thread that is none of the loops: deletes `group`'s rows (journal's delete_group) when the
+	// host holds it closed, and it is no longer stored. False when the host holds no closed `group`.
+	bool delete_group(GroupId group);
 	// Whether the node may host groups (it has a journal directory).
 	bool hosting() const noexcept { return !journal_.empty(); }
 	// From a thread that is none of the loops, once this boot is a member: opens the journal host,
@@ -113,14 +122,31 @@ class Groups {
 	// From a thread that is none of the loops; each opens the host first if it is not.
 	// The strata loop a group runs on: the transport's and the journal host's loop for its id.
 	strata::group::loop& loop_of(GroupId group);
-	// The groups' chore: apply, capture, checkpoints and recovery.
+	// The root's chore: apply, capture, checkpoints and recovery.
 	task::scheduler_ref chore();
+	// A shard group's chore, so a shard's checkpoint never delays a root apply.
+	task::scheduler_ref chore(GroupId group);
+	// The host's IO options and IO, once open: a file it opens syncs in the options' flush mode.
+	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
 
 	// On the group's loop, once it opened: the transport stores it as `incarnation` with `open`,
 	// and `serve` answers its fetches (install's serve).
 	void store(GroupId group, NodeId incarnation, kronuz::consensus::transport::GroupOpen open, Serve serve);
+	// From a thread that is none of the loops: each group is stored closed as its incarnation (D6),
+	// its open derived from the cluster and its id; a frame for it calls the wake hook and is dropped.
+	void keep(const std::vector<std::pair<GroupId, NodeId>>& groups);
+	// On the group's loop, before it closes: it stays stored, its fetches answer none, and its next
+	// frame wakes it (D6).
+	void closing(GroupId group);
 	// On the group's loop, before it closes: its frames are refused and its fetches answer none.
 	void forget(GroupId group);
+	// Whether `group` is stored, open or closed; and how many are, per loop summed.
+	bool stored(GroupId group);
+	std::size_t stored_count();
+	// Before bind: called on a loop with a closed stored group a frame came for; it must not block.
+	void on_wake(std::function<void(GroupId)> wake) { wake_ = std::move(wake); }
+	// The open a stored shard group exchanges: the cluster and the group's id (D6).
+	static kronuz::consensus::transport::GroupOpen shard_open(const kronuz::consensus::Identity& cluster, GroupId group);
 	// On the group's loop, right after it closed: its journal rows and artifacts go, so another
 	// incarnation of the id opens here afresh (journal's delete_group).
 	void erase(GroupId group);
@@ -135,9 +161,9 @@ class Groups {
 	// Install transfer frames, for a test's trace: sent, taken by a hosted group, arrived for a
 	// group not hosted here, or dropped at a gate.
 	struct Transfers {
-		std::uint64_t sent = 0, taken = 0, unhosted = 0, gated = 0;
+		std::uint64_t sent = 0, taken = 0, unhosted = 0, gated = 0, woken = 0;
 	};
-	Transfers transfers() const noexcept { return {sent_.load(), taken_.load(), unhosted_.load(), gated_.load()}; }
+	Transfers transfers() const noexcept { return {sent_.load(), taken_.load(), unhosted_.load(), gated_.load(), woken_.load()}; }
 
   private:
 	struct Hosted {
@@ -155,15 +181,20 @@ class Groups {
 	NodeId node_of(Loop& l, GroupId group, NodeId incarnation) const;
 
 	std::filesystem::path journal_;
+	kronuz::journal::PosixIOOptions io_options_;
+	std::uint32_t shard_chores_;
 	std::vector<std::unique_ptr<Loop>> loops_;
 	std::unique_ptr<kronuz::journal::Host> host_;
 	struct Chore;
 	std::unique_ptr<Chore> chore_;
+	std::vector<std::unique_ptr<Chore>> chores_;
+	std::function<void(GroupId)> wake_;
+	kronuz::consensus::Identity cluster_{};  // the bound transport's, read on the loops
 	std::mutex serves_mutex_;  // the fetch reader runs on any loop
 	std::map<GroupId, Serve> serves_;
 	mutable std::mutex open_mutex_;  // host_ and stopped_, read from any thread that is no loop
 	bool stopped_ = false;
-	std::atomic<std::uint64_t> sent_{0}, taken_{0}, unhosted_{0}, gated_{0};
+	std::atomic<std::uint64_t> sent_{0}, taken_{0}, unhosted_{0}, gated_{0}, woken_{0};
 };
 
 } // namespace cluster

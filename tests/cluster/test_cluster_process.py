@@ -1312,6 +1312,36 @@ def test_cold_lagging(binary: str, root: Path) -> None:
             node.stop()
 
 
+def refused_layout(binary: str, root: Path, name: str, what: str) -> None:
+    """A start on a data directory in a layout no release wrote exits 65 naming DUMP and RESTORE."""
+    p = Process(binary, root, name, [])
+    try:
+        code = p.exited(60.0)
+        check(code == 65, f"{what}: the start exits 65 ({code})")
+        check("DUMP" in p.text() and "RESTORE" in p.text(), f"{what}: its log names DUMP and RESTORE")
+    finally:
+        p.stop()
+
+
+def test_journal_layout(binary: str, root: Path) -> None:
+    """T7 (shard-group-host, Migration): a data directory holding `.xapiand/journal` is refused with exit 65."""
+    (root / "old" / ".xapiand" / "journal").mkdir(parents=True)
+    refused_layout(binary, root, "old", "a .xapiand/journal")
+
+
+def test_root_layout(binary: str, root: Path) -> None:
+    """B47 (shard-group-host D2, N2): a data directory holding the root at group 1 is refused with exit 65."""
+    maker = os.environ.get("CLUSTER_TEST_SERVER", "")
+    if not maker:
+        print("skip: CLUSTER_TEST_SERVER names no test server binary")
+        sys.exit(77)
+    made = subprocess.run(
+        [maker, "legacy_layout", str(root / "old")], capture_output=True, text=True, timeout=120, check=False
+    )
+    check(made.returncode == 0, f"the legacy layout is made ({made.returncode}: {made.stderr.strip()[-200:]})")
+    refused_layout(binary, root, "old", "the root at group 1")
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -1328,6 +1358,8 @@ def main() -> int:
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
         "cold_lagging": test_cold_lagging,
+        "journal_layout": test_journal_layout,
+        "root_layout": test_root_layout,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

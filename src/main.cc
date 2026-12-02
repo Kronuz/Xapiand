@@ -35,6 +35,7 @@
 #include <limits.h>                               // for PATH_MAX
 #include <memory>                                 // for std::make_unique
 #include <pwd.h>                                  // for passwd, getpwnam, getpwuid
+#include <sys/stat.h>                             // for stat
 #include <signal.h>                               // for NSIG, sigaction, signal, SIG_IGN, SIGHUP
 #include <sys/resource.h>                         // for rlimit
 #include <sysexits.h>                             // for EX_NOUSER, EX_OK, EX_USAGE, EX_OSFILE
@@ -675,6 +676,14 @@ void usedir(std::string_view path, bool force) {
 			"This data is from a Xapian-based release (1.0.0-alpha.10 or earlier), which this release does not read. "
 			"Export it with that release (DUMP, or --dump) and restore it into a new, empty data directory here (RESTORE, or --restore). "
 			"See {}", repr(xapian_file), xapian_guard::UPGRADE_DOC);
+		throw SystemExit(EX_DATAERR);
+	}
+
+	// No release wrote `.xapiand/journal` (one host per shard group, pre shard-group-host): refused before any group opens.
+	if (struct stat st; ::stat((xapiand_directory + "/journal").c_str(), &st) == 0) {
+		L_CRIT("Data directory holds {}, a journal layout no release wrote and this one does not read. "
+			"Export its indexes with the build that wrote it (DUMP, or --dump) and restore them into a new, empty data directory here (RESTORE, or --restore).",
+			repr(xapiand_directory + "/journal"));
 		throw SystemExit(EX_DATAERR);
 	}
 

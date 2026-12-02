@@ -8,6 +8,28 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-02 (39): fresh contributor, shard-group host step 3 (D3, D4, D6, rf 1 founders, ShardGroups gone).
+- Groups (D4, D177, D6): the host's IO takes `engine::strata::posix_io_options()` (plain, `--full-flush-ordering` full);
+  the root applies on chore JC00, shard groups on JC01-JC02 (`chore(GroupId)`); loop threads JL/JL<k>. Per loop a
+  `GroupTable<NodeId> stored` holds every stored group, open or closed; `store` (open), `closing` (stays stored, no
+  GroupOpen or serve kept), `forget` (unstored: the root, a leave), `keep` (bulk, closed), `delete_group`. A closed
+  group's open is derived (`shard_open(cluster, group)`); `bind(transport, cluster)` re-stores every stored group;
+  a frame for a stored closed group counts `woken`, calls `on_wake` and is dropped.
+- D3: `GroupMarker` (shard_group.h), 51 bytes, `write_marker` (tmp, sync, rename, directory sync), `read_marker`.
+  The pool's `create_index_directory` makes each missing ancestor and syncs its parent (`DirectoryOps` test seam);
+  `DatabasePool::found` writes the marker before any row: the root's `Founding` (IndexRecords::record_index now
+  returns one per shard) or, with no record naming this node, a local group (top bit, cluster XLOCAL, member 1).
+  ShardEndpoint reads the marker, founds an empty unmarked index, refuses one holding state. A drop tombstones the
+  marker before the move and removes it after the files; found clears a tombstone whose rows are gone.
+- D4: `shard_group_options(marker, voters, log_bytes)`: founder voters, snapshots {1, 1 MiB, 2}, default timing with
+  snapshot_timeout 3 s and quiesce. ShardGroup opens on `Groups::loop_of(group)` and `chore(group)`; `stored()` after
+  its open, `closing()` before its close. Closed records stay in the pool (`keep_closed`/`take_closed`), as before.
+- Deleted: ShardGroups, JOURNAL_DIRECTORY, `set_journal` (now `set_groups`), the strays move. usedir refuses
+  `.xapiand/journal` with exit 65 naming DUMP and RESTORE.
+- Tests: T12 `cluster_server_stored_closed` (1,000,000 stored closed groups on a bound node, bytes per group from the
+  allocator, <= 64); T7 `cluster_process_journal_layout`; B47 `cluster_process_root_layout` (the layout made by
+  `xapiand_cluster_test_server legacy_layout DIR`). test_pool migrated to `set_groups`.
+
 2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
 - D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
   fence (records with state, no row for the root's id) and, when the host holds group 1 (`Groups::holds`), throws

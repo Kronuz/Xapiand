@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::max
 #include <charconv>   // for std::from_chars
+#include <format>     // for std::format
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
 #include <stdexcept>  // for std::logic_error
@@ -37,6 +38,7 @@
 #include "completion/posix.h"             // for kronuz::journal::PosixIO
 #include "journal/host.h"                 // for kronuz::journal::Host
 #include "strata/group/group.hh"          // for strata::group::loop
+#include "thread.hh"                      // for set_thread_name
 
 namespace cluster {
 
@@ -58,18 +60,24 @@ struct Groups::Loop {
 	std::unique_ptr<sg::loop> strata;
 	task::cancel_source stop;
 	std::atomic<bool> turns_done{false}, driver_done{false};
-	std::map<GroupId, Hosted> hosted;  // the loop's own
+	std::map<GroupId, Hosted> hosted;  // the loop's own: the open groups
+	ct::GroupTable<NodeId> stored;     // every stored group, open or closed, by its incarnation here (D6)
 	// Senders the membership does not name yet (a joiner's leader), by the frames they sent.
 	std::map<std::pair<GroupId, NodeId>, NodeId> heard;
 	// Gated groups' senders let through (gate, pass); a group absent here takes every sender.
 	std::map<GroupId, std::set<NodeId>> gates;
 };
 
-// A task scheduler driven by a thread of its own until end().
+// A task scheduler driven by a thread of its own, named `name`, until it goes.
 struct Groups::Chore {
 	task::blocking_scheduler scheduler;
 	std::atomic<bool> quit{false};
-	std::thread thread{[this] { scheduler.drive([this] { return quit.load(); }, [] { return true; }); }};
+	std::thread thread;
+	explicit Chore(std::string name)
+		: thread([this, name = std::move(name)] {
+			  set_thread_name(name);
+			  scheduler.drive([this] { return quit.load(); }, [] { return true; });
+		  }) {}
 	~Chore() {
 		quit.store(true);
 		scheduler.post_call([](void*) {}, nullptr);
@@ -97,11 +105,15 @@ std::string fetch_name(cs::GroupId group, std::string_view name) {
 
 }  // namespace
 
-Groups::Groups(std::filesystem::path journal, std::uint32_t loops) : journal_(std::move(journal)) {
+Groups::Groups(std::filesystem::path journal, std::uint32_t loops, jn::PosixIOOptions io, std::uint32_t chores)
+	: journal_(std::move(journal)), io_options_(io), shard_chores_(std::max<std::uint32_t>(1, chores)) {
 	for (std::uint32_t k = 0; k != std::max<std::uint32_t>(1, loops); ++k) {
 		auto l = std::make_unique<Loop>();
 		l->index = k;
-		l->thread = std::thread([l = l.get()] { l->io.run(); });
+		l->thread = std::thread([l = l.get()] {
+			set_thread_name(l->index == 0 ? std::string("JL") : "JL" + std::to_string(l->index));
+			l->io.run();
+		});
 		loops_.push_back(std::move(l));
 	}
 }
@@ -120,9 +132,12 @@ void Groups::open_locked() {
 		throw std::logic_error("cluster groups: stopped");
 	}
 	std::filesystem::create_directories(journal_);
-	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(journal_.string(), jn::PosixIOOptions{jn::FlushMode::full}),
-									   jn::Identity{'X', 'J'}, jn::HostOptions{std::uint32_t(loops_.size()), jn::TurnLogOptions{}});
-	chore_ = std::make_unique<Chore>();
+	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(journal_.string(), io_options_), jn::Identity{'X', 'J'},
+									   jn::HostOptions{std::uint32_t(loops_.size()), jn::TurnLogOptions{}});
+	chore_ = std::make_unique<Chore>("JC00");
+	for (std::uint32_t i = 0; i != shard_chores_; ++i) {
+		chores_.push_back(std::make_unique<Chore>(std::format("JC{:02}", i + 1)));
+	}
 	for (auto& lp : loops_) {
 		auto* l = lp.get();
 		on_loop(l->scheduler, [this, l] {
@@ -187,6 +202,23 @@ task::scheduler_ref Groups::chore() {
 	return task::scheduler_ref::of(chore_->scheduler);
 }
 
+task::scheduler_ref Groups::chore(GroupId group) {
+	std::lock_guard hold(open_mutex_);
+	open_locked();
+	return task::scheduler_ref::of(chores_[group % chores_.size()]->scheduler);
+}
+
+ct::GroupOpen Groups::shard_open(const cs::Identity& cluster, GroupId group) {
+	ct::GroupOpen o;
+	o.cluster = cluster;
+	o.group[0] = 'G';
+	for (int i = 0; i != 8; ++i) {
+		o.group[std::size_t(1 + i)] = static_cast<char>((group >> (8 * (7 - i))) & 0xff);
+	}
+	o.epoch.fill('E');
+	return o;
+}
+
 Groups::NodeId Groups::node_of(Loop& l, GroupId group, NodeId incarnation) const {
 	if (const auto s = l.strata->driver().state(group)) {
 		for (const auto& m : s->membership.members) {
@@ -201,9 +233,11 @@ Groups::NodeId Groups::node_of(Loop& l, GroupId group, NodeId incarnation) const
 
 void Groups::options(ct::HostTransportOptions& t) {
 	t.open_of = [this](GroupId group) {
-		const auto& hosted = loops_[index_of(group)]->hosted;
-		const auto it = hosted.find(group);
-		return it == hosted.end() ? ct::GroupOpen{} : it->second.open;
+		auto& l = *loops_[index_of(group)];
+		if (const auto it = l.hosted.find(group); it != l.hosted.end()) {
+			return it->second.open;
+		}
+		return l.stored.contains(group) ? shard_open(cluster_, group) : ct::GroupOpen{};
 	};
 	// The member a group's membership names; one it names none for is Core's to judge.
 	t.member_of = [this](GroupId group, NodeId incarnation) -> std::optional<cs::Member> {
@@ -272,8 +306,9 @@ void Groups::wire(Loop& lr) {
 	};
 }
 
-void Groups::bind(ct::HostTransport& t) {
+void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 	std::lock_guard hold(open_mutex_);
+	cluster_ = cluster;
 	for (auto& lp : loops_) {
 		auto* l = lp.get();
 		on_loop(l->scheduler, [this, l, &t] {
@@ -282,8 +317,16 @@ void Groups::bind(ct::HostTransport& t) {
 			t.on_deliver(l->index, [this, l](const ct::Received& r) {
 				const auto group = r.route.group;
 				if (!l->hosted.count(group)) {
-					unhosted_ += ct::is_transfer(r);
-					return false;
+					if (!l->stored.contains(group)) {
+						unhosted_ += ct::is_transfer(r);
+						return false;
+					}
+					// Stored and closed (D6): it reopens, and Raft sends the frame again.
+					++woken_;
+					if (wake_) {
+						wake_(group);
+					}
+					return true;
 				}
 				if (const auto g = l->gates.find(group); g != l->gates.end() && !g->second.count(r.node)) {
 					gated_ += ct::is_transfer(r);
@@ -298,12 +341,11 @@ void Groups::bind(ct::HostTransport& t) {
 				}
 				return true;
 			});
-			if (!l->strata) {
-				return;
+			for (const auto& e : l->stored) {
+				t.store(e.id, e.value);  // the groups stored through the last transport, open or closed
 			}
-			wire(*l);
-			for (const auto& [group, h] : l->hosted) {
-				t.store(group, h.incarnation);  // the groups that stayed open through the last transport
+			if (l->strata) {
+				wire(*l);
 			}
 		});
 	}
@@ -349,6 +391,7 @@ void Groups::stop() {
 			});
 		}
 		chore_.reset();
+		chores_.clear();
 		host_.reset();
 	}
 	for (auto& l : loops_) {
@@ -363,6 +406,7 @@ void Groups::stop() {
 void Groups::store(GroupId group, NodeId incarnation, ct::GroupOpen open, Serve serve) {
 	auto& l = *loops_[index_of(group)];
 	l.hosted[group] = {incarnation, open};
+	l.stored[group] = incarnation;
 	{
 		std::lock_guard hold(serves_mutex_);
 		serves_[group] = std::move(serve);
@@ -372,17 +416,54 @@ void Groups::store(GroupId group, NodeId incarnation, ct::GroupOpen open, Serve 
 	}
 }
 
-void Groups::forget(GroupId group) {
+void Groups::keep(const std::vector<std::pair<GroupId, NodeId>>& groups) {
+	for (auto& lp : loops_) {
+		auto* l = lp.get();
+		on_loop(l->scheduler, [this, l, &groups] {
+			for (const auto& [group, incarnation] : groups) {
+				if (index_of(group) == l->index) {
+					l->stored[group] = incarnation;
+					if (l->transport) {
+						l->transport->store(group, incarnation);
+					}
+				}
+			}
+		});
+	}
+}
+
+void Groups::closing(GroupId group) {
 	auto& l = *loops_[index_of(group)];
 	{
 		std::lock_guard hold(serves_mutex_);
 		serves_.erase(group);
 	}
-	if (l.transport && l.hosted.count(group)) {
-		l.transport->forget(group);
-	}
 	l.hosted.erase(group);
 	std::erase_if(l.heard, [group](const auto& h) { return h.first.first == group; });
+}
+
+void Groups::forget(GroupId group) {
+	auto& l = *loops_[index_of(group)];
+	closing(group);
+	if (l.stored.erase(group) && l.transport) {
+		l.transport->forget(group);
+	}
+}
+
+bool Groups::stored(GroupId group) {
+	auto* l = loops_[index_of(group)].get();
+	bool held = false;
+	on_loop(l->scheduler, [&] { held = l->stored.contains(group); });
+	return held;
+}
+
+std::size_t Groups::stored_count() {
+	std::size_t n = 0;
+	for (auto& lp : loops_) {
+		auto* l = lp.get();
+		on_loop(l->scheduler, [&] { n += l->stored.size(); });
+	}
+	return n;
 }
 
 void Groups::gate(GroupId group) {
@@ -403,6 +484,30 @@ void Groups::pass(GroupId group, NodeId node, bool open) {
 			g->second.erase(node);
 		}
 	});
+}
+
+bool Groups::delete_group(GroupId group) {
+	std::lock_guard hold(open_mutex_);
+	auto* l = loops_[index_of(group)].get();
+	bool deleted = false;
+	std::exception_ptr failed;
+	on_loop(l->scheduler, [&] {
+		try {
+			if (host_ && host_->status(group) == jn::GroupStatus::closed) {
+				host_->delete_group(group);
+				deleted = true;
+				if (l->stored.erase(group) && l->transport) {
+					l->transport->forget(group);
+				}
+			}
+		} catch (...) {
+			failed = std::current_exception();
+		}
+	});
+	if (failed) {
+		std::rethrow_exception(failed);
+	}
+	return deleted;
 }
 
 void Groups::erase(GroupId group) {

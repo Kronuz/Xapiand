@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <array>        // for std::array
 #include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint64_t
 #include <map>          // for std::map
@@ -75,11 +76,24 @@ public:
 // The root's index records as the pool and index patterns use them (docs/mechanisms/distributed-search.md,
 // "Patterns from the root"): every node creates and deletes indexes through them, a cluster of one
 // included. Blocking, from a thread that is no loop; false or nullopt when the root did not answer.
+// What this node founds of one shard of a recorded index (docs/design/shard-group-host.md, D3, D5):
+// the record's group and incarnation, this node's member incarnation (its node id), the cluster and
+// the record's voters. Group 0: the record names this node no voter of the shard.
+struct Founding {
+	GroupId group = 0;
+	std::uint64_t incarnation = 0;
+	NodeId member = 0;
+	std::array<char, 16> cluster{};
+	std::vector<NodeId> voters;
+	bool operator==(const Founding&) const = default;
+};
+
 class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
-	// Records `index`, placed on the active nodes, or finds it recorded.
-	virtual bool record_index(const std::string& index) = 0;
+	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node
+	// founds of it.
+	virtual std::optional<std::vector<Founding>> record_index(const std::string& index) = 0;
 	// Deletes `index`'s record: true once none is left.
 	virtual bool drop_index(const std::string& index) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all).

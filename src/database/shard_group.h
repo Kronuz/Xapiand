@@ -160,93 +160,55 @@ private:
 inline constexpr std::size_t LOG_BYTES = 16 * COMMAND_ENTRY_BYTES;
 inline constexpr std::size_t LOG_ENTRIES = 65536;
 
-// Where the process's journal lives, relative to the data directory: inside `.xapiand`, the namespace Xapiand
-// owns, so it takes no name a user index can have.
-inline constexpr const char* JOURNAL_DIRECTORY = ".xapiand/journal";
+namespace cluster {
+class Groups;
+}
 
-// The process's journal (docs/design/cluster-release.md D2): one journal host over a directory of the data root, the
-// group loop that runs its Driver on a thread of its own, and the chore threads the groups apply on. A shard's group
-// borrows its catalog slot's directory and index (D169), so the catalog opens and closes it (ShardEndpoint). Every
-// group is closed before this is destroyed.
-class ShardGroups {
-public:
-	using group_type = strata::group::group<ShardApplication>;
-
-	// The journal host over `directory`, made when missing; `chores` threads apply the groups' entries.
-	// A directory inside `directory` is not the journal's (its files are plain): one left by an earlier build, which let
-	// an index be made there, is moved to `directory + ".strays"`, so the host's scan never takes it for its own.
-	explicit ShardGroups(const std::string& directory, std::size_t chores = 2);
-	~ShardGroups();
-
-	ShardGroups(const ShardGroups&) = delete;
-	ShardGroups& operator=(const ShardGroups&) = delete;
-
-	strata::group::loop& loop() noexcept { return *loop_; }
-	task::scheduler_ref chore(kronuz::consensus::GroupId id) noexcept;
-
-	// A lone voter's group of the index with `uuid` (its id and journal identity), with the record its last close
-	// in this process kept, so the reopen resumes its term with no election.
-	group_type::config config(const std::array<char, 16>& uuid);
-	void closed(kronuz::consensus::GroupId id, std::optional<std::string> record);
-
-	static kronuz::consensus::GroupId group_id(const std::array<char, 16>& uuid) noexcept;
-
-	// Whether the journal holds group `id`, read on the loop: stored, closed or bounded (recovered by its open). None
-	// or lost, the open would create the group afresh.
-	bool holds(kronuz::consensus::GroupId id);
-
-	// Deletes group `id` from the journal (journal's Host::delete_group) when the journal holds it closed, on the loop,
-	// and drops the record its close kept here: nothing of it replays again. False when the journal holds no closed
-	// group `id` (none, deleted, or open). Blocks the calling thread, never the loop or a chore.
-	bool delete_group(kronuz::consensus::GroupId id);
-
-	// The journal's directory, as constructed: the pool refuses an index path inside it.
-	const std::string& directory() const noexcept { return directory_; }
-
-	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
-	std::size_t log_bytes() const noexcept { return log_bytes_; }
-	void log_bytes(std::size_t bytes) noexcept { log_bytes_ = bytes; }
-
-	// The options the journal's IO was built with (engine::strata::posix_io_options()): `--full-flush-ordering`
-	// reaches the turn log's ordering barrier, and its per-volume warning names the switch (D10).
-	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
-	// The journal host's IO: a file it opens syncs in the options' flush mode.
-	kronuz::journal::IO& journal_io() noexcept { return host_->io(); }
-
-private:
-	// A task scheduler driven by a thread of its own, named `name` (Xapiand:JL the loop, Xapiand:JC<i> a chore), until end().
-	struct Driven {
-		task::blocking_scheduler scheduler;
-		std::atomic<bool> quit{false};
-		std::thread thread;
-		void begin(std::string name);
-		void wake();
-		void end();
-		task::scheduler_ref ref() { return task::scheduler_ref::of(scheduler); }
-	};
-
-	std::string directory_;
-	std::size_t log_bytes_ = LOG_BYTES;
-	kronuz::journal::PosixIOOptions io_options_;
-	kronuz::journal::InlineCompletion io_;
-	std::unique_ptr<kronuz::journal::Host> host_;
-	Driven loop_thread_;
-	std::vector<std::unique_ptr<Driven>> chores_;
-	std::unique_ptr<strata::group::loop> loop_;
-	task::cancel_source stop_;
-	std::atomic<bool> turns_done_{false};
-	std::atomic<bool> driver_done_{false};
-	std::mutex closed_mtx_;
-	std::map<kronuz::consensus::GroupId, std::string> closed_;   // under closed_mtx_
+// A replica's marker (docs/design/shard-group-host.md, D3): `<shard directory>/group`, 51 bytes, beside `strata/`.
+// It names the group, the shard's incarnation and this replica's member incarnation, so a node opens its own groups
+// without the root, and a reused path never adopts another group's rows.
+struct GroupMarker {
+	enum class State : std::uint8_t { live = 1, dropped = 2 };
+	enum class Role : std::uint8_t { founder = 1, joiner = 2 };
+	State state = State::live;
+	Role role = Role::founder;
+	std::array<char, 16> cluster{};
+	std::uint64_t group = 0;
+	std::uint64_t incarnation = 0;   // the shard's
+	std::uint64_t member = 0;        // this replica's member incarnation
+	bool operator==(const GroupMarker&) const = default;
 };
 
+inline constexpr std::string_view GROUP_MARKER = "group";
+inline constexpr std::size_t GROUP_MARKER_BYTES = 51;
 
-// A shard's group and its application, over the catalog slot's directory and index.
+// A group no record names (a node-local index, or a pool with no root) is this node's alone: this cluster id, an id
+// with the top bit set (placement's counter never reaches it) and member incarnation 1.
+inline constexpr std::array<char, 16> LOCAL_CLUSTER{'X', 'L', 'O', 'C', 'A', 'L'};
+inline constexpr std::uint64_t LOCAL_GROUP_BIT = 1ull << 63;
+
+std::string encode_marker(const GroupMarker& marker);
+// The marker in `bytes`; throws engine::Error (corrupt) for bytes that are not one.
+GroupMarker decode_marker(std::string_view bytes);
+// The marker in `directory`, nullopt when it has none; throws engine::Error (corrupt) for a damaged one.
+std::optional<GroupMarker> read_marker(kronuz::journal::IO& directory);
+// Writes the marker durably in `directory`: a temporary file, synced, renamed over the name, the directory synced.
+void write_marker(kronuz::journal::IO& directory, const GroupMarker& marker);
+
+// The options every shard group opens with (D4): the founder's voters (none for a joiner), snapshots on as the root's,
+// the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing with a 3 s install flight and quiescence.
+kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>& voters, std::size_t log_bytes);
+
+// A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.
 struct ShardGroup {
+	using group_type = strata::group::group<ShardApplication>;
+
 	ShardApplication app;
-	ShardGroups::group_type group;
+	group_type group;
+	cluster::Groups* groups;
+	GroupMarker marker;
 	kronuz::journal::IO* directory;   // the slot's, where the file set lives; blobs are read through it
-	const std::size_t bound_bytes;   // the log's bound in bytes it opened with (ShardGroups::log_bytes)
+	const std::size_t bound_bytes;   // the log's bound in bytes it opened with
 	std::optional<ChunkedIds> ids;   // this leader's chunked-command ids, on the loop
 	std::atomic<std::uint64_t> checkpointed{0};   // the log index the last checkpoint() published through
 	// Run on the chore after every checkpoint() publishes, with the index as it committed it: the engine's view
@@ -263,8 +225,15 @@ struct ShardGroup {
 	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return placed_bytes.load() - cut; }
 	std::size_t log_entries() const noexcept { const auto cut = cut_entries.load(); return placed_entries.load() - cut; }
 
-	ShardGroup(ShardGroups& groups, kronuz::journal::IO& directory, prospect::index& index);
+	// `closed` is the record its last close in this process kept, so the reopen resumes its term with no election.
+	ShardGroup(cluster::Groups& groups, const GroupMarker& marker, std::optional<std::string> closed, kronuz::journal::IO& directory,
+			   prospect::index& index, std::size_t log_bytes);
 	~ShardGroup();
+
+	// Blocks the calling thread: once open, the transport stores it and serves its installs (D6); before its close, it
+	// stays stored closed, and a frame for it wakes it.
+	void stored();
+	void closing();
 
 	// A placement left the log at or past half its bound in bytes or entries: the pressure trigger (L1).
 	bool pressed() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }

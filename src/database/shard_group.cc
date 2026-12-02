@@ -35,7 +35,9 @@
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
 
+#include "cluster/groups.h"        // for cluster::Groups
 #include "completion/posix.h"      // for kronuz::journal::PosixIO
+#include "crc32c/crc32c.hh"        // for kronuz::crc32c::crc32c
 #include "database/data.h"         // for Data, ct_type_t
 #include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/document.h"       // for engine::Document
@@ -512,213 +514,181 @@ ShardApplication::decode(std::string_view bytes) const
 
 
 /*
- * The process's journal: the host, its loop and the chore threads.
+ * The replica's marker and the shard groups' options (docs/design/shard-group-host.md, D3, D4).
  */
 
 namespace {
 
 namespace jn = kronuz::journal;
 
-// A lone voter (D2): this node, the group's only voter, with the D12 frame for its entries.
-kronuz::consensus::GroupOptions
-lone_voter_options(std::size_t log_bytes)
+constexpr std::string_view MARKER_MAGIC = "XGRP";
+constexpr std::uint8_t MARKER_VERSION = 1;
+
+void
+put_be(std::string& out, std::uint64_t v)
 {
-	kronuz::consensus::GroupOptions o;
-	o.configuration.local = 1;
-	o.configuration.voters = {1};
-	o.configuration.cluster[0] = 'X';
-	o.configuration.configuration[0] = 'G';
-	o.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
-	o.limits.command_bytes = COMMAND_ENTRY_BYTES;
-	o.limits.rpc_bytes = 2 * COMMAND_ENTRY_BYTES;
-	o.limits.log_bytes = log_bytes;
-	o.limits.log_entries = LOG_ENTRIES;
-	o.timing = kronuz::consensus::Timing{20, 40, 100, 200, 60000};
-	return o;
+	for (int i = 7; i >= 0; --i) {
+		out.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
+	}
+}
+
+std::uint64_t
+get_be(std::string_view in, std::size_t at)
+{
+	std::uint64_t v = 0;
+	for (std::size_t i = 0; i != 8; ++i) {
+		v = (v << 8) | static_cast<unsigned char>(in[at + i]);
+	}
+	return v;
+}
+
+[[noreturn]] void
+bad_marker(std::string_view why)
+{
+	throw engine::Error(engine::errc::corrupt, "The replica's group marker is damaged: " + std::string(why));
 }
 
 }  // namespace
 
 
+std::string
+encode_marker(const GroupMarker& marker)
+{
+	std::string out(MARKER_MAGIC);
+	out.push_back(static_cast<char>(MARKER_VERSION));
+	out.push_back(static_cast<char>(marker.state));
+	out.push_back(static_cast<char>(marker.role));
+	out.append(marker.cluster.data(), marker.cluster.size());
+	put_be(out, marker.group);
+	put_be(out, marker.incarnation);
+	put_be(out, marker.member);
+	const auto crc = kronuz::crc32c::crc32c(out);
+	for (int i = 3; i >= 0; --i) {
+		out.push_back(static_cast<char>((crc >> (8 * i)) & 0xff));
+	}
+	return out;
+}
+
+
+GroupMarker
+decode_marker(std::string_view bytes)
+{
+	if (bytes.size() != GROUP_MARKER_BYTES) {
+		bad_marker(std::format("{} bytes, not {}", bytes.size(), GROUP_MARKER_BYTES));
+	}
+	if (bytes.substr(0, 4) != MARKER_MAGIC) {
+		bad_marker("no magic");
+	}
+	std::uint32_t crc = 0;
+	for (std::size_t i = GROUP_MARKER_BYTES - 4; i != GROUP_MARKER_BYTES; ++i) {
+		crc = (crc << 8) | static_cast<unsigned char>(bytes[i]);
+	}
+	if (crc != kronuz::crc32c::crc32c(bytes.substr(0, GROUP_MARKER_BYTES - 4))) {
+		bad_marker("checksum");
+	}
+	if (static_cast<std::uint8_t>(bytes[4]) != MARKER_VERSION) {
+		bad_marker(std::format("version {}", static_cast<unsigned>(static_cast<std::uint8_t>(bytes[4]))));
+	}
+	GroupMarker m;
+	const auto state = static_cast<std::uint8_t>(bytes[5]);
+	const auto role = static_cast<std::uint8_t>(bytes[6]);
+	if (state != 1 && state != 2) {
+		bad_marker("state");
+	}
+	if (role != 1 && role != 2) {
+		bad_marker("role");
+	}
+	m.state = static_cast<GroupMarker::State>(state);
+	m.role = static_cast<GroupMarker::Role>(role);
+	std::memcpy(m.cluster.data(), bytes.data() + 7, m.cluster.size());
+	m.group = get_be(bytes, 23);
+	m.incarnation = get_be(bytes, 31);
+	m.member = get_be(bytes, 39);
+	if (m.group == 0 || m.member == 0) {
+		bad_marker("group or member 0");
+	}
+	return m;
+}
+
+
+std::optional<GroupMarker>
+read_marker(jn::IO& directory)
+{
+	std::unique_ptr<jn::File> file;
+	try {
+		file = directory.open_existing_read_only(GROUP_MARKER);
+	} catch (const std::system_error& exc) {
+		if (exc.code() == std::errc::no_such_file_or_directory) {
+			return std::nullopt;
+		}
+		throw;
+	}
+	std::string bytes(GROUP_MARKER_BYTES + 1, '\0');
+	std::size_t at = 0;
+	while (at < bytes.size()) {
+		const auto n = file->read_at(at, std::span<char>(bytes.data() + at, bytes.size() - at));
+		if (n == 0) {
+			break;
+		}
+		at += n;
+	}
+	bytes.resize(at);
+	return decode_marker(bytes);
+}
+
+
 void
-ShardGroups::Driven::begin(std::string name)
+write_marker(jn::IO& directory, const GroupMarker& marker)
 {
-	thread = std::thread([this, name = std::move(name)] {
-		set_thread_name(name);
-		scheduler.drive([this] { return quit.load(); }, [] { return true; });
-	});
-}
-
-
-void
-ShardGroups::Driven::wake()
-{
-	scheduler.post_call([](void*) { }, nullptr);
-}
-
-
-void
-ShardGroups::Driven::end()
-{
-	quit.store(true);
-	wake();
-	if (thread.joinable()) {
-		thread.join();
-	}
-}
-
-
-ShardGroups::ShardGroups(const std::string& directory, std::size_t chores) :
-	directory_(directory),
-	io_options_(engine::strata::posix_io_options())
-{
-	namespace fs = std::filesystem;
-	fs::create_directories(directory);
-	for (const auto& entry : fs::directory_iterator(directory)) {
-		if (!entry.is_directory()) {
-			continue;
+	static constexpr std::string_view tmp = "group.tmp";
+	const auto bytes = encode_marker(marker);
+	try {
+		directory.remove(tmp);   // a crash's leftover
+	} catch (const std::system_error& exc) {
+		if (exc.code() != std::errc::no_such_file_or_directory) {
+			throw;
 		}
-		const fs::path strays(directory + ".strays");
-		fs::create_directories(strays);
-		auto to = strays / entry.path().filename();
-		for (int n = 1; fs::exists(to); ++n) {
-			to = strays / (entry.path().filename().string() + "." + std::to_string(n));
-		}
-		try {
-			fs::rename(entry.path(), to);
-		} catch (const fs::filesystem_error& exc) {
-			if (exc.code() != std::errc::cross_device_link) {
-				throw;
-			}
-			throw std::system_error(exc.code(), "The journal's directory held " + repr(entry.path().string()) + ", which is not the journal's, and it cannot move to " + repr(to.string()) + " on another volume (EXDEV): move it out of " + repr(directory) + " and start again");
-		}
-		L_WARNING("The journal's directory held {}, which is not the journal's: moved to {}", repr(entry.path().string()), repr(to.string()));
 	}
-	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(directory, io_options_), jn::Identity{'X', 'H'}, jn::HostOptions{1, jn::TurnLogOptions{}});
-	loop_ = std::make_unique<strata::group::loop>(loop_thread_.ref(), jn::completion_ref::of(io_), *host_, 0, std::random_device{}());
-	task::spawn(loop_thread_.ref(), host_->driver(0).run(jn::completion_ref::of(io_), stop_.token()), [this](std::exception_ptr) { turns_done_.store(true); });
-	task::spawn(loop_thread_.ref(), loop_->run(stop_.token()), [this](std::exception_ptr) { driver_done_.store(true); });
-	for (std::size_t i = 0; i < std::max<std::size_t>(1, chores); ++i) {
-		chores_.push_back(std::make_unique<Driven>());
-	}
-	loop_thread_.begin("JL");
-	for (std::size_t i = 0; i < chores_.size(); ++i) {
-		chores_[i]->begin(std::format("JC{:02}", i));
-	}
-}
-
-
-ShardGroups::~ShardGroups()
-{
-	stop_.request(task::cancel_reason::shutdown);
-	loop_thread_.wake();
-	while (!(turns_done_.load() && driver_done_.load())) {
-		std::this_thread::sleep_for(std::chrono::microseconds(200));
-	}
-	for (auto& chore : chores_) {
-		chore->end();
-	}
-	loop_thread_.end();
-	loop_.reset();
-	host_.reset();
-}
-
-
-task::scheduler_ref
-ShardGroups::chore(kronuz::consensus::GroupId id) noexcept
-{
-	return chores_[static_cast<std::size_t>(id % chores_.size())]->ref();
-}
-
-
-kronuz::consensus::GroupId
-ShardGroups::group_id(const std::array<char, 16>& uuid) noexcept
-{
-	std::uint64_t id = 0;
-	std::memcpy(&id, uuid.data(), sizeof(id));
-	return id != 0 ? id : 1;
-}
-
-
-bool
-ShardGroups::holds(kronuz::consensus::GroupId id)
-{
-	std::mutex mtx;
-	std::condition_variable cv;
-	std::optional<kronuz::journal::GroupStatus> status;
-	auto read = [&]() -> task::task<void> {
-		const auto found = host_->status(id);
-		std::lock_guard<std::mutex> lk(mtx);
-		status = found;
-		cv.notify_one();   // under the lock: the waiter's frame outlives it
-		co_return;
-	};
-	task::spawn(loop_thread_.ref(), read());
-	std::unique_lock<std::mutex> lk(mtx);
-	cv.wait(lk, [&] { return status.has_value(); });
-	using kronuz::journal::GroupStatus;
-	return *status == GroupStatus::stored || *status == GroupStatus::closed || *status == GroupStatus::bounded;
-}
-
-
-bool
-ShardGroups::delete_group(kronuz::consensus::GroupId id)
-{
-	std::mutex mtx;
-	std::condition_variable cv;
-	bool done = false;
-	bool deleted = false;
-	std::exception_ptr error;
-	auto erase = [&]() -> task::task<void> {
-		if (host_->status(id) == kronuz::journal::GroupStatus::closed) {
-			host_->delete_group(id);
-			deleted = true;
-		}
-		co_return;
-	};
-	task::spawn(loop_thread_.ref(), erase(), [&](std::exception_ptr e) {
-		std::lock_guard<std::mutex> lk(mtx);
-		error = e;
-		done = true;
-		cv.notify_one();   // under the lock: the waiter's frame outlives it
-	});
 	{
-		std::unique_lock<std::mutex> lk(mtx);
-		cv.wait(lk, [&] { return done; });
+		auto file = directory.create_exclusive(tmp);
+		for (std::size_t at = 0; at < bytes.size();) {
+			at += file->write_at(at, std::string_view(bytes).substr(at));
+		}
+		file->sync();
 	}
-	if (error) {
-		std::rethrow_exception(error);
-	}
-	closed(id, std::nullopt);
-	return deleted;
+	directory.replace(tmp, GROUP_MARKER);
+	directory.sync_directory();
 }
 
 
-ShardGroups::group_type::config
-ShardGroups::config(const std::array<char, 16>& uuid)
+kronuz::consensus::GroupOptions
+shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>& voters, std::size_t log_bytes)
 {
-	group_type::config c;
-	c.id = group_id(uuid);
-	c.options = lone_voter_options(log_bytes_);
-	c.identity = uuid;
-	std::lock_guard<std::mutex> lk(closed_mtx_);
-	if (auto it = closed_.find(c.id); it != closed_.end()) {
-		c.closed = std::move(it->second);
-		closed_.erase(it);
+	kronuz::consensus::GroupOptions o;
+	o.configuration.cluster = marker.cluster;
+	o.configuration.local = marker.member;
+	if (marker.role == GroupMarker::Role::founder) {
+		o.configuration.voters = voters;
 	}
-	return c;
-}
-
-
-void
-ShardGroups::closed(kronuz::consensus::GroupId id, std::optional<std::string> record)
-{
-	std::lock_guard<std::mutex> lk(closed_mtx_);
-	if (record) {
-		closed_[id] = std::move(*record);
-	} else {
-		closed_.erase(id);
+	// One configuration id per group incarnation, the same at every founder: 'G', the group id and the incarnation's
+	// low 56 bits, big-endian (cluster::install_of).
+	o.configuration.configuration[0] = 'G';
+	for (int i = 0; i != 8; ++i) {
+		o.configuration.configuration[std::size_t(1 + i)] = static_cast<char>((marker.group >> (8 * (7 - i))) & 0xff);
 	}
+	for (int i = 0; i != 7; ++i) {
+		o.configuration.configuration[std::size_t(9 + i)] = static_cast<char>((marker.incarnation >> (8 * (6 - i))) & 0xff);
+	}
+	o.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
+	o.limits.command_bytes = COMMAND_ENTRY_BYTES;
+	o.limits.rpc_bytes = 2 * COMMAND_ENTRY_BYTES;
+	o.limits.log_bytes = log_bytes;
+	o.limits.log_entries = LOG_ENTRIES;
+	o.timing.snapshot_timeout = 3000;   // consensus's first-flight close (msg-587): the root's flight
+	o.timing.quiesce = true;
+	// A learner behind the log's base installs the leader's checkpoint: strata's bundle, as the root's.
+	o.snapshots = kronuz::consensus::SnapshotLimits{1, 1u << 20, 2};
+	return o;
 }
 
 
@@ -830,12 +800,53 @@ checkpoint(ShardGroup& shard_group)
 }
 
 
-ShardGroup::ShardGroup(ShardGroups& groups, kronuz::journal::IO& directory_, prospect::index& index) :
-	app(index),
-	group(groups.loop(), groups.config(index.manifest().uuid), directory_, index, app, groups.chore(ShardGroups::group_id(index.manifest().uuid))),
-	directory(&directory_),
-	bound_bytes(groups.log_bytes())
+namespace {
+
+ShardGroup::group_type::config
+shard_config(const GroupMarker& marker, std::optional<std::string> closed, const prospect::index& index, std::size_t log_bytes)
 {
+	ShardGroup::group_type::config c;
+	c.id = marker.group;
+	c.options = shard_group_options(marker, {marker.member}, log_bytes);   // founders at rf 1 (step 3)
+	c.identity = index.manifest().uuid;
+	c.closed = std::move(closed);
+	return c;
+}
+
+}  // namespace
+
+
+ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std::optional<std::string> closed, kronuz::journal::IO& directory_,
+					   prospect::index& index, std::size_t log_bytes) :
+	app(index),
+	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, groups_.chore(marker_.group)),
+	groups(&groups_),
+	marker(marker_),
+	directory(&directory_),
+	bound_bytes(log_bytes)
+{
+}
+
+
+void
+ShardGroup::stored()
+{
+	run_blocking(group.owner().scheduler(), [](ShardGroup& g) -> task::task<void> {
+		auto* sg = &g.group;
+		g.groups->store(g.marker.group, g.marker.member, cluster::Groups::shard_open(g.marker.cluster, g.marker.group),
+						[sg](std::string_view name) { return sg->serve(name); });
+		co_return;
+	}(*this));
+}
+
+
+void
+ShardGroup::closing()
+{
+	run_blocking(group.owner().scheduler(), [](ShardGroup& g) -> task::task<void> {
+		g.groups->closing(g.marker.group);
+		co_return;
+	}(*this));
 }
 
 

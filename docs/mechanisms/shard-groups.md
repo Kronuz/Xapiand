@@ -10,6 +10,35 @@
 Every shard is a `strata::group` (`docs/mechanisms/journal-durability.md`). In a cluster the group has `rf`
 members on the nodes the root chose, and any node serves any request: a write goes to the group's leader.
 
+## The group host
+
+One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and every shard group
+(`docs/design/shard-group-host.md`, D1). The manager owns it and hands it to the pool
+(`DatabasePool::set_groups`); the cluster's `Node` binds its transport to it. A start that finds
+`.xapiand/journal`, the layout before it, exits 65 naming DUMP and RESTORE (`usedir`, main.cc).
+
+- **The marker (D3).** `<index>/group`, 51 bytes beside `strata/`: magic `XGRP`, version, state
+  (`live` or `dropped`), role, cluster id, group id, shard incarnation, member incarnation,
+  CRC-32C. A new index's directory chain is created with each parent synced up to the data
+  directory, then the marker is written to `group.tmp`, synced, renamed and its directory synced,
+  all before the group's first row. The open reads it to name the group; an index holding state
+  with no marker refuses to open. A drop rewrites it `dropped` before it moves `strata/`, and
+  removes it once the rows and files are gone.
+- **Founding (step 3, rf 1).** `DatabasePool::found`: the root's record names the group, its
+  incarnation and this node as a voter (`IndexRecords::record_index` returns a `Founding` per
+  shard); a node-local index, a pool with no root, or a record naming another node gets a group of
+  this node's own (top bit set, never a placement id, member incarnation 1, cluster `XLOCAL`).
+  The group's id comes from the marker, never from the index's uuid.
+- **Options (D4).** `shard_group_options`: the founder's voters, snapshots `{1, 1 MiB, 2}`, the
+  log bound (16 MiB, 65,536 entries), consensus's default timing with a 3 s install flight and
+  quiescence on. A lone voter campaigns at its start.
+- **Stored and closed (D6).** An open group is stored in the transport (`Groups::store`), its
+  install reads served; at its close (`Groups::closing`) it stays stored with no `GroupOpen` or
+  serve kept: its open is derived from the cluster and group id (`Groups::shard_open`). A frame
+  for a stored closed group calls the wake hook (`Groups::on_wake`) and is dropped, for Raft to
+  resend. `Groups::keep` stores closed groups in bulk. Each costs Groups' `GroupTable` entry and
+  the transport's.
+
 ## The shard map
 
 The root group holds one `strata::placement` namespace record per index (`P` + path): its `rf`, and per

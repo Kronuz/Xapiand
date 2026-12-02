@@ -52,7 +52,7 @@ is the deletion's point of no return:
 | `group deleted` | the files there, no group | removes the files |
 | `files removed`, `removed` | nothing of it | nothing |
 
-`set_journal` finishes every entry of `<journal>.deleted` before the first open, so a crash past the
+`set_groups` finishes every entry of `<journal>.deleted` before the first open, so a crash past the
 move never leaves the group in the journal. The group goes before the files, so no start meets a
 closed group without its index directory's files in hand, and an index whose group is gone is never
 at its path (an index there whose journal lacks its group refuses to open, `refuse_without_journal`).

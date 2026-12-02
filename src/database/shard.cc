@@ -34,7 +34,8 @@
 #include "database/flags.h"       // for readable_flags, DB_*
 #include "database/pool.h"        // for ShardEndpoint
 #include "database/restore_batch.h" // for RestoreBatcher, restore_results
-#include "database/shard_group.h" // for ShardGroup, ShardGroups
+#include "cluster/groups.h"       // for cluster::Groups
+#include "database/shard_group.h" // for ShardGroup, GroupMarker
 #include "database/handler.h"     // for committer
 #include "database/utils.h"       // for DB_SLOT_VERSION
 #include "engine/chores.h"          // for engine::Chores
@@ -220,6 +221,29 @@ ShardEndpoint::raise_id_high(std::uint64_t id) noexcept
 }
 
 
+namespace {
+
+bool
+has_bundle_files(kronuz::journal::IO& directory)
+{
+	for (auto cursor = directory.scan_directory(); auto name = cursor->next();) {
+		if (name->starts_with(strata::group::bundle_detail::prefix)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Whether the index holds state: strata applied a log position, or the file set has files.
+bool
+holds_state(kronuz::journal::IO& directory, prospect::index& index)
+{
+	return index.applied().index != 0 || has_bundle_files(directory);
+}
+
+}  // namespace
+
+
 // The open's work (open_payload, x-pool D6), in the catalog's open chore with the slot `opening`: nobody else is on
 // the index, so the open holds no turn and runs its chores inline. The engine then takes the index's chores, and the
 // group recovers last. A throw fails the open, and the catalog destroys this entry, then the index.
@@ -255,8 +279,24 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 
 	// The group last: it recovers on the index as the open left it (D169), and its failed open fails this one.
 	if (auto* groups = database_pool.groups()) {
-		refuse_without_journal(*groups, directory, index);
-		group_ = std::make_unique<ShardGroup>(*groups, directory, index);
+		// The marker names the group (D3): a new index with none founds it now, before its row.
+		std::optional<GroupMarker> marker;
+		if (auto io = database_pool.marker_io(path)) {
+			marker = read_marker(*io);
+		}
+		if (marker && marker->state != GroupMarker::State::live) {
+			throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is being deleted");
+		}
+		if (!marker) {
+			if (holds_state(directory, index)) {
+				const auto reason = "The index " + to_string() + " holds state but no group marker: restore it from a dump";
+				L_ERR("{}", reason);
+				throw engine::Error(engine::errc::corrupt, reason);
+			}
+			marker = database_pool.found(path);
+		}
+		refuse_without_journal(*groups, *marker, directory, index);
+		group_ = std::make_unique<ShardGroup>(*groups, *marker, database_pool.take_closed(marker->group), directory, index, database_pool.log_bytes());
 		auto* eng = &dynamic_cast<engine::strata::Shard&>(*engine_);
 		group_->app.applied = [eng] { eng->applied_by_group(); };
 		group_->app.freed = [this] {
@@ -270,6 +310,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
 			group_->group.open_blocking();
+			group_->stored();
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
 			// P_b > P_H) and tore the group down: nothing was written, and every open refuses the same way.
@@ -307,28 +348,24 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 }
 
 
+
+
 // An index that holds state (strata applied a log position, or the file set has files) whose group the journal does
 // not hold: its journal was lost or moved. A new group would restart the log and the file set over that state
 // (deleting its blob volumes, writing new records where old locators point), so the open refuses and touches nothing.
 void
-ShardEndpoint::refuse_without_journal(ShardGroups& groups, kronuz::journal::IO& directory, prospect::index& index)
+ShardEndpoint::refuse_without_journal(cluster::Groups& groups, const GroupMarker& marker, kronuz::journal::IO& directory, prospect::index& index)
 {
-	const auto id = ShardGroups::group_id(index.manifest().uuid);
+	const auto id = marker.group;
 	if (groups.holds(id)) {
 		return;
 	}
-	bool files = false;
-	for (auto cursor = directory.scan_directory(); auto name = cursor->next();) {
-		if (name->starts_with(strata::group::bundle_detail::prefix)) {
-			files = true;
-			break;
-		}
-	}
-	const auto applied = index.applied().index;
-	if (applied == 0 && !files) {
+	if (!holds_state(directory, index)) {
 		return;   // a new index: its group is created
 	}
-	const auto reason = strings::format("The journal in {} holds no group {:016x} for index {}, which holds state (applied through {}{}): put back the journal this index last stopped with, never an older copy, or restore the index from a dump", repr(groups.directory()), id, repr(to_string()), applied, files ? ", blob volumes" : "");
+	const auto applied = index.applied().index;
+	const bool files = has_bundle_files(directory);
+	const auto reason = strings::format("The journal in {} holds no group {:016x} for index {}, which holds state (applied through {}{}): put back the journal this index last stopped with, never an older copy, or restore the index from a dump", repr(groups.directory().string()), id, repr(to_string()), applied, files ? ", blob volumes" : "");
 	L_ERR("{}", reason);
 	throw engine::Error(engine::errc::corrupt, reason);
 }
@@ -353,6 +390,7 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 	}
 	L_ERR("The index {} refuses to open: {}", repr(to_string()), reason);
 	try {
+		group_->closing();
 		group_->group.close_blocking();
 	} catch (...) {
 		// The damage, or a failed checkpoint: the refusal below is the open's answer.
@@ -371,8 +409,9 @@ ShardEndpoint::close_group()
 		return;
 	}
 	auto& group = group_->group;
+	group_->closing();
 	group.close_blocking();
-	database_pool.groups()->closed(group.id(), group.closed_record());
+	database_pool.keep_closed(group.id(), group.closed_record());
 }
 
 

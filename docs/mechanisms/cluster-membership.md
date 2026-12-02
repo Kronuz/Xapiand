@@ -330,9 +330,10 @@ RESTORE): the root's open finds records with state and no row for its id (strata
 the host holds group 1. Per loop a `strata::group::loop`
 on that loop's scheduler, whose Driver serves the groups the transport and the journal host place
 on that loop (both by the group id's slot); one journal host for every group, at
-`.xapiand/groups` (`.xapiand/journal` is the local write path's own host until B4 moves shard groups
-here), its IO off the loops (consensus's `AsioCompletionDriver` over the platform's
-completion queue); one chore thread for apply, captures and checkpoints. `open_of` answers the open
+`.xapiand/groups`, the root's and every shard group's (`docs/mechanisms/shard-groups.md`, "The
+group host"), synced per `--full-flush-ordering` (D177), its IO off the loops (consensus's
+`AsioCompletionDriver` over the platform's completion queue); one chore thread for the root's
+apply, captures and checkpoints, and two for shard groups. `open_of` answers the open
 a hosted group was stored with, `member_of` the member its Driver's membership names. A Send goes
 to the node its membership names for the peer incarnation, else the node whose authenticated
 frames came from that incarnation (a joiner's leader); deliveries go to `Driver::receive`, transfer

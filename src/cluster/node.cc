@@ -90,7 +90,7 @@ void Node::start() {
 		at.push_back({groups_.io(k).get_executor(), task::scheduler_ref::of(groups_.scheduler(k))});
 	transport_ = std::make_unique<transport::HostTransport>(at, options_.tls, pins, options_.cluster,
 															std::map<NodeId, PeerAddress>{}, t);
-	groups_.bind(*transport_);
+	groups_.bind(*transport_, options_.cluster);
 	client_ = std::make_unique<rpc::Client>(*transport_, executors());
 	service_ = std::make_unique<rpc::Service>(*transport_, executors());
 	membership::Options m;

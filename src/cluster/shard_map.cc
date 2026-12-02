@@ -356,11 +356,33 @@ ShardMap::blocking(rpc::PlacementRequest request) const
 }
 
 
-bool
+std::optional<std::vector<Founding>>
 ShardMap::record_index(const std::string& index)
 {
 	const auto a = blocking({rpc::PlacementRequest::Op::create, index, 1, 1});
-	return decoded(a).has_value();
+	const auto record = decoded(a);
+	if (!record) {
+		return std::nullopt;
+	}
+	std::vector<Founding> out;
+	for (const auto& s : record->shards) {
+		Founding f;
+		for (const auto& m : s.members) {
+			if (m.node == self_ && m.role == sp::role::voter) {
+				f.group = s.group;
+				f.incarnation = s.incarnation;
+				f.member = self_;
+			}
+			if (m.role == sp::role::voter) {
+				f.voters.push_back(m.node);
+			}
+		}
+		if (!f.group) {
+			f.voters.clear();
+		}
+		out.push_back(std::move(f));
+	}
+	return out;
 }
 
 

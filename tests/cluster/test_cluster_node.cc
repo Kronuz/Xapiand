@@ -51,6 +51,11 @@
 #include "hosts.h"
 #include "test_harness.h"
 
+#ifdef __APPLE__
+#include <malloc/malloc.h>  // for malloc_zone_statistics
+#else
+#include <malloc.h>  // for mallinfo2
+#endif
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
 #include <cmath>      // for std::floor
@@ -845,6 +850,41 @@ void test_first_token() {
 	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
 }
 
+// Bytes the allocator holds for the process.
+std::size_t heap_in_use() {
+#ifdef __APPLE__
+	malloc_statistics_t st{};
+	malloc_zone_statistics(nullptr, &st);
+	return st.size_in_use;
+#else
+	return mallinfo2().uordblks;
+#endif
+}
+
+// T12 (shard-group-host D6, N1): 1,000,000 closed groups stored in a bound host, each at most 64 B
+// across Groups' table and the transport's; none opens; a frame for one would wake it, not open it.
+void test_stored_closed() {
+	Cluster c(false, false, 1);
+	c.start(1);
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	auto& groups = *c[1].groups;
+	constexpr std::size_t n = 1'000'000;
+	std::vector<std::pair<cluster::Groups::GroupId, NodeId>> closed;
+	closed.reserve(n);
+	for (std::size_t g = 1; g <= n; ++g)
+		closed.emplace_back(cluster::Groups::GroupId(g), NodeId(1));
+	const auto before = heap_in_use();
+	const auto stored_before = groups.stored_count();
+	groups.keep(closed);
+	const auto after = heap_in_use();
+	const double per = double(after - before) / double(n);
+	std::printf("stored_closed: %zu groups, %.1f B each\n", n, per);
+	CHECK_EQ(groups.stored_count(), stored_before + n);
+	CHECK(per <= 64.0);
+	CHECK(groups.stored(1) && groups.stored(n));
+	CHECK_EQ(groups.transfers().woken, 0u);
+}
+
 void test_standing() {
 	Cluster c(false);
 	CHECK(until([&] { return c.formed(); }, 5s));
@@ -1432,12 +1472,22 @@ void test_socket() {
 }
 } // namespace
 
+// The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
+// for the process test of the layout refusal (B47).
+int make_legacy_layout(const std::filesystem::path& data) {
+	cluster::Groups groups(data / ".xapiand" / "groups");
+	Standin legacy(groups, data / ".xapiand" / "root", cluster::Groups::legacy_root_group);
+	return legacy.records && legacy.write("a") ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+	if (argc == 3 && std::strcmp(argv[1], "legacy_layout") == 0)
+		return make_legacy_layout(argv[2]);
 	struct Case {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -55,9 +55,9 @@
 #include "database/handler.h"                    // for DatabaseHandler, committer_commit
 #include "database/pool.h"                       // for DatabasePool
 #include "engine/host_asio.h"                    // for engine::AsioHost
+#include "engine/strata/io_options.h"            // for engine::strata::posix_io_options
 #include "engine/sync.h"                         // for engine::sync_wait
 #include "database/schemas_lru.h"                // for SchemasLRU
-#include "database/shard_group.h"                // for JOURNAL_DIRECTORY
 #include "database/utils.h"                      // for RESERVED_TYPE, unsharded_path
 #include "epoch.hh"                              // for epoch::now
 #include "error.hh"                             // for error:name, error::description
@@ -304,21 +304,20 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 	  atom_sig(0)
 {
 	database_pool->set_control(&_rx->host);
-	// The journal of every index's group (cluster-release D2), in the data directory (the working one, setup()'s).
-	// Its recovery writes (a turn log's segments), so one that fails ends the start before anything is served.
+#ifdef XAPIAND_TLS
+	// The node's one journal host (docs/design/shard-group-host.md, D1): the root and every index's group, synced per
+	// --full-flush-ordering (D177). It opens once this boot is a member, or at its first group; its recovery writes (a
+	// turn log's segments), so one that fails ends the start before anything is served.
+	cluster_groups = std::make_unique<cluster::Groups>(".xapiand/groups", 1, engine::strata::posix_io_options());
 	try {
-		database_pool->set_journal(JOURNAL_DIRECTORY);
+		database_pool->set_groups(*cluster_groups);
 	} catch (const std::exception& exc) {
 		struct rlimit fsize {};
 		const bool limited = ::getrlimit(RLIMIT_FSIZE, &fsize) == 0 && fsize.rlim_cur != RLIM_INFINITY;
-		L_CRIT("The journal in {} cannot be recovered: {}{}", JOURNAL_DIRECTORY, *exc.what() ? exc.what() : "unknown error",
+		L_CRIT("The journal in {} cannot be recovered: {}{}", ".xapiand/groups", *exc.what() ? exc.what() : "unknown error",
 			limited ? strings::format(" (the process's file-size limit is {} bytes)", static_cast<unsigned long long>(fsize.rlim_cur)) : std::string());
 		throw SystemExit(EX_IOERR);
 	}
-#ifdef XAPIAND_TLS
-	// The journal host of the cluster's groups and its loops (docs/design/shard-group-host.md, D1): the host opens
-	// once this boot is a member, or at its first group.
-	cluster_groups = std::make_unique<cluster::Groups>(".xapiand/groups");
 #endif
 	_rx->autocommits = std::make_unique<control::Debounce<Endpoint>>(_rx->host,
 		control::Debounce<Endpoint>::Timing{
