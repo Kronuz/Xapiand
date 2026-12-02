@@ -13000,7 +13000,64 @@
       "worktree": ""
     },
     "datetime-isdigit": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-01T16:48:09",
+          "base": "2afe1565af2adc1474c731001f9e6ec31786c57e",
+          "blobs": {
+            "CHANGELOG.md": "100644:37ad93333396ae561c6dfe5a9856daacb424fd0e",
+            "CMakeLists.txt": "100644:0f2cb20f55062249becb737db134f4e9c7f39b6e",
+            "datetime.cc": "100644:30b7dc1308560a07163816f9f3847196cb6b27c1",
+            "datetime_math.cc": "100644:c583f2c3778c8493eab502c00357de3f1b20e151",
+            "datetime_time.cc": "100644:934e5f15be85a4e98e498220d615575c09b552e4",
+            "test/isdigit_test.cc": "100644:0687947bf7824defd099041981dfb042a3f99592",
+            "test/poison_cctype.h": "100644:e595d39bd5db446513b6b03f6f64f6b86e4ac3c7"
+          },
+          "by": "review",
+          "commit": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+          "criteria": "7476e897da405f71",
+          "diffs": {
+            "CHANGELOG.md": "f523d4f6580e76ef",
+            "CMakeLists.txt": "0c1f581832287fb3",
+            "datetime.cc": "82eda5243d6e5179",
+            "datetime_math.cc": "60c7b3d15f968b01",
+            "datetime_time.cc": "182a396d4a4579ae",
+            "test/isdigit_test.cc": "2e5cc5afae54ee05",
+            "test/poison_cctype.h": "ef245339f55a0fd4"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "./build-poison/datetime_isdigit_poison_test",
+                  "commit": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261201-164540-ce88e7",
+                  "level": "light",
+                  "seconds": 1.0,
+                  "state": "done",
+                  "what": "./build-poison/datetime_isdigit_poison_test at 7f7ce8247fe2"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "datetime.cc",
+              "datetime_math.cc",
+              "test/poison_cctype.h"
+            ],
+            "reason": "the fix adds no mechanism: datetime.cc and datetime_math.cc change only an include comment (N2), and test/poison_cctype.h is the regression test for F1, killing the cast-removed mutant (261201-164544-290fc7, abort 134)"
+          },
+          "note": "",
+          "review": "965a9dee6cb6224d926c36118f1ae64ed51186ed",
+          "reviewed": "3cfed7cac01b3dcff92335427e0084f1277beb79",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "2afe1565af2adc1474c731001f9e6ec31786c57e",
       "branch": "quest/xapiand/datetime-isdigit",
@@ -13022,7 +13079,9 @@
       ],
       "journal": "../Xapiand-wt/xapiand/datetime-isdigit",
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "",
       "needs": [],
       "provides": [],
@@ -13030,7 +13089,7 @@
       "risk": "normal",
       "status": "review",
       "title": "datetime classifies digits on unsigned chars",
-      "updated": "2026-12-01T16:35:11",
+      "updated": "2026-12-01T16:48:09",
       "worktree": "../datetime-wt/xapiand/datetime-isdigit"
     },
     "datetime-range-zone": {
