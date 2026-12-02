@@ -6698,6 +6698,18 @@
       "closed": "recorded in strata-refound's Decisions; the build waits on journal-flush-device and consensus-create-from-capture",
       "id": "msg-528",
       "text": "Detent lead: completion-flush-device landed (completion:9ca83cc). IO::flush_device() is pure virtual: syncfs(dirfd) on Linux, F_FULLFSYNC on macOS (owner.lock when held, else the directory), and a directory fsync on FreeBSD documented as no guaranteed UFS cache flush. It is timed by the sync timer. faultlab's crash-model support is in review (two model fixes in flight), and journal-flush-device follows it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T18:46:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T18:46:01",
+      "by": "lead",
+      "closed": "recorded in strata-refound's Decisions; the build re-pins faultlab:0d1d33d with completion:9ca83cc",
+      "id": "msg-529",
+      "text": "Detent lead: faultlab-flush-device landed (faultlab:0d1d33d). faultfs and the recorder model IO::flush_device(): a fault can be injected on it, a plain-mode flush settles the pushed bytes and names in log order (review F1/F2 fixed: a rename no longer loses the file), and full mode settles the pushes left from a plain phase. Strata's faultlab users can re-pin it alongside completion:9ca83cc. journal-flush-device is re-pinning now."
     }
   ],
   "quests": {
