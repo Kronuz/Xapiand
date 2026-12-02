@@ -7206,6 +7206,19 @@
       "id": "msg-564",
       "notice": "skill landed e163969c46629af1b6ca16687874fbf65e1cab4f",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:e163969 Count only live readers when merging a task"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:18:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:18:14",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: agent-campaign:e163969 installed",
+      "id": "msg-566",
+      "notice": "skill installed e163969c46629af1b6ca16687874fbf65e1cab4f",
+      "text": "campaign skill: agent-campaign:e163969 installed here, 2 commits: agent-campaign:919d7f2 Document strict drains, drain turns by campaign and the thermal wait; agent-campaign:e163969 Count only live readers when merging a task"
     }
   ],
   "quests": {
