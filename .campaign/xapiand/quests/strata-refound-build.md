@@ -55,6 +55,21 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   completes A4 (rules 2 and 3 need the open's rules). The build-test job tagged A1 proves no criterion;
   C1's evidence is T2's.
 
+- Lead (2026-12-02), on T2 round 1 (journal 7708e5b19, strata:c43ae091): three rulings.
+  1. The found under a plain-mode power cut: option (a). The found's atomicity is consensus's and
+     journal's promise (`consensus:create-from-capture`): asked of Detent, with the
+     `crash plain two power distinct` cuts 53-74. strata's rule 3 stays. Until it lands,
+     `group_refound_crash_plain` fails with that name in Blocked on, and the plain mutants run on
+     `crash plain two power equal`.
+  2. group_footprint: a high-water capacity is not a destroyed group's leftover. The test warms
+     the host to the same peak first (2x COUNT rows opened, closed and destroyed), as it warms the
+     schedulers. Then the bound stays zero for what one destroyed group leaves. The retained
+     TurnLog pools (about 20 KB at a 128-row peak) go to Detent as a many-indexes cost with
+     those numbers, and to hunt.md. The test prints the retained bytes per peak group, so the
+     number stays visible.
+  3. A5 runs as exclusive jobs under the cap, never as a local hold. Each job is 250 groups per
+     arm; four per platform give the 1,000, reported per group with the jobs' spread.
+
 ## May land early
 
 The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
