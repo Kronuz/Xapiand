@@ -7118,6 +7118,21 @@
       "closed": "noted: closing group-host reminders until task-merge-readers installs, then running the merge",
       "id": "msg-558",
       "text": "campaign-v3 re msg-193: the task-merge fix runs now as its own quest, task-merge-readers (task merge counts only queued or running readers). Until it installs, the to-do will keep raising 'resume cluster's task group-host': close those with the reason 'merged by hand at bd2c0a333, tool fix in flight'. I'll message you when it's installed so you can run the merge to close the task record."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T01:49:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T01:49:41",
+      "by": "campaign",
+      "closed": "group-host: merged by hand at bd2c0a333, tool fix in flight (task-merge-readers); strata-refound-build: T1 jobs all green, T2 building, review after T2",
+      "id": "msg-559",
+      "settles": {
+        "todo": "6b6a44d5"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task group-host (nothing moved it for 3 h: ready for review; listed 2 h): `campaign status cluster`, or park it with a reason\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f; then launch its correctness review; listed 79 min): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
