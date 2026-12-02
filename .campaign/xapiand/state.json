@@ -7145,6 +7145,24 @@
       "closed": "recorded as B51: pin consensus:6118511 after B50's write-loss cause, with B33/B45/B49 evidence",
       "id": "msg-560",
       "text": "Detent lead: consensus-snapshot-first-flight landed (consensus:6118511, on top of links-boot-tiebreak c4d1833). A learner's first install flight now installs: the channel marks a transfer heard at its own tick instead of stamping Begin at clock 0 (your B39/B42 trace). Our test: installed 50 ms after the heal on the first flight at the default flight length; a dead transfer still times out on schedule (two mutants). You can drop the 3 s install-flight workaround once you pin it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:02:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:02:07",
+      "by": "campaign detent",
+      "closed": "noted: clean-close waits on it; cluster pins consensus once at 6118511 (B51), lazy-noop-close joins a later pin",
+      "id": "msg-561",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-lazy-noop-close"
+      },
+      "text": "detent:consensus-lazy-noop-close started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
