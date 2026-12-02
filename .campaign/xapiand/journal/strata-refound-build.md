@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f
+State: working on T2 (design step 3)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,16 +16,22 @@ locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
 
 ## Next
 
-1. Jobs at strata:e7313453: group_refound_test 261202-003003-6f597f (A4); mutants
-   voters-unchecked 261202-003005-d8eaf8 and target-unchecked 261202-003007-c851fc
-   (--fails-without, A4); build-test 261202-003010-ae4a7f (tagged A1 by the verify call; it
-   does not prove C1, which is T2's). A4 stays partial until T2 adds rule 2's and rule 3's
-   refusals. Model job 261202-002402-82b347 passed at strata:fe19630e. Branch pushed.
-2. Left once the pin move is ruled (Blocked on); then T2.
+1. T2 in progress (uncommitted in the worktree): pins at consensus:4dedd18, journal:dbd0dc4,
+   completion:9ca83cc, faultlab:0d1d33d; `flush_device` in counted_io.hh, install.hh and 19
+   test IOs; Left; the D3 flushes; the open's rules 1-3; `refound_pending`, `refound_finish`;
+   C1 sweep, chained ids, open-rule refusals; docs/mechanisms/refound.md. Debugging the new
+   cases locally, then commit and queue evidence.
+
+T1's jobs at strata:e7313453 all passed: group_refound_test 261202-003003-6f597f (A4, exit 0);
+mutants voters-unchecked 261202-003005-d8eaf8 and target-unchecked 261202-003007-c851fc
+(--fails-without, A4, both killed: exit 1); build-test 261202-003010-ae4a7f (exit 0; tagged A1
+by the verify call, but it does not prove C1, which is T2's). A4 stays partial until T2's rule 2
+and rule 3 refusals. Model job 261202-002402-82b347 passed at strata:fe19630e.
 
 ## Blocked on
 
-Lead: the pin move is outside this quest's file set. `refound` through Left needs
+Nothing. (Resolved by the lead's 2026-12-02 Decision, option (b): Left and the pins moved to T2.
+The original ask follows.) The pin move is outside this quest's file set. `refound` through Left needs
 `Driver::leave` (consensus:5106335, after the current pin deb12f7b), so T1 needs the pins at
 consensus:4dedd18 / journal:dbd0dc4 / completion:9ca83cc / faultlab:0d1d33d. completion's
 `IO::flush_device()` is pure virtual (hunt.md), so the move must add it to every IO strata owns:
