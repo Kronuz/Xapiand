@@ -314,6 +314,13 @@ Runs once, when the feature is complete and before it lands.
   fence plus group 1, since a shard group can be group 1 from step 3) stand. Exit 65 gets a process
   test with its mutant: an untested user-visible refusal is a silent one.
 
+- Lead B48 (2026-12-02): consensus-links-boot-tiebreak landed at consensus:c4d1833 (msg-554): the last
+  check_boot call per peer names the boot that links; a refused newcomer leaves nothing linked on that
+  lane. snapshot-first-flight follows within the hour; the cluster pins consensus once, at that hash
+  (it contains c4d1833). That one pin move carries B33's cold x10 rerun (logging boot_refused), B45's
+  round (the root's flight back to the default, root_grow_reopened x50, the suite), and a test that
+  our check_boot holds "last call wins".
+
 ## May land early
 
 None: wire format and public behavior.
