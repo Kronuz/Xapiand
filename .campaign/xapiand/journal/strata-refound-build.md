@@ -19,8 +19,11 @@ locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
 1. Pin move committed and pushed alone at strata:74c33edc (consensus:4dedd18, journal:dbd0dc4,
    completion:9ca83cc, faultlab:0d1d33d; `flush_device` in counted_io.hh, install.hh and 19
    test IOs). Its whole build and ctest run as probe 261202-032529-3a4548 (no `--for`: verify
-   is held while State is working). No fixed op-name table and no exact pool-size assertion
-   found in strata's tests; the probe confirms.
+   is held while State is working). It failed to build: completion:9ca83cc's PosixIO API
+   (Findings). Fixed at strata:2163bb2f (tests and benches, bench/** now in the set); whole
+   tree builds locally; build and ctest probe 261202-045707-176f47 at 2163bb2f (no `--for`;
+   `campaign verify --force` was refused by the permission classifier, so a probe instead).
+   No fixed op-name table and no exact pool-size assertion found in strata's tests.
 2. T2 in progress (uncommitted in the worktree, on top of the pins): Left; the D3 flushes; the open's rules 1-3; `refound_pending`, `refound_finish`;
    C1 sweep, chained ids, open-rule refusals; docs/mechanisms/refound.md. Debugging the new
    cases locally, then commit and queue evidence.
@@ -30,6 +33,21 @@ mutants voters-unchecked 261202-003005-d8eaf8 and target-unchecked 261202-003007
 (--fails-without, A4, both killed: exit 1); build-test 261202-003010-ae4a7f (exit 0; tagged A1
 by the verify call, but it does not prove C1, which is T2's). A4 stays partial until T2's rule 2
 and rule 3 refusals. Model job 261202-002402-82b347 passed at strata:fe19630e.
+
+## Findings
+
+- Process 66237 (`group_refound_test old-open`, 3 h 17 min, killed 2026-12-02): not a wait
+  in the test. Its stack (`sample`): `main` -> `world::~world` -> `world::shut` ->
+  `inline_scheduler::run` -> `std::terminate` -> `abort`. The equal-ids case of `old-open`
+  (the old configuration opened over the new group, C2 (c)) throws out of a task during the
+  world's shutdown; `lldb --batch` stays attached to a crashed process, so the abort looked
+  like a hang. Every wait in refound_test is already bounded (400,000 steps). Fix: find the
+  throw (the refused open's teardown, or `shut` on a group whose open failed) and test it;
+  run debuggers with `--one-line-on-crash quit`, never bare `--batch`.
+- journal:dbd0dc4 / completion:9ca83cc made `PosixIOOptions::flush_mode` required and moved
+  the options before the mode (`PosixIO(dir, options, mode)`): the pin commit alone did not
+  build (probe 261202-032529-3a4548, footprint_test.cc:199). The benches and tests that build
+  a PosixIO migrate with the pins, in `FlushMode::full` (the old default synced files in full).
 
 ## Blocked on
 
