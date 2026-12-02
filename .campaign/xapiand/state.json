@@ -42069,6 +42069,37 @@
       "updated": "2026-11-21T11:27:36",
       "worktree": ""
     },
+    "traceback-name-race": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "*.cc",
+        "*.h",
+        "test/**",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../traceback",
+      "risk": "high",
+      "status": "planned",
+      "title": "traceback publishes a callstack's name with release ordering",
+      "updated": "2026-12-01T16:10:07"
+    },
     "track-c": {
       "accepted": {},
       "after": [
