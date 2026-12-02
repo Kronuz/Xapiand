@@ -285,6 +285,12 @@ Runs once, when the feature is complete and before it lands.
   N1-N4 are taken as written. The fix round settles every finding with the model, extended to the
   reads, the record's lag, path reuse and the leave calls (N3); one fix round, then build.
 
+- Lead B44 (2026-12-01): the group-host design's fix round is at Xapiand:473a2d127, with its model
+  committed at docs/design/shard-group-host/model.py (Xapiand:5badec8ce; job 261201-231348-84a4e2).
+  Q2: strata's `drop` answering with the membership in force at its index is a strata quest, opened
+  when step 4 starts and pinned here; steps 1-3 don't need it. Q1 stays with the owner, default (a)
+  with (c). Once the model job passes, the review is accepted with R1-R6 confirmed by it, and step 1 starts.
+
 ## May land early
 
 None: wire format and public behavior.
