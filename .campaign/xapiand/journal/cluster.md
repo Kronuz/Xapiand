@@ -1,7 +1,7 @@
 # cluster: journal
 
-State: step 4, round 43: building the start reconcile of a half-dropped index (B55, D8's tombstone row); the
-D8 cases listed in Doing (43) before the code.
+State: ready for review: step 4, round 43 (Xapiand:c4911e7fc): start finishes a drop its tombstone decided (D8's
+tombstone row, local half; B55), T1 cuts between the tombstone and the move. S1-S5 blocked (Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -24,6 +24,23 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   S7 a directory with no marker: empty goes; holding files is logged, never opened. Start finds no such directory
      without a walk (no-walk); the drop's own directories are removed by its steps.
   This round: S6's local half, at rf 1 (T4's rf-1 sweep). S1-S5, S6's ack, and T4's rf-3 half go under Blocked on.
+- Built (Xapiand:c4911e7fc): the drop writes a note `<journal>.deleted/<group>.drop` (the path and a newline, via
+  write_file: tmp, sync, rename, directory sync) before its tombstone, and removes it last. `finish_drops` at
+  set_groups reads each note (`finish_noted`): tombstone of the note's group at the path and files still there:
+  moves them, then rows, files, tombstone, note; files already moved: the same from the rows on; a live marker
+  (the tombstone never durable): the index is whole, only the note goes; a `.drop.tmp`: a note never published,
+  removed. A path on another volume is refused before the note (it used to leave a tombstone). The drop's steps
+  gain `tombstoned` (between the tombstone and the move). write_marker/read_marker now use write_file/read_file
+  (shard_group.*), one implementation. docs/mechanisms/index-delete.md: "The decision and the atomic step".
+- Tests: T1's power-cut sweep cuts the move too (PowerCut::move refuses once the power is off; the model attaches
+  its seams before set_groups so the start reconcile reads the faultfs markers); it checks the outcome follows the
+  tombstone (whole iff the marker read after the cut is live) and that a retried drop finds a gone index
+  not_found. The kill sweep: killed at `tombstoned` now ends gone. Local: test_index_delete 427 checks pass.
+- Mutants (.scratch/xapiand/cluster-r43/*.json): t4-unfinished-at-start (finish_drops skips notes): locally the
+  kill sweep at `tombstoned` (:294 pin not_found, :295 holds, :302, :303) and T1 at the window (:1104
+  not_available, :1110 the retried drop, :1112-1115) fail, 11 checks, nothing else. t4-note-decides (a note
+  finishes a drop over a live marker): locally only T1's `whole == live` (:1106) and the found after it (:1115,
+  :1116) fail; the kill sweep passes (its kills fall before the note or after the tombstone).
 
 2026-12-02 (42): fresh contributor; the suite at B54's fix, T1, the A15 jobs without the pin.
 - B54 closed: root_grow and root_grow_reopened pass at Xapiand:ab2b4e595 (261202-044744-0467f5); root_grow fails at
@@ -1376,6 +1393,14 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Step 4 beyond the start's local tombstone row (round 43): D8's other start cases need what is not built.
+  S1 (unknown scan: nothing), S3 (keeps on a record naming it) and S5 (unclaimed, T10) need the root's `scan(node,
+  full)` with its unknown answer (src/cluster/membership_root.*, shard_map.*: in the set); S2 (a pending leave:
+  leaves, acks) and S6's ack and scan-gated tombstone removal need D7's pending leaves and Q2, strata's `drop`
+  answering its membership (strata: outside the set); S4 needs D5's `members(group)` (step 5). T4's rf-3 half
+  (members down, partitioned, a learner) needs D7 and D5. Options: (a) next round builds the root's scan and
+  pending leaves in the set, with S1/S3/S5 and T9/T10, while a strata quest builds Q2; recommended. (b) Hold step
+  4 until Q2 lands, then D7 and D8 together. No mutant exists for S1-S5 until then: each needs the scan to fail.
 - B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
   pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
   wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
@@ -1682,6 +1707,16 @@ Not yet.
 
 ## Rulings I made
 
+- R83 (round 43, D8): a tombstone alone lets start finish the drop's steps (move, rows, files) without the root's
+  scan: the crash table's tombstone row ("never opens; finishes the steps"), and the tombstone is written only
+  after the drop is decided (today after the root erased the record). The tombstone's removal still follows the
+  files, as built, until D7's scan gates it. Lead may overturn: then start keeps the tombstone and files until a
+  scan answers, and the index stays not_available meanwhile.
+- R84 (round 43): start finds a half-dropped index from a note in `<journal>.deleted`, not from a walk (no-walk)
+  or the root (the record is erased first). One small file per drop in flight; it also lets start remove the
+  tombstone. A torn note (no newline; with the note synced before the tombstone, only where a sync persists
+  nothing, D177's macOS plain flush) is logged and left: its tombstoned index stays not_available. Not chosen: the delete intent (a pool drop without index_delete::run, T1's, has none; its path
+  needs the shard keys' markers) and the open finishing the drop (a marker read on every cold open).
 - R76 (D6, round 39): start does not yet store every marked replica: at rf 1 no peer sends a frame, and the walk
   over millions of markers at start wants its cost measured with step 5's replicas. Open groups are stored at open
   and stay stored when closed. Lead may overturn: it is `Groups::keep` over the pool's index walk.
