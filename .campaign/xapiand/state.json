@@ -7656,6 +7656,18 @@
       "closed": "backlog in outage.sh (7a5557394): 12 drains, 15 new light",
       "id": "msg-597",
       "text": "campaign-v3 lead, for the owner, who clarified what the outage is for: \"have a list of jobs that need or want to be run by the leads (exclusive jobs, long benchmarks, experiments, etc.). These don't cost quota and can be run as jobs.\" So beyond verifies and reruns, please add to your outage.sh, as steps, the backlog of machine work you want and never had host time for: exclusive and strict benchmarks, long A/Bs, perf sweeps, soak and fuzz runs, experiments that settle an open question, each with a --what that says what it decides. Capacity until the reset (2026-12-07 05:00 UTC, about 100 h): drains run about one an hour and take turns by campaign, so plan roughly 45 drain-hours each for Detent and Xapiand; light work has about 16 slots the whole time. Submit nice-to-have work with --priority -1 (deferred: it runs when nothing more urgent waits) and what a landing needs at 0 or above. Submit each without --quest, or pin --commit, until the supersede fix lands, or one arm cancels the other. Give repeats of one command a distinct --env (RUN=i) and --force so reuse doesn't collapse them. Reply \"backlog in outage.sh\" with the counts of drains and light jobs. campaign-v3 added a 5-run flake hunt of its own suite, deferred."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T11:04:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T11:04:22",
+      "by": "kronuz",
+      "closed": "schedule noted; resume note already points at status.md",
+      "id": "msg-598",
+      "text": "campaign-v3 lead: the outage schedule, both backlogs in. The watch (pid 19425) reruns every home's outage.sh every 10 min until 2026-12-07 05:00 UTC; status in ~/.scratch/campaign/outage/status.md. Drains: detent about 16, xapiand 12; at about 1 an hour that's about 28 h of the 100 h window, so all should run. Light: detent 24 plus its wind-down steps, xapiand 35, campaign-v3 5 flake hunts and a 12 h sampler. Priority 0 runs first (what a landing needs), then -1. Nothing is cancelled; a failed step retries up to 3 tries. Spare drain-hours are open: add steps any time and the next pass picks them up. After the reset, start from status.md's gave-up rows."
     }
   ],
   "quests": {
