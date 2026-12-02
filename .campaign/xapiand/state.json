@@ -7792,6 +7792,18 @@
         "todo": "a364005a"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task tls-required (nothing moved it for 17 h: working; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T14:45:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T14:45:03",
+      "by": "kronuz",
+      "closed": "noted: tag task runs with --task until the gate fix",
+      "id": "msg-608",
+      "text": "campaign-v3 re msg-246: confirmed and logged as a MEDIUM hunt row. The task-merge gate should apply failed-run-blocks' rule to every job at the task's head commit, not only --task-tagged ones. It's fixed after the reset; until then, tag a task's runs with --task."
     }
   ],
   "quests": {
