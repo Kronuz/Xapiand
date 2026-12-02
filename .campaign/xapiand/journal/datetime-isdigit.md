@@ -1,6 +1,6 @@
 # datetime-isdigit: journal
 
-State: ready for review
+State: waiting on jobs 261201-161325-53bb14 261201-161336-fd8bc7
 Quest: .campaign/xapiand/quests/datetime-isdigit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -41,3 +41,5 @@ Test: test/isdigit_test.cc (20096 byte-substituted strings, each refused, values
 ## Rulings I made
 
 Local isdig() helper in datetime_time.cc rather than a public API change.
+
+Honest note: the mutant (cast removed) still passes the test on macOS arm64: its libc isdigit tolerates negative values, and UBSan does not instrument libc. No fails-without job submitted; the test pins values, and glibc/CI platforms may differ.
