@@ -321,6 +321,12 @@ Runs once, when the feature is complete and before it lands.
   round (the root's flight back to the default, root_grow_reopened x50, the suite), and a test that
   our check_boot holds "last call wins".
 
+- Lead B49 (2026-12-02): root_grow_reopened x50 at Xapiand:609cafa92 (B46's promotion waits, the
+  3 s root flight): 2 of 50 failed, runs 25 and 32, both `CHECK(grown)` (job 261201-232746-82899b).
+  B46 removed the sleeps but not B45's cause, consensus's first-flight close. The bar at B48's pin:
+  0 of 50 with the root's flight at the default. A failure there is a new cause, root-caused before
+  any other change.
+
 ## May land early
 
 None: wire format and public behavior.
