@@ -1,12 +1,52 @@
 # cluster: journal
 
-State: step 3 partial, round 40 (B50, T12, exit 65, the four unit tests): not ready for review. The write loss
-is root-caused to completion's Darwin queue (Blocked on, with numbers); T12 56-57 B; exit 65 fixed; test_pool,
-test_node, test_shard_group and test_index_delete build. Open: the write-loss fix (library), B51's pin move and
-round, T1, D6's start stores, mutants and the A15 round ("Next for step 3").
+State: step 3 partial, round 41: blocked on lead. Steps 1-2 (Xapiand:e78d6c834) break the root's growth: root_grow
+passes at bd2c0a333 and fails at e78d6c834 and at head (Blocked on, first item). The pin move does not build (strata
+lacks IO::flush_device; consensus 6118511 needs bulk loops), parked at refs/probes/r41-pin. Committed: the root gate's
+last-call test (Xapiand:611d24603) and boot-refusal logs.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-02 (41): fresh contributor, B51's pin move and round; the lead's message (round 41): root_grow once at
+bd2c0a333 (e78d6c834's parent) and once at e78d6c834 under quiet light before any x50.
+- Pins checked on each library's main: consensus 6118511, completion 9ca83cc, journal dbd0dc4 (main's head; contains
+  0163834, a2d65da, c5260a6), datetime 7f7ce82, traceback 1335cbe, system 92a65954bb28 (system-memory-linux's landed
+  hash, already pinned). Both consensus 6118511 and journal dbd0dc4 pin faultlab 0d1d33d (main), which the move needs:
+  completion 9ca83cc makes `IO::flush_device` pure virtual and faultlab 83fbde7's io lacks it.
+- The move does not build (refs/probes/r41-pin, Xapiand:bd12bb1ad, not on the branch; log
+  .scratch/xapiand/cluster-r41/build-pin.log): (1) strata a16bd14, and strata main f833f5ef too, has three
+  journal::IO wrappers without `flush_device`: include/strata/core/counted_io.hh:152 `counted_io` (allocated at :163)
+  and include/strata/group/install.hh:203 `prefixed_io` (instantiated at :614 and :660), so every TU that includes
+  strata's group or core headers fails ("abstract class"). Outside the set (Blocked on). (2) consensus 6118511's
+  `HostTransport(loops, bulk, tls, ...)` takes 1-4,096 bulk loops beside the group loops (consensus 7731ae4: Bulk
+  connections, calls and the fetch reader move to them); node.cc:95 passes none. In the set: a bulk loop (owned by the
+  Node, which carries no group, or by Groups, a D1 question), Executors over loops then bulk loops, rpc.cc:405 and
+  :522 on `bulk_loop_of_node`, and the tests that make a HostTransport (rpc_pair.h and the like). Not built yet.
+  The commit also carries datetime's split sources (datetime.cc, _math, _calendar, _format, _time into
+  XAPIAND_SRC_LIST), test_shard_group.cc's ReadBoundIO forwarding flush_device, and B51's flight back to the default
+  (membership_root.cc `Timing{50, 150, 250, 500}`, shard_group_options without snapshot_timeout, docs).
+- The check_boot "last call wins" test: M7's root gate moved out of Membership into `RootGate`
+  (membership_admission.h/.cc: boots, cold acceptances, passing; each call answers a moved state), so its rule is
+  testable as values. `cluster_membership_gate`: hello sequences end as the last hello says, every order of two
+  hellos over {admitted, copy, cold-accepted, none}; cold and directory moves; no report without a move.
+  Membership::check_boot, the cold handler and apply call it and forward moves to `Root::pass`.
+- The lead's check (msg, round 41), root_grow once each under quiet light, test server built per commit in
+  .scratch/xapiand/cluster-r41 (logs root_grow-parent.log, root_grow-e78.log, root_grow-head.log):
+  bd2c0a333 (e78d6c834's parent): pass, 22 checks, 16.6 s, voters 1v 2v 3v 4v 5v then 1v 2v 3v.
+  e78d6c834: fail, node 2 stays a learner (voters 1v 2l to the end), never 3 voters.
+  head (611d24603's code): fail the same, 97 s, user CPU 2.7 s (not starved; load 15-25 at both runs).
+  So steps 1-2 caused it, not load. root_grow_reopened at head with B42's trace (rgr-head.log): node 2's replica
+  opens at 2.66 s as a learner (inc 2, applied 0, last 0) and stays at applied 0 for 20 s; the leader (node 1,
+  applied 8) repairs with `change rejected 2` (NotReady) every pass, and its Groups count `transfers sent 0 taken 0
+  unhosted 0 gated 0` on every node for the whole run: the leader never sends the install, and nothing reaches the
+  learner. At bd2c0a333 (B42's trace, round 37) Begin 1 was taken at +0.1 s from the open. Suspects, untested: the
+  sends path after D1's bind (sends that exist only while bound, or a group stored before `bind` re-stores it), or the
+  root at 2^64-1 in the transport's or snapshot channel's group lookups. Next: the same trace at e78d6c834 with the
+  leader's Driver outgoing messages to node 2 counted (appends and transfers), to see which layer drops them.
+- B33's log: `Node::on_boot_refused(peer, boot, reason, here)` from both ends (our check_boot refusing a peer's hello,
+  and a peer refusing this boot's hello); the server logs `cluster: boot check refused node N boot B: duplicate` and
+  `cluster: node N refused this boot B: duplicate` at warning, so the cold x10 at the pin shows every refusal.
 
 2026-12-02 (40): fresh contributor, B50 then T12, exit 65 and the unit tests. Commits Xapiand:c8dec272b (T12),
 f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for holds/delete_group), 90cfe3c19
@@ -92,13 +132,15 @@ f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for ho
   Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
 
 Next for step 3 (the next contributor):
+0. First: root-cause steps 1-2's root growth regression (Blocked on, first item; Doing 41 has the trace and the
+   suspects). Test servers for bd2c0a333 and e78d6c834 are in .scratch/xapiand/cluster-r41 (test_server-*).
 1. The write loss: its fix is completion's (Blocked on). After the lead's answer, rerun the speed gate (.scratch/
    xapiand/cluster-step3/probes/ab.sh, arms e78d6c834 head inline) at the fix.
-2. B51: move consensus to 6118511 with its own pins (it pins completion 9ca83cc and journal dbd0dc4; Xapiand pins
-   834bbbd and cf2bebb; strata a16bd14 pins completion d8b538c, journal 9c7e31c), single-write p50/p99 before and
-   after the pin; the root's install flight back to the default (membership_root.cc Timing's 3000 and
-   shard_group_options' snapshot_timeout); root_grow_reopened x50 (bar 0 of 50); B33's cold-restart x10 logging
-   boot_refused; a check_boot "last call wins" test.
+2. B51 (round 41 state): the pin move is parked at refs/probes/r41-pin (Xapiand:bd12bb1ad; cherry-pick it). It
+   builds once strata forwards `flush_device` (Blocked on) and the bulk loops are wired (Doing 41). Then, at the pin:
+   root_grow_reopened x50 (bar 0 of 50), cold_lagging x10 with the boot-refusal log lines grepped into the job's
+   output, `cluster_membership_gate`, and the single-write A/B (.scratch/xapiand/cluster-step3/probes/ab.sh; arms
+   head3 = the pre-pin code, the pin, head3 again as the A/A, under quiet strict).
 3. T1 (found and close under faultfs): marker IO through `set_marker_io` (faultlab io over a faultfs directory),
    the chain through `directory_ops` with a model that drops a directory whose parent was not synced; mutants: row
    before marker, no ancestor sync, no tombstone.
@@ -1270,6 +1312,20 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Steps 1-2 regression (round 41, the lead's check): the root no longer grows. root_grow passes at bd2c0a333 (16.6 s)
+  and fails at e78d6c834 and at head: the learner gets no append and no install for 20 s, the leader's Groups send
+  no transfer (Doing 41). This explains the cluster suite's 13 failures at e78d6c834 (job 261202-001156-2421b1) and
+  makes B49's x50 bar unmeetable until fixed. Stopped here per the lead's message: root-cause next (the Driver's
+  outgoing messages to the learner at e78d6c834), before the pin move or any x50.
+- B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
+  pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
+  wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
+  Xapiand's TUs that include them fail to compile. Options: (a) a strata quest: forward `flush_device` in both
+  wrappers and pin completion 9ca83cc, journal dbd0dc4, consensus 6118511, faultlab 0d1d33d; Xapiand then pins that
+  strata with the rest; recommended, two lines plus pins. (b) Hold B51 until strata's next pin move carries it.
+  Nothing in the set works around it. Meanwhile, in the set: consensus's bulk loops (Doing 41, item 2); ruling asked:
+  the bulk loop's owner. Recommendation: Groups (D1: the manager owns the loops the transport runs on; a Node
+  replaced by the first token keeps them), one bulk loop, its thread `JB`.
 - B50, the single-write loss (round 40, cause found, fix is a library's): Groups' AsioCompletionDriver over
   completion's BsdCompletionQueue. On Darwin a write is aio_write with SIGEV_NONE and is reaped only by the
   driver's 1 ms poll timer (bsd_completion.h:119-123, asio_completion.h:310-312). Job 261202-015250-1ca49e:
