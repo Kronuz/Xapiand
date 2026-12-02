@@ -1,14 +1,24 @@
 # cluster: journal
 
-State: waiting on jobs 261201-162654-e4078a (fix: node cases x3, root_leave_early x10, root cases),
-261201-162657-97645e (every cluster test, root_leave_early included), 261201-162701-6af206 (cold_lagging and peers
-x10), controls 261201-162710-6d1c9d (leader-none-kept), 261201-162713-788ec7 (nobody-seeds-only),
-261201-162717-8b890e (hurry-uncapped), all at Xapiand:4d786e223 (code at 29005c251). Cold restarts: cause unknown,
-not reproduced at this head (Doing (30)). B32 for the lead. Throwaway CI branch quest/xapiand/cluster-cold-probe
-may be deleted.
+State: waiting on jobs. B32 attribution at Xapiand:96a61ce85: 261201-163452-fd6e4f (client_leaves x3 at master's http
+pin eb08b59), 261201-163513-3acdc1 (the same and taken_port at the branch's pin ec273dd). At Xapiand:4d786e223 (code
+at 29005c251): 261201-162654-e4078a (fix: node cases x3, root_leave_early x10, root cases), 261201-162657-97645e
+(every cluster test), 261201-162701-6af206 (cold_lagging and peers x10), controls 261201-162710-6d1c9d
+(leader-none-kept), 261201-162713-788ec7 (nobody-seeds-only), 261201-162717-8b890e (hurry-uncapped). B32's
+taken-port case fixed (Xapiand:96a61ce85, exit 69); the client_leaves cases wait on the attribution. Cold restarts:
+cause unknown (B33: no change to cold code without a failing trace).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (31): fresh contributor; B32 and B33 read. Taken-port case expects 69 (EX_UNAVAILABLE), Xapiand:96a61ce85.
+client_leaves: CI run 46752272025 at Xapiand:8f6b55e11 fails both cases on all three Linux rows (plain, TSan,
+ASan+UBSan) the same way: test_node.cc:3249 requests_inflight stays 1 for the whole 2 s ("let the search go 2001011
+us after its client left"), :3252 cancelled metric unchanged. Deterministic, not a flake. Suspect: http 33c3f7f
+("Keep a half-closed client's response; cancel on reset or failed write"), between master's pin eb08b59 and ours
+ec273dd: EOF is a half-close now and cancels nothing; the test's `::close(fd)` with nothing unread sends a FIN, not a
+reset. http's CHANGELOG (2026-11-18) says a test that used close() as a hang-up needs a reset (SO_LINGER 0).
+Attribution jobs in State, test unchanged.
 
 2026-12-01 (30): controls run locally (in the worktree build, each mutant applied then reverted): leader-none-kept
 fails leader_none at test_node.cc:311; hurry-uncapped fails leaders_crossed (5529 keepalives in 2 s, cap 15);
