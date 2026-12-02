@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (T2's round at strata:c7bf2221: Left, the flushes, the open's rules, C1 sweep, C6 bench; plain-mode found Blocked on lead; A2 and A3's tests not built yet)
+State: ready for review (T2 round 1 at strata:c43ae091; the plain-mode found and group_footprint's leftover Blocked on lead; A2 and A3's tests not built yet)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,10 +17,11 @@ T2 (design step 3) round 1 at strata:c7bf2221, pushed:
 - strata:cff9d804 docs/mechanisms/refound.md (A6).
 - strata:fed2e8f9 the sweep made non-vacuous (Findings); plain mutants on a passing case.
 - strata:c7bf2221 bench/refound/refound_cost.cc (C6).
+- strata:c43ae091 reopen_damaged fixed after the pin move (msg from the lead; Findings).
 Commits 1 and 2 each built `group_refound_test` in a scratch worktree (commit 2's build was cut
 short when I removed that worktree; its headers equal HEAD's, which builds whole).
 
-Local (quiet light, strata:c7bf2221 tree): `group_refound_test` 45 cases ok; `crash full` 16
+Local (quiet light, strata:c7bf2221 tree): the seven C1 mutants each killed (exit 1); `group_refound_test` 45 cases ok; `crash full` 16
 configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails at journal cuts
 53-74 (Blocked on); bench smoke, 8 groups, ok.
 
