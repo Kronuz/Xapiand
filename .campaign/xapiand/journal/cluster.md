@@ -1,7 +1,10 @@
 # cluster: journal
 
-State: ready for review (round 42): T1 and the A15 tests without the pin, with their mutants (Next for step 3,
-item 3). B54 closed; suite at its fix 81 of 82, the failure root-caused (R82).
+State: step 3 partial, round 42: waiting on jobs 261202-060430-8c6245 (A15 tests at Xapiand:4438d4df8: T1, T5,
+T6, T7, T12, B47, must pass) and the mutants, each must fail: 060437-847de0 t1-row-before-marker, 060445-815567
+t1-no-ancestor-sync, 060453-410160 t1-no-tombstone, 060500-277605 t5-root-at-1, 060507-a90fa3 t6-node-owned-host,
+060514-a8e4dd t12-grouptable, 060521-1a736f t7-journal-unrefused, 060528-59e354 b47-exit-70 (all 261202-).
+B54 closed; suite at its fix 81 of 82, the failure root-caused (R82). Pin move waits on strata (B54).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
