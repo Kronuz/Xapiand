@@ -83,6 +83,9 @@ Gate: the suite (`build-test`), the process tier (`e2e`, `cluster`), `no-walk` a
   losing none of those (m9, job 261120-125810-f56d46).
 - A14 Joins under load (M4): the join cap holds (64 at once, 8 per source, slowed past 10 a second
   from one source); a joiner killed after the root commits it comes back as the same node.
+- A15 One group host (D190, docs/design/shard-group-host.md): each of the design's tests T1-T12
+  passes at the landed code, and each one's mutant fails it (`--fails-without`); the layout refusal
+  exits 65 in a process test.
 
 ## Tasks
 
@@ -304,6 +307,12 @@ Runs once, when the feature is complete and before it lands.
   node a voter, read from the node), with a deadline, and no fixed sleep. Xapiand:a8299fc43 (the
   journal host opens once the node is a member, cutting 1.4-2.5 s from a learner's first open) stays:
   it fits D1 (the manager owns the host, independent of the transport) and step 1 subsumes it.
+
+- Lead B47 (2026-12-02), on steps 1-2 (Xapiand:e78d6c834): the group host's tests are A15, not
+  A6 or A7; T5 and T6 are retagged at the next round. R73 (the host opens at membership or at the
+  first hosted group, so a refused copy writes no `.xapiand/groups`) and R74 (the refusal keys on the
+  fence plus group 1, since a shard group can be group 1 from step 3) stand. Exit 65 gets a process
+  test with its mutant: an untested user-visible refusal is a silent one.
 
 ## May land early
 
