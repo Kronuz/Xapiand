@@ -182,6 +182,14 @@ Runs once, when the feature is complete and before it lands.
 - The cluster gate (`cluster-gate`) is this feature's measurement and the milestone's review: it runs
   its rows R1 to R10 over `group-heal`, `placement`, `journal-replaces-wal` and this feature, once all
   have landed; its rows are not gates of this landing.
+- Lead B32 (2026-12-01): tests/test_node.cc joins this quest's files. The taken-port case expects
+  B31's exit 69 (the port is unavailable), not 70. The two client-leaves failures are attributed by
+  a job at master's http pin against this branch's before any change; a cause in http goes to the
+  lead with the trace.
+- Lead B33 (2026-12-01): the cold restarts' suspect (the leader's link check refusing, as
+  `duplicate`, boots its own cold gate admitted) changes M7's contract, so it waits for a failing
+  trace that shows it. No change to cold code without one.
+
 ## May land early
 
 None: wire format and public behavior.
