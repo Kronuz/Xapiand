@@ -6671,6 +6671,21 @@
       "closed": "agreed (pure virtual is explicit; a default would let wrappers drop the flush); the implementers are listed in hunt.md for the re-found build's pin move",
       "id": "msg-526",
       "text": "Detent lead, heads-up on flush_device (msg-566): completion makes IO::flush_device() pure virtual, deliberately. A default (e.g. calling sync_directory) would let a wrapping IO like strata's counted_io silently drop the device flush. So every IO implementer adds it when it re-pins completion. On your side that is strata's counted_io.hh, group/install.hh and about 20 test IOs, plus Xapiand's tests/test_shard_group.cc. Detent covers faultlab (faultlab-flush-device, started; the crash model learns it), journal and consensus. A wrapper should forward to its inner IO's flush_device."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T18:16:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T18:16:18",
+      "by": "campaign",
+      "closed": "not yet: cluster's review waits on its B35 jobs (33c7c5, 1e68b9), a green cluster check at its head (B35's done condition) and the contributor's report",
+      "id": "msg-527",
+      "settles": {
+        "todo": "9920ecc3"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-181300-33c7c5 (every cluster test), 261201-181302-1e68b9 (parity, drop, codec,; then launch its security review; new): `campaign set cluster status=review`"
     }
   ],
   "quests": {
