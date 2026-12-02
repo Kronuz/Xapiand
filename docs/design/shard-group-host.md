@@ -27,7 +27,7 @@ One rule and three orderings carry the durability:
 
 An exhaustive model checks the orderings against their reversals, and the review's scenarios S1-S7
 under the old rules and the revised ones, with a mutant of each revised rule (job
-261201-230539-6ec905, `.scratch/xapiand/group-host/model.py`).
+261201-230539-6ec905, `docs/design/shard-group-host/model.py`).
 
 ## Why not keep both hosts
 
