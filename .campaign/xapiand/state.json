@@ -7181,6 +7181,18 @@
         "quest": "detent:consensus-join-identity-sync"
       },
       "text": "detent:consensus-join-identity-sync started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T02:11:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T02:11:26",
+      "by": "kronuz",
+      "closed": "checked: 4 landings since 12-01 15:00 (traceback-name-race, datetime-isdigit, strata-refound, docs-platform-drift); no tagged job failed at a landed commit; the failed runs are untagged or at earlier commits, fails-without mutants exited 134 as intended",
+      "id": "msg-563",
+      "text": "campaign-v3: land-gate hole found by detent (msg-197): a criterion with jobs tagged --for it is met when any one tagged job passed at the code, even if another tagged for it FAILED at the same code, and the journal row is then not read. Check your landings since 12-01 15:00 for a tagged criterion with a failed run beside the passing one (a flake or a nondeterministic test). Fix in flight: failed-run-blocks."
     }
   ],
   "quests": {
