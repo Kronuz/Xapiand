@@ -1,13 +1,37 @@
 # cluster: journal
 
-State: blocked on consensus:4cd5f91 landing (B45). Waiting on jobs at Xapiand:81533b336 (code b185cf523, B46):
-261201-233255-cc80e3 (every cluster test; root growth stays slow until 4cd5f91). Queued earlier at 609cafa92 (code
-a8299fc43, B42): 261201-232746-82899b (root_grow_reopened x50), mutant 261201-232749-06aa88 (refs/mutants/b42-lazy-host:
-root_grow must fail); suite 261201-232758-f9b58c superseded. Next round at the hash: the pin move, the root's flight
-back to the default, root_grow_reopened x50 and the suite.
+State: ready for review: shard-group host steps 1 and 2 (D2, D1) at Xapiand:e78d6c834. B45 (consensus:4cd5f91) still
+not landed: root growth stays slow. Earlier rounds' jobs (B46 suite 261201-233255-cc80e3, B42 x50 261201-232746-82899b,
+mutant 261201-232749-06aa88) ran or run at older heads.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
+- D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
+  fence (records with state, no row for the root's id) and, when the host holds group 1 (`Groups::holds`), throws
+  `cluster::LayoutRefused` naming DUMP and RESTORE; the manager maps it to EX_DATAERR (65). RootRecords takes its
+  group id as a last constructor argument (default the root's) so a test opens a shard stand-in at group 1.
+- D1: the manager owns `cluster::Groups(".xapiand/groups")` (under XAPIAND_TLS until tls-required merges), passed
+  through `ServerOptions::groups`. Groups owns its loops (threads); the Node runs its transport, RPC and membership
+  on them, `bind`s at start (per loop: transport pointer, deliveries, sends, every hosted group re-stored) and
+  `unbind`s at stop (sends dropped, gates and heard senders cleared). Node::stop no longer stops loops: after the
+  drains it runs one step on each loop twice, then destroys its parts. The manager resets the server, then the
+  groups, after the pool. NodeOptions loses `journal` and `loops`.
+- a8299fc43 folded: one `Groups::open()` (idempotent) opens the host; the Node calls it on its writer thread at
+  membership (`open_host`, was `prepare_host`), and `loop_of`/`chore` call it at a first hosted group. No
+  `Groups::start`/`prepare`. See ruling R73 for why the host does not open at the manager's construction.
+- Tests (tests/cluster/test_cluster_node.cc, `Standin`: a lone-voter RootRecords at a chosen id on a Groups):
+  T5 `cluster_server_root_id`: the root and a group-1 stand-in on one host both open and commit; then a host with
+  the root's records at group 1 (made by a stand-in at group 1 in the root's directory) refuses with the remedy.
+  T6 `cluster_server_first_token`: a closed founder's Node with a group-1 stand-in open; 50 writes posted, the Node
+  replaced by an open one on the same Groups: all 50 commit, the stand-in stays leader at incarnation 1, a later
+  write commits, the root leads again. Mutants: refs/mutants/d2-root-at-1 (Xapiand:785aa6646, root_group = 1) and
+  refs/mutants/d1-node-owned-host (Xapiand:491dac9e0, Node::stop also stops the Groups).
+- Local (quiet light, build/): root_id, first_token, root, join, placement, crossed, clusters pass; cluster_shard_map
+  12 of 12. harness/async_check.py --strict: 0 unclassified (index_delete.cc "shrunk" rows are not this round's).
+- Not done here: a process-level exit-65 test (the layout needs a group-1 root; the unit test checks the refusal,
+  the manager's catch is three lines). Step 3 is the next launch.
 
 2026-12-01 (37): fresh contributor, B42 only. Trace Xapiand:ffb416a58 (each replica's Driver state, installs and
 the leader's last repair step; Groups' transfer frames: sent, taken, unhosted, gated), sampled every 100 ms by
@@ -1427,6 +1451,18 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R73 (D1, round 38): the manager owns `Groups`, but its host does not open at construction. M7's process tests
+  (A11: "the copy opens no journal host", test_cluster_process.py:976 and :1051) require a refused copy to create
+  no `.xapiand/groups`, and B46 keeps a8299fc43's open-at-membership. One path: `Groups::open()`, from the Node at
+  membership or from the first hosted group. Step 3's start (D6: store every marked replica, open none) fits it.
+- R74 (D2/N2, round 38): the refusal keys on strata's fence plus a host row for group 1, not on "the host holds
+  group 1" alone: from step 3 a shard group is group 1 (placement's first id), so a bare group-1 check would refuse
+  every node holding the first index. A crash between the root's incarnation file and its group row leaves records
+  without state, which strata does not fence, so it is not refused.
+- R75 (T6's mutant, round 38): "a Node-owned host" is modelled as Node::stop also stopping the Groups (the host's
+  lifetime ends with the Node, as before D1). T6 exits 1 at once when the host closed with the Node, since the
+  stand-in cannot be closed after.
 
 - B42 (Xapiand:a8299fc43): a hosting node opens its journal host in the background once it is a member, not at its
   first hosted group. M7's rule is "nothing opened before admission"; it still holds (admitted, or listed without
