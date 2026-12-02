@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,35 +9,67 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Round 1 code done at traceback:c6a9178 (quest/xapiand/traceback-name-race). Mutant commit
+traceback:1bc0199 on local branch mutant/traceback-name-race-relaxed (claim CAS and pthread
+publish relaxed).
 
 ## Next
 
-1. <step>
+1. Submit A1 (verify), A2 (TSan churn test at the head) and the A2 mutant (--fails-without at
+   traceback:1bc0199); push the branch (CI is A3).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <pending> |
+| A2 | <pending> |
+| A3 | CI green at the head |
+
+Local iteration (not evidence), macOS x86-64 AppleClang TSan, build-tsan: fix clean (2598 dumps,
+7650 churn names checked, 0 warnings); mutant reported 4 races (buffer write in churn_worker vs
+the dump-side read); original code ee5debb reported the plain `name` race at traceback.cc:825 vs
+:1001. A first test version formatted names with snprintf and deadlocked under TSan on macOS
+(locale lock vs SIGUSR2); the test writes names by hand now.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+`ThreadInfo::name` is `std::atomic<const char*>` and is the slot's claim: a null name marks a free
+slot; `claim_slot()` takes it by a CAS (acq_rel) on the name, zeroes the counts relaxed, and
+publishes `pthread` with release. `dump_callstacks()` loads `pthread` and `name` with acquire, so
+a dump that sees a live pthread sees its name (or `?` if a concurrent deregister cleared it).
+`deregister_thread()` clears counts, then `pthread` (release), then `name` (release), which frees
+the slot. Test: `test_name_churn` in test/hooks_test.cc. CHANGELOG 2026-12-01.
+
+## Fields the dumper reads from another thread's slot (the class)
+
+| Field | Writer | Reader (dump_callstacks) | Ordering |
+|---|---|---|---|
+| pthread | claim_slot (release), deregister (release) | acquire (was relaxed) | publishes name and zeroed counts |
+| name | claim_slot CAS acq_rel, deregister release | acquire (was plain) | fixed: was a plain field |
+| errnum | claim_slot relaxed (published by pthread), dumpers' pthread_kill result release, deregister release | acquire | atomic; dumpers race benignly on it |
+| snapshot_frames / snapshot[] | callstacks_snapshot: relaxed elements, release count | acquire count, relaxed elements | ordered; a concurrent snapshot can mix rounds (atomics, no race) |
+| callstack_frames / callstack[] | signal handler on the owner: relaxed elements, release count | acquire count, relaxed elements | ordered |
+| req | handler release | seq_cst load | ordered |
+
+callstacks_snapshot() and the broadcast loops load `pthread` relaxed; they read only atomics
+with their own acquire and never the name, so they stay as they are.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Name-as-claim instead of "atomic name stored after the CAS": the old reuse path published the
+  pthread by CAS and wrote the name after, so a dump could see a live slot without its name; the
+  outcome asks for the store to happen before the publication. Claiming by the name's CAS lets the
+  pthread release store be the single publication.
+- Same class, fixed here: a reuser scanning [0, high) could CAS-claim the slot an extender had
+  just reserved by fetch_add (pthread still 0) and both owned it. Both paths now claim through
+  claim_slot(); an extender that loses its fresh slot scans again.
+- A null name registers as "?", the string the dump already printed for it (the claim needs a
+  non-null name). traceback.h's API is unchanged.
+- The mutant makes both publishing operations relaxed (the claim CAS and the pthread store):
+  either one alone still orders the name for the dump (acquire on both loads), so relaxing one is
+  not a bug.
