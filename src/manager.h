@@ -52,7 +52,7 @@
 class MsgPack;
 
 namespace http { class HttpAsioService; }
-namespace cluster { class Server; struct ServerMember; }
+namespace cluster { class Groups; class Server; struct ServerMember; }
 namespace engine { class AsioHost; }
 class DatabasePool;
 class SchemasLRU;
@@ -119,6 +119,9 @@ public:
 	std::unique_ptr<http::HttpAsioService> http_service;
 	int http_port = 0;
 
+	// The journal host every consensus group runs on (docs/design/shard-group-host.md, D1): it outlives the
+	// cluster side, whose Node runs on its loops.
+	std::unique_ptr<cluster::Groups> cluster_groups;
 	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
 	std::unique_ptr<cluster::Server> cluster_server;
 	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped

@@ -43,6 +43,7 @@
 
 #include <asio/steady_timer.hpp>
 
+#include "cluster/groups.h"           // for Groups
 #include "cluster/membership_node.h"  // for Root
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
@@ -78,10 +79,11 @@ class RootRecords final : public Root {
   public:
 	// `home` is the membership's loop: Root's calls and `done` run there; `work` is a thread off
 	// the loops, where a replica is opened as a joiner or dropped. `cluster` names the group, which
-	// `groups` hosts; `directory` holds this node's replica: its incarnation and records' index.
+	// `groups` hosts as `group` (the root's id; a test opens a stand-in at another); `directory`
+	// holds this node's replica: its incarnation and records' index.
 	RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
 				asio::any_io_executor home, asio::any_io_executor work,
-				std::chrono::milliseconds refresh = std::chrono::milliseconds(250));
+				std::chrono::milliseconds refresh = std::chrono::milliseconds(250), Groups::GroupId group = Groups::root_group);
 	~RootRecords() override;
 	RootRecords(const RootRecords&) = delete;
 	RootRecords& operator=(const RootRecords&) = delete;
@@ -89,7 +91,8 @@ class RootRecords final : public Root {
 	// Blocking, from a thread that is not a loop, once the loops and `groups` run, before start()
 	// and before the membership starts: reopens the replica `directory` holds, recovering what its
 	// journal holds, or with `found` and none held founds the root as its lone voter (incarnation
-	// 1); a lone voter's records are read once, so Root answers from them at once.
+	// 1); a lone voter's records are read once, so Root answers from them at once. Throws
+	// LayoutRefused when the host holds the root at group 1 (the layout before D2).
 	void open(bool found);
 	// On the home loop: the root's members as the applied directory names them. Named with no
 	// replica here, this node opens one as a joiner; holding one it is not named by, it drops it.
@@ -125,7 +128,7 @@ class RootRecords final : public Root {
 	ColdAnswer cold(NodeId node, std::uint64_t number) override;
 	std::vector<NodeId> peers() const override { return peers_; }
 	void pass(NodeId node, bool open) override;
-	// Before the loops run, with M7 on: the root's frames pass only from nodes pass() opens.
+	// Once the transport is bound, with M7 on: the root's frames pass only from nodes pass() opens.
 	void gate();
 	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) override;
 
@@ -193,6 +196,7 @@ class RootRecords final : public Root {
 	void changed();
 
 	Groups& groups_;
+	Groups::GroupId group_id_;
 	std::filesystem::path directory_;
 	kronuz::consensus::Identity cluster_;
 	std::unique_ptr<Group> group_;  // the home loop's once started

@@ -93,13 +93,12 @@ struct Root {
 		close();
 		std::filesystem::remove_all(dir);
 	}
-	// The group rides the home loop, which runs before it opens and after it closes.
+	// The home loop runs before the group opens and after it closes; the group runs on the host's loop.
 	void open() {
 		io.restart();
 		work.emplace(io.get_executor());
 		thread = std::thread([this] { io.run(); });
-		groups = std::make_unique<cluster::Groups>(dir / "journal", std::vector<task::asio_scheduler*>{&scheduler});
-		groups->start();
+		groups = std::make_unique<cluster::Groups>(dir / "journal");
 		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor(), io.get_executor());
 		records->open(true);
 		records->start();
@@ -109,7 +108,6 @@ struct Root {
 			return;
 		records->close();
 		records.reset();
-		groups->stop();
 		groups.reset();
 		work.reset();
 		io.stop();

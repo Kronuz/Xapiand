@@ -37,6 +37,8 @@
 
 namespace cluster {
 
+class Groups;
+
 inline constexpr std::uint16_t default_cluster_port = 9880;
 
 // One node of the directory as this node applied it (`GET /`'s `nodes`).
@@ -63,6 +65,7 @@ struct ServerOptions {
 	std::string name, http;                   // as this node's keepalive reports them
 	std::string cluster;                      // the cluster's name, as a founding records it
 	std::string root;                         // the root group's directory, held by node 1
+	Groups* groups = nullptr;                 // the journal host every group runs on (D1): the manager's, outliving the server
 	std::uint64_t boot = 0;                   // this process start's random id
 	// M7: a boot refused after it ran (`duplicate`: another boot of this node was admitted while it
 	// was cut off), on a cluster loop: the server must stop and exit nonzero naming `line`.

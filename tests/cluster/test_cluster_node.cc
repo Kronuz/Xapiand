@@ -140,13 +140,17 @@ void choose_interface() {
 }
 
 struct Member {
+	std::unique_ptr<cluster::Groups> groups;  // the process's journal host: it outlives the node
 	std::unique_ptr<cluster::Node> node;
 	std::mutex mutex;
 	std::vector<std::pair<membership::Transition, steady::time_point>> standings;
 	std::vector<membership::Refusal> refusals;
 
-	void begin(cluster::NodeOptions o) {
-		node = std::make_unique<cluster::Node>(std::move(o));
+	// A process start: its journal host (none for an empty `journal`), then its node.
+	void begin(cluster::NodeOptions o, const std::filesystem::path& journal = {}) {
+		end();
+		groups = std::make_unique<cluster::Groups>(journal);
+		node = std::make_unique<cluster::Node>(*groups, std::move(o));
 		node->on_standing = [this](const membership::Transition& t) {
 			std::lock_guard hold(mutex);
 			standings.emplace_back(t, steady::now());
@@ -156,6 +160,11 @@ struct Member {
 			refusals.push_back(r);
 		};
 		node->start();
+	}
+	// A process stop.
+	void end() {
+		node.reset();
+		groups.reset();
 	}
 	std::size_t members() { return node->at_home([&] { return node->membership().directory().size(); }); }
 	std::uint64_t version() { return node->at_home([&] { return node->membership().version(); }); }
@@ -202,10 +211,8 @@ struct Cluster {
 		o.http = "127.0.0.1:" + std::to_string(8880 + n);
 		o.dial = 1s;
 		o.boot = 1000 + n;
-		if (n == 1 || replicas) {
+		if (n == 1 || replicas)
 			o.root = dir / ("root" + std::to_string(n));
-			o.journal = dir / ("journal" + std::to_string(n));
-		}
 		if (n == 1) {
 			o.found_root = true;
 			o.port = port1;
@@ -216,12 +223,14 @@ struct Cluster {
 			o.multicast = multicast();
 		return o;
 	}
+	// Node n's journal host: none for a node that hosts no group.
+	std::filesystem::path journal(NodeId n) const { return n == 1 || replicas ? dir / ("journal" + std::to_string(n)) : std::filesystem::path(); }
 	void start(NodeId n) {
-		nodes[n - 1].begin(options(n));
+		nodes[n - 1].begin(options(n), journal(n));
 		if (n == 1)
 			port1 = nodes[0].node->port();
 	}
-	void stop(NodeId n) { nodes[n - 1].node.reset(); }
+	void stop(NodeId n) { nodes[n - 1].end(); }
 	Member& operator[](NodeId n) { return nodes[n - 1]; }
 	bool formed(std::uint64_t version = 0) {
 		for (NodeId n = 1; n <= size; ++n)
@@ -261,7 +270,7 @@ struct Cluster {
 	}
 	~Cluster() {
 		for (auto& m : nodes)
-			m.node.reset();
+			m.end();
 		std::error_code ignored;
 		std::filesystem::remove_all(dir, ignored);
 	}
@@ -355,13 +364,13 @@ void test_crossed() {
 	o3.port = p3;
 	o2.seeds = {{"127.0.0.1", p3}, {"127.0.0.1", p1}};
 	o3.seeds = {{"127.0.0.1", p2}, {"127.0.0.1", p1}};
-	c[2].begin(std::move(o2));
-	c[3].begin(std::move(o3));
+	c[2].begin(std::move(o2), c.journal(2));
+	c[3].begin(std::move(o3), c.journal(3));
 	// They reach each other, which knows no leader, while node 1 is down.
 	std::this_thread::sleep_for(2s);
 	CHECK_EQ(c[2].leader(), 0u);
 	CHECK_EQ(c[3].leader(), 0u);
-	c[1].begin(std::move(o1));
+	c[1].begin(std::move(o1), c.journal(1));
 	c.port1 = p1;
 	if (!until([&] { return c.formed(); }, 10s)) {
 		c.dump("crossed");
@@ -720,6 +729,122 @@ void test_root_leave_early() {
 	root_leave_of(3, false);
 }
 
+// A consensus group on a process's journal host beside the root, as an index's shard group is
+// (shard-group-host D1): a lone voter at `group` holding its records in `directory`, on its own
+// home and work threads.
+struct Standin {
+	asio::io_context home, work;
+	asio::executor_work_guard<asio::io_context::executor_type> home_guard = asio::make_work_guard(home),
+																work_guard = asio::make_work_guard(work);
+	std::thread home_thread{[this] { home.run(); }}, work_thread{[this] { work.run(); }};
+	std::unique_ptr<membership::RootRecords> records;
+	std::atomic<NodeId> next{10};  // each write records a node of its own
+
+	Standin(cluster::Groups& groups, const std::filesystem::path& directory, cluster::Groups::GroupId group) {
+		try {
+			records = std::make_unique<membership::RootRecords>(groups, directory, 1, cluster_id('X'), home.get_executor(),
+																work.get_executor(), 250ms, group);
+			records->open(true);
+			records->start();
+		} catch (const std::exception& e) {
+			std::fprintf(stderr, "group %llu did not open: %s\n", static_cast<unsigned long long>(group), e.what());
+			records.reset();
+		}
+	}
+	// Posts a write at its leader; the future answers the version it committed at, or nullopt.
+	std::future<std::optional<std::uint64_t>> post(const std::string& name) {
+		auto p = std::make_shared<std::promise<std::optional<std::uint64_t>>>();
+		auto f = p->get_future();
+		const NodeId n = next++;
+		membership::Root::Record r{name, "127.0.0.1:" + std::to_string(8000 + n), "127.0.0.1:" + std::to_string(9000 + n), {}};
+		r.pin.fill(static_cast<unsigned char>(n));
+		asio::post(home, [this, n, r, p] { records->record(n, r, [p](std::optional<std::uint64_t> v) { p->set_value(v); }); });
+		return f;
+	}
+	bool write(const std::string& name) {
+		auto f = post(name);
+		return f.wait_for(10s) == std::future_status::ready && f.get().has_value();
+	}
+	void close() {
+		if (records)
+			records->close();
+		records.reset();
+	}
+	~Standin() {
+		close();
+		home_guard.reset();
+		work_guard.reset();
+		home_thread.join();
+		work_thread.join();
+	}
+};
+
+// T5 (shard-group-host D2): the root and the first index's shard group, placement's first id 1, on
+// one journal host both open and commit; a host holding the root at group 1, the layout before D2,
+// is refused naming the remedy (the server exits 65 on it).
+void test_root_id() {
+	Cluster c(false, false, 1);
+	c.start(1);
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	{
+		Standin shard(*c[1].groups, c.dir / "shard", cluster::Groups::legacy_root_group);
+		CHECK(shard.records != nullptr);
+		CHECK(shard.records && shard.write("a"));
+		CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	}
+	c.stop(1);
+
+	const auto root = c.dir / "root1";
+	std::filesystem::remove_all(root);
+	std::filesystem::remove_all(c.journal(1));
+	{
+		cluster::Groups groups(c.journal(1));
+		Standin legacy(groups, root, cluster::Groups::legacy_root_group);
+		CHECK(legacy.records && legacy.write("a"));
+	}
+	std::string refused;
+	try {
+		c.start(1);
+	} catch (const cluster::LayoutRefused& e) {
+		refused = e.what();
+	}
+	std::printf("root_id: %s\n", refused.c_str());
+	CHECK(refused.find("at group 1") != std::string::npos);
+	CHECK(refused.find("RESTORE") != std::string::npos);
+}
+
+// T6 (shard-group-host D1): a founder's first token replaces its closed Node with an open one on
+// the same journal host (Server::open_port): a group open beside the root never closes, and the
+// writes in flight through the swap commit.
+void test_first_token() {
+	Cluster c(false, false, 1);
+	auto closed = c.options(1);
+	closed.closed = true;
+	c[1].begin(std::move(closed), c.journal(1));
+	auto& groups = *c[1].groups;
+	Standin shard(groups, c.dir / "shard", 1);
+	CHECK(shard.records && shard.write("a"));
+	std::vector<std::future<std::optional<std::uint64_t>>> inflight;
+	for (int i = 0; i != 50; ++i)
+		inflight.push_back(shard.post("w" + std::to_string(i)));
+	c[1].node.reset();
+	if (!groups.opened()) {
+		std::fprintf(stderr, "first_token: the journal host closed with the node\n");
+		std::_Exit(1);  // its groups are gone: nothing below can run
+	}
+	c[1].node = std::make_unique<cluster::Node>(groups, c.options(1));
+	c[1].node->start();
+	CHECK(c[1].node->port() != 0);
+	std::size_t committed = 0;
+	for (auto& f : inflight)
+		committed += f.wait_for(10s) == std::future_status::ready && f.get().has_value();
+	CHECK_EQ(committed, inflight.size());
+	const auto replica = shard.records->replica();
+	CHECK(replica && replica->leader && replica->incarnation == 1);
+	CHECK(shard.write("b"));
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+}
+
 void test_standing() {
 	Cluster c(false);
 	CHECK(until([&] { return c.formed(); }, 5s));
@@ -825,7 +950,7 @@ void test_placement() {
 
 	// A join: node 4 takes a shard of the next index, and every node reads it so.
 	Member fourth;
-	fourth.begin(c.options(4));
+	fourth.begin(c.options(4), c.journal(4));
 	CHECK(until([&] { return c[1].members() == 4u && fourth.leader() == 1u; }, 5s));
 	const Record b = await(loop, c[3].node->shard_map().create("b", 4, 1));
 	CHECK(b.has_value() && nodes_of(*b).contains(4));
@@ -874,10 +999,9 @@ void test_join() {
 	{
 		auto o = options(founded.identity, "one");
 		o.root = dir / "root";
-		o.journal = dir / "journal";
 		o.founding = founded.record;
 		o.found_root = true;
-		one.begin(std::move(o));
+		one.begin(std::move(o), dir / "journal");
 	}
 	const auto seeds = std::vector<cluster::PeerAddress>{{"127.0.0.1", one.node->port()}};
 	const auto issue = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) {
@@ -1017,12 +1141,11 @@ void test_joincap() {
 		o.name = name;
 		o.dial = 1s;
 		o.root = dir / name;
-		o.journal = dir / (std::string(name) + ".journal");
 		o.founding = founded.record;
 		o.found_root = true;
 		if (joins)
 			o.joins = *joins;
-		m.begin(std::move(o));
+		m.begin(std::move(o), dir / (std::string(name) + ".journal"));
 	};
 	const auto settle = [](const kronuz::consensus::transport::JoinService& pool, std::size_t n, std::chrono::milliseconds limit = 5s) {
 		return until([&] { return pool.serving() == n; }, limit);
@@ -1159,10 +1282,9 @@ void test_clusters() {
 		o.name = root;
 		o.dial = 1s;
 		o.root = dir / root;
-		o.journal = dir / (std::string(root) + ".journal");
 		o.founding = f.record;
 		o.found_root = true;
-		m.begin(std::move(o));
+		m.begin(std::move(o), dir / (std::string(root) + ".journal"));
 	};
 	start(one, a, "root-a");
 	start(two, b, "root-b");
@@ -1315,7 +1437,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -51,8 +51,6 @@ namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
-constexpr cs::GroupId root_group = 1;
-
 // Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
 template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
 	std::promise<T> p;
@@ -340,6 +338,7 @@ struct RootRecords::Group {
 	using index_type = group_type::index_type;
 
 	Groups& groups;
+	cs::GroupId id;
 	sg::loop* loop;
 	strata::byte_budget storage{std::uint64_t(1) << 30};
 	std::unique_ptr<jn::IO> directory;
@@ -356,12 +355,12 @@ struct RootRecords::Group {
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
-	Group(Groups& groups_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
-		: groups(groups_), loop(&groups_.loop_of(root_group)), self(self_), incarnation(incarnation_), cluster(cluster_),
+	Group(Groups& groups_, cs::GroupId id_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
+		: groups(groups_), id(id_), loop(&groups_.loop_of(id)), self(self_), incarnation(incarnation_), cluster(cluster_),
 		  chore(groups_.chore()) {
 		std::filesystem::create_directories(root / "records");
 		group_type::config c;
-		c.id = root_group;
+		c.id = id;
 		c.options.configuration.local = incarnation;
 		if (incarnation == 1) {
 			c.options.configuration.voters = {1};
@@ -408,14 +407,14 @@ struct RootRecords::Group {
 		co_await group->open();
 		co_await task::schedule_on{loop->scheduler()};
 		auto* g = group.get();
-		groups.store(root_group, incarnation, open_frame(), [g](std::string_view name) { return g->serve(name); });
+		groups.store(id, incarnation, open_frame(), [g](std::string_view name) { return g->serve(name); });
 	}
 
 	// The transport stops carrying it, then it closes at a checkpoint; `erase` then deletes its
 	// journal rows, so another incarnation can open here later.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
-		groups.forget(root_group);
+		groups.forget(id);
 		std::exception_ptr failed;
 		try {
 			co_await group->close();
@@ -424,7 +423,7 @@ struct RootRecords::Group {
 		}
 		co_await task::schedule_on{loop->scheduler()};
 		if (erase) {
-			groups.erase(root_group);
+			groups.erase(id);
 		}
 		if (failed) {
 			std::rethrow_exception(failed);
@@ -434,7 +433,7 @@ struct RootRecords::Group {
 	// Whether this replica is the lone voter: it elects itself, with nobody to hear from.
 	task::task<bool> alone() {
 		co_await task::schedule_on{loop->scheduler()};
-		const auto state = loop->driver().state(root_group);
+		const auto state = loop->driver().state(id);
 		co_return state && cs::voter_count(state->membership) == 1 && cs::find_member(state->membership, incarnation) &&
 			cs::voting(cs::find_member(state->membership, incarnation)->role);
 	}
@@ -443,7 +442,7 @@ struct RootRecords::Group {
 	task::task<RootSnapshot> read(bool local = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		RootSnapshot s;
-		const auto state = loop->driver().state(root_group);
+		const auto state = loop->driver().state(id);
 		if (!state) {
 			co_return s;
 		}
@@ -527,7 +526,7 @@ struct RootRecords::Group {
 	// Reads the applied records at this leader; nullopt when it does not lead or cannot answer yet.
 	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn) {
 		co_await task::schedule_on{loop->scheduler()};
-		const auto state = loop->driver().state(root_group);
+		const auto state = loop->driver().state(id);
 		if (!state || state->role != cs::Role::Leader) {
 			co_return std::nullopt;
 		}
@@ -711,7 +710,7 @@ struct RootRecords::Group {
 
 	task::task<std::optional<RootRecords::Replica>> replica() {
 		co_await task::schedule_on{loop->scheduler()};
-		const auto state = loop->driver().state(root_group);
+		const auto state = loop->driver().state(id);
 		if (!state) {
 			co_return std::nullopt;
 		}
@@ -720,7 +719,7 @@ struct RootRecords::Group {
 		r.committed = state->committed;
 		r.last = state->last;
 		r.installs = group->installs();
-		r.dropped = loop->driver().dropped(root_group);
+		r.dropped = loop->driver().dropped(id);
 		for (const auto& x : state->membership.members) {
 			r.members += (r.members.empty() ? "" : " ") + std::to_string(x.incarnation) + ":" + std::to_string(x.node) + ":" +
 				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");
@@ -733,7 +732,7 @@ struct RootRecords::Group {
 	// configuration first; then one step of strata's plan for the root, which no record names.
 	task::task<void> repair(sp::liveness l, std::uint64_t now) {
 		co_await task::schedule_on{loop->scheduler()};
-		const auto state = loop->driver().state(root_group);
+		const auto state = loop->driver().state(id);
 		if (!state || state->role != cs::Role::Leader) {
 			co_return;
 		}
@@ -768,9 +767,9 @@ struct RootRecords::Group {
 		last_repair = step.kind == sp::step::wait ? std::string("wait: ") + step.why : step.kind == sp::step::change ? "change" : step.kind == sp::step::transfer ? "transfer" : "none";
 		try {
 			if (step.kind == sp::step::change) {
-				co_await loop->driver().change_membership(root_group, step.next);
+				co_await loop->driver().change_membership(id, step.next);
 			} else if (step.kind == sp::step::transfer) {
-				co_await loop->driver().transfer_leadership(root_group, step.target);
+				co_await loop->driver().transfer_leadership(id, step.target);
 			}
 		} catch (const cs::rejected& e) {
 			last_repair += " rejected " + std::to_string(static_cast<int>(e.reason));  // the next pass plans again
@@ -785,8 +784,8 @@ std::size_t root_voters(std::size_t usable) noexcept {
 }
 
 RootRecords::RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, cs::Identity cluster, asio::any_io_executor home,
-						 asio::any_io_executor work, std::chrono::milliseconds refresh)
-	: groups_(groups), directory_(std::move(directory)), cluster_(cluster), self_(self), home_(std::move(home)), work_(std::move(work)),
+						 asio::any_io_executor work, std::chrono::milliseconds refresh, cs::GroupId group)
+	: groups_(groups), group_id_(group), directory_(std::move(directory)), cluster_(cluster), self_(self), home_(std::move(home)), work_(std::move(work)),
 	  every_(refresh), timer_(std::make_unique<asio::steady_timer>(home_)) {}
 
 RootRecords::~RootRecords() {
@@ -826,8 +825,19 @@ void RootRecords::open(bool found) {
 	if (!incarnation) {
 		return;  // no replica here: the directory names this node when the root adds it
 	}
-	group_ = std::make_unique<Group>(groups_, directory_, self_, incarnation, cluster_);
-	blocking(group_->loop->scheduler(), group_->open());
+	group_ = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
+	try {
+		blocking(group_->loop->scheduler(), group_->open());
+	} catch (const sg::group_fenced&) {
+		// Records with state and no row for the group: with the root at group 1, the layout before D2.
+		group_.reset();
+		if (group_id_ == Groups::root_group && groups_.holds(Groups::legacy_root_group)) {
+			throw LayoutRefused("cluster: " + directory_.string() + " holds the root group's records at group 1, a layout no release wrote. "
+								"Export the data with the build that wrote it (DUMP, or --dump) and restore it into a new, empty "
+								"data directory (RESTORE, or --restore)");
+		}
+		throw;
+	}
 	if (!blocking(group_->loop->scheduler(), group_->alone())) {
 		return;  // a replica among others: elected with them once the port serves
 	}
@@ -884,11 +894,11 @@ ColdAnswer RootRecords::cold(NodeId node, std::uint64_t number) {
 }
 
 void RootRecords::gate() {
-	groups_.gate(root_group);
+	groups_.gate(group_id_);
 }
 
 void RootRecords::pass(NodeId node, bool open) {
-	groups_.pass(root_group, node, open);
+	groups_.pass(group_id_, node, open);
 }
 
 void RootRecords::refresh() {
@@ -977,7 +987,7 @@ void RootRecords::join(std::uint64_t incarnation) {
 		std::unique_ptr<Group> g;
 		try {
 			save_incarnation(directory_, incarnation);
-			g = std::make_unique<Group>(groups_, directory_, self_, incarnation, cluster_);
+			g = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
 			blocking(g->loop->scheduler(), g->open());
 		} catch (const std::exception&) {
 			g.reset();  // tried again at the next list

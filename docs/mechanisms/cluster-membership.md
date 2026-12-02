@@ -100,17 +100,18 @@ no proof of the cluster. Changes go to `on_standing`.
 
 ## The node
 
-`cluster::Node` (`src/cluster/node.*`) is what the server runs: its own loops, the transport on the
-cluster port with only its own pin (the cluster CA admits the rest), the shard RPC, `Membership`,
-and on the node holding the root, `RootRecords`.
+`cluster::Node` (`src/cluster/node.*`) is what the server runs, on the loops of the manager's
+`Groups` (below): the transport on the cluster port with only its own pin (the cluster CA admits
+the rest), the shard RPC, `Membership`, and on the node holding the root, `RootRecords`. The
+`Groups` outlives it: a founder's first token replaces its closed Node with an open one
+(`Server::open_port`), and every group but the root stays open through the swap.
 
 | Step | `start()` | `stop()` |
 |---|---|---|
-| 1 | `Groups` over the loops and the journal; the transport, the RPC and membership's handlers | membership stops on the home loop, and the multicast seeds, which then drain |
-| 2 | the loops started, then `Groups`' Drivers and journal turns if its host opened | the root closes, on the loops |
-| 3 | the root's records open, opening `Groups`' host if the node holds a replica | the transport stops and drains on every loop |
-| 4 | the cluster port served | `Groups`' Drivers and turns end |
-| 5 | the root's refresh, membership, then multicast | the loops end, then the RPC and the transport go |
+| 1 | the transport on `Groups`' loops, bound to it (every hosted group stored in it); the RPC and membership's handlers | membership stops on the home loop, and the multicast seeds, which then drain |
+| 2 | the root's records open, opening `Groups`' host if the node holds a replica | the root closes, on the loops |
+| 3 | the cluster port served | the transport stops, drains on every loop and unbinds |
+| 4 | the root's refresh, membership, then multicast | one step on each loop, then the RPC and the transport go; the loops run on |
 
 Multicast is consensus's `Seeds` (its `docs/mechanisms/seeds.md`) on the home loop, announcing the
 service `xapiand` at the cluster port and seeding the same: each announced seed is dialed by
@@ -318,8 +319,15 @@ strata's repair at the root leader (`plan(nullptr, voters, ...)`, as for a shard
 No node is special: a node is a root member because the root's configuration names it, and it
 reopens the root at start because its state holds `.xapiand/root`, never because it founded.
 
-One binding, `cluster::Groups` (`src/cluster/groups.*`, built), hosts every strata group that
-rides the transport: the root now, shard groups with B4. Per transport loop a `strata::group::loop`
+One journal host, `cluster::Groups` (`src/cluster/groups.*`), owned by the manager, hosts every
+strata group that rides the transport: the root now, shard groups with B4
+(docs/design/shard-group-host.md). It owns the loops (one by default) and binds to whichever
+Node's transport runs on them (`bind` stores every hosted group in it; `unbind` drops sends and the
+gates until the next). The root is group 2^64 − 1, past every id placement's counter gives a shard
+group (D2). A data directory whose host holds the root at group 1 with its records, a layout no
+release wrote, is refused before any group opens (`LayoutRefused`, exit 65, naming DUMP and
+RESTORE): the root's open finds records with state and no row for its id (strata's fence) while
+the host holds group 1. Per loop a `strata::group::loop`
 on that loop's scheduler, whose Driver serves the groups the transport and the journal host place
 on that loop (both by the group id's slot); one journal host for every group, at
 `.xapiand/groups` (`.xapiand/journal` is the local write path's own host until B4 moves shard groups
@@ -331,7 +339,7 @@ frames came from that incarnation (a joiner's leader); deliveries go to `Driver:
 frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served by the group's
 `serve` under one mutex, so `forget` waits for a read in flight. `store` and `forget` per group, on
 its loop. The journal host opens off the loops once the boot is a member (admitted, or listed by the
-directory without M7's admission; `Groups::prepare` on the writer thread), or at the first hosted
+directory without M7's admission; `Groups::open` on the Node's writer thread), or at the first hosted
 group (`loop_of` or `chore`) if that comes first; never at start: its open recovers the turn logs
 and preallocates their segments (64 MiB of zeros each, flushed; 1.4 to 2.5 s on a loaded host), and
 a boot that hosts nothing yet (a joiner, a copy being refused) must reach its first hello without it

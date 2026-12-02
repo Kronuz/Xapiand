@@ -90,6 +90,7 @@
 #include "reactor_events.h"                      // Kronuz/reactor: Signal (ev::async replacement)
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
+#include "cluster/groups.h"                      // for cluster::Groups, cluster::LayoutRefused
 #include "cluster/server.h"                      // for cluster::Server
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
@@ -314,6 +315,11 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 			limited ? strings::format(" (the process's file-size limit is {} bytes)", static_cast<unsigned long long>(fsize.rlim_cur)) : std::string());
 		throw SystemExit(EX_IOERR);
 	}
+#ifdef XAPIAND_TLS
+	// The journal host of the cluster's groups and its loops (docs/design/shard-group-host.md, D1): the host opens
+	// once this boot is a member, or at its first group.
+	cluster_groups = std::make_unique<cluster::Groups>(".xapiand/groups");
+#endif
 	_rx->autocommits = std::make_unique<control::Debounce<Endpoint>>(_rx->host,
 		control::Debounce<Endpoint>::Timing{
 			std::chrono::milliseconds(opts.committer_debounce_timeout),
@@ -896,6 +902,7 @@ XapiandManager::start_cluster()
 	o.cluster = opts.cluster_name;
 	o.http = strings::format("{}:{}", address, opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT);
 	o.root = ".xapiand/root";
+	o.groups = cluster_groups.get();
 	o.boot = random_int(1, std::numeric_limits<std::uint64_t>::max());
 	o.log = [](cluster::ServerOptions::Level level, const std::string& line) {
 		if (level == cluster::ServerOptions::Level::warning) {
@@ -919,6 +926,10 @@ XapiandManager::start_cluster()
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));
 		cluster_server->start();
 		database_pool->set_records(&cluster_server->records());
+	} catch (const cluster::LayoutRefused& exc) {
+		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
+		L_CRIT("{}", exc.what());
+		throw SystemExit(EX_DATAERR);
 	} catch (const cluster::AdmissionRefused& exc) {
 		// Refused before serving (M7): nothing was opened, so the process exits now, without the teardown.
 		L_CRIT("{}", exc.what());
@@ -1324,6 +1335,10 @@ XapiandManager::join()
 	http_service.reset();
 
 	database_pool.reset();
+
+	// The cluster's Node runs on the groups' loops: it goes first.
+	cluster_server.reset();
+	cluster_groups.reset();
 
 	schemas.reset();
 

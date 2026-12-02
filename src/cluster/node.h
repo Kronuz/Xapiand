@@ -88,8 +88,6 @@ struct NodeOptions {
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
 	std::filesystem::path root;          // where this node holds a root replica while the root names it
 	bool found_root = false;             // with no replica in `root`, it founds the root as its lone voter
-	std::filesystem::path journal;       // every hosted group's journal; empty, the node hosts none
-	std::uint32_t loops = 1;
 	membership::Timing timing;
 	std::chrono::milliseconds dial{2000};
 	std::uint64_t boot = 0;  // this process start's random id
@@ -103,17 +101,20 @@ struct NodeOptions {
 
 class Node {
   public:
-	// Binds the cluster port unless closed; nothing runs until start().
-	explicit Node(NodeOptions options);
+	// Binds the cluster port unless closed; nothing runs until start(). It runs on `groups`' loops
+	// and binds its transport to them; `groups` outlives it and keeps every group it hosts open
+	// when this Node stops (D1).
+	Node(Groups& groups, NodeOptions options);
 	~Node();
 	Node(const Node&) = delete;
 	Node& operator=(const Node&) = delete;
 
-	// From a thread that is none of its loops: starts the loops and the groups, opens the root's
+	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
 	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
 	// From a thread that is none of its loops: membership and the seeds stop first, so no step
-	// runs after, then the root closes, the transport drains, the groups and the loops end. Idempotent.
+	// runs after, then the root closes, the transport drains and unbinds from the groups, which run
+	// on. Idempotent.
 	void stop();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
@@ -134,13 +135,13 @@ class Node {
 	template <class F> auto at_home(F f) -> decltype(f()) {
 		std::packaged_task<decltype(f())()> call(std::move(f));
 		auto result = call.get_future();
-		asio::post(loops_[0]->io, [&call] { call(); });
+		asio::post(groups_.io(0), [&call] { call(); });
 		return result.get();
 	}
 	membership::Membership& membership() { return *membership_; }
 	kronuz::consensus::transport::Seeds* seeds() { return seeds_.get(); }
 	membership::RootRecords* root() { return root_.get(); }
-	Groups* groups() { return groups_.get(); }
+	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
@@ -161,10 +162,9 @@ class Node {
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 
   private:
-	void prepare_host();
+	void open_host();
 	struct Loop {
 		asio::io_context io;
-		task::asio_scheduler scheduler{io.get_executor()};
 		asio::executor_work_guard<asio::io_context::executor_type> work = asio::make_work_guard(io);
 		std::thread thread;
 	};
@@ -174,14 +174,13 @@ class Node {
 	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
 	void save_peers();
 
+	Groups& groups_;
 	NodeOptions options_;
-	std::vector<std::unique_ptr<Loop>> loops_;
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
-	bool preparing_ = false;  // on the home loop: the journal host's open was posted to the writer
+	bool opening_ = false;  // on the home loop: the journal host's open was posted to the writer
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved
-	std::unique_ptr<Groups> groups_;
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
 	std::unique_ptr<rpc::Client> client_;

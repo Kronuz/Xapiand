@@ -154,14 +154,13 @@ struct Server::Impl {
 			n.seeds.push_back(seed_address(s));
 		if (options.multicast && !closed)
 			n.multicast = SeedOptions{};
-		n.journal = std::filesystem::path(options.root).parent_path() / "groups";  // every hosted group's; .xapiand/journal is the local write path's
 		n.root = options.root;  // a replica while the root names this node (A10)
 		n.founding = founder_record(state, options.cluster);
 		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
 		n.boot = options.boot;
 		n.state = state;
 		try {
-			cluster = std::make_unique<Node>(std::move(n));
+			cluster = std::make_unique<Node>(*options.groups, std::move(n));
 		} catch (const std::exception& e) {
 			throw std::runtime_error(std::string("cluster: the cluster port ") + options.bind + ":" + std::to_string(options.port) + ": " + e.what());
 		}
@@ -513,6 +512,8 @@ struct Server::Impl {
 Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 	auto& i = *impl_;
 	i.options = std::move(o);
+	if (!i.options.groups)
+		throw std::invalid_argument("cluster: no journal host for its groups");
 	i.state = i.options.state;
 	std::vector<PeerAddress> seeds;
 	for (const auto& s : i.options.seeds)
