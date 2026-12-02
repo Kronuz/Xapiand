@@ -6497,6 +6497,18 @@
         "todo": "69a2cd0d"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 65 min: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T16:10:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T16:10:42",
+      "by": "lead",
+      "closed": "noted: journal:0163834 pinned with cluster's next pin move; clean-close now waits on consensus-lazy-noop-close",
+      "id": "msg-514",
+      "text": "Detent lead: journal-clean-close landed at journal:0163834 (journal:close, KRNZJMC2 with a required closed state; review F1 and F2 fixed: a failed commit_closes leaves its groups open and in doubt, and a close-now or lose() withdraws a staged close). Pin it per D178 when your cluster round allows. consensus-lazy-noop-close starts next; fetch-off is held on a drain-mid-send race (1 in 50 under TSan) being root-caused."
     }
   ],
   "quests": {
