@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: B42 root-caused (Doing (37)); A/B of the cause's half in our set (root and journal host flushes) running.
+State: ready for review: B42 fix at Xapiand:a8299fc43 (a member opens its journal host before it hosts).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,22 @@ learner's open. Promotion fires on the first repair pass after the install (NotR
 The B39 suite's process failures follow from it: three and peers (root not three voters in time), cold_lagging and
 peers' restarts with node 1 down (node 3 still a learner: no quorum without node 1), founder_emptied (node 5 a
 learner, not holding the records).
+B42 fix, Xapiand:a8299fc43. The open's breakdown (temporary prints in RootRecords::join, loaded disk, two runs):
+named to the work thread 0-30 ms, save_incarnation 80-410 ms, the journal host's first open (Groups::open) 1.4-2.5 s,
+the group's open 0.3-0.4 s. The host's open preallocates its turn-log segments (journal's TurnLogOptions: 64 MiB of
+zeros per segment, synced). Fix: Node::prepare_host posts Groups::prepare to the writer thread once the boot is a
+member (on_admission admitted; without M7's admission, the first directory listing this node), so the host is open
+before any group names the node; M7's admission waits on nothing. Measured (.scratch/xapiand/b42-trace/io, synthetic
+256 MiB write-and-sync loop, interleaved, 3 each): learner named-to-open 0.58-0.87 s lazy, 0.10-0.19 s ahead; growth
+15.5-16.0 s lazy, 13.1-14.6 s ahead. Flushes (A/B .scratch/xapiand/b42-trace/ab, plain vs full for the root and the
+host): the open is unchanged and Begin 2 to install drops from ~2.8 s to 1.4-1.9 s, still 3 of 4 failed under that
+load: not the cause, and B41 Q2 moves the root to D177 in task group-host, not here.
+What remains per learner is consensus's fresh-channel flight (3 s with the workaround): Begin 1 reaches the learner's
+Driver (Groups counts it taken; nothing unhosted, gated or dropped) and is never answered (the learner sends 0
+frames), Begin 2 comes 3.0 s later and installs. Detent's consensus-snapshot-first-flight removes it.
+Mutant refs/mutants/b42-lazy-host (Xapiand:55608cfa1, prepare_host a no-op): root_grow's `groups()->opened()` checks
+fail. Process test: the hot copy leaves out node2's journal (opened now at admission), so "the copy opens no journal
+host" still tests the copy.
 
 2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
 design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
@@ -1102,6 +1118,11 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- B42, consensus's part (Detent, consensus-snapshot-first-flight, msg-587): each root learner still loses its first
+  install flight (3 s with the workaround). Evidence (.scratch/xapiand/b42-trace/t2/run1.log, node 2): its replica
+  opens at 5407 ms, Groups hands Begin 1 to Driver::transfer at 5517 ms (taken 1; unhosted 0, gated 0, Driver dropped
+  0), the learner sends no frame back, Begin 2 arrives at 8509 ms and the learner answers at 9381 ms, installed at
+  11987 ms. Not blocking the fix; the 3 s flight goes when that quest lands (B40).
 - B36 done (Xapiand:6ee685d81). Outside the set, still naming the walk: docs/status/behavior-changes-audit.md:138
   (row 35: `--search-walk-queue`, `--search-walk-wait`) and docs/status/phase7c-wide-sr8.md:25 (`WalkGate` "is
   untouched"), both status records of past rounds; docs/design/cluster-release.md:591 lists `src/walk_gate.h` in
@@ -1378,6 +1399,10 @@ Not yet.
 
 ## Rulings I made
 
+- B42 (Xapiand:a8299fc43): a hosting node opens its journal host in the background once it is a member, not at its
+  first hosted group. M7's rule is "nothing opened before admission"; it still holds (admitted, or listed without
+  admission). Cost: each hosting member writes its turn-log segments once at admission, which every member of a
+  cluster of three or more needs anyway (the root's replicas, B38's shard groups).
 - R69 (B35 (a)): the pool records an index with one shard at rf 1 (`ShardMap::record_index`); the record names the
   path, and B4's write path places its shards from the settings. Node-local indexes (a `.` segment) are never
   recorded. Order: directory, then record (a kill between is healed by (d) at the next start); delete: record, then
