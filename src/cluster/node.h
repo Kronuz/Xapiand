@@ -140,6 +140,7 @@ class Node {
 	membership::Membership& membership() { return *membership_; }
 	kronuz::consensus::transport::Seeds* seeds() { return seeds_.get(); }
 	membership::RootRecords* root() { return root_.get(); }
+	Groups* groups() { return groups_.get(); }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before

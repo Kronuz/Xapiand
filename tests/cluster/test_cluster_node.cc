@@ -515,9 +515,14 @@ void test_root_grow_reopened() {
 			for (NodeId n = 1; n <= 3; ++n) {
 				const auto r = c[n].node->root()->replica();
 				std::string line = "record [" + text(root_of(c[n])) + "]";
+				if (auto* g = c[n].node->groups()) {
+					const auto t = g->transfers();
+					line += " transfers sent " + std::to_string(t.sent) + " taken " + std::to_string(t.taken) + " unhosted " +
+						std::to_string(t.unhosted) + " gated " + std::to_string(t.gated);
+				}
 				if (r)
 					line += " inc " + std::to_string(r->incarnation) + " applied " + std::to_string(r->applied) + " committed " +
-						std::to_string(r->committed) + " last " + std::to_string(r->last) + " installs " + std::to_string(r->installs) +
+						std::to_string(r->committed) + " last " + std::to_string(r->last) + " installs " + std::to_string(r->installs) + " dropped " + std::to_string(r->dropped) +
 						(r->leader ? " leader" : "") + " members [" + r->members + "] repair " + r->repair;
 				if (line != seen[n - 1])
 					trace.push_back(std::to_string(ms) + " ms node " + std::to_string(n) + ": " + (seen[n - 1] = line));

@@ -107,6 +107,13 @@ class Groups {
 	// From any thread: lets `node`'s frames of a gated `group` through, or drops them again.
 	void pass(GroupId group, NodeId node, bool open);
 
+	// Install transfer frames, for a test's trace: sent, taken by a hosted group, arrived for a
+	// group not hosted here, or dropped at a gate.
+	struct Transfers {
+		std::uint64_t sent = 0, taken = 0, unhosted = 0, gated = 0;
+	};
+	Transfers transfers() const noexcept { return {sent_.load(), taken_.load(), unhosted_.load(), gated_.load()}; }
+
   private:
 	struct Hosted {
 		NodeId incarnation = 0;
@@ -135,6 +142,7 @@ class Groups {
 	bool started_ = false;  // the loops run
 	bool running_ = false;  // each loop's turns and Driver were spawned
 	bool stopped_ = false;
+	std::atomic<std::uint64_t> sent_{0}, taken_{0}, unhosted_{0}, gated_{0};
 };
 
 } // namespace cluster

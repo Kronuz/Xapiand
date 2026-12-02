@@ -227,6 +227,7 @@ void Groups::wire(Loop& lr) {
 				return;
 			}
 			if (const auto node = node_of(*l, group, s.peer)) {
+				++sent_;
 				ct::send_transfer(*transport_, l->index, group, it->second.incarnation, node, s.peer, s.frame);
 			}
 		};
@@ -257,13 +258,16 @@ void Groups::bind(ct::HostTransport& t) {
 		t.on_deliver(l->index, [this, l](const ct::Received& r) {
 			const auto group = r.route.group;
 			if (!l->hosted.count(group)) {
+				unhosted_ += ct::is_transfer(r);
 				return false;
 			}
 			if (const auto g = l->gates.find(group); g != l->gates.end() && !g->second.count(r.node)) {
+				gated_ += ct::is_transfer(r);
 				return true;  // dropped: its sender is not let through yet
 			}
 			l->heard[{group, r.route.source}] = r.node;
 			if (ct::is_transfer(r)) {
+				++taken_;
 				l->strata->driver().transfer(group, r.route.source, r.payload);
 			} else if (auto m = ct::receive_message(r)) {
 				l->strata->driver().receive(group, std::move(*m));

@@ -720,6 +720,7 @@ struct RootRecords::Group {
 		r.committed = state->committed;
 		r.last = state->last;
 		r.installs = group->installs();
+		r.dropped = loop->driver().dropped(root_group);
 		for (const auto& x : state->membership.members) {
 			r.members += (r.members.empty() ? "" : " ") + std::to_string(x.incarnation) + ":" + std::to_string(x.node) + ":" +
 				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");

@@ -102,7 +102,7 @@ class RootRecords final : public Root {
 		bool voter = false, leader = false;
 		// For a test's trace: the Driver's committed and last indexes, the installs this replica
 		// activated, its members (incarnation:node:role), and at the leader its last repair step.
-		std::uint64_t committed = 0, last = 0, installs = 0;
+		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0;
 		std::string members, repair;
 	};
 	std::optional<Replica> replica();
