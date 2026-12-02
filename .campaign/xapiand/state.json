@@ -40166,19 +40166,56 @@
         "docs/design/refound.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-refound",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-01T17:21:34",
+          "ci": {
+            "commit": "58dca8ef6703db28b6f50e08410c423551f4428e",
+            "runs": [
+              46616981560
+            ]
+          },
+          "commit": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+          "criteria": {
+            "A1": "[artifact] strata `docs/design/refound.md` at strata:f833f5ef: D1 identity, D2 marker, D3 flushes, D4 ids, Lifecycle (states x exit events, restart findings), old copies, Contracts",
+            "A2": "[artifact] strata `docs/design/refound.md`, Checks C1-C6, each mutant named with its case; model job 261201-170029-f845b6 (passed at strata:f833f5ef): the design passes plain and full modes on one and two devices, and the nine mutants the Model paragraph names die (they are the future tests' names, not code at this commit)",
+            "A3": "[decision] D188"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "c10202cb8903899799bac41635dc8834ffc81c46",
+              "docs": [
+                "docs/design/refound.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261201-165451-c279a8",
+              "level": "light",
+              "seconds": 1419.8,
+              "state": "done",
+              "what": "strata-refound check suite at c10202cb8903"
+            }
+          ],
+          "final": true,
+          "from": "58dca8ef6703db28b6f50e08410c423551f4428e",
+          "reason": "",
+          "tested": "f833f5ef04c201ab42ae764506db5a645c1c8a88"
+        }
+      ],
       "lenses": [
         "design",
         "durability"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata re-founds a group from its checkpoint as a lone voter of another cluster",
-      "updated": "2026-12-01T17:21:26",
+      "updated": "2026-12-01T17:21:35",
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strict-text": {
