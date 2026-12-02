@@ -189,6 +189,12 @@ Runs once, when the feature is complete and before it lands.
 - Lead B33 (2026-12-01): the cold restarts' suspect (the leader's link check refusing, as
   `duplicate`, boots its own cold gate admitted) changes M7's contract, so it waits for a failing
   trace that shows it. No change to cold code without one.
+  Detent (msg-534): consensus-links-boot-tiebreak (consensus:ecc1e8f, in review; contract in consensus
+  docs/mechanisms/host-connection.md at consensus:3062ed3) leaves the tie-break's refusal unchanged
+  ('refused', reason 0, never 'duplicate'). 'duplicate' comes only from check_boot on the dialer's own
+  hello. After it lands, a cold restart replaces a stale held link at once, but a held link whose boot
+  our check wrongly refuses is dropped with no code: the cold x10 rerun at that pin must log every
+  boot_refused with its boot, so a wrong refusal shows.
 
 - Lead B34 (2026-12-01): if the attribution jobs confirm http 33c3f7f (a FIN is a half-close that
   keeps the response; a reset or failed write cancels), client_leaves models a leaving client with a
