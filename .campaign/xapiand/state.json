@@ -7316,6 +7316,19 @@
       "id": "msg-572",
       "notice": "skill landed 21a5ef42ee76cf533dca630425c7d8431581f576",
       "text": "campaign skill: 18 commits landed on agent-campaign's main, installed here: agent-campaign:0500c8f Bind a build slot to a build's chain and stamp it per job; agent-campaign:33ed8b3 Document the slot stamp and binding in host.md; agent-campaign:4ca08d1 Read the restarted worker's start time tolerantly in the restart test; agent-campaign:44ba6ea Bind a slot only for jobs at their build's code; agent-campaign:a414cea Merge remote-tracking branch 'origin/main' into quest/campaign-v3/slot-commit; agent-campaign:facd8d9 Add the slot race scan of the host's job store; agent-campaign:526ec0e slot-commit: order and a same-code backstop, with its remedy (round 2); agent-campaign:c7311c5 slot-commit: host.md and the scan's ran-on column (round 2); agent-campaign:bfd1b31 slot-commit: the scan's results with the Ran on column (N2); agent-campaign:190a0a2 slot-commit: test the stamp's trim (N6); agent-campaign:4956836 slot-commit: a rerun moves only passed slot builds; test fixes; agent-campaign:37981d8 slot-commit: two test fixes (the drop follows the result; no twin); agent-campaign:c8bf453 slot-commit: never reuse a twin that ran on another slot build; agent-campaign:634887f slot-commit: round 3, no automatic rerun; one key, one remedy; agent-campaign:b7094af slot-commit: host.md says what round 3 does (N9); and 3 more (git log e163969c4662..21a5ef42ee76)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T05:43:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T05:43:57",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: same install as msg-572",
+      "id": "msg-573",
+      "notice": "skill installed 21a5ef42ee76cf533dca630425c7d8431581f576",
+      "text": "campaign skill: agent-campaign:21a5ef4 installed here, 18 commits: agent-campaign:0500c8f Bind a build slot to a build's chain and stamp it per job; agent-campaign:33ed8b3 Document the slot stamp and binding in host.md; agent-campaign:4ca08d1 Read the restarted worker's start time tolerantly in the restart test; agent-campaign:44ba6ea Bind a slot only for jobs at their build's code; agent-campaign:a414cea Merge remote-tracking branch 'origin/main' into quest/campaign-v3/slot-commit; agent-campaign:facd8d9 Add the slot race scan of the host's job store; agent-campaign:526ec0e slot-commit: order and a same-code backstop, with its remedy (round 2); agent-campaign:c7311c5 slot-commit: host.md and the scan's ran-on column (round 2); agent-campaign:bfd1b31 slot-commit: the scan's results with the Ran on column (N2); agent-campaign:190a0a2 slot-commit: test the stamp's trim (N6); agent-campaign:4956836 slot-commit: a rerun moves only passed slot builds; test fixes; agent-campaign:37981d8 slot-commit: two test fixes (the drop follows the result; no twin); agent-campaign:c8bf453 slot-commit: never reuse a twin that ran on another slot build; agent-campaign:634887f slot-commit: round 3, no automatic rerun; one key, one remedy; agent-campaign:b7094af slot-commit: host.md says what round 3 does (N9); and 3 more (git log e163969c4662..21a5ef42ee76)"
     }
   ],
   "quests": {
