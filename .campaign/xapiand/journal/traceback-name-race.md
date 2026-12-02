@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: ready for review
+State: waiting on jobs 261201-180744-13136e 261201-180745-5a996a
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,7 @@ traceback:ba46496 is the after (Linux only; it does not reproduce on macOS).
 
 ## Next
 
-1. Read A1/A2 at traceback:ba46496 and its CI (A3).
+1. Read A1 261201-180744-13136e and A2 261201-180745-5a996a at traceback:ba46496, and its CI (A3).
 
 ## Blocked on
 
