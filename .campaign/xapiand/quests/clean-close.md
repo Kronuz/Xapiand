@@ -52,6 +52,9 @@ any shard that is not clean.
   create and delete through the root); clean-close's branch hasn't changed them. They return when
   `cluster` lands; clean-close rebases on that.
 
+- Lead (2026-12-01): src/database/shard.* moves to `cluster` (B41: the group host's open path);
+  clean-close's branch hasn't changed it. It returns when `cluster` lands; clean-close rebases on that.
+
 ## May land early
 
 None.

@@ -251,6 +251,17 @@ Runs once, when the feature is complete and before it lands.
   and the changelog. `--tls-cert` stays a runtime choice for the REST API. Evidence: the full build
   and suite at the change, and B35's (c) closes. Task `tls-required`.
 
+- Lead B41 (2026-12-01), on docs/design/shard-group-host.md at Xapiand:e107ed565 (task group-host):
+  Q1 is settled (D189: TLS required; no TLS-off host). Q2: D177 applies, plain flush with
+  `--full-flush-ordering` for full, and the root's own `full` goes. Q3 yes: D7's order (the group
+  commits the drop before the root erases the record) replaces B35 (a)'s. Q4 yes: D8's marker
+  reconcile replaces B35 (d)'s registration, with its crash test carried over. Q5: src/database/shard.*
+  and command.* join this set (clean-close hasn't changed shard.*; it returns after cluster lands).
+  Q6: step 3's gate is RESTORE wall time and single-write p50 and p99 at named commits before and
+  after, under a strict hold with an A/A; a loss beyond the A/A noise comes to the lead with numbers.
+  The design gets one durability review (D7, D5's founding guard, D6's per-open-index cost at
+  millions of indexes per host) before step 1 is built.
+
 ## May land early
 
 None: wire format and public behavior.
