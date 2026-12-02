@@ -245,6 +245,12 @@ Runs once, when the feature is complete and before it lands.
   quest branch. The 3 s install flight stays until Detent fixes consensus's first-flight close
   (msg-587), then goes.
 
+- Lead B37 (2026-12-01, owner yes, D189): TLS is required. Delete the `TLS` option and every
+  `XAPIAND_TLS` guard (src/tls.*, main.cc, manager.cc, opts.cc), make OpenSSL 3 and the consensus
+  transport unconditional, always add tests/cluster, and say so in building.md, transport-security.md
+  and the changelog. `--tls-cert` stays a runtime choice for the REST API. Evidence: the full build
+  and suite at the change, and B35's (c) closes. Task `tls-required`.
+
 ## May land early
 
 None: wire format and public behavior.
