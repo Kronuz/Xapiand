@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
+State: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab (mutants found-empty, marker-on-released, identity-kept held by the tool until State is ready for review); A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
