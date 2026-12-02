@@ -77,6 +77,13 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   because that's a leak. The cycles it took and the retained bytes per peak group are printed; journal's shrink
   (Detent's journal-turnlog-shrink) owns that number.
 
+- Lead (2026-12-02), on the steady-state warm-up (strata:cae2f8cf): fresh groups never settle. Each cycle of 64
+  new ids adds about 1,000 B, about 16 B per destroyed id. That growth is a leak until its owner is named and shown
+  to be bounded, so the next contributor names it first (GROUP_FOOTPRINT_TRACE over two fresh cycles). Then the test
+  takes option 1: the run's own sequence, rows then groups, measured at the settled cycle, with the destroyed
+  bound at 0 B. A separate churn check opens and destroys fresh ids for 8 cycles and holds per-id growth to 0 B
+  (or to the bound a ruling sets once the owner is known). The pin prefix lands after both pass.
+
 ## May land early
 
 The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
