@@ -837,6 +837,9 @@ void RootRecords::open(bool found) {
 								"data directory (RESTORE, or --restore)");
 		}
 		throw;
+	} catch (...) {
+		group_.reset();  // a failed open tore down (or never began): close() has nothing to close
+		throw;
 	}
 	if (!blocking(group_->loop->scheduler(), group_->alone())) {
 		return;  // a replica among others: elected with them once the port serves
