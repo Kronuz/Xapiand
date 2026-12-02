@@ -1,9 +1,12 @@
 # cluster: journal
 
-State: working on shard-group host step 3 (D3, D4, D6, rf 1 founders, ShardGroups and `.xapiand/journal` gone) from
-Xapiand:4ce217886. Step 2's round (T5 261202-001121-f631e4, T6 261202-001125-bfb337, mutants 261202-001146-544d3b,
-261202-001152-525a9d, suite 261202-001156-2421b1) stays queued; T5 and T6 are resubmitted as A15 with step 3's round
-(B47). Blocked on the file set for two test files and one doc (see Blocked on).
+State: step 3 partial, handed off at Xapiand:2c3a3e71f (+ the test_node include): not ready for review. Built:
+D3 marker and chain sync, D4 options, D6 stored-closed in Groups, rf 1 founders, ShardGroups and `.xapiand/journal`
+gone (exit 65). Open (round 39, "Next for step 3"): T1 not written; T12 fails (68.8 B per stored group, over 64);
+the root-at-group-1 refusal exits 70, not 65, already at e78d6c834 (B47's process test found it); the speed gate
+shows a single-write loss beyond the A/A (Blocked on); no mutants built; no jobs queued. Step 2's round (T5
+261202-001121-f631e4, T6 261202-001125-bfb337, mutants 261202-001146-544d3b, 261202-001152-525a9d, suite
+261202-001156-2421b1) stays as it was; T5 and T6 go in as A15 with step 3's round (B47).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -29,6 +32,34 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Tests: T12 `cluster_server_stored_closed` (1,000,000 stored closed groups on a bound node, bytes per group from the
   allocator, <= 64); T7 `cluster_process_journal_layout`; B47 `cluster_process_root_layout` (the layout made by
   `xapiand_cluster_test_server legacy_layout DIR`). test_pool migrated to `set_groups`.
+- Local (quiet light): cluster_server root, root_id, first_token, placement; cluster_shard_map place, install, drop;
+  cluster_process_journal_layout pass. cluster_server_stored_closed fails: 68.8 B per stored closed group
+  (Groups' GroupTable<NodeId> plus the transport's GroupTable<Stored>, ~38 B measured in N1). cluster_process_root_layout
+  fails: exit 70, the same at e78d6c834 with this test (and there its log names no DUMP/RESTORE): the refusal
+  surfaces after "admitting at the root leader", past the manager's synchronous catch, as SystemExit 70.
+  cluster_process_single timed out once (an HTTP read at its restart, test_cluster_process.py:329) under load;
+  passed after at this commit and at e78d6c834.
+- Speed gate (B41 Q6), quiet strict, A = e78d6c834, B = 2c3a3e71f, order A B A2 B2, shakespeare RESTORE x3 and 500
+  sequential PUTs x3 per arm (.scratch/xapiand/cluster-step3/gate.sh, gate.log):
+  RESTORE median s: A 7.409, A2 7.464 (A/A 0.7%); B 7.571, B2 7.491: +1.2%, inside the spread (A runs 7.06-7.77).
+  Single-write p50 ms: A 0.83-0.86, A2 0.80-0.87; B 1.08-1.11, B2 1.08-1.12: +0.25 ms, +29%, beyond the A/A.
+  Single-write p99 ms: A 1.14-1.54, A2 1.09-1.32; B 2.55-3.79, B2 2.58-3.04: about 2.2x, beyond the A/A.
+  Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
+
+Next for step 3 (the next contributor):
+1. The write loss (Blocked on): find the cause before any change; candidates to measure one at a time are the
+   host's completion (Groups: AsioCompletionDriver on an asio loop; ShardGroups: InlineCompletion on a blocking
+   scheduler), quiesce on, and consensus's default timing (ShardGroups ran {20, 40, 100, 200}).
+2. T12 to 64 B: Groups' copy of the stored set costs ~31 B; a founder's member incarnation is its node id, so a
+   GroupId-only set (exceptions in a small map) would bring it near 54 B. Measure.
+3. Exit 65 for the root at group 1: map LayoutRefused where the root's open runs at admission, not only in
+   start_cluster's catch; cluster_process_root_layout is its test.
+4. T1 (found and close under faultfs): marker IO through `set_marker_io` (faultlab io over a faultfs directory),
+   the chain through `directory_ops` with a model that drops a directory whose parent was not synced; mutants: row
+   before marker, no ancestor sync, no tombstone.
+5. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
+   ruling R76 below. The pool's wake hook is not installed (R77).
+6. Mutants for T7, T12, B47's test; then the round: `--fails-without --for A15` for each, T5/T6 retagged A15.
 
 2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
 - D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
@@ -1187,6 +1218,11 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Step 3's speed gate (B41 Q6), round 39: single-write latency lost beyond the A/A: p50 0.80-0.87 ms before
+  (e78d6c834, two arms) vs 1.08-1.12 ms after (2c3a3e71f), +29%; p99 1.09-1.54 ms vs 2.55-3.79 ms, about 2.2x.
+  RESTORE (shakespeare) unchanged within noise: 7.41/7.46 s vs 7.57/7.49 s. Not tuned. Options: (a) root-cause it
+  first (Next for step 3, item 1), recommended; (b) accept the loss for one host. Numbers: .scratch/xapiand/
+  cluster-step3/gate.log.
 - Step 3 file set (round 39): deleting `ShardGroups` and `.xapiand/journal` reaches files outside the quest's set:
   tests/test_shard_group.cc (two tests build `ShardGroups`: the IO-options probe and the thread names; both move to
   `cluster::Groups`), tests/test_index_delete.cc (`pool.set_journal`, `ShardGroups::group_id`, the dropped directory
@@ -1479,6 +1515,23 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R76 (D6, round 39): start does not yet store every marked replica: at rf 1 no peer sends a frame, and the walk
+  over millions of markers at start wants its cost measured with step 5's replicas. Open groups are stored at open
+  and stay stored when closed. Lead may overturn: it is `Groups::keep` over the pool's index walk.
+- R77 (D6, round 39): the pool installs no wake hook yet: a wake needs group -> path, and a per-group path in memory
+  breaks N1's budget. Groups calls `on_wake(group)`; step 5 picks the lookup (recommendation: an on-disk index
+  written at found, or the root record's path for replicated groups, which are the only ones peers send to).
+- R78 (round 39): a group no record names (node-local index, no root, or a record naming another node) is this
+  node's own: id with the top bit set, cluster XLOCAL, member 1. The last case keeps today's local copy until step 5
+  routes writes.
+- R79 (round 39): the closed records (consensus's closed state, a reopen without election) stay in memory in the
+  pool for groups closed in this process, as ShardGroups kept them; not part of T12's stored set.
+- R80 (round 39): the strays move (directories found inside `.xapiand/journal`) went with ShardGroups; no release
+  wrote that layout. Groups keeps `engine::strata::posix_io_options()` for its host; the root's records' own
+  `FlushMode::full` (B41 Q2) is not changed here.
+- R81 (round 39): a TLS-off build no longer links (the pool calls cluster::Groups); D189 removes that build
+  (task tls-required, not merged yet).
 
 - R73 (D1, round 38): the manager owns `Groups`, but its host does not open at construction. M7's process tests
   (A11: "the copy opens no journal host", test_cluster_process.py:976 and :1051) require a refused copy to create

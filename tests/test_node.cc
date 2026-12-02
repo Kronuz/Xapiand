@@ -71,6 +71,7 @@
 #include "database/pool.h"
 #include "database/schemas_lru.h"
 #include "database/shard.h"
+#include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
 #include "database/utils.h"
 #include "database/wide_search.h"
