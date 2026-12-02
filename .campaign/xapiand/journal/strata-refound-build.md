@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review
+State: waiting on jobs 261202-003003-6f597f 261202-003005-d8eaf8 261202-003007-c851fc 261202-003010-ae4a7f
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,11 @@ locally), `test/group/refound_mutants.py`. Left is not built (Blocked on).
 
 ## Next
 
-1. Jobs: the plain test, the two mutants, `campaign verify`.
+1. Jobs at strata:e7313453: group_refound_test 261202-003003-6f597f (A4); mutants
+   voters-unchecked 261202-003005-d8eaf8 and target-unchecked 261202-003007-c851fc
+   (--fails-without, A4); build-test 261202-003010-ae4a7f (tagged A1 by the verify call; it
+   does not prove C1, which is T2's). A4 stays partial until T2 adds rule 2's and rule 3's
+   refusals. Model job 261202-002402-82b347 passed at strata:fe19630e. Branch pushed.
 2. Left once the pin move is ruled (Blocked on); then T2.
 
 ## Blocked on
