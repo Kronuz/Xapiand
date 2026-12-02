@@ -1,14 +1,21 @@
 # cluster: journal
 
-State: waiting on jobs. B32 attribution at Xapiand:96a61ce85: 261201-163452-fd6e4f (client_leaves x3 at master's http
-pin eb08b59), 261201-163513-3acdc1 (the same and taken_port at the branch's pin ec273dd). At Xapiand:4d786e223 (code
-at 29005c251): 261201-162657-97645e (every cluster test), 261201-162701-6af206 (cold_lagging and peers x10), controls 261201-162710-6d1c9d
-(leader-none-kept), 261201-162713-788ec7 (nobody-seeds-only), 261201-162717-8b890e (hurry-uncapped). B32's
-taken-port case fixed (Xapiand:96a61ce85, exit 69); the client_leaves cases wait on the attribution. Cold restarts:
-cause unknown (B33: no change to cold code without a failing trace).
+State: ready for review at Xapiand:f819295e2 (code: cluster at 29005c251, tests/test_node.cc at f819295e2); the
+evidence round's jobs follow in the next State. Cold restarts: cause unknown (B33).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-01 (32): B32 attributed, B34 applied. 261201-163452-fd6e4f (http eb08b59, master's pin): client_leaves 0 of 3
+failed; 261201-163513-3acdc1 (ec273dd, ours): 3 of 3 failed (requests_inflight held 2 s, no cancel counted), and
+taken_port passed (exit 69). So http 33c3f7f. Xapiand:f819295e2: client_leaves leaves with a reset (SO_LINGER 0);
+new case `test_a_count_whose_client_half_closes_is_answered` (a COUNT waiting for the held turn, shutdown(SHUT_WR),
+answered 200 with total 1, no cancel counted; a COUNT since the raw K1 document makes a SEARCH answer 400 "Type:
+0x20 is an unknown type"). Local under quiet light: client_leaves 17 checks, the half-close case 3 of 3.
+Controls at 4d786e223 failed as required: 261201-162710-6d1c9d (leader-none-kept: test_node.cc:311),
+261201-162713-788ec7 (nobody-seeds-only: test_cluster_node.cc:616, :631, :635), 261201-162717-8b890e
+(hurry-uncapped: :327 asked <= 15).
+msg (lead, B34): done as ruled; no Blocked on entry.
 
 2026-12-01 (31): fresh contributor; B32 and B33 read. Taken-port case expects 69 (EX_UNAVAILABLE), Xapiand:96a61ce85.
 client_leaves: CI run 46752272025 at Xapiand:8f6b55e11 fails both cases on all three Linux rows (plain, TSan,
@@ -945,7 +952,8 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Blocked on
 
-- B32 (lead; tests/test_node.cc is outside this file set): CI at Xapiand:8f6b55e11 (job 143018530531) fails
+- B32 closed (lead B32, B34; Doing (32)): taken port 69 at Xapiand:96a61ce85; client_leaves attributed to http
+  33c3f7f and moved to a reset at Xapiand:f819295e2. Was: CI at Xapiand:8f6b55e11 (job 143018530531) fails
   test_node: (1) `test_a_node_on_a_taken_port_ends_the_process` checks exit 70 (EX_SOFTWARE); B31 (Xapiand:123c0288a,
   msg-9) exits EX_UNAVAILABLE (69) naming the port. Options: (a) the test expects 69, the code as ruled;
   (b) B31 exits 70. Recommendation (a): 69 is sysexits' "service unavailable", what a taken port is. (2)
