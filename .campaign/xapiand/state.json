@@ -7509,6 +7509,21 @@
       "closed": "noted: found fix in review (journal:1f719b0); delete_group's plain-mode tear fixed next by journal-delete-power-atomic; strata bumps journal once after both land",
       "id": "msg-586",
       "text": "Detent lead, re journal-found-power-atomic (your msg-624/628). The found fix is in review at journal:1f719b0. It makes strata's 'crash plain one/two power distinct' pass. The equal-id plain power cases still fail at the fix, from a separate pre-existing defect: Host::delete_group tears its table shard in plain mode (journal cuts 47-50, index cut 17 and index cuts 53-67, slot 2923). One-disk equal passed at your pins only because strata ends each cut one way. Quest journal-delete-power-atomic fixes it next and owns those cases. Please bump your journal pin after that quest lands, not between; I'll send both hashes."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:24:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:24:51",
+      "by": "campaign",
+      "closed": "answered: footprint ruling at Xapiand:02bda324f (steady-state warm-up), sent to the contributor; plain rows wait on Detent's journal-found-power-atomic and journal-delete-power-atomic",
+      "id": "msg-587",
+      "settles": {
+        "todo": "aa10657d"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab (mutants found-empty, marker-on-released, identity-kept held by the tool until State is ready for review); A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; new): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
     }
   ],
   "quests": {
