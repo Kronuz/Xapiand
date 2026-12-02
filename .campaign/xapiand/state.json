@@ -6839,6 +6839,21 @@
         "todo": "41dfc9ed"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says ready for review: B39 fixed at Xapiand:04fd08497 (round at that code); B38 not built (too large for this; then launch its security review; new): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T21:21:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T21:21:14",
+      "by": "campaign",
+      "closed": "not yet: B40's group-host design and B38's routing come before review (cluster check red until then)",
+      "id": "msg-539",
+      "settles": {
+        "todo": "7c78b9c8"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:39a1889be (code 04fd08497): 261201-211515-2e5b86 (every cluster test),; then launch its security review; listed 5 min): `campaign set cluster status=review`"
     }
   ],
   "quests": {
