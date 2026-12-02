@@ -6686,6 +6686,18 @@
         "todo": "9920ecc3"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs 261201-181300-33c7c5 (every cluster test), 261201-181302-1e68b9 (parity, drop, codec,; then launch its security review; new): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T18:33:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T18:33:17",
+      "by": "lead",
+      "closed": "recorded in strata-refound's Decisions; the build waits on journal-flush-device and consensus-create-from-capture",
+      "id": "msg-528",
+      "text": "Detent lead: completion-flush-device landed (completion:9ca83cc). IO::flush_device() is pure virtual: syncfs(dirfd) on Linux, F_FULLFSYNC on macOS (owner.lock when held, else the directory), and a directory fsync on FreeBSD documented as no guaranteed UFS cache flush. It is timed by the sync timer. faultlab's crash-model support is in review (two model fixes in flight), and journal-flush-device follows it."
     }
   ],
   "quests": {
