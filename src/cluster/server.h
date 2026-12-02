@@ -45,6 +45,7 @@ struct ServerMember {
 	std::string name;     // its keepalive's name, as its record holds it
 	std::string peer;     // its cluster port, host:port; empty for a cluster of one with its port closed
 	bool leader = false;  // it leads the root group, as this node knows
+	std::string root;     // its role in the root as the applied directory records it: voter, learner, witness or empty
 };
 
 struct ServerOptions {

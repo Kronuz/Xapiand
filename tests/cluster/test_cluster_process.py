@@ -258,6 +258,34 @@ def nodes_view(port: int) -> tuple[set[str], list[str]] | None:
     return {str(n.get("name")) for n in nodes}, [str(n.get("name")) for n in nodes if n.get("leader")]
 
 
+def root_roles(port: int) -> dict[str, str] | None:
+    """`GET /`'s `nodes`: each root member's name and role (voter, learner or witness)."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            nodes = json.loads(r.read()).get("nodes")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(nodes, list):
+        return None
+    return {str(n.get("name")): str(n["root"]) for n in nodes if n.get("root")}
+
+
+def root_grown(procs: list[Process], voters: int, seconds: float) -> bool:
+    """Every process's root list names the same `voters` voters and no learner: each learner installed and
+    was promoted. Slow while a learner's first install flight fails (consensus:4cd5f91, B45)."""
+
+    def grown() -> bool:
+        views = [root_roles(p.http) for p in procs]
+        if any(v is None for v in views):
+            return False
+        sets = {frozenset(n for n, role in v.items() if role == "voter") for v in views if v is not None}
+        learners = any(role == "learner" for v in views if v is not None for role in v.values())
+        return len(sets) == 1 and len(next(iter(sets))) == voters and not learners
+
+    return until(grown, seconds, 0.25)
+
+
 def test_single(binary: str, root: Path) -> None:
     """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
     started = time.monotonic()
@@ -469,12 +497,7 @@ def test_three(binary: str, root: Path) -> None:
             re.search(rf"joined cluster {cluster_id} as node [23]\b", nodes[1].text()) is not None,
             "node2 logs its join, naming the cluster",
         )
-        check(
-            until(
-                lambda: all((root / name / ".xapiand" / "root").is_dir() for name in ("node1", "node2", "node3")), 10.0
-            ),
-            "the root grows to three voters: every node holds a root replica",
-        )
+        check(root_grown(nodes, 3, 60.0), "the root grows to three voters: every node names three, no learner")
 
         # A member restarted with a token ignores it, even a revoked one.
         revoked = create_at_leader(nodes)
@@ -710,16 +733,13 @@ def test_peers(binary: str, root: Path) -> None:
         for p in (two, three):
             check(p.ready(), f"{p.name} joins")
 
-        def incarnation(p: Process) -> bool:
-            return (p.data / ".xapiand" / "root" / "incarnation").exists()
-
         def peers(p: Process) -> str:
             try:
                 return (p.data / ".xapiand" / "cluster" / "peers").read_text()
             except OSError:
                 return ""
 
-        check(until(lambda: incarnation(two) and incarnation(three), 20.0), "nodes 2 and 3 hold root replicas")
+        check(root_grown([one, two, three], 3, 60.0), "the root grows to three voters: nodes 2 and 3 promoted")
         check(
             until(lambda: peers(two).count("\n") == 2 and peers(three).count("\n") == 2, 10.0),
             f"each saved the other two members' addresses ({peers(two)!r}, {peers(three)!r})",
@@ -728,7 +748,6 @@ def test_peers(binary: str, root: Path) -> None:
             str(ports["node3"]) in peers(two) and str(ports["node2"]) in peers(three),
             "naming each other's cluster port",
         )
-        time.sleep(3.0)  # the learners' promotion to voters (root_grow's bound) has no log line
         for p in (one, two, three):
             check(p.stop() == 0, f"{p.name} stops")
         admitted = re.compile(r"cluster: admitted node \d+")
@@ -821,11 +840,7 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         for p in rest:
             check(p.ready(), f"{p.name} joins")
 
-        def incarnation(p: Process) -> bool:
-            return (p.data / ".xapiand" / "root" / "incarnation").exists()
-
-        check(until(lambda: all(incarnation(p) for p in rest), 30.0), "nodes 2 to 5 hold root replicas")
-        time.sleep(5.0)  # the learners' promotion to five voters has no log line
+        check(root_grown([one, *rest], 5, 120.0), "the root grows to five voters: nodes 2 to 5 promoted")
         files, strays, holders = ca_key_scan(nodes, key)
         check(not files, f"no node keeps a ca.key file once the root holds the CA ({files})")
         check(not strays, f"only root members hold the CA key's bytes ({strays})")
@@ -913,8 +928,8 @@ def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: b
         def members() -> int:
             return sum((p.data / ".xapiand" / "root").exists() for p in live)
 
-        check(until(lambda: members() == 5, 30.0), "five nodes hold root replicas")
-        time.sleep(5.0)  # the learners' promotion to five voters has no log line
+        check(root_grown(live, 5, 120.0), "the root grows to five voters, no learner")
+        check(until(lambda: members() == 5, 10.0), "five nodes hold root replicas")
         plain = [p for p in live if not (p.data / ".xapiand" / "root").exists()]
         check(len(plain) == 1, f"one node holds no root replica ({[p.name for p in plain]})")
         if not plain:
@@ -1153,11 +1168,7 @@ def test_leave(binary: str, root: Path) -> None:
         # The founder, the root's leader, leaves once the root grew to the others: its root role
         # moves off (leadership first) and the CA key stays in the root's records; it retires.
         # The leave while the root still grows is cluster_server_root_leave_early's.
-        check(
-            until(lambda: all((p.data / ".xapiand" / "root").is_dir() for p in nodes), 10.0),
-            "every node holds a root replica",
-        )
-        time.sleep(3.0)  # the learners' promotion to voters (root_grow's bound) has no log line
+        check(root_grown(nodes, 3, 60.0), "the root grows to three voters: every node promoted")
         at2, at3 = len(two.text()), len(three.text())
         retires(one, "node1", 1)
         check(members(two, 2, at2), "node2 applies a directory of two")
@@ -1259,11 +1270,7 @@ def test_cold_lagging(binary: str, root: Path) -> None:
         two, three = start("node2", token), start("node3", token)
         for p in (two, three):
             check(p.ready(), f"{p.name} joins")
-        check(
-            until(lambda: all((p.data / ".xapiand" / "root" / "incarnation").exists() for p in (two, three)), 20.0),
-            "nodes 2 and 3 hold root replicas",
-        )
-        time.sleep(3.0)  # the learners' promotion to voters (root_grow's bound) has no log line
+        check(root_grown([one, two, three], 3, 60.0), "the root grows to three voters: nodes 2 and 3 promoted")
         check(two.stop() == 0, "node2 stops: its copy misses what follows")
         check(three.stop() == 0, "node3 stops")
         shutil.copytree(three.data, root / "node3b")

@@ -164,8 +164,9 @@ instead of being shared by the reactors' `SO_REUSEPORT` on Linux; with no `--por
 ports is tried (`cluster_process` `http_port_taken`). The cluster port's acceptor binds without
 `SO_REUSEPORT`, so a taken one already fails the start.
 
-`GET /` (and `:info`) lists the directory as `nodes`: each member's id, name, cluster port and
-whether it leads the root, as this node knows. The name is its keepalive's, which its node record
+`GET /` (and `:info`) lists the directory as `nodes`: each member's id, name, cluster port,
+whether it leads the root, as this node knows, and its role in the root (`root`: `voter`, `learner`
+or `witness`; absent for a node holding no replica) as the applied directory's root list records it. The name is its keepalive's, which its node record
 holds; the `directory` answer carries it. The HTTP side never waits on a cluster loop: the server
 hands each new view to `ServerOptions::on_members` on the home loop, and the manager keeps the last
 one in an atomic shared pointer that `node_obj` reads.

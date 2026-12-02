@@ -22,7 +22,7 @@
 
 #include "cluster/server.h"
 
-#include <algorithm>    // for std::count
+#include <algorithm>    // for std::count, std::find_if
 #include <atomic>       // for std::atomic
 #include <condition_variable>  // for std::condition_variable
 #include <mutex>        // for std::mutex
@@ -191,8 +191,13 @@ struct Server::Impl {
 				return;
 			std::vector<ServerMember> out;
 			const auto leader = c.membership().leader();
-			for (const auto& [node, m] : c.membership().directory())
-				out.push_back({node, m.name, c.closed() ? std::string() : m.peer, node == leader});
+			const auto root = c.membership().root_members();
+			for (const auto& [node, m] : c.membership().directory()) {
+				const auto r = std::find_if(root.begin(), root.end(), [node = node](const rpc::RootMember& x) { return x.node == node; });
+				// The role as consensus's MemberRole numbers it: voter, learner, witness.
+				const char* role = r == root.end() ? "" : r->role == 0 ? "voter" : r->role == 1 ? "learner" : "witness";
+				out.push_back({node, m.name, c.closed() ? std::string() : m.peer, node == leader, role});
+			}
 			members(std::move(out));
 		};
 		n_admission(c);

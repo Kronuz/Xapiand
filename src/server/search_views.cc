@@ -808,6 +808,9 @@ node_obj()
 			if (!m.peer.empty()) {
 				node["cluster"] = m.peer;
 			}
+			if (!m.root.empty()) {
+				node["root"] = m.root;
+			}
 			nodes.push_back(std::move(node));
 		}
 		obj["nodes"] = std::move(nodes);
