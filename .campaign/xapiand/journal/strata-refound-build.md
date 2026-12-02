@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end)
+State: blocked on lead: group_footprint's TurnLog node leftover (Pin prefix); A1's plain power rows and mutants wait on Detent (Blocked on). Jobs pending: A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,16 +9,45 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Pin prefix
 
-Tip strata:daa10de8 on branch quest/xapiand/strata-refound-build-pins (from main strata:f833f5ef):
-strata:7b702687 the four pins (74c33edc's content), strata:a1501e98 the PosixIO migration
-(2163bb2f's), strata:dada5300 reopen_damaged (c43ae091's), strata:daa10de8 group_footprint's
-warm-up (ruling 2). Merged into the quest branch at strata:aaec5d22, so the tip is an ancestor of
-the head; the merge's tree differs from strata:c43ae091 only in footprint_test.cc.
-Whole build and ctest at the tip: 261202-071828-6d434c (slot strata-refound-pins). Footprint's
-printed numbers: probe 261202-071834-c35b27. The lead lands it with `--upto daa10de8`. The prefix branch is pushed (its CI runs on quest/**);
-the quest branch is not (A2/A3 unbuilt; a push would cancel CI at strata:c43ae091).
+Branch quest/xapiand/strata-refound-build-pins from main strata:f833f5ef: strata:7b702687 the four
+pins, strata:a1501e98 the PosixIO migration, strata:dada5300 reopen_damaged, strata:daa10de8 the
+first warm-up, strata:dd7421c2 the group warm-up and view-table sweep (not pushed, not merged into
+the quest branch yet). Not landable: group_footprint still fails at the tip.
+- At strata:daa10de8 (probe 261202-071834-c35b27): ours 480 B, closed row -225 B. Cause 1, found
+  and fixed in strata:dd7421c2: journal's view table (Host::group_io) keeps dead ranges (56 B
+  multimap node, 112 B make_shared Range) until it doubles since its last sweep (sweep floor 64);
+  the warm-up's 128 dead ranges were swept by the bare rows' opens, inside the rows' window, so the
+  rows read -225 B and "ours" +480. Fix: warm a power of two at or past the peak (threshold equals
+  the warm count), then a sentinel row whose open sweeps them all; 56 and 112 B now balance and the
+  closed row reads +111 B.
+- Left (local runs, 64 groups): ours 152 B, closed and destroyed +263 B. Owner (TRACE=72): 71
+  TurnLog map nodes (72 B, `TurnLog::Nodes<map<seq, Live>>::put`, never-shrunk `spare`) in the
+  groups' window against -64 in the rows'; warming with 128 groups instead of rows changes
+  nothing (same 856 B retained per warmed group). A 2x warm of rows (256) cut it to 62 B, left
+  by one 4096 B deque block of `TurnLog::reclaim` (reclaimed segment files) in the groups' window.
+  Both are journal's turn-log capacity, not strata's; the warm-up does not yet reach their peak,
+  and the -64 in the rows' window says some of those nodes are freed, so `spare` is not the only
+  owner. Next: count TurnLog live records per phase (or ask Detent how Nodes and reclaim are
+  bounded) before choosing the warm-up; the zero bound stays.
+The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
 
 ## Doing
+
+A2/A3 probe 261202-071857-a0efcc at strata:7a820055 failed; both causes were the test's, fixed at
+strata:1718157e:
+- `records` segfaulted (139): it took oracle's digest of the closed old group, whose file set the
+  close lets go of (`file_set::close` sets `io_ = nullptr`, group.hh:771). The digest is now taken
+  before the re-found, the bundle's as a replay through P_b. Then two of my own checks were wrong:
+  the write after was placed after a restart (which elects again: (P_b + 2 or 3, T_b + 2^32 + 2 or
+  3)); placed before it, it lands at (P_b + 2, T_b + 2^32 + 1) as the design says; and the restart's
+  digest was read before recovery applied the write (now waited for). Locally: 8 cases ok.
+- `old-copy` aborted (134) on `journal::Corruption: foreign host layout`: the world booted the copy
+  (world id 101) with host identity 'N'+101, so journal refused node 1's host directory. That is
+  not C2's refusal: a byte copy restored as node 1 opens its own host. The outsider now opens its
+  node's host as that node; then (a) is refused at recovery ("checkpoint fixed configuration
+  mismatch") and (b) runs 20 elections with 573 and 599 frames refused at hello, 0 admitted.
+  Locally: 2 cases ok.
+
 
 T2 part 3 (this session): the pin prefix (above); A3 `records` and A2 `old-copy` with mutants
 `found-empty`, `marker-on-released`, `identity-kept` at strata:7a820055 (not yet built: the host
@@ -134,13 +163,23 @@ in-VM build 261202-072859-ca173f (`--long`, 30 min: strata's first build in that
 then runs 261202-072905-d96711, 261202-072910-dbf9b9, 261202-072916-c8b3bf, 261202-072922-ee3e71
 (250 groups per arm, full mode, after the build).
 
-Detent: `group_refound_crash_plain` fails until `consensus:create-from-capture`'s plain power cut
-is all-or-nothing (ruling 1; the lead's addendum to Detent's journal-found-power-atomic quest).
-Two configurations break: `crash plain two power distinct` (journal cuts 53-74) and, from job
-261202-065217-22393c, `crash plain one power distinct` at both ack levels (index cuts 72 and
-79-92 of 95, "the restart opens: storage fenced outside worker"). Every other plain row passed
-there (`one kill`, `one power equal`); `two kill` and `two power equal` did not run (the `&&` stopped).
-The plain mutants run on `crash plain one power equal` (strata:f629edf5).
+Detent: every plain-mode power configuration of `group_refound_crash_plain` waits on two Detent
+quests, then one journal pin bump with the hashes Detent sends (lead, 2026-12-02):
+1. The found's power cut (journal:1f719b0, in review): `crash plain one power distinct` (index
+   cuts 72, 79-92; job 261202-065217-22393c) and `crash plain two power distinct` (journal cuts
+   53-74).
+2. journal-delete-power-atomic: `Host::delete_group` tears its table shard in plain mode, which
+   fails the equal-id rows: `crash plain one power equal none, seed 1` at index cuts 53-67 and
+   72-86 (job 261202-084446-7d3ddf at strata:f629edf5; it passed at strata:c43ae091 only because
+   strata ends each cut one way), journal cuts 47-50 and index cut 17.
+A1 mutants not yet killed: `close-unbarriered`, `close-flush-early`, `unlink-unbarriered`,
+`marker-unsynced`. Each drops or moves a device flush, which shows only under a plain-mode power
+cut (full mode's syncs are full barriers, a kill loses nothing), so no kill or full row can kill
+any of them. On `crash plain one power equal`: marker-unsynced survived (261202-084526-1df151,
+exit 0); the other three "killed" (261202-084509-27ff0f, -084518-3112fc, -084522-f2db78) on a
+row that fails without them (the delete_group defect), which proves nothing. They stay on that
+row (strata:b5bd40ab) and rerun once Detent's two fixes land. The determinism probes
+261202-094150-6507a9 and 261202-094201-3e30db are moot (no bisect).
 
 Superseded by ruling 3 (A5 runs as exclusive jobs under the cap): Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
 defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
