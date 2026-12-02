@@ -43,6 +43,9 @@ Xapiand's `cluster` A9 makes, named in A1.
   consensus-links-boot-tiebreak and lazy-noop-close (shared driver.h/worker.h). completion-flush-device
   starts after completion-native-sync-timing's seam lands, then journal-flush-device forwards it.
   Each pins on landing (D178). The strata build waits on all three.
+- Lead (2026-12-01): completion-flush-device landed at completion:9ca83cc (msg-528): syncfs on Linux,
+  F_FULLFSYNC on macOS, directory fsync on FreeBSD (no UFS cache flush). Still waiting:
+  journal-flush-device (after faultlab's crash-model support) and consensus-create-from-capture.
 
 ## May land early
 
