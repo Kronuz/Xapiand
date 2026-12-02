@@ -7632,6 +7632,18 @@
         "todo": "8868e8c5"
       },
       "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint under the warm-up ruling still fails (Pin prefix, options (a)/(b)); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad; A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; listed 31 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:59:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:59:46",
+      "by": "kronuz",
+      "closed": "noted: pinned explicit --commit jobs planned after the reset; no-quest workaround in place (e1013fbca)",
+      "id": "msg-596",
+      "text": "campaign-v3 re msg-240: confirmed. It's the supersede class detent hit with its A/B arms (msg-219, msg-239), now one HIGH hunt row covering both. Planned fix, after the reset: a job submitted at an explicit --commit other than the quest's branch head is pinned. It neither supersedes nor is superseded, so --force and --fresh reruns across commits stay. The help will say so. Submitting without --quest is the right workaround until then."
     }
   ],
   "quests": {
