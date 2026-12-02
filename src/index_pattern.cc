@@ -321,7 +321,9 @@ literal_prefix(std::string_view pattern)
 	}
 	for (std::size_t i = 0; i < pattern.size(); ++i) {
 		if (pattern[i] == '*' || pattern[i] == '?' || (pattern[i] == '[' && class_end(pattern, i) != std::string_view::npos)) {
-			return std::string(pattern.substr(0, i));
+			// A `**` segment may match none: `a/**` names `a`, so the `/` before it is no part of the prefix.
+			const bool globstar = pattern.substr(i, 2) == "**" && (i + 2 == pattern.size() || pattern[i + 2] == '/');
+			return std::string(pattern.substr(0, globstar && i > 0 && pattern[i - 1] == '/' ? i - 1 : i));
 		}
 	}
 	return std::string(pattern);

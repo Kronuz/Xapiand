@@ -256,6 +256,9 @@ void test_literal_prefix() {
 	CHECK_TRUE(index_pattern::literal_prefix("a[bc]") == "a");
 	CHECK_TRUE(index_pattern::literal_prefix("a[b") == "a[b");   // no class: a plain `[`
 	CHECK_TRUE(index_pattern::literal_prefix("plain") == "plain");
+	CHECK_TRUE(index_pattern::literal_prefix("twitter/**") == "twitter");   // `**` may match no segment: twitter itself
+	CHECK_TRUE(index_pattern::literal_prefix("a/**/b") == "a");
+	CHECK_TRUE(index_pattern::literal_prefix("a/**b") == "a/");
 }
 
 void test_expand() {
