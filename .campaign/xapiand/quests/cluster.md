@@ -336,6 +336,12 @@ Runs once, when the feature is complete and before it lands.
   measured cost; R78-R81 stand. The set gains tests/test_shard_group.cc, tests/test_index_delete.cc and
   docs/mechanisms/journal-durability.md.
 
+- Lead B51 (2026-12-02): consensus-snapshot-first-flight landed at consensus:6118511 (over c4d1833,
+  msg-560). B48's one pin is consensus:6118511. It moves after B50's write-loss cause is found (the
+  root cause is measured at a fixed pin) and before the A15 round, with its own before/after of the
+  single-write p50/p99. The round at that pin: the root's flight back to the default, root_grow_reopened
+  x50 (B49's bar, 0 of 50), B33's cold x10 logging boot_refused, and the check_boot "last call wins" test.
+
 ## May land early
 
 None: wire format and public behavior.
