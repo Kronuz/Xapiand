@@ -1,13 +1,29 @@
 # cluster: journal
 
-State: step 3 partial, round 42: waiting on jobs 261202-060430-8c6245 (A15 tests at Xapiand:4438d4df8: T1, T5,
-T6, T7, T12, B47, must pass) and the mutants, each must fail: 062947-4cb777 t1-row-before-marker (847de0 built no mutant: mutant.py kept only the last edit per file; fixed), 060445-815567
-t1-no-ancestor-sync, 060453-410160 t1-no-tombstone, 060500-277605 t5-root-at-1, 060507-a90fa3 t6-node-owned-host,
-063321-c75218 t12-grouptable (a8e4dd cancelled, same bug; locally it builds and fails `per <= 64.0`), 060521-1a736f t7-journal-unrefused, 060528-59e354 b47-exit-70 (all 261202-).
-B54 closed; suite at its fix 81 of 82, the failure root-caused (R82). Pin move waits on strata (B54).
+State: step 4, round 43: building the start reconcile of a half-dropped index (B55, D8's tombstone row); the
+D8 cases listed in Doing (43) before the code.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-02 (43): fresh contributor, step 4's start reconcile (B55, D8, T4).
+- D8's start cases (docs/design/shard-group-host.md D8's table, its last paragraph, the crash points), and what
+  each needs:
+  S1 any marker, scan unknown: nothing. Needs the root's scan (D8: `scan(node, full)`), not built.
+  S2 live (G, m), a pending leave names G dropped: leaves, acks. Needs D7's pending leaves and Q2 (strata's `drop`
+     answering its membership, outside the set).
+  S3 live (G, m), a record names G and this node: keeps. Today's start keeps every live marker; testable only
+     against a scan.
+  S4 live (G, m), a record names G without this node, or a pending leave names m removed: asks the group's leader
+     (`members(group)`, D5, step 5).
+  S5 live (G, m), no record names G (start only): closes, reports unclaimed. Needs the scan and D6's start store
+     (R76); T10.
+  S6 tombstone, an answer: finishes its steps (move, rows, files) and acks; removes the tombstone once neither a
+     record nor a pending leave names it. The B55 half-drop is this row's local half: the crash point "tombstone:
+     never opens; finishes the steps". Built this round; the ack and the scan-gated removal need D7.
+  S7 a directory with no marker: empty goes; holding files is logged, never opened. Start finds no such directory
+     without a walk (no-walk); the drop's own directories are removed by its steps.
+  This round: S6's local half, at rf 1 (T4's rf-1 sweep). S1-S5, S6's ack, and T4's rf-3 half go under Blocked on.
 
 2026-12-02 (42): fresh contributor; the suite at B54's fix, T1, the A15 jobs without the pin.
 - B54 closed: root_grow and root_grow_reopened pass at Xapiand:ab2b4e595 (261202-044744-0467f5); root_grow fails at
