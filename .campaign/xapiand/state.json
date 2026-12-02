@@ -7469,6 +7469,19 @@
         "todo": "57b1eaa0"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-084446-7d3ddf 261202-084509-27ff0f 261202-084518-3112fc 261202-084522-f2db78 261202-084526-1df151 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end); then launch its correctness review; listed 36 min): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T09:45:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T09:45:27",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: load-proof-tests landed, not installed yet",
+      "id": "msg-584",
+      "notice": "skill landed 39e22cc243281ddaa0c4b45f7f21e2c49d12a1a1",
+      "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:c5ed830 Name test failures as they happen; make seven load-sensitive tests structural; agent-campaign:64a2f7d test_quiet: the CPU speed limit wait test ends at once when the measurement starts; agent-campaign:f673d6d test_lead_driver: the blocker is released when the wait ends, before the test directory goes; agent-campaign:39e22cc Merge main into quest/campaign-v3/load-proof-tests"
     }
   ],
   "quests": {
