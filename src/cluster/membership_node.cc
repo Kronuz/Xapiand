@@ -94,7 +94,7 @@ Membership::Membership(transport::HostTransport& transport, rpc::Client& client,
 	: transport_(transport), client_(client), service_(service), home_(home), loops_(std::move(loops)),
 	  pins_(std::move(pins)), tls_(std::move(tls)), root_(root), options_(std::move(options)), self_(pins_.local()),
 	  ticker_(loops_.at(0)), sweeper_(loops_.at(0)), recheck_(loops_.at(0)) {
-	if (!options_.peer.empty() && !parse_peer(options_.peer)) {  // empty: a closed node, no cluster port
+	if (!parse_peer(options_.peer)) {
 		throw std::invalid_argument("membership: this node's cluster port is not host:port");
 	}
 }

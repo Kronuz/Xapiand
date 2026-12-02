@@ -192,7 +192,7 @@ struct Server::Impl {
 			std::vector<ServerMember> out;
 			const auto leader = c.membership().leader();
 			for (const auto& [node, m] : c.membership().directory())
-				out.push_back({node, m.name, m.peer, node == leader});
+				out.push_back({node, m.name, c.closed() ? std::string() : m.peer, node == leader});
 			members(std::move(out));
 		};
 		n_admission(c);

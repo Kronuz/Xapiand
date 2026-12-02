@@ -22,6 +22,8 @@
 
 #include "cluster/node.h"
 
+#include "cluster/server.h"  // for default_cluster_port
+
 #include "cluster/identity.h"  // for load_admission, save_admission, save_retired, load_peers, save_peers
 
 #include <algorithm>  // for std::none_of, std::sort
@@ -106,9 +108,9 @@ void Node::start() {
 	membership::Options m;
 	m.name = options_.name;
 	m.http = options_.http;
-	if (!options_.closed) {
-		m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" + std::to_string(port_);
-	}
+	// A closed node records the port it opens on (the root's node record needs an address); nobody dials it.
+	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" +
+			 std::to_string(options_.closed ? (options_.port ? options_.port : default_cluster_port) : port_);
 	m.seeds = options_.seeds;
 	if (!options_.state.empty()) {
 		// The members the last applied directory named (A10): found again with any seed gone.

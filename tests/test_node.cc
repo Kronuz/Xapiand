@@ -1379,6 +1379,7 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	std::freopen(log_path, "w", stderr);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	const auto done = read_file(done_path);
+	const auto data = std::filesystem::absolute(names_crash_dir).string();   // the node runs inside it
 	RunningNode node(names_crash_dir, std::to_string(names_crash_port.port()), true);
 	if (!node.ready()) {
 		std::_Exit(2);
@@ -1388,7 +1389,7 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	if (!recorded) {
 		std::_Exit(3);
 	}
-	const auto walked = indexes_on_disk(names_crash_dir);
+	const auto walked = indexes_on_disk(data);
 	if (*recorded != walked) {
 		std::fprintf(stderr, "THE RECORDS DIFFER: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
 		std::_Exit(4);
@@ -1461,6 +1462,7 @@ static const char* const register_dir = "node_register_data";
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	int registered = 0;
 	const auto counted = std::filesystem::absolute(count_path).string();
+	const auto data = std::filesystem::absolute(register_dir).string();   // the node runs inside it
 	DatabasePool::register_step = [&](std::string_view) {
 		++registered;
 		if (FILE* file = std::fopen(counted.c_str(), "w")) {
@@ -1476,8 +1478,8 @@ static const char* const register_dir = "node_register_data";
 		std::_Exit(2);
 	}
 	const auto recorded = manager()->database_pool->records()->index_paths("reg/", 0);
-	if (!recorded || *recorded != indexes_on_disk(register_dir)) {
-		std::fprintf(stderr, "RECORDS %zu, on disk %zu\n", recorded ? recorded->size() : 0, indexes_on_disk(register_dir).size());
+	if (!recorded || *recorded != indexes_on_disk(data)) {
+		std::fprintf(stderr, "RECORDS %zu, on disk %zu\n", recorded ? recorded->size() : 0, indexes_on_disk(data).size());
 		std::_Exit(4);
 	}
 	std::_Exit(0);
