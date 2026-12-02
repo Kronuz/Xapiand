@@ -342,6 +342,16 @@ Runs once, when the feature is complete and before it lands.
   single-write p50/p99. The round at that pin: the root's flight back to the default, root_grow_reopened
   x50 (B49's bar, 0 of 50), B33's cold x10 logging boot_refused, and the check_boot "last call wins" test.
 
+- Lead B52 (2026-12-02), on B50's cause (round 40, job 261202-015250-1ca49e): the write loss is completion's
+  Darwin queue, which reaps an aio_write (SIGEV_NONE) only on the driver's 1 ms poll timer; an
+  InlineCompletion probe recovers it, consensus timing and quiesce change nothing. Ruling: option (a), the fix
+  is completion's (a finished write wakes the loop, as syncs do by EVFILT_USER), asked of Detent's completion
+  owner with this evidence; not (b), which puts fsync on the transport's thread (against D1), and not (c),
+  since a 1 ms reap floor is a mechanism defect, not a platform cost. The probe through the fallback worker
+  (261202-024420-73228f) confirms it before the ask is final. The speed gate stays blocked until the
+  completion pin; Linux and FreeBSD are measured at that pin. Meanwhile B51's pin move (consensus:6118511 with
+  completion:9ca83cc and journal:dbd0dc4) and its round proceed.
+
 ## May land early
 
 None: wire format and public behavior.
