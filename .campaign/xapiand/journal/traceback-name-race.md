@@ -1,6 +1,6 @@
 # traceback-name-race: journal
 
-State: ready for review
+State: fixing the Linux non-sanitizer traceback_hooks hang (CI 46782675819); diagnostic at traceback:66d0bba
 Quest: .campaign/xapiand/quests/traceback-name-race.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,13 +9,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 2 (review traceback-name-race-correctness, CHANGES on traceback:c6a9178) code done at
-traceback:aec9dc2. Mutant commits on local branches mutant/traceback-name-race-{cas-acquire
-(8a1aa2c), name-load-relaxed (b0e6d1e), no-reload (18596ce)}.
+CI run 46782675819 at traceback:aec9dc2: `traceback_hooks` hangs on every Linux non-sanitizer row
+(x86_64 gcc, arm64 gcc, x86_64 clang); Linux TSan/ASan and macOS pass; main (traceback:ee5debb)
+is green. Those rows alone build TRACEBACK_THROW_HOOKS (malloc/free/__cxa_throw interposition)
+and run test_throw_hooks; they also deliver SIGUSR2 for real (TSan defers it to safe points).
+
+Reasoned so far: no unbounded loop in the branch's code (register_thread's retry is bounded by
+the cap; dump loops are bounded); churn workers never hold a lock or malloc when signalled, and
+only main dumps. Not yet located.
+
+Diagnostic pushed as traceback:66d0bba (temporary, test/hooks_test.cc only): phase markers on
+stderr, and a 45 s watchdog that prints the phase, the churn progress, every thread's /proc
+stat/wchan/syscall, a gdb or eu-stack backtrace if the runner has one, and in-process stacks
+via SIGPROF, then exits 3, so ctest --output-on-failure shows it.
 
 ## Next
 
-1. Correctness re-review of round 2 (lead); CI on traceback:aec9dc2 is A3.
+1. Read the CI log of the run at traceback:66d0bba: the phase (dumper, churn, junk or throw)
+   and the blocked threads' stacks name the cause. Expected: phase churn or throw, with a
+   thread parked in a futex (wchan futex_wait_queue) under the SIGUSR2 handler or the
+   interposed allocator.
+2. Fix the cause with a test that hangs or fails without it; revert the diagnostic; push once.
 
 ## Blocked on
 
