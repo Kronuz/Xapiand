@@ -49,11 +49,11 @@ Before any TLS code, one change that passes every existing layer in CI with plai
    http has the TLS connection factory, the six-argument constructor, and
    `set_request_timeout`. The local `.scratch/local-dependencies.cmake` override is not used
    for this step's verification.
-2. **OpenSSL.** A CMake option `TLS`, on by default, requires OpenSSL 3 (configure fails
-   without it unless `-DTLS=OFF`) and links `reactor::tls`. Packaging: CI's Ubuntu jobs add
+2. **OpenSSL.** The build requires OpenSSL 3 (configure fails without it) and links
+   `reactor::tls`. Packaging: CI's Ubuntu jobs add
    `libssl-dev`; the Docker runtime image adds `libssl3`; the Homebrew formula depends on
-   `openssl@3`; the FreeBSD job uses base OpenSSL 3 (FreeBSD 14). A build with `-DTLS=OFF`
-   has no TLS flags at all.
+   `openssl@3`; the FreeBSD job uses base OpenSSL 3 (FreeBSD 14). The `--tls-*` options
+   stay at run time: HTTPS on the REST API is opt-in.
 3. **Verification.** The pinned build passes CI's existing jobs: build, unit, smoke, load,
    e2e, and the sanitizer jobs, unchanged in behavior.
 

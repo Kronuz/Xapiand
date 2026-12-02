@@ -34,9 +34,7 @@
 #include <CLI/CLI.hpp>                            // for CLI::App (command-line parser)
 
 #include "hashes.hh"                              // for fnv1ah32
-#ifdef XAPIAND_TLS
 #include "cluster/server.h"                       // for cluster::control_command
-#endif
 #include "memory_stats.h"                        // for get_total_ram
 #include "package.h"                              // for Package::VERSION
 #include "xapiand_strings.hh"                             // for strings::lower
@@ -184,11 +182,9 @@ parseOptions(int argc, char** argv)
 
 		std::string tls_cert, tls_key;
 		std::size_t tls_max_connections = 1024;
-#ifdef XAPIAND_TLS
 		app.add_option("--tls-cert", tls_cert, "Serve the HTTP API over TLS with this PEM certificate chain (with --tls-key).");
 		app.add_option("--tls-key", tls_key, "The PEM private key for --tls-cert; refused when readable by group or others.");
 		app.add_option("--tls-max-connections", tls_max_connections, "Most TLS connections held at once (default 1024).");
-#endif
 		std::string cluster_token;
 		unsigned int cluster_port = 0;
 		std::vector<std::string> seeds;
@@ -205,7 +201,6 @@ parseOptions(int argc, char** argv)
 		CLI::App* node_remove = nullptr;
 		std::string node_id;
 		bool node_force = false;
-#ifdef XAPIAND_TLS
 		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
 		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
 		app.add_option("--seed", seeds, "HOST[:PORT] of a member to join through; repeatable.");
@@ -231,7 +226,6 @@ parseOptions(int argc, char** argv)
 		node_remove->add_option("id", node_id, "The node's id.")->required();
 		node_remove->add_flag("--force", node_force, "Retire it even when it is not down.");
 		node_remove->fallthrough();
-#endif
 
 		bool iterm2 = false;
 		app.add_flag("--iterm2", iterm2, "Set marks, tabs, title, badges and growl.");
@@ -304,7 +298,6 @@ parseOptions(int argc, char** argv)
 
 		app.parse(argc, argv);
 
-#ifdef XAPIAND_TLS
 		if (token_cmd && token_cmd->parsed()) {
 			const auto state = database + "/.xapiand/cluster";
 			if (token_create->parsed()) {
@@ -329,7 +322,6 @@ parseOptions(int argc, char** argv)
 			}
 			std::exit(cluster::control_command(state, "DELETE", "/:cluster/nodes/" + node_id + (node_force ? "?force" : "")));
 		}
-#endif
 
 #ifdef XAPIAND_RANDOM_ERRORS
 		o.random_errors_db = random_errors_db;

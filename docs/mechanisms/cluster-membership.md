@@ -176,7 +176,6 @@ one in an atomic shared pointer that `node_obj` reads.
 | a directory applied (`on_directory`) | its members, the leader flag on the root leader this node knows |
 | the root leader this node knows moves (`Membership::on_leader`, 0 for none) | the same members, the flag moved or on none |
 | the server stops | the last view, until the process exits |
-| no cluster side (a build without TLS) | no `nodes` key |
 
 ## The local socket
 

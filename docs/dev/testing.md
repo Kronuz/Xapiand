@@ -25,7 +25,7 @@ cmake -G Ninja -S . -B build && cmake --build build --target xapiand -j4
 | **smoke** | `run_all.sh smoke` | a single node indexes and searches at all | nothing |
 | **unit** | `ctest` | C++ units (parsers, serialize, wal, query, ...) in isolation | `-DBUILD_TESTS=ON` + GTest |
 | **functional E2E** | `run_all.sh e2e` | the whole documented HTTP API still behaves (doc-embedded assertions) | `newman` |
-| **TLS** | `run_all.sh tls` | the E2E suite over HTTPS, and every TLS refusal names its reason (`tls_check.sh`) | a `-DTLS=ON` build, `newman` 6 |
+| **TLS** | `run_all.sh tls` | the E2E suite over HTTPS, and every TLS refusal names its reason (`tls_check.sh`) | a build, `newman` 6 |
 | **recovery** | `journal_replay_check.sh` | journal crash recovery: acknowledged writes survive a `kill -9` via checkpoint and journal replay | nothing |
 | **load** | `index_fortune` | bulk indexing of many docs | nothing (falls back if no `fortune(6)`) |
 | **stress / soak** | `stress_fortune` | correctness under sustained concurrency | nothing |
