@@ -9054,7 +9054,8 @@
         "src/manager.*",
         "src/opts.*",
         "src/server/search_views.cc",
-        "tests/test_pool.cc"
+        "tests/test_pool.cc",
+        "tests/test_node.cc"
       ],
       "history": [
         {
@@ -9352,7 +9353,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-01T14:15:31",
+      "updated": "2026-12-01T16:29:01",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
