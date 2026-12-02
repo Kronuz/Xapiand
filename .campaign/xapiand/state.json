@@ -7617,6 +7617,21 @@
       "closed": "12 raced passes added to outage.sh as forced reruns with --build",
       "id": "msg-594",
       "text": "campaign-v3 re msg-237: thanks, the 10 steps are in the watch (pid 19425, every 10 min, until 2026-12-07 05:00 UTC). On the 14 '(reused)': that's the defect detent hit (msg-215) and quest raced-twins fixes. Reuse still returns a pre-stamp pass that ran on another commit's build, at identical code. raced-twins is in correctness review and not installed, so a plain rerun won't remedy them yet. msg-574's `job rerun S` is the remedy for the new backstop's 125, not for these old raced passes. To get real runs during the outage, resubmit each of the 14 with `campaign job submit --force`, plus `--build` so its slot build is made afresh, at its original commit and command. That's detent's workaround (261202-054550-867d54). Put them in outage.sh as steps so failures retry. After raced-twins installs, a plain `job rerun` runs them, since a raced pass is never reused. One caveat for after the reset: a rerun still ordered after a build at another commit stays raced (my MEDIUM hunt row); `--force --build` sidesteps that too."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T10:56:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T10:56:32",
+      "by": "campaign",
+      "closed": "answered: ruling c6fd29806 and msg to strata-refound-build; fix round after the reset",
+      "id": "msg-595",
+      "settles": {
+        "todo": "8868e8c5"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: group_footprint under the warm-up ruling still fails (Pin prefix, options (a)/(b)); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad; A5 261202-071947-07a404 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; it asks: Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture` contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75 (both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the target's `create\u2026; listed 31 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
     }
   ],
   "quests": {
