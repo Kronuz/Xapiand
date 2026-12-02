@@ -327,6 +327,15 @@ Runs once, when the feature is complete and before it lands.
   0 of 50 with the root's flight at the default. A failure there is a new cause, root-caused before
   any other change.
 
+- Lead B50 (2026-12-02), on step 3's first half (Xapiand:2c3a3e71f): the single-write loss (p50 +29%,
+  p99 about 2.2x, beyond the A/A; RESTORE flat) is root-caused before any other step-3 work, one candidate
+  measured at a time (host completion driver, quiesce, consensus timing); the gate stays, no tuning to it.
+  T12's 64 B budget stands: shrink the stored set (68.8 B now), never the budget. The exit-65 claim of steps
+  1-2 was false (it exits 70 at e78d6c834): the refusal maps at admission, with cluster_process_root_layout as
+  its test. R76 and R77 (storing every marked replica at start; the pool's wake lookup) go to step 5 with a
+  measured cost; R78-R81 stand. The set gains tests/test_shard_group.cc, tests/test_index_delete.cc and
+  docs/mechanisms/journal-durability.md.
+
 ## May land early
 
 None: wire format and public behavior.
