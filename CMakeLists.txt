@@ -1932,6 +1932,7 @@ if (BUILD_TESTS)
 		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 83fbde73c008e15e64ea7aa73c4c3b9b94e0599c)  # faultlab main: plain and full syncs, journal's pin
 		FetchContent_MakeAvailable(faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
+		target_link_libraries(${PROJECT_NAME}_test_index_delete PRIVATE faultlab::faultlab)   # T1's power cuts
 
 		# Loop-lag bounds hold only without parallel neighbors.
 		set_tests_properties(test_control_plane PROPERTIES RUN_SERIAL TRUE)

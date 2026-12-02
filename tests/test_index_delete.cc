@@ -31,18 +31,25 @@
 // - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
 // - A delete's intent is written under the flush mode (full flushes of the file and its directory under
 //   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
+// - T1 (shard-group-host D3, R6): a power cut at each marker and directory step of a create, a close and a drop
+//   keeps the marker durable with its directory chain before the group's row, and the tombstone past the files.
 
 #include "test_harness.h"
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -65,6 +72,7 @@
 #include "engine/host_asio.h"
 #include "engine/strata/io_options.h"
 #include "engine/sync.h"
+#include "faultlab/faultfs.h"
 #include "index_path.h"
 #include "logger.h"
 #include "opts.h"
@@ -839,6 +847,261 @@ void test_a_start_resumes_no_delete_from_a_torn_intent() {
 	fs::remove_all(path);
 }
 
+namespace fl = kronuz::faultlab;
+
+// T1's storage (docs/design/shard-group-host.md, D3, R6): the markers on faultlab's faultfs, and the directories the
+// pool makes for an index on the disk and in a model where a power cut loses each one made since its parent's last
+// sync, with all under it. Index files and the journal stay on the disk, as a kill leaves them.
+struct PowerCut {
+	std::mutex mutex;
+	std::unique_ptr<fl::filesystem> fs = std::make_unique<fl::filesystem>();
+	std::map<std::string, bool> dirs;   // made by the pool: true once its parent synced
+	std::string index;                  // its directory holds a file on the disk, as the marker would keep it
+
+	static std::string parent(const std::string& p) { return fs::path(p).parent_path().string(); }
+
+	void forget(const std::string& p) {
+		for (auto it = dirs.lower_bound(p); it != dirs.end() && (it->first == p || it->first.starts_with(p + "/"));) {
+			it = dirs.erase(it);
+		}
+	}
+	bool exists(const std::string& p) {
+		std::lock_guard<std::mutex> lk(mutex);
+		if (!dirs.contains(p)) {
+			return false;
+		}
+		if (!fs::exists(p)) {
+			forget(p);   // the pool removed it
+			return false;
+		}
+		return true;
+	}
+	void make(const std::string& p) {
+		std::lock_guard<std::mutex> lk(mutex);
+		if (fs->powered_off()) {
+			throw std::system_error(EIO, std::generic_category(), "power cut");
+		}
+		if (::mkdir(p.c_str(), 0777) != 0 && errno != EEXIST) {
+			throw std::system_error(errno, std::generic_category(), "mkdir " + p);
+		}
+		try {
+			fs->make_directory(p);
+		} catch (const std::system_error& exc) {
+			if (exc.code() != std::errc::file_exists) {
+				throw;
+			}
+		}
+		dirs[p] = false;
+		if (p == index) {
+			std::ofstream(fs::path(p) / "keep");
+		}
+	}
+	void sync(const std::string& p) {
+		const auto dir = p == "." ? std::string() : p;
+		fl::io(*fs, dir).sync_directory();
+		std::lock_guard<std::mutex> lk(mutex);
+		for (auto& [d, durable] : dirs) {
+			durable = durable || parent(d) == dir;
+		}
+	}
+	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& p) {
+		if (!exists(p)) {
+			return nullptr;
+		}
+		return std::make_unique<fl::io>(*fs, p);
+	}
+	// Power loss: only synced names and bytes survive, and the disk follows the model.
+	void crash() {
+		for (auto it = dirs.begin(); it != dirs.end();) {   // what the pool removed or moved away is gone
+			if (fs::exists(it->first)) {
+				++it;
+			} else {
+				const auto gone = it->first;
+				forget(gone);
+				it = dirs.upper_bound(gone);
+			}
+		}
+		std::set<std::string> lost;
+		for (const auto& [d, durable] : dirs) {   // parents first
+			if (!durable || lost.contains(parent(d))) {
+				lost.insert(d);
+			}
+		}
+		fs->crash(1, {fl::epoch_pick::none, fl::name_pick::durable, fl::size_pick::durable, fl::sector_pick::old});
+		auto next = std::make_unique<fl::filesystem>();
+		for (const auto& [d, durable] : dirs) {
+			if (lost.contains(d)) {
+				fs::remove_all(d);
+				continue;
+			}
+			next->make_directory(d);
+			fs::create_directories(d);
+			fl::io from(*fs, d), to(*next, d);
+			for (const auto& name : fs->list(d)) {
+				const auto kind = from.entry_footprint(name);
+				if (kind && kind->kind == kronuz::journal::EntryKind::Directory) {
+					continue;
+				}
+				const std::string bytes(fs->view(d + "/" + name));
+				auto file = to.create_exclusive(name);
+				file->write_at(0, bytes);
+				file->sync();
+			}
+			to.sync_directory();
+		}
+		std::erase_if(dirs, [&](const auto& d) { return lost.contains(d.first); });
+		fs = std::move(next);
+	}
+};
+
+// The root's records for T1: one index, its group 42 at first, a new id once its record is dropped.
+struct T1Records final : cluster::IndexRecords {
+	std::uint64_t group = 42;
+	bool recorded = false;
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override {
+		recorded = true;
+		cluster::Founding f;
+		f.group = group;
+		f.incarnation = 1;
+		f.member = 1;
+		f.cluster = LOCAL_CLUSTER;
+		f.voters = {1};
+		return std::vector<cluster::Founding>{f};
+	}
+	bool drop_index(const std::string&) override {
+		if (recorded) {
+			recorded = false;
+			++group;
+		}
+		return true;
+	}
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+};
+
+void attach(Server& node, PowerCut& cut, T1Records& records) {
+	node.pool.set_records(&records);
+	node.pool.set_marker_io([&cut](const std::string& p) { return cut.marker_io(p); });
+	node.pool.directory_ops = {
+		[&cut](const std::string& p) { return cut.exists(p); },
+		[&cut](const std::string& p) { cut.make(p); },
+		[&cut](const std::string& p) { cut.sync(p); },
+	};
+}
+
+// The marker's group of the index at `path` and its documents, created if missing; 0 groups when the create fails.
+std::pair<std::uint64_t, std::size_t> found_at(DatabasePool& pool, const std::string& path, const char* what, std::uint64_t at) {
+	try {
+		Shard shard = use(pool, path);
+		auto* group = PoolTestAccess::group(shard.endpoint());
+		return {group ? group->marker.group : 0, engine::sync_wait(shard.engine_for_read())->doc_count()};
+	} catch (const engine::Error& error) {
+		std::fprintf(stderr, "  %s, cut at %llu: the create fails: %s\n", what, static_cast<unsigned long long>(at), error.description().c_str());
+	} catch (const std::exception& exc) {
+		std::fprintf(stderr, "  %s, cut at %llu: the create fails: %s\n", what, static_cast<unsigned long long>(at), exc.what());
+	}
+	return {0, 0};
+}
+
+// T1 (shard-group-host D3, R6; the crash table's found, create, close and drop rows): a power cut at each marker and
+// directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
+// chain before the group's row, so the retried create founds the record's group, and a committed write survives
+// the close; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
+// deleted one.
+void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
+	const auto journal = fresh("journal_t1");
+	const auto root = fresh("t1");
+	const auto path = root + "/a/b";
+	const auto clean = [&] {
+		fs::remove_all(journal);
+		fs::remove_all(journal + ".deleted");
+		fs::remove_all(root);
+	};
+	std::uint64_t points = 0;
+	for (std::uint64_t at = 0;; ++at) {   // a create and a close: the last point cuts nothing
+		clean();
+		PowerCut cut;
+		cut.index = path;
+		T1Records records;
+		bool cut_off = false;
+		{
+			Server node(journal);
+			attach(node, cut, records);
+			cut.fs->power_off_after(at);
+			try {
+				Shard shard = use(node.pool, path);
+				engine::sync_wait(shard.add_document(make("K0", "committed")));
+				CHECK_TRUE(engine::sync_wait(shard.commit()));
+			} catch (const engine::Error&) {
+			} catch (const std::exception&) {
+			}
+			cut_off = cut.fs->powered_off();
+		}
+		cut.crash();
+		{
+			Server node(journal);
+			attach(node, cut, records);
+			const auto [group, docs] = found_at(node.pool, path, "create", at);
+			CHECK_EQ(group, 42u);
+			if (!cut_off) {
+				CHECK_EQ(docs, 1u);
+			}
+		}
+		++points;
+		if (!cut_off) {
+			break;
+		}
+	}
+	for (std::uint64_t at = 0;; ++at) {   // a drop
+		clean();
+		PowerCut cut;
+		cut.index = path;
+		T1Records records;
+		{
+			Server node(journal);
+			attach(node, cut, records);
+			fill(node.pool, path);
+		}
+		bool cut_off = false;
+		{
+			Server node(journal);
+			attach(node, cut, records);
+			cut.fs->power_off_after(at);
+			try {
+				drop(node.pool, path);
+			} catch (const engine::Error&) {
+			} catch (const std::exception&) {
+			}
+			cut_off = cut.fs->powered_off();
+		}
+		cut.crash();
+		{
+			Server node(journal);
+			attach(node, cut, records);
+			bool whole = false;
+			try {
+				CHECK_EQ(doc_count(node.pool, path), 5u);
+				whole = true;
+			} catch (const engine::Error& error) {
+				CHECK(error.kind == engine::errc::not_found);
+			}
+			if (whole) {
+				drop(node.pool, path);   // the client's retry
+			}
+			CHECK_FALSE(node.pool.groups()->holds(42));
+			const auto [group, docs] = found_at(node.pool, path, "drop", at);
+			CHECK_EQ(group, records.group);
+			CHECK_NE(group, 42u);
+			CHECK_EQ(docs, 0u);
+		}
+		++points;
+		if (!cut_off) {
+			break;
+		}
+	}
+	std::fprintf(stderr, "  %llu power cuts\n", static_cast<unsigned long long>(points));
+	clean();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -857,6 +1120,7 @@ int main(int argc, char** argv) {
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
+		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {
