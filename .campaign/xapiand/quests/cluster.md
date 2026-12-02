@@ -376,6 +376,12 @@ Runs once, when the feature is complete and before it lands.
   and to the client's retried drop: the reconcile at start finishes the drop, with T1's power-cut sweep
   extended to that point and its mutant.
 
+- Lead B56 (2026-12-02), on round 43 (Xapiand:c4911e7fc): R83 and R84 confirmed. A drop writes and syncs its note
+  before the tombstone and removes it last. Start finishes from the note: the tombstone alone is enough to finish
+  the drop, and a live marker keeps the index whole. A note is cheaper than a walk and holds what the intent can't.
+  The D8 cases that need unbuilt parts are next: the root's scan (S1, S3, S5) and D7's pending leaves (S2 and the
+  ack). Q2 goes to strata as its own quest, and S4 waits on D5. That round starts after the 2026-12-07 quota reset.
+
 ## May land early
 
 None: wire format and public behavior.
