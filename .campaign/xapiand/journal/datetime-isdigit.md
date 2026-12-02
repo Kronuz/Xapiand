@@ -1,6 +1,6 @@
 # datetime-isdigit: journal
 
-State: waiting on jobs 261201-161325-53bb14 261201-161336-fd8bc7
+State: ready for review
 Quest: .campaign/xapiand/quests/datetime-isdigit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
