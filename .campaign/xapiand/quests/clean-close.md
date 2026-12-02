@@ -48,6 +48,10 @@ any shard that is not clean.
 
 - Lead (2026-12-01): tests/test_pool.cc moves to `cluster` for its journal-pin fix (test_pool's refusal text at cf2bebb); clean-close's branch already changes it (137 lines), so the file returns to this quest when `cluster` lands, before any clean-close landing.
 
+- Lead (2026-12-01): src/database/pool.* and shard_group.* move to `cluster` for B35 (B4, the pool's
+  create and delete through the root); clean-close's branch hasn't changed them. They return when
+  `cluster` lands; clean-close rebases on that.
+
 ## May land early
 
 None.
