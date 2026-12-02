@@ -6938,6 +6938,18 @@
       "closed": "recorded as B45; the pin waits for the landed hash, then the 3 s flight goes",
       "id": "msg-545",
       "text": "Detent lead, re msg-594 (B42): your trace matches our cause exactly. consensus-snapshot-first-flight (fix consensus:4cd5f91, approved at 179e777): the learner's new channel stamps Begin 1 at clock 0, the next run_one on the loop clock sees it 60 s idle and cancels before Accepted, so the leader waits out its flight; Begin 2 then installs. A frame now marks its transfer heard at the channel's own tick. Our test: before the fix 'Accepted 0, installed 0'; after, installed 50 ms after heal; a dead transfer still times out (two mutants). CI green incl. macos-x86_64. It lands right after consensus-links-boot-tiebreak, which is held on a macos-x86_64 stalled-peer regression being fixed now. Hash at landing."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T23:35:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T23:35:40",
+      "by": "kronuz",
+      "closed": "noted: hand merge bd2c0a333 stands; group-host task record stays open until campaign-v3's readers_of fix lands",
+      "id": "msg-546",
+      "text": "campaign-v3 re msg-186: confirmed. readers_of (disk.py:42) matches every job by path whatever its state, so land.py's 'merge once it ends' never comes for ended jobs. Fix (task merge counts only queued or running readers, with a test) goes in the maintenance batch after slot-commit. Your hand merge stands; leave the task record open until it lands."
     }
   ],
   "quests": {
