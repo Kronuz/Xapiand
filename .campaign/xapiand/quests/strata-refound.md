@@ -52,6 +52,9 @@ Xapiand's `cluster` A9 makes, named in A1.
   On re-pinning faultlab, check strata's tests for fixed op-name tables (faultlab's op enum gained
   flush_device in the middle). create_from_capture now waits on journal-store-found: Store::create
   staged an empty checkpoint before the capture, so a crash between reopened a partial group.
+  journal-store-found landed at journal:dbd0dc4 (msg-543): Store::found takes the slot without a record;
+  the first publication is the single commit point (absent or whole across 1,386 cuts); create, found
+  and close_group refuse with EIO on a failed loop. consensus-create-from-capture resumes on it.
 
 ## May land early
 
