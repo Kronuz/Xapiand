@@ -1,14 +1,24 @@
 # cluster: journal
 
-State: root_leave_early's fix built (Xapiand:29005c251), local green; controls running locally; evidence jobs
-queue once the cold round is done (campaign holds --for until State is ready for review). Cold restarts: not
-reproduced locally (cold_lagging 13 of 13, peers 10 of 10 with the probe binary); a Linux trace is on CI:
-quest/xapiand/cluster-cold-probe (Xapiand:7db739d4f, throwaway, peers and cold_lagging x5). test_pool job
-261201-141741-3c387e. Reported to the lead: test_node's taken-port exit (B32).
+State: ready for review at this commit: root_leave_early's fix (Xapiand:29005c251, R68) and test_pool
+(Xapiand:38ec7aee8, job 261201-141741-3c387e passed). Cold restarts: no code change; not reproduced at this head
+(local 23 of 23, Linux TSan CI 10 of 10 on the probe branch); evidence x10 and the full suite queued (ids in Doing
+(30)). B32 for the lead.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-01 (30): controls run locally (in the worktree build, each mutant applied then reverted): leader-none-kept
+fails leader_none at test_node.cc:311; hurry-uncapped fails leaders_crossed (5529 keepalives in 2 s, cap 15);
+nobody-seeds-only fails root_leave_early at :616, :631, :635. Linux trace: quest/xapiand/cluster-cold-probe at
+Xapiand:a6607e40a (29005c251 plus probes, peers and cold_lagging x5; the first push, 7db739d4f, stopped at
+async_check on the probe lines). Its TSan unit job (run 46770701496): peers 5 of 5, cold_lagging 5 of 5 passed, so
+no failing trace. Cold cause: still unknown. What is known: c586b7d's CI failure is node1 losing leadership about
+3 s after its election while its window refused nodes 2 and 3 (Doing (29)); 8f6b55e's CI and every run since passed.
+Candidate (a) of Doing (29) stays the lead suspect; a fix would change M7's rule at the leader's hello check (a boot
+this leader accepted by `cold` is refused `duplicate` on its link, cutting the quorum the gate formed), which is a
+contract change for the lead, not mine, and needs a failing trace first.
+msg-14 (lead, status): answered in this entry and State; jobs below.
 2026-12-01 (29): root_leave_early fixed (Xapiand:29005c251): `answered` leaves a leader that answers none or this
 node (next member at once); `nobody()` takes members and seeds by turns, members first (the step-down lands there in
 the same tick); the seed's first keepalive goes through `hurry`. Test fix in root_leave_early's early variant: it
