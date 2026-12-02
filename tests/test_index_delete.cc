@@ -52,6 +52,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "cluster/groups.h"
 #include "completion/posix.h"
 
 #include "database/flags.h"
@@ -62,6 +63,7 @@
 #include "engine/document.h"
 #include "engine/error.h"
 #include "engine/host_asio.h"
+#include "engine/strata/io_options.h"
 #include "engine/sync.h"
 #include "index_path.h"
 #include "logger.h"
@@ -73,6 +75,7 @@ using namespace std::chrono_literals;
 
 struct PoolTestAccess {
 	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
+	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
 };
 
 namespace {
@@ -95,11 +98,12 @@ struct ControlLoop {
 	}
 };
 
-// A pool over the journal `journal`, which finishes the drops a crash left past their move.
+// A pool over the journal host `journal`, which finishes the drops a crash left past their move.
 struct Server {
 	ControlLoop loop;
+	cluster::Groups groups;
 	DatabasePool pool{loop.host, 8};
-	explicit Server(const std::string& journal) { pool.set_journal(journal); }
+	explicit Server(const std::string& journal) : groups(journal, 1, engine::strata::posix_io_options()) { pool.set_groups(groups); }
 };
 
 constexpr int WRITE = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
@@ -142,10 +146,11 @@ engine::errc error_kind(F&& f) {
 	return engine::errc::internal;   // no error
 }
 
-// The group of the index at `path`, its journal identity.
+// The group of the index at `path`, its marker's (D3).
 std::uint64_t group_of(DatabasePool& pool, const std::string& path) {
 	auto entry = pin(pool, path, OPEN);
-	return ShardGroups::group_id(PoolTestAccess::index(entry.entry()).manifest().uuid);
+	auto* group = PoolTestAccess::group(entry.entry());
+	return group ? group->marker.group : 0;
 }
 
 std::size_t doc_count(DatabasePool& pool, const std::string& path) {
@@ -171,7 +176,8 @@ void check_new(DatabasePool& pool, const std::string& path, std::uint64_t old) {
 	Shard shard = use(pool, path);
 	CHECK_EQ(engine::sync_wait(shard.engine_for_read())->doc_count(), 0u);
 	CHECK_EQ(engine::sync_wait(shard.get_metadata("old")), "");
-	CHECK_NE(ShardGroups::group_id(PoolTestAccess::index(shard.endpoint()).manifest().uuid), old);
+	auto* group = PoolTestAccess::group(shard.endpoint());
+	CHECK(group != nullptr && group->marker.group != old);
 }
 
 // Nothing of a drop is left in the deleted indexes' directory.
@@ -769,10 +775,11 @@ void test_a_torn_intent_is_refused() {
 // A pool whose start posts the deletes it finds to its control loop, as a node's does.
 struct StartingServer {
 	ControlLoop loop;
+	cluster::Groups groups;
 	DatabasePool pool{loop.host, 8};
-	explicit StartingServer(const std::string& journal) {
+	explicit StartingServer(const std::string& journal) : groups(journal, 1, engine::strata::posix_io_options()) {
 		pool.set_control(&loop.host);
-		pool.set_journal(journal);
+		pool.set_groups(groups);
 	}
 	~StartingServer() { pool.set_control(nullptr); }
 };
