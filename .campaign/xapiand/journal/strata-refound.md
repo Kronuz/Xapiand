@@ -1,6 +1,6 @@
 # strata-refound: journal
 
-State: ready for review
+State: fixing N1-N4
 Quest: .campaign/xapiand/quests/strata-refound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,11 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 2 done: design review CHANGES (F1-F11) folded at strata:c10202cb.
+Round 2 done: design review CHANGES (F1-F11) folded at strata:f833f5ef.
 
 ## Next
 
-1. Design re-review of strata:c10202cb.
+1. Design re-review of strata:f833f5ef.
 
 ## Blocked on
 
@@ -43,11 +43,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] strata `docs/design/refound.md` at strata:c10202cb: D1 identity, D2 marker, D3 flushes, D4 ids, Lifecycle (states x exit events, restart findings), old copies, Contracts |
-| A2 | [artifact] strata `docs/design/refound.md`, Checks C1-C6, each mutant named with its case; model job 261201-165347-cda7e4 (passed at strata:c10202cb): the design passes plain and full modes on one and two devices, and the eight mutants the Model paragraph names die (they are the future tests' names, not code at this commit) |
+| A1 | [artifact] strata `docs/design/refound.md` at strata:f833f5ef: D1 identity, D2 marker, D3 flushes, D4 ids, Lifecycle (states x exit events, restart findings), old copies, Contracts |
+| A2 | [artifact] strata `docs/design/refound.md`, Checks C1-C6, each mutant named with its case; model job 261201-170029-f845b6 (passed at strata:f833f5ef): the design passes plain and full modes on one and two devices, and the nine mutants the Model paragraph names die (they are the future tests' names, not code at this commit) |
 | A3 | pending: the design re-review's acceptance (lead) |
 
-Suite at strata:c10202cb: 261201-165451-c279a8 (queued; docs-only change).
+Suite at strata:f833f5ef: 261201-165451-c279a8 (queued; docs-only change).
 Examined: the review's probes 261201-164042-151b15, 261201-164356-2c71a5 (strata:645cbac7; the
 design then failed plain mode, F1). The model is `.scratch/xapiand/strata-refound/refound_model.py`
 in the strata worktree (ignored; the review's switch model extended with F3 and F4 parts).
@@ -86,3 +86,8 @@ id/incarnation rules, term shift 2^32. Open: Q1 (reuse for M9 salvage).
 - Term margin 2^32: 2^32 elections (over a century at one a second) for an old copy to reach it;
   room for 2^32 re-founds in 64-bit terms.
 - Line references checked at strata:58dca8ef, consensus:6f7d92d, journal:0163834, Xapiand:14eda2c05.
+
+Re-check notes N1-N4 (approve at strata:c10202cb), folded at strata:f833f5ef, doc and model only:
+N1 Closing row and the marker's flush after its rename; N2 C1 writes in flight and
+close-flush-early (killed by the model); N3 the model's marker-after-delete message, ids part
+kills only; N4 C1 chained ids, C4 swap refused by D4.
