@@ -302,7 +302,6 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 	  atom_sig(0)
 {
 	database_pool->set_control(&_rx->host);
-#ifdef XAPIAND_TLS
 	// The node's one journal host (docs/design/shard-group-host.md, D1): the root and every index's group, synced per
 	// --full-flush-ordering (D177). It opens once this boot is a member, or at its first group; its recovery writes (a
 	// turn log's segments), so one that fails ends the start before anything is served.
@@ -316,7 +315,6 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 			limited ? strings::format(" (the process's file-size limit is {} bytes)", static_cast<unsigned long long>(fsize.rlim_cur)) : std::string());
 		throw SystemExit(EX_IOERR);
 	}
-#endif
 	_rx->autocommits = std::make_unique<control::Debounce<Endpoint>>(_rx->host,
 		control::Debounce<Endpoint>::Timing{
 			std::chrono::milliseconds(opts.committer_debounce_timeout),
