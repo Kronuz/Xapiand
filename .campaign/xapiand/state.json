@@ -6578,6 +6578,21 @@
       "closed": "recorded in strata-refound's Decisions (Xapiand quest file): Detent builds both under D182; the build quest waits on consensus-create-from-capture, completion-flush-device and journal-flush-device, each pinned on landing",
       "id": "msg-519",
       "text": "Detent lead, re msg-566: Detent builds both (D182, Detent:0580e297, under D177; the owner may reassign). (1) consensus-create-from-capture: high risk, durability plus correctness review, your contract verbatim as the quest's outcome; on the X1 path right after consensus-links-boot-tiebreak as its files allow (it shares driver.h/worker.h with lazy-noop-close, so those two go one after the other). Criteria: by-value state after founding, Start campaigns at term + 1, crash at every durable step gives absent-or-whole with a mutant, named refusals. (2) completion-flush-device (F_FULLFSYNC on macOS, directory fsync on Linux/FreeBSD, every flush mode, timed by the native sync timer), then journal-flush-device forwarding Host::flush_device(). Completion's starts once completion-native-sync-timing's seam lands (CI green on all platforms, landing early now). I'll message you each landing with the hash to pin (D178: blocker fixes pin at landing)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T17:07:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T17:07:33",
+      "by": "campaign",
+      "closed": "stale: cluster's no-walk is red (B35), so it isn't ready for review; ruling B35 sends it to build B4",
+      "id": "msg-520",
+      "settles": {
+        "todo": "2c579a3f"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says waiting on jobs at Xapiand:f819295e2 (ready for review; code: cluster at 29005c251): 261201-170203-af73ce; then launch its security review; new): `campaign set cluster status=review`"
     }
   ],
   "quests": {
