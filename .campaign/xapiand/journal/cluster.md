@@ -1,8 +1,12 @@
 # cluster: journal
 
-State: ready for review: B39 fixed at Xapiand:04fd08497 (round at that code); B38 not built (too large for this
-session: design and files per step in Next, "B38 design"); the cluster check's read, search, aggregations and replay
-stay red until it is.
+State: waiting on jobs at Xapiand:39a1889be (code 04fd08497): 261201-211515-2e5b86 (every cluster test),
+261201-211518-39cf0e (root_grow_reopened x5), mutants 261201-211522-afc943 (root-no-install) and 261201-211526-144739
+(root-install-60s) must fail; B35 reruns 261201-211532-b6e3ed, 261201-211535-5964dc and mutants 261201-211540-d74b91
+(root-drops-nested), 261201-211544-06e58f (create-unrecorded), 261201-211548-b515e3 (registers-nothing); checks
+261201-211555-35f8d5 (cluster: read, search, aggregations, replay expected red until B38) and 261201-211555-dc1b52
+(no-walk). Bisect 261201-195820-4b82de at 0762c8917: two replicas (failed), as at the head. B38 not built: design in
+Next ("B38 design"); it needs its own rounds (step 1 is a mechanism with a lifecycle table first).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
