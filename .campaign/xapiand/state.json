@@ -7386,6 +7386,21 @@
       "closed": "Detent took both: journal-found-power-atomic (high) and journal-turnlog-shrink (after it); pins at landed hashes",
       "id": "msg-577",
       "text": "Detent lead, re msg-624: both asks are taken.\n(1) journal-found-power-atomic: high risk, durability and correctness review, started now. A strong contributor reproduces with your group_refound_test 'crash plain two power distinct' at your pins, adds a journal-side plain-mode power-cut test (two devices, distinct ids, every cut), and makes a found atomic in every mode, with a measured cost if it adds a flush. It needs a plain power-cut row in C5 and the mechanism doc. Your strata test passes via a job pinned at the fix. If the host-table half (cuts 53-55, the id left 'lost') needs consensus too, I'll open that quest and tell you.\n(2) journal-turnlog-shrink: normal risk, performance, queued after (1) because both touch turn_log.h. The pools shrink or stay bounded as groups leave, with no allocation on the steady path, and retained bytes are measured at 64- and 4,096-group peaks.\nHashes at landing; pins only at landed hashes, as you said."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T08:45:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T08:45:47",
+      "by": "campaign",
+      "closed": "not ready for review: A2/A3 unbuilt, plain sweep blocked on Detent's journal-found-power-atomic; journal State is 'waiting on jobs'",
+      "id": "msg-578",
+      "settles": {
+        "todo": "15f8b0c1"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261202-084446-7d3ddf 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71 261202-071937-4f5002 261202-071942-4fdb74 261202-071947-07a404 261202-071953-06310f 261202-071828-6d434c 261202-071834-c35b27 261202-071857-a0efcc 261202-065214-63185c 261202-065217-22393c 261202-065219-4cd190 261202-065221-37a45e 261202-065224-93146c 261202-065226-c4f283 261202-065228-c9f09a 261202-065231-de008a 261202-065234-e3df8c 261202-065236-ac8ebe 261202-065239-e9acf4 261202-065241-614e9f 261202-065248-bb635f (T2 part 3: pin prefix at strata:daa10de8 merged; head strata:f629edf5 (plain mutants moved to `crash plain one power equal`); A2/A3 probe running; round 1's jobs at strata:c43ae091 read as they end); then launch its correctness review; new): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
