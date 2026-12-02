@@ -9,13 +9,13 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code done at traceback:c6a9178 (quest/xapiand/traceback-name-race). Mutant commit
-traceback:1bc0199 on local branch mutant/traceback-name-race-relaxed (claim CAS and pthread
-publish relaxed).
+Round 2 (review traceback-name-race-correctness, CHANGES on traceback:c6a9178) code done at
+traceback:aec9dc2. Mutant commits on local branches mutant/traceback-name-race-{cas-acquire
+(8a1aa2c), name-load-relaxed (b0e6d1e), no-reload (18596ce)}.
 
 ## Next
 
-1. Correctness review (lead launches it); CI run 46778844064 on the pushed head is A3.
+1. Read the round-2 jobs (ids in State once submitted); CI on the pushed head is A3.
 
 ## Blocked on
 
@@ -25,27 +25,39 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261201-162546-9bb71b |
-| A2 | 261201-162549-e739cd; fails without: 261201-162553-7f913a |
-| A3 | CI run 46778844064 at traceback:c6a9178 (queued at handoff) |
+| A1 | <round 2 pending> |
+| A2 | <round 2 pending> |
+| A3 | CI on the pushed head |
 
-A2 at the head: 2215 dumps checked 8437 churn names, no TSan report. Mutant at traceback:1bc0199:
-exit 134, 4 TSan races (main's read of a churn name buffer vs churn_worker's write).
+Round 1 (traceback:c6a9178, superseded): A1 261201-162546-9bb71b, A2 261201-162549-e739cd,
+both-relaxed mutant 261201-162553-7f913a (TSan reported). The reviewer's probes
+261201-163532-cff16b (CAS acq_rel -> acquire) and 261201-163539-23b1bc (name load relaxed)
+failed as intended: the forced ABA caught both, the churn test missed both (F1).
 
-Local iteration (not evidence), macOS x86-64 AppleClang TSan, build-tsan: fix clean (2598 dumps,
-7650 churn names checked, 0 warnings); mutant reported 4 races (buffer write in churn_worker vs
-the dump-side read); original code ee5debb reported the plain `name` race at traceback.cc:825 vs
-:1001. A first test version formatted names with snprintf and deadlocked under TSan on macOS
-(locale lock vs SIGUSR2); the test writes names by hand now.
+Local iteration (not evidence), round 2, macOS x86-64 TSan: head clean on reuse and churn tests;
+reuse test at cas-acquire and name-load-relaxed: 1 TSan race each, exit 134; at no-reload: the
+recycle case shows the newcomer's name 'n' over the old owner's slot, CHECK fails.
+
+## Messages
+
+- Lead's round-2 message (review F1, ruling fix, N1): done in traceback:aec9dc2; see Result and
+  Rulings. N2 and N3 left to the lead as asked.
 
 ## Result
 
 `ThreadInfo::name` is `std::atomic<const char*>` and is the slot's claim: a null name marks a free
 slot; `claim_slot()` takes it by a CAS (acq_rel) on the name, zeroes the counts relaxed, and
-publishes `pthread` with release. `dump_callstacks()` loads `pthread` and `name` with acquire, so
-a dump that sees a live pthread sees its name (or `?` if a concurrent deregister cleared it).
-`deregister_thread()` clears counts, then `pthread` (release), then `name` (release), which frees
-the slot. Test: `test_name_churn` in test/hooks_test.cc. CHANGELOG 2026-12-01.
+publishes `pthread` with release. `dump_callstacks()` loads `pthread` and `name` with acquire,
+reads the slot's fields, then reloads `pthread` (relaxed) and leaves the slot out if the owner
+changed or the name is null (N1). `deregister_thread()` clears counts, then `pthread` (release),
+then `name` (release), which frees the slot.
+
+Tests: `test_name_churn` in test/hooks_test.cc (free-running churn, value checks);
+test/reuse_test.cc (F1) forces the reuse through `traceback::test::between_loads`, a hook between
+the dump's pthread and name loads compiled only with TRACEBACK_TEST_SEAMS, which CMakeLists.txt
+defines for the test library `traceback_hooks` alone: case 1, the same thread re-registers under
+a fresh buffer (TSan proves the CAS-release/name-acquire pair); case 2, another thread claims the
+freed slot (the dump must leave it out). CHANGELOG 2026-12-01.
 
 ## Fields the dumper reads from another thread's slot (the class)
 
@@ -72,6 +84,21 @@ with their own acquire and never the name, so they stay as they are.
   claim_slot(); an extender that loses its fresh slot scans again.
 - A null name registers as "?", the string the dump already printed for it (the claim needs a
   non-null name). traceback.h's API is unchanged.
-- The mutant makes both publishing operations relaxed (the claim CAS and the pthread store):
-  either one alone still orders the name for the dump (acquire on both loads), so relaxing one is
-  not a bug.
+- Corrected (review F1): relaxing one of the two publishing operations is a bug. A same-thread
+  re-registration between the dump's pthread load and name load leaves the pthread value
+  unchanged, so only the claim CAS's release paired with the name load's acquire orders the new
+  buffer; the pthread acquire (from the earlier registration) does not. The earlier ruling that
+  either one alone orders the name was wrong, and so was the comment at the name load; both are
+  fixed. Three mutants now: CAS acq_rel -> acquire, name load -> relaxed (TSan), no reload (value
+  check).
+- The claim's count stores stay relaxed: a release there would let a dump's frame-count acquire
+  order the buffer in TSan's model and hide the single-CAS mutant, while the C++ model would still
+  allow the race. The pthread release publishes them.
+- N1's reload is relaxed: a name the next owner claimed, or a null one, is read with acquire and
+  happens after the old owner's `pthread = 0`, so the reload sees the change; an acquire reload
+  would again sync with the newcomer's pthread store and hide the CAS mutant from TSan. Residual:
+  a dump that reads only the next owner's relaxed zero counts with the old name prints the old
+  name with no frames; nothing else mixes.
+- Outside the file set: CMakeLists.txt gains TRACEBACK_TEST_SEAMS on `traceback_hooks` and the
+  `traceback_reuse` test (5 lines). The lead's instruction ("a macro the test target defines")
+  needs it; the lead widens the file set or rules otherwise.
