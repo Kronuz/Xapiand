@@ -17,7 +17,7 @@ Done: design doc `Commit cost` bullet (docs/design/xapiand-on-strata.md:353) rew
 
 ## Blocked on
 
-The barrier warning text is wrong, and it is Xapiand's, not completion's: `src/engine/strata/io_options.h:34` says "commits stay durable, but their order after a crash is not"; plain mode never flushes the device on macOS, so a power loss can lose acknowledged commits (the audit's asymmetry 6; `options.md:276-280` says it right). Outside this quest's file set. Lead decides (audit item 8, Phase 8 `barrier-warning`). The warning is macOS-only (completion `posix.h:64-69`), so no platform wording is wrong there.
+Fixed in round 2 (io_options.h:34 now says recent commits may be lost after a power loss; no test or harness asserts the text). It was Xapiand's, not completion's: `src/engine/strata/io_options.h:34` says "commits stay durable, but their order after a crash is not"; plain mode never flushes the device on macOS, so a power loss can lose acknowledged commits (the audit's asymmetry 6; `options.md:276-280` says it right). Outside this quest's file set. Lead decides (audit item 8, Phase 8 `barrier-warning`). The warning is macOS-only (completion `posix.h:64-69`), so no platform wording is wrong there.
 
 ## Evidence
 
@@ -30,7 +30,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/xapiand-on-strata.md:353-357. Cites: mode choice `src/engine/strata/io_options.h:41-42` (plain default, full under `--full-flush-ordering`, opts.cc:152); mode to call, `~/code/Kronuz/completion/include/completion/posix_sync.h:72-92` (macOS full `F_FULLFSYNC` at every site; macOS plain `fsync`, `F_BARRIERFSYNC` at `order`; Linux `fsync`, `fdatasync` for `data`, either mode; other `fsync`); barrier never flushes the device and warns only on macOS, `completion/include/completion/posix.h:64-69,260-264`; `DB_NO_SYNC` at shard.cc:79 is unchanged from the old text (not re-verified; the line has no match for it at this commit, lead to check). |
+| A1 | `docs/design/xapiand-on-strata.md`: "On macOS plain is fsync plus F_BARRIERFSYNC at ordering points". Code cites: io_options.h:41-42 (mode choice), opts.cc:152 (the switch), shard.cc:469 (PosixIO gets the options), completion posix_sync.h:72-92 (mode to call per platform), completion posix.h:64-69 (warning is macOS only). Warning text fixed at io_options.h:34. |
 | A2 | lead reads the diff |
 
 ## Result
