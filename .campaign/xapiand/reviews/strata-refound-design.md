@@ -83,3 +83,91 @@ and is never blocking.
   and checkpoint records, or C6's cost.
 - I did not check Xapiand's carry (not built), the node hello and certificate path beyond
   `hello.h`, or how shard groups' `GroupOpen` identities will be set.
+
+## Re-check (Commit: strata:c10202cb)
+
+Commit: strata:c10202cb
+Verdict: APPROVE
+Date: 2026-12-01
+
+The four blockers are closed in the text and in the model, and F5-F11 are folded. What remains is
+text alignment and test-shape notes, none blocking.
+
+### Evidence I relied on
+
+- Model job 261201-165347-cda7e4 (passed at strata:c10202cb). It ran
+  `.scratch/xapiand/strata-refound/refound_model.py` in the strata worktree, not the review's
+  `switch_crash_model.py`, which the lead's prompt named. The file today hashes to the job's
+  recorded script fingerprint (sha256 prefix 9f8798a70dd1e024af1d8e32). I reran it at level none
+  and got exit 0, the same 20 lines. Its part 1 is the review's crash-order model with the
+  revised step list.
+- Read: the diff 645cbac7..c10202cb (`docs/design/refound.md`); consensus:6f7d92d `types.h:37`,
+  `driver.h:334-379`, `worker.h:684-693`, `core.h:1526, 1585`; completion:834bbbd `io.h:101,
+  266-298`; strata `include/strata/group/repair.hh:58-78`.
+
+### Model against the design
+
+`DESIGN` (refound_model.py:35-45) is D3's table in order. Step 2 is the journal flush before the
+close's strata commit. Step 5 is the marker's full sync on the index's device, which settles
+strata's commit at P_b. Step 8 is the journal flush after the found and before the unlink. Each
+mutant matches its finding:
+
+| Mutant | Model | Finding | Dies |
+|---|---|---|---|
+| `close-unbarriered` | drops step 2 | F1, close tail | plain: "old group refused (journal older)" |
+| `unlink-unbarriered` | drops step 8 | F1 | plain: "NEITHER group" |
+| `unlink-before-found` | the found's write moves after the unlink | F2 | plain and full: "NEITHER group" |
+| `marker-unsynced` | the marker plain | F5's replacement: the index-device row | plain: "H below the base" |
+| `marker-after-delete` | the marker after the delete | the commit point | plain: old deleted, no marker (mislabeled "journal older", N3) |
+| `marker-on-released` | marker over a close with an acknowledged tail | F3 | always |
+| `target-unchecked` | R without the held-id check, "held by another" | F4 | wedged at recovery |
+| `id-only` | finish deletes by id, "chained" | F4 | "A deleted C's group" |
+
+### Findings, re-checked
+
+| ID | Status | Where |
+|---|---|---|
+| F1 | closed | D3's table (refound.md:49-62): a full flush on the journal's device before the close checkpoint's strata commit and another before the unlink, in every mode, plus the marker's own flush on the index's device; line 109 makes the second flush cover every unlink, the restart paths included. Model: the design passes plain and full on one and two devices; `close-unbarriered` and `unlink-unbarriered` die. N1 is the Lifecycle row's looser wording. |
+| F2 | closed | The ask's durability clause (refound.md:161-162), C5 (212-214), and D3 row 3. Model: `unlink-before-found` dies in full mode too, which is F2's point. |
+| F3 | closed | D2 (refound.md:41-45) writes the marker only over status `closed` at (P_b, T_b) with the closed record and strata at P_b. Otherwise `refound_refused`, with nothing written. The condition suffices: the store closes only when its frontier has no batch past the checkpoint, so `closed` implies an empty tail; otherwise it releases (consensus worker.h:684-693). The Closing and Marked rows and C3 with writes in flight cover it. Model: `marker-on-released` dies, but part 2 restates the rule; the code reference carries the proof (N3). |
+| F4 | closed | D4 (refound.md:64-70), R (88-91), `refound_finish` by incarnation (146-148), rule 4 (107), C1's trade case, C4's held-id and swap cases. Model: all five id scenarios pass; `target-unchecked` and `id-only` die. |
+| F5 | closed | `plain-capture` is gone; D3 row 2 states the marker's flush settles strata's commit. |
+| F6 | closed | `refound_finish` is `Driver::leave` with the incarnation check, and the marker carries no old configuration (refound.md:35-37, 82, 146-148). |
+| F7 | closed | Closing's failure exits (refound.md:80), the lost or bounded old group (93-96), and rule 3's H check before any write (104-106). |
+| F8 | closed | C2(c) after the unlink for distinct and equal ids (199), rule 2 in C4 (209), and Serving new's row (86). |
+| F9 | closed | D1's hard term T_b + 2^32 (refound.md:24, 27-31). |
+| F10 | closed | No closed record at the target's open (99), and epoch 0 in the table and the ask (24, 160). |
+| F11 | closed | "Before the join commits" (113), journal-binding D4 named (86), `STRF` v1 with refusal of unknown versions (35-39), and per-phase batching (61-62). |
+
+### The asks
+
+1. `create_from_capture(GroupId, journal::Identity, Capture, Term, cancel_token)` mirrors
+   `Driver::create(GroupId, journal::Identity, cancel_token)` (driver.h:334). The configuration
+   and membership come from the group's options, as for `create`, so the call needs only the
+   base and the term. It is minimal. It is sufficient with its durability clause, because D3 row
+   3's flush turns "durable" into power-cut durable on macOS plain. Epoch 0 is stated.
+2. `IO::flush_device()` has the shape of `sync_directory()` (io.h:273), a synchronous void, so it
+   is consistent. The journal's `IO` is completion's IO, which repair's marker already uses
+   (repair.hh:62-78), so one virtual serves both devices: the marker's directory and, through
+   `Host::flush_device()`, the journal's. It is minimal and sufficient. The flush must follow the
+   rename (N1).
+3. Term width: `using Term = std::uint64_t` (consensus types.h:37). A search of consensus, journal
+   and strata found no 32-bit term field and no term packed into another word. The only increments
+   are elections (core.h:1585; prevote does not raise the hard term, core.h:1526). A lone voter
+   that stays leader does not churn terms. T_b + 2^32 therefore leaves 2^32 re-founds of one
+   lineage before 2^64, so overflow is not a concern.
+
+### Notes (non-blocking)
+
+| ID | Blocking | Kind | Note | Fix |
+|---|---|---|---|---|
+| N1 | no | gap | The Closing row (refound.md:80) puts the journal flush before "checkpoints until one covers the commit index". Entries placed before `closing_` can become durable after that flush and be covered by a later checkpoint, so a flush done once at the loop's start leaves F1's "journal older" window open. D3 row 1 says the flush comes just before the last checkpoint's strata commit, which is correct, and the model encodes it. Marking's "directory flushed" likewise must put the device flush after the rename. | Align the Closing row to "a journal flush before each strata commit in Closing (or the last, once drained)". Say the marker's `flush_device` follows the rename. |
+| N2 | no | gap | C1 has no writes in flight, so a flush placed too early (N1) passes it; `close-unbarriered` only drops the flush. | Run C1 with `none` writes in flight, and add a mutant `close-flush-early` (the flush before the loop) that dies. |
+| N3 | no | nit | The model is `.scratch/xapiand/strata-refound/refound_model.py`, not `switch_crash_model.py`. Part 2 restates F3's rule, and worker.h:684-693 is the proof. `marker-after-delete` dies for the right state under the wrong label (old deleted, no marker, printed as "journal older"). The ids part models kills only. | Relabel the message. Keep the model with the quest, since the design cites it as `refound_model.py`. |
+| N4 | no | nit | C1 says "two shards trading ids across a carry", but D4 refuses a swap (both refused in C4 and in the model's `swapped`). The trade that reaches finish is the model's `chained` (C takes A's freed id). Xapiand's reservation rule forbids that too, so in practice equal ids are the case the incarnation check guards. | Name it "chained ids (one shard takes another's freed id)" in C1. |
+| N5 | no | nit | Rule 4 takes any stored group at the target id that is not the marker's old incarnation. A group there founded by another shard (a duplicate reservation, which the root forbids) fails Recovery's configuration check, which is a fail-stop after the commit point, not corruption. | None needed under the trusted-cluster model. Optionally, rule 4 names the other group in its error. |
+
+### Not run
+
+- No build or test. The asks do not exist yet; C5 belongs to Detent's quests.
+- I did not re-verify the line references carried over unchanged from the first review.

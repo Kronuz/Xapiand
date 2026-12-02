@@ -40112,7 +40112,26 @@
       "worktree": ""
     },
     "strata-refound": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-01T17:19:28",
+          "base": "58dca8ef6703db28b6f50e08410c423551f4428e",
+          "blobs": {
+            "docs/design/refound.md": "100644:de9f0e5e910890008b5aefd532c3fc8c4bac7d0d"
+          },
+          "by": "review",
+          "commit": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+          "criteria": "ba589fec847b0b0e",
+          "diffs": {
+            "docs/design/refound.md": "4bd49dbb9230f696"
+          },
+          "findings": {},
+          "note": "",
+          "review": "82c6e84c8e8978c11fbfdbe94b93f53fcddd4294",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "58dca8ef6703db28b6f50e08410c423551f4428e",
       "branch": "quest/xapiand/strata-refound",
@@ -40141,7 +40160,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata re-founds a group from its checkpoint as a lone voter of another cluster",
-      "updated": "2026-12-01T16:22:39",
+      "updated": "2026-12-01T17:19:28",
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strict-text": {
