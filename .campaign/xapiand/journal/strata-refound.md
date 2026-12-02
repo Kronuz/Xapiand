@@ -1,6 +1,6 @@
 # strata-refound: journal
 
-State: ready for review
+State: fixing F1-F11
 Quest: .campaign/xapiand/quests/strata-refound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,7 +44,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] strata `docs/design/refound.md` at strata:c10202cb: D1 identity, D2 marker, D3 flushes, D4 ids, Lifecycle (states x exit events, restart findings), old copies, Contracts |
-| A2 | [artifact] same file, Checks C1-C6 with mutants; model job 261201-165347-cda7e4 (passed at strata:c10202cb: design passes plain/full on one and two devices; `close-unbarriered`, `unlink-unbarriered`, `marker-unsynced`, `marker-after-delete`, `unlink-before-found`, `marker-on-released`, `target-unchecked`, `id-only` die) |
+| A2 | [artifact] same file, Checks C1-C6, each mutant named with its case; model job 261201-165347-cda7e4 (passed at strata:c10202cb): the design passes plain and full modes on one and two devices, and the eight mutants the Model paragraph names die (they are the future tests' names, not code at this commit) |
 | A3 | pending: the design re-review's acceptance (lead) |
 
 Examined: the review's probes 261201-164042-151b15, 261201-164356-2c71a5 (strata:645cbac7; the
