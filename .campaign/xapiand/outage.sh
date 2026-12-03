@@ -60,9 +60,9 @@ for i in 1 2 3 4 5; do
 		--priority -1 --slot hunt-strata --env RUN=$i --what "flake hunt $i/5: strata main suite; decides catalog_stress/resource_budget/manifest_log flake rates" \
 		-- sh -c 'cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4'
 done
-for i in 1 2 3; do
-	step "w1202-flake-cluster-$i" -- campaign job submit --force --commit 4438d4df8 --level light --minutes 90 --long "flake hunt" \
-		--priority -1 --slot hunt-cluster --env RUN=$i --what "flake hunt $i/3: cluster suite at the A15 head; names the 1-in-82 failure" \
+for i in 2 3; do
+	step "w1202-flake-cluster2-$i" -- campaign job submit --force --commit 2d0bd29a854fadc5bacae0ac19d63748c927d86c --level light --minutes 150 --long "flake hunt" \
+		--priority -1 --slot hunt-cluster2 --env RUN=$i --what "flake hunt $i/3 (1/3 is w1202-cluster-tls-merged2): cluster suite at the tls merge; names its flaky tests" \
 		-- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure'
 done
 step "w1202-bulk-build" -- campaign job submit --commit $XM --level light --minutes 60 --long "Release build" --priority -1 \
