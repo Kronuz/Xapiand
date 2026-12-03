@@ -7834,6 +7834,21 @@
         "todo": "6bf5b854"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (nothing moved it for 2 h: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review; listed 31 min): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T16:02:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T16:02:25",
+      "by": "campaign",
+      "closed": "waits for the 2026-12-07 reset by design (wind-down)",
+      "id": "msg-611",
+      "settles": {
+        "todo": "45d4fbff"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (nothing moved it for 2 h: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review; listed 63 min): `campaign status clean-close`, or park it with a reason"
     }
   ],
   "quests": {
