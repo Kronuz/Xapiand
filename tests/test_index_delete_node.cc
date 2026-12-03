@@ -408,7 +408,7 @@ const char* const crash_dir = "index_delete_crash_data";
 	show("second delete", again);
 	CHECK_EQ(again.status, 404);
 	check_recreated("crash");
-	const auto dropped = std::string(JOURNAL_DIRECTORY) + ".deleted";
+	const auto dropped = std::string(".xapiand/groups") + ".deleted";
 	std::error_code ec;
 	if (std::filesystem::is_directory(dropped, ec)) {
 		for (const auto& entry : std::filesystem::directory_iterator(dropped)) {
