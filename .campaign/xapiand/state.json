@@ -10201,11 +10201,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "waits for the 2026-12-07 quota reset (wind-down): design re-check then",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-02T13:20:03",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-02T18:09:46",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
