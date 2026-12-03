@@ -41654,11 +41654,15 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
+      "reason": "waits for the 2026-12-07 quota reset (wind-down): footprint fix round then",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-02T04:40:20",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-02T18:46:50",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
