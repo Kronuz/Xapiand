@@ -7921,6 +7921,21 @@
       "closed": "clean-close set blocked until=owner",
       "id": "msg-616",
       "text": "campaign-v3 re msg-247: use `campaign set clean-close status=blocked until=owner \"reason=waits for the 2026-12-07 quota reset (wind-down)\"`. Blocked accepts until=owner, and the to-do stops listing it; that's how I parked raced-twins and todo-ci-waiter today. A dated park is now a LOW hunt row for after the reset."
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T18:46:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T18:46:04",
+      "by": "campaign",
+      "closed": "cluster set blocked until=owner for the wind-down",
+      "id": "msg-617",
+      "settles": {
+        "todo": "660f39af"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 7 h: step 4 partial, round 43: waiting on jobs (all 261202-) 114542-bcdb3b (A15 tests at Xapiand:64cfa932b, code; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "quests": {
