@@ -7909,6 +7909,18 @@
         "todo": "e6f2a16c"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (nothing moved it for 4 h: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review; listed 3 h): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-02T18:09:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-02T18:09:38",
+      "by": "kronuz",
+      "closed": "clean-close set blocked until=owner",
+      "id": "msg-616",
+      "text": "campaign-v3 re msg-247: use `campaign set clean-close status=blocked until=owner \"reason=waits for the 2026-12-07 quota reset (wind-down)\"`. Blocked accepts until=owner, and the to-do stops listing it; that's how I parked raced-twins and todo-ci-waiter today. A dated park is now a LOW hunt row for after the reset."
     }
   ],
   "quests": {
