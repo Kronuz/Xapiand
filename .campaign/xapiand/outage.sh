@@ -22,8 +22,8 @@ done
 # tls-required's build-test: each try resumes the slot's build past the 30-minute build cap.
 step "w1202-tls-build-test" -- campaign job rerun 261202-105020-247711
 
-# cluster with tls-required merged (Xapiand:516a095e1, guard fix 2e129cd76): the whole build and suite.
-step "w1202-cluster-tls-merged" -- campaign job submit --quest cluster --commit 2e129cd76f90d4f0e95bb17e2836e035da7e0aa1 --level light --minutes 150 \
+# cluster with tls-required merged (Xapiand:516a095e1, guard fix 2e129cd76, test fix 2d0bd29a8): the whole build and suite.
+step "w1202-cluster-tls-merged2" -- campaign job submit --quest cluster --commit 2d0bd29a854fadc5bacae0ac19d63748c927d86c --level light --minutes 150 \
 	--long "cold build and the suite" --slot cluster-tls-merged \
 	--what "cluster at the tls-required merge: build and whole suite (peers failed at the task's pre-R82 base)" \
 	-- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4'
