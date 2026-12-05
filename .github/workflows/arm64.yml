@@ -7,7 +7,14 @@ on:
   push:
     # master only: quests land on CI's Linux run; arm64 is a deferred check (D166)
     branches: [master]
-    paths-ignore: ['.campaign/**']
+    paths-ignore:
+      - '.campaign/**'
+      # The docs site's sources, config and icons; no build or test reads them.
+      # site/public/assets/ stays: the harness and tests load datasets from it.
+      - 'site/*'
+      - 'site/src/**'
+      - 'site/public/*'
+      - 'site/public/img/**'
   workflow_dispatch:
 
 concurrency:
