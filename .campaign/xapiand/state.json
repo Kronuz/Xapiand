@@ -25067,6 +25067,8 @@
     "logger-clock-bracket": {
       "accepted": {},
       "after": [],
+      "base": "992f98674de29f02a1616133e244faa2cc0b39b4",
+      "branch": "quest/xapiand/logger-clock-bracket",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -25079,6 +25081,7 @@
       "files": [
         "logger.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/logger-clock-bracket",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -25086,9 +25089,10 @@
       "provides": [],
       "repo": "../logger",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "logger: measure the clock offset again while its bracket is wide",
-      "updated": "2026-12-06T21:56:27"
+      "updated": "2026-12-06T21:56:31",
+      "worktree": "../logger-wt/xapiand/logger-clock-bracket"
     },
     "logger-drop-threadpool": {
       "accepted": {},
