@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+#
+# Copyright © 2026 Germán Méndez Bravo (Kronuz)
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+
+# test_clean_close_t10.sh: clean-close's A3. gate7c_rows.sh's t10_lua_asan row (harness/lua_bounds.py, about 70
+# indexes x 5 shards) RUNS times, with one PUT whose body takes 25 s in flight 1 s before the SIGTERM, the stop held
+# to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's phases from the node's
+# log (milliseconds): SIGTERM -> Stop 1 -> Stop 2 -> Stop 3 -> exit. HOGS=N adds N `nice -n 10 yes` beside it.
+# lua_bounds.py is patched for the run and restored. Exits 1 when any run fails.
+set -u
+cd "$(dirname "$0")/.."
+RUNS=${RUNS:-6}
+restore() { git checkout -- harness/lua_bounds.py; }
+python3 - <<'PY' || exit 126
+p = "harness/lua_bounds.py"; s = open(p).read()
+
+def sub(old, new):
+    global s
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+
+sub('"--name", "luanode", "-D"', '"--name", "luanode", "--log", "milliseconds", "-D"')
+at = s.index("        node.terminate()\n", s.index("one flood call alone"))
+s = s[:at] + """        def slow_put():   # one PUT in flight for 25 s, its body sent a byte a second
+            body = b'{"x": 1}' + b" " * 17
+            with socket.create_connection(("127.0.0.1", args.port)) as c:
+                c.sendall(b"PUT /lua_inflight/doc?commit HTTP/1.1\\r\\nHost: x\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\n\\r\\n" % len(body))
+                for b in body:
+                    c.sendall(bytes([b]))
+                    time.sleep(1.0)
+                c.settimeout(120)
+                print(f"A3 the in-flight PUT answered {time.perf_counter() - stop_began:.1f} s after SIGTERM", c.recv(64).split(b"\\r\\n")[0], flush=True)
+
+        stop_began = time.perf_counter() + 1.0
+        threading.Thread(target=slow_put, daemon=True).start()
+        time.sleep(1.0)
+""" + s[at:]
+sub("""            node.wait(timeout=20)
+            print("graceful stop: the node exited")
+        except subprocess.TimeoutExpired:
+            failures.append("the node did not stop within 20 s of SIGTERM")
+""", """            node.wait(timeout=45 + 35)
+            print(f"graceful stop: the node exited {node.returncode} in {time.perf_counter() - stop_began:.1f} s")
+            if node.returncode != 0:
+                failures.append(f"the node's stop exited {node.returncode}")
+        except subprocess.TimeoutExpired:
+            failures.append("the node did not stop within D16's 80 s of SIGTERM")
+        import re
+        marks, last = {}, None
+        for line in open(os.path.join(tmp, "node.log"), errors="replace"):
+            m = re.search(r"(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3})", line)
+            if not m:
+                continue
+            t = ((int(m[1]) * 60 + int(m[2])) * 60 + int(m[3])) + int(m[4]) / 1000
+            for name in ("Stop 1", "Stop 2", "Stop 3"):
+                if name in line:
+                    marks[name] = t
+            if "Stop 1" in marks:
+                last = t
+        if "Stop 3" in marks and last is not None:
+            s1, s2, s3 = marks["Stop 1"], marks.get("Stop 2", marks["Stop 3"]), marks["Stop 3"]
+            print(f"A3 stop phases: stop1 {s2 - s1:.3f} s, stop2 {s3 - s2:.3f} s, stop3 to the last line {last - s3:.3f} s")
+        else:
+            print("A3 stop phases: not found in the node log", sorted(marks))
+""")
+open(p, "w").write(s)
+PY
+cmake -G Ninja -S . -B build-asan -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DASAN=ON -DUBSAN=ON -DLTO=OFF > cmake-asan.log 2>&1 \
+	&& ninja -C build-asan -j4 xapiand > build-asan.log 2>&1 || { tail -20 build-asan.log; restore; exit 126; }
+export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+pids=""
+for _ in $(seq "${HOGS:-0}"); do nice -n 10 yes > /dev/null & pids="$pids $!"; done
+trap 'kill $pids 2>/dev/null; restore' EXIT
+f=0
+for i in $(seq "$RUNS"); do
+	out=$PWD/t10-run-$i; rm -rf -- "${out:?}"
+	GATE7C_ROWS=t10_lua_asan harness/gate7c_rows.sh "$PWD/build-asan/bin/xapiand" "$PWD/build-asan/bin/xapiand" "$out" > "$out.txt" 2>&1 || f=$((f + 1))
+	grep -E "t10_lua_asan	" "$out.txt"
+	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/t10_lua_asan.log" | head -12
+	rm -rf -- "${out:?}" "${out:?}.txt"
+done
+echo "t10_lua_asan: failed $f of $RUNS"
+[ "$f" -eq 0 ]
