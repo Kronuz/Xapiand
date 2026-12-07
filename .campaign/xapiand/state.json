@@ -46487,19 +46487,62 @@
           ]
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/track-c",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-07T07:32:35",
+          "ci_skipped": "owner 2026-12-07 (D193): FreeBSD passed 139/139 twice; only the VM's rsync copy-back failed, which is no test result; the copy-back fix is a hunt row",
+          "commit": "a40a6ba3c7cfd3c9bfaa97feb46d25d2c046aaa1",
+          "criteria": {
+            "A1": "`docs/design/track-c.md` (strata:be00906f), \"Reconciliation\" row A1 and Rulings 5: conditions 22 and 23 consensus:b7c527f (landed, de99ec7e); hello limits and version range in consensus-rpc-lane, consensus:e1f249d (\"consensus-hello-limits ... Dropped, folded into consensus-rpc-lane\", `docs/gates/track-c-c4.md`); DTC2 is the pin move in detent:detent-on-drivers (not landed)",
+            "A2": "`docs/gates/track-c-c2.md` (strata:45b0ab43): T2 over shared turn logs at 2 to 4 loops, consensus-sim-loops landed consensus:8bdbd750a; quiescence rows are detent:consensus-quiescence (not in this campaign's landed list). Report heading: \"T9 fails at journal:178030b\" (Detent msg-183)",
+            "A3": "D125 (Xapiand PLAN): \"SYS-8 (a), the shared turn log is ratified as the journal backend, and T6 ... moves after the first release\"; recorded in `docs/design/track-c.md` Rulings 1",
+            "A4": "`docs/gates/track-c-c3.md` and `docs/reviews/track-c-c3.md`, track-c-c3-gate landed strata:7cd834b3d (review accepted at strata:5cab3e7b)",
+            "A5": "`docs/gates/track-c-c4.md` (strata:560e8851): T7 rows, R19 row (\"election_min: pass at both commits, every row at least 16 times under it (worst 59.0 ms)\"; the stated 64 KiB-class bound: miss), consensus-flow-bench landed consensus:122564d61; detent:transport-groups/transport-identity/transport-connection = consensus:e4e394b, 361d5d2, 677c864; D18 third-failure stop and connection-wide window: \"unbuilt\", named in the report",
+            "A6": "`docs/mechanisms/simulator.md`: \"linearizability checker judges it\" (group-heal landed strata:04e52312; group-sim dropped, docs/gates/phase-3r.md stays a stub)",
+            "A7": "`docs/design/peer-transport.md` (strata:be00906f), first line: \"Status: SUPERSEDED (D125, 2026-11-25) by the landed host transport\"; unbuilt requirements 1 to 4 named there",
+            "A8": "docs/GOAL5-AUDIT.md in consensus, goal5-audit landed consensus:ac323fe6e; order ruled D123 in `docs/design/track-c.md` Rulings 3 (strata:be00906f)",
+            "A9": "`docs/gates/track-c-c4.md` written and `docs/gates/track-c-c2.md` completed, track-c-gates landed strata:560e8851d (reviews `docs/reviews/track-c-c2.md`, track-c-c4.md: APPROVE WITH CONDITIONS); C1 `docs/gates/track-c-c1.md` strata:de99ec7e"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:macos-arm64",
+              "commit": "be00906f221226c009f3881b06b483f2f4c17e0e",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+          "reason": "",
+          "tested": "a40a6ba3c7cfd3c9bfaa97feb46d25d2c046aaa1"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-11-25T06:07:41",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a40a6ba3c7cf",
+          "at": "2026-11-25T06:07:41",
+          "by": "xapiand-lead",
+          "id": "msg-1",
+          "text": "Lead (2026-11-25), the five decisions: SYS-8 and A3: owner ruled (a), PLAN D125. SYS-2/SYS-3 and A7: owner ruled (a), PLAN D125. A8's order: goal5-audit lands before cluster-gate, PLAN D123. R19: the 64 KiB unsent-bytes bound is a named item after the release unless a T-row needs it; consensus-flow-bench stands as its evidence. The quest text and group-install's contract: as the reconciliation proposes; the lead's quest file is current."
+        }
+      ],
       "milestone": "Track C",
       "needs": [],
       "provides": [],
       "reason": "owner 2026-12-07 (D193): land with --no-ci",
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "Track C, the consensus gaps after C1",
-      "updated": "2026-12-07T07:31:53",
-      "worktree": "../strata-wt/xapiand/track-c"
+      "updated": "2026-12-07T07:32:48",
+      "worktree": ""
     },
     "track-c-c1": {
       "accepted": {},
