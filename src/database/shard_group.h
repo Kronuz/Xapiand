@@ -34,6 +34,7 @@
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <thread>                  // for std::thread
+#include <utility>                 // for std::pair
 #include <vector>                  // for std::vector
 
 #include "completion/posix.h"      // for kronuz::journal::PosixIOOptions
@@ -186,6 +187,19 @@ inline constexpr std::size_t GROUP_MARKER_BYTES = 51;
 // with the top bit set (placement's counter never reaches it) and member incarnation 1.
 inline constexpr std::array<char, 16> LOCAL_CLUSTER{'X', 'L', 'O', 'C', 'A', 'L'};
 inline constexpr std::uint64_t LOCAL_GROUP_BIT = 1ull << 63;
+
+// A group's committed membership as its leader answers D5's `members` (join-leave.md): its index, each member as
+// (incarnation, node), and the next incarnation it gives.
+struct GroupMembership {
+	std::uint64_t index = 0;
+	std::vector<std::pair<std::uint64_t, std::uint64_t>> members;
+	std::uint64_t next_incarnation = 0;
+	bool operator==(const GroupMembership&) const = default;
+};
+
+// Positive evidence that the replica (G, `member`) at `node` is gone from G (join-leave.md, B43 (1)): `membership`
+// gave incarnations past it and names no (`member`, `node`). A membership with next_incarnation <= member says nothing.
+bool member_gone(const GroupMembership& membership, std::uint64_t member, std::uint64_t node) noexcept;
 
 std::string encode_marker(const GroupMarker& marker);
 // The marker in `bytes`; throws engine::Error (corrupt) for bytes that are not one.

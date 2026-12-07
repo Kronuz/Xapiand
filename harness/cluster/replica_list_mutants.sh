@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The replica list's mutants (docs/design/shard-group-host/start-store.md, Tests; D192's C2): each breaks one claim,
-# rebuilds the test that proves it and runs it, which must fail. Run from the checkout's root after a build of the
-# tests in build-ninja (a job's --build); the source is restored on exit.
+# The replica list's mutants (docs/design/shard-group-host/start-store.md, Tests; D192's C2) and D5's (join-leave.md,
+# Tests): each breaks one claim, rebuilds the test that proves it and runs it, which must fail. Run from the
+# checkout's root after a build of the tests in build-ninja (a job's --build); the source is restored on exit.
 #
 #   harness/cluster/replica_list_mutants.sh NAME
 set -u
@@ -71,6 +71,14 @@ case $name in
 	q8-cut-swap-starts)      # Q8 (b): a start after a cut swap makes an empty list instead of refusing
 		mutate src/database/pool.cc 's/\t\tif \(fs::exists\(directory \+ "\.old"\)\) \{/\t\tif (false) {/' 'if (fs::exists(directory + ".old")) {'
 		run test_index_delete rebuild_lists
+		;;
+	jt1-next-read-as-removal)   # J-T1: a membership with next_incarnation <= m read as m's removal
+		mutate src/database/shard_group.cc 's/\tif \(membership\.next_incarnation <= member\) \{\n\t\treturn false;\n\t\}\n//' 'if (membership.next_incarnation <= member) {'
+		run test_index_delete uncommitted_join
+		;;
+	jt3-leave-by-group)         # J-T3: a leave keyed by its group alone
+		mutate src/database/pool.cc 's/if \(!listed \|\| listed->member != member \|\| listed->state == ReplicaList::State::dropping\)/if (!listed || listed->state == ReplicaList::State::dropping)/' 'listed->member != member ||'
+		run test_index_delete stale_leave
 		;;
 	*)
 		echo "unknown mutant $name"

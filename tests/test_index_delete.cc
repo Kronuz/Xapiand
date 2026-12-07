@@ -455,6 +455,102 @@ void test_a_rebuild_lists_a_data_directory_made_before_the_list() {
 	fs::remove_all(data);
 }
 
+// D5's joiner side (join-leave.md): a joiner's replica of group G as member `member` at `path`.
+GroupMarker joiner(std::uint64_t group, std::uint64_t member) {
+	GroupMarker m;
+	m.role = GroupMarker::Role::joiner;
+	m.cluster = LOCAL_CLUSTER;
+	m.group = group;
+	m.incarnation = 1;
+	m.member = member;
+	return m;
+}
+
+// The marker at `path`, nullopt when there is none.
+std::optional<GroupMarker> marker_at(DatabasePool& pool, const std::string& path) {
+	auto io = pool.marker_io(path);
+	return io ? read_marker(*io) : std::nullopt;
+}
+
+using JoinAnswer = DatabasePool::JoinAnswer;
+constexpr std::uint64_t NODE = 7;          // this node
+constexpr std::uint64_t JOINED = 0x4a3300;  // a shard group the root placed (no local bit)
+
+// J-T3 (join-leave.md): a stale `leave` (G, m) after a rejoin as m' leaves m' serving on. A join is idempotent, an
+// unattested second member is refused `member`, and a rejoin attested by the membership leaves m to its end first.
+void test_a_stale_leave_after_a_rejoin_keeps_the_new_member() {
+	const auto journal = fresh("journal_jt3");
+	const auto path = fresh("jt3");
+	{
+		Server node(journal);
+		const GroupMembership pending{1, {{1, 5}}, 2};   // the leader gives m = 2 to this node, not committed yet
+		CHECK(engine::sync_wait(node.pool.join_replica(path, joiner(JOINED, 2), NODE, pending)) == JoinAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.join_replica(path, joiner(JOINED, 2), NODE, pending)) == JoinAnswer::ok);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->member == 2 && listed->state == ReplicaList::State::pending && listed->path == path);
+		const auto marker = marker_at(node.pool, path);
+		CHECK_TRUE(marker && marker->group == JOINED && marker->member == 2 && marker->role == GroupMarker::Role::joiner);
+		CHECK_TRUE(node.groups.stored(JOINED));
+		// m = 3 while (2, 7) is still a member: refused, nothing changes.
+		const GroupMembership with_two{2, {{1, 5}, {2, NODE}}, 3};
+		CHECK(engine::sync_wait(node.pool.join_replica(path, joiner(JOINED, 3), NODE, with_two)) == JoinAnswer::member);
+		CHECK_EQ(node.pool.replicas()->lookup(JOINED)->member, 2u);
+		// Removed, then added again as m' = 4: the membership attests 2 gone, so 2 leaves first.
+		const GroupMembership removed{3, {{1, 5}, {3, 9}}, 4};
+		CHECK(engine::sync_wait(node.pool.join_replica(path, joiner(JOINED, 4), NODE, removed)) == JoinAnswer::ok);
+		CHECK_EQ(node.pool.replicas()->lookup(JOINED)->member, 4u);
+		// The stale leave of 2 arrives late: done, and 4 keeps its entry, marker and stored group.
+		engine::sync_wait(node.pool.leave_replica(JOINED, 2));
+		const auto after = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(after && after->member == 4 && after->state != ReplicaList::State::dropping);
+		const auto kept = marker_at(node.pool, path);
+		CHECK_TRUE(kept && kept->member == 4 && kept->state == GroupMarker::State::live);
+		CHECK_TRUE(node.groups.stored(JOINED));
+	}
+	{
+		Server node(journal);   // the start finds (G, 4) pending with its live marker: listed live and stored
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->member == 4 && listed->state == ReplicaList::State::live);
+		CHECK_TRUE(node.groups.stored(JOINED));
+		engine::sync_wait(node.pool.leave_replica(JOINED, 4));
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED).has_value());
+		CHECK_FALSE(marker_at(node.pool, path).has_value());
+		CHECK_FALSE(node.pool.groups()->holds(JOINED));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
+// J-T1 (join-leave.md, the joiner's side): a join whose change is not committed keeps its replica while the committed
+// membership has next_incarnation <= m; once a committed membership passes m without (m, this node) (the incarnation
+// given to another node), the replica leaves.
+void test_an_uncommitted_join_keeps_until_a_membership_passes_it() {
+	const auto journal = fresh("journal_jt1");
+	const auto path = fresh("jt1");
+	{
+		Server node(journal);
+		CHECK(engine::sync_wait(node.pool.join_replica(path, joiner(JOINED, 5), NODE, GroupMembership{4, {{1, 5}}, 5})) == JoinAnswer::ok);
+		// The change was rejected: the committed membership has not passed 5.
+		CHECK_FALSE(engine::sync_wait(node.pool.check_member(JOINED, NODE, GroupMembership{6, {{1, 5}}, 5})));
+		CHECK_TRUE(node.pool.replicas()->lookup(JOINED).has_value());
+		CHECK_TRUE(marker_at(node.pool, path).has_value());
+		// A membership naming (5, this node) keeps it too.
+		CHECK_FALSE(engine::sync_wait(node.pool.check_member(JOINED, NODE, GroupMembership{7, {{1, 5}, {5, NODE}}, 6})));
+		CHECK_TRUE(node.pool.replicas()->lookup(JOINED).has_value());
+		// The next pass gave 5 to node 9, committed: this replica leaves.
+		CHECK_TRUE(engine::sync_wait(node.pool.check_member(JOINED, NODE, GroupMembership{8, {{1, 5}, {5, 9}}, 6})));
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED).has_value());
+		CHECK_FALSE(marker_at(node.pool, path).has_value());
+		CHECK_FALSE(node.pool.groups()->holds(JOINED));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
 // A missing index is not found, before and after a drop, and nothing is made for it.
 void test_a_missing_index_is_not_found() {
 	const auto journal = fresh("journal_missing");
@@ -1331,6 +1427,8 @@ int main(int argc, char** argv) {
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
 		{"test_a_rebuild_lists_a_data_directory_made_before_the_list", test_a_rebuild_lists_a_data_directory_made_before_the_list},
+		{"test_a_stale_leave_after_a_rejoin_keeps_the_new_member", test_a_stale_leave_after_a_rejoin_keeps_the_new_member},
+		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

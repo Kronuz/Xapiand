@@ -1042,6 +1042,117 @@ DatabasePool::found(const std::string& path)
 }
 
 
+task::task<DatabasePool::JoinAnswer>
+DatabasePool::join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership)
+{
+	if (!groups_ || !replicas_ || index_io_) {
+		throw engine::Error(engine::errc::invalid, "A join needs the journal, the replica list and the index's own directory");
+	}
+	const auto group = joining.group;
+	joining.role = GroupMarker::Role::joiner;
+	joining.state = GroupMarker::State::live;
+	IndexChores chores(*work_pool_);
+	std::optional<ReplicaList::Entry> listed;
+	co_await chores.run(engine::ChoreClass::query, [&] { listed = replicas_->lookup(group); });
+	if (listed && listed->member != joining.member) {
+		// Another member of G is here: only positive evidence lets it go before the new one joins (D5's rejoin).
+		if (!member_gone(membership, listed->member, node)) {
+			co_return JoinAnswer::member;
+		}
+		co_await leave_replica(group, listed->member);
+	}
+	auto answer = JoinAnswer::ok;
+	co_await chores.run(engine::ChoreClass::query, [&] {
+		auto io = marker_io(path);
+		if (auto held = io ? read_marker(*io) : std::nullopt) {
+			if (held->group == group && held->member == joining.member && held->state == GroupMarker::State::live) {
+				// A retry: its entry and marker are written; the chain made whole and the group stored again.
+				create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
+				groups_->keep({{group, joining.member}});
+				return;
+			}
+			if (held->state == GroupMarker::State::live || groups_->holds(held->group)) {
+				answer = JoinAnswer::path;   // another replica's live marker, or a drop not finished
+				return;
+			}
+			io->remove(GROUP_MARKER);
+			io->sync_directory();
+			replicas_->erase(held->group);
+		}
+		if (groups_->holds(group)) {
+			answer = JoinAnswer::held;   // a row for G with no marker here (found's `held`)
+			return;
+		}
+		// L3: the entry is durable before the marker, so the marker never exists unlisted.
+		replicas_->put({group, joining.member, ReplicaList::State::pending, path}, true);
+		try {
+			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
+		} catch (...) {
+			replicas_->erase(group);   // no marker was written
+			throw;
+		}
+		if (!io) {
+			io = marker_io(path);
+			if (!io) {
+				throw std::system_error(std::make_error_code(std::errc::no_such_file_or_directory), "The index's directory " + repr(path));
+			}
+		}
+		write_marker(*io, joining);
+		groups_->keep({{group, joining.member}});   // stored closed: the leader's first frame wakes it (L5)
+	});
+	co_return answer;
+}
+
+
+task::task<void>
+DatabasePool::leave_replica(std::uint64_t group, std::uint64_t member)
+{
+	if (!replicas_) {
+		co_return;
+	}
+	std::optional<ReplicaList::Entry> listed;
+	IndexChores chores(*work_pool_);
+	co_await chores.run(engine::ChoreClass::query, [&] { listed = replicas_->lookup(group); });
+	if (!listed || listed->member != member || listed->state == ReplicaList::State::dropping) {
+		co_return;   // no replica, a stale member, or a leave already decided: done
+	}
+	// The leave row's ack (strata-leave-rows) joins drop_files' steps once its pin lands.
+	bool installed = true;
+	try {
+		co_await drop_local(Endpoint(listed->path));
+	} catch (const engine::Error& error) {
+		if (error.kind != engine::errc::not_found) {
+			throw;
+		}
+		installed = false;
+	}
+	if (!installed) {
+		// Joined, never installed: no index to open, only its entry, marker, chain and the stored group.
+		co_await chores.run(engine::ChoreClass::query, [&] {
+			drop_files(listed->path, group);
+			groups_->unkeep(group);
+		});
+	}
+}
+
+
+task::task<bool>
+DatabasePool::check_member(std::uint64_t group, std::uint64_t node, GroupMembership membership)
+{
+	if (!replicas_) {
+		co_return false;
+	}
+	std::optional<ReplicaList::Entry> listed;
+	IndexChores chores(*work_pool_);
+	co_await chores.run(engine::ChoreClass::query, [&] { listed = replicas_->lookup(group); });
+	if (!listed || !member_gone(membership, listed->member, node)) {
+		co_return false;
+	}
+	co_await leave_replica(group, listed->member);
+	co_return true;
+}
+
+
 void
 DatabasePool::listed_live(std::uint64_t group)
 {
@@ -1336,6 +1447,17 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 		if (!dropped) {
 			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
 		}
+	}
+	co_await drop_local(endpoint, std::move(cancel));
+}
+
+
+task::task<void>
+DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel)
+{
+	const std::string key = endpoint.path;
+	if (!groups_ || index_io_) {
+		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
 	}
 	auto pinned = co_await pin(endpoint, DB_OPEN, std::move(cancel));
 	const auto* shard_group = pinned.entry().group();

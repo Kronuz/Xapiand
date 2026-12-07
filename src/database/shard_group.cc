@@ -622,6 +622,21 @@ read_marker(jn::IO& directory)
 }
 
 
+bool
+member_gone(const GroupMembership& membership, std::uint64_t member, std::uint64_t node) noexcept
+{
+	if (membership.next_incarnation <= member) {
+		return false;
+	}
+	for (const auto& [incarnation, at] : membership.members) {
+		if (incarnation == member && at == node) {
+			return false;
+		}
+	}
+	return true;
+}
+
+
 void
 write_marker(jn::IO& directory, const GroupMarker& marker)
 {

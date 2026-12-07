@@ -165,6 +165,17 @@ A damaged list (an acknowledged record or the checkpoint that does not decode) s
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.
 
+D5's replica side (docs/design/shard-group-host/join-leave.md) uses the same order. `join_replica` (G, m) puts
+`pending` (waited), makes the chain, writes the joiner's marker and stores the group closed (`Groups::keep`), so the
+leader's first frame wakes it and its open creates the row; a retry finds its own marker and answers `ok`. When the
+node holds G as another member m0, the join goes on only when the membership the caller read attests m0 gone
+(`member_gone`: `next_incarnation > m0` and no (m0, this node)), after m0's leave; else it refuses `member`.
+`leave_replica` (G, m) is keyed by the member: a stale m answers done with nothing changed. An installed replica
+leaves as a drop without the root's record (`drop_local`); one joined and never installed has no index to open, so
+its steps run directly (`drop_files`: `put dropping`, tombstone, the files) and the group is no longer stored
+(`Groups::unkeep`). `check_member` leaves on the same evidence from a scan or a `members` answer, and keeps
+otherwise.
+
 A data directory with no list (made before it) or a damaged one is listed again offline by `xapiand replicas
 rebuild -D DIR` (`rebuild_replica_list`, Q8 (b)): one walk of the data directory, skipping the journal's own
 directories and each replica's `strata`, reads every marker (a live one is listed `live`, a tombstone `dropping`),

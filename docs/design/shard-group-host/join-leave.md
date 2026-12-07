@@ -1,6 +1,11 @@
 # D5's found, join and leave: the calls, their tables and crash points
 
-> Status: DESIGN CHECK (step 5, 2026-12-07), before any code. It expands D5 of
+> Status: ACCEPTED (D192, 2026-12-07). BUILT, the replica's side in the pool (round 48):
+> `DatabasePool::join_replica`, `leave_replica`, `check_member` and `member_gone` (positive evidence (1)), with
+> J-T1 and J-T3 in tests/test_index_delete.cc; not built: the shard RPC methods, the founder's `record` check, the
+> coordinator's and the binding's tables, J-T2, T2, T3, T8; the leave row's ack waits for strata-leave-rows' pin
+> (its seam is `drop_files`). How it works: docs/mechanisms/journal-durability.md, "The replica list". Before the
+> build: It expands D5 of
 > [shard-group-host.md](../shard-group-host.md) into lifecycle tables on both sides of each call,
 > with the replica list's steps ([start-store.md](start-store.md), L3). Lines cite
 > Xapiand:7a963cd2b, strata:a16bd14, consensus:6f7d92d. The leave rows (`V`) and `drop`'s

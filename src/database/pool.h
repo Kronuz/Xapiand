@@ -82,6 +82,7 @@ class DatabasePool;
 class IndexPin;
 namespace cluster { class Groups; }
 struct GroupMarker;
+struct GroupMembership;
 struct ShardGroup;
 class ReplicaList;
 class ChunkedUpload;
@@ -627,6 +628,19 @@ public:
 	// A marker already there is the answer.
 	GroupMarker found(const std::string& path);
 
+	// D5's join on the joiner (docs/design/shard-group-host/join-leave.md, the joiner's table): the replica (G, m) of
+	// `joining` at `path`, its `pending` entry durable before the directory chain and the marker, then stored closed
+	// so the leader's frames wake it. A retry answers as the first did. This node holding G as another member m0 joins
+	// only when `membership` attests m0 gone (member_gone), leaving m0 first; else it refuses `member`.
+	enum class JoinAnswer { ok, path, held, member };
+	task::task<JoinAnswer> join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership);
+	// D5's leave (the removed member's table): this node's replica of `group` leaves when it is `member`, as a drop of
+	// its index without the root's record; a stale member or no replica answers done with nothing changed.
+	task::task<void> leave_replica(std::uint64_t group, std::uint64_t member);
+	// Positive evidence from a scan or a `members` answer: this node's replica of `group` leaves when `membership`
+	// attests its member gone; it keeps otherwise (B43). True when it left.
+	task::task<bool> check_member(std::uint64_t group, std::uint64_t node, GroupMembership membership);
+
 	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
 	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
 	// Gives the markers another IO (a test's faultfs); set before the first pin.
@@ -678,6 +692,8 @@ public:
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
 	// only the wait for the first pin: once the close begins, the deletion runs to its end.
 	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
+	// The drop's local steps, the root's record left as it is: a leave's (D5).
+	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {});
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;

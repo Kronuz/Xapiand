@@ -453,6 +453,15 @@ void Groups::keep(const std::vector<std::pair<GroupId, NodeId>>& groups) {
 	}
 }
 
+void Groups::unkeep(GroupId group) {
+	auto* l = loops_[index_of(group)].get();
+	on_loop(l->scheduler, [this, l, group] {
+		if (!l->hosted.contains(group) && l->stored.erase(group) && l->transport) {
+			l->transport->forget(group);
+		}
+	});
+}
+
 void Groups::closing(GroupId group) {
 	auto& l = *loops_[index_of(group)];
 	{

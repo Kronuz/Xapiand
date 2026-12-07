@@ -136,6 +136,9 @@ class Groups {
 	// From a thread that is none of the loops: each group is stored closed as its incarnation (D6),
 	// its open derived from the cluster and its id; a frame for it calls the wake hook and is dropped.
 	void keep(const std::vector<std::pair<GroupId, NodeId>>& groups);
+	// From a thread that is none of the loops: a stored group that is not open is no longer stored (a joined replica
+	// that leaves before its install opened it, D5); an open one is left as it is.
+	void unkeep(GroupId group);
 	// On the group's loop, before it closes: it stays stored, its fetches answer none, and its next
 	// frame wakes it (D6).
 	void closing(GroupId group);
