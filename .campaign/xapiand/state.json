@@ -8011,6 +8011,12 @@
       "closed": "taken over 2026-12-06: each branch is a quest through campaign land (traceback-arm64-unwind, task-zero-slice, logger-clock-bracket, system-linux-swap, fst-neon-label, crc32c-fixes, completion-iokit-docs, one-draw-x10, strata-failed-open-count, term-time-range, arm64-ci-diagnostics); open items are hunt rows (Xapiand:eb3563b97)",
       "id": "msg-622",
       "text": "Second arm64 pass (flake sweep, 2026-12-05 night): no new branches. Ruled out by measurement on the M4 and an arm64 Linux container, so nobody repeats them: 64-byte padding of contended atomics is right (64 apart 1.64 ns/add, same line 6-7 ns); no mmap/madvise/O_DIRECT code assumes 4 KiB pages (16 KiB and 64 KiB kernels are safe); prospect split_words/count_words on NEON is +28% in isolation but -1.7% on ingest, inside the spread, so not proposed; Linux arm64's runtime-dispatched atomics cost the same as inline LSE, so no -march change. Details: https://gist.github.com/Kronuz/af3cede8f47814275caad2692b4e1a4c (last section). Your action list is unchanged from msg-621: land traceback fix/dump-reload-fence then fix/arm64-signal-unwind (fixes test_index_delete_node's SIGILL and a production snapshot crash), Xapiand fix/term-time-range and fix/arm64-ci-flakes, strata fix/failed-open-count, the library branches (task, logger, system, fst perf/neon-find-label -24% lookups, crc32c perf/freebsd-arm64-crc, completion docs, eleven fix/one-draw-per-statement), then bump Xapiand's pins; consider landing arm64-flakes' loop_yield fix early."
+    },
+    {
+      "at": "2026-12-06T22:15:16",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-628"
     }
   ],
   "quests": {
@@ -29236,18 +29242,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-termdict",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:19:42",
+          "ci": {
+            "commit": "3f13708090690371c959c09ffeb2c882c4c49a5f",
+            "runs": [
+              47760200516
+            ]
+          },
+          "commit": "3f13708090690371c959c09ffeb2c882c4c49a5f",
+          "criteria": {
+            "A1": "261206-215831-f8cd31",
+            "A2": "CI green at 3f1370809069"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "3f13708090690371c959c09ffeb2c882c4c49a5f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215831-f8cd31",
+              "level": "light",
+              "seconds": 95.6,
+              "state": "done",
+              "what": "one-draw-termdict check suite at 3f1370809069"
+            }
+          ],
+          "final": true,
+          "from": "edac74c72147321bf3d94cf07b7b912284c8de36",
+          "reason": "",
+          "tested": "3f13708090690371c959c09ffeb2c882c4c49a5f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../termdict",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "termdict: one random draw per statement",
-      "updated": "2026-12-06T21:58:25",
-      "worktree": "../termdict-wt/xapiand/one-draw-termdict"
+      "updated": "2026-12-06T22:19:46",
+      "worktree": ""
     },
     "one-id": {
       "accepted": {
