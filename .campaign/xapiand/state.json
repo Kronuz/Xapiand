@@ -43599,6 +43599,33 @@
       "updated": "2026-11-21T01:56:28",
       "worktree": ""
     },
+    "task-zero-slice": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "task/timing.hh",
+        "test/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../task",
+      "risk": "low",
+      "status": "planned",
+      "title": "task: tests that mean always spent use a zero slice",
+      "updated": "2026-12-06T21:56:17"
+    },
     "termdict-forward-seek": {
       "accepted": {},
       "after": [],
