@@ -428,3 +428,17 @@ None: wire format and public behavior.
 - Lead (2026-12-07), D193(1), the owner's yes on Q7: the no-walk check also fails on `indexes_under` and on a
   directory walk over the data root in `src/database`, exempting the rebuild's offline walk; its mutant (a walk added
   back at start) must fail it. The check's file joins the set.
+
+- Lead (2026-12-07), on round 48's fixes (Xapiand:d2d87f694):
+  1. The list's race: accepted, one owner (`journal_mtx_` over every journal and reader call). Proof is CI's TSan row
+     at this push; the owner-batch-unheld mutant runs in the TSan row when it is cheap to add there.
+  2. founder_emptied: the cause is inferred from timestamps, not shown. Before A15 counts it, a deterministic test
+     reproduces it: a restart that meets a later root election's duplicate window refuses itself at d0a7e33b5's parent
+     and is admitted at d0a7e33b5. If that test does not fail at the parent, the cause is something else: log the
+     restart's refusal path and find it.
+  3. The no-walk check is the script (harness/cluster/no_walk_check.py); its three named walks are accepted: none reads
+     the data root at a start.
+  4. The found's record check needs a pure record read: IndexRecords is Xapiand's (src/cluster/shard_map_view.h:91),
+     in this quest's set; add the read there.
+  5. tests/test_node.cc's arm64 fix (arm64-flakes, Xapiand:7001d656f: hold a turn over a write no autocommit refreshes)
+     lands through this quest, since cluster holds that file: port it onto cluster's version of the test.
