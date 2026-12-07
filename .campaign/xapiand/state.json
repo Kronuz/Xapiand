@@ -14527,18 +14527,51 @@
         "include/crc32c/crc32c.hh",
         "test/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/crc32c-fixes",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:02:33",
+          "ci": {
+            "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+            "runs": [
+              47760063806
+            ]
+          },
+          "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+          "criteria": {
+            "A1": "261206-215719-944345",
+            "A2": "CI green at 4cff1593c635"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215719-944345",
+              "level": "light",
+              "seconds": 37.8,
+              "state": "done",
+              "what": "crc32c-fixes check suite at 4cff1593c635"
+            }
+          ],
+          "final": true,
+          "from": "52889db30c9902c3ca42c932a4e6f4ca4f8da87b",
+          "reason": "",
+          "tested": "4cff1593c63537d27360b16981b10fbffcc3879f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../crc32c",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "crc32c: FreeBSD arm64 hardware CRC, one draw per statement",
-      "updated": "2026-12-06T21:57:09",
-      "worktree": "../crc32c-wt/xapiand/crc32c-fixes"
+      "updated": "2026-12-06T23:02:40",
+      "worktree": ""
     },
     "cross-shard-followups": {
       "accepted": {},
