@@ -8017,6 +8017,12 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-628"
+    },
+    {
+      "at": "2026-12-06T22:20:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-631"
     }
   ],
   "quests": {
@@ -42932,18 +42938,51 @@
         "memory_stats.cc",
         "test/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/system-linux-swap",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:21:41",
+          "ci": {
+            "commit": "b4b6cd53a23cffd1072ba95781f7e81f13005dfd",
+            "runs": [
+              47760005333
+            ]
+          },
+          "commit": "b4b6cd53a23cffd1072ba95781f7e81f13005dfd",
+          "criteria": {
+            "A1": "261206-215647-9b5cfc",
+            "A2": "CI green at b4b6cd53a23c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "b4b6cd53a23cffd1072ba95781f7e81f13005dfd",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215647-9b5cfc",
+              "level": "light",
+              "seconds": 46.3,
+              "state": "done",
+              "what": "system-linux-swap check suite at b4b6cd53a23c"
+            }
+          ],
+          "final": true,
+          "from": "92a65954bb28c965ef1086f298bc918fba35700b",
+          "reason": "",
+          "tested": "b4b6cd53a23cffd1072ba95781f7e81f13005dfd"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../system",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "system: Linux swap total honors mem_unit",
-      "updated": "2026-12-06T21:56:41",
-      "worktree": "../system-wt/xapiand/system-linux-swap"
+      "updated": "2026-12-06T22:21:44",
+      "worktree": ""
     },
     "system-memory-linux": {
       "accepted": {},
