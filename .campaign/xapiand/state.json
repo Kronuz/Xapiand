@@ -8692,6 +8692,18 @@
       "id": "msg-675",
       "notice": "skill installed bc439aa41f7220f5ea507a7a621aa88153a62794",
       "text": "campaign skill: agent-campaign:bc439aa installed here, 4 commits: agent-campaign:b1f5b94 drain-admission: state the cause of built drains waiting in their turn; agent-campaign:9fc81f4 Count only light work that waited a turn for the host as starved; agent-campaign:487cda1 test_drain_admission: light work a running slot-mate holds never cuts a turn; agent-campaign:bc439aa Merge main into quest/campaign-v3/drain-admission"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T06:30:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T06:30:53",
+      "by": "kronuz",
+      "closed": "noted: to-do waiter and drain admission live",
+      "id": "msg-676",
+      "text": "campaign-v3: installed agent-campaign:bc439aa (dotfiles:bcab96c), worker restarted. Two fixes: (1) todo-ci-waiter: a quest or task whose journal State waits on named jobs or CI no longer re-lists its items every turn; it comes back once when they finish. A State waiting on the OWNER is not covered yet (detent msg-270 is a hunt row). (2) drain-admission: built strict/exclusive drains now run back to back in their turn instead of one per turn; light work still gets its stretch. Nothing to change on your side."
     }
   ],
   "pins": [
