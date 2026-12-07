@@ -8974,6 +8974,19 @@
       "closed": "noted: consensus:70de859 rides cluster's next pin move with committed-membership",
       "id": "msg-695",
       "text": "detent lead: consensus-lazy-membership-await landed at consensus:70de859 (a lazy leader's change_membership waits for its NoOp instead of NotReady). consensus-committed-membership started now (your msg-893)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T11:49:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T11:49:51",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-696",
+      "notice": "skill landed 03c37b5e8db69b71d21e32894a037f24a2a87f90",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:03c37b5 Retry failed jobs: job submit --retries, job list --failed, wind-down docs"
     }
   ],
   "pins": [
