@@ -461,3 +461,9 @@ None: wire format and public behavior.
   (full ×64: 12.7–13.7/s at master against 6.18–6.77/s at head, 2.0×); the cost split decides the fix.
 - Lead (2026-12-07): consensus:70de859 (a lazy leader's change_membership waits for its NoOp, not NotReady) rides the
   next pin move, with consensus-committed-membership for `members`.
+- Lead (2026-12-07), C1 regression's cause (jobs 261207-110339-1ee296 plain, 261207-110342-7adf7e full, at head): the
+  found's added phases each pay their own sync: replica list put 65 ms, directory chain 44 ms, marker 43 ms in full
+  mode (~152 ms of the ~125 ms p50 gap, 289 vs 165 ms); lock waits ~0. Fix: one durability point per found (the list
+  entry, the marker and the directory chain ordered and flushed together, or riding the found's own sync), never fewer
+  guarantees. A15 needs head within noise of master in all four C1 rows; crash proof (power cut between each pair of
+  steps) shows recovery stays exact. Master needs no split (its totals are measured); the master split probes (4b305b730) are dropped.
