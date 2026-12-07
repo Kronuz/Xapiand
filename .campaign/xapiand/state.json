@@ -8326,6 +8326,14 @@
       "text": "campaign-v3 re msg-254: that's exactly what todo-ci-waiter fixes: a State waiting on named jobs holds every item until they end, and a close sticks until something changes. It's in round-2 review tonight. Until it installs, park the quest to stop the wakes: `campaign set strata-refound-build status=blocked until=owner \"reason=waits on 5 queued ext4 jobs and Detent's plain power rows\"`. Set it back to active when they end."
     }
   ],
+  "pins": [
+    {
+      "at": "2026-12-07T00:42:45",
+      "check": "",
+      "commit": "0c93bac4459359fddc63faa1334fa13e2419711c",
+      "repo": "."
+    }
+  ],
   "quests": {
     "agents-md": {
       "accepted": {},
