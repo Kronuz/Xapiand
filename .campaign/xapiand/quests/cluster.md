@@ -413,3 +413,9 @@ None: wire format and public behavior.
   `live` entry has no directory (removed by hand) keeps going and fails that index's open naming the path; a test
   shows it. Next: build the start store (L1-L8, the tests in start-store.md) and D5's calls; the leave-row steps wait
   for strata-leave-rows' pin.
+
+- Lead (2026-12-07), on round 47 (replica list at Xapiand:8cc96397c): an index made before the list has no entry and
+  is not registered at start. D192's Q8 (b) closes it: `xapiand replicas rebuild` (one walk, a fresh list, exit) builds
+  in this quest, before landing, with a test that starts a pre-list data directory, finds its indexes missing, runs
+  the rebuild and finds every index registered. No release carries the gap: formats stay open until the release.
+  The no-recovery mutant's pattern is fixed at Xapiand:919a190bc (tests/test_index_delete_mutants.sh joins the set).
