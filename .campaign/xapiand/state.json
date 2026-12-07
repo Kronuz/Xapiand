@@ -28922,6 +28922,8 @@
     "one-draw-prospect": {
       "accepted": {},
       "after": [],
+      "base": "885f78607627377fc9782d030a1837f257bf32e1",
+      "branch": "quest/xapiand/one-draw-prospect",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28936,16 +28938,19 @@
         "test/operators_test.cc",
         "test/pruning_test.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-prospect",
       "landed": [],
       "lenses": [],
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "started by force: phase4-gate is blocked until the release and its branch (prospect:bd21e9f) changes none of these three test files",
       "repo": "../prospect",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "prospect: one random draw per statement",
-      "updated": "2026-12-06T22:01:46"
+      "updated": "2026-12-06T22:02:46",
+      "worktree": "../prospect-wt/xapiand/one-draw-prospect"
     },
     "one-draw-sortable": {
       "accepted": {},
