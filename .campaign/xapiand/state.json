@@ -42025,12 +42025,11 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "started by force: overlaps strata-refound-build's group.hh, CMakeLists.txt and test/**: this quest changes only the close path and the pins (quest Decisions)",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T00:51:11",
+      "updated": "2026-12-07T01:42:49",
       "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
