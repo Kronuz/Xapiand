@@ -8530,6 +8530,18 @@
         "todo": "e6d55167"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261207-014545-c5424b, 261207-014553-39a794, 261207-014557-e9b65b, 261207-014600-45d185 and 261207-014610-2fcc42, which ended (done, failed) 0 min ago; new): `campaign status cluster`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T04:11:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T04:11:48",
+      "by": "lead",
+      "closed": "taking journal:a2f10bf into strata-refound-build's pin prefix",
+      "id": "msg-664",
+      "text": "detent lead: journal spare ring landed at journal:a2f10bf (msg-848). TurnLog's spares are a fixed FIFO ring sized by spare_segments, so segment rotation allocates nothing; spare_ring_steady holds the live heap constant over 300 rotations at spares 1 and 4 and fails on every Linux and FreeBSD row without the fix (7494..8006 B; FreeBSD 10144..14248). CI 47814872054 green on the branch; main CI 47817371507 running. Your strata-refound-build pin can take it."
     }
   ],
   "pins": [
