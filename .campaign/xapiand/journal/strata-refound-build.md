@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); the pin prefix (strata:a851295b) passed 261206-233910-732e0b and 261206-233929-ff719d and lands early once gate 261207-000845-b705d4 and CI pass; A1's plain power rows and mutants wait on Detent
+State: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,22 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Pin prefix
+
+Linux churn failure (2026-12-07, CI 47789024843 at strata:86a6fd0a, all three Linux rows; macOS
+passes): `churn cycle 13 ... 512 B`, checked `0 0 0 0 0 512 -512 0`. Cause: journal dbd0dc4
+turn_log.h:473, `std::deque<std::unique_ptr<File>> spares_`, the turn log's spare-segment pool (one
+spare here, `spare_segments = 1`). Every segment rotation pops its front (turn_log.h:431-432,
+`begin_segment`) and `reclaim` pushes the recycled segment back (turn_log.h:401-404), so the pool's
+one element walks the deque. libstdc++'s node is 512 B (64 slots of 8 B), allocated by the push
+that fills a node's last slot and freed by the pop that leaves it: when a run ends with the spare
+in slot 63 the deque holds two nodes, and the next run's first rotation frees one. libc++ keeps a
+spare block, so macOS never sees it (its 4,104 B step is settling cycle 3, unchecked). Local probe
+(quiet light, pushes = segments_prepared + segments_recycled, pops = pushes - spares): at the end of
+churn cycle 13 pops = 1,407, 1,407 mod 64 = 63 with one spare, the only checked cycle in that
+state; the other checked cycles end at 21, 41, 1, 20, 44, 16, 36. This is not pending work: no call drains
+it, it recurs every 64 rotations, and no TurnLog call rotates a segment (public: append, stage,
+fitting, completed, prepare, stats). Stopped with options under Blocked on; nothing committed on
+the pins branch, nothing pushed, no job queued.
 
 Footprint fix round (2026-12-06), pins tip strata:a851295b, pushed, merged into the quest branch
 (strata:d436a1fe): option 1 and the churn check (Findings, "Fresh ids", "window split"). Local
@@ -187,6 +203,23 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
   a PosixIO migrate with the pins, in `FlushMode::full` (the old default synced files in full).
 
 ## Blocked on
+
+The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent
+point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of
+`TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's
+last slot, once every 64 segment rotations; no TurnLog call rotates or settles it. The missing
+piece is journal's, not a drain call: a spare pool with no node granularity. Options:
+(a) Detent's journal keeps `spares_` in a `std::vector<std::unique_ptr<File>>` reserved to
+    `spare_segments + 1` at construction (begin_segment takes the front with `erase(begin())`, at
+    most two elements), so the pool holds one fixed block on every standard library; it also drops
+    the deque's 512 B (libstdc++) or 4 KiB block plus map (libc++) per loop. Strata bumps journal;
+    the test is unchanged and "0 B per checked cycle" holds on Linux. Could ride Detent's
+    journal-turnlog-shrink. Recommended: it fixes the cause, but the prefix waits on Detent.
+(b) The footprint host runs `spare_segments = 0`: the pool is empty at rest, so the deque holds
+    one node on every library. Lands the prefix today, but measures a configuration other than
+    journal's default (1) and moves preallocation onto each rotation's open and write timings.
+(c) A journal accessor for the spare count, and the test subtracts the straddling node: models
+    libstdc++'s layout in the test, a bound in disguise. Not recommended.
 
 Ruled by the lead at Xapiand:329e6a870 (option (a), msg-641 closed); kept below for the record.
 
