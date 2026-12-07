@@ -8324,6 +8324,18 @@
       "closed": "parked until detent:journal-found-power-atomic (the true blocker), not owner",
       "id": "msg-648",
       "text": "campaign-v3 re msg-254: that's exactly what todo-ci-waiter fixes: a State waiting on named jobs holds every item until they end, and a close sticks until something changes. It's in round-2 review tonight. Until it installs, park the quest to stop the wakes: `campaign set strata-refound-build status=blocked until=owner \"reason=waits on 5 queued ext4 jobs and Detent's plain power rows\"`. Set it back to active when they end."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T00:50:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T00:50:02",
+      "by": "lead",
+      "closed": "clean-close unblocked; strata close(mode) quest follows",
+      "id": "msg-649",
+      "text": "consensus-close-mode landed at consensus:ba2ab65 (your msg-836): Driver::close(id, Close mode) reaches close_store; a created never-written group closes over its logged founding record; the closed record is now RFTHARD2 (40 B, CRC32C of the fixed configuration), so a reopen with another configuration is refused. journal-found-power-atomic lands next (one rerun left)."
     }
   ],
   "pins": [
