@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 261207-021530-83c3e2 261207-021602-1a0101 261207-020828-ddb27e and 13 mutants (Evidence)
+State: waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,10 +32,10 @@ delete_namespace takes the drop memberships, the bound and a cursor (membership_
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261207-021530-83c3e2; fails-without (killed mutants): skip-learners 261207-021532-ecd2b1, retire-past-bound 261207-021534-779562, delete-past-bound 261207-021536-a3ebf6, split-ignores-cursor 261207-021539-9a6600, last-incarnation 261207-021541-90edb2, retired-gets-row 261207-021543-c9432c, ack-any-incarnation 261207-021545-e7d900, remove-with-rows 261207-021548-6f2a04, removal-over-dropped 261207-021550-026c03, create-long-path 261207-021552-9ac4c7, bounded-scan-overlay 261207-021555-896a6e, leave-incarnation-zero 261207-021558-8784ae (all pending) |
-| A3 | tests 261207-021530-83c3e2; fails-without page-inclusive 261207-021600-f0e21a (pending) |
+| A2 | tests 261207-021530-83c3e2 (passed); fails-without (killed mutants): skip-learners 261207-021532-ecd2b1, retire-past-bound 261207-021534-779562, delete-past-bound 261207-021536-a3ebf6, split-ignores-cursor 261207-021539-9a6600, last-incarnation 261207-021541-90edb2, retired-gets-row 261207-021543-c9432c, ack-any-incarnation 261207-021545-e7d900, remove-with-rows 261207-021548-6f2a04, removal-over-dropped 261207-021550-026c03, create-long-path 261207-021552-9ac4c7, bounded-scan-overlay 261207-021555-896a6e, leave-incarnation-zero 261207-021558-8784ae (all pending) |
+| A3 | tests 261207-021530-83c3e2 (passed); fails-without page-inclusive 261207-021600-f0e21a (pending) |
 | A4 | T2b |
-| A5 | suite 261207-021602-1a0101 at the branch head (pending); the landed head's is the lead's |
+| A5 | suite 261207-021602-1a0101 at the branch head (passed); the landed head's is the lead's |
 | A6 | docs/mechanisms/leave-rows.md at strata:1b78b0e2; times from job 261207-020828-ddb27e pending |
 
 ## Result
