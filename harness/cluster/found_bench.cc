@@ -22,7 +22,8 @@
 
 // C1 (D192): founds per second through the pool's real create (the found, the index, its lone-voter group), one at
 // a time and CONCURRENCY at once, under one flush mode. It uses only what master's pool has too, so the same source
-// measures master and the replica list's build: a job copies it to tests/test_found_bench.cc and builds that target.
+// measures master (its journal host) and the replica list's build (Groups): a job copies it to
+// tests/test_found_bench.cc and builds that target.
 //
 //   test_found_bench plain|full N CONCURRENCY RUNS
 //
@@ -37,34 +38,21 @@
 #include <thread>
 #include <vector>
 
-#include "cluster/groups.h"
 #include "database/flags.h"
 #include "database/pool.h"
-#include "engine/host_asio.h"
 #include "engine/strata/io_options.h"
 #include "engine/sync.h"
 #include "opts.h"
-#include "reactor.h"
+#include "pool_support.h"
+#if __has_include("cluster/groups.h")
+#include "cluster/groups.h"
+#define FOUND_BENCH_GROUPS 1   // the cluster build: the host's Groups, the replica list
+#endif
 
 namespace {
 
 namespace fs = std::filesystem;
 using clk = std::chrono::steady_clock;
-
-struct ControlLoop {
-	reactor::Reactor reactor;
-	engine::AsioHost host{reactor.scheduler()};
-	asio::executor_work_guard<asio::io_context::executor_type> guard{reactor.io().get_executor()};
-	std::thread thread{[this] {
-		host.bind_loop_thread();
-		reactor.run();
-	}};
-	~ControlLoop() {
-		guard.reset();
-		reactor.io().stop();
-		thread.join();
-	}
-};
 
 constexpr int CREATE = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
 
@@ -77,10 +65,14 @@ int run(const std::string& mode, std::size_t n, std::size_t concurrency, int r) 
 	std::vector<double> each(n, 0.0);
 	double total = 0.0;
 	{
-		ControlLoop loop;
+#ifdef FOUND_BENCH_GROUPS
 		cluster::Groups groups(root + "/groups", 1, engine::strata::posix_io_options());
-		DatabasePool pool(loop.host, n + 64);
+		DatabasePool pool(control_loop(), n + 64);
 		pool.set_groups(groups);
+#else
+		DatabasePool pool(control_loop(), n + 64);   // master: the journal's own host
+		pool.set_journal(root + "/journal");
+#endif
 		std::atomic<std::size_t> next{0}, failed{0};
 		const auto t0 = clk::now();
 		std::vector<std::thread> workers;
