@@ -8434,6 +8434,21 @@
         "todo": "498a9f23"
       },
       "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-021530-83c3e2 261207-021602-1a0101 261207-020828-ddb27e and 13 mutants (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:25:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:25:37",
+      "by": "campaign",
+      "closed": "parked until strata-close-mode",
+      "id": "msg-657",
+      "settles": {
+        "todo": "7b2f63f1"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence; then launch its correctness review; listed 5 min): `campaign set strata-leave-rows status=review`"
     }
   ],
   "pins": [
