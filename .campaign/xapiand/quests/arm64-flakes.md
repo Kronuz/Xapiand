@@ -41,6 +41,8 @@ it to the quest that owns the file.
 - Lead (2026-12-01): no retries, no bare widening of a bound; a timing bound becomes a bound on
   counted work or a ratio of measured phases, as manifest-log-timing did.
 
+- Lead (2026-12-01): tests/test_node.cc moves to `cluster` (B32: B31's exit 69 and the http pin's client-leaves cases); this branch's 52/23-line change to it is rebased onto cluster's when cluster lands, and the file returns here then.
+
 ## May land early
 
 Each failure's fix, once its A1-A3 rows have jobs.

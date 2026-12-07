@@ -117,11 +117,32 @@ index under the delete.
 
 | Step of `run` | On disk after it | A start that finds it |
 |---|---|---|
-| write `index.<fnv64 of path>` (path and shard keys, synced) | the intent; the index whole | finishes it |
+| write `index.<fnv64 of path>` (path and shard keys, sealed, synced) | the intent; the index whole | finishes it |
 | drop each shard (the pool's six steps; step `shard` after each) | the intent; some shards gone | finishes it: a dropped shard is not found |
 | delete the settings documents (any version) | the intent; no index, no settings | finishes it: all not found |
 | forget the caches (below) | (memory only) | (nothing) |
 | remove the intent (synced) | nothing | nothing |
+
+The intent is written as strata's files are, through completion's `PosixIO` with
+`posix_io_options()`, so it follows the flush mode (`--full-flush-ordering`, D177): its bytes go to
+`<name>.tmp`, then `order_files_and_directory` orders them before the name (a full flush of the file
+under the switch, an ordering barrier by default on macOS, `fsync` elsewhere), the rename publishes
+it, and a second ordering point puts the name before the delete's first drop. Its removal, and the
+directory's creation, sync the directory through the same IO.
+
+The intent's last line is its seal, `crc32c <8 hex digits>`, the CRC-32C of the bytes before it. A
+start refuses an intent that is not whole: one with no seal, a CRC that does not match, or an empty
+line (a power cut that kept the rename without the bytes, or a torn write). It is treated as no
+intent: one warning per start, no gate claimed, no delete resumed from it, and the file left as it is
+(a later delete of the same path replaces it). The warning names the file, the index path its first
+line holds when the tear left it, and the remedy.
+
+An intent written before the seal existed is refused the same way. A delete in flight across the
+upgrade (a node stopped or crashed mid-delete, then upgraded) therefore leaves its index
+half-deleted: a shard caught mid-move is finished by `finish_drops`, but the shards not yet dropped
+and the settings documents stay, and the index serves what is left. A torn intent under the plain
+mode on storage without a real barrier can leave the same state. The remedy is to delete the index
+again: every step takes "not found" as done.
 
 `set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
 cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending

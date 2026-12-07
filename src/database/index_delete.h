@@ -39,6 +39,10 @@
 
 class DatabasePool;
 
+namespace kronuz::journal {
+class PosixIO;
+}
+
 
 // A gate per index path, there only while something holds or awaits it: a write holds it shared, a delete
 // exclusive. A waiting delete stops new writes, so writes cannot starve it; a read holds nothing and only waits
@@ -122,8 +126,16 @@ struct Intent {
 	std::string file;
 };
 
-// The intents in the deleted indexes' directory `dropped`.
+// Writes the intent before anything of its index is deleted, as strata's files are written under the flush mode: the
+// bytes ordered before the name, the name before the delete's first drop. Returns its file.
+std::string write_intent(const std::string& dropped, const Intent& intent);
+
+// The whole intents in the deleted indexes' directory `dropped`. One that is not whole (no seal, or a CRC that does
+// not match) is left as it is, with a warning: no delete resumes from it.
 std::vector<Intent> intents(const std::string& dropped);
+
+// Test seam: called on each IO an intent's write or removal builds, before it opens a file.
+inline std::function<void(kronuz::journal::PosixIO& io)> intent_io;
 
 // Whether `name`, a file in the deleted indexes' directory, is an intent's.
 bool intent_file(std::string_view name) noexcept;

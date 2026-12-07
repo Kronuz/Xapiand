@@ -22,18 +22,16 @@
 
 #include "database/index_delete.h"
 
-#include <cerrno>                          // for errno
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
-#include <system_error>                    // for std::system_error
+#include <iterator>                        // for std::istreambuf_iterator
+#include <optional>                        // for std::optional
 #include <utility>                         // for std::exchange, std::move
 
-#include <fcntl.h>                         // for open, O_WRONLY
-#include <unistd.h>                        // for fsync, write, close, unlink
-
-#include "completion/posix.h"              // for kronuz::journal::PosixIO
+#include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
+#include "crc32c/crc32c.hh"                // for kronuz::crc32c::crc32c
 #include "database/handler.h"              // for DatabaseHandler
 #include "database/pool.h"                 // for DatabasePool
 #include "database/schemas_lru.h"          // for SchemasLRU::forget
@@ -242,11 +240,26 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr std::string_view intent_prefix = "index.";
+constexpr std::string_view intent_seal = "crc32c ";   // the last line: the CRC-32C of the bytes before it
+constexpr std::size_t intent_seal_size = intent_seal.size() + 8 + 1;
+
+// Runs `fn` on the IO of the directory `dir` (the current one when empty): its syncs follow the flush mode, as
+// strata's files do.
+template <typename F>
+void
+with_io(const fs::path& dir, F&& fn)
+{
+	kronuz::journal::PosixIO io(dir.empty() ? fs::path(".") : dir, engine::strata::posix_io_options());
+	if (index_delete::intent_io) {
+		index_delete::intent_io(io);
+	}
+	fn(io);
+}
 
 void
 sync_directory(const fs::path& dir)
 {
-	kronuz::journal::PosixIO(dir.empty() ? fs::path(".") : dir, engine::strata::posix_io_options()).sync_directory();
+	with_io(dir, [](kronuz::journal::PosixIO& io) { io.sync_directory(); });
 }
 
 // The intent's file name: the path's FNV-1a hash, so a name of any length fits.
@@ -260,59 +273,56 @@ intent_name(std::string_view path)
 	return strings::format("{}{:016x}", intent_prefix, h);
 }
 
-// Writes the intent of deleting `intent.path`, synced, before anything of the index is deleted: one line with the
-// path, then one per shard key.
 std::string
-write_intent(const std::string& dropped, const index_delete::Intent& intent)
+seal(std::string_view body)
 {
-	const fs::path dir(dropped);
-	if (!fs::is_directory(dir)) {
-		fs::create_directories(dir);
-		sync_directory(dir.parent_path());
-	}
-	const auto file = (dir / intent_name(intent.path)).string();
-	const auto tmp = file + ".tmp";
+	return strings::format("{}{:08x}\n", intent_seal, kronuz::crc32c::crc32c(body));
+}
+
+// One line with the path, one per shard key, then the seal over them.
+std::string
+encode(const index_delete::Intent& intent)
+{
 	std::string content = intent.path + "\n";
 	for (const auto& key : intent.keys) {
 		content += key + "\n";
 	}
-	const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-	if (fd < 0) {
-		throw std::system_error(errno, std::generic_category(), "Writing " + repr(tmp));
+	return content + seal(content);
+}
+
+// The intent in `bytes`, or nothing when they are not whole: the seal is missing or does not match, or a line is
+// empty.
+std::optional<index_delete::Intent>
+decode(std::string_view bytes)
+{
+	if (bytes.size() < intent_seal_size) {
+		return std::nullopt;
 	}
-	const char* p = content.data();
-	std::size_t left = content.size();
-	while (left != 0) {
-		const auto n = ::write(fd, p, left);
-		if (n < 0) {
-			if (errno == EINTR) { continue; }
-			const int error = errno;
-			::close(fd);
-			throw std::system_error(error, std::generic_category(), "Writing " + repr(tmp));
+	auto body = bytes.substr(0, bytes.size() - intent_seal_size);
+	if (bytes.substr(body.size()) != seal(body) || !body.ends_with('\n')) {
+		return std::nullopt;
+	}
+	index_delete::Intent intent;
+	for (bool first = true; !body.empty(); first = false) {
+		const auto end = body.find('\n');
+		const auto line = body.substr(0, end);
+		if (line.empty()) {
+			return std::nullopt;
 		}
-		p += n;
-		left -= static_cast<std::size_t>(n);
+		(first ? intent.path : intent.keys.emplace_back()) = std::string(line);
+		body.remove_prefix(end + 1);
 	}
-	if (::fsync(fd) != 0) {
-		const int error = errno;
-		::close(fd);
-		throw std::system_error(error, std::generic_category(), "Syncing " + repr(tmp));
-	}
-	::close(fd);
-	if (::rename(tmp.c_str(), file.c_str()) != 0) {
-		throw std::system_error(errno, std::generic_category(), "Renaming " + repr(tmp));
-	}
-	sync_directory(dir);
-	return file;
+	return intent;
 }
 
 void
 remove_intent(const std::string& file)
 {
-	if (::unlink(file.c_str()) != 0 && errno != ENOENT) {
-		throw std::system_error(errno, std::generic_category(), "Removing " + repr(file));
-	}
-	sync_directory(fs::path(file).parent_path());
+	const fs::path at(file);
+	with_io(at.parent_path(), [&](kronuz::journal::PosixIO& io) {
+		io.remove(at.filename().string());
+		io.sync_directory();
+	});
 }
 
 task::task<void>
@@ -396,6 +406,34 @@ index_delete::intent_file(std::string_view name) noexcept
 }
 
 
+std::string
+index_delete::write_intent(const std::string& dropped, const Intent& intent)
+{
+	const fs::path dir(dropped);
+	if (!fs::is_directory(dir)) {
+		fs::create_directories(dir);
+		sync_directory(dir.parent_path());
+	}
+	const auto name = intent_name(intent.path);
+	const auto tmp = name + ".tmp";
+	const auto content = encode(intent);
+	with_io(dir, [&](kronuz::journal::PosixIO& io) {
+		io.remove(tmp);   // a crash's leftover
+		{
+			auto file = io.create_exclusive(tmp);
+			for (std::size_t at = 0; at < content.size();) {
+				at += file->write_at(at, std::string_view(content).substr(at));
+			}
+			kronuz::journal::File* const files[] = {file.get()};
+			io.order_files_and_directory(files);   // the bytes before the name
+		}
+		io.replace(tmp, name);
+		io.order_files_and_directory({});   // the name before the delete's first drop
+	});
+	return (dir / name).string();
+}
+
+
 std::vector<index_delete::Intent>
 index_delete::intents(const std::string& dropped)
 {
@@ -413,20 +451,18 @@ index_delete::intents(const std::string& dropped)
 			fs::remove(entry.path(), ec);   // never renamed: the delete never began
 			continue;
 		}
-		Intent intent;
-		intent.file = entry.path().string();
-		std::ifstream in(intent.file);
-		std::string line;
-		if (!std::getline(in, intent.path) || intent.path.empty()) {
-			L_WARNING("The deleted indexes' directory holds an intent {} without its index: left as it is", repr(intent.file));
+		const auto file = entry.path().string();
+		std::ifstream in(file, std::ios::binary);
+		const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+		auto intent = decode(bytes);
+		if (!intent) {
+			// The first line is the index path, when the tear left it.
+			const auto named = std::string_view(bytes).substr(0, bytes.find('\n'));
+			L_WARNING("The deleted indexes' directory holds an intent {} that is not whole (torn by a crash, or written before intents were sealed), naming {}: no delete resumes from it, and that index may be left half-deleted and serving; delete it again (the file is left as it is)", repr(file), named.empty() ? std::string("no index") : repr(named));
 			continue;
 		}
-		while (std::getline(in, line)) {
-			if (!line.empty()) {
-				intent.keys.push_back(std::move(line));
-			}
-		}
-		found.push_back(std::move(intent));
+		intent->file = file;
+		found.push_back(std::move(*intent));
 	}
 	return found;
 }

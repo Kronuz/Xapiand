@@ -83,6 +83,9 @@ Gate: the suite (`build-test`), the process tier (`e2e`, `cluster`), `no-walk` a
   losing none of those (m9, job 261120-125810-f56d46).
 - A14 Joins under load (M4): the join cap holds (64 at once, 8 per source, slowed past 10 a second
   from one source); a joiner killed after the root commits it comes back as the same node.
+- A15 One group host (D190, docs/design/shard-group-host.md): each of the design's tests T1-T12
+  passes at the landed code, and each one's mutant fails it (`--fails-without`); the layout refusal
+  exits 65 in a process test.
 
 ## Tasks
 
@@ -182,6 +185,203 @@ Runs once, when the feature is complete and before it lands.
 - The cluster gate (`cluster-gate`) is this feature's measurement and the milestone's review: it runs
   its rows R1 to R10 over `group-heal`, `placement`, `journal-replaces-wal` and this feature, once all
   have landed; its rows are not gates of this landing.
+- Lead B32 (2026-12-01): tests/test_node.cc joins this quest's files. The taken-port case expects
+  B31's exit 69 (the port is unavailable), not 70. The two client-leaves failures are attributed by
+  a job at master's http pin against this branch's before any change; a cause in http goes to the
+  lead with the trace.
+- Lead B33 (2026-12-01): the cold restarts' suspect (the leader's link check refusing, as
+  `duplicate`, boots its own cold gate admitted) changes M7's contract, so it waits for a failing
+  trace that shows it. No change to cold code without one.
+  Detent (msg-534): consensus-links-boot-tiebreak (consensus:ecc1e8f, in review; contract in consensus
+  docs/mechanisms/host-connection.md at consensus:3062ed3) leaves the tie-break's refusal unchanged
+  ('refused', reason 0, never 'duplicate'). 'duplicate' comes only from check_boot on the dialer's own
+  hello. After it lands, a cold restart replaces a stale held link at once, but a held link whose boot
+  our check wrongly refuses is dropped with no code: the cold x10 rerun at that pin must log every
+  boot_refused with its boot, so a wrong refusal shows.
+  Detent (msg-537): its review found the re-check calls our check_boot for the held boot after the
+  newcomer's, leaving boots_[peer] and the root gate (membership_node.cc:331-335) on the refused boot.
+  Their fix calls check_boot once more for the newcomer, so the last call per peer names the linked
+  boot; hello.md will say check_boot may run more than once per hello. Our check_boot must hold
+  that contract (last call wins, no one-call-per-hello assumption), tested at the re-pin; the pin
+  waits for the landed hash, not consensus:3062ed3.
+
+- Lead B34 (2026-12-01): if the attribution jobs confirm http 33c3f7f (a FIN is a half-close that
+  keeps the response; a reset or failed write cancels), client_leaves models a leaving client with a
+  reset (SO_LINGER 0), as http's 2026-11-18 changelog says, and a new case checks a half-closed
+  client still gets its response. Not a weakened test: http's contract changed on purpose.
+
+- Lead B35 (2026-12-01): the walk goes by building B4 now (master-rows-after-jrw landed). One path:
+  (a) the pool's create and delete go through the root on every node (pool.*, shard_group.*,
+  handler.* join this set; clean-close gives up pool.* and shard_group.*, which it hasn't changed);
+  (b) `expand_paths` asks the root for the glob's literal prefix and filters with index_pattern's
+  matcher; the walk, WalkGate, its two options and names() are deleted; (d) indexes already on disk
+  register with the root once at start, idempotently, with a crash mid-registration tested.
+  Parity test against master's walk over a fixture tree with nested paths, `root-drops-nested` mutant.
+  (c) TLS required for the build waits on the owner (it removes the TLS-off single-node build);
+  build (a), (b), (d) meanwhile; landing waits on the answer.
+  The `cluster` check (job 261201-170100-e0fd28, red at f819295e2) is B35's end-to-end proof:
+  HTTP writes on node 1 never reach nodes 2 and 3 (membership, read, search, aggregations,
+  failover, replay red; history green). B35 is done only when that check is green.
+- Lead B36 (2026-12-01): name_index.*, tests/name_index_mutants.sh and every file still naming the
+  name index or the walk join this set (the async allowlist, wide-search, name-index design, testing,
+  index-delete and reader-views docs, and the site's api, changelog, internals and coverage pages).
+  The name-index design is labelled superseded by B35, not deleted; the others say what is true now.
+
+- Lead B38 (2026-12-01): the HTTP write and read paths route through the shard map in this quest
+  (B4's remaining wiring: write_route, forward_write and get, from search_views and handler.* to the
+  owning group). No `--expect-fail` on the cluster check: B35's done condition stands, and read,
+  search, aggregations and replay go green by routing, not by expecting red.
+- Lead B39 (2026-12-01): failover regressed with B35. Since then the root's learner is never made a
+  voter (NotReady about 77 times in 20 s); at 6fe2018c2 all three nodes hold a root replica. Find the
+  B35 commit by bisecting 6fe2018c2..e966655ce with jobs, fix it at the cause, and add a test that
+  fails without the fix. This comes before B38: no building on a regression.
+- Lead (2026-12-01): docs/design/cluster-release.md joins the set (its :591 names the walk). The
+  docs/status pages are dated records and stay as written.
+
+- Lead B40 (2026-12-01): B38's step 1, one group host (shard groups on `cluster::Groups` with the
+  record's voters, snapshots on, rf 1 on the same host for a cluster of one), is a durability
+  mechanism: it gets a design first, as task `group-host` (docs/design/shard-group-host.md: a
+  lifecycle table of shard-group states x events, open, join as learner, install, promote, drop and
+  close, crash points, what replaces `.xapiand/journal`, migration of existing lone-voter groups, and
+  the tests with their mutants), and one design review before any code. Steps 2-7 (placement from
+  `_settings`, LocalWrites, write routing, reads, search fan-out, the cluster check) follow on the
+  quest branch. The 3 s install flight stays until Detent fixes consensus's first-flight close
+  (msg-587), then goes.
+
+- Lead B37 (2026-12-01, owner yes, D189): TLS is required. Delete the `TLS` option and every
+  `XAPIAND_TLS` guard (src/tls.*, main.cc, manager.cc, opts.cc), make OpenSSL 3 and the consensus
+  transport unconditional, always add tests/cluster, and say so in building.md, transport-security.md
+  and the changelog. `--tls-cert` stays a runtime choice for the REST API. Evidence: the full build
+  and suite at the change, and B35's (c) closes. Task `tls-required`.
+
+- Lead B41 (2026-12-01), on docs/design/shard-group-host.md at Xapiand:e107ed565 (task group-host):
+  Q1 is settled (D189: TLS required; no TLS-off host). Q2: D177 applies, plain flush with
+  `--full-flush-ordering` for full, and the root's own `full` goes. Q3 yes: D7's order (the group
+  commits the drop before the root erases the record) replaces B35 (a)'s. Q4 yes: D8's marker
+  reconcile replaces B35 (d)'s registration, with its crash test carried over. Q5: src/database/shard.*
+  and command.* join this set (clean-close hasn't changed shard.*; it returns after cluster lands).
+  Q6: step 3's gate is RESTORE wall time and single-write p50 and p99 at named commits before and
+  after, under a strict hold with an A/A; a loss beyond the A/A noise comes to the lead with numbers.
+  The design gets one durability review (D7, D5's founding guard, D6's per-open-index cost at
+  millions of indexes per host) before step 1 is built.
+
+- Lead B42 (2026-12-01): B39's fix is flaky: job 261201-211518-39cf0e ran root_grow_reopened 4
+  times, and the 4th ended at voters 1v 2v 3l (test_cluster_node.cc:510, CHECK(grown)). Root-cause it
+  before anything else on the quest branch: is the learner's install still failing past the 3 s
+  flight (consensus's first-flight close, msg-587), a promotion that never fires, or the test's own
+  deadline? No longer deadline and no retry loop without a named cause. Evidence: the cause shown in
+  a failing run's logs, the fix, root_grow_reopened x50 passing, and a mutant.
+
+- Lead B43 (2026-12-01), on the group-host durability review (CHANGES, reviews/cluster-group-host-durability.md
+  at Xapiand:e107ed565): one rule answers R1 and R2. Deleting a replica needs positive evidence, never
+  absence: a committed drop (the group's `drop` entry or a tombstone the root recorded), or the
+  group's committed membership excluding this member. A record read that returns nothing, times out
+  or finds no leader is "unknown" and changes nothing on disk (R1; the root read API returns three
+  outcomes: present, absent-at-a-named-root-index, unknown). A live replica that no record names
+  stays closed and is reported, never deleted, until a drop, a membership change or M9's rebuild
+  settles it (R2, option (a), with (c): M9's rebuild re-creates its record and it reopens).
+  The owner may override (a) for (b), a salvage epoch. R3: a removed member learns it from the
+  group's membership at the next contact, which is positive evidence; a partitioned member waits.
+  R4: the marker names the group id and incarnation; a new group at a reused path never adopts an
+  old marker. R5: a join from a newer incarnation of a node is a `leave` of the old member first
+  (consensus's rule). R6: the marker's directory chain is synced to the root before the host row.
+  N1-N4 are taken as written. The fix round settles every finding with the model, extended to the
+  reads, the record's lag, path reuse and the leave calls (N3); one fix round, then build.
+
+- Lead B44 (2026-12-01): the group-host design's fix round is at Xapiand:473a2d127, with its model
+  committed at docs/design/shard-group-host/model.py (Xapiand:5badec8ce; job 261201-231348-84a4e2).
+  Q2: strata's `drop` answering with the membership in force at its index is a strata quest, opened
+  when step 4 starts and pinned here; steps 1-3 don't need it. Q1 stays with the owner, default (a)
+  with (c). Once the model job passes, the review is accepted with R1-R6 confirmed by it, and step 1 starts.
+
+- Lead B45 (2026-12-01): B42's cause is consensus's first-flight close, confirmed by Detent (msg-545)
+  against our trace: a learner's new channel stamps Begin 1 at clock 0, the next run_one sees it 60 s
+  idle and cancels before Accepted, so the leader waits out its flight; Begin 2 installs. Their fix
+  (consensus:4cd5f91, approved) marks a transfer heard at the channel's own tick; it lands after
+  consensus-links-boot-tiebreak. B42 closes at the pin: the 3 s flight goes back to the default,
+  and root_grow_reopened x50 plus the cluster suite pass at the pin.
+
+- Lead B46 (2026-12-01): the four process tests (three, peers, cold_lagging, founder_emptied) wait
+  for the learner's incarnation file and then sleep 3 or 5 s; that file precedes the install, so they
+  act on an unpromoted learner. They wait on the condition instead (the root's membership naming the
+  node a voter, read from the node), with a deadline, and no fixed sleep. Xapiand:a8299fc43 (the
+  journal host opens once the node is a member, cutting 1.4-2.5 s from a learner's first open) stays:
+  it fits D1 (the manager owns the host, independent of the transport) and step 1 subsumes it.
+
+- Lead B47 (2026-12-02), on steps 1-2 (Xapiand:e78d6c834): the group host's tests are A15, not
+  A6 or A7; T5 and T6 are retagged at the next round. R73 (the host opens at membership or at the
+  first hosted group, so a refused copy writes no `.xapiand/groups`) and R74 (the refusal keys on the
+  fence plus group 1, since a shard group can be group 1 from step 3) stand. Exit 65 gets a process
+  test with its mutant: an untested user-visible refusal is a silent one.
+
+- Lead B48 (2026-12-02): consensus-links-boot-tiebreak landed at consensus:c4d1833 (msg-554): the last
+  check_boot call per peer names the boot that links; a refused newcomer leaves nothing linked on that
+  lane. snapshot-first-flight follows within the hour; the cluster pins consensus once, at that hash
+  (it contains c4d1833). That one pin move carries B33's cold x10 rerun (logging boot_refused), B45's
+  round (the root's flight back to the default, root_grow_reopened x50, the suite), and a test that
+  our check_boot holds "last call wins".
+
+- Lead B49 (2026-12-02): root_grow_reopened x50 at Xapiand:609cafa92 (B46's promotion waits, the
+  3 s root flight): 2 of 50 failed, runs 25 and 32, both `CHECK(grown)` (job 261201-232746-82899b).
+  B46 removed the sleeps but not B45's cause, consensus's first-flight close. The bar at B48's pin:
+  0 of 50 with the root's flight at the default. A failure there is a new cause, root-caused before
+  any other change.
+
+- Lead B50 (2026-12-02), on step 3's first half (Xapiand:2c3a3e71f): the single-write loss (p50 +29%,
+  p99 about 2.2x, beyond the A/A; RESTORE flat) is root-caused before any other step-3 work, one candidate
+  measured at a time (host completion driver, quiesce, consensus timing); the gate stays, no tuning to it.
+  T12's 64 B budget stands: shrink the stored set (68.8 B now), never the budget. The exit-65 claim of steps
+  1-2 was false (it exits 70 at e78d6c834): the refusal maps at admission, with cluster_process_root_layout as
+  its test. R76 and R77 (storing every marked replica at start; the pool's wake lookup) go to step 5 with a
+  measured cost; R78-R81 stand. The set gains tests/test_shard_group.cc, tests/test_index_delete.cc and
+  docs/mechanisms/journal-durability.md.
+
+- Lead B51 (2026-12-02): consensus-snapshot-first-flight landed at consensus:6118511 (over c4d1833,
+  msg-560). B48's one pin is consensus:6118511. It moves after B50's write-loss cause is found (the
+  root cause is measured at a fixed pin) and before the A15 round, with its own before/after of the
+  single-write p50/p99. The round at that pin: the root's flight back to the default, root_grow_reopened
+  x50 (B49's bar, 0 of 50), B33's cold x10 logging boot_refused, and the check_boot "last call wins" test.
+
+- Lead B52 (2026-12-02), on B50's cause (round 40, job 261202-015250-1ca49e): the write loss is completion's
+  Darwin queue, which reaps an aio_write (SIGEV_NONE) only on the driver's 1 ms poll timer; an
+  InlineCompletion probe recovers it, consensus timing and quiesce change nothing. Ruling: option (a), the fix
+  is completion's (a finished write wakes the loop, as syncs do by EVFILT_USER), asked of Detent's completion
+  owner with this evidence; not (b), which puts fsync on the transport's thread (against D1), and not (c),
+  since a 1 ms reap floor is a mechanism defect, not a platform cost. The probe through the fallback worker
+  (261202-024420-73228f) confirms it before the ask is final. The speed gate stays blocked until the
+  completion pin; Linux and FreeBSD are measured at that pin. Meanwhile B51's pin move (consensus:6118511 with
+  completion:9ca83cc and journal:dbd0dc4) and its round proceed.
+
+- Lead B53 (2026-12-02), B52's probe (job 261202-024420-73228f, 6 trials x 500 writes per arm, medians ms):
+  before (e78d6c834) p50 0.84 / p99 1.26; head p50 1.12 / p99 3.95; writes through completion's fallback
+  worker p50 1.09 / p99 1.63; InlineCompletion p50 0.93 / p99 1.50. The poll reap is the p99 cause (the worker
+  recovers it); the p50 cost is the handoff off the loop (the worker keeps it, inline recovers most). The
+  completion ask names both: a finished write wakes the loop at once, and a write's round trip on the
+  driver costs within the A/A of inline. The speed gate's bar is the before arm.
+
+- Lead B54 (2026-12-02), on round 41 (Xapiand:611d24603): root growth broke at steps 1-2. root_grow passes at
+  bd2c0a333 (22 checks, 16.6 s) and fails at e78d6c834 and the head, with low CPU (not load). The leader never
+  sends the install (`transfers sent 0` on every node). It is root-caused at e78d6c834 before any other
+  step-3 work; B49's 2-of-50 is a separate, older count. The pin move waits on strata: completion:9ca83cc
+  makes `IO::flush_device` pure, and strata-refound-build's pin commit (strata:74c33edc, which forwards it in
+  counted_io and install.hh) lands early as an increment once its build is green; no second strata quest
+  for the same files. consensus:6118511's bulk loops in HostTransport belong to Groups, one loop, measured in
+  the speed gate. faultlab moves to 0d1d33d with the pin.
+
+- Lead B55 (2026-12-02), on round 42 (Xapiand:0db413c2e): the suite at B54's fix passes 81 of 82 (job
+  261202-052123-77ae23; 13 failed at e78d6c834). R82 stands: A11 says a refused copy "opens no group", and
+  an empty `.xapiand/groups` (the pool's identity record for J1b) opens none; the test asserts the directory
+  holds nothing, which only the host's open would change. Step 4 (D8 reconcile) owns the finding that a
+  power cut between the tombstone and the files' move leaves an index answering not_available to an open
+  and to the client's retried drop: the reconcile at start finishes the drop, with T1's power-cut sweep
+  extended to that point and its mutant.
+
+- Lead B56 (2026-12-02), on round 43 (Xapiand:c4911e7fc): R83 and R84 confirmed. A drop writes and syncs its note
+  before the tombstone and removes it last. Start finishes from the note: the tombstone alone is enough to finish
+  the drop, and a live marker keeps the index whole. A note is cheaper than a walk and holds what the intent can't.
+  The D8 cases that need unbuilt parts are next: the root's scan (S1, S3, S5) and D7's pending leaves (S2 and the
+  ack). Q2 goes to strata as its own quest, and S4 waits on D5. That round starts after the 2026-12-07 quota reset.
+
 ## May land early
 
 None: wire format and public behavior.
