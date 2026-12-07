@@ -19,10 +19,10 @@ None changed.
 ## Decisions
 
 - Lead (2026-12-06): a fix branch from the 2026-12-05 flake sweep (msg-621), landed as written (fix/arm64-signal-unwind); the lead read the diff.
-
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+## May land early
+
+None.
 
 ## Tasks
 
