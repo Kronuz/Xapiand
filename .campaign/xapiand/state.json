@@ -11215,8 +11215,7 @@
     "clean-close": {
       "accepted": {},
       "after": [
-        "detent:journal-clean-close",
-        "detent:consensus-lazy-noop-close"
+        "cluster"
       ],
       "base": "a1c20fc4d90cb02d8181ab9ad47623d04695e63d",
       "branch": "quest/xapiand/clean-close",
@@ -11241,12 +11240,11 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "strata-close-mode landed (strata:7c6f95e2): close(mode) is on main; T1 starts with the note's design re-check",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-07T09:28:55",
+      "updated": "2026-12-07T09:35:24",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
