@@ -391,3 +391,9 @@ Runs once, when the feature is complete and before it lands.
 ## May land early
 
 None: wire format and public behavior.
+
+- Lead (2026-12-07), on round 45's stop (journal "Step 4 after round 45", Xapiand:7a963cd2b): option (a). Q2 and the
+  leave rows are strata-leave-rows (design first, one pin). This quest starts step 5's design now: the start store's
+  lifecycle table (R76) with its cost per index measured on the many-indexes workload, then D5's join and leave,
+  stopping for the lead's design check before code. S3, S5 and T10 follow the start store; T9 and T4's rf-3 half
+  follow strata-leave-rows' pin.

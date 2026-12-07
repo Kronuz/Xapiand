@@ -5,32 +5,54 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's placement root holds pending-leave rows, so a node that was down through an index's delete
+learns at its next start which groups it must leave, and acknowledges each. One root command deletes a
+namespace and writes a leave row for every member of the membership it is given (learners included);
+`ack_leave(node, group)` erases one row; `retire` erases a node's rows, bounded per command; a bounded
+range read pages a node's rows. A group's drop learns the membership in force at the index where it
+applies (Q2), so the rows name exactly the members that held the data. Xapiand's cluster (D7, D8; the
+scan's leaves half, T4's rf-3 half, T9) builds on it with one strata pin. The split and the row's shape
+are in Xapiand's docs/design/shard-group-host/reconcile.md ("The split", "Lifecycle: a pending leave row").
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [decision] The design (docs/design/leave-rows.md): the row's key and value bytes, each command's
+  preconditions and effects, the range read's paging, how a drop obtains the membership at its index,
+  and a lifecycle table per row state with every crash point. Checked by the lead before code (T1).
+- A2 The commands do what the lifecycle says: tests read the root's rows as values after delete with a
+  given membership (one row per member, learners included), an ack, a retire larger than one command's
+  bound, a duplicate ack and an ack of an absent row, and after a restart at each step. A mutant that
+  skips learners and one that erases past the bound each fail a test.
+- A3 The range read pages exactly: every row once across pages of size 1, 2 and the bound, with rows
+  added and acked between pages, and nothing of another node.
+- A4 The drop's membership is the one in force at its index: a test changes membership around a drop
+  (an add and a remove committed just before and just after it) and reads the membership the drop
+  reports; a mutant that reports the current membership fails it.
+- A5 The suite passes at the landed head (`campaign verify --for A5`), and [ci] strata's CI is green on
+  every platform, sanitizers included.
+- A6 [artifact] docs/mechanisms/leave-rows.md: how the rows work, their lifecycle and their cost per
+  row and per command.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides `strata:leave-rows`: the root record kind (tag `V` + node, 8 B big-endian, + group, 8 B
+big-endian; value: format, kind `dropped` or `removed`, member incarnation, path), the commands
+`delete_namespace` with a membership, `ack_leave(node, group)` and `retire(node)`, the range read of a
+node's rows, and the drop's membership at its index. Formats stay open until release.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-07), on cluster's round 45 (Q2 at Xapiand cluster.md, Q3 ruled 2026-12-06): Q2 and the
+  leave rows are one strata quest, one pin. Design first (T1), checked by the lead, then the build.
+- Lead: the file set is the placement root. strata-refound-build and strata-close-mode hold
+  include/strata/group/group.hh; if Q2 needs a membership accessor there, T1's design names it and the
+  lead rules where it goes.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The design and its lifecycle table, A1 (design, strong, high). Stops for the lead's check.
+- T2 The rows, the commands, the range read, Q2, A2-A6 (implementation, strong, high; after T1).
