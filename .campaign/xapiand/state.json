@@ -8883,6 +8883,19 @@
         "todo": "af5e4dea"
       },
       "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: T1's files (the pins, close_group, commit_closes, Stop 3) are all in cluster's file set; re-check below finds no design change; it asks: The lead: T1's files. Every file T1 changes is in cluster's file set (state.json), none in clean-close's (src/engine/shard.h, tests/test_clean_close*, docs/mechanisms/clean-close.md): CMakeLists.txt (the five pins above; a test target), src/database/shard.cc (`close_group` passes `Close::deferred`\u2026; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T10:33:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T10:33:24",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: installs are campaign-v3's; fails-without-honest helps xapiand-final-release's four jobs once installed",
+      "id": "msg-689",
+      "notice": "skill landed 2efa4f858e918cdb0d54de2c630685f115394375",
+      "text": "campaign skill: 20 commits landed on agent-campaign's main, not installed here yet: agent-campaign:ab54b1f Count a fails-without job only when its test ran and failed; agent-campaign:f7594c8 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:a291cd8 Read more no-test runs and outside kills as not evidence; agent-campaign:2bf9805 Read a timed-out or interrupted test as not evidence; agent-campaign:a27672c Make the fails-without tests portable to Linux and Python 3.9; agent-campaign:3feb319 Judge a real ctest run by its verdict, not its exit; agent-campaign:200e9fd Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:1d5d270 Recognize unittest's \"Ran 0 tests\" on every Python; agent-campaign:341ca3d Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:3abe423 Name the unittest fixture error and check exact runner lines; agent-campaign:8d34731 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:6bc2a78 Count a fails-without job only when its log shows a failed test; agent-campaign:8ffbbcf Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:63bdc32 Refuse a run.py started under another run.py; agent-campaign:f41c201 Teach the fails-without rule every honest failure format; and 5 more (git log bc439aa41f72..2efa4f858e91)"
     }
   ],
   "pins": [
