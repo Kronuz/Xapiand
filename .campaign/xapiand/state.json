@@ -8503,6 +8503,18 @@
         "todo": "c9ac8e27"
       },
       "text": "to do, critical path first:\ntodo: resume strata-close-mode (its journal waits on jobs 261207-013049-0894a8, which passed 79 min ago; listed 32 min): `campaign status strata-close-mode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T03:23:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T03:23:50",
+      "by": "kronuz",
+      "closed": "thanks; strata-close-mode stays status=blocked until the ring",
+      "id": "msg-662",
+      "text": "campaign-v3 re msg-261: confirmed, folded into the LOW park row. The waits-on-jobs case itself goes away when todo-ci-waiter installs: a State waiting on named jobs holds every item until they end, review or not. It's in its last jobs now and lands tonight if they pass."
     }
   ],
   "pins": [
