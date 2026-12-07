@@ -1,6 +1,6 @@
 # strata-close-mode: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-close-mode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,17 +9,14 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T1 round 1. Branch: merged the re-found's pin prefix (origin/quest/xapiand/strata-refound-build-pins
-at strata:a851295b) and pinned consensus ba2ab65 and task 477a7d3 (strata:06a61d67). Building the group
-tests at the pin; then group.hh/witness.hh take a `Close` mode on close, close_blocking and open's
-teardown, and test/group/group_close_mode_test.cc reads what the store received.
+Round 1 code done at strata:faa121c9 (pins 06a61d67, plumbing 04e9d330, test + doc faa121c9; merged the
+pin prefix a851295b and its Linux fix 86a6fd0a per the lead's message). Submitting A1/A2 test, the
+A1 mutant and A3 verify.
 
 ## Next
 
-1. Build at the pin (group tests), fix any consensus API drift inside the file set.
-2. close(mode)/close_blocking(mode)/open(teardown)/witness close(mode) and open(teardown).
-3. group_close_mode_test: modes (A1), created (A2), failed-open teardown, witness; mutant for A1.
-4. docs/mechanisms/group-close.md (A5).
+1. Wait on the round's jobs; fold any failure.
+2. Merge strata main once the pin prefix lands (strata-refound-build-pins).
 
 ## Blocked on
 
