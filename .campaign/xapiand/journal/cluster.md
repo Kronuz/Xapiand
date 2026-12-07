@@ -1,9 +1,53 @@
 # cluster: journal
 
-State: waiting on jobs 261207-075516-eab0aa (tests), 075525-7193ed, 075527-77e058, 075531-bc2d2d, 075534-72eb78, 075538-9bf2a2, 075541-b07988 (mutants), CI at this push; round 47's mutants and C1 master rows still running or queued.
+State: ready for review (round 50 at Xapiand:5b7c7d39d: restart_window, the founder's record check, D5's calls served, test_node's arm64 port).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (50, implementation): the lead's five points on round 48 (Xapiand:9bc164d94).
+- (2) founder_emptied's cause, a deterministic test: `cluster_node_restart_window` (tests/cluster/test_node.cc,
+  Xapiand:6826149b4). In-process membership, node 1's fake root now keeps M7's admission records: node 2 restarts
+  while the root records boot 777. The root elects only once node 2 asks (E1); its keepalive is answered
+  `duplicate`; at 0.8 s after that first answer node 1 steps down for a tick and leads again (E2, its own 2 s window).
+  At the parent's clock the restart's retry ends 2.5 s after the first answer while E2 still answers `duplicate`:
+  refused (any E2 answer past 2.5 s refuses it, so the parent fails whatever E2's exact time). With d0a7e33b5's
+  per-window clock it waits E2's window out and is admitted (checked: admitted, at >= E2 + 2 s, the root's boot
+  now 1002). Mutant `dup-clock-reverted` reverts d0a7e33b5's four src/cluster/membership_* files (the parent's
+  clock) and runs it; `dup-clock-spans-leaders` also applies.
+- (5) tests/test_node.cc: arm64-flakes' Xapiand:7001d656f ported (applied cleanly), Xapiand:93d871e81. Class swept:
+  every case holding a turn over an unrefreshed write. Two more on this branch: the half-closed count
+  (apply_unrefreshed + dirty check) and the half-closed list commit's child (autocommits waited, exit 6; marker
+  refreshed, exit 7).
+- (4) IndexRecords::read_index (src/cluster/shard_map_view.h), RecordRead {unknown, present, absent; root index;
+  Founding per shard}; ShardMap reads it by the placement record op (never the cache), foundings_of shared with
+  record_index; server.cc binds it. Founder's `record` check: `DatabasePool::found_replica` (pool.{h,cc}); retry
+  first (G's live founder marker: ok, no read), then the read: unknown or index < caller's root index -> `unknown`;
+  absent, no such shard, another group or incarnation, or this node no voter -> `record`; else place_replica.
+  `place_replica` is now the one writer of entry, chain and marker for found, found_replica and join_replica.
+  Test `test_a_found_writes_nothing_until_the_record_names_it` (test_index_delete); mutants found-lagging-read,
+  found-any-group. The lt1-marker-first mutant's pattern follows the move (`return Placed::written;`).
+- D5 (1) served: `found`, `replica_join`, `leave` through `cluster::ReplicaCalls` (src/cluster/replica_calls.*, in
+  xapiand_cluster_rpc), Node serves it (NodeOptions::replicas), Server::set_replicas, manager.cc's PoolReplicas
+  (run_detached tasks; a throw answers `internal`; joiner's cluster from Server::cluster()). Test
+  `cluster_rpc_methods_replicas`; mutant replicas-unserved. shard-rpc.md lists methods 0x5853000a-10.
+  Commit Xapiand:5b7c7d39d. async_check --strict --owed: unclassified 0 (pool.cc's file row 6 -> 5).
+- Not built (next contributor): `members` (the group's committed membership at its leader, consensus); the
+  founder's `create` with the record's voters (shard_config opens a founder with {member} alone, rf 1: an rf-3
+  founder needs the voters in its marker or read at open); the coordinator's table (ShardMap::create, `found` to
+  each voter, 201 on a quorum, 503 Retry-After); the binding's tables; J-T2, T2, T3, T8; the found of G2 over a
+  live G1 marker refuses `path` (the table's "G1 on positive evidence finishes" waits for D8's reconcile).
+- Local (quiet light, not evidence): restart_window passes (second election 996 ms after the first answer, admitted
+  at 3497 ms); cluster_rpc_methods_replicas 17 checks; found_writes_nothing 17, stale_leave 17, uncommitted_join 10.
+  Mutants failed locally: dup-clock-reverted (the parent's clock: "refused 2501 ms after the first answer", the CI
+  run's 2.5 s signature), found-lagging-read, found-any-group, replicas-unserved.
+- CI run 47860086300 at Xapiand:42e970ab5 (round 49's code): "Unit tests under TSan" green (the replica list's
+  one-owner fix, test_replica_list L-T4 included), ThreadSanitizer, ASan+UBSan, E2E green; Build + unit + smoke and
+  ASan unit tests still running when this round pushed.
+- Round 47's mutants all failed as required (exit 1): lt1-marker-first 060248-3afd61, lt1-tombstone-first
+  060250-0be1bb, lt1-erase-first 060253-e3d495, lt2-reads-markers 060256-363901, lt2-walks 060259-99f54c,
+  lt3-corruption-skipped 060302-664eff, lt4-skips-merge 060305-47e64f; lt4-drops-tail and c2-start-stops queued.
+- Machine: exclusive holds back to back all session; a local light build was stopped once for a waiting strict job.
 
 2026-12-07 (49, implementation): CI run 47839865867's two failures at Xapiand:919a190bc, D193 (1)'s no-walk check, D5 (1).
 - (1) TSan, test_replica_list: cause confirmed, the lead's reading corrected in one point. journal.h:80 says
@@ -1940,7 +1984,7 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 passed (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the `forged` multicast-formation flake, fixed at Xapiand:26860e5a7) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
 | A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b passed; controls all killed: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-223618-a0f88d, 261130-230405-13bc24, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230414-973fbc, 261130-230416-865425, 261130-230419-adec5f (B19: tick-paced replaces full-teardown). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled). Cold start at Xapiand:f061947f0: every cluster test but root_leave_early 261201-120736-0178da passed; cold_lagging x5 261201-120738-19f7af failed 1 of 5 (no node admitted after the cold start: being root-caused); controls 261201-120740-aabe96 (cold-any-number), 261201-120743-8fd2a8 (cold-stale-above) and 261201-120745-0952a6 (root-ungated: the backup's root elected) failed as required |
 | A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
-| A15 | round 45 at Xapiand:8f8d3e194 (code 937d3b528, CI run 47763007394's TSan race and ASan self-wait): tests 261207-002935-22d565 passed (cluster_server_root*, test_index_delete, test_shard_group); mutant 261207-002939-bd532c r45-fetch-off-loop failed as required (root_grow_reopened); CI run 47780883759 at Xapiand:8a2259644 green on every row (TSan and ASan+UBSan unit tests included): the chore fix's proof, its ASan row red without it at 2d0bd29a8 (run 47004245979) and c9ad1bbbc (run 47763007394). at Xapiand:64cfa932b (code c4911e7fc, round 43): tests 261202-114542-bcdb3b passed (T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47); mutants failed as required 261202-114549-ca21ce (t4-unfinished-at-start), 261202-114600-ce59e2 (t4-note-decides), 261202-114611-1f90b2 (t1-no-tombstone). Not met: CI (ASan test_index_delete, round 44) and the D7/D8 cases past the local tombstone row |
+| A15 | round 47 at Xapiand:8cc96397c: tests 261207-060246-477623 passed; mutants failed as required (exit 1): 261207-060248-3afd61 (lt1-marker-first), 060250-0be1bb (lt1-tombstone-first), 060253-e3d495 (lt1-erase-first), 060256-363901 (lt2-reads-markers), 060259-99f54c (lt2-walks), 060302-664eff (lt3-corruption-skipped), 060305-47e64f (lt4-skips-merge); lt4-drops-tail 060308-d4dbae and c2-start-stops 060310-c61b87 queued. C1 at head (strict, founds/s, 3 runs): plain x1 270.8/259.8/270.5, plain x64 708.4/684.3/592.9, full x1 2.96/3.07/3.08, full x64 6.77/6.18/6.41; master rows 060442..060450 queued. Round 50 jobs: see Doing. Earlier: round 45 at Xapiand:8f8d3e194 (code 937d3b528, CI run 47763007394's TSan race and ASan self-wait): tests 261207-002935-22d565 passed (cluster_server_root*, test_index_delete, test_shard_group); mutant 261207-002939-bd532c r45-fetch-off-loop failed as required (root_grow_reopened); CI run 47780883759 at Xapiand:8a2259644 green on every row (TSan and ASan+UBSan unit tests included): the chore fix's proof, its ASan row red without it at 2d0bd29a8 (run 47004245979) and c9ad1bbbc (run 47763007394). at Xapiand:64cfa932b (code c4911e7fc, round 43): tests 261202-114542-bcdb3b passed (T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47); mutants failed as required 261202-114549-ca21ce (t4-unfinished-at-start), 261202-114600-ce59e2 (t4-note-decides), 261202-114611-1f90b2 (t1-no-tombstone). Not met: CI (ASan test_index_delete, round 44) and the D7/D8 cases past the local tombstone row |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | B31 (msg-9) at Xapiand:123c0288a: control 261201-133447-4b0b43 (port-unclaimed) failed as required on macOS, on the named-port line only (this host cannot share a port: the reactors bind without SO_REUSEPORT here); the test at the head 261201-133438-985b37 pending; the Linux run of the control is CI on quest/xapiand/cluster-b31-control. B8 at Xapiand:d9447088e: control 261201-123559-994da7 (nodes-unlisted) failed as required; tests 261201-123543-d70fb2 pending. Not met: the rest of A6 |
 
