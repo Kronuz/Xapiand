@@ -34,6 +34,12 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   installed (pin answers not_found): drop_files then Groups::unkeep, new), `check_member`, `member_gone`
   (shard_group.{h,cc}), GroupMembership. Tests (test_index_delete): J-T3 `stale_leave` (17 checks), J-T1
   `uncommitted_join` (10 checks), both pass locally; mutants jt1-next-read-as-removal, jt3-leave-by-group.
+- CI run 47839865867 at Xapiand:919a190bc (round 47's code): `async_check --strict` failed (the replica list's
+  unclassified hits; fixed at Xapiand:cb6e2640e) and "Unit tests under TSan" failed; its log was not served while
+  the run's ASan unit job still ran: read it first (`gh run view --job 146700575384 --log`) before new work. Not
+  pushed this session (a push cancels the run in progress; the round is not whole).
+- Groups::unkeep (src/cluster/groups.cc) is new code on the loops: test_node and the cluster tests were not run
+  locally; the round's tests job should add them.
 - D5 left (where the next contributor starts): (1) shard RPC methods `found`, `replica_join` (Method::join is the
   node join's), `leave`, `members` in rpc_methods.{h,cc} + rpc.h's enum, codecs and fuzz seeds, served by the server
   calling the pool's functions; (2) the founder's `record` check (the root's record names this node a voter at or
@@ -1560,6 +1566,11 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- Round 48 (2026-12-07): A15 is not whole, so no evidence was queued and State is not ready for review: D5's RPC
+  methods, the founder's record check, the coordinator's and binding's tables, J-T2, T2, T3, T8 remain (Doing 48's
+  list). Leave rows wait for strata-leave-rows' pin (seam drop_files). Q7 untouched; if approved, it must exempt
+  rebuild_replica_list's offline walk (R94).
 
 - Step 5 round 47 (2026-12-07): (1) D5's calls (found/join/leave/members RPCs, J-T1..J-T3) are the next
   contributor's (Doing 47 says where). (2) Leave rows (`V`, the ack) wait for strata-leave-rows' pin; seam:
