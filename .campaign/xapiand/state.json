@@ -10463,11 +10463,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "its design re-check reviews the note once consensus-close-mode (Detent, started 2026-12-06) settles gap 1 and 2",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-06T22:03:51",
+      "until": [
+        "detent:consensus-close-mode"
+      ],
+      "updated": "2026-12-06T23:15:31",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
