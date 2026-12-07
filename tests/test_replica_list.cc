@@ -274,14 +274,16 @@ void test_a_torn_tail_recovers_and_damage_stops_the_start() {
 }
 
 // L-T4: a checkpoint while puts and erases run. Writers put and erase their own groups, waited and not, while
-// checkpoints run; one put lands between a checkpoint's freeze and its publish. After a restart the list equals the
-// last change of every group, so the changes past each checkpoint's sequence are kept; lookups agree before and after.
+// checkpoints run; one put lands between a checkpoint's freeze and its merge, one while it publishes. After a restart
+// the list equals the last change of every group, so the changes past each checkpoint are kept; lookups agree before
+// and after.
 void test_a_checkpoint_during_changes_keeps_every_change() {
 	const auto journal = fresh("lt4");
 	const auto dir = journal + ".replicas";
 	std::map<std::uint64_t, std::optional<Entry>> model;
 	std::mutex model_mtx;
 	const Entry during{0xfeedull, 9, State::live, "during/the/checkpoint"};
+	const Entry publishing{0xfeefull, 9, State::pending, "during/the/publish"};
 	{
 		ReplicaList list(posix(dir), "lt4");
 		for (std::uint64_t g = 1; g <= 20000; ++g) {   // a checkpoint that takes a while to encode
@@ -290,12 +292,17 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 		}
 		list.flush();
 		list.checkpoint();
-		// A change between a checkpoint's freeze and its publish, armed for the last checkpoint only. The hook is set
-		// before the writers start: they call it at each batch.
-		std::atomic<bool> armed{false}, put_during{false};
+		// A change between a checkpoint's freeze and its merge, and one queued while it publishes, armed for the last
+		// checkpoint only. The hook is set before the writers start: they may run a checkpoint too.
+		std::atomic<bool> armed{false}, put_during{false}, put_publishing{false};
 		list.step = [&](std::string_view name) {
-			if (name == "encoded" && armed.load() && !put_during.exchange(true)) {
+			if (!armed.load()) {
+				return;
+			}
+			if (name == "encoded" && !put_during.exchange(true)) {
 				list.put(during, true);
+			} else if (name == "checkpoint" && put_during.load() && !put_publishing.exchange(true)) {
+				list.put(publishing, false);   // queued past the merge: the publish holds the writer's role
 			}
 		};
 		std::atomic<bool> stop{false};
@@ -336,12 +343,15 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 			throw;
 		}
 		CHECK_TRUE(put_during.load());
+		CHECK_TRUE(put_publishing.load());
 		CHECK_TRUE(list.lookup(during.group) == during);
+		CHECK_TRUE(list.lookup(publishing.group) == publishing);
 		stop = true;
 		for (auto& t : writers) {
 			t.join();
 		}
 		model[during.group] = during;
+		model[publishing.group] = publishing;
 		for (const auto& [g, v] : model) {
 			if (list.lookup(g) != v) {
 				CHECK_TRUE(list.lookup(g) == v);
@@ -361,6 +371,7 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 		CHECK_EQ(entries.size(), expected.size());
 		CHECK_TRUE(entries == expected);
 		CHECK_TRUE(list.lookup(during.group) == during);
+		CHECK_TRUE(list.lookup(publishing.group) == publishing);
 		CHECK_TRUE(list.lookup(20000) == (Entry{20000, 1, State::live, path_of(20000)}));
 		CHECK_FALSE(list.lookup(7777777).has_value());
 	}
