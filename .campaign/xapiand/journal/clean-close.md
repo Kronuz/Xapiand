@@ -12,6 +12,11 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
 
 ## Next (for whoever resumes)
 
+0000. Lead (mid-task, no id: durability review at Xapiand:7a88800e2; evidence as jobs at 7a88800e2; commit the
+   journal): the round's jobs run at Xapiand:91c6c73c5, which differs from 7a88800e2 only in this journal (`git diff
+   7a88800e2 f5e72e6a7 -- . ':!.campaign'` is empty), so they are the same code; the A1 mutant's parent is 91c6c73c5.
+   Journal committed and pushed at Xapiand:f5e72e6a7; the Evidence table names each job.
+
 000. Evidence round at Xapiand:91c6c73c5 (T1 + cluster Xapiand:3fa467bb2 merged at Xapiand:7a88800e2):
    A1/A2 plain 261207-142525-33761d (the four cases, one by one); A1 fails-without 261207-142529-df6732 at the mutant
    Xapiand:65ee857e9 (refs/probes/clean-close-a1-mutant: close_group always Close::now; `xapiand_test_pool
