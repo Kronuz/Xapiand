@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: step 4, round 45: fixing CI run 47763007394's two sanitizer failures (both this branch's); building locally.
+State: step 4, round 45 ready for review (code Xapiand:937d3b528: CI run 47763007394's TSan race and ASan self-wait fixed).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -31,9 +31,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   then calls `open_blocking` on the same thread: if the chore's new thread has not yet entered drive(), strata's
   `chore_.runs_here()` names the opening thread and refuses. Each test restart is a fresh Groups, so a fresh race;
   ASan's slower thread start widens it. Fix: Chore's constructor posts one call and waits for it, so it returns
-  once its thread drives. Test: test_shard_group `test_an_open_chore_is_driven_by_its_own_thread` (20 fresh
-  Groups x 33 chores, runs_here() from the opening thread, newest chore first); mutant r45-chore-undriven.
-  async_allowlist: a row for the constructor's wait (driving|std::promise<void>*, 2).
+  once its thread drives. Evidence: CI's ASan row, red at the branch's last two runs (2 of 360 at 2d0bd29a8, 2 of
+  258 at c9ad1bbbc, four different restart cases), must go green at this push. A local test does not discriminate:
+  a test_shard_group check (20 fresh Groups x 33 chores, runs_here() from the opening thread right after the open)
+  passed 154 of 154 with the wait removed on macOS (every chore drives before open_locked's loop round trip
+  returns), so it was dropped (Xapiand:937d3b528). async_allowlist: a row for the constructor's wait
+  (driving|std::promise<void>*, 2); local `async_check.sh --strict`: unclassified 0, no error.
+- Built (Xapiand:7bdd4a9db). Local (quiet light, RelWithDebInfo): root_grow_reopened x2 passed (6 of 6, grown in
+  13.1 s); mutant r45-fetch-off-loop locally: 3 of 6 FAILED (CHECK(grown) at :554 after 20.1 s, :570 x2).
 
 2026-12-06 (44): fresh contributor; round 43's jobs, CI at 2d0bd29a8, B56.
 - Round 43's jobs (all 261202-, at Xapiand:64cfa932b, code c4911e7fc): 114542-bcdb3b passed (7 of 7: test_index_delete,
@@ -1774,6 +1779,12 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R86 (round 45): the Chore waits for its own thread at construction instead of the task library changing
+  blocking_scheduler (its runs_here() documents "the constructing thread until a drive()"): the contract is the
+  library's, the misuse ours. A fetch hook dispatches to its loop (inline there) rather than strata calling it
+  on the loop: strata's contract names no thread for the hook. `node_of` refuses off its loop with a logic_error
+  (a TLS lookup per send), so an off-loop caller fails loudly instead of racing.
 
 - R85 (round 44): async_check's new hits get rows or notes that name them: `closed_mtx_` moved from shard_group.cc to
   pool.cc (its row moves), a row for the `namespace fs` aliases (no call), one for the drop note's reconcile
