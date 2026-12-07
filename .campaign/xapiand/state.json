@@ -28932,10 +28932,9 @@
       ],
       "consumes": [],
       "files": [
-        "test/**",
-        "bench/**",
-        "tools/**",
-        "fuzz/**"
+        "fuzz/fuzz_values.cc",
+        "test/operators_test.cc",
+        "test/pruning_test.cc"
       ],
       "landed": [],
       "lenses": [],
@@ -28946,7 +28945,7 @@
       "risk": "low",
       "status": "planned",
       "title": "prospect: one random draw per statement",
-      "updated": "2026-12-06T22:01:31"
+      "updated": "2026-12-06T22:01:46"
     },
     "one-draw-sortable": {
       "accepted": {},
