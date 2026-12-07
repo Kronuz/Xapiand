@@ -7936,6 +7936,21 @@
         "todo": "660f39af"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 7 h: step 4 partial, round 43: waiting on jobs (all 261202-) 114542-bcdb3b (A15 tests at Xapiand:64cfa932b, code; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T22:08:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T22:08:39",
+      "by": "campaign",
+      "closed": "all three resumed tonight: contributors launched for cluster, strata-refound-build and clean-close",
+      "id": "msg-627",
+      "settles": {
+        "todo": "ac1da079"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 106 h: step 4 partial, round 43: waiting on jobs (all 261202-) 114542-bcdb3b (A15 tests at Xapiand:64cfa932b, code; new): `campaign status cluster`, or park it with a reason\ntodo: resume strata-refound-build (nothing moved it for 107 h: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; new): `campaign status strata-refound-build`, or park it with a reason\ntodo: resume clean-close (nothing moved it for 104 h: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review; new): `campaign status clean-close`, or park it with a reason"
     }
   ],
   "quests": {
