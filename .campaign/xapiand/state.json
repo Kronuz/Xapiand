@@ -12291,6 +12291,8 @@
     "completion-iokit-docs": {
       "accepted": {},
       "after": [],
+      "base": "9ca83cca400ee5318f74aa480b56a4b9d4ff48ec",
+      "branch": "quest/xapiand/completion-iokit-docs",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -12303,6 +12305,7 @@
       "files": [
         "docs/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/completion-iokit-docs",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -12310,9 +12313,10 @@
       "provides": [],
       "repo": "../completion",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "completion: Apple Silicon IOKit barrier classification measured",
-      "updated": "2026-12-06T21:57:21"
+      "updated": "2026-12-06T21:57:30",
+      "worktree": "../completion-wt/xapiand/completion-iokit-docs"
     },
     "completion-task-pin": {
       "accepted": {},
