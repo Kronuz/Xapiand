@@ -620,6 +620,11 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 		const auto marker = marker_at(node.pool, path);
 		CHECK_TRUE(marker && marker->group == JOINED && marker->member == NODE && marker->incarnation == 1 &&
 				   marker->role == GroupMarker::Role::founder && marker->state == GroupMarker::State::live);
+		// The founding voters are the record's, kept in the marker for every open (consensus's RFTHARD2), and the group
+		// is stored closed, so a voter's first frame opens it.
+		CHECK_TRUE(marker && marker->voters == std::vector<std::uint64_t>({NODE, 8, 9}));
+		CHECK_TRUE(node.pool.groups()->stored(JOINED));
+		CHECK_TRUE(marker && shard_group_options(*marker, 1u << 20).configuration.voters == std::vector<std::uint64_t>({NODE, 8, 9}));
 		// A retry finds its marker and reads nothing, even with no root answer.
 		const auto reads = records.reads;
 		records.answer = {};

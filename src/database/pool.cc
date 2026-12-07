@@ -980,6 +980,7 @@ DatabasePool::found(const std::string& path)
 	marker.cluster = LOCAL_CLUSTER;
 	marker.incarnation = 1;
 	marker.member = 1;
+	marker.voters = {1};
 	const auto index = std::string(unsharded_path(path).first);
 	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
 		const auto foundings = records->record_index(index);
@@ -993,6 +994,7 @@ DatabasePool::found(const std::string& path)
 			marker.group = f.group;
 			marker.incarnation = f.incarnation;
 			marker.member = f.member;
+			marker.voters = f.voters;
 		}
 	}
 	if (auto io = marker_io(path)) {
@@ -1081,6 +1083,7 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 			if (const auto held = read_marker(*io); held && held->state == GroupMarker::State::live && held->group == group &&
 				held->incarnation == incarnation && held->role == GroupMarker::Role::founder) {
 				place_replica(path, *held);
+				groups_->keep({{group, held->member}});
 				return;
 			}
 		}
@@ -1103,9 +1106,11 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 		marker.group = f.group;
 		marker.incarnation = f.incarnation;
 		marker.member = f.member;
+		marker.voters = f.voters;
 		switch (place_replica(path, marker)) {
 			case Placed::written:
 			case Placed::again:
+				groups_->keep({{group, marker.member}});   // stored closed: a voter's first frame wakes it, with these voters
 				break;
 			case Placed::path:
 				answer = FoundAnswer::path;
