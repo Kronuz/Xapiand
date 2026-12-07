@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 52 (C1): code at Xapiand:e65cda014, iterating (job 261207-120058-c5bc96); then mutants, the four C1 rows and the split. Round 51's jobs (111553..111648) still queued at Xapiand:568c2a474.
+State: ready for review at Xapiand:74125b8a5 (round 52, C1: one durability point per found).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -46,7 +46,19 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   Docs: start-store.md L3, lifecycle and crash rows, L-T1; journal-durability.md's table and the found's cuts.
   Mutants: c1-leftover-kept, c1-leftover-engine (marker_no_entry), c1-put-unwaited, c1-marker-unsynced,
   c1-chain-unsynced, c1-engine-dir-first (power_cut); lt1-marker-first retired (its claim is the design now).
-  Iteration job 261207-120058-c5bc96 (test_index_delete, test_replica_list, async_check --strict --owed).
+  Iterations: 120058-c5bc96 (GroupMarker incomplete in pool.h: Held defined in pool.cc, Xapiand:284742d51);
+  142300-433ee1: power_cut ok (38 cuts), test_replica_list 40 ok, the leftover test's damaged case read another
+  record (fixed), async_allowlist rows 21/22 bumped to 7/4 (Xapiand:74125b8a5).
+- Round 51's jobs at Xapiand:568c2a474: all nine mutants exit 1 as required (d5-voters-ignored 111557-814664,
+  d5-founder-unkept 111602-fa0142, chunk-open-outlives-term 111605-499c00, q8-rebuild-skips-dots 111624-a12ab7,
+  q8-cut-swap-starts 111629-03baf3, jt1-next-read-as-removal 111635-c6478e, jt3-leave-by-group 111639-8b29d9,
+  q7-start-walks 111644-581db0, dup-clock-spans-leaders 111648-ba9efc). Suite 111553-b8135e: 187 of 189;
+  cluster_node_leader_none (test_node.cc:335, both followers leaderless within 1.5 s: missed) and
+  cluster_server_departure_voters (test_cluster_node.cc:607, all five root `record`s return nullopt right after
+  the root's election; consensus lazy-noop.md says Propose is not deferred, so not NotReady) failed; both passed
+  locally at 5db141bd1. Not touched by round 52 (pool.cc only); this round's suite reruns them at its head.
+- Split probe for the new found: refs/probes/c1-split-r52 (Xapiand:6e435014c, at 74125b8a5;
+  ~/.scratch/xapiand/cluster/c1split52.py adds `split_strata_dir_ms`).
 
 2026-12-07 (51, implementation): B51's pin move, test_group_chunk_group, D5's founding voters, C1's split.
 - Pin (Xapiand:0448a8d49, 281c7bd7f, 5db141bd1; pushed; the lead told at 5db141bd1): refs/probes/r41-pin
