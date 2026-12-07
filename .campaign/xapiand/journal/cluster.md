@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 48: the rebuild series at Xapiand:cb6e2640e, its jobs being queued; round 47's jobs still running (Doing 47); D5 next.
+State: round 48 in progress: the rebuild (Xapiand:cb6e2640e) and D5's replica side built and tested locally; evidence waits for A15 whole (Doing 48 lists the commands); round 47's mutants and C1 master rows still queued.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -18,7 +18,31 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   q8-rebuild-skips-dots, q8-cut-swap-starts; both failed it locally (quiet light), the test passed (39 checks).
 - Found while checking: async_check --strict failed at round 47's code (replica_list.{h,cc}: 57 hits unclassified;
   CI's build-test step runs it). Rows added in the same commit; --strict --owed with strata's extern passes locally.
-- Round 47's tests job 261207-060246-477623 passed (exit 0).
+- Round 47's tests job 261207-060246-477623 passed (exit 0). C1 at head (Xapiand:8cc96397c) done, strict, founds/s
+  runs 0/1/2: plain x1 270.8/259.8/270.5 (060337-172fc6); plain x64 708.4/684.3/592.9 (060410-e8c33e); full x1
+  2.96/3.07/3.08, p50 317-329 ms (060415-58628e); full x64 6.77/6.18/6.41, p50 8.1-8.9 s (060420-00799e). Master rows
+  060442..060450 still queued; the nine mutants 060248..060310 still queued.
+- Rebuild's evidence not submitted: `--for A15` is held until State says ready for review, which the lead reserves
+  for A15 whole. Commands for the round (build as round 47's, `--target ... xapiand`): tests `sh -c 'ctest
+  --test-dir build-ninja -R "^test_(replica_list|index_delete|pool|node)$" --output-on-failure'`; `--fails-without`
+  `bash harness/cluster/replica_list_mutants.sh NAME` for q8-rebuild-skips-dots, q8-cut-swap-starts,
+  jt1-next-read-as-removal, jt3-leave-by-group.
+- D5, the replica's side in the pool (code Xapiand:e6a58aedc): `join_replica` (joiner's table: refuses `member`
+  unless member_gone attests m0 gone, then leaves m0 first; `path` for another live marker or an unfinished drop;
+  `held` for a row with no marker; put pending waited, chain, joiner marker, Groups::keep), `leave_replica` (keyed
+  by (G, m); stale or absent: done; installed: drop_local, the drop without the root's record; joined, never
+  installed (pin answers not_found): drop_files then Groups::unkeep, new), `check_member`, `member_gone`
+  (shard_group.{h,cc}), GroupMembership. Tests (test_index_delete): J-T3 `stale_leave` (17 checks), J-T1
+  `uncommitted_join` (10 checks), both pass locally; mutants jt1-next-read-as-removal, jt3-leave-by-group.
+- D5 left (where the next contributor starts): (1) shard RPC methods `found`, `replica_join` (Method::join is the
+  node join's), `leave`, `members` in rpc_methods.{h,cc} + rpc.h's enum, codecs and fuzz seeds, served by the server
+  calling the pool's functions; (2) the founder's `record` check (the root's record names this node a voter at or
+  past the index) and `found` with the coordinator's table (ShardMap::create then `found` to each voter); (3) the
+  binding's tables at the shard leader (repair's change -> `replica_join` -> change_membership) per Q9 (a); (4) J-T2
+  (faultfs crash at each join and leave step; copy T1's PowerCut harness in test_index_delete.cc), T2, T3, T8 (need
+  (1)-(3) and multi-node, tests/cluster/test_cluster_node.cc); (5) open item for review: a leave of a never-installed
+  replica takes no path gate, so an install in flight from the old leader could race its move (the leader stops
+  sending once the removal commits; not proven).
 
 2026-12-07 (47, implementation): step 5's replica list (L1-L8, L-T1..L-T4, C2, C1) as the first commit series;
 D5's calls are left for the next contributor (scope rule: the whole is past ~300k tokens).
