@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: working, handed off for context: cluster's pin head merged at Xapiand:2cdb75ba3; next is the build and the four tests (Next 2)
+State: working: T1 builds at Xapiand:1eb662185 (cluster head Xapiand:5db141bd1); the four test_pool tests run as a job (Next 3)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -154,6 +154,10 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   re-check above. After merging master the branch carries no diff to .campaign/xapiand/reviews/ (`git diff
   master HEAD -- .campaign/xapiand/reviews/` is empty), so nothing to revert. T1 is blocked on its files (below).
 
+- msg-6 (lead's ruling on T1's files: option 3, built ahead; merge cluster before each evidence round; lands after
+  cluster; RoleChanged gap named): done. Cluster merged at Xapiand:2cdb75ba3 (cluster head Xapiand:5db141bd1, unmoved
+  at the evidence round); T1 builds on it; tests/test_pool.cc and the pins stay outside the file set until cluster
+  lands. The RoleChanged gap is the note's (b) item 6, left to strata's forward.
 - Lead (mid-task, no id, 2026-12-07: cluster's B51 pin head builds at Xapiand:5db141bd1; T1 backed up at
   refs/probes/clean-close-t1): merged at 2cdb75ba3; build, tests, push and evidence are Next 2-5 (handed off).
 - Lead (mid-task, no id, 2026-12-07: option 1 on the pin blocker): cluster does B51's pin move at strata
