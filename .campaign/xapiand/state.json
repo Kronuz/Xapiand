@@ -8816,6 +8816,28 @@
       "closed": "filed: three hunt rows (9 aborting seeds HIGH, the index-only marker flush HIGH, process-history dependence) and a Decision on strata-refound-build's T2 flushes",
       "id": "msg-684",
       "text": "detent lead, strata findings from journal-delete-power-atomic's attribution (strata at 55d559d8, journal main a2f10bf vs the fix 416c509): (1) strata's crash test results depend on process history: seed 3 'one none' index cuts 4-8 fail at main only when run after other cases; run alone they differ; with each case in its own process main and the fix differ only by the delete's 650 refusals, gone at the fix. (2) The same 9 seeds abort (exit 134) at every journal commit. (3) 'marker 0' refusals (cuts before strata's marker is durable: the close's own plain-mode tear) appear at both commits (main 70, the fix 88); strata flushes only its index device at the marker. Journal's delete now flushes before it mutates (D1), so 'marker 1' refusals go from 365 at main to 0. Jobs: baseline 261207-075511-2caadb, N3 261207-044359-7ebfcd, isolation 261207-085745-def655 / 261207-085752-dd5aa2. Yours to file."
+    },
+    {
+      "announced": {
+        "at": "2026-12-01T12:19:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-01T12:19:27",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-494",
+      "items": {
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze"
+      },
+      "settles": {
+        "start": [
+          "drop-open-verify",
+          "format-freeze"
+        ]
+      },
+      "text": "set cluster: unlocks frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
     }
   ],
   "pins": [
@@ -42636,20 +42658,56 @@
         "test/group/lifetime_test.cc",
         "test/group/group_catalog_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-close-mode",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-07T09:25:49",
+          "ci": {
+            "commit": "37ccc949027362f068ce19e6e2e4bdb6c4ce44d6",
+            "runs": [
+              47869705906
+            ]
+          },
+          "commit": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
+          "criteria": {
+            "A1": "261207-084228-4d9855 (passed at 37ccc9490273; only 1 merge from main since, none touching its files); fails without: 261207-013046-aa84d4",
+            "A2": "261207-084228-4d9855 (passed at 37ccc9490273; only 1 merge from main since, none touching its files)",
+            "A3": "261207-084210-915008 (passed at 37ccc9490273; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at 37ccc9490273",
+            "A5": "`docs/mechanisms/group-close.md` (strata:faa121c9)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "37ccc949027362f068ce19e6e2e4bdb6c4ce44d6",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261207-084210-915008",
+              "level": "light",
+              "seconds": 513.8,
+              "state": "done",
+              "what": "strata-close-mode check suite at 37ccc9490273"
+            }
+          ],
+          "final": true,
+          "from": "a40a6ba3c7cfd3c9bfaa97feb46d25d2c046aaa1",
+          "reason": "",
+          "tested": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T09:25:14",
-      "worktree": "../strata-wt/xapiand/strata-close-mode"
+      "updated": "2026-12-07T09:26:00",
+      "worktree": ""
     },
     "strata-engine-callbacks": {
       "accepted": {},
