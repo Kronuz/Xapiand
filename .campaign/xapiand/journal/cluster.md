@@ -24,6 +24,13 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
   marker_io and holds, staging_io: job 153138-5250e1.
 - (5) leader_none, departure_voters: both tests exist only on this branch (not on master), so "pre-existing on
   master" cannot be shown; probe 153206-e2f4ce runs each x10 alone at round 52 to separate load from cause.
+- Lead's ask (round 52 suite 143710-8ab725, 188 of 189: test_node's abandon and registry cases at :1064 and :1579;
+  leader_none and departure_voters passed). The timelines (job log): stopped in 3003 and 3020 ms against 2000 + 800;
+  in both, SHUTDOWN_AT to "Stop 1" is 1013 and 1030 ms, and the exit follows ~2000 ms after. The bound's deadline is
+  taken after `cluster_server->stop()` (manager.cc join), so the extra second is the cluster side's stop, outside
+  the bound, not the pool's found or a list flush (Stop 3 to the exit is 1.44 and 1.96 s, inside the bound).
+  Probes: test_node alone x3 at round 52 (155052-49bdc2) and at round 51's head 568c2a474 (155057-f72cee), with each
+  run's stop timeline. test_node now prints stopped_in and the bound on failure (Xapiand:4555a59bb).
 - Next: iteration 154123-d34b20; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
