@@ -101,6 +101,6 @@ inline std::string find(const std::string& directory) {
 	return scan(directory);
 }
 
-inline constexpr std::string_view UPGRADE_DOC = "https://kronuz.github.io/Xapiand/upgrade/#upgrading-from-100-alpha9";
+inline constexpr std::string_view UPGRADE_DOC = "https://kronuz.com/Xapiand/upgrade/#upgrading-from-100-alpha9";
 
 }  // namespace xapian_guard
