@@ -20,17 +20,27 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-# test_clean_close_t10.sh: clean-close's A3. gate7c_rows.sh's t10_lua_asan row (harness/lua_bounds.py, about 70
-# indexes x 5 shards) RUNS times, with one PUT whose body takes 25 s in flight 1 s before the SIGTERM, the stop held
-# to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's phases from the node's
-# log (milliseconds): Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the log's last line. HOGS=N adds N `nice -n 10 yes` beside it.
-# lua_bounds.py is patched for the run and restored. Exits 1 when any run fails.
+# test_clean_close_t10.sh: clean-close's A3. gate7c_rows.sh's ROW (default t10_lua: harness/lua_bounds.py, about 70
+# indexes x 5 shards on a Release build, LTO off) RUNS times, with one PUT whose body takes 25 s in flight 1 s before
+# the SIGTERM, the stop held to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's
+# phases from the node's log (milliseconds): Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the
+# log's last line. BASE=<checkout> interleaves a run of that checkout's build before each of this one's (an A/B; only
+# this checkout's failures count). BUILD_ONLY=1 builds and exits, so a light job builds and a strict one times.
+# HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per run and restored. Exits 1 when a run fails.
 set -u
-cd "$(dirname "$0")/.."
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+BASE=${BASE:+$(cd "$BASE" && pwd)}
 RUNS=${RUNS:-6}
-restore() { git checkout -- harness/lua_bounds.py; }
-python3 - <<'PY' || exit 126
-p = "harness/lua_bounds.py"; s = open(p).read()
+ROW=${ROW:-t10_lua}
+build() {   # build DIR: its Release xapiand, unless built
+	[ -x "$1/build-release/bin/xapiand" ] && ninja -C "$1/build-release" -n xapiand 2>/dev/null | grep -q "no work to do" && return 0
+	cmake -G Ninja -S "$1" -B "$1/build-release" -DFETCHCONTENT_BASE_DIR="$1/.deps" -DCMAKE_BUILD_TYPE=Release -DLTO=OFF > "$1/cmake-release.log" 2>&1 \
+		&& ninja -C "$1/build-release" -j4 xapiand > "$1/build-release.log" 2>&1 || { tail -20 "$1/build-release.log"; return 1; }
+}
+patch_harness() {
+	python3 - "$1/harness/lua_bounds.py" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
 
 def sub(old, new):
     global s
@@ -84,19 +94,29 @@ sub("""            node.wait(timeout=20)
 """)
 open(p, "w").write(s)
 PY
-cmake -G Ninja -S . -B build-asan -DFETCHCONTENT_BASE_DIR="$PWD/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DASAN=ON -DUBSAN=ON -DLTO=OFF > cmake-asan.log 2>&1 \
-	&& ninja -C build-asan -j4 xapiand > build-asan.log 2>&1 || { tail -20 build-asan.log; restore; exit 126; }
+}
+for dir in $BASE "$HERE"; do build "$dir" || exit 126; done
+[ -n "${BUILD_ONLY:-}" ] && exit 0
 export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 pids=""
 for _ in $(seq "${HOGS:-0}"); do nice -n 10 yes > /dev/null & pids="$pids $!"; done
-trap 'kill $pids 2>/dev/null; restore' EXIT
-f=0
+trap 'kill $pids 2>/dev/null' EXIT
+run() {   # run DIR LABEL: one run of DIR's build and harness; nonzero when it failed
+	local out="$HERE/t10-run" rc=0
+	rm -rf -- "$out" && patch_harness "$1" || return 126
+	(cd "$1" && GATE7C_ROWS=$ROW harness/gate7c_rows.sh "$1/build-release/bin/xapiand" "$1/build-release/bin/xapiand" "$out") > "$out.txt" 2>&1 || rc=1
+	git -C "$1" checkout -- harness/lua_bounds.py
+	echo "== $2 at $(git -C "$1" rev-parse --short=9 HEAD):"
+	grep -E "$ROW	" "$out.txt"
+	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/$ROW.log" | head -12
+	rm -rf -- "$out" "$out.txt"
+	return $rc
+}
+f=0 fb=0
 for i in $(seq "$RUNS"); do
-	out=$PWD/t10-run-$i; rm -rf -- "${out:?}"
-	GATE7C_ROWS=t10_lua_asan harness/gate7c_rows.sh "$PWD/build-asan/bin/xapiand" "$PWD/build-asan/bin/xapiand" "$out" > "$out.txt" 2>&1 || f=$((f + 1))
-	grep -E "t10_lua_asan	" "$out.txt"
-	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/t10_lua_asan.log" | head -12
-	rm -rf -- "${out:?}" "${out:?}.txt"
+	[ -n "$BASE" ] && { run "$BASE" "before, run $i" || fb=$((fb + 1)); }
+	run "$HERE" "after, run $i" || f=$((f + 1))
 done
-echo "t10_lua_asan: failed $f of $RUNS"
+[ -n "$BASE" ] && echo "$ROW before at $(git -C "$BASE" rev-parse --short=9 HEAD): failed $fb of $RUNS"
+echo "$ROW at $(git -C "$HERE" rev-parse --short=9 HEAD): failed $f of $RUNS"
 [ "$f" -eq 0 ]
