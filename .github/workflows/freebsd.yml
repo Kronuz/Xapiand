@@ -28,7 +28,14 @@ on:
     branches: [master]
     tags:
       - 'v[0-9]+.*'
-    paths-ignore: ['.campaign/**']
+    paths-ignore:
+      - '.campaign/**'
+      # The docs site's sources, config and icons; no build or test reads them.
+      # site/public/assets/ stays: the harness and tests load datasets from it.
+      - 'site/*'
+      - 'site/src/**'
+      - 'site/public/*'
+      - 'site/public/img/**'
 
 concurrency:  # a newer push to the same branch replaces a queued or running build
   group: freebsd-${{ github.ref }}-${{ github.event_name }}
