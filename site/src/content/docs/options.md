@@ -426,6 +426,14 @@ Nodes leave the same way:
 - `xapiand node remove ID [--force] -D DIR` retires a dead node and revokes its pin on every
   node; its replicas are lost with it. A node that is not down needs `--force`.
 
+A stopped node's replica list (`.xapiand/groups.replicas`, what a start reads instead of
+walking the data directory) is made again offline:
+
+- `xapiand replicas rebuild -D DIR` walks the data directory once, lists every index by its
+  marker, writes a fresh list and exits 0. It is the remedy when a start stops naming a
+  damaged list, and it lists a data directory made before the list. It exits 75 while a node
+  holds the list.
+
 ## Environment
 
 - `XAPIAND_DATA_PATH` is the directory that holds the node's `mime.types` and, optionally,

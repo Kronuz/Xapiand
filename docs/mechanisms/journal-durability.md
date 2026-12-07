@@ -165,6 +165,15 @@ A damaged list (an acknowledged record or the checkpoint that does not decode) s
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.
 
+A data directory with no list (made before it) or a damaged one is listed again offline by `xapiand replicas
+rebuild -D DIR` (`rebuild_replica_list`, Q8 (b)): one walk of the data directory, skipping the journal's own
+directories and each replica's `strata`, reads every marker (a live one is listed `live`, a tombstone `dropping`),
+writes the fresh list in `<dir>.rebuild`, checkpoints it, moves the old list to `<dir>.old`, renames the fresh one
+into place, syncs the parent and removes `<dir>.old`. It takes the old list's owner lock first, so it refuses while a
+node holds the list (exit 75) and no node starts during the swap. A start that finds `<dir>.old` and no list stops
+naming the cut rebuild, never starting on an empty list; running the rebuild again makes it whole. A damaged marker,
+or a second path naming a group already listed, is left out and printed.
+
 ## Who writes the index
 
 The shard's turn (`ShardEndpoint::turn`) is the index's one writer: strata lets a thread read the index outside a

@@ -2,7 +2,7 @@
 
 > Status: ACCEPTED (D192, 2026-12-07); L1-L8 BUILT (`src/database/replica_list.{h,cc}`, the pool's wiring; how it
 > works: docs/mechanisms/journal-durability.md, "The replica list"). Q6 (a), Q7 waits for the owner, Q8 (b): the
-> offline rebuild is not built yet. The list's directory is `<journal>.replicas` (`.xapiand/groups.replicas`),
+> offline rebuild is BUILT (`xapiand replicas rebuild`, `rebuild_replica_list`). The list's directory is `<journal>.replicas` (`.xapiand/groups.replicas`),
 > named as the dropped directory is, so every journal has its own. Before the build: It gives D6 of
 > [shard-group-host.md](../shard-group-host.md) its start store, which S3, S5 and T10 of
 > [reconcile.md](reconcile.md) need (Q4), and the wake's group-to-path lookup (R77). Lines cite

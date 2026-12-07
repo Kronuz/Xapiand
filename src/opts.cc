@@ -28,6 +28,7 @@
 #include <cstdio>                                 // for std::fprintf
 #include <cstdlib>                                // for std::size_t, std::getenv, std::exit
 #include <cstring>                                // for std::strchr, std::strrchr
+#include <filesystem>                             // for std::filesystem::is_directory
 #include <thread>                                 // for std::thread
 #include <sysexits.h>                             // for EX_USAGE
 
@@ -35,6 +36,7 @@
 
 #include "hashes.hh"                              // for fnv1ah32
 #include "cluster/server.h"                       // for cluster::control_command
+#include "database/replica_list.h"               // for rebuild_replica_list
 #include "memory_stats.h"                        // for get_total_ram
 #include "package.h"                              // for Package::VERSION
 #include "xapiand_strings.hh"                             // for strings::lower
@@ -81,6 +83,40 @@ database_pool_size_for(std::size_t requested, std::uint64_t ram_bytes)
 	constexpr std::uint64_t bytes_per_open_index = 40 * 1024;   // measured cost of an open index
 	return static_cast<std::size_t>(std::max<std::uint64_t>(1, ram_bytes / 100 / bytes_per_open_index));
 }
+
+
+namespace {
+
+// `xapiand replicas rebuild` (start-store.md Q8 (b)): the stopped node's list made again from its markers. Prints
+// what it listed and each marker it left out; the exit status is the command's.
+int
+rebuild_replicas(std::string database)
+{
+	if (database.ends_with("/.xapiand")) {
+		database.resize(database.size() - 9);
+	}
+	if (!std::filesystem::is_directory(database + "/.xapiand")) {
+		std::fprintf(stderr, "no node's data directory at %s\n", database.c_str());
+		return EX_USAGE;
+	}
+	try {
+		const auto made = rebuild_replica_list(database, ".xapiand/groups");
+		for (const auto& line : made.skipped) {
+			std::fprintf(stderr, "left out %s\n", line.c_str());
+		}
+		std::printf("Rebuilt the replica list of %s: %zu live, %zu dropping, %zu left out, from %zu directories\n",
+			database.c_str(), made.live, made.dropping, made.skipped.size(), made.directories);
+		return EX_OK;
+	} catch (const ReplicaList::Busy& exc) {
+		std::fprintf(stderr, "%s\n", exc.what());
+		return EX_TEMPFAIL;
+	} catch (const std::exception& exc) {
+		std::fprintf(stderr, "The replica list of %s was not rebuilt: %s\n", database.c_str(), exc.what());
+		return EX_IOERR;
+	}
+}
+
+}  // namespace
 
 
 opts_t
@@ -201,6 +237,8 @@ parseOptions(int argc, char** argv)
 		CLI::App* node_remove = nullptr;
 		std::string node_id;
 		bool node_force = false;
+		CLI::App* replicas_cmd = nullptr;
+		CLI::App* replicas_rebuild = nullptr;
 		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
 		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
 		app.add_option("--seed", seeds, "HOST[:PORT] of a member to join through; repeatable.");
@@ -226,6 +264,11 @@ parseOptions(int argc, char** argv)
 		node_remove->add_option("id", node_id, "The node's id.")->required();
 		node_remove->add_flag("--force", node_force, "Retire it even when it is not down.");
 		node_remove->fallthrough();
+		replicas_cmd = app.add_subcommand("replicas", "The replica list of the node at -D, which must be stopped.");
+		replicas_cmd->require_subcommand(1);
+		replicas_cmd->fallthrough();
+		replicas_rebuild = replicas_cmd->add_subcommand("rebuild", "List every replica by its marker in one walk of the data directory, write a fresh list and exit.");
+		replicas_rebuild->fallthrough();
 
 		bool iterm2 = false;
 		app.add_flag("--iterm2", iterm2, "Set marks, tabs, title, badges and growl.");
@@ -321,6 +364,9 @@ parseOptions(int argc, char** argv)
 				std::exit(cluster::control_command(state, "POST", "/:cluster/leave"));
 			}
 			std::exit(cluster::control_command(state, "DELETE", "/:cluster/nodes/" + node_id + (node_force ? "?force" : "")));
+		}
+		if (replicas_cmd && replicas_cmd->parsed()) {
+			std::exit(rebuild_replicas(database));
 		}
 
 #ifdef XAPIAND_RANDOM_ERRORS

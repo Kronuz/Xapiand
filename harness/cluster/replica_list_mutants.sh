@@ -64,6 +64,14 @@ case $name in
 		grep -qF 'no directory at' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
 		run test_index_delete removed_by_hand
 		;;
+	q8-rebuild-skips-dots)   # Q8 (b): the rebuild's walk skips names starting with `.` (shards, node-local indexes)
+		mutate src/database/replica_list.cc 's/if \(\(replica && name == "strata"\) \|\| !entry\.is_directory\(\)\) \{/if ((replica \&\& name == "strata") || name[0] == \x27.\x27 || !entry.is_directory()) {/' 'if ((replica && name == "strata") || !entry.is_directory()) {'
+		run test_index_delete rebuild_lists
+		;;
+	q8-cut-swap-starts)      # Q8 (b): a start after a cut swap makes an empty list instead of refusing
+		mutate src/database/pool.cc 's/\t\tif \(fs::exists\(directory \+ "\.old"\)\) \{/\t\tif (false) {/' 'if (fs::exists(directory + ".old")) {'
+		run test_index_delete rebuild_lists
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127

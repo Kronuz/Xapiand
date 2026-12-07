@@ -24,6 +24,7 @@
 
 #include <condition_variable>  // for std::condition_variable
 #include <cstdint>             // for std::uint8_t, std::uint64_t
+#include <filesystem>          // for std::filesystem::path
 #include <functional>          // for std::function
 #include <map>                 // for std::map
 #include <memory>              // for std::shared_ptr, std::unique_ptr
@@ -32,6 +33,7 @@
 #include <stdexcept>           // for std::runtime_error
 #include <string>              // for std::string
 #include <string_view>         // for std::string_view
+#include <vector>              // for std::vector
 
 #include "completion/io.h"     // for kronuz::journal::IO
 #include "journal/journal.h"   // for kronuz::journal::Journal, ArtifactReader
@@ -59,6 +61,11 @@ public:
 
 	// A list whose acknowledged records or checkpoint do not decode: the node stops naming it (Q8).
 	class Damaged : public std::runtime_error {
+	public:
+		using std::runtime_error::runtime_error;
+	};
+	// A list a running node holds (its owner lock): the offline rebuild refuses it.
+	class Busy : public std::runtime_error {
 	public:
 		using std::runtime_error::runtime_error;
 	};
@@ -141,3 +148,17 @@ private:
 	std::mutex base_mtx_;              // the checkpoint's reader: one read at a time
 	std::unique_ptr<Base> base_;
 };
+
+
+// What a rebuild listed (Q8 (b)).
+struct ReplicaRebuild {
+	std::size_t live = 0;                // live markers, listed `live`
+	std::size_t dropping = 0;            // tombstones, listed `dropping`
+	std::size_t directories = 0;         // directories the walk read
+	std::vector<std::string> skipped;    // markers left out, each with why
+};
+
+// Q8 (b), offline (`xapiand replicas rebuild`): one walk of the data directory `root` lists every replica by its
+// marker, and a fresh list replaces `<root>/<journal>.replicas`. Paths are relative to `root`, as a node's are. Throws
+// ReplicaList::Busy while a node holds the list; the old list stays until the fresh one is whole.
+ReplicaRebuild rebuild_replica_list(const std::filesystem::path& root, const std::string& journal);

@@ -361,6 +361,100 @@ void test_a_start_keeps_going_past_an_index_removed_by_hand() {
 	fs::remove_all(kept);
 }
 
+// The root's records a start's registration writes, by index.
+struct RegisterRecords final : cluster::IndexRecords {
+	std::set<std::string> paths;
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index) override {
+		paths.insert(index);
+		return std::vector<cluster::Founding>(1);
+	}
+	bool drop_index(const std::string&) override { return true; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+};
+
+// The indexes a start registers with the root, from its replica list.
+std::set<std::string> registered(DatabasePool& pool) {
+	RegisterRecords records;
+	pool.set_records(&records);
+	CHECK_TRUE(pool.register_indexes());
+	pool.set_records(nullptr);
+	return records.paths;
+}
+
+// Q8 (b), D192: a data directory made before the replica list (its markers and rows, no list) starts with its indexes
+// unregistered; `xapiand replicas rebuild` lists each by one walk, and the next start registers and serves every one.
+// The rebuild refuses while a node holds the list, and a start refuses a swap the rebuild did not finish.
+void test_a_rebuild_lists_a_data_directory_made_before_the_list() {
+	const auto data = fs::absolute(fresh("rebuild_data"));
+	fs::create_directories(data);
+	const auto cwd = fs::current_path();
+	fs::current_path(data);   // a node's paths are relative to its data directory
+	const std::string journal = ".xapiand/groups";
+	const std::vector<std::string> indexes{"tenant/a", "tenant/a/user", "sharded/.__0", "sharded/.__1", ".xapiand/indexes"};
+	std::map<std::string, std::uint64_t> groups;
+	try {
+		{
+			Server node(journal);
+			for (const auto& path : indexes) {
+				fill(node.pool, path);
+				groups[path] = group_of(node.pool, path);
+			}
+		}
+		fs::remove_all(journal + ".replicas");   // what a build before the list left
+		{
+			Server node(journal);
+			CHECK_TRUE(registered(node.pool).empty());
+			for (const auto& [path, group] : groups) {
+				CHECK_FALSE(node.groups.stored(group));
+			}
+			bool busy = false;
+			try {
+				rebuild_replica_list(".", journal);
+			} catch (const ReplicaList::Busy& exc) {
+				busy = std::string(exc.what()).find("stop it") != std::string::npos;
+			}
+			CHECK_TRUE(busy);
+		}
+		const auto made = rebuild_replica_list(".", journal);
+		CHECK_EQ(made.live, indexes.size());
+		CHECK_EQ(made.dropping, 0u);
+		CHECK_TRUE(made.skipped.empty());
+		CHECK_FALSE(fs::exists(journal + ".replicas.old"));
+		CHECK_FALSE(fs::exists(journal + ".replicas.rebuild"));
+		{
+			Server node(journal);
+			CHECK_TRUE(registered(node.pool) == (std::set<std::string>{"sharded", "tenant/a", "tenant/a/user"}));
+			for (const auto& [path, group] : groups) {
+				CHECK_TRUE(node.groups.stored(group));
+				const auto e = node.pool.replicas()->lookup(group);
+				CHECK_TRUE(e && e->path == path && e->state == ReplicaList::State::live);
+			}
+			for (const auto& path : indexes) {
+				CHECK_EQ(doc_count(node.pool, path), 5u);
+			}
+		}
+		// A swap cut after the old list moved aside: the start refuses, and a second rebuild makes it whole.
+		fs::rename(journal + ".replicas", journal + ".replicas.old");
+		bool refused = false;
+		try {
+			Server node(journal);
+		} catch (const ReplicaList::Damaged& exc) {
+			refused = std::string(exc.what()).find("rebuild") != std::string::npos;
+		}
+		CHECK_TRUE(refused);
+		CHECK_EQ(rebuild_replica_list(".", journal).live, indexes.size());
+		{
+			Server node(journal);
+			CHECK_EQ(registered(node.pool).size(), 3u);
+		}
+	} catch (...) {
+		fs::current_path(cwd);
+		throw;
+	}
+	fs::current_path(cwd);
+	fs::remove_all(data);
+}
+
 // A missing index is not found, before and after a drop, and nothing is made for it.
 void test_a_missing_index_is_not_found() {
 	const auto journal = fresh("journal_missing");
@@ -1236,6 +1330,7 @@ int main(int argc, char** argv) {
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
+		{"test_a_rebuild_lists_a_data_directory_made_before_the_list", test_a_rebuild_lists_a_data_directory_made_before_the_list},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

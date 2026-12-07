@@ -878,6 +878,9 @@ DatabasePool::open_replica_io(const std::string& directory)
 		return replica_io_(directory);
 	}
 	if (!fs::exists(directory)) {
+		if (fs::exists(directory + ".old")) {
+			throw ReplicaList::Damaged("The replica list " + repr(directory) + " was being rebuilt when the rebuild stopped (" + repr(directory + ".old") + " is left): run `xapiand replicas rebuild` again");
+		}
 		const auto made = directory + ".tmp";
 		fs::remove_all(made);
 		fs::create_directories(made);

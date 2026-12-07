@@ -23,11 +23,22 @@
 #include "database/replica_list.h"
 
 #include <algorithm>     // for std::min, std::max
+#include <cerrno>        // for EWOULDBLOCK
+#include <cstdio>        // for std::snprintf
+#include <set>           // for std::set
 #include <span>          // for std::span
 #include <system_error>  // for std::system_error
+#include <utility>       // for std::pair
 #include <vector>        // for std::vector
 
-#include "logger.h"      // for L_ERR
+#include <sys/stat.h>    // for stat
+
+#include "completion/posix.h"          // for kronuz::journal::PosixIO
+#include "database/shard_group.h"      // for GroupMarker, GROUP_MARKER, read_marker
+#include "engine/error.h"              // for engine::Error
+#include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
+#include "logger.h"                    // for L_ERR
+#include "repr.hh"                     // for repr
 
 namespace jl = kronuz::journal;
 
@@ -668,4 +679,123 @@ ReplicaList::changes()
 {
 	std::lock_guard<std::mutex> lk(mtx_);
 	return changes_.size();
+}
+
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// The walk of a rebuild: every directory under `root` but the journal's own, each marker read once. A directory with
+// a marker is a replica; its `strata` holds the engine's files and no index. Symlinks are followed, each directory
+// read once.
+struct RebuildWalk {
+	const fs::path& root;
+	std::set<std::string> journal_dirs;
+	std::string journal_prefix;   // `<journal>.replicas.`: a rebuild's and a swap's directories
+	std::set<std::pair<dev_t, ino_t>> seen;
+	std::map<std::uint64_t, ReplicaList::Entry> entries;
+	ReplicaRebuild result;
+
+	void walk(const fs::path& dir, const std::string& rel) {
+		struct stat st;
+		if (::stat(dir.c_str(), &st) != 0 || !seen.emplace(st.st_dev, st.st_ino).second) {
+			return;
+		}
+		++result.directories;
+		const bool replica = !rel.empty() && fs::is_regular_file(dir / GROUP_MARKER);
+		if (replica) {
+			list(dir, rel);
+		}
+		for (const auto& entry : fs::directory_iterator(dir)) {
+			const auto name = entry.path().filename().string();
+			if ((replica && name == "strata") || !entry.is_directory()) {
+				continue;
+			}
+			const auto path = rel.empty() ? name : rel + "/" + name;
+			if (journal_dirs.contains(path) || path.starts_with(journal_prefix)) {
+				continue;
+			}
+			walk(entry.path(), path);
+		}
+	}
+
+	void list(const fs::path& dir, const std::string& rel) {
+		std::optional<GroupMarker> marker;
+		try {
+			kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
+			marker = read_marker(io);
+		} catch (const engine::Error& exc) {
+			result.skipped.push_back(repr(rel) + ": its marker is damaged (" + exc.description() + ")");
+			return;
+		}
+		if (!marker) {
+			return;
+		}
+		const bool live = marker->state == GroupMarker::State::live;
+		const ReplicaList::Entry e{marker->group, marker->member, live ? ReplicaList::State::live : ReplicaList::State::dropping, rel};
+		const auto [it, added] = entries.emplace(e.group, e);
+		if (!added) {
+			char group[17];
+			std::snprintf(group, sizeof group, "%016llx", static_cast<unsigned long long>(e.group));
+			result.skipped.push_back(repr(rel) + ": group " + group + " is also at " + repr(it->second.path));
+			return;
+		}
+		++(live ? result.live : result.dropping);
+	}
+};
+
+}  // namespace
+
+
+ReplicaRebuild
+rebuild_replica_list(const fs::path& root, const std::string& journal)
+{
+	const auto base = root.empty() ? fs::path(".") : root;
+	const auto options = engine::strata::posix_io_options();
+	const auto list = base / (journal + ".replicas");
+	// A running node holds its list's owner lock: the rebuild takes it and keeps it through the swap.
+	std::unique_ptr<jl::PosixIO> held_io;
+	std::unique_ptr<jl::OwnerLock> held;
+	if (fs::exists(list / "owner.lock")) {
+		held_io = std::make_unique<jl::PosixIO>(list, options);
+		try {
+			held = held_io->acquire_owner(false);
+		} catch (const std::system_error& exc) {
+			if (exc.code().value() == EWOULDBLOCK) {
+				throw ReplicaList::Busy("A node holds the replica list " + repr(list.string()) + ": stop it before the rebuild");
+			}
+			throw;
+		}
+	}
+
+	RebuildWalk walk{base, {journal, journal + ".replicas", journal + ".deleted"}, journal + ".replicas.", {}, {}, {}};
+	walk.walk(base, "");
+
+	const auto made = base / (journal + ".replicas.rebuild");
+	fs::remove_all(made);
+	fs::create_directories(made);
+	{
+		ReplicaList fresh(std::make_shared<jl::PosixIO>(made, options), repr(made.string()));
+		for (const auto& [group, e] : walk.entries) {
+			fresh.put(e, false);
+		}
+		fresh.flush();
+		fresh.checkpoint();
+	}
+	const auto parent = list.parent_path().empty() ? fs::path(".") : list.parent_path();
+	jl::PosixIO(parent, options).sync_directory();
+	// The old list moves aside before the fresh one takes its name; a start that finds only the old one refuses
+	// (DatabasePool::open_replica_io), so a cut swap is run again, never started on an empty list.
+	const auto old = base / (journal + ".replicas.old");
+	if (fs::exists(list)) {
+		fs::remove_all(old);
+		fs::rename(list, old);
+	}
+	fs::rename(made, list);
+	jl::PosixIO(parent, options).sync_directory();
+	held.reset();
+	held_io.reset();
+	fs::remove_all(old);
+	return std::move(walk.result);
 }
