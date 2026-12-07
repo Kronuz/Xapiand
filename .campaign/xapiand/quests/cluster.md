@@ -419,3 +419,8 @@ None: wire format and public behavior.
   in this quest, before landing, with a test that starts a pre-list data directory, finds its indexes missing, runs
   the rebuild and finds every index registered. No release carries the gap: formats stay open until the release.
   The no-recovery mutant's pattern is fixed at Xapiand:919a190bc (tests/test_index_delete_mutants.sh joins the set).
+
+- Lead (2026-12-07), msg-678: Detent landed completion-darwin-aio-wake at completion:718aa37 (B52/B53: a finished Darwin
+  write wakes the loop without the 1 ms poll floor; lost-wake bound 6.2 ms max over 300 loaded runs). Cluster's speed
+  gate bumps completion to 718aa37 with its next strata pin move (strata-leave-rows'), measured there; not a lone
+  master pin.
