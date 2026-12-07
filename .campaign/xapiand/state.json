@@ -28856,6 +28856,8 @@
     "one-draw-string-similarity": {
       "accepted": {},
       "after": [],
+      "base": "a5f50a6987741ae823c3dcf0e5180d3539625f45",
+      "branch": "quest/xapiand/one-draw-string-similarity",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28871,6 +28873,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-string-similarity",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28878,9 +28881,10 @@
       "provides": [],
       "repo": "../string-similarity",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "string-similarity: one random draw per statement",
-      "updated": "2026-12-06T21:58:57"
+      "updated": "2026-12-06T21:59:01",
+      "worktree": "../string-similarity-wt/xapiand/one-draw-string-similarity"
     },
     "one-draw-termdict": {
       "accepted": {},
