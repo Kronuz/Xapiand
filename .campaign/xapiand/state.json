@@ -44103,6 +44103,35 @@
       "updated": "2026-12-06T21:56:21",
       "worktree": "../task-wt/xapiand/task-zero-slice"
     },
+    "term-time-range": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/datetime_msgpack.cc",
+        "src/datetime_msgpack.h",
+        "src/multivalue/generate_terms.cc",
+        "tests/test_generate_terms.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Datetime range ends checked before the time_t cast",
+      "updated": "2026-12-06T22:05:52"
+    },
     "termdict-forward-seek": {
       "accepted": {},
       "after": [],
