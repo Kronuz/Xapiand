@@ -8089,6 +8089,157 @@
       "closed": "acted on 2026-12-06 (landings and the consensus-close-mode ask)",
       "id": "msg-625",
       "text": "campaign-v3 lead, the owner's short version: while you slept, another agent worked outside the campaigns and found a few arm64 issues. It left new branches in your repositories (the gist lists each with its hash): check and merge them, through `campaign land`. It also fixed issues in some cpp-libraries and landed fixes there, so you may need to re-pin (`campaign pin --push`), then continue your plan."
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T22:43:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T22:43:33",
+      "by": "campaign",
+      "closed": "a contributor resumed it at 2026-12-06 22:00 (footprint round); its journal moves when the round commits",
+      "id": "msg-634",
+      "settles": {
+        "todo": "20acd9f8"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-refound-build (nothing moved it for 107 h: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; new): `campaign status strata-refound-build`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-06T22:58:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-635"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:04:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:04:43",
+      "by": "campaign",
+      "closed": "landed 2026-12-06",
+      "id": "msg-636",
+      "settles": {
+        "todo": "19392ecf"
+      },
+      "text": "to do, critical path first:\ntodo: land one-draw-base-x (nothing keeps it from landing; new): `campaign land one-draw-base-x`\ntodo: land one-draw-cartesian (nothing keeps it from landing; new): `campaign land one-draw-cartesian`\ntodo: land one-draw-compressors (nothing keeps it from landing; new): `campaign land one-draw-compressors`\ntodo: land one-draw-sortable (nothing keeps it from landing; new): `campaign land one-draw-sortable`\ntodo: land one-draw-string-similarity (nothing keeps it from landing; new): `campaign land one-draw-string-similarity`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:09:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:09:36",
+      "by": "campaign",
+      "closed": "landed",
+      "id": "msg-636",
+      "settles": {
+        "todo": "523c35b8"
+      },
+      "text": "to do, critical path first:\ntodo: land one-draw-base-x (nothing keeps it from landing; listed 5 min): `campaign land one-draw-base-x`\ntodo: land one-draw-cartesian (nothing keeps it from landing; listed 5 min): `campaign land one-draw-cartesian`\ntodo: resume one-draw-prospect (nothing moved it for 66 min: working; new): `campaign status one-draw-prospect`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:15:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:15:19",
+      "by": "campaign",
+      "closed": "clean-close waits on detent:consensus-close-mode; prospect's suite rerun 261206-223818-101c08 is queued",
+      "id": "msg-637",
+      "settles": {
+        "todo": "1ad6cf18"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)': set State ready for review at 16cec668f0b4; new): `campaign status clean-close`, or park it with a reason\ntodo: resume one-draw-prospect (nothing moved it for 72 min: working; listed 5 min): `campaign status one-draw-prospect`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:20:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:20:16",
+      "by": "campaign",
+      "closed": "evidence complete (A1 220901-098e9b, A2 220950-4d59ec); lands after CI and the pin bump's suite",
+      "id": "msg-638",
+      "settles": {
+        "todo": "6c1e2ee5"
+      },
+      "text": "to do, critical path first:\ntodo: resume term-time-range (nothing moved it for 72 min: working; new): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:30:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:30:36",
+      "by": "campaign",
+      "closed": "both wait on CI; land after the pin bump's suite",
+      "id": "msg-639",
+      "settles": {
+        "todo": "839fae50"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-ci-diagnostics (nothing moved it for 83 min: working; new): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 83 min: working; listed 11 min): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:41:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:41:03",
+      "by": "campaign",
+      "closed": "green; they land right after the pin bump's suite 261206-231346-4fc510 (master's tip) passes",
+      "id": "msg-640",
+      "settles": {
+        "todo": "697d0424"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-ci-diagnostics (nothing moved it for 2 h: working; listed 11 min): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 2 h: working; listed 21 min): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:41:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:41:21",
+      "by": "strata-refound-build",
+      "closed": "ruled at 329e6a870: churn 16 B per new slot (64 KiB cap), destroyed 0 B over the settled run",
+      "id": "msg-641",
+      "text": "strata-refound-build footprint round: the fresh-id growth (about 16 B per destroyed id) is journal's, not strata's: Host::commit's group-table slot index keeps 8 B in nodes_[slot] (the slot's root shard) and 8 B of orphans_[slot] capacity (clear() keeps it) for each of its 4096 slots first written (journal dbd0dc4 host.h:562/566/578; TRACE=8: 57 insert + 59 push_back blocks). Bounded at 4096 x 16 B = 64 KiB per host; 32 fresh cycles of 128 ids grow exactly 16 B per first-written slot, 0 B past it, besides two one-time pool steps. Option 1 plus a churn check at strata:a851295b (pins tip, pushed, merged into the quest at d436a1fe): settles in 2 runs, measured run +0 B; churn 8 settling + 8 checked cycles, 0 B past the slot index each; a per-id leak mutant fails all 8 checked cycles while the same-id run reads +0. Two rulings needed (journal Blocked on, options a-c, recommend a): the churn bound = 16 B per first-written slot; the destroyed bound = 0 B over the settled measured run, its window split printed not checked (the journal's lazy view-table sweep and turn-log node pool move ~481 B per group into the next run's rows window). Jobs: pin build-test 261206-233910-732e0b, mutant probe 261206-233929-ff719d. A5: APFS measured (re-found 508/445 ms per group serial/batched); ext4's first jobs measured nothing (vm.sh hid a failed build, fixed at 7ab89b68), rerunning 261206-234008-804588 (--long) and four runs."
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:56:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:56:40",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; campaign-v3 installs",
+      "id": "msg-642",
+      "notice": "skill landed 1226b30b95b3be6f6b4ab70d059b8948818c5bee",
+      "text": "campaign skill: 5 commits landed on agent-campaign's main, not installed here yet: agent-campaign:f1a26d1 raced-twins: a raced slot job is never reused or counted; agent-campaign:1ac5f8e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:8b5f54d raced-twins: evidence gaps, the hold hint and job show name a raced job; agent-campaign:a5aa24e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:1226b30 raced-twins: race_of lists past a frozen read; a raced fails-without job counts nothing"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T00:12:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T00:12:55",
+      "by": "campaign",
+      "closed": "cluster resumed (round 45); strata-refound-build: bounds ruled at 329e6a870, pin prefix lands once its gate 261207-000845-b705d4 and CI pass, review waits on A1's Detent rows and ext4; term-time-range and arm64-ci-diagnostics land after master's suite 261207-000017-d6fccf",
+      "id": "msg-643",
+      "settles": {
+        "todo": "861fb2e5"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 82 min: step 4, round 44: waiting on jobs (all 261206-) 225013-775d35 (A15 tests at Xapiand:28b90bd62, code 74db43bbf:; new): `campaign status cluster`, or park it with a reason\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; new): `campaign set strata-refound-build status=review`\ntodo: resume arm64-ci-diagnostics (nothing moved it for 2 h: working; listed 42 min): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 2 h: working; listed 53 min): `campaign status term-time-range`, or park it with a reason"
     }
   ],
   "quests": {
@@ -10412,11 +10563,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "its design re-check reviews the note once consensus-close-mode (Detent, started 2026-12-06) settles gap 1 and 2",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-06T22:03:51",
+      "until": [
+        "detent:consensus-close-mode"
+      ],
+      "updated": "2026-12-06T23:15:31",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
@@ -14512,18 +14667,51 @@
         "include/crc32c/crc32c.hh",
         "test/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/crc32c-fixes",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:02:33",
+          "ci": {
+            "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+            "runs": [
+              47760063806
+            ]
+          },
+          "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+          "criteria": {
+            "A1": "261206-215719-944345",
+            "A2": "CI green at 4cff1593c635"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "4cff1593c63537d27360b16981b10fbffcc3879f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215719-944345",
+              "level": "light",
+              "seconds": 37.8,
+              "state": "done",
+              "what": "crc32c-fixes check suite at 4cff1593c635"
+            }
+          ],
+          "final": true,
+          "from": "52889db30c9902c3ca42c932a4e6f4ca4f8da87b",
+          "reason": "",
+          "tested": "4cff1593c63537d27360b16981b10fbffcc3879f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../crc32c",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "crc32c: FreeBSD arm64 hardware CRC, one draw per statement",
-      "updated": "2026-12-06T21:57:09",
-      "worktree": "../crc32c-wt/xapiand/crc32c-fixes"
+      "updated": "2026-12-06T23:02:40",
+      "worktree": ""
     },
     "cross-shard-followups": {
       "accepted": {},
@@ -19125,18 +19313,51 @@
         "README.md",
         "ARCHITECTURE.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/fst-neon-label",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:01:11",
+          "ci": {
+            "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+            "runs": [
+              47760030093
+            ]
+          },
+          "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+          "criteria": {
+            "A1": "261206-215701-2efc9c",
+            "A2": "CI green at 3592679c586d"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215701-2efc9c",
+              "level": "light",
+              "seconds": 107.4,
+              "state": "done",
+              "what": "fst-neon-label check suite at 3592679c586d"
+            }
+          ],
+          "final": true,
+          "from": "21a85f7bbe24d909fee9d3ba55943e4e60d96525",
+          "reason": "",
+          "tested": "3592679c586d669271665ce5adaaf4358936b84f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../fst",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "fst: NEON label search on arm64",
-      "updated": "2026-12-06T21:56:54",
-      "worktree": "../fst-wt/xapiand/fst-neon-label"
+      "updated": "2026-12-06T23:01:14",
+      "worktree": ""
     },
     "fuzz-cpu-hour": {
       "accepted": {},
@@ -25384,18 +25605,51 @@
       "files": [
         "logger.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/logger-clock-bracket",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:58:48",
+          "ci": {
+            "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+            "runs": [
+              47759985025
+            ]
+          },
+          "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+          "criteria": {
+            "A1": "261206-215636-279a6a",
+            "A2": "CI green at bb4876d80148"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215636-279a6a",
+              "level": "light",
+              "seconds": 142.3,
+              "state": "done",
+              "what": "logger-clock-bracket check suite at bb4876d80148"
+            }
+          ],
+          "final": true,
+          "from": "65994c94a0dac58827953e7bcfc364b24e868294",
+          "reason": "",
+          "tested": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../logger",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "logger: measure the clock offset again while its bracket is wide",
-      "updated": "2026-12-06T21:56:31",
-      "worktree": "../logger-wt/xapiand/logger-clock-bracket"
+      "updated": "2026-12-06T22:58:49",
+      "worktree": ""
     },
     "logger-drop-threadpool": {
       "accepted": {},
@@ -28984,18 +29238,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-base-x",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:09:41",
+          "ci": {
+            "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+            "runs": [
+              47760312928
+            ]
+          },
+          "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+          "criteria": {
+            "A1": "261206-215930-8d7da1",
+            "A2": "CI green at b45a2d431f65"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215930-8d7da1",
+              "level": "light",
+              "seconds": 75.6,
+              "state": "done",
+              "what": "one-draw-base-x check suite at b45a2d431f65"
+            }
+          ],
+          "final": true,
+          "from": "0cf9dca55f6f1ee00824e146a1ac12a3d0faf53e",
+          "reason": "",
+          "tested": "b45a2d431f65d78d09befdaf0ecf877026909d05"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../base-x",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "base-x: one random draw per statement",
-      "updated": "2026-12-06T21:59:20",
-      "worktree": "../base-x-wt/xapiand/one-draw-base-x"
+      "updated": "2026-12-06T23:09:44",
+      "worktree": ""
     },
     "one-draw-cartesian": {
       "accepted": {},
@@ -29017,18 +29304,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-cartesian",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:10:51",
+          "ci": {
+            "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+            "runs": [
+              47760457553
+            ]
+          },
+          "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+          "criteria": {
+            "A1": "261206-220036-72c283",
+            "A2": "CI green at c23ef65e778f"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-220036-72c283",
+              "level": "light",
+              "seconds": 16.7,
+              "state": "done",
+              "what": "one-draw-cartesian check suite at c23ef65e778f"
+            }
+          ],
+          "final": true,
+          "from": "08fa277d92787af99d9897c040aeba509b112966",
+          "reason": "",
+          "tested": "c23ef65e778fbcc737eba507c2aaf34adbb293f8"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../cartesian",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "cartesian: one random draw per statement",
-      "updated": "2026-12-06T22:00:26",
-      "worktree": "../cartesian-wt/xapiand/one-draw-cartesian"
+      "updated": "2026-12-06T23:11:03",
+      "worktree": ""
     },
     "one-draw-compressors": {
       "accepted": {},
@@ -29050,18 +29370,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-compressors",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:06:01",
+          "ci": {
+            "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+            "runs": [
+              47760224786
+            ]
+          },
+          "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+          "criteria": {
+            "A1": "261206-215844-3ba023",
+            "A2": "CI green at 53a5d46f986e"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215844-3ba023",
+              "level": "light",
+              "seconds": 120.5,
+              "state": "done",
+              "what": "one-draw-compressors check suite at 53a5d46f986e"
+            }
+          ],
+          "final": true,
+          "from": "54dd2f0b2f99f800a9f91db4900d30581a4d9069",
+          "reason": "",
+          "tested": "53a5d46f986eae3c13f9b093a56f15e241a2eed9"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../compressors",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "compressors: one random draw per statement",
-      "updated": "2026-12-06T21:58:37",
-      "worktree": "../compressors-wt/xapiand/one-draw-compressors"
+      "updated": "2026-12-06T23:06:42",
+      "worktree": ""
     },
     "one-draw-datetime": {
       "accepted": {},
@@ -29214,19 +29567,52 @@
         "test/operators_test.cc",
         "test/pruning_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-prospect",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:16:36",
+          "ci": {
+            "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+            "runs": [
+              47589818921
+            ]
+          },
+          "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+          "criteria": {
+            "A1": "261206-223818-101c08",
+            "A2": "CI green at 3e7e1e6c4497"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-223818-101c08",
+              "level": "light",
+              "seconds": 450.9,
+              "state": "done",
+              "what": "one-draw-prospect check suite at 3e7e1e6c4497"
+            }
+          ],
+          "final": true,
+          "from": "885f78607627377fc9782d030a1837f257bf32e1",
+          "reason": "",
+          "tested": "3e7e1e6c44978baa462224aa7746f060b884897c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "started by force: phase4-gate is blocked until the release and its branch (prospect:bd21e9f) changes none of these three test files",
       "repo": "../prospect",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "prospect: one random draw per statement",
-      "updated": "2026-12-06T22:02:46",
-      "worktree": "../prospect-wt/xapiand/one-draw-prospect"
+      "updated": "2026-12-06T23:17:30",
+      "worktree": ""
     },
     "one-draw-sortable": {
       "accepted": {},
@@ -29248,18 +29634,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-sortable",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:04:31",
+          "ci": {
+            "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+            "runs": [
+              47760174600
+            ]
+          },
+          "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+          "criteria": {
+            "A1": "261206-215817-a879d3",
+            "A2": "CI green at 224be3f3c8f5"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215817-a879d3",
+              "level": "light",
+              "seconds": 68.3,
+              "state": "done",
+              "what": "one-draw-sortable check suite at 224be3f3c8f5"
+            }
+          ],
+          "final": true,
+          "from": "8d6d067b6498f686fdebf61191d891e4d5b700bd",
+          "reason": "",
+          "tested": "224be3f3c8f5850691c662be5c044ba7e0ae17b2"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../sortable",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "sortable: one random draw per statement",
-      "updated": "2026-12-06T21:58:11",
-      "worktree": "../sortable-wt/xapiand/one-draw-sortable"
+      "updated": "2026-12-06T23:04:35",
+      "worktree": ""
     },
     "one-draw-strict-stox": {
       "accepted": {},
@@ -29347,18 +29766,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-string-similarity",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:08:14",
+          "ci": {
+            "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+            "runs": [
+              47760274955
+            ]
+          },
+          "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+          "criteria": {
+            "A1": "261206-215910-4bb003",
+            "A2": "CI green at 9c333bc4cd37"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215910-4bb003",
+              "level": "light",
+              "seconds": 222.2,
+              "state": "done",
+              "what": "one-draw-string-similarity check suite at 9c333bc4cd37"
+            }
+          ],
+          "final": true,
+          "from": "0a9df987f343e4ec4590c4bb93f492f0d0ecc8af",
+          "reason": "",
+          "tested": "9c333bc4cd37c95af60eec3520019bd6dc0a4730"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../string-similarity",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "string-similarity: one random draw per statement",
-      "updated": "2026-12-06T21:59:01",
-      "worktree": "../string-similarity-wt/xapiand/one-draw-string-similarity"
+      "updated": "2026-12-06T23:08:31",
+      "worktree": ""
     },
     "one-draw-termdict": {
       "accepted": {},
@@ -41502,19 +41954,52 @@
         "test/catalog_stress_test.cc",
         "test/group/group_catalog_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-failed-open-count",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:19:09",
+          "ci": {
+            "commit": "1d7265f614c3690a3714495028c168484809941e",
+            "runs": [
+              47568332327
+            ]
+          },
+          "commit": "1d7265f614c3690a3714495028c168484809941e",
+          "criteria": {
+            "A1": "261206-221102-69ab81",
+            "A2": "CI green at 1d7265f614c3"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "1d7265f614c3690a3714495028c168484809941e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-221102-69ab81",
+              "level": "light",
+              "seconds": 1178.2,
+              "state": "done",
+              "what": "strata-failed-open-count check suite at 1d7265f614c3"
+            }
+          ],
+          "final": true,
+          "from": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+          "reason": "",
+          "tested": "1d7265f614c3690a3714495028c168484809941e"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "started by force: strata-refound-build changes group_catalog_test.cc at line 324 only (one line); this fix changes the pin helper at 485: disjoint hunks, it merges main cleanly",
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata: the catalog test pins through a request's waiter",
-      "updated": "2026-12-06T22:10:48",
-      "worktree": "../strata-wt/xapiand/strata-failed-open-count"
+      "updated": "2026-12-06T23:19:16",
+      "worktree": ""
     },
     "strata-fields": {
       "accepted": {},
@@ -44504,18 +44989,51 @@
         "task/timing.hh",
         "test/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/task-zero-slice",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:59:55",
+          "ci": {
+            "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+            "runs": [
+              47759967688
+            ]
+          },
+          "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+          "criteria": {
+            "A1": "261206-215626-517f17",
+            "A2": "CI green at 53a6799aebdd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215626-517f17",
+              "level": "light",
+              "seconds": 105.5,
+              "state": "done",
+              "what": "task-zero-slice check suite at 53a6799aebdd"
+            }
+          ],
+          "final": true,
+          "from": "477a7d3f15a8951f2047616b834753177d838a8b",
+          "reason": "",
+          "tested": "53a6799aebdd303637fddeb7158138bf4a27a607"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../task",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "task: tests that mean always spent use a zero slice",
-      "updated": "2026-12-06T21:56:21",
-      "worktree": "../task-wt/xapiand/task-zero-slice"
+      "updated": "2026-12-06T22:59:59",
+      "worktree": ""
     },
     "term-time-range": {
       "accepted": {},
