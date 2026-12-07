@@ -1,6 +1,6 @@
 # strata-close-mode: journal
 
-State: waiting on jobs (A1/A2 test rerun below), 261207-084210-915008 (A3 suite) and CI run 47869705906 at strata:37ccc949
+State: waiting on jobs 261207-084228-4d9855 (A1/A2 test), 261207-084210-915008 (A3 suite) and CI run 47869705906 at strata:37ccc949
 Quest: .campaign/xapiand/quests/strata-close-mode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,7 +43,7 @@ A1 mutant and A3 verify.
 
 ## Next
 
-1. Wait on the A1/A2 rerun, suite 261207-084210-915008 and CI run 47869705906 (linux-tsan); fold any failure.
+1. Wait on test 261207-084228-4d9855, suite 261207-084210-915008 and CI run 47869705906 (linux-tsan); fold any failure.
 2. Merge strata main once the pin prefix lands (strata-refound-build-pins).
 
 ## Blocked on
