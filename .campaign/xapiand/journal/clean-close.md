@@ -1,17 +1,18 @@
 # clean-close: journal
 
-State: blocked on cluster: B51's pin move to strata 7c6f95e2's set (the lead messages when cluster pushes a building pin head); T1 committed at Xapiand:cf44692fd, not pushed (does not link)
+State: working, handed off for context: cluster's pin head merged at Xapiand:2cdb75ba3; next is the build and the four tests (Next 2)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing until cluster's B51 pin head (lead, 2026-12-07: option 1; don't push a head that can't build).
+Handed off (context) after merging cluster's B51 pin head (Xapiand:5db141bd1) at Xapiand:2cdb75ba3: CMakeLists.txt
+conflicts resolved to cluster's lines (the same strata 7c6f95e2 set; varint back to cluster's 4dd60a8, no diff to
+cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a shared host and was stopped; build/ keeps
+what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
 
-1. `git -C <wt> fetch origin quest/xapiand/cluster` and merge it. On CMakeLists.txt conflicts take cluster's pin
-   lines if they are strata 7c6f95e2's set (consensus f6bc278, journal a2f10bf, completion 9ca83cc, varint efed272,
-   faultlab 0d1d33d) or newer; keep this branch's otherwise.
+1. Done (2cdb75ba3). Before each evidence round, merge origin/quest/xapiand/cluster again (lead's ruling).
 2. Build: `quiet light clean-close 90 ... -- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_FULLY_DISCONNECTED=OFF
    && ninja -C build -j4 xapiand xapiand_test_pool'` (the cache had FULLY_DISCONNECTED=ON; stale .deps otherwise).
    At cf44692fd the five touched units compile at the new pins (groups.cc, shard.cc, pool.cc, manager.cc,
@@ -153,6 +154,8 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   re-check above. After merging master the branch carries no diff to .campaign/xapiand/reviews/ (`git diff
   master HEAD -- .campaign/xapiand/reviews/` is empty), so nothing to revert. T1 is blocked on its files (below).
 
+- Lead (mid-task, no id, 2026-12-07: cluster's B51 pin head builds at Xapiand:5db141bd1; T1 backed up at
+  refs/probes/clean-close-t1): merged at 2cdb75ba3; build, tests, push and evidence are Next 2-5 (handed off).
 - Lead (mid-task, no id, 2026-12-07: option 1 on the pin blocker): cluster does B51's pin move at strata
   7c6f95e2's set (bulk loop owner: Groups, one loop, thread JB); keep T1 here unpushed; merge cluster's building
   pin head when the lead messages. Done: T1 committed at Xapiand:cf44692fd; the journal hands off (Next).
@@ -213,8 +216,7 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-cluster's B51 pin move (consensus f6bc278's transport API in src/cluster: join_detail::replace_file and
-sync_directory over a journal::IO, HostTransport's bulk loops). The lead tracks it.
+Nothing.
 
 ## Evidence
 
