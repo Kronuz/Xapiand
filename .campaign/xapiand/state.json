@@ -43679,7 +43679,47 @@
         "bench/**"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-refound-build",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-07T06:32:46",
+          "ci": {
+            "commit": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+            "runs": [
+              47834676665
+            ]
+          },
+          "commit": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261207-054855-d57424",
+              "level": "light",
+              "seconds": 430.3,
+              "state": "done",
+              "what": "strata-refound-build check build-test at 73b803e13ef6"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "73b803e13ef6cd3cd8d16a893570eb18a0161744",
+              "state": "done"
+            }
+          ],
+          "final": false,
+          "from": "1d7265f614c3690a3714495028c168484809941e",
+          "reason": "May land early: the pin commit (consensus f6bc278, journal a2f10bf, task 477a7d3, completion 9ca83cc, faultlab 0d1d33d, flush_device forwarded), main merged; gate 261207-054855-d57424, CI 47834676665 green",
+          "tested": "73b803e13ef6cd3cd8d16a893570eb18a0161744"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -43691,7 +43731,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-07T05:48:21",
+      "updated": "2026-12-07T06:32:46",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
