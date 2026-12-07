@@ -1,9 +1,14 @@
 # cluster: journal
 
-State: step 4, round 45: waiting on jobs (all 261207-) 002935-22d565 (A15 tests at Xapiand:8f8d3e194, code 937d3b528: cluster_server_root*, test_index_delete, test_shard_group), mutant that must fail: 002939-bd532c r45-fetch-off-loop; and CI at this push (ASan test_index_delete, TSan root_grow_reopened must go green).
+State: blocked on lead: step 4 has nothing buildable left (Blocked on, "Step 4 after round 45"); merged master (Xapiand:0442032b1), pushed for CI.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (45, after the lead's msg: round 45 green): A15 rows recorded (tests 261207-002935-22d565 passed, mutant
+  261207-002939-bd532c failed as required, CI run 47780883759 at Xapiand:8a2259644 green on every row). Merged master
+  (Xapiand:0442032b1, clean: CMakeLists split sources, arm64.yml, datetime_msgpack, generate_terms,
+  test_index_delete_node, the campaign's files); pushed for CI. Step 4's remaining pieces all wait (Blocked on).
 
 2026-12-07 (45): fresh contributor; round 44's jobs, CI run 47763007394 (at c9ad1bbbc).
 - Round 44's jobs (lead): 261206-225013-775d35 passed; mutants 225016-4f5ce9, 225021-ede6e8, 225024-0cf49d,
@@ -1468,6 +1473,17 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is
+  green (round 45). Each remaining step-4 piece waits on something this quest does not own:
+  T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one strata quest, B56
+  Q3; no such quest is open in `campaign status`); T10 and S3/S5 need step 5's start store (R76, Q4); T11's rf-3
+  half and S4 need D5 (step 5). Options: (a) the lead opens the strata quest now from reconcile.md's split (leave
+  rows `V`, `delete_namespace` writing one per member, `ack_leave`, `retire`, the range read, `drop` answering its
+  membership), and this quest starts step 5's design: lifecycle tables for R76's start store (with its cost to
+  measure) and D5's join and leave, for a design check before code; (b) hold this quest until the strata pin.
+  Recommendation: (a), the start store first, since it also unblocks step 4's S3, S5 and T10. Default if no answer:
+  the next contributor writes the start store's lifecycle table and stops for the design check.
 
 - Q2 (strata, its own quest, B56 Q3): `drop` answering its membership, and the pending-leave rows (tag `V`, node,
   group; the delete writing one per member of the drop's membership; ack; retire; a range read by node). The group's
