@@ -115,3 +115,7 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   both journal commits. T2's flushes (A1's two-device power cuts) must show the marker is durable only after every
   device the group writes is flushed, or name why one device suffices. Hunt rows hold the 9 aborting seeds and the
   test's process-history dependence.
+- Lead (2026-12-07), on T2's round at strata:9748b770: the 9 aborting seeds were strata's (the marker's bytes now
+  ordered ahead of its rename, 7d5118b3); msg-684's 'marker 0' refusals are journal's plain close (Order::none table
+  record) and unordered checkpoint artifacts, asked of Detent. A1's plain rows wait on both; A5's APFS rows rerun at the
+  head (the extra index flush changes them).
