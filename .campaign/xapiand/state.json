@@ -28856,6 +28856,8 @@
     "one-draw-htm": {
       "accepted": {},
       "after": [],
+      "base": "6fff441baa6a5620f0633281d226cb92bc9b77e7",
+      "branch": "quest/xapiand/one-draw-htm",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28871,6 +28873,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-htm",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28878,9 +28881,10 @@
       "provides": [],
       "repo": "../htm",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "htm: one random draw per statement",
-      "updated": "2026-12-06T21:59:49"
+      "updated": "2026-12-06T21:59:59",
+      "worktree": "../htm-wt/xapiand/one-draw-htm"
     },
     "one-draw-sortable": {
       "accepted": {},
