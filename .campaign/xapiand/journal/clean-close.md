@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on job 261207-134859-47097e (targeted suites at Xapiand:7a88800e2, cluster merged at Xapiand:3fa467bb2); then push and the evidence round
+State: ready for review: T1 at Xapiand:7a88800e2 (cluster Xapiand:3fa467bb2 merged); targeted suites pass (261207-134859-47097e)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
