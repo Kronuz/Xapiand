@@ -91,10 +91,17 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 	return admitted && h.boot != admitted ? BootCheck::duplicate : BootCheck::admitted;
 }
 
-bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
-					std::chrono::steady_clock::duration retry) noexcept {
+bool DuplicateClock::ends(std::uint64_t by, std::uint64_t election, std::chrono::steady_clock::time_point now,
+						  std::chrono::steady_clock::duration retry) noexcept {
+	if (since && (by != from || (election != 0 && window != 0 && election != window))) {
+		since.reset();
+	}
 	if (!since) {
 		since = now;
+		from = by;
+		window = election;
+	} else if (window == 0) {
+		window = election;
 	}
 	return now - *since >= retry;
 }

@@ -96,10 +96,18 @@ struct Hello {
 // a newer version passes (the member fetches it; the leader answers a replaced boot, C1).
 BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool heard, std::uint64_t version) noexcept;
 
-// A boot's `duplicate` answers before admission: refused once `retry` passed since the first
-// (`since`, set by the first), which outlasts the leader's 2 s window for a supervisor's restart.
-bool duplicate_ends(std::optional<std::chrono::steady_clock::time_point>& since, std::chrono::steady_clock::time_point now,
-					std::chrono::steady_clock::duration retry) noexcept;
+// A boot's `duplicate` answers before admission, timed per leader window: refused once `retry`
+// passed since the first answer of one leader's election, which outlasts that leader's 2 s window
+// for a supervisor's restart. An answer names its leader (`from`) and its election (`window`, 0 for
+// a hello's refusal, which names none); another leader or election starts the clock again.
+struct DuplicateClock {
+	std::optional<std::chrono::steady_clock::time_point> since;
+	std::uint64_t from = 0, window = 0;
+	// Counts one `duplicate` answer; true once the boot is refused.
+	bool ends(std::uint64_t from, std::uint64_t window, std::chrono::steady_clock::time_point now,
+			  std::chrono::steady_clock::duration retry) noexcept;
+	void reset() noexcept { *this = {}; }
+};
 
 // M7's root gate (cluster-membership.md, "Root replicas"): a peer's root frames pass while the
 // boot its last hello carried is the one a `cold` answer here accepted or the directory admitted

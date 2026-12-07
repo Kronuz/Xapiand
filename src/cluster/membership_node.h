@@ -188,6 +188,8 @@ class Membership {
 	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root);
 	void sweep();
 	void lead();
+	// This leader's election, as its `duplicate` answers name it (never 0); liveness_ is set.
+	std::uint64_t election() const noexcept;
 	void heard(NodeId node, const rpc::Keepalive& k);
 	void post(std::function<void()> f);
 	void nobody();
@@ -196,7 +198,8 @@ class Membership {
 	void judge();
 	void record(NodeId node, Root::Record r);
 	void root_moved(std::uint64_t epoch);
-	void admission_step(AdmissionOutcome a, std::uint64_t number);
+	// `from`: the node whose answer it is; a `duplicate`'s `number` names that leader's election.
+	void admission_step(AdmissionOutcome a, std::uint64_t number, NodeId from);
 	void admit_here(NodeId node, const rpc::Keepalive& k, rpc::KeepaliveAnswer answer, std::function<void(rpc::KeepaliveAnswer)> reply);
 	bool presenting() const;
 	void cold();
@@ -238,7 +241,7 @@ class Membership {
 	std::uint64_t number_ = 0;
 	std::uint64_t hello_version_ = 0;  // the directory version this boot's hellos carry, once admitted
 	Clock::time_point admitted_at_;
-	std::optional<Clock::time_point> duplicate_since_;
+	DuplicateClock duplicate_;
 	std::set<NodeId> admitting_;  // at the leader: nodes whose admission step is in flight
 	RootGate gate_;  // M7's root gate
 	std::set<NodeId> asking_, accepted_by_;  // the peers this boot's `cold` is in flight to or was accepted by

@@ -33,7 +33,7 @@
 //   hello      a transport hello's boot at the root leader and at a member: a hot copy, a
 //              restart past the window, an admission replaced (C1), a member behind the hello's
 //   gate       M7's root gate holds the last hello per peer, in every order of two hellos
-//   retry      `duplicate` answers before admission end the boot 2.5 s after the first
+//   retry      `duplicate` answers before admission end the boot 2.5 s after one leader window's first
 //   xapiand_cluster_test_membership [case]
 
 #include "cluster/membership_admission.h"
@@ -362,23 +362,36 @@ void test_gate() {
 void test_retry() {
 	const auto t0 = Clock::time_point{} + std::chrono::hours(1);
 	const auto retry = milliseconds(2500);
-	std::optional<Clock::time_point> since;
-	CHECK(!duplicate_ends(since, t0, retry));
-	CHECK(since == t0);
-	CHECK(!duplicate_ends(since, t0 + milliseconds(1000), retry));
-	CHECK(!duplicate_ends(since, t0 + milliseconds(2499), retry));
-	CHECK(since == t0);  // later answers keep the first
-	CHECK(duplicate_ends(since, t0 + milliseconds(2500), retry));
+	DuplicateClock clock;
+	CHECK(!clock.ends(1, 0, t0, retry));  // a hello's refusal by the leader, node 1
+	CHECK(clock.since == t0);
+	CHECK(!clock.ends(1, 7, t0 + milliseconds(1000), retry));  // its keepalive answer names its election
+	CHECK(!clock.ends(1, 0, t0 + milliseconds(2499), retry));
+	CHECK(clock.since == t0);  // later answers of the same window keep the first
+	CHECK(clock.ends(1, 7, t0 + milliseconds(2500), retry));
+	// A leader elected after the clock started answers from a window of its own: node 3's at 1.9 s
+	// (whose window runs to 3.9 s), or node 1 elected again (election 8) at 1.9 s. The restart is
+	// refused only 2.5 s after that window's first answer, past its 2 s.
+	for (const auto [by, election] : {std::pair<std::uint64_t, std::uint64_t>{3, 9}, {1, 8}}) {
+		DuplicateClock moved;
+		CHECK(!moved.ends(1, 7, t0, retry));
+		CHECK(!moved.ends(by, election, t0 + milliseconds(1900), retry));
+		CHECK(!moved.ends(by, election, t0 + milliseconds(2500), retry));
+		CHECK(!moved.ends(by, 0, t0 + milliseconds(4399), retry));
+		CHECK(moved.ends(by, election, t0 + milliseconds(4400), retry));
+	}
+	clock.reset();  // an offer
+	CHECK(!clock.ends(3, 9, t0 + milliseconds(5000), retry) && clock.since == t0 + milliseconds(5000));
 	// The window a supervisor's restart waits out: the original's last keepalive at or before the
 	// first refusal, its window 2 s from it, so the retry outlasts it by 0.5 s.
 	LivenessTable table(t0 - std::chrono::hours(1));
 	table.expect(2, original_boot, t0);
 	table.heard(2, original_boot, t0);
-	std::optional<Clock::time_point> first;
+	DuplicateClock first;
 	auto now = t0;
 	bool ended = false;
 	for (; table.duplicate(2, original_boot, 99, now); now += milliseconds(100)) {
-		ended = ended || duplicate_ends(first, now, retry);
+		ended = ended || first.ends(1, 7, now, retry);
 	}
 	CHECK(!ended);
 	CHECK(now == t0 + milliseconds(2000));

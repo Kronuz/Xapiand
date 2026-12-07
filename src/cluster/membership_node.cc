@@ -203,6 +203,7 @@ void Membership::admit_here(NodeId node, const rpc::Keepalive& k, rpc::Keepalive
 	}
 	if (!mine && rec.boot != 0 && liveness_->duplicate(node, rec.boot, k.boot, Clock::now())) {
 		answer.admission = AdmissionOutcome::duplicate;
+		answer.number = election();  // the window it answers from: another election's starts the boot's clock again
 		reply(answer);
 		return;
 	}
@@ -234,7 +235,7 @@ bool Membership::presenting() const {
 
 // This boot's side of M7, on the home loop: an offer is saved, then presented by the next
 // keepalive; `duplicate` once admitted means another boot replaced this one (C1).
-void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
+void Membership::admission_step(AdmissionOutcome a, std::uint64_t number, NodeId from) {
 	if (!options_.admit || refused_) {
 		return;
 	}
@@ -249,7 +250,7 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 		case AdmissionOutcome::none:
 			return;
 		case AdmissionOutcome::offer:
-			duplicate_since_.reset();
+			duplicate_.reset();
 			if (saving_) {
 				return;
 			}
@@ -289,11 +290,15 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 				end(a);
 				return;
 			}
-			if (!duplicate_since_) {
-				// The retry ends on an answer: one asked exactly then, not at the next tick.
+			if (duplicate_.ends(from, number, now, options_.duplicate_retry)) {
+				end(a);
+				return;
+			}
+			if (duplicate_.since == now) {
+				// A window's clock started: its retry ends on an answer, one asked exactly then, not at the next tick.
 				recheck_.expires_after(options_.duplicate_retry);
 				recheck_.async_wait([this, alive = alive_](asio::error_code e) {
-					if (e || !*alive || !running_ || refused_ || !duplicate_since_ || saving_) {
+					if (e || !*alive || !running_ || refused_ || !duplicate_.since || saving_) {
 						return;
 					}
 					// A refused keepalive may have dropped the contact: the seeds again, whose answer asks.
@@ -303,9 +308,6 @@ void Membership::admission_step(AdmissionOutcome a, std::uint64_t number) {
 						dial_next();
 					}
 				});
-			}
-			if (duplicate_ends(duplicate_since_, now, options_.duplicate_retry)) {
-				end(a);
 			}
 			return;
 	}
@@ -349,9 +351,9 @@ std::uint32_t Membership::check_boot(NodeId peer, Hello hello) {
 	return std::uint32_t(check_hello(hello, it == directory_.end() ? 0 : it->second.boot, false, false, version_));
 }
 
-void Membership::boot_refused(NodeId, std::uint32_t reason) {
+void Membership::boot_refused(NodeId peer, std::uint32_t reason) {
 	if (running_ && reason == std::uint32_t(BootCheck::duplicate)) {
-		admission_step(AdmissionOutcome::duplicate, 0);
+		admission_step(AdmissionOutcome::duplicate, 0, peer);
 	}
 }
 
@@ -393,7 +395,7 @@ void Membership::cold() {
 							  if (answer->answer == rpc::ColdReply::Answer::accepted) {
 								  accepted_by_.insert(peer);
 							  } else if (answer->answer == rpc::ColdReply::Answer::stale) {
-								  admission_step(AdmissionOutcome::stale, 0);
+								  admission_step(AdmissionOutcome::stale, 0, peer);
 							  }
 						  });
 					  });
@@ -442,7 +444,7 @@ void Membership::tick() {
 					admission_step(a->outcome == Admission::offer ? AdmissionOutcome::offer
 								   : a->outcome == Admission::admitted ? AdmissionOutcome::admitted
 																	  : AdmissionOutcome::stale,
-								   a->number);
+								   a->number, self_);
 				}
 			});
 		}
@@ -609,7 +611,7 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
 		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
-		admission_step(answer.admission, answer.number);
+		admission_step(answer.admission, answer.number, from);
 		if (refused_) {
 			return;
 		}
@@ -783,6 +785,10 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	if (newer && on_directory) {
 		on_directory(version_, directory_.size());
 	}
+}
+
+std::uint64_t Membership::election() const noexcept {
+	return std::uint64_t(liveness_->elected().time_since_epoch().count()) | 1;
 }
 
 void Membership::lead() {

@@ -258,7 +258,7 @@ Events and what each does:
 | answer `offer o` | saves `o` on the node's writer thread (no file write runs on a loop), sending no keepalive meanwhile, then presents it | the offer and its boot recorded, `next` bumped | the record unchanged; a copy presenting the old `n` gets its own offer |
 | answer `admitted r` | opens groups; hellos carry the boot and the version | `record` = r, `boot` = this boot, the offer cleared, directory version bumped | `duplicate` for any other boot while this one is heard within 2 s |
 | answer `stale` | exits `stale`, naming what to do, at once: nothing was opened, so no serving teardown | nothing | unchanged |
-| answer `duplicate` | retries for 2.5 s from the first, then exits `duplicate` (at once before serving; after, C1, through the full stop) | nothing | unchanged |
+| answer `duplicate` | retries for 2.5 s from the first answer of one leader's election (the answer names the leader's election; another leader or election starts the clock again, as its 2 s window does), then exits `duplicate` (at once before serving; after, C1, through the full stop) | nothing | unchanged |
 | keepalive from the admitted boot | | `heard(node, boot)` | the window restarts |
 | keepalive from an unadmitted boot | | answered (the leader's address and version), never `heard`: a copy cannot replace the original's entry | unchanged |
 | kill (any state) | gone | nothing; silence counts | the window closes 2 s after the last keepalive, then the next start is admitted |

@@ -69,6 +69,10 @@ case $name in
 		grep -qF 'recursive_directory_iterator(".")' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
 		python3 -I harness/cluster/no_walk_check.py
 		;;
+	dup-clock-spans-leaders)   # M7: a restart's `duplicate` clock runs on across leader elections
+		mutate src/cluster/membership_admission.cc 's/\tif \(since && \(by != from \|\| \(election != 0 && window != 0 && election != window\)\)\) \{\n\t\tsince\.reset\(\);\n\t\}\n//' 'since.reset();'
+		run cluster_test_membership retry
+		;;
 	c2-start-stops)        # C2: a start stops at a `live` entry whose directory is gone
 		mutate src/database/pool.cc 's/(\t\tif \(e\.state == ReplicaList::State::live\) \{\n)(\t\t\tstored\.emplace_back)/$1\t\t\tif (!marker_io(e.path)) {\n\t\t\t\tthrow std::runtime_error("no directory at " + e.path);\n\t\t\t}\n$2/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
 		grep -qF 'no directory at' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
