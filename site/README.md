@@ -1,6 +1,6 @@
 # Xapiand documentation site
 
-This directory builds the [Xapiand documentation](https://kronuz.github.io/Xapiand/)
+This directory builds the [Xapiand documentation](https://kronuz.com/Xapiand/)
 with Astro and Starlight. The shared reading controls, Markdown renderers, themes,
 and footer come from the pinned [`@kronuz/starlight-core`](https://github.com/Kronuz/starlight-core)
 package. Design notes and campaign records live in [`../docs/`](../docs/).

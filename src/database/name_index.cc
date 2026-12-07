@@ -31,7 +31,7 @@
 #include <system_error>            // for std::system_error
 #include <utility>                 // for std::move
 
-#include "index_path.h"            // for index_path::valid
+#include "index_path.h"            // for index_path::valid, index_path::reserved_segment
 
 
 namespace {
@@ -46,7 +46,7 @@ listable(std::span<const std::string_view> segments) noexcept
 {
 	for (std::size_t i = 0; i < segments.size(); ++i) {
 		const auto segment = segments[i];
-		if (segment.empty() || segment[0] == '.' || !index_path::valid(segment) || (i != 0 && segment == "strata")) {
+		if (segment.empty() || segment[0] == '.' || !index_path::valid(segment) || index_path::reserved_segment(segment, i)) {
 			return false;
 		}
 	}

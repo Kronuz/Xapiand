@@ -25,6 +25,8 @@
 
 #include <algorithm>              // for std::find, std::move
 #include <cassert>                // for assert
+#include <cerrno>                 // for errno, EXDEV, ENOTEMPTY
+#include <charconv>               // for std::from_chars
 #include <condition_variable>     // for std::condition_variable
 #include <coroutine>              // for std::suspend_never
 #include <filesystem>             // for std::filesystem
@@ -35,19 +37,24 @@
 #include <thread>                 // for std::this_thread
 #include <unordered_map>          // for std::unordered_map
 #include <utility>                // for std::exchange, std::pair
+#include <vector>                 // for std::vector
 
 #include <sys/stat.h>             // for stat, dev_t, ino_t
+#include <unistd.h>               // for rmdir
 
 #include "at_end.h"               // for at_end::assert_none
 #include "database/flags.h"       // for readable_flags
+#include "database/index_delete.h" // for index_delete::intents, index_delete::finish
 #include "database/shard.h"       // for Shard
 #include "database/shard_group.h" // for ShardGroups
+#include "database/utils.h"       // for unsharded_path
 #include "completion/posix.h"     // for kronuz::journal::PosixIO
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/error.h"         // for engine::Error, engine::errc
 #include "engine/host_asio.h"     // for engine::AsioHost
 #include "engine/strata/shard.h"  // for engine::strata::index_options, engine::strata::new_uuid
 #include "engine/sync.h"          // for engine::check_may_block, engine::sync_wait
+#include "index_path.h"           // for index_path::reserved
 #include "log.h"                  // for L_CALL
 #include "reactor.h"              // for reactor::inside_run
 #include "strata/core/counted_io.hh"          // for strata::counted_io
@@ -645,6 +652,15 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		if (!journal_.empty() && inside(path, journal_)) {
 			throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " is inside the journal's directory " + repr(journal_) + ", a reserved name");
 		}
+		if (!journal_.empty() && inside(path, dropped_directory())) {
+			throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " is inside the deleted indexes' directory " + repr(dropped_directory()) + ", a reserved name");
+		}
+		// An index a drop closed is deleted by its next open, before anything opens there (docs/mechanisms/index-delete.md).
+		if (drops_pending_.load(std::memory_order_acquire) != 0) {
+			if (const auto group = take_drop(path)) {
+				drop_files(path, *group);
+			}
+		}
 		if (index_io_) {
 			return strata::counted_io::make(op.counts, [&] { return index_io_(path); });
 		}
@@ -668,6 +684,12 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			}
 			if (!op.create) {
 				throw strata::index_not_created("No such database: " + path);
+			}
+			if (index_path::reserved(path)) {
+				throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " has a segment named 'strata' past its first, the engine's own directory of an index: a reserved name");
+			}
+			if (const auto index = unsharded_path(path).first; gates_.deleting(index)) {
+				throw engine::Error(engine::errc::not_available, "Index " + repr(index) + " is being deleted: it is not created");
 			}
 			create_index_directory(dir, path);
 			io = open();
@@ -756,6 +778,216 @@ DatabasePool::set_journal(const std::string& directory)
 		throw std::system_error(errno, std::generic_category(), "The journal's directory " + repr(directory));
 	}
 	journal_id_.emplace(st.st_dev, st.st_ino);
+	finish_drops();
+	finish_index_deletes();
+}
+
+
+void
+DatabasePool::finish_index_deletes()
+{
+	for (auto& intent : index_delete::intents(dropped_directory())) {
+		auto gate = gates_.claim(intent.path);
+		auto t = index_delete::finish(*this, std::move(gate), std::move(intent));
+		if (!post_detached(t)) {
+			L_WARNING("A delete is pending, but there is no control loop to finish it: a later start finishes it");
+		}
+	}
+}
+
+
+namespace {
+
+// Syncs the directory `dir` (the current one when empty), as the journal's files sync.
+void
+sync_directory(const std::filesystem::path& dir)
+{
+	kronuz::journal::PosixIO(dir.empty() ? std::filesystem::path(".") : dir, engine::strata::posix_io_options()).sync_directory();
+}
+
+// Removes the directory `dir` when it is empty, and syncs its parent then.
+void
+remove_if_empty(const std::filesystem::path& dir)
+{
+	if (::rmdir(dir.c_str()) == 0) {
+		sync_directory(dir.parent_path());
+	} else if (errno != ENOTEMPTY && errno != EEXIST && errno != ENOENT) {
+		throw std::system_error(errno, std::generic_category(), "Removing " + repr(dir.string()));
+	}
+}
+
+}  // namespace
+
+
+std::string
+DatabasePool::dropped_directory() const
+{
+	return journal_ + ".deleted";
+}
+
+
+std::optional<std::uint64_t>
+DatabasePool::take_drop(std::string_view key)
+{
+	std::lock_guard<std::mutex> lk(drops_mtx_);
+	const auto it = drops_.find(key);
+	if (it == drops_.end()) {
+		return std::nullopt;
+	}
+	const auto group = it->second;
+	drops_.erase(it);
+	drops_pending_.store(drops_.size(), std::memory_order_release);
+	return group;
+}
+
+
+bool
+DatabasePool::dropping(std::string_view key)
+{
+	std::lock_guard<std::mutex> lk(drops_mtx_);
+	return drops_.find(key) != drops_.end();
+}
+
+
+// In the open of `path`, the catalog's open chore, after the index's close: nothing else holds its files. Moving its
+// "strata" directory out of the path is the deletion's one atomic step: before it the index is whole, after it there
+// is none at the path, and what is left of it, in the dropped directory, is finished here or by the next start.
+void
+DatabasePool::drop_files(const std::string& path, std::uint64_t group)
+{
+	namespace fs = std::filesystem;
+	if (drop_step) {
+		drop_step("closed");
+	}
+	const fs::path dropped(dropped_directory());
+	const auto at = dropped / strings::format("{:016x}", group);
+	const auto dir = fs::path(path) / "strata";
+	if (!fs::is_directory(dropped)) {
+		fs::create_directories(dropped);
+		sync_directory(dropped.parent_path());
+	}
+	if (fs::exists(at)) {
+		finish_dropped(at.string(), group);   // a drop of the group a crash left half done
+	}
+	if (::rename(dir.c_str(), at.c_str()) != 0) {
+		const int error = errno;
+		if (error == EXDEV) {
+			throw engine::Error(engine::errc::invalid, "The index " + repr(path) + " is on another volume than " + repr(dropped.string()) + ", where a deleted index's files move: it cannot be deleted");
+		}
+		throw std::system_error(error, std::generic_category(), "Moving " + repr(dir.string()) + " to " + repr(at.string()));
+	}
+	sync_directory(dropped);
+	sync_directory(path);
+	if (drop_step) {
+		drop_step("moved");
+	}
+	try {
+		finish_dropped(at.string(), group);
+		// The path's directory, and a shard's index directory above it, when nothing is left in them: a nested
+		// index's directory keeps them.
+		remove_if_empty(path);
+		if (fs::path(path).filename().string().starts_with(".__")) {
+			remove_if_empty(fs::path(path).parent_path());
+		}
+	} catch (const std::exception& exc) {
+		L_ERR("The index {} is deleted, but not all of it is removed yet ({}): the next start removes the rest", repr(path), exc.what());
+		return;
+	}
+	if (drop_step) {
+		drop_step("removed");
+	}
+}
+
+
+// The rest of a deletion past its move: the group leaves the journal, then the files go. A group the journal still
+// holds open (its close failed) keeps its files, for a later start to finish once the journal holds it closed.
+void
+DatabasePool::finish_dropped(const std::string& at, std::uint64_t group)
+{
+	namespace fs = std::filesystem;
+	if (!groups_->delete_group(group) && groups_->holds(group)) {
+		L_WARNING("The deleted index's group {:016x} is still open in the journal: its files in {} stay until a later start", group, repr(at));
+		return;
+	}
+	if (drop_step) {
+		drop_step("group deleted");
+	}
+	fs::remove_all(at);
+	sync_directory(fs::path(at).parent_path());
+	if (drop_step) {
+		drop_step("files removed");
+	}
+}
+
+
+// At set_journal, before any open: every deletion a crash left past its move is finished.
+void
+DatabasePool::finish_drops()
+{
+	namespace fs = std::filesystem;
+	const fs::path dropped(dropped_directory());
+	std::error_code ec;
+	if (!fs::is_directory(dropped, ec)) {
+		return;
+	}
+	std::vector<std::pair<std::string, std::uint64_t>> left;
+	for (const auto& entry : fs::directory_iterator(dropped)) {
+		const auto name = entry.path().filename().string();
+		if (index_delete::intent_file(name)) {
+			continue;   // a delete's intent: finish_index_deletes
+		}
+		std::uint64_t group = 0;
+		const auto parsed = std::from_chars(name.data(), name.data() + name.size(), group, 16);
+		if (name.size() != 16 || parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size()) {
+			L_WARNING("The deleted indexes' directory {} holds {}, which no deletion made: left as it is", repr(dropped.string()), repr(name));
+			continue;
+		}
+		left.emplace_back(entry.path().string(), group);
+	}
+	for (const auto& [at, group] : left) {
+		L_INFO("Finishing the deletion of an index: group {:016x}, files in {}", group, repr(at));
+		finish_dropped(at, group);
+	}
+}
+
+
+task::task<void>
+DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
+{
+	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
+
+	const std::string key = endpoint.path;
+	if (!groups_ || index_io_) {
+		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
+	}
+	auto pinned = co_await pin(endpoint, DB_OPEN, std::move(cancel));
+	const auto group = ShardGroups::group_id(pinned.pin_.index().manifest().uuid);
+	{
+		std::lock_guard<std::mutex> lk(drops_mtx_);
+		drops_.emplace(key, group);
+		drops_pending_.store(drops_.size(), std::memory_order_release);
+	}
+	// The pin goes back as a fenced holder's does: the index closes once its other holders let go, and the next open
+	// of the key deletes it. The drop's own pin is that open, or waits for it; it finds no index there. A pin that finds
+	// the index open met no close (the catalog was in another transition), so the drop hands it back again.
+	if (drop_step) {
+		drop_step("begin");
+	}
+	pinned.reopen();
+	for (;;) {
+		IndexCatalog::pin again;
+		try {
+			again = co_await catalog(key).pin_request(key, false, strata::open_intent::open);
+		} catch (const strata::index_not_created&) {
+			break;
+		} catch (...) {
+			rethrow_pin_failure(key);
+		}
+		if (!dropping(key)) {
+			break;   // deleted, and created again by a request that wanted it
+		}
+		catalog(key).reopen(std::move(again));
+	}
 }
 
 

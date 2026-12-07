@@ -22,7 +22,9 @@ looser number alone, never a retry.
 
 - A1 Each failure reproduces before its fix, at a stated rate: a job per failure at the base
   commit, run enough times to show it (or, when it won't reproduce here, the cause shown by a
-  forced interleaving or a load that makes it deterministic).
+  forced interleaving or a load that makes it deterministic; for a bound on a host-dependent
+  measurement, the CI runs that failed, cited with the measured value, and a job here showing the
+  value on this host).
 - A2 Each fix removes its failure: the same job at the head, at least 3× as many runs as A1
   needed to see one failure, with zero failures.
 - A3 Each changed bound still catches the regression it guards: a mutant per changed bound,
@@ -38,6 +40,8 @@ it to the quest that owns the file.
 
 - Lead (2026-12-01): no retries, no bare widening of a bound; a timing bound becomes a bound on
   counted work or a ratio of measured phases, as manifest-log-timing did.
+
+- Lead (2026-12-01): tests/test_node.cc moves to `cluster` (B32: B31's exit 69 and the http pin's client-leaves cases); this branch's 52/23-line change to it is rebased onto cluster's when cluster lands, and the file returns here then.
 
 ## May land early
 

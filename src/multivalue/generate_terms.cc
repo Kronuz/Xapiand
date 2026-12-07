@@ -36,6 +36,7 @@
 #include "engine/text.h"                          // for engine::text::cjk_words
 #include "database/schema.h"                      // for required_spc_t, FieldType, UnitTime
 #include "datetime.h"                             // for tm_t, timegm, to_tm_t
+#include "datetime_msgpack.h"                     // for timestamp_to_tm
 #include "itertools.hh"                           // for iterator::map, iterator::chain
 #include "math.hh"                          // for modulus
 #include "multivalue/range_terms.h"             // for range_terms::decompose
@@ -585,8 +586,8 @@ GenerateTerms::datetime(double start_, double end_, const std::vector<uint64_t>&
 	}
 
 	// A value's terms come from its whole seconds, the floor: truncation would put -0.5 in 1970, not 1969.
-	auto tm_s = Datetime::to_tm_t(static_cast<std::time_t>(std::floor(start_)));
-	auto tm_e = Datetime::to_tm_t(static_cast<std::time_t>(std::floor(end_)));
+	auto tm_s = Datetime::timestamp_to_tm(std::floor(start_));
+	auto tm_e = Datetime::timestamp_to_tm(std::floor(end_));
 
 	uint64_t diff = tm_e.year - tm_s.year, acc = -1;
 	// Find the accuracy needed.
