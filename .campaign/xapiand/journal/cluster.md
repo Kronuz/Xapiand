@@ -5,6 +5,23 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-07 (47, implementation): step 5's replica list (L1-L8, L-T1..L-T4, C2, C1) as the first commit series;
+D5's calls are left for the next contributor (scope rule: the whole is past ~300k tokens).
+- Merged master (Xapiand:72d2bad6a). Code Xapiand:789f02ea5: src/database/replica_list.{h,cc}; wiring in pool
+  (found, drop, finish_moved, set_groups/start_replicas, register_indexes, wake), shard.cc (`listed_live` once the
+  group is stored), manager.cc (a damaged list stops the start, EX_DATAERR); indexes_under, finish_drops and the
+  drop note deleted. Docs: journal-durability.md "The replica list", index-delete.md, distributed-search.md,
+  start-store.md Status. Harness Xapiand:6c045d553: harness/cluster/replica_list_mutants.sh (nine mutants),
+  harness/cluster/found_bench.cc (C1; a job copies it to tests/test_found_bench.cc at master and at head).
+- Local (quiet light, not evidence): test_replica_list 32 checks, test_index_delete 595 (38 power cuts),
+  test_pool 2672, test_node 3434, async_check unclassified 0.
+- Where D5's calls start (next contributor): docs/design/shard-group-host/join-leave.md, found/join/leave/members.
+  The list's API they use: `ReplicaList::put({group, member, pending, path}, true)` before a join's marker,
+  `put dropping` before a leave's tombstone, `erase` after; `DatabasePool::found` (pool.cc) is the local found's
+  shape to copy. J-T1..J-T3 not started. The leave-row steps (`V` rows, the ack) wait for strata-leave-rows' pin:
+  the seam is `DatabasePool::drop_files` (put dropping, then the tombstone), where a leave's row write goes before
+  the tombstone; nothing is stubbed.
+
 2026-12-07 (46, design): step 5's design per the lead's 2026-12-07 ruling (option (a)). No uncommitted work was left.
 - docs/design/shard-group-host/start-store.md: the replica list (D6's start store, R76; R77's wake), a
   journal::Journal at `.xapiand/replicas`, group -> (member, state pending|live|dropping, path); L1-L8, the entry's
@@ -1496,6 +1513,14 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Step 5 round 47 (2026-12-07): (1) D5's calls (found/join/leave/members RPCs, J-T1..J-T3) are the next
+  contributor's (Doing 47 says where). (2) Leave rows (`V`, the ack) wait for strata-leave-rows' pin; seam:
+  `DatabasePool::drop_files`. (3) Q7's no-walk extension waits for the owner; the check is untouched. (4) Q8: an
+  index made before this build has a live marker and no list entry: it is not registered or kept at start until
+  the offline `xapiand replicas rebuild` (Q8 (b)) exists; not built. (5) For the lead, outside the set:
+  tests/test_index_delete_mutants.sh's `no-recovery` mutant matches `\tfinish_drops();\n\tfinish_index_deletes();`,
+  and finish_drops is gone: drop its first line so it matches `\tfinish_index_deletes();` alone.
+
 - Step 5's design (2026-12-07), for the lead's design check: start-store.md Q6 (file set: replica_list.*,
   test_replica_list.cc; rec. yes), Q7 (no-walk also fails on indexes_under: a gate change, owner's yes; rec. yes),
   Q8 (a damaged list: offline `xapiand replicas rebuild` by one walk; rec. (b)); join-leave.md Q9 (shard repair at
@@ -1823,6 +1848,22 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R88 (round 47): the list lives at `<journal>.replicas` (`.xapiand/groups.replicas` on a server), beside
+  `<journal>.deleted`, so each journal (tests' too) has its own list and a reserved name the pool refuses as an
+  index path. A new list is made in `<dir>.tmp` and renamed, so a crash leaves none or a whole one.
+- R89 (round 47): a start does not open a `live` entry's group row; the index's open creates it as before (L-T2:
+  no marker read, no open). `promote` (pending to live) keeps an in-memory set of owed groups, so a reopen pays no
+  list IO.
+- R90 (round 47): a checkpoint publishes covering the journal's whole sequence (the journal refuses anything
+  else), so it encodes with no lock, then takes the writer's role and merges the changes made meanwhile in one pass
+  over the slots (their paths appended); the next full encode drops unreferenced paths.
+- R91 (round 47): found makes the index's directory chain itself (after `put pending`), also on a resumed found,
+  instead of the catalog's resolve before it: L3's order, and a cut that lost `strata/` after the marker is made
+  whole again.
+- R92 (round 47): L-T1 is two sweeps: the faultfs power cut (marker-first, tombstone-first) and the kill sweep with
+  the list flushed at each step (erase-first, which needs a `files removed` step after finish_dropped). L-T3's
+  torn-tail mutant has no Xapiand site (the journal's recovery cuts the tail); only corruption-skipped is a mutant.
 
 - R87 (step 5 design): the drop note (R84) folds into the replica list's `dropping` entry (L8): one durable fact,
   one list; `<journal>.deleted` keeps the moved files and intents. `put live` and `erase` are written unwaited (L3):
