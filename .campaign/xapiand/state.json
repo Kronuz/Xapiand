@@ -43602,6 +43602,8 @@
     "task-zero-slice": {
       "accepted": {},
       "after": [],
+      "base": "3179d8508a5f4b370c74e4e741b6edd54fe389ea",
+      "branch": "quest/xapiand/task-zero-slice",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -43615,6 +43617,7 @@
         "task/timing.hh",
         "test/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/task-zero-slice",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -43622,9 +43625,10 @@
       "provides": [],
       "repo": "../task",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "task: tests that mean always spent use a zero slice",
-      "updated": "2026-12-06T21:56:17"
+      "updated": "2026-12-06T21:56:21",
+      "worktree": "../task-wt/xapiand/task-zero-slice"
     },
     "termdict-forward-seek": {
       "accepted": {},
