@@ -14254,6 +14254,33 @@
       "updated": "2026-11-19T16:31:14",
       "worktree": ""
     },
+    "crc32c-fixes": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/crc32c/crc32c.hh",
+        "test/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../crc32c",
+      "risk": "normal",
+      "status": "planned",
+      "title": "crc32c: FreeBSD arm64 hardware CRC, one draw per statement",
+      "updated": "2026-12-06T21:57:02"
+    },
     "cross-shard-followups": {
       "accepted": {},
       "after": [],
