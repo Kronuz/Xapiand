@@ -1,12 +1,39 @@
 # cluster: journal
 
-State: step 4 partial, round 43: waiting on jobs (all 261202-) 114542-bcdb3b (A15 tests at Xapiand:64cfa932b, code
-c4911e7fc: T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47; must pass), mutants that must fail: 114549-ca21ce
-t4-unfinished-at-start, 114600-ce59e2 t4-note-decides, 114611-1f90b2 t1-no-tombstone (rebuilt on the new drop);
-gate: 114623-aada64 cluster, 114625-c05883 no-walk; build-test is CI's at the push. S1-S5 blocked (Blocked on).
+State: step 4, round 44: blocked on lead: design check of docs/design/shard-group-host/reconcile.md (B56's lifecycle
+tables; Q3-Q5 under Blocked on). CI fix at Xapiand:041011326 (async_check rows) pushed; waiting on probe
+261206-220956-4ca35b (CI's ASan test_index_delete throw, reproduced on macOS) and the branch's CI run.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-06 (44): fresh contributor; round 43's jobs, CI at 2d0bd29a8, B56.
+- Round 43's jobs (all 261202-, at Xapiand:64cfa932b, code c4911e7fc): 114542-bcdb3b passed (7 of 7: test_index_delete,
+  cluster_server_root_id/first_token/stored_closed/stored_set, cluster_process_journal_layout/root_layout). Mutants
+  failed as required, each on T1/T4 checks after a clean build (check_kills.sh): 114549-ca21ce t4-unfinished-at-start
+  (:294 not_found, :295 holds, :302, :303), 114600-ce59e2 t4-note-decides (:1106 whole == live, :1115, :1116),
+  114611-1f90b2 t1-no-tombstone (:1106, :1115, :1116). Gate: 114623-aada64 cluster RED (read, search, aggregations,
+  failover, replay: steps 5-7 unbuilt; membership and history pass), 114625-c05883 no-walk green.
+- CI at 2d0bd29a8 (run 47004245979), the first since step 3 to get past the build (earlier runs failed compiling
+  test_index_delete_node's JOURNAL_DIRECTORY, fixed by the lead):
+  (1) async_check --strict: pool.cc:564 `::mkdir` unclassified, and six rows over their counts (pool.cc mutex `.`,
+  the drop rows, `fs`; main.cc's `.xapiand/journal` stat; groups.cc open_mutex_ 10 of 8; groups.h 3 of 2). Fixed at
+  Xapiand:041011326 (R85); local `async_check.sh --strict`: unclassified 0, no error. The unit-test and smoke steps
+  never ran on Linux RelWithDebInfo since step 3: this push is their first run.
+  (2) Unit tests under ASan+UBSan: test_index_delete 2 of 360 failed, both `threw strata::group: a blocking open on
+  the loop, the group's chore or under the index's write lease waits on itself` (group.hh:751), at the kill sweep's
+  `tombstoned` restart and in test_a_start_resumes_no_delete_from_a_torn_intent; TSan (same Debug -O1) passed;
+  macOS RelWithDebInfo passes. Both follow a fork in the parent process. Cause unknown: probe 261206-220956-4ca35b
+  builds Debug -O1 ASan+UBSan on macOS and runs the test x3. Next: if it reproduces, trace which thread opens
+  (task::current, the chore's driver id) at the throw; else read the Linux run's ASan log at the next CI.
+- B56 (lead): the scan and pending leaves cannot be built in this set as D7 says. The root accepts only strata's
+  keys (records.hh:442-463), so a pending leave row is a strata record kind, like Q2; the node record's attributes
+  (in the set) are read on every 250 ms refresh, so not those. S3 and S5 at start need the list of live markers,
+  which only a walk or step 5's start store (R76) gives. Lifecycle tables and the owner split:
+  docs/design/shard-group-host/reconcile.md (Xapiand:eeb7e9a44); questions Q3-Q5 under Blocked on. No code for
+  the mechanism before the design check.
+- Merged master (Xapiand:3a0299128, clean: workflows, README, site, the campaign's files).
+- test_node's stop-bound flake (lead: 1 in 4 at 2d0bd29a8, cluster-side): not in this round's path; not looked at.
 
 2026-12-02 (43): fresh contributor, step 4's start reconcile (B55, D8, T4).
 - D8's start cases (docs/design/shard-group-host.md D8's table, its last paragraph, the crash points), and what
@@ -1395,14 +1422,13 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Step 4 beyond the start's local tombstone row (round 43): D8's other start cases need what is not built.
-  S1 (unknown scan: nothing), S3 (keeps on a record naming it) and S5 (unclaimed, T10) need the root's `scan(node,
-  full)` with its unknown answer (src/cluster/membership_root.*, shard_map.*: in the set); S2 (a pending leave:
-  leaves, acks) and S6's ack and scan-gated tombstone removal need D7's pending leaves and Q2, strata's `drop`
-  answering its membership (strata: outside the set); S4 needs D5's `members(group)` (step 5). T4's rf-3 half
-  (members down, partitioned, a learner) needs D7 and D5. Options: (a) next round builds the root's scan and
-  pending leaves in the set, with S1/S3/S5 and T9/T10, while a strata quest builds Q2; recommended. (b) Hold step
-  4 until Q2 lands, then D7 and D8 together. No mutant exists for S1-S5 until then: each needs the scan to fail.
+- B56, design check (round 44) of docs/design/shard-group-host/reconcile.md. Q3: pending leave rows (tag `V`, node,
+  group; the delete that writes one per member of the drop's membership; ack; retire; a range read by node) join
+  Q2's strata quest, one strata pin for both; recommended. Q4: S3 and S5 at start wait for step 5's start store
+  (R76); until then start reconciles tombstones (notes) and leave rows (keyed by node) only; recommended. Q5: build
+  now the three-outcome root read (present, absent at a root index, unknown) and the reconcile as one function
+  of (marker, answer), with T9a and its mutants against a scan stand-in; the group's drop entry and the scan's
+  wiring wait for the strata pin; recommended.
 - B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
   pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
   wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
@@ -1685,6 +1711,7 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 passed (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the `forged` multicast-formation flake, fixed at Xapiand:26860e5a7) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
 | A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b passed; controls all killed: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-223618-a0f88d, 261130-230405-13bc24, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230414-973fbc, 261130-230416-865425, 261130-230419-adec5f (B19: tick-paced replaces full-teardown). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled). Cold start at Xapiand:f061947f0: every cluster test but root_leave_early 261201-120736-0178da passed; cold_lagging x5 261201-120738-19f7af failed 1 of 5 (no node admitted after the cold start: being root-caused); controls 261201-120740-aabe96 (cold-any-number), 261201-120743-8fd2a8 (cold-stale-above) and 261201-120745-0952a6 (root-ungated: the backup's root elected) failed as required |
 | A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
+| A15 | at Xapiand:64cfa932b (code c4911e7fc, round 43): tests 261202-114542-bcdb3b passed (T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47); mutants failed as required 261202-114549-ca21ce (t4-unfinished-at-start), 261202-114600-ce59e2 (t4-note-decides), 261202-114611-1f90b2 (t1-no-tombstone). Not met: CI (ASan test_index_delete, round 44) and the D7/D8 cases past the local tombstone row |
 | A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
 | A6 | B31 (msg-9) at Xapiand:123c0288a: control 261201-133447-4b0b43 (port-unclaimed) failed as required on macOS, on the named-port line only (this host cannot share a port: the reactors bind without SO_REUSEPORT here); the test at the head 261201-133438-985b37 pending; the Linux run of the control is CI on quest/xapiand/cluster-b31-control. B8 at Xapiand:d9447088e: control 261201-123559-994da7 (nodes-unlisted) failed as required; tests 261201-123543-d70fb2 pending. Not met: the rest of A6 |
 
@@ -1708,6 +1735,13 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R85 (round 44): async_check's new hits get rows or notes that name them: `closed_mtx_` moved from shard_group.cc to
+  pool.cc (its row moves), a row for the `namespace fs` aliases (no call), one for the drop note's reconcile
+  (finish_drops, finish_noted, dropped_io, remove_note), the drop row's note names move_files and finish_moved,
+  main.cc's `.xapiand/journal` stat its own row, and Groups' open_mutex_ row names holds, delete_group and
+  chore(group) from the catalog's WorkPool chores and the start's reconcile; shard_group.cc rows whose hits left
+  (thread.join, sleep_for, the moved fs rows) go. index_delete.cc's two shrunk rows are outside the set: left.
 
 - R83 (round 43, D8): a tombstone alone lets start finish the drop's steps (move, rows, files) without the root's
   scan: the crash table's tombstone row ("never opens; finishes the steps"), and the tombstone is written only
