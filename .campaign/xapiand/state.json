@@ -9180,7 +9180,30 @@
         "harness/gate7c_rows.sh",
         "docs/perf/arm64-flakes.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-07T09:10:41",
+          "ci": {
+            "commit": "0583df9e108de29ca26e40e9257f7db5353bdc90",
+            "runs": [
+              47862865757
+            ]
+          },
+          "commit": "86624f1f2711bf8c75cc96cfb19b85472ead1ce2",
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "0583df9e108de29ca26e40e9257f7db5353bdc90",
+              "state": "done"
+            }
+          ],
+          "final": false,
+          "from": "b55212b3bee8025237374e4415e0419ff4b2b8f2",
+          "reason": "May land early: loop_yield's fix (b5c9021c1) with its jobs (A1: CI runs 46605156092 and job 142118258427 failed it at base; A2 261201-042908-674498 0 of 48; A3 mutant 261201-042912-b536ae failed as required); master merged; CI 47862865757 green. test_node's fix moves to cluster (it holds tests/test_node.cc), ported at Xapiand:93d871e81",
+          "tested": "0583df9e108de29ca26e40e9257f7db5353bdc90"
+        }
+      ],
       "lenses": [],
       "milestone": "",
       "needs": [],
@@ -9190,7 +9213,7 @@
       "risk": "low",
       "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-07T08:08:22",
+      "updated": "2026-12-07T09:10:41",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
