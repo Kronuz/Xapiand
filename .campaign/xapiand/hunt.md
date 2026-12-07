@@ -664,3 +664,6 @@ quest fixes them (2 of 5 on 11-20).
 - strata test harness, non-blocking (strata-close-mode follow-up review F5-F7): `on_loop` drops the exception's type
   when it rethrows (group_close_mode_test.cc:236); lifetime_test reads `error` before loading `done` on failing runs
   (lifetime_test.cc:212/232/238/283); an exception thrown by `run` itself is lost. (lead, 2026-12-07)
+- strata: forward RoleChanged to a host callback (group.hh:87 drops it), so Xapiand's clean-close clears a killed
+  upload's staging file at the election instead of at the group's first write (clean-close's named gap). After
+  strata-refound-build releases group.hh. (lead, 2026-12-07)
