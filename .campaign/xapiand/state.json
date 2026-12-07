@@ -8047,6 +8047,24 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-633"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T22:16:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T22:16:00",
+      "by": "campaign detent",
+      "closed": "acted on 2026-12-06 (landings and the consensus-close-mode ask)",
+      "id": "msg-629",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-close-mode"
+      },
+      "text": "detent:consensus-close-mode started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "quests": {
