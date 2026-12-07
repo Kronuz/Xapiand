@@ -138,3 +138,30 @@ F1-r and N4.
 | N4 | closed | The sink is now cited as strata's (group.hh:83). Strata's file list adds forwarding RoleChanged to a host callback on the group, and gives why polling `driver().state()` would race the election that runs at a Tick after Start (core.h:752-757). |
 
 No blocking finding remains. N1-N3 were handled in fix round 1.
+
+## Third re-check (Commit: 16cec668f)
+
+Verdict: APPROVE
+
+The scope was `git diff fb31d5454..16cec668f -- docs/mechanisms/clean-close.md`, checked against
+consensus b2c59c5, journal dbd0dc4 and strata 7c6f95e2's close(mode). strata 7c6f95e2 pins
+consensus f6bc278 and journal a2f10bf (strata CMakeLists.txt), so I read those too: they are what
+Xapiand gets with the strata bump. Nothing was built and no probe was run. No line of the diff
+raised a specific suspicion that a job could settle.
+
+| ID | Status | Reason |
+|---|---|---|
+| F1-r | holds | consensus b2c59c5 worker.h:218 merges `selected.closed` in the restore callback, which the journal runs for the table and for the record a table reopen restages (journal dbd0dc4 journal.h:605-607; its clean-close.md "every path a record takes"). Consensus has the test: driver_close_test `lazy_kill_after_reopen`, with the mutant `closed-table-only`. At f6bc278 a created group's bare frontier takes its own branch (worker.h `bare(frontier) && !frontier.closed.empty()`). That branch does not tell the table from the log, so the restaged record merges as well. `lazy_created_reopen` and the mutant `closed-founding-ignored` cover it. |
+| F2 | holds | `Driver::append_noop` (b2c59c5 driver.h:431) rejects `Current` once the term has its entry (core.h:1184). `effects` retires before its kind check (shard_group.cc:247-258), so the NoOp retires the stale commands. strata 7c6f95e2 still drops RoleChanged (group.hh:87, not :83), so the forward stays strata work, as the note says. The open's existing `abort_open` (shard.cc:297, shard_group.cc:761-770) proposes at the open. Before the lazy election a proposal fails and is swallowed, so the RoleChanged hook is still needed. If the proposal is placed, the hook gets `Current`. |
+| F3 | holds | journal dbd0dc4 host.h has every cited rule: :241 hold withdraws, :382 park skips, :316-317 stage or supersede, :326 `commit_closes` takes only resident, open, not-in-doubt and unsealed records, :167 and :355 lose and delete withdraw. host.h is unchanged in substance at a2f10bf, where the edits only add founding bookkeeping. |
+| Close paths | reach the mode | strata 7c6f95e2 `close(mode)` and `close_blocking(mode)` (group.hh:382, 424) pass the mode to consensus f6bc278's `Driver::close(id, mode)`. That reaches `store_.close(closed, mode)`, and joined closes take `now` if any of them asks. Xapiand closes a group on three paths. `close_payload` → `ShardEndpoint::close_group` (shard.cc:368-376) is the one the note makes deferred while the pool finishes. `refuse_opened_group` (shard.cc:356) and strata's own open teardown (shard.cc:272, `open_blocking()`) close `now`, which costs a commit and loses nothing. A delete after a staged close withdraws the record (rule 5). A close left staged when `~ShardGroups` drops the Host leaves the table open and the log whole, so the open replays it. |
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| N5 | no | gap | The revision matches b2c59c5, but it is stale against the strata pin Xapiand will take. (b)'s "What the landed form leaves" items 1 and 2 have landed: consensus 05f7843 and ba2ab65 (in f6bc278) carry the mode, and a created group closes over its founding record. strata 04e9d330 adds `close(mode)`. The note still says the mode reaches neither and the created group is released. The same staleness is in (b)'s cost paragraph, (d)'s created row, (e)'s "released, (b) item 2", the Status line, the Files list (consensus "still to change", strata's `close(Close mode)`, strata pins "deb12f7 / 9c7e31cd") and RFTHARD1 (now RFTHARD2, 40 bytes). The durability outcome is the note's option 1, so A1's assertions hold as written. | consensus `git log b2c59c5..f6bc278`; strata 7c6f95e2 CMakeLists.txt journal/consensus pins, docs/mechanisms/group-close.md; driver_close_test `lazy_created_close` at f6bc278 | Rewrite (b)'s items as landed (consensus f6bc278, strata 7c6f95e2). Xapiand's pin moves to strata ≥ 7c6f95e2. strata's remaining work is the RoleChanged forward and the (a) fast path. |
+| N6 | no | gap | RFTHARD2 carries a CRC of the group's fixed configuration. Recovery refuses a closed record under another configuration with "stored fixed configuration does not match" (f6bc278 storage.h `decode_closed_hard`). That applies to checkpointed groups closed over a ballot too, not only to created ones. Xapiand's configuration is constant today (`lone_voter_options`: local 1, voters {1}, 'X'/'G'; shard_group.cc:524-538), so nothing breaks. If the `cluster` quest changes the local id or the identities for existing indexes, every group closed this way refuses to open. | f6bc278 storage.h; shard_group.cc:524-538 | Say in (b) that the record binds the fixed configuration. Flag it to `cluster` as a format constraint. |
+| N7 | no | nit | Threading of `commit_closes()`. The note runs it on ShardGroups' running loop, before `~ShardGroups` stops it. journal's doc says "after its loops stop, on a thread that owns them (`adopt_loop`)" (journal clean-close.md:56-57; host.h:323-324). strata's `group_close_mode_test` calls it on the running loop (`on_loop`) and passes. Either form owns the loop's table. | as cited | Name the form chosen. Ask journal to state both forms, or call `adopt_loop` after `loop_thread_.end()` in `~ShardGroups`. |
+
+F1-r, F2 and F3 hold on the landed APIs, and every Xapiand close path either reaches the mode or
+closes `now` safely. N5 should be fixed in the note before T1 builds on it. It does not block on
+durability.
