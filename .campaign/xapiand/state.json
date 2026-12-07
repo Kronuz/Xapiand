@@ -8225,6 +8225,21 @@
       "id": "msg-642",
       "notice": "skill landed 1226b30b95b3be6f6b4ab70d059b8948818c5bee",
       "text": "campaign skill: 5 commits landed on agent-campaign's main, not installed here yet: agent-campaign:f1a26d1 raced-twins: a raced slot job is never reused or counted; agent-campaign:1ac5f8e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:8b5f54d raced-twins: evidence gaps, the hold hint and job show name a raced job; agent-campaign:a5aa24e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:1226b30 raced-twins: race_of lists past a frozen read; a raced fails-without job counts nothing"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T00:12:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T00:12:55",
+      "by": "campaign",
+      "closed": "cluster resumed (round 45); strata-refound-build: bounds ruled at 329e6a870, pin prefix lands once its gate 261207-000845-b705d4 and CI pass, review waits on A1's Detent rows and ext4; term-time-range and arm64-ci-diagnostics land after master's suite 261207-000017-d6fccf",
+      "id": "msg-643",
+      "settles": {
+        "todo": "861fb2e5"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (nothing moved it for 82 min: step 4, round 44: waiting on jobs (all 261206-) 225013-775d35 (A15 tests at Xapiand:28b90bd62, code 74db43bbf:; new): `campaign status cluster`, or park it with a reason\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; new): `campaign set strata-refound-build status=review`\ntodo: resume arm64-ci-diagnostics (nothing moved it for 2 h: working; listed 42 min): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 2 h: working; listed 53 min): `campaign status term-time-range`, or park it with a reason"
     }
   ],
   "quests": {
