@@ -1,16 +1,51 @@
 # clean-close: journal
 
-State: ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)
+State: blocked on lead: T1's files (the pins, close_group, commit_closes, Stop 3) are all in cluster's file set; re-check below finds no design change
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the note waits for the lead's design re-check. Its (b) item 2 needs a ruling (Blocked on).
+A3's "before" timing job at Xapiand:074fa2111 (master's src) while the file-set question waits.
 
 ## Next
 
 1. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes(), the stale chunked
    command's NoOp request at open (shard_group.cc), and the A1/A2 tests (chunk retirement included).
+
+## Re-check against strata:7c6f95e2 (strata-close-mode, consensus:ba2ab65), 2026-12-07
+
+Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xapiand reaches it yet.
+
+1. Xapiand's call path. `engine::Shard::close` (src/engine/shard.h:229-247) is the index's close (prospect
+   `begin_close`/`finish_close`), not the group's; it never reaches strata's group close. The group's close is
+   the catalog's `close_payload` (src/database/pool.cc:722-724) -> `ShardEndpoint::close_group`
+   (src/database/shard.cc:368-376) -> `group.close_blocking()` with no mode, so `Close::now`; also the failed
+   open's `refuse_opened_group` (shard.cc:356). And Xapiand's strata pin (CMakeLists.txt:763, strata 7a4284c4,
+   consensus 6e1122cc) has neither close(mode) nor the lazy NoOp (consensus b2c59c5 and ba2ab65 are not
+   ancestors of 6e1122cc). Reaching it needs the pin moved to strata 7c6f95e2 with what it pins: journal
+   fc5c59b -> a2f10bf (:762), completion b4600a8 -> 9ca83cc (:761), task 95798a0 -> 477a7d3 (:737), faultlab
+   83fbde7 -> 0d1d33d (:1920); each of Xapiand's is an ancestor of strata's, so the bump only moves forward.
+2. strata's close (group.hh:382-416 at 7c6f95e2) loops `checkpoint_held` until `published.through >= committed`;
+   `checkpoint_work` (group.hh:1145-1147) returns without a sync when the capture's position (applied) is
+   <= published_. That is (a)'s predicate, applied <= published_ and commit <= published_. strata did not add
+   the fast path before the capture (one chore hop per clean close remains) nor the `!ix_->uncommitted()`
+   assertion: cost, not correctness; A3 measures whether the hop matters.
+3. The mode reaches the Store on every strata path: `close(mode)` (group.hh:382, :399), `close_blocking(mode)`
+   (:424), a failed open's teardown (:248, :308); group-close.md's table measures a clean deferred close at 0
+   host and 0 directory syncs, a clean close made now at 2 host syncs (one table record). (b) item 1 is landed.
+4. (b) item 2 is landed as option 1: a created, never-written group closes over its founding record (RFTHARD2,
+   group-close.md "A created, never-written group"); t10's shape parks. The old Blocked on is answered.
+5. A2's kinds: added, replaced, deleted documents and schema or settings changes are Command entries, so
+   applied_ > published_ and the close checkpoints in either mode (group-close.md: 8 directory syncs both
+   modes). An ack=none write is answered at placement (strata group.hh:319-325; Xapiand shard.cc:592-595,
+   1281): placed and committed, commit > published_ and the loop checkpoints; placed and not committed, the
+   log has a record after the checkpoint and the Store writes no record in any mode (group-close.md "What
+   reaches the Store"), so recovery replays it. A deferred close of a dirty group leaves its log unforgotten
+   until `commit_closes()`. The predicate is complete for A2's list.
+6. One gap left, not A2's: strata still drops RoleChanged (group.hh:87 at 7c6f95e2), so (b)'s chunked check
+   (retire a stale chunked command's staging file once the group leads) has no event to run on. Under the lazy
+   NoOp the bump brings, a killed upload's staging file and volume stay until the group's first write (disk,
+   not data; today the election NoOp retires them). Needs strata's forward, a strata file.
 
 ## Messages
 
@@ -97,6 +132,10 @@ Nothing: the note waits for the lead's design re-check. Its (b) item 2 needs a r
   `store_.close(closed)`; `Driver::close` and strata's close take no mode), and a group created and never written
   is still released (driver_close_test.cc:1387-1400 `lazy_created_close`), the F1 class for t10's shape.
 
+- Lead (mid-task, no id, 2026-12-07: short re-check, then build T1; revert any edit to reviews/clean-close-durability.md):
+  re-check above. After merging master the branch carries no diff to .campaign/xapiand/reviews/ (`git diff
+  master HEAD -- .campaign/xapiand/reviews/` is empty), so nothing to revert. T1 is blocked on its files (below).
+
 ## Findings
 
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
@@ -142,13 +181,18 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-The lead (with Detent): (b) item 2, a created and never-written group is released at every close under
-consensus:b2c59c5, so it never parks and gains a ballot record per new-process open. Options: (1) consensus also
-closes over the initialization record when it is the options' own, and the bootstrap branch merges
-`frontier.closed` (no cost at create or close); (2) create founds via journal's `Store::found`, strata publishing
-an empty bundle at create (a per-create cost); (3) accept the release and say so in A1. Recommended: 1, in one
-consensus change with item 1 (`Driver::close(id, Close mode)` for (c)). Both are Detent's files; the note names
-them.
+The lead: T1's files. Every file T1 changes is in cluster's file set (state.json), none in clean-close's
+(src/engine/shard.h, tests/test_clean_close*, docs/mechanisms/clean-close.md): CMakeLists.txt (the five pins
+above; a test target), src/database/shard.cc (`close_group` passes `Close::deferred` once the pool finishes),
+src/database/shard_group.{h,cc} (`ShardGroups::commit_closes()` on its loop), src/database/pool.cc (calls it
+after the catalogs' shutdown closes return), tests/test_pool.cc (the probes, A1/A2). Options:
+1. Carve these out of cluster for clean-close (about 60 lines outside the pins), one writer: clean-close lands
+   first, cluster merges master. Recommended: cluster has 0 of 15 criteria; this is small and landed.
+2. The pin bump alone first (its own quest or the lead's commit, suite-checked on a branch: 232 consensus
+   commits, the lazy NoOp among them), then option 1 without CMakeLists.txt.
+3. Wait for cluster to land (the Decisions' default).
+Also, (6) above: strata's RoleChanged forward for the chunked check is a strata quest, or the staging-file
+leak until the first write is accepted and named in the note.
 
 ## Evidence
 
