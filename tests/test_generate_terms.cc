@@ -377,4 +377,20 @@ static void test_terms_only_datetime_range() {
 	}
 }
 
-TEST_MAIN(test_numeric_terms, test_numeric_signed, test_id_accuracy_prefix, test_numeric_range_finds_every_value_in_range, test_datetime_range_finds_every_value_in_range, test_terms_only_numeric_range, test_terms_only_datetime_range)
+// A range end past the years a date can name (here 2^64 - 1 seconds) is refused, not cast to time_t: that
+// cast is undefined there, and x86 and arm64 answer different years.
+void test_datetime_range_out_of_years() {
+	const std::vector<uint64_t> accuracy{toUType(UnitTime::year)};
+	const std::vector<std::string> prefix{"D0"};
+	for (const auto& [a, b] : {std::pair{0.0, 18446744073709551615.0}, std::pair{-1e300, 0.0}}) {
+		bool refused = false;
+		try {
+			(void)GenerateTerms::datetime(a, b, accuracy, prefix);
+		} catch (const DatetimeError&) {
+			refused = true;
+		}
+		CHECK(refused);
+	}
+}
+
+TEST_MAIN(test_numeric_terms, test_numeric_signed, test_id_accuracy_prefix, test_numeric_range_finds_every_value_in_range, test_datetime_range_finds_every_value_in_range, test_terms_only_numeric_range, test_terms_only_datetime_range, test_datetime_range_out_of_years)

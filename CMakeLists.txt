@@ -450,7 +450,7 @@ include(FetchContent)
 # Every pin below is the newest commit any fetched library pins (harness/pins_check.py compares the
 # resolved trees). A library that pins an older one is bumped in its own repository.
 # compressors: the LZ4 and zstd block codecs of the stored blocks, and the deflate codec.
-FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 5566260a30bbd2d77d5cfa890bfe33f503a2add6)
+FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 53a5d46f986eae3c13f9b093a56f15e241a2eed9)
 # Shared libraries that fetched libraries (msgpack, strata, completion, ...) also use.
 FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 51da477219510c1aed1eb395099e644493304841)  # allocators main: completion 834bbbd's pin
 FetchContent_Declare(atomic_shared_ptr GIT_REPOSITORY https://github.com/Kronuz/atomic-shared-ptr.git GIT_TAG 9af0aa765fea19b4c7d05d6663ad3a7bff7c5530)
@@ -460,7 +460,7 @@ FetchContent_Declare(enum_reflection GIT_REPOSITORY https://github.com/Kronuz/en
 FetchContent_Declare(random      GIT_REPOSITORY https://github.com/Kronuz/random.git      GIT_TAG f8b93484f0a7cdc6e411f5e3907fb9dbe5def900)
 FetchContent_Declare(repr       GIT_REPOSITORY https://github.com/Kronuz/repr.git       GIT_TAG d2eb8955d92be7229b371d493d4bab7b148c4d9b)
 FetchContent_Declare(static_string GIT_REPOSITORY https://github.com/Kronuz/static-string.git GIT_TAG 7eaa8f9d3cfc373ff25d620672a6f6f83b94ce3f)
-FetchContent_Declare(strict_stox  GIT_REPOSITORY https://github.com/Kronuz/strict-stox.git  GIT_TAG d3eaf328cd011ba045325467e09f00b520d55f4d)
+FetchContent_Declare(strict_stox  GIT_REPOSITORY https://github.com/Kronuz/strict-stox.git  GIT_TAG 0657541a222f3251e68df1dd71aa19b5a0723774)
 FetchContent_Declare(stringified GIT_REPOSITORY https://github.com/Kronuz/stringified.git GIT_TAG 05f91deaf86cddf33839d5a4de60ffb3ce73bed0)
 FetchContent_Declare(strings    GIT_REPOSITORY https://github.com/Kronuz/strings.git    GIT_TAG 6799a6e8a1741367bda269546d3f3999d0f1d80f)
 FetchContent_Declare(term_color GIT_REPOSITORY https://github.com/Kronuz/term-color.git GIT_TAG 76a400be217eec6043510d5a812e368eb1898153)  # track tip
@@ -482,10 +482,10 @@ FetchContent_Declare(constexpr_phf GIT_REPOSITORY https://github.com/Kronuz/cons
 FetchContent_Declare(split        GIT_REPOSITORY https://github.com/Kronuz/split.git        GIT_TAG d48a28e50a915f772f254a6641cda100029bb31f)
 FetchContent_Declare(lru_cache    GIT_REPOSITORY https://github.com/Kronuz/lru-cache.git    GIT_TAG df0ebc885c3e72e139a35dd4e34f5c731f02b4bd)
 FetchContent_Declare(errno_names  GIT_REPOSITORY https://github.com/Kronuz/errno-names.git  GIT_TAG cfe571a744b7bbf39d1a5992506b19c6cfce0b4b)
-FetchContent_Declare(base_x       GIT_REPOSITORY https://github.com/Kronuz/base-x.git        GIT_TAG a8e56f8af6405248674e8acc4af316e0e7383ece)
+FetchContent_Declare(base_x       GIT_REPOSITORY https://github.com/Kronuz/base-x.git        GIT_TAG b45a2d431f65d78d09befdaf0ecf877026909d05)
 FetchContent_Declare(located_exception GIT_REPOSITORY https://github.com/Kronuz/located-exception.git GIT_TAG 0c7e5df8b367dd09c7137d711544789f9451dd0b)
 # sortable: the exact number codec (docs/design/sortable-encoding.md).
-FetchContent_Declare(sortable     GIT_REPOSITORY https://github.com/Kronuz/sortable.git     GIT_TAG 2fad5a281098b55cfac266af92ac13ce665cfa0f)
+FetchContent_Declare(sortable     GIT_REPOSITORY https://github.com/Kronuz/sortable.git     GIT_TAG 224be3f3c8f5850691c662be5c044ba7e0ae17b2)
 FetchContent_MakeAvailable(constexpr_phf split lru_cache errno_names base_x located_exception sortable)
 
 # Header-only libs, included by name ("phf.hh", "split.h", "lru.h", "error.hh"
@@ -520,7 +520,7 @@ include_directories(
 # Populate the source now for headers only -- SOURCE_SUBDIR skips its CMake, so nothing is
 # built or re-fetched here, and traceback.h is self-contained (TRACEBACK_HOOKS is set
 # where traceback.cc is actually compiled, below).
-FetchContent_Declare(traceback GIT_REPOSITORY https://github.com/Kronuz/traceback.git GIT_TAG 99376ee635cc0c6b2c7eb03b2256065b74c2baf4 SOURCE_SUBDIR do-not-configure)
+FetchContent_Declare(traceback GIT_REPOSITORY https://github.com/Kronuz/traceback.git GIT_TAG 5783f169bea4e26ece8bb72674075cf252438ef3 SOURCE_SUBDIR do-not-configure)
 FetchContent_MakeAvailable(traceback)
 include_directories("${traceback_SOURCE_DIR}")
 
@@ -544,7 +544,7 @@ add_compile_definitions(
 # below; src/logger_fwd.h + log.h + xapiand_colors.h adapt its macro surface, and main.cc
 # wires its config/hooks to opts + traceback at startup. Its logger.h replaces
 # Xapiand's in-tree one (src/logger.h is now a thin shim).
-FetchContent_Declare(logger GIT_REPOSITORY https://github.com/Kronuz/logger.git GIT_TAG 455cad0a185b2c9037bb3bb65c99a4e3736b0cc3)  # track tip
+FetchContent_Declare(logger GIT_REPOSITORY https://github.com/Kronuz/logger.git GIT_TAG bb4876d801487b4a7aaeb7572ab2d5cc0752166c)  # track tip
 FetchContent_MakeAvailable(logger)
 include_directories("${logger_SOURCE_DIR}")
 
@@ -697,7 +697,7 @@ include_directories(
 # The library owns the name snowball.
 FetchContent_Declare(unicode  GIT_REPOSITORY https://github.com/Kronuz/unicode.git  GIT_TAG 297413c889fd99a182f1e9b8c1bc97bb2f2ded29)
 FetchContent_Declare(snowball GIT_REPOSITORY https://github.com/Kronuz/snowball.git GIT_TAG 3efcd0faa97997acf361cf8edff97cb083e14bc8)
-FetchContent_Declare(fst      GIT_REPOSITORY https://github.com/Kronuz/fst.git      GIT_TAG 7338f564f7c1c6c67e9f0cc8040d68e466592fb3)
+FetchContent_Declare(fst      GIT_REPOSITORY https://github.com/Kronuz/fst.git      GIT_TAG 3592679c586d669271665ce5adaaf4358936b84f)
 FetchContent_Declare(analysis GIT_REPOSITORY https://github.com/Kronuz/analysis.git GIT_TAG d72eb656163572c0c3bb0f1deb7c745b81d00a26)
 FetchContent_MakeAvailable(unicode snowball fst analysis)
 
@@ -851,7 +851,7 @@ include_directories("${reactor_SOURCE_DIR}")
 # part of XAPIAND_OBJ (below). The MsgPack structured-object glue stays in
 # Xapiand as src/datetime_msgpack.{h,cc}. datetime.cc uses strict_stox, already
 # on the path.
-FetchContent_Declare(datetime GIT_REPOSITORY https://github.com/Kronuz/datetime.git GIT_TAG b5d46a8796a80169f71c0535602a5a9a8714e688)
+FetchContent_Declare(datetime GIT_REPOSITORY https://github.com/Kronuz/datetime.git GIT_TAG 758269f52ae3b2c5421f2565cd414e502598cd10)
 FetchContent_MakeAvailable(datetime)
 include_directories("${datetime_SOURCE_DIR}")
 
@@ -902,7 +902,7 @@ include_directories("${soundex_SOURCE_DIR}")
 # alongside the soundex family for PhoneticMetric. Its one out-of-line file
 # (double_metaphone.cc) compiles as part of Xapiand below (the cartesian/htm way),
 # and its header goes on the include path.
-FetchContent_Declare(string_similarity GIT_REPOSITORY https://github.com/Kronuz/string-similarity.git GIT_TAG a5f50a6987741ae823c3dcf0e5180d3539625f45)
+FetchContent_Declare(string_similarity GIT_REPOSITORY https://github.com/Kronuz/string-similarity.git GIT_TAG 9c333bc4cd37c95af60eec3520019bd6dc0a4730)
 FetchContent_Declare(double_metaphone  GIT_REPOSITORY https://github.com/Kronuz/double-metaphone.git  GIT_TAG b3191c4db0d7446dd2711f4aaaea7dbcc737ca3c)
 foreach(dep string_similarity double_metaphone)
 	FetchContent_MakeAvailable(${dep})
@@ -921,7 +921,7 @@ include_directories(
 # Geometry/Collection-coupled debug viz writers the library dropped were already
 # dead in Xapiand (only a commented-out call). Depends on cartesian (already on the
 # path); compiled (htm.cc + constraint.cc into XAPIAND_OBJ).
-FetchContent_Declare(htm GIT_REPOSITORY https://github.com/Kronuz/htm.git GIT_TAG 0c09a0283a507b2cf08975a7c8572d95ece60b68)
+FetchContent_Declare(htm GIT_REPOSITORY https://github.com/Kronuz/htm.git GIT_TAG a858cfcbedf878101698270e63b3401f5208ab3b)
 FetchContent_MakeAvailable(htm)
 include_directories("${htm_SOURCE_DIR}")
 
@@ -1134,9 +1134,14 @@ list(APPEND XAPIAND_SRC_LIST "${workpool_SOURCE_DIR}/thread.cc")
 # structured-object glue (src/datetime_msgpack.cc) stays in Xapiand and is
 # globbed above.
 list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_math.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_calendar.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_format.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_time.cc")
 # The extracted logger's out-of-line implementation, in place of the removed
 # src/logger.cc.
 list(APPEND XAPIAND_SRC_LIST "${logger_SOURCE_DIR}/logger.cc")
+list(APPEND XAPIAND_SRC_LIST "${logger_SOURCE_DIR}/logger_timestamp.cc")
 # The de-vendored http-parser state machine, in place of the removed
 # src/http_parser.c (+ its http_parser.h / http_parser_enums.h headers). Compiled
 # as C++ (.cc) into XAPIAND_OBJ; byte-identical to the former in-tree parser.
