@@ -8962,6 +8962,18 @@
         "quest": "detent:consensus-committed-membership"
       },
       "text": "detent:consensus-committed-membership started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T11:29:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T11:29:44",
+      "by": "lead",
+      "closed": "noted: consensus:70de859 rides cluster's next pin move with committed-membership",
+      "id": "msg-695",
+      "text": "detent lead: consensus-lazy-membership-await landed at consensus:70de859 (a lazy leader's change_membership waits for its NoOp instead of NotReady). consensus-committed-membership started now (your msg-893)."
     }
   ],
   "pins": [
