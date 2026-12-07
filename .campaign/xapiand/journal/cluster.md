@@ -36,8 +36,11 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   only at 4.4 s); mutant dup-clock-spans-leaders failed it locally (4 of 19). Local: cluster_membership_*,
   process rejoin, admission, founder_emptied, leader_restart, cold_lagging pass. Which election moved in the CI run
   is inferred from the timeline, not logged.
-- (3) CI run 47849026721 at Xapiand:dbdcd838d: "Build + unit + smoke" green (cb6e2640e's async rows hold), E2E,
-  ASan+UBSan and ThreadSanitizer green; "Unit tests under TSan" failed (its log is served once the run ends).
+- (3) CI run 47849026721 at Xapiand:dbdcd838d (cancelled by this round's push after these ended): "Build + unit +
+  smoke" green (cb6e2640e's async rows hold), E2E, ASan+UBSan and ThreadSanitizer green; "Unit tests under TSan"
+  failed 1 of 185: test_replica_list, the same race (ArtifactRead beside start_append, replica_list.cc:115);
+  founder_emptied passed there (49.8 s): 1 failure in 6 TSan runs on this branch, a timing hazard, not a
+  deterministic break. Log: ~/.scratch/xapiand/cluster/tsan-dbdc.log.
 - D193 (1), msg from the lead (Q7): the no-walk check is an inline command in .campaign/xapiand/state.json (the
   `no-walk` check, `! git grep -n "expand(Endpoint::cwd" -- src`), not a file. Its replacement is
   harness/cluster/no_walk_check.py (Xapiand:e8bec17f7): fails on `expand(Endpoint::cwd` in src, `indexes_under` in
