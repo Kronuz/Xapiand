@@ -687,6 +687,7 @@ void test_a_marker_no_entry_names_is_replaced() {
 		CHECK_EQ(marker_at(node.pool, built)->group, JOINED + 1);
 		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 3).has_value());
 		// The listed replica's marker damaged: its found refuses to read past it.
+		records.answer = present_at(6, JOINED + 2);
 		{
 			kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
 			write_file(io, GROUP_MARKER, "damaged");
