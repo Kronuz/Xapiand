@@ -5,32 +5,33 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand links exactly one zstd and one LZ4: the pinned static releases compressors builds for
+strata. The top-level `find_library(ZSTD_LIBRARY)`/`find_path(ZSTD_INCLUDE_DIR)` go; Xapiand's own zstd
+users link `zstd::libzstd`. zstd leaves the Homebrew formula's runtime dependencies, the Dockerfile,
+CI package lists and the building docs.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 One zstd: `otool -L` (macOS) and `ldd` (Linux) of the built binary show no libzstd or liblz4,
+  and the binary reports zstd 1.6.0 and LZ4 1.11.1; a job checks both (--for A1).
+- A2 The suite passes (--for A2).
+- A3 [ci] CI green on every platform, and a non-publishing bottles.yml dispatch builds all three
+  bottles with a formula that lists only openssl@3 at runtime.
+- A4 [artifact] contrib/homebrew/xapiand.rb has no `depends_on "zstd"`.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes `compressors:pins` through strata's pin of compressors.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Owner 2026-12-07 (D194 follow-up): bundle zstd in all builds; openssl@3 stays a runtime dependency.
+- Needs strata's compressors pin moved to compressors-pins' landed commit first (lead moves it).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 the whole quest (implementation, economical, medium).
