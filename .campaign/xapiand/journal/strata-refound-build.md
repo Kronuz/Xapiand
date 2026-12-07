@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: working: msg-684 answered by measurement (journal Doing); the old group's artifact failures under plain power cuts next, then A1-A4 evidence
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
