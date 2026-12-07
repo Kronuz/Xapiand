@@ -43723,12 +43723,15 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
-      "reason": "landing the pin prefix at 5a6e22f4",
+      "reason": "prefix landed (strata:73b803e1); answered as msg-3; a contributor resumes A1's plain power rows on journal a2f10bf once strata-close-mode lands (both hold group.hh)",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-07T06:32:46",
+      "until": [
+        "strata-close-mode"
+      ],
+      "updated": "2026-12-07T06:50:38",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
