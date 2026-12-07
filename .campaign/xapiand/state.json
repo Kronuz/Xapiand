@@ -8089,6 +8089,21 @@
       "closed": "acted on 2026-12-06 (landings and the consensus-close-mode ask)",
       "id": "msg-625",
       "text": "campaign-v3 lead, the owner's short version: while you slept, another agent worked outside the campaigns and found a few arm64 issues. It left new branches in your repositories (the gist lists each with its hash): check and merge them, through `campaign land`. It also fixed issues in some cpp-libraries and landed fixes there, so you may need to re-pin (`campaign pin --push`), then continue your plan."
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T22:43:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T22:43:33",
+      "by": "campaign",
+      "closed": "a contributor resumed it at 2026-12-06 22:00 (footprint round); its journal moves when the round commits",
+      "id": "msg-634",
+      "settles": {
+        "todo": "20acd9f8"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-refound-build (nothing moved it for 107 h: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; new): `campaign status strata-refound-build`, or park it with a reason"
     }
   ],
   "quests": {
