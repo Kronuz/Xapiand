@@ -110,3 +110,8 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   rotations): option 1. journal holds the pool without allocating on rotation (asked of Detent, msg-848); the
   churn check and its 0 B bound stay as ruled. Option 2 (spare_segments = 0) measures a configuration nobody runs;
   option 3 subtracts the node, a raised bound. The prefix lands on the journal pin that carries the fix.
+
+- Lead (2026-12-07), Detent msg-684: strata flushes only its index device at the marker; 'marker 0' refusals stand at
+  both journal commits. T2's flushes (A1's two-device power cuts) must show the marker is durable only after every
+  device the group writes is flushed, or name why one device suffices. Hunt rows hold the 9 aborting seeds and the
+  test's process-history dependence.

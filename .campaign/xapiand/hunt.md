@@ -650,3 +650,14 @@ quest fixes them (2 of 5 on 11-20).
 | task's `blocking_scheduler::runs_here()` answers for the constructing thread until `drive()` starts, so an owner built on one thread and driven on another misreads "here" in that window (cluster's `Groups::Chore` hit it: ASan-only test_index_delete self-wait, 2 of 258; worked around at Xapiand:937d3b528 by waiting for the drive) | cluster round 45 (journal R86); CI run 47763007394 ASan row | task: blocking_scheduler runs_here (a scheduler that answers false until it drives, or binds at drive) | task | open |
 - FreeBSD VM run: the rsync copy-back of results fails after a passing run (track-c: 139/139 twice, landed --no-ci on
   D193). Find why the copy-back fails and fix the harness step, so a FreeBSD pass reads as a pass. (lead, 2026-12-07)
+- HIGH strata crash test: 9 seeds abort (exit 134) at every journal commit (Detent msg-684; strata 55d559d8, journal
+  a2f10bf and 416c509; jobs 261207-075511-2caadb, 261207-044359-7ebfcd). An abort is a crash in the test or in strata,
+  not a refusal: find the assertion and its cause. (lead, 2026-12-07)
+- HIGH strata's marker flush covers only the index device (Detent msg-684): 'marker 0' refusals (cuts before the marker
+  is durable, the close's own plain-mode tear) at both commits (70 at main, 88 at 416c509). Check whether a two-device
+  marker can be durable while the other device's data is not; strata-refound-build's "full flushes in every mode"
+  meets this. (lead, 2026-12-07)
+- strata crash test results depend on process history (Detent msg-684): seed 3 'one none' index cuts 4-8 fail at main
+  only after other cases ran in the same process; each case in its own process, main and the fix differ only by the
+  delete's 650 refusals. Run each case in its own process, or find the state that leaks between cases (jobs
+  261207-085745-def655, 261207-085752-dd5aa2). (lead, 2026-12-07)
