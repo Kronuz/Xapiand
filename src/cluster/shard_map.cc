@@ -174,7 +174,19 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 	};
 	switch (request.op) {
 		case rpc::PlacementRequest::Op::record:
-			root->index_at(std::move(request.path), reply(std::move(done)));
+			// Unknown is no answer (the caller hears `unavailable`); absent names the root index it was read at.
+			root->index_at(std::move(request.path), [root, done = std::move(done)](membership::RootRead r) {
+				if (r.outcome == membership::RootRead::Outcome::unknown) {
+					done(std::nullopt);
+					return;
+				}
+				rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
+				a.root_index = r.index;
+				if (r.record) {
+					a.record = sp::encode(*r.record);
+				}
+				done(std::move(a));
+			});
 			break;
 		case rpc::PlacementRequest::Op::create:
 			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf, reply(std::move(done)));
@@ -278,6 +290,24 @@ decoded(const std::optional<rpc::PlacementAnswer>& a)
 	}
 }
 
+// A record op's answer as a root read: no answer, an answer with no root index, or corrupt bytes are unknown.
+membership::RootRead
+read_of(const std::optional<rpc::PlacementAnswer>& a)
+{
+	using Outcome = membership::RootRead::Outcome;
+	if (!a || a->root_index == 0) {
+		return {};
+	}
+	if (!a->record) {
+		return {Outcome::absent, a->root_index, std::nullopt};
+	}
+	auto r = decoded(a);
+	if (!r) {
+		return {};
+	}
+	return {Outcome::present, a->root_index, std::move(r)};
+}
+
 }  // namespace
 
 
@@ -303,6 +333,18 @@ ShardMap::record(std::string index) const
 							 }
 							 done(std::move(r));
 						 });
+		});
+	});
+}
+
+
+task::task<membership::RootRead>
+ShardMap::read(std::string index) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
+			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0}, [done = std::move(done)](Answer a) mutable { done(read_of(a)); });
 		});
 	});
 }

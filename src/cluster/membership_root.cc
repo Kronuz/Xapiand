@@ -537,15 +537,19 @@ struct RootRecords::Group {
 		}
 	}
 
-	task::task<std::optional<sp::namespace_record>> index_at(std::string path) {
+	// The record and the applied index it is read at, in one read: a path no record can have is unknown.
+	task::task<RootRead> index_at(std::string path) {
 		if (!sp::valid_path(path)) {
-			co_return std::nullopt;
+			co_return RootRead{};
 		}
-		auto r = co_await applied([&](const sp::view& v) { return v.namespace_at(path); });
-		if (!r || !*r) {
-			co_return std::nullopt;
+		auto r = co_await applied([&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); });
+		if (!r) {
+			co_return RootRead{};
 		}
-		co_return (**r).record;
+		if (!r->first) {
+			co_return RootRead{RootRead::Outcome::absent, r->second, std::nullopt};
+		}
+		co_return RootRead{RootRead::Outcome::present, r->second, std::move(r->first->record)};
 	}
 
 	// An index placed when first created; an existing one answers its record.
@@ -557,7 +561,7 @@ struct RootRecords::Group {
 		if (o == Outcome::failed) {
 			co_return std::nullopt;
 		}
-		co_return co_await index_at(std::move(path));  // refused: it exists, or no active node (nullopt)
+		co_return (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
 	}
 
 	// True once no record is at `path`: deleted now, or none was there.
@@ -1097,8 +1101,8 @@ void RootRecords::replace_index(std::string path, sp::namespace_record next, std
 		});
 }
 
-void RootRecords::index_at(std::string path, std::function<void(std::optional<sp::namespace_record>)> done) {
-	run(std::optional<sp::namespace_record>{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
+void RootRecords::index_at(std::string path, std::function<void(RootRead)> done) {
+	run(RootRead{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
 }
 
 void RootRecords::drop_index(std::string path, std::function<void(bool)> done) {

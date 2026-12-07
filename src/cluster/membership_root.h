@@ -71,6 +71,16 @@ struct RootSnapshot {
 	bool local = false;         // no leader: `admissions` is this replica's own applied copy
 };
 
+// A root read that tells absent from unknown (shard-group-host R1, D8): the record present or absent
+// at root index `index`, or unknown (no leader, past its deadline, a corrupt record), which changes nothing.
+struct RootRead {
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	Outcome outcome = Outcome::unknown;
+	std::uint64_t index = 0;                                // present, absent: the root index read at
+	std::optional<strata::placement::namespace_record> record;  // present's
+	bool operator==(const RootRead&) const = default;
+};
+
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
 
@@ -137,8 +147,8 @@ class RootRecords final : public Root {
 	// create of an existing path answers the record it has; nullopt when it did not commit.
 	void create_index(std::string path, std::size_t shards, std::uint32_t rf,
 					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
-	// The record at `path`; nullopt when there is none or this node does not lead.
-	void index_at(std::string path, std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
+	void index_at(std::string path, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
 	// `limit` of them (0: all).
 	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);

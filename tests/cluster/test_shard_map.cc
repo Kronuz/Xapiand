@@ -30,6 +30,7 @@
 //   restart  the map reads the same after the root group closes and reopens; nested paths by prefix
 //   install  what each node opens of a shard's group: founders with the voters, a joiner, none
 //   drop     an index's record deleted, its loads given back; a drop of none is done; the map forgets it
+//   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
@@ -139,7 +140,7 @@ struct Root {
 		return call<std::optional<sp::namespace_record>>([&](auto done) { records->create_index(path, shards, rf, done); });
 	}
 	std::optional<sp::namespace_record> at(const std::string& path) {
-		return call<std::optional<sp::namespace_record>>([&](auto done) { records->index_at(path, done); });
+		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;
 	}
 	std::vector<std::string> paths(const std::string& prefix) {
 		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, done); });
@@ -344,6 +345,31 @@ void test_restart() {
 	if (next)
 		CHECK(!groups.contains(next->shards.at(0).group));
 	std::printf("restart: %zu indexes read back equal\n", paths.size());
+}
+
+// The record read at the root leader (shard-group-host R1): present or absent at a root index that
+// moves with each commit; a path no record can have, and a node that holds no root and knows no
+// leader, read unknown, never absent.
+void test_read() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	const auto missing = root.await(map.read("a"));
+	CHECK(missing.outcome == Outcome::absent && missing.index > 0 && !missing.record);
+	const auto created = root.create("a", 1, 1);
+	REQUIRE(created);
+	const auto a = root.await(map.read("a"));
+	CHECK(a.outcome == Outcome::present && a.record == created);
+	CHECK_GT(a.index, missing.index);
+	CHECK(root.await(map.drop("a")));
+	const auto gone = root.await(map.read("a"));
+	CHECK(gone.outcome == Outcome::absent && !gone.record);
+	CHECK_GT(gone.index, a.index);
+	CHECK(root.await(map.read("a/")).outcome == Outcome::unknown);
+	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor());
+	CHECK(root.await(away.read("a")).outcome == Outcome::unknown);
+	CHECK_FALSE(root.await(away.record("a")).has_value());
 }
 
 void test_drop() {
@@ -590,7 +616,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"patterns", test_patterns},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};

@@ -200,6 +200,7 @@ struct PlacementAnswer {
 	std::optional<std::string> record;  // record and create: strata::placement's namespace record bytes
 	std::vector<std::string> paths;     // paths': sorted as strings
 	bool done = false;                  // drop's: no record is left at the path
+	std::uint64_t root_index = 0;       // record's: the root index the record was read at, present or absent
 	std::string encode() const;
 	static PlacementAnswer decode(std::string_view bytes);
 	bool operator==(const PlacementAnswer&) const = default;

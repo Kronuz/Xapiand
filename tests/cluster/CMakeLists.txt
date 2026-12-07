@@ -50,6 +50,16 @@ foreach(c admission histories cold liveness duplicate hello gate retry)
 	set_tests_properties(cluster_membership_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# D8's reconcile (src/cluster/reconcile*): what a replica does with one answer of the root's scan.
+add_executable(xapiand_cluster_test_reconcile test_reconcile.cc)
+target_include_directories(xapiand_cluster_test_reconcile PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_reconcile PRIVATE xapiand_cluster_membership)
+add_dependencies(check xapiand_cluster_test_reconcile)
+foreach(c table unknown evidence)
+	add_test(NAME cluster_reconcile_${c} COMMAND xapiand_cluster_test_reconcile ${c})
+	set_tests_properties(cluster_reconcile_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # Membership over the transport (src/cluster/membership_node*): seeds, keepalives, the directory.
 add_executable(xapiand_cluster_test_node test_node.cc)
 target_include_directories(xapiand_cluster_test_node PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -76,7 +86,7 @@ add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURC
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install drop patterns departure_size departure_race departure_concurrent departure_retire departure_remove)
+foreach(c place join leave restart install drop read patterns departure_size departure_race departure_concurrent departure_retire departure_remove)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()

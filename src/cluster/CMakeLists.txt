@@ -21,8 +21,9 @@ target_link_libraries(xapiand_cluster_rpc PUBLIC consensus::transport msgpack::m
 add_library(xapiand_cluster_route STATIC "${CLUSTER_SRC}/write_route.cc" "${CLUSTER_SRC}/shard_map_view.cc")
 target_link_libraries(xapiand_cluster_route PUBLIC xapiand_cluster_rpc)
 
-# Membership's admission rule and keepalive table: no transport, no msgpack.
-add_library(xapiand_cluster_membership STATIC "${CLUSTER_SRC}/membership_admission.cc" "${CLUSTER_SRC}/membership_liveness.cc")
+# Membership's admission rule, keepalive table and D8's reconcile: no transport, no msgpack.
+add_library(xapiand_cluster_membership STATIC "${CLUSTER_SRC}/membership_admission.cc" "${CLUSTER_SRC}/membership_liveness.cc"
+	"${CLUSTER_SRC}/reconcile.cc")
 target_include_directories(xapiand_cluster_membership PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_compile_features(xapiand_cluster_membership PUBLIC cxx_std_20)
 

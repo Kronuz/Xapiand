@@ -448,6 +448,7 @@ std::string PlacementAnswer::encode() const {
 		a.push_back(p);
 	m["l"] = std::move(a);
 	m["d"] = std::uint64_t(done);
+	m["i"] = root_index;
 	return m.serialize();
 }
 PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
@@ -460,6 +461,7 @@ PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
 		for (const auto& p : array(at(m, "l")))
 			r.paths.push_back(str(p));
 		r.done = u64(at(m, "d"), 1) != 0;
+		r.root_index = u64(at(m, "i"));
 		return r;
 	});
 }

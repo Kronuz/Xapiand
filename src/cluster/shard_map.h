@@ -99,6 +99,9 @@ public:
 	// creates. nullopt when the root did not commit it (no leader, no active node).
 	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
 	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
+	// The record read at the root leader, never the cache: present or absent at a root index, or
+	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan).
+	task::task<membership::RootRead> read(std::string index) const;
 	// Deletes an index's record and forgets it here: true once none is left.
 	task::task<bool> drop(std::string index) const;
 
