@@ -18,7 +18,7 @@ are in Xapiand's docs/design/shard-group-host/reconcile.md ("The split", "Lifecy
 
 - A1 [decision] The design (docs/design/leave-rows.md): the row's key and value bytes, each command's
   preconditions and effects, the range read's paging, how a drop obtains the membership at its index,
-  and a lifecycle table per row state with every crash point. Checked by the lead before code (T1).
+  and a lifecycle table per row state with every crash point. Checked by the lead before code (T1): D191.
 - A2 The commands do what the lifecycle says: tests read the root's rows as values after delete with a
   given membership (one row per member, learners included), an ack, a retire larger than one command's
   bound, a duplicate ack and an ack of an absent row, and after a restart at each step. A mutant that
@@ -48,6 +48,12 @@ node's rows, and the drop's membership at its index. Formats stay open until rel
   include/strata/group/group.hh; if Q2 needs a membership accessor there, T1's design names it and the
   lead rules where it goes.
 
+- Lead (2026-12-07), design check of strata:c70070ad (D191): accepted, D1-D8, with no `max_path`
+  constant: the longest path is what `command_bytes` leaves after a row's fixed bytes, and namespace
+  creation refuses a longer one. T2a builds the placement side and `note_removal` now; T2b (Q2's group
+  side: group.hh, bundle.hh, test/group) starts when strata-close-mode lands, past strata-refound-build's
+  overlap, and the lead adds those files to the set then. Costs in A6 are measured.
+
 ## May land early
 
 None.
@@ -55,4 +61,7 @@ None.
 ## Tasks
 
 - T1 The design and its lifecycle table, A1 (design, strong, high). Stops for the lead's check.
-- T2 The rows, the commands, the range read, Q2, A2-A6 (implementation, strong, high; after T1).
+- T2a The rows, the commands, the range read, `note_removal`, the path limit at creation, A2, A3, A6
+  (implementation, strong, high; after T1).
+- T2b Q2: the membership at the applied index through the bundle, A4 (implementation, strong, high;
+  after strata-close-mode lands).
