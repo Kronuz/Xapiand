@@ -642,6 +642,58 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 	fs::remove_all(path);
 }
 
+// C1 (start-store.md L3's crash rows): a marker no entry names is a found's leftover, cut before its entry's put
+// returned. A found at its path replaces it, a live marker of another group or bytes that do not decode alike, and
+// makes the engine's directory only once the entry is listed. A listed replica's marker that does not decode fails
+// closed.
+void test_a_marker_no_entry_names_is_replaced() {
+	const auto journal = fresh("journal_leftover");
+	const auto path = fresh("leftover");
+	const auto torn = fresh("leftover_torn");
+	const auto leftover = [](const std::string& at, const std::string& bytes) {
+		fs::create_directories(at);
+		kronuz::journal::PosixIO io(at, engine::strata::posix_io_options());
+		write_file(io, GROUP_MARKER, bytes);
+	};
+	GroupMarker other;
+	other.cluster = LOCAL_CLUSTER;
+	other.group = JOINED + 1;
+	other.incarnation = 1;
+	other.member = NODE;
+	other.voters = {NODE};
+	leftover(path, encode_marker(other));
+	leftover(torn, "not a marker");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)) == FoundAnswer::ok);
+		const auto marker = marker_at(node.pool, path);
+		CHECK_TRUE(marker && marker->group == JOINED && marker->member == NODE);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::pending);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 1).has_value());
+		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));
+		records.answer = present_at(6, JOINED + 2);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6)) == FoundAnswer::ok);
+		CHECK_EQ(marker_at(node.pool, torn)->group, JOINED + 2);
+		CHECK_TRUE(fs::is_directory(fs::path(torn) / "strata"));
+		// The listed replica's marker damaged: its found refuses to read past it.
+		{
+			kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
+			write_file(io, GROUP_MARKER, "damaged");
+		}
+		CHECK(error_kind([&] { engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6)); }) == engine::errc::corrupt);
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+	fs::remove_all(torn);
+}
+
 // A missing index is not found, before and after a drop, and nothing is made for it.
 void test_a_missing_index_is_not_found() {
 	const auto journal = fresh("journal_missing");
@@ -1390,8 +1442,9 @@ void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, co
 
 // T1 (shard-group-host D3, R6; the crash table's found, create, close and drop rows): a power cut at each marker and
 // directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
-// chain before the group's row, so the retried create founds the record's group, and a committed write survives
-// the close; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
+// chain before its entry, and the entry before the group's row (C1): a cut before the entry leaves a marker no entry
+// names, which the retried create replaces, so it founds the record's group and lists it; a write committed before
+// the cut survives it; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
 // deleted one. A cut between the tombstone and the move leaves a drop the next start finishes from its note (D8's
 // tombstone row): the index is gone, and the client's retried drop finds it done.
 void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
@@ -1411,13 +1464,15 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.index = path;
 		T1Records records;
 		bool cut_off = false;
+		bool committed = false;
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			cut.fs->power_off_after(at);
 			try {
 				Shard shard = use(node.pool, path);
 				engine::sync_wait(shard.add_document(make("K0", "committed")));
-				CHECK_TRUE(engine::sync_wait(shard.commit()));
+				committed = engine::sync_wait(shard.commit());
+				CHECK_TRUE(committed);
 			} catch (const engine::Error&) {
 			} catch (const std::exception&) {
 			}
@@ -1426,10 +1481,10 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.crash();
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
-			check_listed(node.pool, cut, path, "create", at);
 			const auto [group, docs] = found_at(node.pool, path, "create", at);
+			check_listed(node.pool, cut, path, "create", at);
 			CHECK_EQ(group, 42u);
-			if (!cut_off) {
+			if (committed || !cut_off) {
 				CHECK_EQ(docs, 1u);
 			}
 		}
@@ -1522,6 +1577,7 @@ int main(int argc, char** argv) {
 		{"test_a_stale_leave_after_a_rejoin_keeps_the_new_member", test_a_stale_leave_after_a_rejoin_keeps_the_new_member},
 		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
 		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
+		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

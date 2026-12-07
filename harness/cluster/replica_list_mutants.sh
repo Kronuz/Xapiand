@@ -28,8 +28,24 @@ run() {   # TARGET CASE
 }
 
 case $name in
-	lt1-marker-first)      # L-T1: a found writes its marker before its `pending` entry
-		mutate src/database/pool.cc 's/\tif \(replicas_\) \{\n\t\treplicas_->put\(\{marker\.group, marker\.member, ReplicaList::State::pending, path\}, true\);\n\t\}\n(\ttry \{)/$1/; s/(\twrite_marker\(\*io, marker\);\n)(\treturn Placed::written;)/$1\tif (replicas_) { replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true); }\n$2/' $'\tif (replicas_) {\n\t\treplicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);'
+	c1-leftover-kept)      # C1: a marker no entry names counts as listed (the found's leftover is kept, not replaced)
+		mutate src/database/pool.cc 's/\tif \(!replicas_ \|\| \(!held\.marker && !held\.torn\)\) \{/\tif (true) {/' 'if (!replicas_ || (!held.marker && !held.torn)) {'
+		run test_index_delete marker_no_entry
+		;;
+	c1-put-unwaited)       # C1: the found answers before its `pending` entry is durable
+		mutate src/database/pool.cc 's/(ReplicaList::State::pending, path\}, )true(\);\n\t\}\n\t\/\/ The engine.s directory last)/${1}false$2/' $'ReplicaList::State::pending, path}, true);\n\t}\n\t// The engine'
+		run test_index_delete power_cut
+		;;
+	c1-marker-unsynced)    # C1: the found writes its marker with no sync before its entry's put
+		mutate src/database/pool.cc 's/\twrite_marker\(\*io, marker\);\n(#ifdef __APPLE__)/\t{\n\t\ttry { io->remove(GROUP_MARKER); } catch (const std::system_error&) { }\n\t\tio->create_exclusive(GROUP_MARKER)->write_at(0, encode_marker(marker));\n\t}\n$1/' $'\twrite_marker(*io, marker);\n#ifdef __APPLE__'
+		run test_index_delete power_cut
+		;;
+	c1-chain-unsynced)     # C1: the found's directory chain is made with no parent synced
+		mutate src/database/pool.cc 's/\tfor \(const auto& parent : make_index_directory\(path, path, directory_ops\)\) \{\n\t\tsync_parent\(parent, directory_ops, options\);\n\t\}\n/\tmake_index_directory(path, path, directory_ops);\n/' 'make_index_directory(path, path, directory_ops)) {'
+		run test_index_delete power_cut
+		;;
+	c1-engine-dir-first)   # C1: the engine's directory is made with the chain, before the entry is listed
+		mutate src/database/pool.cc 's/make_index_directory\(path, path, directory_ops\)/make_index_directory((std::filesystem::path(path) \/ "strata").string(), path, directory_ops)/' 'make_index_directory(path, path, directory_ops)'
 		run test_index_delete power_cut
 		;;
 	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry

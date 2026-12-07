@@ -546,11 +546,11 @@ struct Detached {
 	};
 };
 
-// Creates an index's directory and each missing ancestor, syncing each one's parent, up to the data directory
-// (shard-group-host D3, R6): the marker written next survives a power cut with its whole chain. A name the
-// filesystem refuses as illegal bytes (APFS on an unassigned code point) is the request's own: errc::invalid.
-void
-create_index_directory(const std::string& dir, const std::string& path, const DatabasePool::DirectoryOps& ops)
+// Makes an index's directory and each missing ancestor, unsynced, and gives each made one's parent, the outermost
+// first. A name the filesystem refuses as illegal bytes (APFS on an unassigned code point) is the request's own:
+// errc::invalid.
+std::vector<std::string>
+make_index_directory(const std::string& dir, const std::string& path, const DatabasePool::DirectoryOps& ops)
 {
 	namespace fs = std::filesystem;
 	std::vector<fs::path> missing;
@@ -558,6 +558,7 @@ create_index_directory(const std::string& dir, const std::string& path, const Da
 	for (fs::path p = fs::path(dir).lexically_normal(); !p.empty() && p != p.root_path() && p != "." && !exists(p); p = p.parent_path()) {
 		missing.push_back(p);
 	}
+	std::vector<std::string> parents;
 	try {
 		for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
 			if (ops.make) {
@@ -565,12 +566,7 @@ create_index_directory(const std::string& dir, const std::string& path, const Da
 			} else if (::mkdir(it->c_str(), 0777) != 0 && errno != EEXIST) {
 				throw std::system_error(errno, std::generic_category(), "Creating " + repr(it->string()));
 			}
-			const auto parent = it->has_parent_path() ? it->parent_path().string() : std::string(".");
-			if (ops.sync) {
-				ops.sync(parent);
-			} else {
-				kronuz::journal::PosixIO(parent, engine::strata::posix_io_options()).sync_directory();
-			}
+			parents.push_back(it->has_parent_path() ? it->parent_path().string() : std::string("."));
 		}
 	} catch (const std::system_error& exc) {
 		if (exc.code() != std::errc::illegal_byte_sequence) {
@@ -578,7 +574,39 @@ create_index_directory(const std::string& dir, const std::string& path, const Da
 		}
 		throw engine::Error(engine::errc::invalid, "Invalid index name: " + path);
 	}
+	return parents;
 }
+
+// Syncs a directory through the seam, else a PosixIO in `options`' mode.
+void
+sync_parent(const std::string& parent, const DatabasePool::DirectoryOps& ops, const kronuz::journal::PosixIOOptions& options)
+{
+	if (ops.sync) {
+		ops.sync(parent);
+	} else {
+		kronuz::journal::PosixIO(parent, options).sync_directory();
+	}
+}
+
+// Creates an index's directory and each missing ancestor, syncing each one's parent in the node's flush mode, up to
+// the data directory (shard-group-host D3, R6): a resumed found makes a chain a cut lost whole again.
+void
+create_index_directory(const std::string& dir, const std::string& path, const DatabasePool::DirectoryOps& ops)
+{
+	for (const auto& parent : make_index_directory(dir, path, ops)) {
+		sync_parent(parent, ops, engine::strata::posix_io_options());
+	}
+}
+
+// The node's IO options with plain-mode syncs: fsync alone on macOS, the same calls elsewhere.
+kronuz::journal::PosixIOOptions
+staged_io_options()
+{
+	auto options = engine::strata::posix_io_options();
+	options.flush_mode = kronuz::journal::FlushMode::plain;
+	return options;
+}
+
 
 // The shard number of a sharded index path (`<index>/.__N`), 0 for an unsharded one.
 std::size_t
@@ -746,8 +774,8 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			if (const auto index = unsharded_path(path).first; gates_.deleting(index)) {
 				throw engine::Error(engine::errc::not_available, "Index " + repr(index) + " is being deleted: it is not created");
 			}
-			// The root records the index, its entry is listed, then its directory chain and marker are made, all before
-			// the group's row (D3, L3).
+			// The root records the index; its chain and marker, then its listed entry, then the engine's directory are
+			// made, all before the group's row (D3, L3, C1).
 			try {
 				found(path);
 			} catch (...) {
@@ -848,6 +876,9 @@ DatabasePool::set_groups(cluster::Groups& groups)
 	replicas_ = std::make_unique<ReplicaList>(open_replica_io(replicas), repr(replicas), [this](std::function<void()> fn) {
 		replica_work_->post([fn = std::move(fn)](const task::cancel_token&) { fn(); });
 	});
+	if (::stat(replicas.c_str(), &st) == 0) {
+		list_device_ = st.st_dev;
+	}
 	start_replicas();
 	{
 		std::lock_guard<std::mutex> lk(waker_->mtx);
@@ -998,10 +1029,10 @@ DatabasePool::found(const std::string& path)
 		}
 	}
 	if (auto io = marker_io(path)) {
-		if (auto held = read_marker(*io); held && held->state == GroupMarker::State::live) {
+		if (auto held = held_marker(*io, path); held.marker && held.listed && held.marker->state == GroupMarker::State::live) {
 			// A found the crash table resumes: its entry and marker are written, its chain made again if a cut lost it.
 			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
-			return *held;
+			return *held.marker;
 		}
 	}
 	// A group no record names is this node's alone: an id placement never gives, not one the host holds (D5).
@@ -1022,48 +1053,105 @@ DatabasePool::found(const std::string& path)
 }
 
 
+DatabasePool::Held
+DatabasePool::held_marker(kronuz::journal::IO& io, const std::string& path)
+{
+	Held held;
+	try {
+		held.marker = read_marker(io);
+	} catch (const engine::Error& exc) {
+		if (exc.kind != engine::errc::corrupt) {
+			throw;
+		}
+		held.torn = true;
+	}
+	if (!replicas_ || (!held.marker && !held.torn)) {
+		return held;   // no list: every marker counts as listed
+	}
+	const auto here = comparable_path(path, false);
+	const auto names = [&](const ReplicaList::Entry& e) { return e.path == path || comparable_path(e.path, false) == here; };
+	if (held.marker) {
+		const auto entry = replicas_->lookup(held.marker->group);
+		held.listed = entry && names(*entry);
+	} else {
+		// No group to look up: one pass over the list, on this path alone (a cut's leftover, or damage).
+		held.listed = false;
+		replicas_->for_each([&](const ReplicaList::Entry& e) { held.listed = held.listed || names(e); });
+	}
+	return held;
+}
+
+
+std::unique_ptr<kronuz::journal::IO>
+DatabasePool::staging_io(const std::string& path)
+{
+	if (marker_io_) {
+		return marker_io_(path);
+	}
+	return std::make_unique<kronuz::journal::PosixIO>(path, staged_io_options());
+}
+
+
 DatabasePool::Placed
 DatabasePool::place_replica(const std::string& path, const GroupMarker& marker)
 {
-	auto io = marker_io(path);
-	if (auto held = io ? read_marker(*io) : std::nullopt) {
-		if (held->group == marker.group && held->member == marker.member && held->state == GroupMarker::State::live) {
-			// A retry: its entry and marker are written; the chain made whole.
-			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
-			return Placed::again;
+	if (auto io = marker_io(path)) {
+		const auto held = held_marker(*io, path);
+		if (held.torn && held.listed) {
+			read_marker(*io);   // throws its damage: a listed replica's marker fails closed
 		}
-		if (held->state == GroupMarker::State::live || (groups_ != nullptr && groups_->holds(held->group))) {
-			return Placed::path;   // another replica's live marker, or a drop not finished
+		if (held.marker && held.listed) {
+			const auto& m = *held.marker;
+			if (m.group == marker.group && m.member == marker.member && m.state == GroupMarker::State::live) {
+				// A retry: its entry and marker are written; the chain made whole.
+				create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
+				return Placed::again;
+			}
+			if (m.state == GroupMarker::State::live || (groups_ != nullptr && groups_->holds(m.group))) {
+				return Placed::path;   // another replica's live marker, or a drop not finished
+			}
+			// A tombstone whose drop deleted the rows: the path is free.
+			io->remove(GROUP_MARKER);
+			io->sync_directory();
+			if (replicas_) {
+				replicas_->erase(m.group);   // after its marker, as a drop's last step
+			}
+		} else if (held.marker && groups_ != nullptr && groups_->holds(held.marker->group)) {
+			return Placed::path;   // unlisted, yet its group has a row here: not a found's leftover
 		}
-		// A tombstone whose drop deleted the rows: the path is free.
-		io->remove(GROUP_MARKER);
-		io->sync_directory();
-		if (replicas_) {
-			replicas_->erase(held->group);   // after its marker, as a drop's last step
-		}
+		// Unlisted: a found that never answered left it (L3's order, C1); the marker written below replaces it.
 	}
 	if (groups_ != nullptr && groups_->holds(marker.group)) {
 		return Placed::held;   // a row for G with no marker here
 	}
-	// L3: the entry is durable before the marker, so the marker never exists unlisted.
+	// C1: the chain and the marker take plain syncs, then the entry's waited put is the found's one durability point.
+	// macOS full: the list's F_FULLFSYNC flushes the drive's cache with them in it, on the list's device; on another
+	// device, or with no list, the index's own flush follows. Elsewhere fsync is the flush, in both modes.
+	const auto options = staged_io_options();
+	for (const auto& parent : make_index_directory(path, path, directory_ops)) {
+		sync_parent(parent, directory_ops, options);
+	}
+	auto io = staging_io(path);
+	if (!io) {
+		throw std::system_error(std::make_error_code(std::errc::no_such_file_or_directory), "The index's directory " + repr(path));
+	}
+	write_marker(*io, marker);
+#ifdef __APPLE__
+	if (engine::strata::posix_io_options().flush_mode == kronuz::journal::FlushMode::full) {
+		struct stat st;
+		if (!replicas_ || !list_device_ || ::stat(path.c_str(), &st) != 0 || st.st_dev != *list_device_) {
+			io->flush_device();
+		}
+	}
+#endif
 	if (replicas_) {
 		replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);
 	}
-	try {
-		create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
-	} catch (...) {
-		if (replicas_) {
-			replicas_->erase(marker.group);   // no marker was written
-		}
-		throw;
+	// The engine's directory last: one existing means its entry is listed, so an open that finds it never founds.
+	// Its sync rides the create's first flush (macOS full), as the found's own.
+	for (const auto& parent : make_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops)) {
+		sync_parent(parent, directory_ops, options);
 	}
-	if (!io) {
-		io = marker_io(path);
-		if (!io) {
-			throw std::system_error(std::make_error_code(std::errc::no_such_file_or_directory), "The index's directory " + repr(path));
-		}
-	}
-	write_marker(*io, marker);
 	return Placed::written;
 }
 
@@ -1080,7 +1168,7 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 	co_await chores.run(engine::ChoreClass::query, [&] {
 		// A retry: G's live marker is here, and nothing is read.
 		if (auto io = marker_io(path)) {
-			if (const auto held = read_marker(*io); held && held->state == GroupMarker::State::live && held->group == group &&
+			if (const auto held = held_marker(*io, path).marker; held && held->state == GroupMarker::State::live && held->group == group &&
 				held->incarnation == incarnation && held->role == GroupMarker::Role::founder) {
 				place_replica(path, *held);
 				groups_->keep({{group, held->member}});

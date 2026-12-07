@@ -510,11 +510,23 @@ class DatabasePool {
 	// A drop's deletion, in the open of `path` after its close: its `dropping` entry, its tombstone, then the files move
 	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
-	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. The same replica's live marker
-	// is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`; a row for
-	// the group with no marker refuses `held`; else its `pending` entry is durable before the chain and the marker (L3).
+	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. A marker the list does not name
+	// there is a leftover of a found that never answered, and is replaced. Of a listed one: the same replica's live
+	// marker is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`.
+	// A row for the group with no marker refuses `held`. Else the chain and the marker are synced, its `pending` entry's
+	// waited put is the found's one durability point, and the engine's directory comes last (L3, C1).
 	enum class Placed { written, again, path, held };
 	Placed place_replica(const std::string& path, const GroupMarker& marker);
+	// The marker at `path` through `io`, and whether the list names it there; an undecodable one is `torn`.
+	struct Held {
+		std::optional<GroupMarker> marker;
+		bool torn = false;
+		bool listed = true;
+	};
+	Held held_marker(kronuz::journal::IO& io, const std::string& path);
+	// The IO a found stages its marker through: plain-mode syncs, which the list's waited put flushes (C1).
+	std::unique_ptr<kronuz::journal::IO> staging_io(const std::string& path);
+	std::optional<dev_t> list_device_;   // the replica list directory's device, read once at set_groups
 	// The steps past the tombstone: the move, then finish_moved.
 	void move_files(const std::string& path, std::uint64_t group);
 	void finish_moved(const std::string& path, std::uint64_t group);

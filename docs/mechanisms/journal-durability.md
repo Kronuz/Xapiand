@@ -145,11 +145,12 @@ directory and index (strata's group-catalog, D169):
 has one entry in `<journal>.replicas` (`.xapiand/groups.replicas`): its member incarnation, a state and the index
 path, in a `kronuz::journal::Journal` of its own on a `PosixIO` with the flush mode above. Batches carry `put` and
 `erase` records; a checkpoint carries the whole list, sorted by group. The marker stays the replica's truth: the list
-never misses one.
+names every marker whose found answered, and a marker it does not name is a found's leftover, replaced by the next
+found or join at its path.
 
 | Step | Waits | Why |
 |---|---|---|
-| a found's `put pending`, before the directory chain and the marker | yes | the marker never exists unlisted |
+| a found's `put pending`, after its directory chain and marker (plain syncs) and before the engine's `strata` directory | yes | the found's one durability point: on macOS full, the list's `F_FULLFSYNC` flushes the chain and the marker with it (on another device, or with no list, the index's own flush follows); the found answers once all three are durable, and an open that finds `strata` never founds |
 | a drop's `put dropping`, before the tombstone | yes | a tombstone never sits behind `live`, which start keeps unread |
 | `put live` once the group is stored; `erase` after the marker and the empty directories | no | a lost one leaves `pending` or `dropping`, which the start checks against the marker |
 
@@ -166,12 +167,17 @@ every call into the journal or the checkpoint's reader holds the list's one owne
 list's own lock, never while holding it). A lookup that misses the changes waits for at most one batch's barrier, or one
 checkpoint's publish, verification and swap; a waited put's batch waits for a read in flight, an unwaited put or an
 erase for none.
+The found's power cuts (C1): before the put returns, any part of the chain and the marker (its bytes too, on macOS)
+may survive with no entry. Start reads only the list, so it sees none of it; the retried found, or the next found or
+join at the path, reads the marker, finds no entry naming that path for its group (an undecodable marker: one pass over
+the list), and writes its own over it. The `strata` directory exists only past the put, so an open never creates an
+index under an unlisted marker. A listed marker that does not decode fails closed.
 A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.
 
 D5's replica side (docs/design/shard-group-host/join-leave.md) uses the same order. `join_replica` (G, m) puts
-`pending` (waited), makes the chain, writes the joiner's marker and stores the group closed (`Groups::keep`), so the
+`pending` after the chain and the joiner's marker (place_replica, the found's steps), and stores the group closed (`Groups::keep`), so the
 leader's first frame wakes it and its open creates the row; a retry finds its own marker and answers `ok`. When the
 node holds G as another member m0, the join goes on only when the membership the caller read attests m0 gone
 (`member_gone`: `next_incarnation > m0` and no (m0, this node)), after m0's leave; else it refuses `member`.
