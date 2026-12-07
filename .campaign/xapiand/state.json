@@ -9029,6 +9029,19 @@
         "todo": "4ca5737f"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261207-103713-66fa28 261207-103719-6940c3 261207-103725-c4732b 261207-103750-fd982e 261207-103756-cc5824 261207-103802-10c179 261207-103808-6dec5b 261207-103813-371363 261207-103820-112fb5 261207-103828-e4cd14 261207-103839-9ff587 261207-103847-0c7491 261207-103855-926c47 261207-103904-83bb73 (round at strata:9748b770); A1 plain power rows blocked on Detent (Blocked on, 2026-12-07); then launch its correctness review; new): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T13:36:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T13:36:11",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-700",
+      "notice": "skill landed 7f077593d4e1dcd13652b8da75a8e23babd19e7d",
+      "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:c970096 Add accept --deferred for owner-moved findings; agent-campaign:4a18432 Mutant: revert the scripts to main (fails-without evidence only); agent-campaign:7f07759 Restore the scripts after the mutant"
     }
   ],
   "pins": [
