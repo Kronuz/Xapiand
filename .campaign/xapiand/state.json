@@ -41184,6 +41184,8 @@
     "strata-failed-open-count": {
       "accepted": {},
       "after": [],
+      "base": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+      "branch": "quest/xapiand/strata-failed-open-count",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -41197,16 +41199,19 @@
         "test/catalog_stress_test.cc",
         "test/group/group_catalog_test.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-failed-open-count",
       "landed": [],
       "lenses": [],
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "started by force: strata-refound-build changes group_catalog_test.cc at line 324 only (one line); this fix changes the pin helper at 485: disjoint hunks, it merges main cleanly",
       "repo": "../strata",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "strata: the catalog test pins through a request's waiter",
-      "updated": "2026-12-06T22:10:12"
+      "updated": "2026-12-06T22:10:48",
+      "worktree": "../strata-wt/xapiand/strata-failed-open-count"
     },
     "strata-fields": {
       "accepted": {},
