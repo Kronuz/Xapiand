@@ -1,20 +1,33 @@
 # clean-close: journal
 
-State: working: T1 built on cluster's branch (lead's ruling, option 3 built ahead); first local build and tests
+State: blocked on cluster: B51's pin move to strata 7c6f95e2's set (the lead messages when cluster pushes a building pin head); T1 committed at Xapiand:cf44692fd, not pushed (does not link)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-T1 on origin/quest/xapiand/cluster (merged at Xapiand:e1666b313): pins moved to strata 7c6f95e2's set, close_group
-deferred while finishing, `cluster::Groups::stop()` commits the staged closes, manager's "Stop 4", A1/A2 tests in
-tests/test_pool.cc (the probes replaced). Building test_pool locally under quiet light.
+Nothing until cluster's B51 pin head (lead, 2026-12-07: option 1; don't push a head that can't build).
 
-## Next
+## Next (for whoever resumes)
 
-1. Local: test_pool's four clean-close cases; the full xapiand build.
-2. Evidence round: merge cluster again, commit, State ready for review, then A1 fails-without (mutant: close_group
-   with Close::now), A2 fails-without (mutant: strata's close skips its checkpoint loop, a patched copy through
-   FETCHCONTENT_SOURCE_DIR_STRATA), `campaign verify --for A1,A2`, A3's t10 x6 at the head (after timing).
+1. `git -C <wt> fetch origin quest/xapiand/cluster` and merge it. On CMakeLists.txt conflicts take cluster's pin
+   lines if they are strata 7c6f95e2's set (consensus f6bc278, journal a2f10bf, completion 9ca83cc, varint efed272,
+   faultlab 0d1d33d) or newer; keep this branch's otherwise.
+2. Build: `quiet light clean-close 90 ... -- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_FULLY_DISCONNECTED=OFF
+   && ninja -C build -j4 xapiand xapiand_test_pool'` (the cache had FULLY_DISCONNECTED=ON; stale .deps otherwise).
+   At cf44692fd the five touched units compile at the new pins (groups.cc, shard.cc, pool.cc, manager.cc,
+   test_pool.cc; build/objs.log rc 0); only cluster's identity.cc, membership_root.cc and node.cc fail (B51's).
+3. Run locally: `build/bin/xapiand_test_pool clean_close`, `... dirty_close`, `... staged_close` (the four cases:
+   test_a_clean_close_writes_nothing, test_many_clean_closes_write_nothing,
+   test_a_dirty_close_keeps_its_state_through_a_kill, test_a_reopen_after_a_staged_close_keeps_its_write). Not run
+   yet. Expect to check: the journal tree unchanged across a deferred clean close; `Groups::stop()` returning the
+   staged count (2 per round; 32); commit_closes after the loops end (journal's documented form).
+4. Push, then the evidence round: State "ready for review"; A1 `--fails-without --for A1` at a mutant commit whose
+   close_group passes `Close::now` (plain test `xapiand_test_pool clean_close`); A2 `--fails-without --for A2` with
+   `bash tests/test_clean_close_mutant.sh` (strata's close loop skipped, a patched copy via
+   FETCHCONTENT_SOURCE_DIR_STRATA); `campaign verify clean-close --for A1,A2`; A3 `bash tests/test_clean_close_t10.sh`
+   (RUNS=6, light, --build as in job 261207-093557-96eb5e) at the head, `--for A3`; its "A3 stop phases" lines are
+   the after timing, against the before job's.
+5. A4: recheck the note's Status and Files list once the tests pass.
 
 ## Re-check against strata:7c6f95e2 (strata-close-mode, consensus:ba2ab65), 2026-12-07
 
@@ -140,6 +153,9 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   re-check above. After merging master the branch carries no diff to .campaign/xapiand/reviews/ (`git diff
   master HEAD -- .campaign/xapiand/reviews/` is empty), so nothing to revert. T1 is blocked on its files (below).
 
+- Lead (mid-task, no id, 2026-12-07: option 1 on the pin blocker): cluster does B51's pin move at strata
+  7c6f95e2's set (bulk loop owner: Groups, one loop, thread JB); keep T1 here unpushed; merge cluster's building
+  pin head when the lead messages. Done: T1 committed at Xapiand:cf44692fd; the journal hands off (Next).
 - Lead ruling (mid-task, no id, 2026-12-07; quest Decisions at Xapiand:519dfb37a): option 3 built ahead: merge
   cluster's branch, build T1 there, merge cluster before each evidence round; clean-close lands after cluster and
   gets the files then. RoleChanged gap accepted (hunt row). Done: cluster merged (e1666b313); T1 in progress.
@@ -197,16 +213,17 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-Nothing.
+cluster's B51 pin move (consensus f6bc278's transport API in src/cluster: join_detail::replace_file and
+sync_directory over a journal::IO, HostTransport's bulk loops). The lead tracks it.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | none yet; diagnosis probe job 261201-072553-927204 (261201-072538-033c48 cancelled: its filter ran one probe) |
-| A2 | none yet |
-| A3 | none yet |
-| A4 | docs/mechanisms/clean-close.md (design; the implemented version follows the fix) |
+| A1 | none yet (tests at Xapiand:cf44692fd, not built) |
+| A2 | none yet (tests and mutant script at Xapiand:cf44692fd) |
+| A3 | before: job 261207-093557-96eb5e at Xapiand:d44135cf6 (master's src), queued; after: at the head, not submitted |
+| A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
 
