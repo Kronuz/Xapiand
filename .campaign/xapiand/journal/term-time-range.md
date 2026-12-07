@@ -30,13 +30,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261206-220901-098e9b (suite at 0f65009a2, passed) |
+| A2 | 261206-220950-4d59ec (fails-without: master's generate_terms.cc fails test_generate_terms.cc:392 CHECK(refused), 2 of 52 checks; the build itself succeeded) |
+| A3 | CI run at 0f65009a2: success |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Datetime range ends are checked before the time_t cast in generate_terms: an end outside time_t's years
+is refused instead of wrapping. The new test fails at master's generate_terms.cc (2 of 52 checks) and
+passes with the fix (A1 suite). Lead-run fix branch from the 2026-12-06 sweep (origin/fix/term-time-range).
 
 ## Rulings I made
 
