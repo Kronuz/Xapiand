@@ -8140,6 +8140,21 @@
         "todo": "523c35b8"
       },
       "text": "to do, critical path first:\ntodo: land one-draw-base-x (nothing keeps it from landing; listed 5 min): `campaign land one-draw-base-x`\ntodo: land one-draw-cartesian (nothing keeps it from landing; listed 5 min): `campaign land one-draw-cartesian`\ntodo: resume one-draw-prospect (nothing moved it for 66 min: working; new): `campaign status one-draw-prospect`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:15:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:15:19",
+      "by": "campaign",
+      "closed": "clean-close waits on detent:consensus-close-mode; prospect's suite rerun 261206-223818-101c08 is queued",
+      "id": "msg-637",
+      "settles": {
+        "todo": "1ad6cf18"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)': set State ready for review at 16cec668f0b4; new): `campaign status clean-close`, or park it with a reason\ntodo: resume one-draw-prospect (nothing moved it for 72 min: working; listed 5 min): `campaign status one-draw-prospect`, or park it with a reason"
     }
   ],
   "quests": {
