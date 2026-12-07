@@ -5,32 +5,37 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A `close(now)` that arrives while a `close(deferred)` of the same group is in flight returns only when
+the close's table record is committed, as consensus's rule for joined closes says (consensus:ba2ab65):
+the now request upgrades the close in flight. Today it returns with the record only staged
+(strata-close-mode review finding F1, probe p4 in .campaign/xapiand/reviews/strata-close-mode-correctness.md).
+The comment at group.hh:379-381 and docs/mechanisms/group-close.md:34 then describe what the code does.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A race test starts a deferred close, then a close(now) of the same group before the first
+  returns, and reads after the second returns that the table record is committed (by value: the
+  table holds it after a kill -9 with no `commit_closes()`). A `--fails-without` job at strata-close-mode's
+  landed code fails it.
+- A2 The suite passes at the landed head (`campaign verify --for A2`); [ci] strata's CI is green on
+  every platform, sanitizers included.
+- A3 [artifact] docs/mechanisms/group-close.md states the joined-close rule as built.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+`group::close(Close::now)` returns with the close committed, whether or not another close of the
+group is in flight. No other caller changes.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-07): F1 of strata-close-mode's review is fixed as the code's behavior, not by changing
+  the comment: consensus's rule is that joined closes take now, and the stop's batching relies on a now
+  close meaning committed.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The upgrade, A1-A3 (implementation, strong, high).
