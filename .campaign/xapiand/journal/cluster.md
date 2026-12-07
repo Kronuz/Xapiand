@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (step 5 round 47: the replica list L1-L8, L-T1..L-T4, C2, C1 at Xapiand:92d26ee1b; D5's calls are the next contributor's).
+State: waiting on jobs 261207-060246-477623 (tests), mutants 261207-060248-3afd61 060250-0be1bb 060253-e3d495 060256-363901 060259-99f54c 060302-664eff 060305-47e64f 060308-d4dbae 060310-c61b87, C1 060337-172fc6 060410-e8c33e 060415-58628e 060420-00799e (head) 060442-b3e5ae 060445-0bcbee 060447-1cc6f6 060450-c14a2b (master) (round 47 at Xapiand:8cc96397c).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -15,6 +15,15 @@ D5's calls are left for the next contributor (scope rule: the whole is past ~300
   harness/cluster/found_bench.cc (C1; a job copies it to tests/test_found_bench.cc at master and at head).
 - Local (quiet light, not evidence): test_replica_list 32 checks, test_index_delete 595 (38 power cuts),
   test_pool 2672, test_node 3434, async_check unclassified 0.
+- Jobs at Xapiand:8cc96397c (all `--quest cluster`): A15 tests 261207-060246-477623 (replica_list, index_delete,
+  pool, node); mutants `--fails-without` (harness/cluster/replica_list_mutants.sh NAME): lt1-marker-first
+  060248-3afd61, lt1-tombstone-first 060250-0be1bb, lt1-erase-first 060253-e3d495, lt2-reads-markers 060256-363901,
+  lt2-walks 060259-99f54c, lt3-corruption-skipped 060302-664eff, lt4-skips-merge 060305-47e64f, lt4-drops-tail
+  060308-d4dbae, c2-start-stops 060310-c61b87 (all nine failed locally as required). C1 strict, `N CONCURRENCY` x3
+  runs: head plain 200x1 060337-172fc6, plain 512x64 060410-e8c33e, full 40x1 060415-58628e, full 256x64
+  060420-00799e; master (bench copied by --ref) 060442-b3e5ae, 060445-0bcbee, 060447-1cc6f6, 060450-c14a2b, after
+  the head jobs so the slot rebuilds once. Local smoke (light, loaded, not evidence): head plain 67/s x1, 249/s x64;
+  full 2.2/s x1.
 - Where D5's calls start (next contributor): docs/design/shard-group-host/join-leave.md, found/join/leave/members.
   The list's API they use: `ReplicaList::put({group, member, pending, path}, true)` before a join's marker,
   `put dropping` before a leave's tombstone, `erase` after; `DatabasePool::found` (pool.cc) is the local found's
