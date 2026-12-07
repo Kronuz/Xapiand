@@ -46,4 +46,6 @@ namespace Datetime {
 	tm_t DatetimeParser(const MsgPack& value);
 	double time_to_double(const MsgPack& _time);
 	double timedelta_to_double(const MsgPack& timedelta);
+	// A timestamp's date; DatetimeError when it names no year from 1 to INT_MAX (or is NaN).
+	tm_t timestamp_to_tm(double timestamp);
 }
