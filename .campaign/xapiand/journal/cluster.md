@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261207-014545-c5424b 261207-014553-39a794 261207-014557-e9b65b 261207-014600-45d185 261207-014610-2fcc42 (step 5 design: the start store's cost); then "ready for design check".
+State: ready for design check (step 5: start-store.md and join-leave.md; the start store's Cost is filled from the finished jobs; Q6-Q10 are the lead's).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -19,7 +19,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Jobs: 261207-014545-c5424b tree 200k (light), 261207-014553-39a794 walk 200k (strict, after it),
   261207-014557-e9b65b list 1M (strict), 261207-014600-45d185 list 4M (strict), 261207-014610-2fcc42 removes the
   tree (after the walk; if the walk fails, `harness/cluster/start_store_bench.sh clean 200000` by hand).
-- Next: fill start-store.md's Cost from the jobs, commit, State "ready for design check", stop.
+- Jobs done at Xapiand:7aab648f6 on host kronuz (Intel i9-9980HK MacBook), strict holds: walk 200k start 76.0 s
+  (380 us/index: 102.8 listing + 283.4 marker read); list start 0.041 s at 1M, 0.170 s at 4M (0.040-0.042 us per
+  replica); wake lookup p50 27-30 us, p99 37-68 us; checkpoint 46 B/index; a found's extra append 0.63 ms plain,
+  63 ms full (1.0 ms per put in a batch of 64). Projected: the walk at 1M (380 s) and 4M (1,520 s), the list at
+  200k (8 ms). Calibration numbers not used. The tree's removal 261207-014610-2fcc42 never ran; the lead requeued
+  it as 261207-035445-b9c3ed (reads skipped); the 200k tree still stands in ~/.scratch/xapiand.
+- Next: the lead's design check; Q6-Q10 stay open.
 
 2026-12-07 (45, after the lead's msg: round 45 green): A15 rows recorded (tests 261207-002935-22d565 passed, mutant
   261207-002939-bd532c failed as required, CI run 47780883759 at Xapiand:8a2259644 green on every row). Merged master

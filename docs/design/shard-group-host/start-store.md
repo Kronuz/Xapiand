@@ -145,14 +145,86 @@ start naming the file, as journal does for any log; its remedy is Q8.
 
 ## Cost
 
-One thread, the bench `harness/cluster/start_store_bench.{cc,sh}`, journal:cf2bebb, on the
-Intel i9-9980HK MacBook (APFS, 16 threads, 32 GB). The paths are `tenantNNNNNN/indexNNNN`
-(22 bytes, two levels). *Before* is the start as built at Xapiand:7a963cd2b: `indexes_under`
-copied from `pool.cc:610-629`, plus one marker read per index (what D8's start needs on top). *After*
-is the list of L1 to L6. Warm cache: a cold start pays the walk's directory reads from disk on top,
-the list one sequential read.
+One thread, the bench `harness/cluster/start_store_bench.{cc,sh}` (Xapiand:7aab648f6), journal:cf2bebb,
+on host `kronuz`: the Intel i9-9980HK MacBook (APFS, 16 threads, 32 GB). Every job is at
+Xapiand:7aab648f6 and ran under a `strict` hold in the slot `xapiand-cluster` (quiet: "strict
+drains: no core split here", so each ran alone); the tree's setup ran under `light`. The paths are
+`tenantNNNNNN/indexNNNN` (22 bytes, two levels). *Before* is the start as built at
+Xapiand:7a963cd2b: `indexes_under` copied from `pool.cc:610-629`, plus one marker read (51 B) per
+index, what D8's start needs on top. *After* is the list of L1 to L6.
 
-COST_TABLE
+| Job | What | Hold |
+|---|---|---|
+| 261207-014545-c5424b | built the bench; made the walk's tree of 200,000 indexes (setup 55.7 s) | light, 30 min |
+| 261207-014553-39a794 | walk, 200,000 indexes, 3 runs (the before) | strict, 10 min |
+| 261207-014557-e9b65b | list, 1,000,000 replicas, 2 runs (the after) | strict, 10 min |
+| 261207-014600-45d185 | list, 4,000,000 replicas, 2 runs (the after) | strict, 10 min |
+
+The tree's removal (261207-014610-2fcc42) never ran (the slot moved first: "the command did not run"), and
+the lead requeued it as 261207-035445-b9c3ed. That job reads `skipped` at the time of writing
+("a job it runs after did not succeed"), so the tree `~/.scratch/xapiand/start-store-tree-200000`
+still stands; `start_store_bench.sh clean 200000` removes it.
+
+**Before: the walk (measured at 200,000 indexes; 1M and 4M are projected).** The tree was made
+46 minutes before the walk, other jobs ran between, and no cache was dropped: the first run
+equals the later two, so the cost is not a cold-cache effect the repeats hid.
+
+| Per index | run 0 | run 1 | run 2 | median |
+|---|---|---|---|---|
+| `indexes_under` (the walk's stats and listings) | 102.8 us | 96.0 us | 107.0 us | 102.8 us |
+| One marker read | 283.5 us | 283.4 us | 273.1 us | 283.4 us |
+| Start, at 200,000 indexes | 77.2 s | 75.9 s | 76.0 s | 76.0 s (380 us/index) |
+
+The walk's peak RSS is 29,224 KiB (150 B/index, the found paths). The walk's cost is linear in
+the indexes, so the start at 1,000,000 is projected at 380 s (6.3 min) and at 4,000,000 at
+1,520 s (25 min). The projection holds the 200,000-index rate, so it does not charge a larger
+tree's deeper directory cache pressure: a lower bound.
+
+**After: the list (measured at 1,000,000 and 4,000,000 replicas; 200,000 is projected).** The
+checkpoint holds every replica; the tail is what L6 allows before the next checkpoint,
+max(4,096, N/64) changes: 15,625 at 1M, 62,500 at 4M. The start is `recover` of the checkpoint
+and the tail, with no marker read and no directory listed.
+
+| | 1,000,000 | 4,000,000 |
+|---|---|---|
+| Checkpoint bytes per index | 46 | 46 |
+| Start (recover), run 0 / run 1 | 0.0404 s / 0.0414 s | 0.1708 s / 0.1691 s |
+| Start per replica (checkpoint plus tail) | 0.040 / 0.041 us | 0.042 / 0.042 us |
+| Wake lookup p50 / p99, run 0 | 26.9 us / 37.1 us | 29.0 us / 68.0 us |
+| Wake lookup p50 / p99, run 1 | 28.4 us / 38.3 us | 30.2 us / 61.9 us |
+| Tail memory per replica | 2.08 B (about 135 B per tail change) | 2.08 B |
+| RSS growth over the two recovers | 4,176 KiB | 14,340 KiB |
+| A checkpoint on a worker: encode + publish | 0.220 + 0.041 s | 0.928 + 0.202 s |
+
+The wake lookups are 20,000 random groups of the checkpoint and the tail per run, each found at
+its path. The start scales with the replicas (0.040 us each at 1M, 0.042 us at 4M), so at
+200,000 it is projected at about 8 ms.
+
+**Start time, before and after.**
+
+| Replicas | Walk (before) | List (after) | Shorter by |
+|---|---|---|---|
+| 200,000 | 76.0 s, measured | about 8 ms, projected | about 9,500 times |
+| 1,000,000 | about 380 s, projected | 0.041 s, measured | about 9,300 times |
+| 4,000,000 | about 1,520 s, projected | 0.170 s, measured | about 8,900 times |
+
+A start's two sides are never measured at one size: the walk's tree took 55.7 s of setup at
+200,000 (2.5 ms per index) to make, so 1M would not fit a setup job. Each ratio therefore sets a
+measured figure against a projected one, and carries the linear projection's error.
+
+**What a found pays, per index (flush mode `plain` / `full`).** The list adds one durable append
+before the marker, which the marker's own write (a file, a rename, two syncs) does not replace.
+The same two runs, at 1M and 4M:
+
+| | `plain` | `full` |
+|---|---|---|
+| Append of one `put`, p50 / p99 | 0.626 / 0.841 ms (1M); 0.623 / 0.950 ms (4M) | 63.1 / 79.0 ms (1M); 65.2 / 99.1 ms (4M) |
+| Marker write, p50 / p99 | 0.374 / 0.528 ms (1M); 0.368 / 0.557 ms (4M) | 41.9 / 57.8 ms (1M); 42.3 / 63.3 ms (4M) |
+| Per `put` in a batch of 64, p50 / p99 | 9.0 / 10.4 us (1M); 9.2 / 13.8 us (4M) | 1.00 / 1.02 ms (1M); 1.01 / 1.03 ms (4M) |
+
+A found alone at `full` pays the append (63 ms) on top of the marker (42 ms); founds that coalesce
+into a batch of 64 pay 1.0 ms each. The `plain` rows had 2,000 rounds and the `full` rows 160.
+These do not depend on the list's size: both jobs agree.
 
 ## Tests
 
