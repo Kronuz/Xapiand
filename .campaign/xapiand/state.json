@@ -10477,7 +10477,8 @@
         "docs/design/shard-group-host/**",
         "tests/test_shard_group.cc",
         "tests/test_index_delete.cc",
-        "docs/mechanisms/journal-durability.md"
+        "docs/mechanisms/journal-durability.md",
+        "tests/test_index_delete_node.cc"
       ],
       "history": [
         {
@@ -10805,7 +10806,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-06T22:03:45",
+      "updated": "2026-12-06T22:05:25",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
