@@ -31,7 +31,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261206-220901-098e9b (suite at 0f65009a2, passed) |
-| A2 | 261206-220950-4d59ec (fails-without: master's generate_terms.cc fails test_generate_terms.cc:392 CHECK(refused), 2 of 52 checks; the build itself succeeded) |
+| A2 | 261207-002245-e3b26c (fails-without at 217582c0b, also 261206-220950-4d59ec at 0f65009a2: master's generate_terms.cc fails test_generate_terms.cc:392 CHECK(refused), 2 of 52 checks; the build itself succeeded) |
 | A3 | CI run at 0f65009a2: success |
 
 ## Result
