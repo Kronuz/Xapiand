@@ -247,6 +247,64 @@ struct ColdReply {
 	bool operator==(const ColdReply&) const = default;
 };
 
+// found, replica_join, leave and members (D5, docs/design/shard-group-host/join-leave.md, "The calls"): a shard
+// group's replica founded, joined or left on the node called, and a group's committed membership asked of its
+// leader, which answers not_leader naming the leader it knows. Each call is idempotent.
+struct ShardMembership {
+	std::uint64_t index = 0;                                       // the committed membership's log index
+	std::vector<std::pair<std::uint64_t, std::uint64_t>> members;  // (member incarnation, node), each once
+	std::uint64_t next_incarnation = 0;                            // the next member incarnation it gives
+	bool operator==(const ShardMembership&) const = default;
+};
+struct FoundRequest {
+	std::string path;              // the index, relative to the data directory
+	std::uint64_t group = 0, incarnation = 0;  // the shard's group and incarnation, as the record names them
+	std::uint64_t root_index = 0;  // the root index the caller read the record at
+	std::string encode() const;
+	static FoundRequest decode(std::string_view bytes);
+	bool operator==(const FoundRequest&) const = default;
+};
+struct ReplicaJoinRequest {
+	std::string path;
+	std::uint64_t group = 0, incarnation = 0;
+	std::uint64_t member = 0;      // the joiner's member incarnation: the membership's next_incarnation
+	ShardMembership membership;    // the committed membership the caller read
+	std::string encode() const;
+	static ReplicaJoinRequest decode(std::string_view bytes);
+	bool operator==(const ReplicaJoinRequest&) const = default;
+};
+struct LeaveRequest {
+	std::uint64_t group = 0, member = 0;
+	std::uint64_t index = 0;       // the committed membership's index that removed it
+	std::string encode() const;
+	static LeaveRequest decode(std::string_view bytes);
+	bool operator==(const LeaveRequest&) const = default;
+};
+struct MembersRequest {
+	std::uint64_t group = 0;
+	std::string encode() const;
+	static MembersRequest decode(std::string_view bytes);
+	bool operator==(const MembersRequest&) const = default;
+};
+struct MembersAnswer {
+	ShardMembership membership;
+	std::string encode() const;
+	static MembersAnswer decode(std::string_view bytes);
+	bool operator==(const MembersAnswer&) const = default;
+};
+// found's, replica_join's and leave's answer: `ok` (founded or joined), `done` (left, or nothing to leave), or a
+// refusal: `path` (another group's live marker there), `held` (a row for the group with no marker), `record` (the
+// root's record does not name this node a voter at or past the index), `unknown` (no root answer), `member` (this
+// node holds the group as another member the membership does not attest gone).
+struct ReplicaAnswer {
+	enum class Outcome : std::uint8_t { ok = 0, done, path, held, record, unknown, member };
+	Outcome outcome = Outcome::unknown;
+	std::string encode() const;
+	static ReplicaAnswer decode(std::string_view bytes);
+	bool operator==(const ReplicaAnswer&) const = default;
+};
+const char* name(ReplicaAnswer::Outcome o) noexcept;
+
 // A served call's envelope as T, or nullopt once the call is answered bad_request.
 template <class T> std::optional<T> request(ServerCall& call) {
 	try {

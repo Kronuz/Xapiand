@@ -70,6 +70,10 @@ std::string_view name(Method m) noexcept {
 		case Method::join: return "join";
 		case Method::departure: return "departure";
 		case Method::cold: return "cold";
+		case Method::found: return "found";
+		case Method::replica_join: return "replica_join";
+		case Method::leave: return "leave";
+		case Method::members: return "members";
 	}
 	return "unknown";
 }

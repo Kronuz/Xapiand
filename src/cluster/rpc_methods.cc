@@ -532,6 +532,149 @@ DepartureAnswer DepartureAnswer::decode(std::string_view bytes) {
 	});
 }
 
+namespace {
+
+MsgPack membership_of(const ShardMembership& s) {
+	MsgPack m = MsgPack::MAP();
+	m["i"] = s.index;
+	MsgPack a = MsgPack::ARRAY();
+	for (const auto& [member, node] : s.members) {
+		a.push_back(member);
+		a.push_back(node);
+	}
+	m["m"] = std::move(a);
+	m["x"] = s.next_incarnation;
+	return m;
+}
+ShardMembership membership_of(const MsgPack& m) {
+	ShardMembership s;
+	s.index = u64(at(m, "i"));
+	const auto flat = ids(at(m, "m"));
+	if (flat.size() % 2 != 0)
+		throw Malformed("shard rpc: a membership's members are (incarnation, node) pairs");
+	for (std::size_t k = 0; k < flat.size(); k += 2)
+		s.members.emplace_back(flat[k], flat[k + 1]);
+	s.next_incarnation = u64(at(m, "x"));
+	return s;
+}
+
+} // namespace
+
+std::string FoundRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["p"] = path;
+	m["g"] = group;
+	m["c"] = incarnation;
+	m["r"] = root_index;
+	return m.serialize();
+}
+FoundRequest FoundRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		FoundRequest r;
+		r.path = str(at(m, "p"));
+		r.group = u64(at(m, "g"));
+		r.incarnation = u64(at(m, "c"));
+		r.root_index = u64(at(m, "r"));
+		return r;
+	});
+}
+
+std::string ReplicaJoinRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["p"] = path;
+	m["g"] = group;
+	m["c"] = incarnation;
+	m["n"] = member;
+	m["s"] = membership_of(membership);
+	return m.serialize();
+}
+ReplicaJoinRequest ReplicaJoinRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		ReplicaJoinRequest r;
+		r.path = str(at(m, "p"));
+		r.group = u64(at(m, "g"));
+		r.incarnation = u64(at(m, "c"));
+		r.member = u64(at(m, "n"));
+		r.membership = membership_of(at(m, "s"));
+		return r;
+	});
+}
+
+std::string LeaveRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["g"] = group;
+	m["n"] = member;
+	m["i"] = index;
+	return m.serialize();
+}
+LeaveRequest LeaveRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		LeaveRequest r;
+		r.group = u64(at(m, "g"));
+		r.member = u64(at(m, "n"));
+		r.index = u64(at(m, "i"));
+		return r;
+	});
+}
+
+std::string MembersRequest::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["g"] = group;
+	return m.serialize();
+}
+MembersRequest MembersRequest::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		MembersRequest r;
+		r.group = u64(at(m, "g"));
+		return r;
+	});
+}
+
+std::string MembersAnswer::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["s"] = membership_of(membership);
+	return m.serialize();
+}
+MembersAnswer MembersAnswer::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		MembersAnswer r;
+		r.membership = membership_of(at(m, "s"));
+		return r;
+	});
+}
+
+std::string ReplicaAnswer::encode() const {
+	MsgPack m = MsgPack::MAP();
+	m["o"] = std::uint64_t(outcome);
+	return m.serialize();
+}
+ReplicaAnswer ReplicaAnswer::decode(std::string_view bytes) {
+	return strictly([&] {
+		const auto m = root(bytes);
+		ReplicaAnswer r;
+		r.outcome = Outcome(u64(at(m, "o"), std::uint64_t(Outcome::member)));
+		return r;
+	});
+}
+
+const char* name(ReplicaAnswer::Outcome o) noexcept {
+	switch (o) {
+		case ReplicaAnswer::Outcome::ok: return "ok";
+		case ReplicaAnswer::Outcome::done: return "done";
+		case ReplicaAnswer::Outcome::path: return "path";
+		case ReplicaAnswer::Outcome::held: return "held";
+		case ReplicaAnswer::Outcome::record: return "record";
+		case ReplicaAnswer::Outcome::unknown: return "unknown";
+		case ReplicaAnswer::Outcome::member: return "member";
+	}
+	return "unknown";
+}
+
 const char* name(DepartureAnswer::State s) noexcept {
 	switch (s) {
 		case DepartureAnswer::State::active: return "active";

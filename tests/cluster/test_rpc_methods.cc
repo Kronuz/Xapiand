@@ -83,6 +83,19 @@ void test_codec() {
 	using Cold = rpc::ColdReply::Answer;
 	for (const auto a : {Cold::accepted, Cold::stale, Cold::wait})
 		CHECK(rpc::ColdReply::decode(rpc::ColdReply{a}.encode()) == rpc::ColdReply{a});
+	// D5's calls (join-leave.md, "The calls").
+	const rpc::ShardMembership ms{max64, {{1, 3}, {4, max64}}, 5};
+	const rpc::FoundRequest fr{"twitter/user/.__2", max64, 7, max64};
+	CHECK(rpc::FoundRequest::decode(fr.encode()) == fr);
+	const rpc::ReplicaJoinRequest jr{"twitter/user", 9, 1, 5, ms};
+	CHECK(rpc::ReplicaJoinRequest::decode(jr.encode()) == jr);
+	CHECK((rpc::ReplicaJoinRequest::decode(rpc::ReplicaJoinRequest{}.encode()) == rpc::ReplicaJoinRequest{}));
+	CHECK((rpc::LeaveRequest::decode(rpc::LeaveRequest{9, max64, 12}.encode()) == rpc::LeaveRequest{9, max64, 12}));
+	CHECK((rpc::MembersRequest::decode(rpc::MembersRequest{max64}.encode()) == rpc::MembersRequest{max64}));
+	CHECK(rpc::MembersAnswer::decode(rpc::MembersAnswer{ms}.encode()) == rpc::MembersAnswer{ms});
+	using Outcome = rpc::ReplicaAnswer::Outcome;
+	for (const auto o : {Outcome::ok, Outcome::done, Outcome::path, Outcome::held, Outcome::record, Outcome::unknown, Outcome::member})
+		CHECK(rpc::ReplicaAnswer::decode(rpc::ReplicaAnswer{o}.encode()) == rpc::ReplicaAnswer{o});
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
 	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
@@ -121,6 +134,10 @@ void test_malformed() {
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 3}, {"n", 2}, {"f", 2}}).serialize()));             // force not 0 or 1
 	CHECK(malformed<rpc::DepartureAnswer>(MsgPack({{"s", 5}, {"g", 0}, {"r", ""}}).serialize()));             // no such state
 	CHECK(malformed<rpc::ColdReply>(MsgPack({{"a", 3}}).serialize()));                                     // no such answer
+	CHECK(malformed<rpc::ReplicaAnswer>(MsgPack({{"o", 7}}).serialize()));                                 // no such outcome
+	CHECK(malformed<rpc::MembersAnswer>(MsgPack({{"s", {{"i", 1}, {"m", {1, 2, 3}}, {"x", 4}}}}).serialize()));  // a member without its node
+	CHECK(malformed<rpc::ReplicaJoinRequest>(MsgPack({{"p", "a"}, {"g", 1}, {"c", 1}, {"n", 2}}).serialize()));  // no membership
+	CHECK(malformed<rpc::FoundRequest>(MsgPack({{"p", 1}, {"g", 1}, {"c", 1}, {"r", 1}}).serialize()));  // a path that is not a string
 	CHECK(malformed<rpc::Relayed>(MsgPack::ARRAY().serialize()));                 // not a map
 	CHECK(malformed<rpc::Relayed>(MsgPack({{"v", "PUT"}}).serialize()));          // missing keys
 	auto wrong = MsgPack::unserialize(good);
@@ -148,7 +165,8 @@ void test_malformed() {
 
 	const std::string seeds[] = {good, answer().encode(), stats_request().encode(), stats_answer().encode(),
 								 search_request().encode(), search_answer().encode(), rpc::Keepalive{}.encode(),
-								 rpc::DirectoryAnswer{7, {{1, "a:1", std::string(32, 'p')}, {2, "b:2", std::string(32, 'q')}}}.encode()};
+								 rpc::DirectoryAnswer{7, {{1, "a:1", std::string(32, 'p')}, {2, "b:2", std::string(32, 'q')}}}.encode(),
+								 rpc::ReplicaJoinRequest{"a", 1, 1, 2, {1, {{1, 2}}, 2}}.encode()};
 	std::mt19937_64 random(20261120);
 	std::size_t escaped = 0;
 	for (int i = 0; i < 20000; ++i) {
@@ -168,7 +186,9 @@ void test_malformed() {
 				   !decodes_or_malformed<rpc::InfoAnswer>(b) + !decodes_or_malformed<rpc::Keepalive>(b) +
 				   !decodes_or_malformed<rpc::KeepaliveAnswer>(b) + !decodes_or_malformed<rpc::DirectoryRequest>(b) +
 				   !decodes_or_malformed<rpc::DirectoryAnswer>(b) + !decodes_or_malformed<rpc::PlacementRequest>(b) +
-				   !decodes_or_malformed<rpc::PlacementAnswer>(b);
+				   !decodes_or_malformed<rpc::PlacementAnswer>(b) + !decodes_or_malformed<rpc::FoundRequest>(b) +
+				   !decodes_or_malformed<rpc::ReplicaJoinRequest>(b) + !decodes_or_malformed<rpc::LeaveRequest>(b) +
+				   !decodes_or_malformed<rpc::MembersAnswer>(b) + !decodes_or_malformed<rpc::ReplicaAnswer>(b);
 	}
 	CHECK_EQ(escaped, 0u);
 }

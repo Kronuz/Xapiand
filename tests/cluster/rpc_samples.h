@@ -75,7 +75,7 @@ inline cluster::rpc::SearchRequest search_request() {
 inline cluster::rpc::SearchAnswer search_answer() { return {std::string("\x00\x01partial\xff", 10), 40, {8}}; }
 
 // The decoders the fuzz target picks among by its first byte, and one encoded envelope of each.
-constexpr unsigned decoders = 19;
+constexpr unsigned decoders = 25;
 inline std::vector<std::string> envelopes() {
 	return {relayed().encode(),
 			answer().encode(),
@@ -95,7 +95,13 @@ inline std::vector<std::string> envelopes() {
 			cluster::rpc::DepartureRequest{cluster::rpc::DepartureRequest::Op::remove, max64, true}.encode(),
 			cluster::rpc::DepartureAnswer{cluster::rpc::DepartureAnswer::State::refused, max64, "number_of_replicas: twitter"}.encode(),
 			cluster::rpc::ColdRequest{max64, max64}.encode(),
-			cluster::rpc::ColdReply{cluster::rpc::ColdReply::Answer::stale}.encode()};
+			cluster::rpc::ColdReply{cluster::rpc::ColdReply::Answer::stale}.encode(),
+			cluster::rpc::FoundRequest{"twitter/user/.__2", max64, 7, max64}.encode(),
+			cluster::rpc::ReplicaJoinRequest{"twitter/user", 9, 1, 5, {max64, {{1, 3}, {4, max64}}, 5}}.encode(),
+			cluster::rpc::LeaveRequest{9, max64, 12}.encode(),
+			cluster::rpc::MembersRequest{max64}.encode(),
+			cluster::rpc::MembersAnswer{{3, {{1, 2}}, 2}}.encode(),
+			cluster::rpc::ReplicaAnswer{cluster::rpc::ReplicaAnswer::Outcome::member}.encode()};
 }
 
 } // namespace rpc_samples
