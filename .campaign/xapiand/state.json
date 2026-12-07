@@ -42652,7 +42652,9 @@
         "test/group/group_close_mode_test.cc",
         "test/group/CMakeLists.txt",
         "CMakeLists.txt",
-        "docs/mechanisms/group-close.md"
+        "docs/mechanisms/group-close.md",
+        "test/group/lifetime_test.cc",
+        "test/group/group_catalog_test.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-close-mode",
       "landed": [],
@@ -42662,12 +42664,11 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "prefix landed (strata:73b803e1); landing with main merged",
       "repo": "../strata",
       "risk": "high",
       "status": "review",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T06:33:30",
+      "updated": "2026-12-07T08:42:48",
       "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
