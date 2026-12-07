@@ -28757,6 +28757,8 @@
     "one-draw-compressors": {
       "accepted": {},
       "after": [],
+      "base": "e6404e18b22dc664a5f1bd7236cfebcfb5be19a2",
+      "branch": "quest/xapiand/one-draw-compressors",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28772,6 +28774,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-compressors",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28779,9 +28782,10 @@
       "provides": [],
       "repo": "../compressors",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "compressors: one random draw per statement",
-      "updated": "2026-12-06T21:58:32"
+      "updated": "2026-12-06T21:58:37",
+      "worktree": "../compressors-wt/xapiand/one-draw-compressors"
     },
     "one-draw-sortable": {
       "accepted": {},
