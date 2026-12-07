@@ -29017,18 +29017,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-datetime",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:25:18",
+          "ci": {
+            "commit": "758269f52ae3b2c5421f2565cd414e502598cd10",
+            "runs": [
+              47760344897
+            ]
+          },
+          "commit": "758269f52ae3b2c5421f2565cd414e502598cd10",
+          "criteria": {
+            "A1": "261206-215947-d03d81",
+            "A2": "CI green at 758269f52ae3"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "758269f52ae3b2c5421f2565cd414e502598cd10",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215947-d03d81",
+              "level": "light",
+              "seconds": 60.9,
+              "state": "done",
+              "what": "one-draw-datetime check suite at 758269f52ae3"
+            }
+          ],
+          "final": true,
+          "from": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+          "reason": "",
+          "tested": "758269f52ae3b2c5421f2565cd414e502598cd10"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../datetime",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "datetime: one random draw per statement",
-      "updated": "2026-12-06T21:59:39",
-      "worktree": "../datetime-wt/xapiand/one-draw-datetime"
+      "updated": "2026-12-06T22:25:21",
+      "worktree": ""
     },
     "one-draw-htm": {
       "accepted": {},
