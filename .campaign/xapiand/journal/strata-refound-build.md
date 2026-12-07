@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: working: T2 resumed on journal a2f10bf (main merged at strata:56346aa7); the marker-flush question (msg-684) first, then A1 plain power rows, then A2/A3
+State: working: msg-684 answered by measurement (journal Doing); the old group's artifact failures under plain power cuts next, then A1-A4 evidence
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,26 +70,44 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
 
 ## Doing
 
-Session 2026-12-07 (after the reset): main (close mode, strata:7c6f95e2) merged at strata:56346aa7,
-group.hh auto-merged (open/close take `cs::Close`; the re-found's close keeps `Close::now`, so the
-host's table records the close before the marker). Now: the msg-684 Decision (the marker's
-device flushes), measured over seeds 1-41 of `crash plain power`, annotated per cut.
-- strata:fef3766d: `close-cut` (a plain close alone, no re-found, then a power cut) and the sweep's
-  `seed=N[-M]` with each failed restart naming the marker and both ids' host status.
-- close-cut 32 seeds x {two, one disk} (local, quiet light): the group is `lost` (status 3, damaged
-  shard) after 7/32 two-disk and 3/32 one-disk cuts at journal a2f10bf, the same at Detent's
-  416c509; 0/64 when both devices are flushed after the close; 0/128 with journal's close commit
-  ordered (scratch clone of 416c509, `close_into_table`'s `commit(groups, Order::ordered)`).
-- strata:7d5118b3: the 9 aborting seeds (msg-684 hunt row) were strata's: `write_marker` synced
-  `rf.tmp` and renamed it with no ordering point, so a plain cut kept a torn `rf` and the boot's
-  `read_marker` threw `corrupt_refound_marker` uncaught (seed 7, two power distinct, index cut 17).
-  Now an ordering point (`order_files_and_directory`) before the rename; `marker-cut` (64 seeds,
-  576 cuts) none torn; mutant `marker-unordered` killed locally.
-- With the close ordered, the remaining marker-0 failures read "strata's durable head P_H below the
-  recovered log's base ... the index is older than the journal": the close's table record (log
-  forgotten through P_b) durable while strata's commit at P_b sat in the index device's cache.
-  Fix in progress: the close's checkpoints flush the index device after strata's commit too
-  (`flush_around_commits`), so the close record never forgets a log the index lacks.
+Session 2026-12-07 (after the reset). Commits (strata): 56346aa7 main merged (close mode; group.hh
+auto-merged, the re-found's close keeps `Close::now`; 31 group ctests pass locally), fef3766d
+close-cut and the seeded sweep, 7d5118b3 the marker's ordering point, 9748b770 the index flush
+after the close's commits, split cuts, `points` (C3), docs.
+
+msg-684 Decision (the marker's device flushes), measured locally (quiet light), `crash seed=1-41
+plain power` (16 configs x 41 seeds), each failed restart annotated [marker, old id status, target
+status]; scratch builds of journal 416c509 (Detent's delete fix) and of 416c509 with
+`close_into_table`'s `commit(groups, Order::ordered)` (one line, "close-ordered"):
+
+| journal | FAIL | "holds no group" (marker 0 / 1) | old group's open fails (artifact, missing file) |
+|---|---|---|---|
+| a2f10bf | 2,250 | 1,182 (412 / 770) | 1,068 |
+| 416c509 | 1,532 | 464 (412 / 52) | 1,068 |
+| 416c509 + ordered close | 748 | 0 | 748 |
+
+1. The 'marker 0' refusals are journal's plain close, not the marker: status 3 incarnation 0 is a
+   damaged table shard (`Host::commit` with `Order::none` renames `.pending` over bytes still in
+   the drive's cache). `close-cut` reproduces it with no re-found: a plain close, then a power
+   cut, leaves the group lost in 7/32 two-disk and 3/32 one-disk seeds at a2f10bf and at
+   416c509; 0/64 when both devices are flushed after the close; 0/128 with the close ordered.
+   One-disk cuts tear too, where the marker's flush already covers the journal's device: no flush
+   at the marker reaches a cut inside the close. Ask (Blocked on): journal's close commit ordered.
+2. One device suffices at the marker for the journal's side: after the marker the old group reads
+   closed, or released when a cut lost the close record, and both go forward (Lifecycle, Marked).
+3. But the index needs a flush earlier: each drive orders only its own cache. New `split` cuts
+   (only the cut device loses its cache) on 416c509 + ordered close, seeds 1-41: 864 "index older
+   than the journal" refusals without an index flush after the close's strata commit (the
+   journal's close record forgot the log through P_b, the index lost P_b), 0 with it
+   (strata:9748b770, `flush_around_commits`; mutant `close-index-unflushed`).
+4. The 9 aborting seeds (hunt row) were strata's: `write_marker` synced `rf.tmp` and renamed it
+   with no ordering point; a cut kept a torn `rf` and the boot's `read_marker` threw uncaught
+   (seed 7, two power distinct, index cut 17). Fixed at strata:7d5118b3; `marker-cut` (64 seeds,
+   576 cuts) none torn; mutant `marker-unordered` killed locally.
+5. Left: 748 failures, all marker 0 with the old group stored: its reopen fails on its checkpoint
+   artifact ("faultfs open: No such file", "artifact metadata read made invalid progress",
+   "unsupported artifact format"); on split cuts only journal cuts (376). Diagnosing which file
+   (next).
 
 Earlier:
 
