@@ -42,7 +42,7 @@ Lead (outside the file set, recommendations):
 | A4 | Rerun at 8ff5b78 with --inputs: 261207-154659-64fd73, 154707-aea17c, 154715-5f3d3d, 154720-afee81, 154725-21e505 (queued). Results in `docs/pins.md` are from the same five-round protocol at 2796cba: 261207-135712-1823dc, 135713-1dd0ee, 135715-8dfb3f, 135717-9e97b3, 135719-271bc6. Single runs examined: facc47, 659ee0, cdcdcf, 97970e. |
 | A5 | [artifact] `LICENSE`: third-party notices name Zstandard v1.6.0 (916e8e70b333) and LZ4 v1.11.1 (aa4647fad575) with their licenses. |
 
-Other jobs: 261207-124857-0015df and 261207-125832-63ca56 failed by design (bootstrap writers).
+Other jobs: 261207-124857-0015df and 261207-125832-63ca56 failed by design (bootstrap writers). 261207-154610-382b46 .. 154636-9e1560 cancelled by me: their command passed $JOB_REF_OLD unexpanded; resubmitted under sh -c.
 Lead's A4 message (old against new single runs inconclusive): answered by the five rounds above.
 
 ## Result
