@@ -145,8 +145,10 @@ private:
 	std::map<std::uint64_t, std::optional<Entry>> changes_;   // past the checkpoint; nullopt: erased
 	std::map<std::uint64_t, Entry> owed_;                     // put `pending` by this process, not yet `live`
 
-	std::mutex base_mtx_;              // the checkpoint's reader: one read at a time
-	std::unique_ptr<Base> base_;
+	// The journal's one owner (journal.h: "single-owner"): every call into journal_ or the checkpoint's reader holds
+	// it, since each one, a read too, updates the journal's session. Taken before mtx_, never while holding it.
+	std::mutex journal_mtx_;
+	std::unique_ptr<Base> base_;       // the checkpoint's reader and count: changed holding journal_mtx_ and mtx_
 };
 
 

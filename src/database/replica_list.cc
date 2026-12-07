@@ -379,6 +379,7 @@ ReplicaList::append_queue(std::unique_lock<std::mutex>& lk)
 		if (step) {
 			step("batch");
 		}
+		std::lock_guard<std::mutex> owner(journal_mtx_);
 		journal_->append_batch(batch);
 	} catch (...) {
 		lk.lock();
@@ -506,15 +507,18 @@ ReplicaList::flush()
 std::optional<ReplicaList::Entry>
 ReplicaList::lookup(std::uint64_t group)
 {
-	std::unique_lock<std::mutex> lk(mtx_);
-	if (const auto it = changes_.find(group); it != changes_.end()) {
-		return it->second;
+	{
+		std::lock_guard<std::mutex> lk(mtx_);
+		if (const auto it = changes_.find(group); it != changes_.end()) {
+			return it->second;
+		}
 	}
-	std::lock_guard<std::mutex> base_lk(base_mtx_);
+	// Not past the checkpoint: the checkpoint read now holds it, a later one too, since a checkpoint takes a change
+	// out of changes_ only once it holds it.
+	std::lock_guard<std::mutex> owner(journal_mtx_);
 	if (!base_->reader) {
 		return std::nullopt;
 	}
-	lk.unlock();
 	auto& reader = *base_->reader;
 	std::uint64_t lo = 0, hi = base_->count;
 	char s[SLOT];
@@ -540,16 +544,19 @@ ReplicaList::lookup(std::uint64_t group)
 void
 ReplicaList::for_each(const std::function<void(const Entry&)>& fn)
 {
-	std::unique_lock<std::mutex> lk(mtx_);
-	const auto changes = changes_;
-	std::unique_lock<std::mutex> base_lk(base_mtx_);
-	lk.unlock();
+	std::map<std::uint64_t, std::optional<Entry>> changes;
 	std::string bytes;
 	std::uint64_t count = 0;
-	if (base_->reader) {
-		bytes = read_checkpoint(*base_->reader, count);
+	{
+		std::lock_guard<std::mutex> owner(journal_mtx_);
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			changes = changes_;
+		}
+		if (base_->reader) {
+			bytes = read_checkpoint(*base_->reader, count);
+		}
 	}
-	base_lk.unlock();
 	merge(bytes, count, changes, fn);
 }
 
@@ -569,18 +576,21 @@ ReplicaList::checkpoint()
 void
 ReplicaList::run_checkpoint()
 {
-	std::unique_lock<std::mutex> lk(mtx_);
+	std::unique_lock<std::mutex> lk(mtx_, std::defer_lock);
 	try {
-		// The changes as of now, encoded with no lock held: puts and erases go on meanwhile.
-		const auto frozen = changes_;
-		std::unique_lock<std::mutex> base_lk(base_mtx_);
-		lk.unlock();
+		// The changes as of now and the checkpoint under them, encoded with no lock held: puts and erases go on.
+		std::map<std::uint64_t, std::optional<Entry>> frozen;
 		std::string old;
 		std::uint64_t old_count = 0;
-		if (base_->reader) {
-			old = read_checkpoint(*base_->reader, old_count);
+		{
+			std::lock_guard<std::mutex> owner(journal_mtx_);
+			lk.lock();
+			frozen = changes_;
+			lk.unlock();
+			if (base_->reader) {
+				old = read_checkpoint(*base_->reader, old_count);
+			}
 		}
-		base_lk.unlock();
 		std::string bytes = encode_checkpoint(old, old_count, frozen, name_);
 		old.clear();
 		old.shrink_to_fit();
@@ -611,43 +621,52 @@ ReplicaList::run_checkpoint()
 			if (step) {
 				step("checkpoint");
 			}
-			auto builder = journal_->prepare_artifact();
-			for (std::size_t at = 0; at < bytes.size(); at += jl::detail::artifact_chunk_size) {
-				builder.append_chunk(std::string_view(bytes).substr(at, jl::detail::artifact_chunk_size));
-			}
-			auto artifact = builder.finish();
-			journal_->publish_checkpoint(artifact, std::span<const jl::PreparedArtifact>{}, journal_->frontier().sequence);
-			bytes.clear();
-			bytes.shrink_to_fit();
-			auto verifier = journal_->begin_artifact_verification(artifact);
-			if (!verifier) {
-				throw std::runtime_error("The replica list " + name_ + " could not open its checkpoint");
-			}
-			std::string chunk(jl::detail::artifact_chunk_size, '\0');
-			while (verifier->offset() < verifier->descriptor().length) {
-				verifier->read_next(std::span<char>(chunk.data(), chunk.size()));
-			}
-			auto reader = std::move(*verifier).finish();
-			lk.lock();
 			{
-				std::lock_guard<std::mutex> base_swap(base_mtx_);
+				// The publish, its verification and the swap, as the journal's owner: a lookup waits for them.
+				std::lock_guard<std::mutex> owner(journal_mtx_);
+				auto builder = journal_->prepare_artifact();
+				for (std::size_t at = 0; at < bytes.size(); at += jl::detail::artifact_chunk_size) {
+					builder.append_chunk(std::string_view(bytes).substr(at, jl::detail::artifact_chunk_size));
+				}
+				auto artifact = builder.finish();
+				journal_->publish_checkpoint(artifact, std::span<const jl::PreparedArtifact>{}, journal_->frontier().sequence);
+				bytes.clear();
+				bytes.shrink_to_fit();
+				auto verifier = journal_->begin_artifact_verification(artifact);
+				if (!verifier) {
+					throw std::runtime_error("The replica list " + name_ + " could not open its checkpoint");
+				}
+				std::string chunk(jl::detail::artifact_chunk_size, '\0');
+				while (verifier->offset() < verifier->descriptor().length) {
+					verifier->read_next(std::span<char>(chunk.data(), chunk.size()));
+				}
+				auto reader = std::move(*verifier).finish();
+				lk.lock();
 				base_->reader.emplace(std::move(reader));
 				base_->count = count;
-			}
-			// What the checkpoint holds leaves the changes; a change queued since stays past it.
-			for (const auto& [group, value] : now) {
-				if (const auto it = changes_.find(group); it != changes_.end() && it->second == value) {
-					changes_.erase(it);
+				// What the checkpoint holds leaves the changes; a change queued since stays past it.
+				for (const auto& [group, value] : now) {
+					if (const auto it = changes_.find(group); it != changes_.end() && it->second == value) {
+						changes_.erase(it);
+					}
 				}
+				lk.unlock();
 			}
-			lk.unlock();
-			while (!journal_->reclaim_step().complete) {
+			for (bool complete = false; !complete;) {
+				std::lock_guard<std::mutex> owner(journal_mtx_);
+				complete = journal_->reclaim_step().complete;
 			}
 		} catch (...) {
-			if (!lk.owns_lock()) {
-				lk.lock();
+			if (lk.owns_lock()) {
+				lk.unlock();
 			}
-			fenced_ = fenced_ || journal_->fenced();
+			bool fenced = false;
+			{
+				std::lock_guard<std::mutex> owner(journal_mtx_);
+				fenced = journal_->fenced();
+			}
+			lk.lock();
+			fenced_ = fenced_ || fenced;
 			release_writer(lk);
 			throw;
 		}

@@ -161,6 +161,11 @@ once the changes past the last one reach 4,096 or 1/64 of the list (L6); it runs
 the changes and encodes them with no lock held, then takes the writer's role, merges the changes made meanwhile into
 the encoded bytes (one pass over the slots, their paths appended), and publishes covering the journal's whole
 sequence, as the journal requires. The next checkpoint's full encode drops the paths a merge left unreferenced.
+The journal is single-owner (`journal.h`): a read of the checkpoint updates the journal's session as a batch does, so
+every call into the journal or the checkpoint's reader holds the list's one owner lock (`journal_mtx_`, taken before the
+list's own lock, never while holding it). A lookup that misses the changes waits for at most one batch's barrier, or one
+checkpoint's publish, verification and swap; a waited put's batch waits for a read in flight, an unwaited put or an
+erase for none.
 A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.

@@ -29,6 +29,7 @@
 //   the list.
 // - L-T4: a checkpoint while puts and erases run: after a restart the list equals what was acknowledged, the changes
 //   made during the checkpoint included; lookups agree before and after.
+// - The journal's one owner: lookups, passes, waited puts and checkpoints on five threads at once (TSan's row).
 
 #include "test_harness.h"
 
@@ -378,6 +379,69 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 	fresh("lt4");
 }
 
+// The journal is single-owner: a lookup's and a pass's checkpoint reads, waited puts' batches and checkpoints run on
+// five threads at once, and each one goes through the list's one owner of the journal (TSan's row sees a read beside
+// a batch otherwise). Every lookup and pass reads the checkpointed entries as they are, and the puts all stay.
+void test_reads_beside_batches_and_checkpoints_share_the_journal() {
+	const auto journal = fresh("owner");
+	const auto dir = journal + ".replicas";
+	constexpr std::uint64_t BASE = 5000, PUTS = 1500;
+	ReplicaList list(posix(dir), "owner");
+	for (std::uint64_t i = 0; i < BASE; ++i) {
+		list.put({group_of(i), 1, State::live, path_of(i)}, false);
+	}
+	list.flush();
+	list.checkpoint();
+	std::atomic<bool> stop{false};
+	std::atomic<std::uint64_t> lookups{0}, passes{0}, wrong{0};
+	std::vector<std::thread> threads;
+	for (std::uint64_t w = 0; w < 2; ++w) {
+		threads.emplace_back([&, w] {
+			for (std::uint64_t k = 0; k < PUTS; ++k) {
+				const auto i = BASE + w * PUTS + k;
+				list.put({group_of(i), 2, State::pending, path_of(i)}, true);
+			}
+		});
+	}
+	for (std::uint64_t r = 0; r < 2; ++r) {
+		threads.emplace_back([&, r] {
+			for (std::uint64_t k = r; !stop.load(); k += 7) {
+				const auto i = k % BASE;
+				if (list.lookup(group_of(i)) != Entry{group_of(i), 1, State::live, path_of(i)}) {
+					++wrong;
+				}
+				++lookups;
+			}
+		});
+	}
+	threads.emplace_back([&] {
+		while (!stop.load()) {
+			std::uint64_t base = 0;
+			list.for_each([&](const Entry& e) { base += e.member == 1; });
+			wrong += base != BASE;
+			++passes;
+		}
+	});
+	for (int c = 0; c < 8; ++c) {
+		list.checkpoint();
+	}
+	for (std::size_t t = 0; t < 2; ++t) {
+		threads[t].join();
+	}
+	stop = true;
+	for (std::size_t t = 2; t < threads.size(); ++t) {
+		threads[t].join();
+	}
+	std::fprintf(stderr, "  %llu lookups and %llu passes beside %llu waited puts and 8 checkpoints\n",
+		static_cast<unsigned long long>(lookups.load()), static_cast<unsigned long long>(passes.load()),
+		static_cast<unsigned long long>(2 * PUTS));
+	CHECK_EQ(wrong.load(), std::uint64_t{0});
+	CHECK_TRUE(lookups.load() > 0);
+	CHECK_TRUE(passes.load() > 0);
+	CHECK_EQ(all(list).size(), BASE + 2 * PUTS);
+	fresh("owner");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -386,6 +450,7 @@ int main(int argc, char** argv) {
 		{"test_a_start_of_a_million_replicas_reads_only_the_list", test_a_start_of_a_million_replicas_reads_only_the_list},
 		{"test_a_torn_tail_recovers_and_damage_stops_the_start", test_a_torn_tail_recovers_and_damage_stops_the_start},
 		{"test_a_checkpoint_during_changes_keeps_every_change", test_a_checkpoint_during_changes_keeps_every_change},
+		{"test_reads_beside_batches_and_checkpoints_share_the_journal", test_reads_beside_batches_and_checkpoints_share_the_journal},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
