@@ -11226,15 +11226,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "consensus:ba2ab65 landed (msg-649); strata's close(mode) carries it (strata-close-mode), then the note's design re-check",
+      "reason": "strata-close-mode landed (strata:7c6f95e2): close(mode) is on main; T1 starts with the note's design re-check",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "A clean shard's close costs no commit",
-      "until": [
-        "strata-close-mode"
-      ],
-      "updated": "2026-12-07T00:51:18",
+      "updated": "2026-12-07T09:28:55",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
