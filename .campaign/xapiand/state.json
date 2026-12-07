@@ -12404,18 +12404,51 @@
       "files": [
         "docs/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/completion-iokit-docs",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:16:53",
+          "ci": {
+            "commit": "118762e01b31c6ba8d03a39790dd46140578099c",
+            "runs": [
+              47760110751
+            ]
+          },
+          "commit": "118762e01b31c6ba8d03a39790dd46140578099c",
+          "criteria": {
+            "A1": "261206-215744-4b158d",
+            "A2": "CI green at 118762e01b31"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "118762e01b31c6ba8d03a39790dd46140578099c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215744-4b158d",
+              "level": "light",
+              "seconds": 201.8,
+              "state": "done",
+              "what": "completion-iokit-docs check suite at 118762e01b31"
+            }
+          ],
+          "final": true,
+          "from": "9ca83cca400ee5318f74aa480b56a4b9d4ff48ec",
+          "reason": "",
+          "tested": "118762e01b31c6ba8d03a39790dd46140578099c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../completion",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "completion: Apple Silicon IOKit barrier classification measured",
-      "updated": "2026-12-06T21:57:30",
-      "worktree": "../completion-wt/xapiand/completion-iokit-docs"
+      "updated": "2026-12-06T22:16:57",
+      "worktree": ""
     },
     "completion-task-pin": {
       "accepted": {},
