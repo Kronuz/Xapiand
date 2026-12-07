@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review
+State: waiting on jobs 261207-103713-66fa28 261207-103719-6940c3 261207-103725-c4732b 261207-103750-fd982e 261207-103756-cc5824 261207-103802-10c179 261207-103808-6dec5b 261207-103813-371363 261207-103820-112fb5 261207-103828-e4cd14 261207-103839-9ff587 261207-103847-0c7491 261207-103855-926c47 261207-103904-83bb73 (round at strata:9748b770); A1 plain power rows blocked on Detent (Blocked on, 2026-12-07)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -104,10 +104,27 @@ status]; scratch builds of journal 416c509 (Detent's delete fix) and of 416c509 
    with no ordering point; a cut kept a torn `rf` and the boot's `read_marker` threw uncaught
    (seed 7, two power distinct, index cut 17). Fixed at strata:7d5118b3; `marker-cut` (64 seeds,
    576 cuts) none torn; mutant `marker-unordered` killed locally.
-5. Left: 748 failures, all marker 0 with the old group stored: its reopen fails on its checkpoint
-   artifact ("faultfs open: No such file", "artifact metadata read made invalid progress",
-   "unsupported artifact format"); on split cuts only journal cuts (376). Diagnosing which file
-   (next).
+5. Left: 748 failures, all marker 0 with the old group stored: its reopen fails on a journal
+   artifact. Named (faultfs patched in a scratch build to print the path): `faultfs open
+   g0000000000000005-artifact-00000000000000010000000000000003: No such file` (seed 3, split
+   journal cuts 21-28), and torn ones ("unsupported artifact format", "artifact metadata read made
+   invalid progress"): the journal's own record names a checkpoint artifact whose file or bytes
+   its drive lost. On split cuts only journal cuts fail (376), never index cuts. `close-cut` with
+   a write before the close (no re-found) shows the same three messages, so it is the ordinary
+   plain checkpoint's publication, journal-internal (Blocked on, ask 2).
+
+Round evidence at strata:9748b770 (submitted 2026-12-07): plain 261207-103713-66fa28 (A2-A4: all
+default cases), 261207-103719-6940c3 (A1 crash full), 261207-103725-c4732b (A1 split index cuts,
+seed 1); mutants (fails-without) A1 marker-unordered 261207-103750-fd982e, close-index-unflushed
+261207-103756-cc5824, marker-after-delete 261207-103802-10c179, unlink-before-found
+261207-103808-6dec5b, id-only 261207-103813-371363; A2 identity-kept 261207-103820-112fb5; A3
+found-empty 261207-103828-e4cd14, marker-on-released 261207-103839-9ff587; A4 voters-unchecked
+261207-103847-0c7491, target-unchecked 261207-103855-926c47; verify build-test
+261207-103904-83bb73 (group_refound_crash_plain fails there: Blocked on). Local before submit:
+`group_refound_test` 60 cases ok (points: 31-32 events per run, 29-30 marked at once, 2 refused
+then again, both ids, seeds 1-2), split index seed 1 4 cases ok, mutant marker-unordered killed.
+Scratch data (sweep outputs, tally.sh, the journal clones and builds):
+~/.scratch/xapiand/strata-refound-build (until 2026-12-14).
 
 Earlier:
 
@@ -158,18 +175,14 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read the pin prefix's build-test 261206-233910-732e0b and mutant probe 261206-233929-ff719d;
-   the lead lands the prefix (`campaign land --upto`) once green and the churn bound is ruled.
-2. Read the ext4 jobs (261206-234008-804588 build, then 261206-234011-81fc3e, -234023-ca342b,
-   -234025-685835, -234027-d120e7); a build failure prints its errors now: fix it, rerun.
-3. A2/A3: the probe 261202-102025-de48ad passed at strata:b5bd40ab (records 8 cases, old-copy 2
-   cases); the three mutants (`identity-kept`, `found-empty`, `marker-on-released`) locally, and
-   C3's `refound` at every lifetime `points` event (not written yet).
-2. Read round 1's jobs at strata:c43ae091 as they end (a mutant counts only if it built: check
-   for FAILED or error lines before calling it killed); record verdicts below the Evidence table.
-3. Read the pin prefix's build-test and footprint probe; record the retained bytes per peak group.
-4. When A2/A3 pass locally: State ready for review at the head, then the round's evidence once
-   (A1-A4 tagged, `campaign verify`); A5's rows cite the four APFS jobs.
+1. Read the round's jobs (State); a mutant counts only if it built. Record verdicts in Evidence.
+2. Once Detent's journal orders the close's commit and the checkpoint artifact's publication
+   (Blocked on), bump journal, run `crash seed=1-41 plain power` (and `split`) locally, then the
+   four plain mutants (close-unbarriered, close-flush-early, unlink-unbarriered, marker-unsynced)
+   on a passing plain row; register `close-cut` in ctest then.
+3. A5: the APFS numbers predate strata:9748b770's extra index flush per close checkpoint; rerun the
+   four exclusive APFS jobs at the round's head with the ext4 ones (lead: the ext4 jobs stand).
+4. Hunt row "process-history dependence" (msg-684 (1)) not examined.
 
 ## Findings
 
@@ -244,6 +257,19 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
   a PosixIO migrate with the pins, in `FlushMode::full` (the old default synced files in full).
 
 ## Blocked on
+
+Detent (2026-12-07, msg-684's measurements, Doing): A1's plain power rows need two journal
+changes; strata cannot order another library's writes.
+1. The close's table commit kept whole under a plain power cut: `close_into_table` commits with
+   `Order::none`, so a cut keeps `.pending`'s rename over bytes the drive lost and the slot's
+   groups read `lost`. One line at 416c509 (`commit(groups, Order::ordered)`) takes the sweep's
+   "holds no group" refusals from 464 to 0 and `close-cut` from 10/64 lost to 0/128. Every
+   `Order::none` commit (bounds, mark_lost) shares the shape; journal's to sweep.
+2. The checkpoint artifact ordered ahead of the record that names it: with (1), 748 failures stay,
+   each the old group's reopen meeting a missing or torn journal artifact (Doing, 5); `close-cut`
+   with a write shows it with no re-found.
+Recommend: both asked of Detent with these numbers; strata pins the journal that carries them,
+then A1's plain rows and the four plain mutants run. Until then `group_refound_crash_plain` fails.
 
 The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent
 point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of
@@ -376,7 +402,28 @@ and group_footprint, both Blocked on).
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
+## Messages
+
+- msg-1 (footprint warm-up, Detent's pins): done in the footprint rounds (Pin prefix); the pins
+  landed at strata:73b803e1 on journal a2f10bf.
+- msg-2 (fresh-id growth owner and the churn bound): answered in Findings "Fresh ids" and ruled at
+  Xapiand:c6fd29806 / the 2026-12-06 Decision; the churn check holds 16 B per new slot.
+- msg-3 (journal a2f10bf, A1's plain rows next): main merged at strata:56346aa7; the plain rows run
+  on a2f10bf and fail on journal's close and artifact ordering (Blocked on, Doing).
+- msg-684 Decision (the marker's flushes): measured (Doing 1-5). One device suffices at the marker
+  for the journal's side, given a close that keeps its shard whole; the index needs its flush
+  earlier, after the close's strata commit (strata:9748b770); the aborts were strata's torn
+  marker (strata:7d5118b3).
+
 ## Rulings I made
+
+- The index's flush after the close's strata commit (D3's new row) is inside the quest's "full
+  device flushes in every mode"; design D3 and the mechanism note say it. No journal flush is
+  added at the marker: no measured case needs it once the close keeps its shard whole.
+- `close-cut` stays out of ctest while the pinned journal tears a plain close; `split` runs only
+  plain, two devices, power. `seed=N[-M]` sweeps print and tally every failure.
+- The marker's tmp file is an ordering point (`order_files_and_directory`, as strata's index
+  commit), not a device flush: it needs order, not durability, before the rename.
 
 - The settled run reopens its rows and groups over the same ids (`open_row` recovers a row that
   the host holds); only the first run creates them, so the open, idle and closed checks stay on
