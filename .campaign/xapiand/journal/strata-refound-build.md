@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent
+State: working: T2 resumed on journal a2f10bf (main merged at strata:56346aa7); the marker-flush question (msg-684) first, then A1 plain power rows, then A2/A3
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,6 +69,13 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
   Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
 
 ## Doing
+
+Session 2026-12-07 (after the reset): main (close mode, strata:7c6f95e2) merged at strata:56346aa7,
+group.hh auto-merged (open/close take `cs::Close`; the re-found's close keeps `Close::now`, so the
+host's table records the close before the marker). Now: the msg-684 Decision (the marker's
+device flushes), measured over seeds 1-41 of `crash plain power`, annotated per cut.
+
+Earlier:
 
 Footprint fix round done (Pin prefix, above); waiting on its jobs and on the lead's ruling on the
 churn bound and the window split (Blocked on). A5: APFS measured (Evidence), ext4 rerunning after
