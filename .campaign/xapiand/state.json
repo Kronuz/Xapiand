@@ -13804,9 +13804,9 @@
       ],
       "repo": "../compressors",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
-      "updated": "2026-12-07T12:35:35",
+      "updated": "2026-12-07T14:56:37",
       "worktree": "../compressors-wt/xapiand/compressors-pins"
     },
     "consensus-c3-rows": {
