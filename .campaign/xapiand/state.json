@@ -8282,6 +8282,21 @@
         "todo": "53274b10"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; listed 11 min): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T00:24:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T00:24:42",
+      "by": "campaign",
+      "closed": "journal state updated",
+      "id": "msg-646",
+      "settles": {
+        "todo": "c76b76d3"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; listed 12 min): `campaign set strata-refound-build status=review`"
     }
   ],
   "quests": {
