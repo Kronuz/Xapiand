@@ -29533,18 +29533,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-string-similarity",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:08:14",
+          "ci": {
+            "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+            "runs": [
+              47760274955
+            ]
+          },
+          "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+          "criteria": {
+            "A1": "261206-215910-4bb003",
+            "A2": "CI green at 9c333bc4cd37"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "9c333bc4cd37c95af60eec3520019bd6dc0a4730",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215910-4bb003",
+              "level": "light",
+              "seconds": 222.2,
+              "state": "done",
+              "what": "one-draw-string-similarity check suite at 9c333bc4cd37"
+            }
+          ],
+          "final": true,
+          "from": "0a9df987f343e4ec4590c4bb93f492f0d0ecc8af",
+          "reason": "",
+          "tested": "9c333bc4cd37c95af60eec3520019bd6dc0a4730"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../string-similarity",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "string-similarity: one random draw per statement",
-      "updated": "2026-12-06T21:59:01",
-      "worktree": "../string-similarity-wt/xapiand/one-draw-string-similarity"
+      "updated": "2026-12-06T23:08:31",
+      "worktree": ""
     },
     "one-draw-termdict": {
       "accepted": {},
