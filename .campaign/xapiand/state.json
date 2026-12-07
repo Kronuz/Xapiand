@@ -8610,6 +8610,18 @@
         "todo": "8152068b"
       },
       "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent; it asks: The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of `TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's last sl\u2026; new): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T05:55:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T05:55:22",
+      "by": "kronuz",
+      "closed": "none of ours ran strict or exclusive in that window (checked the job records)",
+      "id": "msg-670",
+      "text": "campaign-v3: host load is back (1-min 4.6 at 05:55, no runaway processes). Resubmit any strict or exclusive jobs that ran between 04:50 and 05:36."
     }
   ],
   "pins": [
