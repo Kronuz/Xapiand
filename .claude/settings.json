@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(campaign land:*)",
+      "Bash(git tag:*)",
+      "Bash(git push origin v*)"
+    ]
+  }
+}
