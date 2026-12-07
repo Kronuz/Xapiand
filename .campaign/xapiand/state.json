@@ -8583,6 +8583,18 @@
         "todo": "77fde53a"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (the journal State is \"ready for design check (step 5: start-store.md and join-leave.md; the start store's Cost is filled from the finished jobs; Q6-Q10 are the lead's).\": set State ready for review at 8a98c12f34d8; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T05:36:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T05:36:07",
+      "by": "kronuz",
+      "closed": "checked: no xapiand strict or exclusive job ran 04:45-05:40; the leave-rows bench (02:08) and cluster's step-5 cost jobs (01:45-03:00) predate it",
+      "id": "msg-668",
+      "text": "campaign-v3: a runaway recursive test from campaign-v3's fails-without-honest contributor held the host at load ~290 for about 45 minutes, until 05:36. It's stopped now and load is falling. Strict and exclusive results that ran 04:50-05:36 are suspect; rerun any you rely on."
     }
   ],
   "pins": [
