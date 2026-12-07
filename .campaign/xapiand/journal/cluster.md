@@ -1,14 +1,39 @@
 # cluster: journal
 
-State: step 4, round 44: waiting on jobs (all 261206-) 225013-775d35 (A15 tests at Xapiand:28b90bd62, code 74db43bbf:
-reconcile, shard_map all cases with read, rpc_methods), mutants that must fail: 225016-4f5ce9 r9-unknown-as-absent,
-225021-ede6e8 r9-tombstone-named-by-leave-removed, 225024-0cf49d r9-unread-as-absent, 225028-98f5ad
-r1-read-unknown-as-absent; ASan probe 224935-37c27d (root cause of CI's test_index_delete throw, next step on its
-result); CI run 47763007394 at c9ad1bbbc (first Linux unit run since step 3). Not pushed past c9ad1bbbc: a push
-would cancel that run.
+State: step 4, round 45: fixing CI run 47763007394's two sanitizer failures (both this branch's); building locally.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (45): fresh contributor; round 44's jobs, CI run 47763007394 (at c9ad1bbbc).
+- Round 44's jobs (lead): 261206-225013-775d35 passed; mutants 225016-4f5ce9, 225021-ede6e8, 225024-0cf49d,
+  225028-98f5ad failed as required; ASan probe 224935-37c27d passed 3 of 3 on macOS (no local repro).
+- CI run 47763007394: two failures, both in code only this branch has (src/cluster/groups.cc is not on master;
+  master's last CI at Xapiand:072c891c2 was cancelled, its sanitizer rows never ran this code).
+  (1) TSan, cluster_server_root_grow_reopened: data race on consensus `Core::leader()` (core.h:324). Read by
+  `Groups::node_of` (groups.cc:228) from strata's install fetch hook on the chore thread JC00 (stage_image stages
+  on the chore, install.hh:267 window_awaiter calls `loop.fetch`), written by `Core::follower` on the loop JL.
+  `node_of` also reads the loop's `heard` map. Cause: the fetch hook read the loop's state on whatever thread
+  strata called it from (the pin on the loop, the stage on the chore).
+  Fix: the hook `asio::dispatch`es to the group's loop first (inline when already there), then posts the lane's
+  fetch to the peer's loop as before; `node_of` throws a logic_error off its loop, so any off-loop caller fails
+  loudly. Class (strata/transport hooks reading a loop's state): send, send_transfer (driver dispatch, on the
+  loop), open_of, member_of (transport, on loop_of_group, the same mapping as index_of), every
+  `driver().state` caller in src (membership_root.cc x5, shard_group.cc next_chunked_id: each schedule_on the
+  loop first); only fetch was off the loop. Test: cluster_server_root_grow_reopened (B39: each learner installs
+  the leader's checkpoint, so every stage fetches from the chore); mutant r45-fetch-off-loop (the dispatch removed,
+  the check kept) must fail it.
+  (2) ASan+UBSan, test_index_delete 2 of 258: `strata::group: a blocking open ... waits on itself` (group.hh:752)
+  in test_a_drop_killed_at_each_step_leaves_all_or_nothing and test_a_power_cut_at_each_marker_step (round 44's CI:
+  two other restart cases). Cause: `task::blocking_scheduler::runs_here()` is "true on the thread that drives it
+  (the constructing thread until a drive())" (task drivers.hh:219). `Groups::Chore` is constructed by
+  open_locked on the thread of the first hosted group's open (ShardGroup's constructor via chore(group)), which
+  then calls `open_blocking` on the same thread: if the chore's new thread has not yet entered drive(), strata's
+  `chore_.runs_here()` names the opening thread and refuses. Each test restart is a fresh Groups, so a fresh race;
+  ASan's slower thread start widens it. Fix: Chore's constructor posts one call and waits for it, so it returns
+  once its thread drives. Test: test_shard_group `test_an_open_chore_is_driven_by_its_own_thread` (20 fresh
+  Groups x 33 chores, runs_here() from the opening thread, newest chore first); mutant r45-chore-undriven.
+  async_allowlist: a row for the constructor's wait (driving|std::promise<void>*, 2).
 
 2026-12-06 (44): fresh contributor; round 43's jobs, CI at 2d0bd29a8, B56.
 - Round 43's jobs (all 261202-, at Xapiand:64cfa932b, code c4911e7fc): 114542-bcdb3b passed (7 of 7: test_index_delete,
