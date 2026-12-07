@@ -13644,6 +13644,45 @@
       "updated": "2026-11-20T23:49:13",
       "worktree": ""
     },
+    "compressors-pins": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "CMakeLists.txt",
+        "cmake/**",
+        "tests/**",
+        "test/**",
+        "docs/**",
+        "README.md",
+        "LICENSE",
+        "NOTICE",
+        "THIRD-PARTY-NOTICES",
+        ".github/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "compressors:pins"
+      ],
+      "repo": "../compressors",
+      "risk": "high",
+      "status": "planned",
+      "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
+      "updated": "2026-12-07T12:34:48"
+    },
     "consensus-c3-rows": {
       "accepted": {},
       "after": [],
