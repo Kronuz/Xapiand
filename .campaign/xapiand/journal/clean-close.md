@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-142525-33761d (A1,A2 plain), 261207-142529-df6732 (A1 fails-without), 261207-142532-2dfa52 (A2 fails-without), 261207-142625-ebf329 (A3 builds), 261207-142639-d8be38, 261207-142643-e7a481, 261207-142648-362e23 (A3 strict parts)
+State: waiting on job 261207-150407-b69974 (A3 parse probe, one light pair at Xapiand:739f632ed); then A3's strict pairs
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,21 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+000000. Lead (mid-task, no id: A3 part 1 timed out; phases not found; what the 24 s is; one pair per strict job,
+   alternating; does the light-GET p99 failure hit before too):
+   - 261207-142639-d8be38 was stopped by quiet's CPU speed limit (64% at 14:58:50) after 434 s for 4 runs, so a
+     pair is about 3.6 min. Parts 2 and 3 cancelled.
+   - Phases: the node's default timestamps are compact (YYYYMMDDHHMMSS.mmm); the parse wanted HH:MM:SS.mmm. Fixed
+     at Xapiand:739f632ed (both forms; prints the log's head and Stop lines when it finds none); proved by the light
+     one-pair probe 261207-150407-b69974 before any strict timing.
+   - The 24.1 s is the A3 PUT itself, not a timeout: its 25-byte body goes a byte a second from 1 s before the
+     SIGTERM, so it completes 24 s after; Stop 1 drains it (D16 allows 45 s for requests in flight). The stop's own
+     cost is what follows the PUT's answer: before 3.1 and 3.0 s, after 2.1 and 2.1 s in d8be38 (invalid hold,
+     indicative only). Each run now prints that span ("s after the in-flight PUT answered").
+   - The light GET p99 limit (67.0 against 58.9 ms) failed in after run 1 only; both before runs and after run 2
+     passed it. One sample beside the flood under a speed-limited host: t10's own latency check, not A3's.
+   - Next: three strict jobs (A3 needs 6), one pair each at ~4 min, FIRST alternating before/after, --for A3.
 
 00000. Lead (mid-task, no id: a fails-without counts only with a test that ran and failed, e.g. a `FAIL <what>` line):
    no change needed. tests/test_clean_close_mutant.sh execs xapiand_test_pool, whose runner prints `FAIL <test>` at
@@ -269,9 +284,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261207-142525-33761d (plain, head Xapiand:91c6c73c5), 261207-142529-df6732 (fails-without at Xapiand:65ee857e9): queued |
-| A2 | 261207-142525-33761d (plain), 261207-142532-2dfa52 (fails-without, strata's close loop skipped): queued |
-| A3 | strict A/B parts 261207-142639-d8be38, 261207-142643-e7a481, 261207-142648-362e23 (Release; before Xapiand:d44135cf6, after Xapiand:91c6c73c5), after build 261207-142625-ebf329: queued |
+| A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
+| A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
+| A3 | pending: 261207-142639-d8be38 invalid (speed limit, phases unparsed); parse probe 261207-150407-b69974; strict pairs next |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
