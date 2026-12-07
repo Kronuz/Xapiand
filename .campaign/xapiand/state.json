@@ -42645,6 +42645,39 @@
       "updated": "2026-11-24T00:35:39",
       "worktree": "../strata-wt/xapiand/strata-journal-pin"
     },
+    "strata-leave-rows": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/placement/**",
+        "test/placement/**",
+        "docs/design/leave-rows.md",
+        "docs/mechanisms/leave-rows.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "strata:leave-rows"
+      ],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata: pending-leave rows and a drop's membership at its index",
+      "updated": "2026-12-07T01:25:53"
+    },
     "strata-nospace-position": {
       "accepted": {},
       "after": [
