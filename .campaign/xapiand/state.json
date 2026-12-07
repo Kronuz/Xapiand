@@ -29482,19 +29482,52 @@
         "test/operators_test.cc",
         "test/pruning_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-prospect",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:16:36",
+          "ci": {
+            "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+            "runs": [
+              47589818921
+            ]
+          },
+          "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+          "criteria": {
+            "A1": "261206-223818-101c08",
+            "A2": "CI green at 3e7e1e6c4497"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "3e7e1e6c44978baa462224aa7746f060b884897c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-223818-101c08",
+              "level": "light",
+              "seconds": 450.9,
+              "state": "done",
+              "what": "one-draw-prospect check suite at 3e7e1e6c4497"
+            }
+          ],
+          "final": true,
+          "from": "885f78607627377fc9782d030a1837f257bf32e1",
+          "reason": "",
+          "tested": "3e7e1e6c44978baa462224aa7746f060b884897c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "started by force: phase4-gate is blocked until the release and its branch (prospect:bd21e9f) changes none of these three test files",
       "repo": "../prospect",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "prospect: one random draw per statement",
-      "updated": "2026-12-06T22:02:46",
-      "worktree": "../prospect-wt/xapiand/one-draw-prospect"
+      "updated": "2026-12-06T23:17:30",
+      "worktree": ""
     },
     "one-draw-sortable": {
       "accepted": {},
