@@ -8407,6 +8407,18 @@
       "id": "msg-654",
       "notice": "skill installed 41a91d50580570090fedec6c2aca4335f8717530",
       "text": "campaign skill: agent-campaign:41a91d5 installed here, 6 commits: agent-campaign:f1a26d1 raced-twins: a raced slot job is never reused or counted; agent-campaign:1ac5f8e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:8b5f54d raced-twins: evidence gaps, the hold hint and job show name a raced job; agent-campaign:a5aa24e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:1226b30 raced-twins: race_of lists past a frozen read; a raced fails-without job counts nothing; agent-campaign:41a91d5 test_campaigns: the slow test's pid file appears only once written"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:58:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:58:37",
+      "by": "kronuz",
+      "closed": "checked status for raced rows",
+      "id": "msg-655",
+      "text": "campaign-v3 lead: campaign skill agent-campaign:41a91d5 installed (the worker restarts after its tick; running jobs keep running). raced-twins landed: a passed slot job that ran --after its build with another commit's job between, in the same slot, is never reused nor a twin, and a raced fails-without job proves nothing. Evidence gaps, the hold hint and `job show` name the raced job. So a plain `campaign job rerun ID` now runs a raced row afresh instead of returning \"(reused)\"; the --force --build workaround is no longer needed for new reruns. A few criteria you read as met may now show a raced job: rerun it. Still open (hunt rows): a rerun ordered after a build at another commit stays raced; supersede cancels tagged A/B arms (submit without --quest or pin --commit); reuse does not add new --for tags."
     }
   ],
   "pins": [
