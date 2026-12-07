@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: waiting on jobs 261207-134503-eb22d5 261207-134507-991dd1 261207-134511-34f473 261207-134513-659ee0 261207-134515-cdcdcf 261207-134518-97970e
+State: waiting on jobs 261207-134503-eb22d5 261207-134507-991dd1 261207-134511-34f473 261207-135712-1823dc 261207-135713-1dd0ee 261207-135715-8dfb3f 261207-135717-9e97b3 261207-135719-271bc6
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,7 +18,13 @@ Mutant: refs/mutants/compressors-pins-a1-r2 = 02968cba (fix reverted at the new 
 
 1. Evidence at 2796cba: A1+A2 ctest job, A1 fails-without at 02968cba (also runs the targets
    test alone), `campaign verify --for A1,A2`, push for CI (A3), A4 strict benches new/old/new.
-2. docs/pins.md: changed-bytes list (A3) and A4 table; then final journal.
+2. Lead's A4 request (single runs facc47 old / 659ee0 new swing both ways): five alternating
+   strict A/B rounds, each one old run and one new run in one job, order alternating
+   (261207-135712-1823dc .. 261207-135719-271bc6, slot compressors-pins-ab, old build from
+   --ref OLD=6dd92b4). Driver and summary run from the worktree (test/bench_codecs_ab.sh,
+   test/bench_codecs_summary.py), committed with docs/pins.md at the end; then final verify.
+3. docs/pins.md: changed-bytes list (A3), A4 medians with spread, strata rows first
+   (lz4-block, zstd 3, zstd 1); say plainly if lz4-block compression loss holds.
 
 ## Blocked on
 
