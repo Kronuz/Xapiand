@@ -22,9 +22,13 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
   incarnation, the voter count and the founding voters, CRC-32C. A founder's voters are the
   record's (1 to 64, its own member among them; `{1}` for a group of this node's own), a joiner's
   none: they are the group's fixed configuration, which consensus checks at every open of a closed
-  created group (RFTHARD2), so every open passes them, whatever the membership has become. A new index's directory chain is created with each parent synced up to the data
-  directory, then the marker is written to `group.tmp`, synced, renamed and its directory synced,
-  all before the group's first row. The open reads it to name the group; an index holding state
+  created group (RFTHARD2), so every open passes them, whatever the membership has become. A new index's directory chain and its marker are written, then its
+  replica list entry, `pending` and carrying the marker's bytes, is made durable: a start writes a
+  marker a cut lost or tore again from it (start-store.md L3, L4). Each made directory's parent and
+  the index's own are synced before the engine's first commit, and the marker's file before its
+  entry turns `live`, which a start keeps unread. With no replica list, the
+  chain's parents are synced and the marker is written to `group.tmp`, synced, renamed and its
+  directory synced. The open reads it to name the group; an index holding state
   with no marker refuses to open. A drop rewrites it `dropped` before it moves `strata/`, and
   removes it once the rows and files are gone.
 - **Founding (step 3, rf 1).** `DatabasePool::found`: the root's record names the group, its

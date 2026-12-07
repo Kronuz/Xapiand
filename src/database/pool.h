@@ -511,16 +511,18 @@ class DatabasePool {
 	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
 	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. A marker the list does not name
-	// there, with no engine directory, is a leftover of a found that never answered, and is replaced. Of a listed one: the same replica's live
-	// marker is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`.
-	// A row for the group with no marker refuses `held`. Else the chain and the marker are synced, its `pending` entry's
-	// waited put is the found's one durability point, and the engine's directory comes last (L3, C1).
+	// there, with no engine directory, is a leftover of a found that never answered, and is replaced. Of a listed one:
+	// the same replica's live marker is a retry (the chain made whole), and with `adopt` (a found's) any listed live
+	// marker is, given back in `marker`; another live marker, or a drop of one not finished, refuses `path`. A row for
+	// the group with no marker refuses `held`. Else the chain and the marker are written, the `pending` entry carrying
+	// the marker's bytes is the found's one durability point, then the engine's directory and the syncs (L3, C1).
 	enum class Placed { written, again, path, held };
-	Placed place_replica(const std::string& path, const GroupMarker& marker);
-	// The marker at `path` through `io`, and whether the list names it there; an undecodable one is `torn` (pool.cc).
+	Placed place_replica(const std::string& path, GroupMarker& marker, bool adopt = false);
+	// The marker at `path`, and whether the list names it there; an undecodable one is `torn`. A missing directory
+	// holds none, with no IO built (pool.cc).
 	struct Held;
-	Held held_marker(kronuz::journal::IO& io, const std::string& path);
-	// The IO a found stages its marker through: plain-mode syncs, which the list's waited put flushes (C1).
+	Held held_marker(const std::string& path);
+	// The IO a found writes its marker and syncs its directories through: plain-mode syncs (C1).
 	std::unique_ptr<kronuz::journal::IO> staging_io(const std::string& path);
 	std::optional<dev_t> list_device_;   // the replica list directory's device, read once at set_groups
 	// The steps past the tombstone: the move, then finish_moved.
@@ -625,7 +627,8 @@ public:
 	void set_replica_io(std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> io) {
 		replica_io_ = std::move(io);
 	}
-	// At a shard's open, once its group is stored: a replica this process founded is `live` (L3, unwaited).
+	// At a shard's open, once its group is stored: a replica this process founded turns `live` (L3), off the open on
+	// the list's worker, once its marker's file is durable.
 	void listed_live(std::uint64_t group);
 
 	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.

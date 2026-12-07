@@ -37,20 +37,32 @@ case $name in
 		run test_index_delete marker_no_entry
 		;;
 	c1-put-unwaited)       # C1: the found answers before its `pending` entry is durable
-		mutate src/database/pool.cc 's/(ReplicaList::State::pending, path\}, )true(\);\n\t\}\n\t\/\/ The engine.s directory last)/${1}false$2/' $'ReplicaList::State::pending, path}, true);\n\t}\n\t// The engine'
+		mutate src/database/pool.cc 's/(ReplicaList::State::pending, path, std::move\(bytes\)\}, )true(\);\n\t\/\/ The engine.s directory last)/${1}false$2/' $'ReplicaList::State::pending, path, std::move(bytes)}, true);\n\t// The engine'
 		run test_index_delete power_cut
 		;;
-	c1-marker-unsynced)    # C1: the found writes its marker with no sync before its entry's put
-		mutate src/database/pool.cc 's/\twrite_marker\(\*io, marker\);\n(#ifdef __APPLE__)/\t{\n\t\ttry { io->remove(GROUP_MARKER); } catch (const std::system_error&) { }\n\t\tio->create_exclusive(GROUP_MARKER)->write_at(0, encode_marker(marker));\n\t}\n$1/' $'\twrite_marker(*io, marker);\n#ifdef __APPLE__'
+	c1-live-before-sync)   # C1: a found's entry turns `live` with its marker's file never synced
+		mutate src/database/pool.cc 's/\t\t\tio->open_existing\(GROUP_MARKER\)->sync\(\);\n//' 'io->open_existing(GROUP_MARKER)->sync();'
 		run test_index_delete power_cut
 		;;
-	c1-chain-unsynced)     # C1: the found's directory chain is made with no parent synced
-		mutate src/database/pool.cc 's/\tfor \(const auto& parent : make_index_directory\(path, path, directory_ops\)\) \{\n\t\tsync_parent\(parent, directory_ops, options\);\n\t\}\n/\tmake_index_directory(path, path, directory_ops);\n/' 'make_index_directory(path, path, directory_ops)) {'
+	c1-chain-unsynced)     # C1: the found's made directories' parents are never synced
+		mutate src/database/pool.cc 's/\tfor \(const auto& parent : parents\) \{\n\t\tsync_parent\(parent, directory_ops, options\);\n\t\}\n//' $'for (const auto& parent : parents) {\n\t\tsync_parent'
 		run test_index_delete power_cut
+		;;
+	c1-start-erases-lost)  # C1 (L4): a start erases a `pending` entry whose marker a cut lost, not writing it again
+		mutate src/database/pool.cc 's/\t\tif \(!marker && e\.state == ReplicaList::State::pending\) \{/\t\tif (false) {/' 'if (!marker && e.state == ReplicaList::State::pending) {'
+		run test_index_delete lost_marker
+		;;
+	c1-record-no-marker)   # L2 format 2: a `pending` put's record leaves its marker's bytes out
+		mutate src/database/replica_list.cc 's/\ts \+= e\.path;\n\tput_marker\(s, e\);\n/\ts += e.path;\n/' $'s += e.path;\n\tput_marker(s, e);'
+		run test_replica_list pending_entry_carries
+		;;
+	c1-old-format-read)    # L2: a list of another format is decoded, not refused
+		mutate src/database/replica_list.cc 's/\t\tif \(identity != IDENTITY\) \{/\t\tif (false) {/' 'if (identity != IDENTITY) {'
+		run test_replica_list pending_entry_carries
 		;;
 	c1-engine-dir-first)   # C1: the engine's directory is made with the chain, before the entry is listed
 		mutate src/database/pool.cc 's/make_index_directory\(path, path, directory_ops\)/make_index_directory((std::filesystem::path(path) \/ "strata").string(), path, directory_ops)/' 'make_index_directory(path, path, directory_ops)'
-		run test_index_delete power_cut
+		run test_index_delete lost_marker
 		;;
 	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry
 		mutate src/database/pool.cc 's/(\tif \(replicas_\) \{\n\t\tstd::uint64_t member = 0;.*?\n\t\}\n)(\t\/\/ The marker turns into a tombstone.*?\n\t\}\n)/$2$1/s' $'\t}\n\t// The marker turns into a tombstone'

@@ -144,15 +144,18 @@ directory and index (strata's group-catalog, D169):
 `src/database/replica_list.{h,cc}` (docs/design/shard-group-host/start-store.md, L1-L8). Every group this node holds
 has one entry in `<journal>.replicas` (`.xapiand/groups.replicas`): its member incarnation, a state and the index
 path, in a `kronuz::journal::Journal` of its own on a `PosixIO` with the flush mode above. Batches carry `put` and
-`erase` records; a checkpoint carries the whole list, sorted by group. The marker stays the replica's truth: the list
-names every marker whose found answered, and a marker it does not name is a found's leftover, replaced by the next
-found or join at its path.
+`erase` records; a checkpoint carries the whole list, sorted by group. A `pending` entry also carries its marker's
+bytes (format 2; the journal's identity names the format, and a list of another is refused at start, naming
+`xapiand replicas rebuild`). The marker is the replica's truth once its entry is `live`: the list names every marker
+whose found answered, and a marker it does not name is a found's leftover, replaced by the next found or join at its
+path.
 
 | Step | Waits | Why |
 |---|---|---|
-| a found's `put pending`, after its directory chain and marker (plain syncs) and before the engine's `strata` directory | yes | the found's one durability point: on macOS full, the list's `F_FULLFSYNC` flushes the chain and the marker with it (on another device, or with no list, the index's own flush follows); the found answers once all three are durable, and an open that finds `strata` never founds |
+| a found's `put pending` with the marker's bytes, after its directory chain and marker (written, unsynced) and before the engine's `strata` directory | yes | the found's one durability point: a start writes a lost or torn marker again from the entry, with its chain; the found answers once it is durable, and an open that finds `strata` never founds |
+| the found's directory syncs, past `strata`: each made directory's parent, then the index's own (the marker's name and `strata`) | yes (plain syncs) | before any commit of the engine's: on macOS full the engine's first `F_FULLFSYNC` flushes them |
 | a drop's `put dropping`, before the tombstone | yes | a tombstone never sits behind `live`, which start keeps unread |
-| `put live` once the group is stored; `erase` after the marker and the empty directories | no | a lost one leaves `pending` or `dropping`, which the start checks against the marker |
+| `put live` once the group is stored, on the pool's executor after the marker's file sync (on macOS full off the list's device, the index's flush too); `erase` after the marker and the empty directories | no | the marker is durable before `live`, which start keeps unread; a lost one leaves `pending` or `dropping`, which the start checks against the marker |
 
 Concurrent waited puts share a batch: the one that writes takes every record queued meanwhile. A start
 (`set_groups`, `start_replicas`) reads the list once: a `live` entry is stored in the transport (`Groups::keep`)
@@ -167,13 +170,16 @@ every call into the journal or the checkpoint's reader holds the list's one owne
 list's own lock, never while holding it). A lookup that misses the changes waits for at most one batch's barrier, or one
 checkpoint's publish, verification and swap; a waited put's batch waits for a read in flight, an unwaited put or an
 erase for none.
-The found's power cuts (C1): before the put returns, any part of the chain and the marker (its bytes too, on macOS)
-may survive with no entry. Start reads only the list, so it sees none of it; the retried found, or the next found or
+The found's power cuts (C1): before the put returns, any part of the chain and the marker (its bytes too) may survive
+with no entry. Start reads only the list, so it sees none of it; the retried found, or the next found or
 join at the path, reads the marker, finds no entry naming that path for its group (an undecodable marker: one pass over
 the list) and no `strata` directory, and writes its own over it. An unlisted marker beside a `strata` directory is a
 replica the list never named (a data directory from before the list, which `xapiand replicas rebuild` lists) and
 refuses `path`. The `strata` directory exists only past the put, so an open never creates an
-index under an unlisted marker. A listed marker that does not decode fails closed.
+index under an unlisted marker. Past the put, a cut may lose the chain or the marker, or tear the marker, until the
+marker's file sync before `live`: start writes it again from the `pending` entry (the chain made and synced, the
+marker through a temporary file, synced and renamed) and lists it `live`. A listed `live` marker that does not decode
+fails closed, as a tombstone does.
 A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.

@@ -1726,7 +1726,7 @@ void test_registration_skips_an_index_being_deleted() {
 		list.put({2, 1, ReplicaList::State::live, "gone"}, true);
 		list.put({3, 1, ReplicaList::State::live, "kept/inner/.__0"}, true);
 		list.put({4, 1, ReplicaList::State::live, "kept/inner/.__1"}, true);
-		list.put({5, 1, ReplicaList::State::pending, "flight"}, true);
+		list.put({5, 1, ReplicaList::State::pending, "flight", "its marker"}, true);
 		list.put({6, 1, ReplicaList::State::live, ".local"}, true);
 		pool.set_records(&records);
 		{

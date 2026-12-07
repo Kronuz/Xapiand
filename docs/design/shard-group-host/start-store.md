@@ -49,20 +49,26 @@ a checkpoint carries the whole list.
    checkpoints), and is the dependency every group's log already is.
 
 **L2. Two records and a checkpoint, little endian.** A batch holds records:
-`put` = `'P'`, group (8), member incarnation (8), state (1), path length (2), path;
+`put` = `'P'`, group (8), member incarnation (8), state (1), path length (2), path, and for a
+`pending` entry its marker: length (2), bytes (52 + 8 per founding voter, C1);
 `erase` = `'E'`, group (8). The checkpoint: entry count (8), then 24 bytes per entry sorted by
-group (group, member, path offset (4), path length (2), state, a zero), then the paths. The
-journal's identity carries `XRPL` and a format byte, so a later format is told apart at
-recovery. A path is at most 65,535 bytes, past both systems' `PATH_MAX` (1,024 on macOS, 4,096 on
+group (group, member, path offset (4), path length (2), state, a zero), then the paths, a
+`pending` entry's followed by its marker as in the record. The journal's identity carries `XRPL`
+and the format byte, 2; start refuses another format before decoding its bytes, naming
+`xapiand replicas rebuild` (format 1, without the marker, is refused so). A path is at most 65,535 bytes, past both systems' `PATH_MAX` (1,024 on macOS, 4,096 on
 Linux), so the length never binds before the filesystem does. Formats stay open until the release.
 
 **L3. States and the durable order.** An entry is `pending` (its marker may not exist yet),
 `live` (its marker was found live after its row), or `dropping` (its tombstone may exist).
 
-- A found or a join makes the directory chain and writes the marker with plain syncs, then appends
-  `put pending` and waits for it: the one durability point (C1; on macOS full the list's
-  `F_FULLFSYNC` flushes the chain and the marker with it), then makes the engine's `strata`
-  directory. A marker no entry names, with no `strata` directory, is a found that never answered, a
+- A found or a join makes the directory chain and writes the marker, unsynced, then appends
+  `put pending` carrying the marker's bytes and waits for it: the one durability point (C1). A cut
+  past it may lose the chain or the marker, or tear it: start writes them again from the entry
+  (L4). It then makes the engine's `strata` directory and syncs each made directory's parent and
+  the index's own (the marker's name and `strata`), plain syncs that precede any commit of the
+  engine's (on macOS full its first `F_FULLFSYNC` flushes them). The marker's file is synced on the
+  pool's executor before `put live` (on macOS full off the list's device, the index's flush too), so
+  a `live` entry's marker is durable. A marker no entry names, with no `strata` directory, is a found that never answered, a
   leftover the next found or join at its path replaces; `strata` exists only once the entry is
   listed, so an unlisted marker beside one is not a leftover and refuses `path`.
 - A drop or a leave appends `put dropping` and waits for it before the tombstone. A tombstone
@@ -81,7 +87,7 @@ Linux), so the length never binds before the filesystem does. Formats stay open 
 |---|---|---|
 | `live` (G, m) | not read | keeps (G, m) stored; a `Replica{G, m, live}` for the reconcile |
 | `pending` (G, m) | live, naming (G, m) | as `live`, and appends `put live`; no row: `create` (the crash table's "marker, no row") |
-| `pending` (G, m) | absent | `erase`; removes the shard directory when empty (D8: no marker, empty, it goes) |
+| `pending` (G, m) | absent, or not decodable | writes it again from the entry (the chain made and synced, the marker durably), then as `live` (C1) |
 | `pending` or `dropping` (G, m) | names another group | `erase`: G's replica finished before the path was reused (D3 never adopts) |
 | `dropping` (G, m) | a tombstone naming G | finishes the steps (today's `finish_noted`, `pool.cc:1200`); a `Replica{G, m, tombstone}` for the reconcile |
 | `dropping` (G, m) | live, naming (G, m) | appends `put live`: the drop stopped before its tombstone, the index is whole (R84's live row) |
@@ -116,10 +122,11 @@ the one list. `<journal>.deleted` keeps only the moved files and the delete inte
 
 | From | Event | The node, durable steps first | To |
 |---|---|---|---|
-| absent | found or join call (D5) | directory chain; marker; `put pending` (waited); `strata`; `create`; store | pending |
-| pending | the row exists and the group is stored | `put live` (unwaited) | live |
+| absent | found or join call (D5) | directory chain, marker (unsynced); `put pending` with the marker (waited); `strata`; the directories' syncs; `create`; store | pending |
+| pending | the row exists and the group is stored | on the pool's executor: the marker's file sync, then `put live` (unwaited) | live |
 | pending, start | the marker live (G, m) | `put live`; `create` if no row | live |
-| pending, start | no marker, or another group's | `erase`; removes the empty shard directory | absent |
+| pending, start | no marker, or a torn one | the marker and its chain written again from the entry; `put live` | live |
+| pending, start | another group's marker | `erase` | absent |
 | live | close, reopen, wake, install, a checkpoint | nothing: the list does not change while a replica lives | live |
 | live | a drop or leave starts (D7, D5, D8's leave rows) | `put dropping` (waited); tombstone; the steps | dropping |
 | dropping | the scan names G nowhere; marker and empty directories removed | `erase` (unwaited) | absent |
@@ -137,6 +144,7 @@ a path's reuse by another group is two entries, the old one `dropping` until its
 | Crash after | Start finds | Start does |
 |---|---|---|
 | the chain or the marker, before `put pending` returns | part of the chain, the marker or its bytes; no entry | nothing (it reads the list); the retried found, or the next found or join at the path, replaces the unlisted marker |
+| `put pending`, before the directories' syncs or the marker's file sync | `pending`; any part of the chain and the marker, torn or whole | writes the marker and chain again from the entry when lost or torn; `put live`; the open makes `strata` again (the found's resume) and `create`s |
 | `put pending` | `pending`, the marker, no `strata` | `put live`; the open makes `strata` again (the found's resume) and `create`s |
 | `strata` | `pending`, the marker, no row | `put live`; `create` (D3's crash row) |
 | `create` | `pending`, the marker, a row | `put live`; `recover` |
@@ -240,7 +248,10 @@ Each runs the pool's real steps with step hooks (N3), under faultlab's faultfs w
 
 | Test | Proves | Mutant it kills |
 |---|---|---|
-| L-T1: a crash at every list step of a found, a join, a drop and a leave, under faultfs dropping unsynced entries | each crash row; a drop's marker is listed after the start, a found's after its retry, and a write committed before the cut survives it | the found's `put` unwaited, its marker or chain unsynced, `strata` before the entry, an unlisted marker kept (C1); tombstone before `put dropping`; `erase` before the marker's removal |
+| L-T1: a crash at every list step of a found, a join, a drop and a leave, under faultfs dropping unsynced entries | each crash row; a drop's marker is listed after the start, a found's after its retry, and a write committed before the cut survives it | the found's `put` unwaited, its chain unsynced, `live` before the marker's file sync (C1); tombstone before `put dropping`; `erase` before the marker's removal |
+| C1's lost marker (`test_a_start_writes_a_lost_marker_again_from_its_entry`): a found's batch, then its marker lost with its chain, or torn | the marker exists and `strata` does not when the entry's batch is written; start writes the marker again from the entry and lists it `live`; a found after it is a retry | `strata` before the entry; start erasing the entry |
+| The leftover (`test_a_marker_no_entry_names_is_replaced`) | an unlisted marker with no `strata` is replaced, beside `strata` refuses `path` | an unlisted marker kept, or replaced beside `strata` |
+| Format 2 (`test_a_pending_entry_carries_its_marker_and_format_1_is_refused`) | a batch's bytes are the fixture's; a checkpoint keeps the marker; format 1 is refused naming the rebuild | a `pending` record without its marker; another format decoded |
 | L-T2: 1,000,000 replicas, a clean stop, a start (T12 extended) | every replica stored, none opened, no marker read, no directory listed | start reads every marker; `register_indexes` walks |
 | L-T3: a torn last batch and a corrupt checkpoint | the prefix; the start stops naming the list | a torn tail read as corruption; corruption skipped |
 | L-T4: a checkpoint while founds and drops run | the list after a start equals the markers on disk | a checkpoint that drops the tail past its sequence |

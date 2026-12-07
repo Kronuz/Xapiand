@@ -703,6 +703,73 @@ void test_a_marker_no_entry_names_is_replaced() {
 	fs::remove_all(built);
 }
 
+// C1 (start-store.md L2, L4's `pending` rows): a found's `pending` entry carries its marker's bytes, so the marker
+// is written unsynced and the entry's put is the found's one durability point: when its batch is written the marker
+// exists and the engine's directory does not. A cut that lost the marker with its whole chain, or tore it, leaves the
+// entry: the next start writes the marker again from it, the chain too, and lists the replica `live`; a found after
+// it is a retry.
+void test_a_start_writes_a_lost_marker_again_from_its_entry() {
+	const auto journal = fresh("journal_lost");
+	const auto root = fresh("lost");
+	const auto lost = root + "/a/b";
+	const auto torn = fresh("lost_torn");
+	std::string bytes;
+	int batches = 0;
+	bool marker_first = true, engine_after = true;
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		node.pool.replicas()->step = [&](std::string_view step) {
+			if (step == "batch" && batches++ == 0) {
+				marker_first = fs::exists(fs::path(lost) / GROUP_MARKER);
+				engine_after = !fs::exists(fs::path(lost) / "strata");
+			}
+		};
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5)) == FoundAnswer::ok);
+		node.pool.replicas()->step = nullptr;
+		CHECK_GT(batches, 0);
+		CHECK_TRUE(marker_first);
+		CHECK_TRUE(engine_after);
+		records.answer = present_at(6, JOINED + 1);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 1, 1, 6)) == FoundAnswer::ok);
+		const auto marker = marker_at(node.pool, lost);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(marker && listed && listed->state == ReplicaList::State::pending && listed->marker == encode_marker(*marker));
+		bytes = marker ? encode_marker(*marker) : std::string();
+		node.pool.set_records(nullptr);
+	}
+	// The cut: one marker gone with its chain, the other torn.
+	fs::remove_all(root);
+	{
+		kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
+		write_file(io, GROUP_MARKER, "torn");
+	}
+	{
+		Server node(journal);
+		for (const auto& [path, group] : {std::pair{lost, JOINED}, std::pair{torn, JOINED + 1}}) {
+			const auto marker = marker_at(node.pool, path);
+			const auto listed = node.pool.replicas()->lookup(group);
+			CHECK_TRUE(marker && marker->group == group && marker->member == NODE && marker->state == GroupMarker::State::live);
+			CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::live && listed->marker.empty());
+			CHECK_TRUE(node.pool.groups()->stored(group));
+		}
+		CHECK_TRUE(marker_at(node.pool, lost) && encode_marker(*marker_at(node.pool, lost)) == bytes);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = {};
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5)) == FoundAnswer::ok);   // a retry: nothing read
+		CHECK_EQ(records.reads, 0);
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(root);
+	fs::remove_all(torn);
+}
+
 // A missing index is not found, before and after a drop, and nothing is made for it.
 void test_a_missing_index_is_not_found() {
 	const auto journal = fresh("journal_missing");
@@ -1450,10 +1517,10 @@ void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, co
 }
 
 // T1 (shard-group-host D3, R6; the crash table's found, create, close and drop rows): a power cut at each marker and
-// directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
-// chain before its entry, and the entry before the group's row (C1): a cut before the entry leaves a marker no entry
-// names, which the retried create replaces, so it founds the record's group and lists it; a write committed before
-// the cut survives it; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
+// directory step of a create, a close and a drop, then a power loss. The entry, carrying the marker's bytes, is
+// durable before the group's row (C1): a cut before it leaves a marker no entry names, which the retried create
+// replaces, so it founds the record's group and lists it; a cut past it may lose the marker or its chain, which the
+// start writes again from the entry; a write committed before the cut survives it; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
 // deleted one. A cut between the tombstone and the move leaves a drop the next start finishes from its note (D8's
 // tombstone row): the index is gone, and the client's retried drop finds it done.
 void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
@@ -1587,6 +1654,7 @@ int main(int argc, char** argv) {
 		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
 		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
 		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
+		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

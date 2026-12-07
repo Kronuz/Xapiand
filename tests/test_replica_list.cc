@@ -30,6 +30,8 @@
 // - L-T4: a checkpoint while puts and erases run: after a restart the list equals what was acknowledged, the changes
 //   made during the checkpoint included; lookups agree before and after.
 // - The journal's one owner: lookups, passes, waited puts and checkpoints on five threads at once (TSan's row).
+// - Format 2 (L2, C1): a `pending` put carries its marker's bytes, a batch's bytes are the fixture's, a checkpoint
+//   keeps them; a list of format 1 is refused before its bytes are decoded.
 
 #include "test_harness.h"
 
@@ -43,7 +45,9 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -211,7 +215,7 @@ void test_a_torn_tail_recovers_and_damage_stops_the_start() {
 	{
 		ReplicaList list(posix(dir), "lt3");
 		list.put({1, 1, State::live, "a"}, true);
-		list.put({2, 1, State::pending, "b"}, true);
+		list.put({2, 1, State::pending, "b", "marker b"}, true);
 		list.erase(1);
 		list.put({3, 1, State::dropping, "c"}, true);
 	}
@@ -227,7 +231,7 @@ void test_a_torn_tail_recovers_and_damage_stops_the_start() {
 		ReplicaList list(posix(dir), "lt3");
 		const auto entries = all(list);
 		CHECK_EQ(entries.size(), 2u);
-		CHECK_TRUE(entries.contains(2) && entries.at(2) == (Entry{2, 1, State::pending, "b"}));
+		CHECK_TRUE(entries.contains(2) && entries.at(2) == (Entry{2, 1, State::pending, "b", "marker b"}));
 		CHECK_TRUE(entries.contains(3) && entries.at(3) == (Entry{3, 1, State::dropping, "c"}));
 		list.put({4, 2, State::live, "d"}, true);   // the list writes on past the cut tail
 	}
@@ -285,7 +289,7 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 	std::map<std::uint64_t, std::optional<Entry>> model;
 	std::mutex model_mtx;
 	const Entry during{0xfeedull, 9, State::live, "during/the/checkpoint"};
-	const Entry publishing{0xfeefull, 9, State::pending, "during/the/publish"};
+	const Entry publishing{0xfeefull, 9, State::pending, "during/the/publish", "its marker"};
 	{
 		ReplicaList list(posix(dir), "lt4");
 		for (std::uint64_t g = 1; g <= 20000; ++g) {   // a checkpoint that takes a while to encode
@@ -400,7 +404,7 @@ void test_reads_beside_batches_and_checkpoints_share_the_journal() {
 		threads.emplace_back([&, w] {
 			for (std::uint64_t k = 0; k < PUTS; ++k) {
 				const auto i = BASE + w * PUTS + k;
-				list.put({group_of(i), 2, State::pending, path_of(i)}, true);
+				list.put({group_of(i), 2, State::pending, path_of(i), "m"}, true);
 			}
 		});
 	}
@@ -443,6 +447,86 @@ void test_reads_beside_batches_and_checkpoints_share_the_journal() {
 	fresh("owner");
 }
 
+std::string unhex(std::string_view hex) {
+	std::string out;
+	for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+		out.push_back(static_cast<char>(std::stoi(std::string(hex.substr(i, 2)), nullptr, 16)));
+	}
+	return out;
+}
+
+// L2's format 2 (C1): a `pending` put carries its marker's bytes after its path, its length (2) then the bytes, and no
+// other put does; one batch's bytes are the fixture's. A checkpoint keeps the marker, and a pass and a lookup give it
+// back, before and after a restart. A list of format 1 is refused before its bytes are decoded, naming the rebuild.
+void test_a_pending_entry_carries_its_marker_and_format_1_is_refused() {
+	namespace jl = kronuz::journal;
+	const auto journal = fresh("fmt");
+	const auto dir = journal + ".replicas";
+	const Entry pending{0x0102030405060708ull, 3, State::pending, "a/b", "MRK"};
+	const Entry live{0x11, 4, State::live, "c"};
+	{
+		ReplicaList list(posix(dir), "fmt");
+		list.put(pending, false);
+		list.put(live, true);
+		const auto refused = [&](const Entry& e) {
+			try {
+				list.put(e, false);
+			} catch (const std::invalid_argument&) {
+				return true;
+			}
+			return false;
+		};
+		CHECK_TRUE(refused({5, 1, State::pending, "d"}));             // a pending entry with no marker
+		CHECK_TRUE(refused({6, 1, State::live, "e", "MRK"}));         // a marker on another state
+		CHECK_TRUE(refused({7, 1, State::dropping, "f", "MRK"}));
+	}
+	const auto fixture = unhex(
+		"50" "0807060504030201" "0300000000000000" "01" "0300" "612f62" "0300" "4d524b"
+		"50" "1100000000000000" "0400000000000000" "02" "0100" "63");
+	std::vector<std::string> batches;
+	{
+		jl::Journal raw(posix(dir), 64u << 20, 16ull << 30);
+		const auto frontier = raw.recover([&](std::uint64_t, std::string_view batch) { batches.emplace_back(batch); });
+		CHECK_TRUE(frontier.identity == (jl::Identity{'X', 'R', 'P', 'L', 2}));
+	}
+	CHECK_EQ(batches.size(), 1u);
+	CHECK_TRUE(!batches.empty() && batches[0] == fixture);
+	{
+		ReplicaList list(posix(dir), "fmt");
+		CHECK_TRUE(all(list).at(pending.group) == pending);
+		list.checkpoint();
+		CHECK_EQ(list.changes(), 0u);
+		CHECK_TRUE(list.lookup(pending.group) == pending);
+		CHECK_TRUE(list.lookup(live.group) == live);
+	}
+	{
+		ReplicaList list(posix(dir), "fmt");
+		const auto entries = all(list);
+		CHECK_TRUE(entries.at(pending.group) == pending && entries.at(live.group) == live);
+		CHECK_TRUE(list.lookup(pending.group) == pending);
+	}
+	// Format 1: the same puts with no marker after a path.
+	fs::remove_all(dir);
+	{
+		jl::Journal raw(posix(dir), 64u << 20, 16ull << 30);
+		raw.create(jl::Identity{'X', 'R', 'P', 'L', 1});
+		raw.append_batch(unhex("50" "0807060504030201" "0300000000000000" "01" "0300" "612f62"));
+	}
+	bool another = false;
+	try {
+		ReplicaList list(posix(dir), "fmt-1");
+	} catch (const ReplicaList::Damaged& exc) {
+		const std::string what = exc.what();
+		another = what.find("fmt-1") != std::string::npos && what.find("another format (1, not 2)") != std::string::npos &&
+				  what.find("replicas rebuild") != std::string::npos;
+		if (!another) {
+			std::fprintf(stderr, "  format 1 refused as: %s\n", what.c_str());
+		}
+	}
+	CHECK_TRUE(another);
+	fresh("fmt");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -452,6 +536,7 @@ int main(int argc, char** argv) {
 		{"test_a_torn_tail_recovers_and_damage_stops_the_start", test_a_torn_tail_recovers_and_damage_stops_the_start},
 		{"test_a_checkpoint_during_changes_keeps_every_change", test_a_checkpoint_during_changes_keeps_every_change},
 		{"test_reads_beside_batches_and_checkpoints_share_the_journal", test_reads_beside_batches_and_checkpoints_share_the_journal},
+		{"test_a_pending_entry_carries_its_marker_and_format_1_is_refused", test_a_pending_entry_carries_its_marker_and_format_1_is_refused},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
