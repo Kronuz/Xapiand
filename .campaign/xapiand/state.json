@@ -8200,6 +8200,18 @@
         "todo": "697d0424"
       },
       "text": "to do, critical path first:\ntodo: resume arm64-ci-diagnostics (nothing moved it for 2 h: working; listed 11 min): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 2 h: working; listed 21 min): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:41:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:41:21",
+      "by": "strata-refound-build",
+      "closed": "ruled at 329e6a870: churn 16 B per new slot (64 KiB cap), destroyed 0 B over the settled run",
+      "id": "msg-641",
+      "text": "strata-refound-build footprint round: the fresh-id growth (about 16 B per destroyed id) is journal's, not strata's: Host::commit's group-table slot index keeps 8 B in nodes_[slot] (the slot's root shard) and 8 B of orphans_[slot] capacity (clear() keeps it) for each of its 4096 slots first written (journal dbd0dc4 host.h:562/566/578; TRACE=8: 57 insert + 59 push_back blocks). Bounded at 4096 x 16 B = 64 KiB per host; 32 fresh cycles of 128 ids grow exactly 16 B per first-written slot, 0 B past it, besides two one-time pool steps. Option 1 plus a churn check at strata:a851295b (pins tip, pushed, merged into the quest at d436a1fe): settles in 2 runs, measured run +0 B; churn 8 settling + 8 checked cycles, 0 B past the slot index each; a per-id leak mutant fails all 8 checked cycles while the same-id run reads +0. Two rulings needed (journal Blocked on, options a-c, recommend a): the churn bound = 16 B per first-written slot; the destroyed bound = 0 B over the settled measured run, its window split printed not checked (the journal's lazy view-table sweep and turn-log node pool move ~481 B per group into the next run's rows window). Jobs: pin build-test 261206-233910-732e0b, mutant probe 261206-233929-ff719d. A5: APFS measured (re-found 508/445 ms per group serial/batched); ext4's first jobs measured nothing (vm.sh hid a failed build, fixed at 7ab89b68), rerunning 261206-234008-804588 (--long) and four runs."
     }
   ],
   "quests": {
