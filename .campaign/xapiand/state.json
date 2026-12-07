@@ -42648,6 +42648,8 @@
     "strata-leave-rows": {
       "accepted": {},
       "after": [],
+      "base": "1d7265f614c3690a3714495028c168484809941e",
+      "branch": "quest/xapiand/strata-leave-rows",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -42663,6 +42665,7 @@
         "docs/design/leave-rows.md",
         "docs/mechanisms/leave-rows.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
       "landed": [],
       "lenses": [
         "correctness"
@@ -42672,11 +42675,13 @@
       "provides": [
         "strata:leave-rows"
       ],
+      "reason": "started by force: only test/placement/** overlaps strata-refound-build's test/** glob; refound-build changes test/group/** and its own refound tests, not placement",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-07T01:25:53"
+      "updated": "2026-12-07T01:26:43",
+      "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
       "accepted": {},
