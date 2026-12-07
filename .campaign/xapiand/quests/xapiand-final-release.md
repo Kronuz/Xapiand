@@ -42,6 +42,12 @@ refusals. The closing benchmark's X arm (`closing-benchmark`) builds the tagged 
   ruling names them as wanted). After the strata release names the product, Xapiand's README points to
   it and the repository is archived read-only: `release`'s, not this quest's.
 
+- Lead (2026-12-07), on campaign-v3's fails-without-honest (msg-673): a `--fails-without` job counts only when its
+  log shows a test that ran and failed. Before landing, rebuild four: 261120-202653-9ebd4f (id_zero_check.py prints
+  `FAIL <what>` on its failure), 261120-202717-edd5aa (the build-flag grep becomes a test that names the flag it
+  fails on), 261120-224651-baca46 and 261120-225040-bec8a6 (a compile-error expectation becomes a test that runs
+  and fails without the fix).
+
 ## Tasks
 
 One agent, economical, medium, on the `xapiand` branch; each backport is a step with its test, merged
