@@ -29,16 +29,13 @@ Nothing.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
+Round 1 (A1 at the old pins), the early-landing increment `--upto 6dd92b43a29e`:
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261207-125414-0c7131 passed at compressors:6dd92b4 (`ctest -R ^compressors_pinned`: cache, targets, zstd/lz4 overrides); fails-without 261207-125419-fb2865 at mutant 94b5329d (refs/mutants/compressors-pins-a1): cache config "found system zstd (.../decoy/libzstd.a)", links 'lz4::lz4;zstd::libzstd'; both override checks miss the pin error; targets Not Run (fixture). Suite 261207-125429-0de483 passed at 6dd92b4; CI run 47916824887 green at 6dd92b4 (all 9 jobs; macOS x86_64 log shows compressors_pinned* passed, so the old pins' golden bytes match there too). |
+
+Other jobs: 261207-124857-0015df failed by design (bootstrap: no fixtures yet; it wrote them).
 
 ## Result
 
