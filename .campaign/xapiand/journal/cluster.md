@@ -1,9 +1,59 @@
 # cluster: journal
 
-State: round 48 in progress: the rebuild (Xapiand:cb6e2640e) and D5's replica side built and tested locally; evidence waits for A15 whole (Doing 48 lists the commands); round 47's mutants and C1 master rows still queued.
+State: ready for review (round 49: the replica list's journal owner, the duplicate clock per leader window, the no-walk check, D5's RPC codecs).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (49, implementation): CI run 47839865867's two failures at Xapiand:919a190bc, D193 (1)'s no-walk check, D5 (1).
+- (1) TSan, test_replica_list: cause confirmed, the lead's reading corrected in one point. journal.h:80 says
+  "Synchronous, single-owner": an ArtifactRead's constructor (artifact.h:366) bumps the OwnerSession's
+  mutation_sequence and reads `failed`, as start_append (journal.h:396) does. The checkpoint read held only the
+  reader's base_mtx_ (not the list's mtx_, released before the read); the batch held only the writer's role. Lookups
+  (wake, L5) and for_each (start, registration) raced the same way. Chosen: every journal call goes through one owner
+  (`journal_mtx_`), because no journal API gives a reader a session of its own (a second Journal would need the
+  owner lock; reading the artifact file directly bypasses the journal), and the checkpoint stays on disk (no 46 B per
+  replica in memory). Lock order journal_mtx_ then mtx_; nothing waits for the owner holding mtx_ (lookup checks the
+  changes, releases mtx_, then takes the owner). Cost: a lookup that misses the changes waits for at most one batch's
+  barrier or one checkpoint's publish+verify+swap; unwaited puts and erases never wait. Code Xapiand:edcdcf807
+  (replica_list.{h,cc}, journal-durability.md, async_allowlist 28 -> 32). Test
+  `test_reads_beside_batches_and_checkpoints_share_the_journal` (2 waited-put writers, 2 lookup readers, a pass
+  thread, 8 checkpoints): local 134,731 lookups, 864 passes, 40 checks pass. Mutant owner-batch-unheld (TSan build
+  only, BUILD_DIR): no local TSan build (a full -DTSAN=ON Xapiand build took the light slot the M1/A3 strict job
+  waited behind; stopped); the proof is CI's TSan unit row at this push, red at 919a190bc on L-T4.
+- (2) cluster_process_founder_emptied, TSan only: not the replica list (no src/cluster change in
+  8a98c12f3..919a190bc; the test is on this branch only, not master; passed in the TSan unit row at 8a2259644,
+  cd3549628, 8a98c12f3 and c9ad1bbbc, failed at 919a190bc; passes locally at head, 47 s). Nodes 2, 4, 5 restarted,
+  then each logged `refused: duplicate` at 44.40-44.43, 2.25-2.5 s after reaching the root at ~41.9; node 3 was
+  admitted (42.46), the root lost its quorum when they exited, so `token create` found no leader. M7's clock:
+  the leader answers `duplicate` for 2 s from its election (liveness duplicate_window); the node ends 2.5 s after its
+  first `duplicate` (duplicate_retry). A single election cannot refuse a restart (the answer comes after lead(), so
+  the retry outlasts the window), so the failing run met a later election's window (node 3's log shows the root's
+  liveness flapping 43.68-44.94); the clock ran on across it (membership_node.cc:292-309). Fix Xapiand:d0a7e33b5:
+  a `duplicate` answer names its leader's election (KeepaliveAnswer.number, unused for duplicate), and
+  DuplicateClock (membership_admission.h, replaces duplicate_ends) starts again for another leader or election; a
+  hello's refusal names none and keeps its window. Test: test_membership retry (a later election at 1.9 s refuses
+  only at 4.4 s); mutant dup-clock-spans-leaders failed it locally (4 of 19). Local: cluster_membership_*,
+  process rejoin, admission, founder_emptied, leader_restart, cold_lagging pass. Which election moved in the CI run
+  is inferred from the timeline, not logged.
+- (3) CI run 47849026721 at Xapiand:dbdcd838d: "Build + unit + smoke" green (cb6e2640e's async rows hold), E2E,
+  ASan+UBSan and ThreadSanitizer green; "Unit tests under TSan" failed (its log is served once the run ends).
+- D193 (1), msg from the lead (Q7): the no-walk check is an inline command in .campaign/xapiand/state.json (the
+  `no-walk` check, `! git grep -n "expand(Endpoint::cwd" -- src`), not a file. Its replacement is
+  harness/cluster/no_walk_check.py (Xapiand:e8bec17f7): fails on `expand(Endpoint::cwd` in src, `indexes_under` in
+  src/database, and any directory walk there (directory_iterator, opendir/readdir, fts, ftw, glob,
+  scan_directory) outside three named functions: RebuildWalk::walk (the offline rebuild, the only data-root walk),
+  index_delete::intents (the `.deleted` directory) and has_bundle_files (one index's own directory). Passes at head;
+  mutant q7-start-walks (a recursive_directory_iterator(".") at start_replicas) fails it locally. The lead points the
+  check at `python3 -I harness/cluster/no_walk_check.py`.
+- D5 (1), Xapiand:094332916: shard RPC methods `found`, `replica_join`, `leave`, `members` (rpc.h, method_count 16),
+  envelopes FoundRequest, ReplicaJoinRequest (with ShardMembership), LeaveRequest, MembersRequest, MembersAnswer,
+  ReplicaAnswer (ok, done, path, held, record, unknown, member); codec, malformed, mutation-loop and fuzz decoders
+  and seeds (decoders 25). Local cluster_rpc_methods_* pass. Not served yet.
+- D5 left (next contributor): the server's binding (an interface the pool implements, set by manager.cc as
+  set_records is; found with the founder's `record` check needs a pure record read with its root index, which
+  IndexRecords lacks: record_index creates); `members` from the group's leader (consensus's committed membership);
+  the coordinator's and the binding's tables; J-T2, T2, T3, T8. Open item (5) of round 48 stands.
 
 2026-12-07 (48, implementation): the lead's rebuild ruling (Q8 (b)), then D5's calls.
 - Code Xapiand:cb6e2640e: `rebuild_replica_list` (src/database/replica_list.{h,cc}): one walk of the data directory
