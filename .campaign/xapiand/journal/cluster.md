@@ -1,9 +1,24 @@
 # cluster: journal
 
-State: waiting on jobs 261207-060246-477623 (tests), mutants 261207-060248-3afd61 060250-0be1bb 060253-e3d495 060256-363901 060259-99f54c 060302-664eff 060305-47e64f 060308-d4dbae 060310-c61b87, C1 060337-172fc6 060410-e8c33e 060415-58628e 060420-00799e (head) 060442-b3e5ae 060445-0bcbee 060447-1cc6f6 060450-c14a2b (master) (round 47 at Xapiand:8cc96397c).
+State: round 48: the rebuild series at Xapiand:cb6e2640e, its jobs being queued; round 47's jobs still running (Doing 47); D5 next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (48, implementation): the lead's rebuild ruling (Q8 (b)), then D5's calls.
+- Code Xapiand:cb6e2640e: `rebuild_replica_list` (src/database/replica_list.{h,cc}): one walk of the data directory
+  (skips `<journal>`, `.replicas*`, `.deleted`, each replica's `strata`; follows symlinks, each inode once), live
+  marker -> `live`, tombstone -> `dropping`; fresh list in `<dir>.rebuild`, checkpointed, old moved to `<dir>.old`,
+  fresh renamed in, parent synced, `.old` removed; the old list's owner lock held throughout (Busy, exit 75, while a
+  node holds it). `open_replica_io` refuses a start that finds `<dir>.old` and no list (R94). CLI `xapiand replicas
+  rebuild -D DIR` (src/opts.cc). Docs: journal-durability.md "The replica list", start-store.md Status, site options.md.
+- Test: test_index_delete `test_a_rebuild_lists_a_data_directory_made_before_the_list` (pre-list directory: nothing
+  registered or stored; rebuild refused while a node runs; rebuild; every index registered, stored, listed live and
+  serving 5 docs; cut swap refused at start, a second rebuild whole). Mutants (harness/cluster/replica_list_mutants.sh):
+  q8-rebuild-skips-dots, q8-cut-swap-starts; both failed it locally (quiet light), the test passed (39 checks).
+- Found while checking: async_check --strict failed at round 47's code (replica_list.{h,cc}: 57 hits unclassified;
+  CI's build-test step runs it). Rows added in the same commit; --strict --owed with strata's extern passes locally.
+- Round 47's tests job 261207-060246-477623 passed (exit 0).
 
 2026-12-07 (47, implementation): step 5's replica list (L1-L8, L-T1..L-T4, C2, C1) as the first commit series;
 D5's calls are left for the next contributor (scope rule: the whole is past ~300k tokens).
@@ -1858,6 +1873,13 @@ Not yet.
 
 ## Rulings I made
 
+- R93 (round 48): the rebuild lives in replica_list.{h,cc} (`rebuild_replica_list`), the CLI in opts.cc beside
+  `token` and `node`. A damaged marker or a second path naming a listed group is left out and printed; the rebuild
+  still writes the list and exits 0 (one bad marker must not keep every other index unlisted).
+- R94 (round 48): the swap is not atomic (no portable directory exchange), so a cut between its renames leaves
+  `<dir>.old` and no list; a start refuses that (ReplicaList::Damaged, EX_DATAERR) naming the rebuild, instead of
+  making an empty list. The rebuild's walk is the one directory walk left in src/database: if Q7's no-walk extension
+  is approved, it must exempt `rebuild_replica_list` (offline, never at a start).
 - R88 (round 47): the list lives at `<journal>.replicas` (`.xapiand/groups.replicas` on a server), beside
   `<journal>.deleted`, so each journal (tests' too) has its own list and a reserved name the pool refuses as an
   index path. A new list is made in `<dir>.tmp` and renamed, so a crash leaves none or a whole one.
