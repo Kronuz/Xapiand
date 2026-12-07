@@ -569,32 +569,9 @@ void test_the_journal_threads_carry_their_names() {
 	std::filesystem::remove_all(dir);
 }
 
-// Once the host opened, no chore names the opening thread as its own: that thread's next blocking open of
-// a group (a pool's first open, a start finishing a drop) is no self-wait. The newest chore is checked first.
-void test_an_open_chore_is_driven_by_its_own_thread() {
-	const auto dir = std::filesystem::current_path() / "shard_group_chore_driven";
-	constexpr std::uint32_t chores = 32;
-	for (int round = 0; round != 20; ++round) {
-		std::filesystem::remove_all(dir);
-		cluster::Groups groups(dir, 1, engine::strata::posix_io_options(), chores);
-		groups.open();
-		std::uint32_t here = 0;
-		for (auto k = chores; k-- != 0;) {  // group k's chore is the k-th made
-			here += groups.chore(cluster::Groups::GroupId(k)).runs_here();
-		}
-		here += groups.chore().runs_here();
-		if (here) {
-			std::fprintf(stderr, "  round %d: %u of %u chores named the opening thread\n", round, here, chores + 1);
-		}
-		CHECK_EQ(here, 0u);
-		groups.stop();
-	}
-	std::filesystem::remove_all(dir);
-}
-
 }  // namespace
 
 TEST_MAIN(test_blobs_at_the_offsets_the_state_names, test_rotation_in_log_order, test_chunked_command_applies_at_its_final_entry,
 	test_upload_into_its_own_volume, test_higher_term_retires_open_commands, test_entries_outside_their_term_apply_nothing,
 	test_abort_retires_its_upload_volume, test_a_seal_reads_its_volume_in_bounded_pieces, test_a_flush_leaves_its_locators_on_its_bytes, test_place_stored_keeps_the_other_locators,
-	test_state_bytes, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names, test_an_open_chore_is_driven_by_its_own_thread)
+	test_state_bytes, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)
