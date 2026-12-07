@@ -8104,6 +8104,12 @@
         "todo": "20acd9f8"
       },
       "text": "to do, critical path first:\ntodo: resume strata-refound-build (nothing moved it for 107 h: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71; new): `campaign status strata-refound-build`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-06T22:58:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-635"
     }
   ],
   "quests": {
@@ -29362,18 +29368,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-sortable",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:04:31",
+          "ci": {
+            "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+            "runs": [
+              47760174600
+            ]
+          },
+          "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+          "criteria": {
+            "A1": "261206-215817-a879d3",
+            "A2": "CI green at 224be3f3c8f5"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "224be3f3c8f5850691c662be5c044ba7e0ae17b2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215817-a879d3",
+              "level": "light",
+              "seconds": 68.3,
+              "state": "done",
+              "what": "one-draw-sortable check suite at 224be3f3c8f5"
+            }
+          ],
+          "final": true,
+          "from": "8d6d067b6498f686fdebf61191d891e4d5b700bd",
+          "reason": "",
+          "tested": "224be3f3c8f5850691c662be5c044ba7e0ae17b2"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../sortable",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "sortable: one random draw per statement",
-      "updated": "2026-12-06T21:58:11",
-      "worktree": "../sortable-wt/xapiand/one-draw-sortable"
+      "updated": "2026-12-06T23:04:35",
+      "worktree": ""
     },
     "one-draw-strict-stox": {
       "accepted": {},
