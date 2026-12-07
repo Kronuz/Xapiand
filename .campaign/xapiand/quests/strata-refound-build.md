@@ -84,6 +84,13 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   bound at 0 B. A separate churn check opens and destroys fresh ids for 8 cycles and holds per-id growth to 0 B
   (or to the bound a ruling sets once the owner is known). The pin prefix lands after both pass.
 
+- Lead (2026-12-06), on msg-641 (strata:a851295b; owner named: journal `Host::commit`, 8 B in `nodes_[slot]` plus
+  8 B of `orphans_[slot]` capacity per table slot first written, journal dbd0dc4 host.h:562-578). Churn bound:
+  exactly 16 B per newly written slot and 0 B otherwise, so the per-host total is capped by the 4096 slots at
+  64 KiB; any byte past that fails. Destroyed bound: 0 B over the whole settled run; the per-window split is
+  printed, not checked, because journal's lazy frees move about 481 B per group into the next run's rows
+  window without changing the total. The slot cost goes to Detent's journal-turnlog-shrink with these numbers.
+
 ## May land early
 
 The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
