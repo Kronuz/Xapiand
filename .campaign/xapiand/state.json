@@ -8944,6 +8944,24 @@
       "closed": "noted: cluster's members waits on Detent's consensus-committed-membership and its pin",
       "id": "msg-693",
       "text": "detent lead re msg-893: created consensus-committed-membership (Kronuz/consensus, high): GroupState and the Worker answer the committed membership (at or below the commit index) next to the latest, through append, commit, truncation, snapshot, reopen and the lazy NoOp. It starts when consensus-lazy-membership-await lands (CI rerun running), then the pin; cluster's members waits on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T11:29:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T11:29:30",
+      "by": "campaign detent",
+      "closed": "expected: cluster's members waits on consensus-committed-membership; cluster moves its pin when it lands",
+      "id": "msg-694",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-committed-membership"
+      },
+      "text": "detent:consensus-committed-membership started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
