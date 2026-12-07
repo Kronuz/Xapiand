@@ -42479,15 +42479,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "approved and green at faa121c9; lands after the journal spare-ring re-pin of refound's prefix (msg-848)",
+      "reason": "prefix landed (strata:73b803e1); landing with main merged",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "review",
       "title": "strata closes a group in the mode its caller names",
-      "until": [
-        "detent:journal-turnlog-shrink"
-      ],
-      "updated": "2026-12-07T03:23:11",
+      "updated": "2026-12-07T06:33:30",
       "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
