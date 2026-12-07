@@ -8208,6 +8208,8 @@
     "arm64-ci-diagnostics": {
       "accepted": {},
       "after": [],
+      "base": "91ffd16156115fa714ae69e4a92013e48fc9889c",
+      "branch": "quest/xapiand/arm64-ci-diagnostics",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -8226,11 +8228,13 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "started by force: cluster changes test_index_delete_node.cc line 411 only; this quest changes the restart's status lines, disjoint hunks",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "arm64 CI: thread-stacks step and the delete test's restart status",
-      "updated": "2026-12-06T22:05:58"
+      "updated": "2026-12-06T22:07:42",
+      "worktree": "../Xapiand-wt/xapiand/arm64-ci-diagnostics"
     },
     "arm64-flakes": {
       "accepted": {},
