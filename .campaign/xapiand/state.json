@@ -45185,17 +45185,52 @@
         "src/multivalue/generate_terms.cc",
         "tests/test_generate_terms.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-07T00:44:33",
+          "ci": {
+            "carried": true,
+            "commit": "0f65009a21fce26682486d95df29a2a5e6dbb57a",
+            "runs": [
+              47761531394
+            ]
+          },
+          "commit": "7b8dcbf0b9ffbf31c02ac7c55db287eca9760405",
+          "criteria": {
+            "A1": "261206-220901-098e9b (passed at 0f65009a21fc; only 2 merges from main since, none touching its files)",
+            "A2": "261207-004219-a7bc7d; fails without: 261206-220950-4d59ec, 261207-002245-e3b26c",
+            "A3": "CI green at 0f65009a21fc (carried to d1ca53a1610b across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "0f65009a21fce26682486d95df29a2a5e6dbb57a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-220901-098e9b",
+              "level": "light",
+              "seconds": 1228.5,
+              "state": "done",
+              "what": "term-time-range check suite at 0f65009a21fc"
+            }
+          ],
+          "final": true,
+          "from": "89417d4324de0912b4ce6d6895669b0ad29bd255",
+          "reason": "",
+          "tested": "d1ca53a1610b11f746db61780d0e247ed09c9c5c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Datetime range ends checked before the time_t cast",
-      "updated": "2026-12-06T22:07:36",
-      "worktree": "../Xapiand-wt/xapiand/term-time-range"
+      "updated": "2026-12-07T00:45:22",
+      "worktree": ""
     },
     "termdict-forward-seek": {
       "accepted": {},
