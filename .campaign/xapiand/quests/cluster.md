@@ -85,7 +85,10 @@ Gate: the suite (`build-test`), the process tier (`e2e`, `cluster`), `no-walk` a
   from one source); a joiner killed after the root commits it comes back as the same node.
 - A15 One group host (D190, docs/design/shard-group-host.md): each of the design's tests T1-T12
   passes at the landed code, and each one's mutant fails it (`--fails-without`); the layout refusal
-  exits 65 in a process test.
+  exits 65 in a process test. Step 5 (D192) adds start-store.md's L-T1 to L-T4 and join-leave.md's
+  J-T1 to J-T3 on the same terms, D192's C2 as a test, and C1 as a measurement: founds per second,
+  one at a time and 64 concurrent, `plain` and `full`, at master and at the landed code, under
+  `strict`.
 
 ## Tasks
 
