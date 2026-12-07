@@ -25064,6 +25064,32 @@
       "title": "Fix Linux sanitizer failures",
       "updated": "2026-11-08T15:39:56"
     },
+    "logger-clock-bracket": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "logger.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../logger",
+      "risk": "normal",
+      "status": "planned",
+      "title": "logger: measure the clock offset again while its bracket is wide",
+      "updated": "2026-12-06T21:56:27"
+    },
     "logger-drop-threadpool": {
       "accepted": {},
       "after": [],
