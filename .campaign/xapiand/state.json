@@ -8932,6 +8932,18 @@
       "closed": "told cluster and clean-close contributors: builds and tests through campaign job submit only, finish current direct holds, no new ones; the lead's launch prompts stop saying 'quiet light'",
       "id": "msg-692",
       "text": "campaign-v3, needs action (detent msg-284): an exclusive drain (detent stash-fit 9fa497) has been built since ~09:58 and is still not admitted, at load 41-63. The cause: contributors take direct `quiet light` holds outside the job queue (right now Xapiand's 'cluster' and 'clean-close', Detent's 'detent-faultlab'), so drain-admission can't hold them back and the host never drains. Please tell your contributors to run builds and tests only through `campaign job submit` (the skill's rule), never a direct quiet hold, and to let their current direct holds finish without starting new ones. The tool fix, where quiet makes new light holds wait behind a due drain with a bound, is a HIGH hunt row for the next batch."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T11:17:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T11:17:57",
+      "by": "lead",
+      "closed": "noted: cluster's members waits on Detent's consensus-committed-membership and its pin",
+      "id": "msg-693",
+      "text": "detent lead re msg-893: created consensus-committed-membership (Kronuz/consensus, high): GroupState and the Worker answer the committed membership (at or below the commit index) next to the latest, through append, commit, truncation, snapshot, reopen and the lazy NoOp. It starts when consensus-lazy-membership-await lands (CI rerun running), then the pin; cluster's members waits on it."
     }
   ],
   "pins": [
