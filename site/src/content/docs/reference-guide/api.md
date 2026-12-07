@@ -154,9 +154,8 @@ status: 404
 ---
 e2e:end -->
 
-Whilst the next one addresses the _index_ `/some/resource/path/`. Xapiand does not
-delete indexes over HTTP: `DELETE` on an index path answers `501 Not Implemented`
-(see [Delete Index](/Xapiand/reference-guide/indexes/delete-api)):
+Whilst the next one deletes the _index_ `/some/resource/path/`, and answers `404`
+when there is none (see [Delete Index](/Xapiand/reference-guide/indexes/delete-api)):
 
 ```rest
 DELETE /some/resource/path/
@@ -164,7 +163,7 @@ DELETE /some/resource/path/
 
 <!-- e2e:begin
 ---
-status: 501
+status: 404
 ---
 e2e:end -->
 
@@ -191,7 +190,7 @@ the path does not accept answers `405 Method Not Allowed`.
 | `PUT` | index, document | Create an [index](/Xapiand/reference-guide/indexes/create-api) or [index a document](/Xapiand/reference-guide/documents/index-api) |
 | `POST` | index | Index a document with a generated ID (`201` and `Location`) |
 | `UPDATE`, `PATCH`, `UPSERT` | index, document | [Update](/Xapiand/reference-guide/documents/update-api) a document; `UPSERT` creates it when missing |
-| `DELETE` | document | [Delete](/Xapiand/reference-guide/documents/delete-api) a document. On an index it answers `501`, on `/` it answers `405` |
+| `DELETE` | document | [Delete](/Xapiand/reference-guide/documents/delete-api) a document, or an [index](/Xapiand/reference-guide/indexes/delete-api); on `/` it answers `405` |
 | `COMMIT` | one index | Commit the index now (`200`) |
 | `CHECK` | one index | Check the index's files; answers `{"errors": {<index>: <count>}}` |
 | `DUMP`, `RESTORE` | one index, document | [Dump or restore](/Xapiand/reference-guide/indexes/backups) its documents |
@@ -934,7 +933,7 @@ A failed request answers a JSON body with the `status`, its `type` and a `messag
 | `409 Conflict` | A write's `?version` does not match the document's version; the body's `_version` is the current one (`0`: no document). |
 | `412 Precondition Failed` | A strict index refuses a field or setting that has no type. |
 | `413 Payload Too Large` | The body is past the limit of the request. |
-| `501 Not Implemented` | The verb is known and not implemented here (`OPEN`, `CLOSE`, `DELETE` on an index). |
+| `501 Not Implemented` | The verb is known and not implemented here (`OPEN`, `CLOSE`). |
 | `503 Service Unavailable` | The index is busy or the node holds too many requests; `Retry-After` says when to try again. |
 
 Sources: `src/server/http_utils.h:48-135` (the mapping), `src/server/search_views.cc:3182`

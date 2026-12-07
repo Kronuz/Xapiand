@@ -1,0 +1,511 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// An index's DELETE on a node (index_delete::run, docs/mechanisms/index-delete.md), each case in a node of its own,
+// in a child process:
+//
+// - A write during a delete waits for it, and then makes a new index with its settings and its own schema (F2).
+// - A schema load, and a settings load, that read before a delete and insert after it cache nothing (F4).
+// - A kill -9 at each step of a delete leaves it whole after the restart: no documents, no settings, a recreate
+//   typed anew, no intent left (F3).
+
+#include "test_harness.h"
+#include "utils_node.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "database/index_delete.h"
+#include "database/pool.h"
+#include "database/schemas_lru.h"
+#include "database/shard_group.h"
+#include "endpoint.h"
+#include "engine/sync.h"
+#include "index_resolver_lru.h"
+#include "manager.h"
+#include "opts.h"
+#include "task.hh"
+#include "traceback.h"
+
+using namespace std::chrono_literals;
+
+namespace {
+
+const test_utils::ReservedPort node_port;
+
+template <typename F>
+bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
+	const auto end = std::chrono::steady_clock::now() + limit;
+	while (!done() && std::chrono::steady_clock::now() < end) {
+		std::this_thread::sleep_for(2ms);
+	}
+	return done();
+}
+
+// A node in this process, in the data directory `name` (kept when `keep`), with `shards` shards per new index.
+class RunningNode {
+public:
+	explicit RunningNode(const std::string& name, bool keep = false, int shards = 1) {
+		::signal(SIGPIPE, SIG_IGN);
+		// What main() installs: a node takes SIGUSR2 to collect the threads' call stacks.
+		struct sigaction sa;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_flags = SA_RESTART | SA_SIGINFO;
+		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+		::sigaction(SIGUSR2, &sa, nullptr);
+		const auto root = std::filesystem::current_path() / name;
+		if (!keep) {
+			std::filesystem::remove_all(root);
+		}
+		std::filesystem::create_directories(root / ".xapiand");
+		std::filesystem::current_path(root);
+		Endpoint::cwd = root.string() + "/";
+		const auto port = std::to_string(node_port.port());
+		const auto n_shards = std::to_string(shards);
+		std::vector<std::string> args = {"xapiand", "--port", port, "--name", "indexdelete", "-D", root.string(), "--shards", n_shards, "--processors", "1"};
+		std::vector<char*> argv;
+		for (auto& arg : args) {
+			argv.push_back(arg.data());
+		}
+		opts = parseOptions(static_cast<int>(argv.size()), argv.data());
+		XapiandManager::make();
+		thread_ = std::thread([] {
+			try {
+				XapiandManager::manager()->run();
+			} catch (...) {
+			}
+		});
+		ready_ = eventually([] { return XapiandManager::get_state() == XapiandManager::State::READY; }, 30s);
+	}
+
+	~RunningNode() {
+		if (auto manager = XapiandManager::manager()) {
+			const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+			manager->shutdown(now, now);
+		}
+		if (thread_.joinable()) {
+			thread_.join();
+		}
+		XapiandManager::reset();
+	}
+
+	bool ready() const { return ready_; }
+
+private:
+	std::thread thread_;
+	bool ready_ = false;
+};
+
+struct Response {
+	int status = 0;
+	std::string body;
+};
+
+// One request on a connection of its own.
+Response call(const std::string& method, const std::string& path, const std::string& body = "") {
+	Response out;
+	const int fd = test_utils::connect_to(node_port.port());
+	if (fd < 0) {
+		return out;
+	}
+	timeval timeout{30, 0};
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	const auto request = method + " " + path + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+	::send(fd, request.data(), request.size(), 0);
+	std::string response;
+	char buf[4096];
+	ssize_t n;
+	while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+		response.append(buf, static_cast<std::size_t>(n));
+	}
+	::close(fd);
+	if (response.size() > 12) {
+		out.status = std::atoi(response.substr(9, 3).c_str());
+	}
+	const auto at = response.find("\r\n\r\n");
+	out.body = at == std::string::npos ? std::string() : response.substr(at + 4);
+	return out;
+}
+
+bool ok(const Response& response) {
+	return response.status >= 200 && response.status < 300;
+}
+
+void show(const char* what, const Response& response) {
+	if (!ok(response)) {
+		std::fprintf(stderr, "  %s: %d %s\n", what, response.status, response.body.substr(0, 300).c_str());
+	}
+}
+
+// The index `index` after a delete, with `{"user": 7}` written to it: its schema types user anew (the deleted one's
+// was text), and its settings read back.
+void check_recreated(const std::string& index) {
+	const auto put = call("PUT", "/" + index + "/1?commit", R"({"user": 7})");
+	show("recreate", put);
+	CHECK(ok(put));
+	XapiandManager::invalidate_settings(index);   // its settings as stored, not as cached
+	const auto got = call("GET", "/" + index + "/");
+	show("settings", got);
+	CHECK_EQ(got.status, 200);
+	CHECK(got.body.find("\"text\"") == std::string::npos);
+	CHECK(got.body.find("\"user\"") != std::string::npos);
+	const auto doc = call("GET", "/" + index + "/1");
+	show("document", doc);
+	CHECK_EQ(doc.status, 200);
+}
+
+void write_old(const std::string& index) {
+	for (int i = 1; i <= 3; ++i) {
+		const auto put = call("PUT", "/" + index + "/" + std::to_string(i) + "?commit", R"({"user": "old", "message": "hello"})");
+		show("write", put);
+		CHECK(ok(put));
+	}
+}
+
+// ---- F2 ----
+
+// A write that arrives while a delete is between its drops and its settings delete waits for the delete's end, then
+// makes a new index: settings stored, its own schema, its document.
+void test_a_write_during_a_delete_waits_for_it() {
+	write_old("race");
+	task::event reached;
+	task::event go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "dropped") {
+			reached.set();
+			co_await go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/race/"); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	std::atomic<bool> written{false};
+	Response put;
+	std::thread writer([&] {
+		put = call("PUT", "/race/1?commit", R"({"user": 7})");
+		written = true;
+	});
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(written.load());   // the write waits for the delete
+	go.set();
+	deleter.join();
+	writer.join();
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	show("write", put);
+	CHECK(ok(put));
+	XapiandManager::invalidate_settings("race");
+	const auto got = call("GET", "/race/");
+	show("settings", got);
+	CHECK_EQ(got.status, 200);
+	CHECK(got.body.find("\"text\"") == std::string::npos);
+	CHECK_EQ(call("GET", "/race/1").status, 200);
+	CHECK_EQ(call("GET", "/race/2").status, 404);
+}
+
+// ---- F6 ----
+
+// Whether the index at `index` is whole: shard files only with its settings document, and the other way round.
+bool whole(const std::string& index) {
+	bool files = false;
+	std::error_code ec;
+	if (std::filesystem::is_directory(index, ec)) {
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(index, ec)) {
+			files = files || entry.path().filename() == "strata";
+		}
+	}
+	XapiandManager::invalidate_settings(index);
+	const auto settings = call("GET", "/.xapiand/indexes/" + index);
+	if (files != (settings.status == 200)) {
+		std::fprintf(stderr, "  %s: shard files %s, settings %d\n", index.c_str(), files ? "yes" : "no", settings.status);
+	}
+	return files == (settings.status == 200);
+}
+
+// A write whose schema lives in another user index (`_foreign`) saves it there, a write of that index: it holds that
+// index's gate, so it waits for a delete of it, then makes it anew, settings and all, never shards without settings.
+void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
+	const auto made = call("PUT", "/fa/", R"({"_schema": {"_type": "foreign/object", "_foreign": "fs/schema1"}})");
+	show("foreign", made);
+	CHECK(ok(made));
+	const auto seed = call("PUT", "/fa/seed?commit", R"({"f0": "x"})");
+	show("seed", seed);
+	CHECK(ok(seed));
+	CHECK_EQ(call("GET", "/fs/schema1").status, 200);
+	task::event reached;
+	task::event go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "dropped") {
+			reached.set();
+			co_await go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/fs/"); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	std::atomic<bool> written{false};
+	Response put;
+	std::thread writer([&] {
+		put = call("PUT", "/fa/w1?commit", R"({"f1": "x"})");   // a new field: the schema is saved into fs
+		written = true;
+	});
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(written.load());   // the save waits for the delete of fs
+	go.set();
+	deleter.join();
+	writer.join();
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	show("write", put);
+	CHECK(ok(put));
+	CHECK(whole("fs"));
+	CHECK_EQ(call("GET", "/fa/w1").status, 200);
+}
+
+// A read creates no index: a HEAD or a CHECK of a missing one leaves nothing on disk.
+void test_a_read_creates_no_index() {
+	CHECK_EQ(call("HEAD", "/nothere/1").status, 404);
+	call("CHECK", "/nothere2/");
+	CHECK_FALSE(std::filesystem::exists("nothere"));
+	CHECK_FALSE(std::filesystem::exists("nothere2"));
+}
+
+// ---- F4 ----
+
+// A schema load that read the deleted index's schema before the delete and inserts it after the delete forgot it
+// caches nothing: a new index at the path types a reused field anew.
+void test_a_schema_load_across_a_delete_caches_nothing() {
+	write_old("stale");
+	auto& schemas = *XapiandManager::manager()->schemas;
+	schemas.forget("stale");   // the next read loads the schema
+	std::atomic<int> arrivals{0};
+	task::event reached;
+	task::event go;
+	schemas.before_foreign_insert = [&]() -> task::task<void> {
+		if (arrivals++ == 0) {
+			reached.set();
+			co_await go;
+		}
+	};
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "forgotten") {
+			go.set();   // the load inserts after the forget
+		}
+		co_return;
+	};
+	Response read;
+	std::thread reader([&] { read = call("GET", "/stale/"); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	const auto deleted = call("DELETE", "/stale/");
+	reader.join();
+	schemas.before_foreign_insert = nullptr;
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	check_recreated("stale");
+}
+
+// The same for the index's settings: a settings read that read before the delete and inserts after it caches
+// nothing, so the write that recreates the index stores its settings.
+void test_a_settings_load_across_a_delete_caches_nothing() {
+	write_old("stset");
+	auto& resolver = *XapiandManager::manager()->index_settings_resolver;
+	std::atomic<int> arrivals{0};
+	task::event reached;
+	task::event go;
+	resolver.before_settings_store = [&]() -> task::task<void> {
+		if (arrivals++ == 0) {
+			reached.set();
+			co_await go;
+		}
+	};
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "forgotten") {
+			go.set();
+		}
+		co_return;
+	};
+	// A reload (a resolve's retry after a version conflict) reads the settings as they are, while they are cached.
+	std::thread reader([&] { engine::sync_wait(resolver.resolve_index_settings("stset", false, nullptr, true, false, false)); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	const auto deleted = call("DELETE", "/stset/");
+	reader.join();
+	resolver.before_settings_store = nullptr;
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	check_recreated("stset");
+}
+
+// ---- F3 ----
+
+const char* const crash_dir = "index_delete_crash_data";
+
+// A two-shard index, deleted with a kill -9 at `step` (none: the delete ends).
+[[noreturn]] void crash_child(const std::string& step) {
+	RunningNode node(crash_dir, false, 2);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	write_old("crash");
+	if (testh::failures != 0) {
+		std::_Exit(3);
+	}
+	std::atomic<int> shards{0};
+	index_delete::step = [step, &shards](std::string_view at) -> task::task<void> {
+		if (at == step && (at != "shard" || shards++ == 0)) {
+			::kill(::getpid(), SIGKILL);
+		}
+		co_return;
+	};
+	const auto deleted = call("DELETE", "/crash/");
+	std::_Exit(deleted.status == 204 ? 0 : 4);
+}
+
+// The restart: the delete is whole.
+[[noreturn]] void restart_child() {
+	RunningNode node(crash_dir, true, 2);
+	if (!node.ready()) {
+		std::fprintf(stderr, "  the restarted node never became ready\n");
+		std::_Exit(2);
+	}
+	CHECK_EQ(call("GET", "/crash/1").status, 404);
+	CHECK_EQ(call("GET", "/crash/2").status, 404);
+	const auto again = call("DELETE", "/crash/");
+	show("second delete", again);
+	CHECK_EQ(again.status, 404);
+	check_recreated("crash");
+	const auto dropped = std::string(JOURNAL_DIRECTORY) + ".deleted";
+	std::error_code ec;
+	if (std::filesystem::is_directory(dropped, ec)) {
+		for (const auto& entry : std::filesystem::directory_iterator(dropped)) {
+			const auto name = entry.path().filename().string();
+			CHECK_FALSE(index_delete::intent_file(name));
+		}
+	}
+	std::_Exit(testh::failures == 0 ? 0 : 1);
+}
+
+template <typename F>
+int run_child(F&& body, std::chrono::seconds limit = 120s) {
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid == 0) {
+		testh::failures = 0;   // the child's own
+		body();
+		std::_Exit(99);
+	}
+	int status = 0;
+	const auto began = std::chrono::steady_clock::now();
+	pid_t done = 0;
+	while ((done = ::waitpid(pid, &status, WNOHANG)) == 0 && std::chrono::steady_clock::now() - began < limit) {
+		std::this_thread::sleep_for(20ms);
+	}
+	if (done == 0) {
+		::kill(pid, SIGKILL);
+		::waitpid(pid, &status, 0);
+		return -2;
+	}
+	if (WIFSIGNALED(status)) {
+		return -WTERMSIG(status);
+	}
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
+	for (const char* step : {"intent", "shard", "dropped", "settings", "forgotten", "removed", "(none)"}) {
+		const int killed = run_child([&] { crash_child(step); });
+		if (killed != (std::string(step) == "(none)" ? 0 : -SIGKILL)) {
+			std::fprintf(stderr, "  the killed child ended with %d\n", killed);
+		}
+		CHECK(std::string(step) == "(none)" ? killed == 0 : killed == -SIGKILL);
+		const int restarted = run_child([] { restart_child(); });
+		if (restarted == 0) {
+			std::fprintf(stderr, "  killed at %s: whole\n", step);
+		} else {
+			// The restart's exit code, or minus the signal that ended it.
+			std::fprintf(stderr, "  killed at %s: NOT WHOLE, the restart ended with %d\n", step, restarted);
+		}
+		CHECK_EQ(restarted, 0);
+	}
+	std::filesystem::remove_all(crash_dir);
+}
+
+// A node in a child, for a case that runs in it.
+void in_node(void (*fn)(), const char* dir) {
+	const int code = run_child([&] {
+		RunningNode node(dir);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		fn();
+		std::_Exit(testh::failures == 0 ? 0 : 1);
+	});
+	if (code != 0) {
+		std::fprintf(stderr, "  the node's child ended with %d\n", code);
+	}
+	CHECK_EQ(code, 0);
+	std::filesystem::remove_all(dir);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+	struct Case { const char* name; void (*fn)(); };
+	const Case cases[] = {
+		{"test_a_write_during_a_delete_waits_for_it", [] { in_node(test_a_write_during_a_delete_waits_for_it, "index_delete_race_data"); }},
+		{"test_a_schema_load_across_a_delete_caches_nothing", [] { in_node(test_a_schema_load_across_a_delete_caches_nothing, "index_delete_schema_data"); }},
+		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
+		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
+		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
+		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
+	};
+	for (const auto& c : cases) {
+		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
+			continue;
+		}
+		const int before = testh::failures;
+		c.fn();
+		std::fprintf(stderr, "%s %s\n", testh::failures == before ? "ok  " : "FAIL", c.name);
+	}
+	if (testh::failures != 0) {
+		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
+		return 1;
+	}
+	std::printf("OK: %d checks passed\n", testh::checks);
+	return 0;
+}

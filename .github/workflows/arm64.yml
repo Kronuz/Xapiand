@@ -7,7 +7,14 @@ on:
   push:
     # master only: quests land on CI's Linux run; arm64 is a deferred check (D166)
     branches: [master]
-    paths-ignore: ['.campaign/**']
+    paths-ignore:
+      - '.campaign/**'
+      # The docs site's sources, config and icons; no build or test reads them.
+      # site/public/assets/ stays: the harness and tests load datasets from it.
+      - 'site/*'
+      - 'site/src/**'
+      - 'site/public/*'
+      - 'site/public/img/**'
   workflow_dispatch:
 
 concurrency:
@@ -85,7 +92,11 @@ jobs:
           harness/gate7c_rows.sh "$PWD/build/bin/xapiand" "$PWD/build-asan/bin/xapiand" "$PWD/.scratch/rows-arm64"
       - name: Thread stacks at 4 reactors (census diagnosis)
         if: always()
-        run: harness/thread_stacks.sh "$PWD/build/bin/xapiand" 4 | tee .scratch/rows-arm64/thread_stacks.txt
+        run: |
+          # A failed Release build leaves nothing to diagnose; a failed row or test still does.
+          [ -x build/bin/xapiand ] || { echo "no Release binary: skipped"; exit 0; }
+          mkdir -p .scratch/rows-arm64
+          harness/thread_stacks.sh "$PWD/build/bin/xapiand" 4 | tee .scratch/rows-arm64/thread_stacks.txt
       - name: Preserve logs
         if: always()
         uses: actions/upload-artifact@v4

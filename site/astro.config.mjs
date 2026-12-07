@@ -44,7 +44,7 @@ import rehypeExternalLinks from 'rehype-external-links';
 // former Jekyll site. Search is Starlight's built-in Pagefind (local, static, no
 // API key) -- replacing the dead Algolia DocSearch that pointed at kronuz.io.
 export default defineConfig({
-  site: 'https://kronuz.github.io',
+  site: 'https://kronuz.com',
   base: '/Xapiand',
   // The six Jekyll hint styles (tip/info/caution/warning/unimplemented/construction) are
   // rendered as custom `:::hint{.type}` asides by the shared plugin and CSS.

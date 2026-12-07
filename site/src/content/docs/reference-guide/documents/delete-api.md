@@ -28,8 +28,7 @@ with no body. Deleting a document that is not there answers `404 Not Found`.
 :::hint{.warning}
 `DELETE /twitter/tweet/1` is not the same as `DELETE /twitter/tweet/1/`: the
 former deletes document `1` inside index `/twitter/tweet/`, and the latter
-names the _index_ `/twitter/tweet/1/`. Xapiand does not delete indexes over
-HTTP, so `DELETE` on an index path answers `501 Not Implemented`
+names the _index_ `/twitter/tweet/1/`, which it deletes
 (see [Delete Index](/Xapiand/reference-guide/indexes/delete-api)).
 [Trailing slashes are important](/Xapiand/reference-guide/api#trailing-slashes-are-important).
 :::
