@@ -83,6 +83,7 @@ timing, `snapshot_timeout` 3 s until msg-587, `quiesce` on; the node-gone detect
 
 *Not chosen:* member incarnations in strata's record, a format change for what the binding knows;
 founding when the record names a node with no marker, which refounds a replica that left (S1b).
+The calls' tables, both sides, and their crash points: [join-leave.md](shard-group-host/join-leave.md).
 
 **D6. Idle groups close and stay stored.** A replica stays in the transport's stored set from its
 founding or join until it leaves. A frame for a stored, closed group reaches `Deliver`
@@ -92,6 +93,8 @@ stores every marked replica and opens none. The open options are derived from th
 id at wake, so `Groups` keeps its per-group `GroupOpen` and `serves_` entry for open groups only.
 *Not chosen:* keeping replicated groups open, past the catalog's open bound; forgetting on close,
 after which a closed follower never wakes.
+Start reads its replicas from the replica list, and a wake its path
+([start-store.md](shard-group-host/start-store.md)).
 
 **D7. A drop commits in the group before the root erases the record.** The delete's intent
 (`index-delete.md`) runs a `drop` entry through each shard group. Its answer carries the membership

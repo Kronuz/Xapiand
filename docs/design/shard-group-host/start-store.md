@@ -141,8 +141,7 @@ a path's reuse by another group is two entries, the old one `dropping` until its
 | a checkpoint's publish | the old checkpoint and its batches, or the new one (journal's single commit point) | the same list either way |
 
 A damaged list (a corrupt acknowledged record or checkpoint) fails closed: the node stops at
-start naming the file, as journal does for any log. Its remedy is M9's rebuild: the node rejoins
-as new and its markers' replicas are left (Q8).
+start naming the file, as journal does for any log; its remedy is Q8.
 
 ## Cost
 
@@ -180,3 +179,20 @@ Each runs the pool's real steps with step hooks (N3), under faultlab's faultfs w
 | `tests/test_replica_list.cc` (new, Q6), `tests/test_shard_group.cc`, `tests/test_index_delete.cc` | L-T1 to L-T4, T12's extension, the note's tests moved to the list |
 | `docs/mechanisms/journal-durability.md` | the list's order and crash points |
 | `harness/async_allowlist.tsv` | the list's file IO rows (worker and start thread) |
+
+## Questions for the lead
+
+- **Q6. The file set.** The list is its own mechanism: `src/database/replica_list.{h,cc}` and
+  `tests/test_replica_list.cc` join the quest's set. Option (b): the list inside
+  `shard_group.{h,cc}`, beside the marker, which grows a file that already holds the group's
+  options, marker and file helpers. Recommendation: (a), new files.
+- **Q7. The no-walk check (a gate change: the owner's yes).** Today it greps
+  `expand(Endpoint::cwd` only, so the start's walk (`indexes_under`) passes it. Option (a): the
+  check also fails on `indexes_under` and on a `directory_iterator` over the data root in
+  `src/database`; (b) unchanged, L7 deletes the walk without a check. Recommendation: (a), asked of
+  the owner with L7's build.
+- **Q8. A damaged list.** Options: (a) start stops naming the list; the remedy is the node's data
+  removed and a rejoin as new (M9); (b) start stops; an offline `xapiand replicas rebuild` lists the
+  markers by one walk, writes a fresh list and exits, run by the operator; (c) start walks by
+  itself when the list is damaged. Recommendation: (b): a walk only when asked, never at a start,
+  and no replica lost to a damaged index of them.

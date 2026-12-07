@@ -1,9 +1,25 @@
 # cluster: journal
 
-State: blocked on lead: step 4 has nothing buildable left (Blocked on, "Step 4 after round 45"); merged master (Xapiand:0442032b1), pushed for CI.
+State: waiting on jobs 261207-014545-c5424b 261207-014553-39a794 261207-014557-e9b65b 261207-014600-45d185 261207-014610-2fcc42 (step 5 design: the start store's cost); then "ready for design check".
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (46, design): step 5's design per the lead's 2026-12-07 ruling (option (a)). No uncommitted work was left.
+- docs/design/shard-group-host/start-store.md: the replica list (D6's start store, R76; R77's wake), a
+  journal::Journal at `.xapiand/replicas`, group -> (member, state pending|live|dropping, path); L1-L8, the entry's
+  lifecycle, crash points, tests L-T1..L-T4, files; Q6-Q8. docs/design/shard-group-host/join-leave.md: D5's calls,
+  found/join/leave tables on both sides, positive evidence for a member (next_incarnation > m), crash points, tests
+  T2/T3/T8/J-T1..3; Q9, Q10. Linked from shard-group-host.md D5, D6.
+- Bench harness/cluster/start_store_bench.{cc,sh} (Xapiand:7aab648f6): before = Xapiand:7a963cd2b's start
+  (indexes_under copied from pool.cc:610-629, plus one marker read per index); after = the list. Calibration under
+  light (not evidence, loaded host): walk 107-122 us/index listing + 54-387 us/index marker reads warm at 20k; tree
+  setup 2.5 ms/index, so the walk's tree is 200k (1M would not fit a 30-minute setup job); list at 20k: recover
+  0.11-0.12 us/index, wake lookup p50 0.034 ms, checkpoint 46 B/index.
+- Jobs: 261207-014545-c5424b tree 200k (light), 261207-014553-39a794 walk 200k (strict, after it),
+  261207-014557-e9b65b list 1M (strict), 261207-014600-45d185 list 4M (strict), 261207-014610-2fcc42 removes the
+  tree (after the walk; if the walk fails, `harness/cluster/start_store_bench.sh clean 200000` by hand).
+- Next: fill start-store.md's Cost from the jobs, commit, State "ready for design check", stop.
 
 2026-12-07 (45, after the lead's msg: round 45 green): A15 rows recorded (tests 261207-002935-22d565 passed, mutant
   261207-002939-bd532c failed as required, CI run 47780883759 at Xapiand:8a2259644 green on every row). Merged master
@@ -1474,6 +1490,12 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
+- Step 5's design (2026-12-07), for the lead's design check: start-store.md Q6 (file set: replica_list.*,
+  test_replica_list.cc; rec. yes), Q7 (no-walk also fails on indexes_under: a gate change, owner's yes; rec. yes),
+  Q8 (a damaged list: offline `xapiand replicas rebuild` by one walk; rec. (b)); join-leave.md Q9 (shard repair at
+  millions of groups: event-driven passes over a records-by-node read; rec. (a)), Q10 (an uncommitted join's replica
+  stays until a membership passes its incarnation; rec. (a)).
+
 - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is
   green (round 45). Each remaining step-4 piece waits on something this quest does not own:
   T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one strata quest, B56
@@ -1795,6 +1817,11 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- R87 (step 5 design): the drop note (R84) folds into the replica list's `dropping` entry (L8): one durable fact,
+  one list; `<journal>.deleted` keeps the moved files and intents. `put live` and `erase` are written unwaited (L3):
+  start checks every pending and dropping entry against its marker, so a lost one costs a marker read, never a
+  wrong keep. Lead may overturn L8: then the note stays and the list carries pending and live only.
 
 - R86 (round 45): the Chore waits for its own thread at construction instead of the task library changing
   blocking_scheduler (its runs_here() documents "the constructing thread until a drive()"): the contract is the
