@@ -1,9 +1,50 @@
 # cluster: journal
 
-State: waiting on jobs 261207-084354-c7c2cc (round 50 tests, A15,A10), mutants 084356-ef0746 (dup-clock-reverted, A10), 084358-501e14 (found-lagging-read), 084400-6b7c97 (found-any-group), 084401-91ff54 (replicas-unserved); round 49's 075516..075541, round 47's lt4-drops-tail and c2-start-stops, C1 master rows 060442..060450 still queued; CI at Xapiand:5560c54d8's push.
+State: ready for review (round 51: B51 pin at Xapiand:5db141bd1, D5 voters and the chunk test at Xapiand:1942f38b0).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (51, implementation): B51's pin move, test_group_chunk_group, D5's founding voters, C1's split.
+- Pin (Xapiand:0448a8d49, 281c7bd7f, 5db141bd1; pushed; the lead told at 5db141bd1): refs/probes/r41-pin
+  cherry-picked (its traceback/datetime hunks dropped: master is past them); strata 7c6f95e2, consensus f6bc278,
+  journal a2f10bf, completion 9ca83cc, task 477a7d3, faultlab 0d1d33d (strata's own set). reactor stays 886131b
+  (consensus pins d28e5e0 since 6f7d92d, unchanged by this move; builds). API: join_detail::publish through a
+  PosixIO (identity.cc's identity_io: full flush, follow/shared admitted, makes the directory first; membership_root's
+  incarnation file the same); Groups owns one bulk loop, thread JB (io(k)/scheduler(k) span loops()+bulk_loops());
+  rpc Client/Service on bulk_loop_of_node; Groups' fetch posts to the bulk loop; Node drains/flushes every loop; the
+  tests' Host has L group loops + 1 bulk, `at(peer)` on the bulk loop. async_allowlist: identity 33, index.hh
+  try_grow row gone (strata 7c6f95e2 no longer reaches it), index_delete rows 3 and 9. async_check --strict and
+  --owed pass; no_walk_check passes.
+- Local suite at the pin (quiet light, build/): 178 of 189 first; ten cluster tests failed on "open journal
+  directory" (PosixIO needs the state directory; fixed at 5db141bd1, then all ten pass); the eleventh,
+  test_group_chunk_group, is consensus's lazy NoOp (eca5008): a reopened lone voter appends nothing until its first
+  write. Lead put the file in the set: the test writes one entry after the reopen, then the same checks
+  (Xapiand:e3aa28edc); passes locally; mutant chunk-open-outlives-term (removes `erase_if(s.open, ...)` in
+  ShardApplication::advance) fails it at every crash point.
+- D5 founder's create with the record's voters (Xapiand:1942f38b0): RFTHARD2 (consensus lazy-noop.md) refuses a
+  reopen whose options name another voter set, so the founding voters live in the marker (version 2, 52 B + 8 per
+  voter, founder 1-64 voters naming its member, joiner none) and shard_group_options reads them from the marker
+  alone; found() sets them from Founding::voters ({1} for a local group); found_replica keeps the group stored
+  (Groups::keep). Test: found_writes_nothing checks marker voters {NODE,8,9}, the options' voters and stored(G):
+  20 checks pass. Mutants d5-voters-ignored and d5-founder-unkept fail it locally.
+- `members` not built: consensus's Driver::state gives the latest membership (GroupState.membership) and the commit
+  index, not the committed membership (Core::committed_membership / Worker::membership_at are not exposed). Needs a
+  consensus read of the committed membership at the leader (an ask of Detent's consensus owner), or the leader
+  answers only once its latest configuration index <= committed, which GroupState does not carry either.
+- C1, master rows (strict, founds/s runs 0/1/2): plain x1 465.7/488.1/504.9 (060442-b3e5ae; head 259.8-270.8, master
+  1.8x faster); plain x64 896.1/927.6/953.1 (060445-0bcbee; head 592.9-708.4, 1.4x); full x1 5.90/5.94/5.85, p50
+  165-169 ms (060447-1cc6f6; head 2.96-3.08, p50 317-329 ms, 1.95x); full x64 060450-c14a2b still queued.
+  Split probe (not landed): ~/.scratch/xapiand/cluster/c1split.py instruments found, the list's put (lock, writer
+  wait, journal_mtx_ wait, append_batch), the dir chain, the marker, open_index and open_payload; probe commits
+  refs/probes/c1-split-head (Xapiand:3bab4bd6b, at 281c7bd7f) and refs/probes/c1-split-master (Xapiand:4b305b730, at
+  e9cb1deb). Jobs, own slots (strict, `split_*_ms` lines are per-found means): head plain x1 261207-110339-1ee296,
+  head full x1 110342-7adf7e, head plain x64 110346-b62ee5, master plain x1 110352-894e34, master full x1
+  110355-ac0823. Not read yet: the next contributor reads them and proposes the fix with numbers.
+- Round 49's six mutants (075525..075541) did not run (slot moved by C1's master build, exit 125); `campaign job
+  rerun` is held until State is set at the head: rerun them with this round's evidence. C1 probes now use slots
+  c1-split-head/master so they never move the quest slot.
+- Lead's correction (this round): builds and tests only through `campaign job submit`, never a direct quiet hold.
 
 2026-12-07 (50, implementation): the lead's five points on round 48 (Xapiand:9bc164d94).
 - (2) founder_emptied's cause, a deterministic test: `cluster_node_restart_window` (tests/cluster/test_node.cc,
