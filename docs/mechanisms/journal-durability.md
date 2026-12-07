@@ -170,7 +170,9 @@ erase for none.
 The found's power cuts (C1): before the put returns, any part of the chain and the marker (its bytes too, on macOS)
 may survive with no entry. Start reads only the list, so it sees none of it; the retried found, or the next found or
 join at the path, reads the marker, finds no entry naming that path for its group (an undecodable marker: one pass over
-the list), and writes its own over it. The `strata` directory exists only past the put, so an open never creates an
+the list) and no `strata` directory, and writes its own over it. An unlisted marker beside a `strata` directory is a
+replica the list never named (a data directory from before the list, which `xapiand replicas rebuild` lists) and
+refuses `path`. The `strata` directory exists only past the put, so an open never creates an
 index under an unlisted marker. A listed marker that does not decode fails closed.
 A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash

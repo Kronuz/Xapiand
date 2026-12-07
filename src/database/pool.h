@@ -511,7 +511,7 @@ class DatabasePool {
 	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
 	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. A marker the list does not name
-	// there is a leftover of a found that never answered, and is replaced. Of a listed one: the same replica's live
+	// there, with no engine directory, is a leftover of a found that never answered, and is replaced. Of a listed one: the same replica's live
 	// marker is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`.
 	// A row for the group with no marker refuses `held`. Else the chain and the marker are synced, its `pending` entry's
 	// waited put is the found's one durability point, and the engine's directory comes last (L3, C1).

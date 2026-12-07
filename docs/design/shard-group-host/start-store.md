@@ -62,8 +62,9 @@ Linux), so the length never binds before the filesystem does. Formats stay open 
 - A found or a join makes the directory chain and writes the marker with plain syncs, then appends
   `put pending` and waits for it: the one durability point (C1; on macOS full the list's
   `F_FULLFSYNC` flushes the chain and the marker with it), then makes the engine's `strata`
-  directory. A marker no entry names is a found that never answered, a leftover the next found or
-  join at its path replaces; `strata` exists only once the entry is listed.
+  directory. A marker no entry names, with no `strata` directory, is a found that never answered, a
+  leftover the next found or join at its path replaces; `strata` exists only once the entry is
+  listed, so an unlisted marker beside one is not a leftover and refuses `path`.
 - A drop or a leave appends `put dropping` and waits for it before the tombstone. A tombstone
   therefore never sits behind a `live` entry, which start would keep without reading its marker.
 - `put live` (after the host row and the store) and `erase` (after the marker and the empty

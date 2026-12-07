@@ -1116,10 +1116,18 @@ DatabasePool::place_replica(const std::string& path, const GroupMarker& marker)
 			if (replicas_) {
 				replicas_->erase(m.group);   // after its marker, as a drop's last step
 			}
-		} else if (held.marker && groups_ != nullptr && groups_->holds(held.marker->group)) {
-			return Placed::path;   // unlisted, yet its group has a row here: not a found's leftover
+		} else if (held.marker || held.torn) {
+			// Unlisted. A found that never answered left it (C1): it made no engine directory, which comes past the put.
+			const auto engine_dir = (std::filesystem::path(path) / "strata").string();
+			const bool has_engine = directory_ops.exists ? directory_ops.exists(engine_dir) : std::filesystem::exists(engine_dir);
+			if (has_engine || (held.marker && groups_ != nullptr && groups_->holds(held.marker->group))) {
+				if (held.torn) {
+					read_marker(*io);   // throws its damage
+				}
+				return Placed::path;   // a replica the list does not name (made before it, or damaged): not a leftover
+			}
+			// The marker written below replaces it.
 		}
-		// Unlisted: a found that never answered left it (L3's order, C1); the marker written below replaces it.
 	}
 	if (groups_ != nullptr && groups_->holds(marker.group)) {
 		return Placed::held;   // a row for G with no marker here

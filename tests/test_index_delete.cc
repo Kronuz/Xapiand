@@ -642,14 +642,15 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 	fs::remove_all(path);
 }
 
-// C1 (start-store.md L3's crash rows): a marker no entry names is a found's leftover, cut before its entry's put
-// returned. A found at its path replaces it, a live marker of another group or bytes that do not decode alike, and
-// makes the engine's directory only once the entry is listed. A listed replica's marker that does not decode fails
-// closed.
+// C1 (start-store.md L3's crash rows): a marker no entry names, with no engine directory, is a found's leftover, cut
+// before its entry's put returned. A found at its path replaces it, a live marker of another group or bytes that do
+// not decode alike, and makes the engine's directory only once the entry is listed. An unlisted marker beside an
+// engine directory refuses `path`; a listed replica's marker that does not decode fails closed.
 void test_a_marker_no_entry_names_is_replaced() {
 	const auto journal = fresh("journal_leftover");
 	const auto path = fresh("leftover");
 	const auto torn = fresh("leftover_torn");
+	const auto built = fresh("leftover_engine");
 	const auto leftover = [](const std::string& at, const std::string& bytes) {
 		fs::create_directories(at);
 		kronuz::journal::PosixIO io(at, engine::strata::posix_io_options());
@@ -663,6 +664,8 @@ void test_a_marker_no_entry_names_is_replaced() {
 	other.voters = {NODE};
 	leftover(path, encode_marker(other));
 	leftover(torn, "not a marker");
+	leftover(built, encode_marker(other));
+	fs::create_directories(fs::path(built) / "strata");
 	{
 		Server node(journal);
 		ReadRecords records;
@@ -679,6 +682,10 @@ void test_a_marker_no_entry_names_is_replaced() {
 		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6)) == FoundAnswer::ok);
 		CHECK_EQ(marker_at(node.pool, torn)->group, JOINED + 2);
 		CHECK_TRUE(fs::is_directory(fs::path(torn) / "strata"));
+		records.answer = present_at(7, JOINED + 3);
+		CHECK(engine::sync_wait(node.pool.found_replica(built, JOINED + 3, 1, 7)) == FoundAnswer::path);
+		CHECK_EQ(marker_at(node.pool, built)->group, JOINED + 1);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 3).has_value());
 		// The listed replica's marker damaged: its found refuses to read past it.
 		{
 			kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
@@ -692,6 +699,7 @@ void test_a_marker_no_entry_names_is_replaced() {
 	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 	fs::remove_all(torn);
+	fs::remove_all(built);
 }
 
 // A missing index is not found, before and after a drop, and nothing is made for it.

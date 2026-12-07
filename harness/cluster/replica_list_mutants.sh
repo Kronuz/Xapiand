@@ -32,6 +32,10 @@ case $name in
 		mutate src/database/pool.cc 's/\tif \(!replicas_ \|\| \(!held\.marker && !held\.torn\)\) \{/\tif (true) {/' 'if (!replicas_ || (!held.marker && !held.torn)) {'
 		run test_index_delete marker_no_entry
 		;;
+	c1-leftover-engine)    # C1: an unlisted marker beside an engine directory is replaced as a leftover
+		mutate src/database/pool.cc 's/if \(has_engine \|\| \(held\.marker/if ((held.marker/' 'if (has_engine || (held.marker'
+		run test_index_delete marker_no_entry
+		;;
 	c1-put-unwaited)       # C1: the found answers before its `pending` entry is durable
 		mutate src/database/pool.cc 's/(ReplicaList::State::pending, path\}, )true(\);\n\t\}\n\t\/\/ The engine.s directory last)/${1}false$2/' $'ReplicaList::State::pending, path}, true);\n\t}\n\t// The engine'
 		run test_index_delete power_cut
