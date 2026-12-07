@@ -41181,6 +41181,33 @@
       "title": "Strata write engine and replay",
       "updated": "2026-11-08T13:25:21"
     },
+    "strata-failed-open-count": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/catalog_stress_test.cc",
+        "test/group/group_catalog_test.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "planned",
+      "title": "strata: the catalog test pins through a request's waiter",
+      "updated": "2026-12-06T22:10:12"
+    },
     "strata-fields": {
       "accepted": {},
       "after": [],
