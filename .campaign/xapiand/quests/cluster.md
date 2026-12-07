@@ -481,3 +481,6 @@ None: wire format and public behavior.
   (4) Remaining: one waited put per found is the cost of start reading only the list (L7, no walk). If the rows stay
   more than ~10% from master after (1)-(3), the lead takes the measured numbers to the owner (start-time win
   against found cost). `members` is unblocked: consensus:890b6e6 landed (see the decision above).
+- Lead (2026-12-07): Detent plans journal-append-one-barrier (after journal-record-order): one barrier per append in
+  plain and full mode, with recovery checking each batch's header and checksum. Its A4 measures cluster's put
+  against job 261207-143746-fbaa2b. Cluster pins it when it lands, and the C1 rows are remeasured then.
