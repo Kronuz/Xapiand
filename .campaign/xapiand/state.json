@@ -42259,6 +42259,33 @@
       "updated": "2026-11-22T22:53:46",
       "worktree": ""
     },
+    "system-linux-swap": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "memory_stats.cc",
+        "test/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../system",
+      "risk": "normal",
+      "status": "planned",
+      "title": "system: Linux swap total honors mem_unit",
+      "updated": "2026-12-06T21:56:36"
+    },
     "system-memory-linux": {
       "accepted": {},
       "after": [],
