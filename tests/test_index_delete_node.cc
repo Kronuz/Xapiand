@@ -400,6 +400,7 @@ const char* const crash_dir = "index_delete_crash_data";
 [[noreturn]] void restart_child() {
 	RunningNode node(crash_dir, true, 2);
 	if (!node.ready()) {
+		std::fprintf(stderr, "  the restarted node never became ready\n");
 		std::_Exit(2);
 	}
 	CHECK_EQ(call("GET", "/crash/1").status, 404);
@@ -453,7 +454,12 @@ void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
 		}
 		CHECK(std::string(step) == "(none)" ? killed == 0 : killed == -SIGKILL);
 		const int restarted = run_child([] { restart_child(); });
-		std::fprintf(stderr, "  killed at %s: %s\n", step, restarted == 0 ? "whole" : "NOT WHOLE");
+		if (restarted == 0) {
+			std::fprintf(stderr, "  killed at %s: whole\n", step);
+		} else {
+			// The restart's exit code, or minus the signal that ended it.
+			std::fprintf(stderr, "  killed at %s: NOT WHOLE, the restart ended with %d\n", step, restarted);
+		}
 		CHECK_EQ(restarted, 0);
 	}
 	std::filesystem::remove_all(crash_dir);

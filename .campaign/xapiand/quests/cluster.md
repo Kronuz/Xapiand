@@ -85,7 +85,10 @@ Gate: the suite (`build-test`), the process tier (`e2e`, `cluster`), `no-walk` a
   from one source); a joiner killed after the root commits it comes back as the same node.
 - A15 One group host (D190, docs/design/shard-group-host.md): each of the design's tests T1-T12
   passes at the landed code, and each one's mutant fails it (`--fails-without`); the layout refusal
-  exits 65 in a process test.
+  exits 65 in a process test. Step 5 (D192) adds start-store.md's L-T1 to L-T4 and join-leave.md's
+  J-T1 to J-T3 on the same terms, D192's C2 as a test, and C1 as a measurement: founds per second,
+  one at a time and 64 concurrent, `plain` and `full`, at master and at the landed code, under
+  `strict`.
 
 ## Tasks
 
@@ -382,6 +385,62 @@ Runs once, when the feature is complete and before it lands.
   The D8 cases that need unbuilt parts are next: the root's scan (S1, S3, S5) and D7's pending leaves (S2 and the
   ack). Q2 goes to strata as its own quest, and S4 waits on D5. That round starts after the 2026-12-07 quota reset.
 
+- Lead (2026-12-06), on B56's lifecycle tables (docs/design/shard-group-host/reconcile.md, Xapiand:eeb7e9a44): Q3
+  yes, the pending-leave rows are a strata record kind and go into Q2's strata quest, one strata pin for both. Q4
+  yes, S3 and S5 wait for step 5's start store (R76): no walk. Q5 yes, build the three-outcome root read and the
+  reconcile function now, with T9a and its mutants against a stand-in scan. The ASan-only test_index_delete
+  failure (group.hh:751, a blocking open waiting on itself after fork) is in this round's path: root-cause it.
+
 ## May land early
 
 None: wire format and public behavior.
+
+- Lead (2026-12-07), on round 45's stop (journal "Step 4 after round 45", Xapiand:7a963cd2b): option (a). Q2 and the
+  leave rows are strata-leave-rows (design first, one pin). This quest starts step 5's design now: the start store's
+  lifecycle table (R76) with its cost per index measured on the many-indexes workload, then D5's join and leave,
+  stopping for the lead's design check before code. S3, S5 and T10 follow the start store; T9 and T4's rf-3 half
+  follow strata-leave-rows' pin.
+
+- Lead (2026-12-07), design check of step 5 (start-store.md and join-leave.md at Xapiand:8a98c12f3): D192, accepted with
+  two conditions. Q6 (a): `src/database/replica_list.{h,cc}` and `tests/test_replica_list.cc` join the file set. Q7 waits
+  for the owner's yes (a gate change); build L7 without the check's extension until then. Q8 (b): start stops naming the
+  list; an offline `xapiand replicas rebuild` walks once, writes a fresh list and exits. Q9 (a): event-driven passes,
+  their triggers derived from durable root state (nodes down or draining, pending rf changes) plus leaders' reports,
+  so a root leader change loses nothing; no full pass for shard groups. The records-by-node read is a strata quest
+  after strata-leave-rows lands, not a change to its scope. Q10 (a), with the count of joined-but-uncommitted replicas
+  exported as a metric. C1: the found's added cost (one waited append, 63 ms alone at `full`) is measured at the
+  build as founds per second, one at a time and 64 concurrent, both flush modes, before and after. C2: a start whose
+  `live` entry has no directory (removed by hand) keeps going and fails that index's open naming the path; a test
+  shows it. Next: build the start store (L1-L8, the tests in start-store.md) and D5's calls; the leave-row steps wait
+  for strata-leave-rows' pin.
+
+- Lead (2026-12-07), on round 47 (replica list at Xapiand:8cc96397c): an index made before the list has no entry and
+  is not registered at start. D192's Q8 (b) closes it: `xapiand replicas rebuild` (one walk, a fresh list, exit) builds
+  in this quest, before landing, with a test that starts a pre-list data directory, finds its indexes missing, runs
+  the rebuild and finds every index registered. No release carries the gap: formats stay open until the release.
+  The no-recovery mutant's pattern is fixed at Xapiand:919a190bc (tests/test_index_delete_mutants.sh joins the set).
+
+- Lead (2026-12-07), msg-678: Detent landed completion-darwin-aio-wake at completion:718aa37 (B52/B53: a finished Darwin
+  write wakes the loop without the 1 ms poll floor; lost-wake bound 6.2 ms max over 300 loaded runs). Cluster's speed
+  gate bumps completion to 718aa37 with its next strata pin move (strata-leave-rows'), measured there; not a lone
+  master pin.
+
+- Lead (2026-12-07), D193(1), the owner's yes on Q7: the no-walk check also fails on `indexes_under` and on a
+  directory walk over the data root in `src/database`, exempting the rebuild's offline walk; its mutant (a walk added
+  back at start) must fail it. The check's file joins the set.
+
+- Lead (2026-12-07), on round 48's fixes (Xapiand:d2d87f694):
+  1. The list's race: accepted, one owner (`journal_mtx_` over every journal and reader call). Proof is CI's TSan row
+     at this push; the owner-batch-unheld mutant runs in the TSan row when it is cheap to add there.
+  2. founder_emptied: the cause is inferred from timestamps, not shown. Before A15 counts it, a deterministic test
+     reproduces it: a restart that meets a later root election's duplicate window refuses itself at d0a7e33b5's parent
+     and is admitted at d0a7e33b5. If that test does not fail at the parent, the cause is something else: log the
+     restart's refusal path and find it.
+  3. The no-walk check is the script (harness/cluster/no_walk_check.py); its three named walks are accepted: none reads
+     the data root at a start.
+  4. The found's record check needs a pure record read: IndexRecords is Xapiand's (src/cluster/shard_map_view.h:91),
+     in this quest's set; add the read there.
+  5. tests/test_node.cc's arm64 fix (arm64-flakes, Xapiand:7001d656f: hold a turn over a write no autocommit refreshes)
+     lands through this quest, since cluster holds that file: port it onto cluster's version of the test.
+- Lead (2026-12-07), msg-682: consensus-seeds-rate-flake-2 landed at consensus:0951180 (journal a2f10bf); it rides the
+  same next strata pin move as completion 718aa37, measured there.

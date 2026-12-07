@@ -84,9 +84,16 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
   bound at 0 B. A separate churn check opens and destroys fresh ids for 8 cycles and holds per-id growth to 0 B
   (or to the bound a ruling sets once the owner is known). The pin prefix lands after both pass.
 
+- Lead (2026-12-06), on msg-641 (strata:a851295b; owner named: journal `Host::commit`, 8 B in `nodes_[slot]` plus
+  8 B of `orphans_[slot]` capacity per table slot first written, journal dbd0dc4 host.h:562-578). Churn bound:
+  exactly 16 B per newly written slot and 0 B otherwise, so the per-host total is capped by the 4096 slots at
+  64 KiB; any byte past that fails. Destroyed bound: 0 B over the whole settled run; the per-window split is
+  printed, not checked, because journal's lazy frees move about 481 B per group into the next run's rows
+  window without changing the total. The slot cost goes to Detent's journal-turnlog-shrink with these numbers.
+
 ## May land early
 
-The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
+The pin commit (consensus:f6bc278, journal:a2f10bf, task:477a7d3, completion:9ca83cc, faultlab:0d1d33d, with
 `flush_device` forwarded in counted_io, install.hh and the test IOs), once its build-test is green:
 Xapiand's cluster pin move needs it (cluster B54). The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
 flushes, the open's rules or `refound_finish`: they are the part the review exists for.
@@ -97,3 +104,14 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   strong, high).
 - T2 Step 3: the pins, the flushes, the open's rules, `refound_pending`, `refound_finish`, C1-C3
   and C6 (implementation, strong, high; after T1).
+
+- Lead (2026-12-07), on the Linux churn failure (strata CI 47789024843 at 86a6fd0a; cause in the journal at
+  Xapiand:225c0b025: journal's TurnLog spares_ is a std::deque, and libstdc++ allocates a 512 B node every 64
+  rotations): option 1. journal holds the pool without allocating on rotation (asked of Detent, msg-848); the
+  churn check and its 0 B bound stay as ruled. Option 2 (spare_segments = 0) measures a configuration nobody runs;
+  option 3 subtracts the node, a raised bound. The prefix lands on the journal pin that carries the fix.
+
+- Lead (2026-12-07), Detent msg-684: strata flushes only its index device at the marker; 'marker 0' refusals stand at
+  both journal commits. T2's flushes (A1's two-device power cuts) must show the marker is durable only after every
+  device the group writes is flushed, or name why one device suffices. Hunt rows hold the 9 aborting seeds and the
+  test's process-history dependence.

@@ -69,6 +69,6 @@ It features:
 *The Xapiand Core Team's responsibility is to ensure the development and
 community around the Xapiand ecosystem thrive.*
 
-* [Germán Méndez Bravo (Kronuz)](https://Kronuz.github.io)
+* [Germán Méndez Bravo (Kronuz)](https://kronuz.com)
 * [José Madrigal Cárdenas (YosefMac)](https://github.com/YosefMac)
 * [José María Valencia Ramírez (JoseMariaVR)](https://github.com/JoseMariaVR)
