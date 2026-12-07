@@ -1,6 +1,6 @@
 # term-time-range: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/term-time-range.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
