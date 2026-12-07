@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:222857195 (round 52, code 74125b8a5): suite 261207-143710-8ab725 (A15,A10); mutants (A15, fails-without) c1-leftover-kept 143713-fc34de, c1-leftover-engine 143717-4c2885, c1-put-unwaited 143721-ca2f75, c1-marker-unsynced 143724-0b332d, c1-chain-unsynced 143727-62fbb3, c1-engine-dir-first 143730-e26d63; C1 rows (strict, xapiand-cluster-bench) plain x1 143733-aedbae, plain x64 143736-0d4e3c, full x1 143739-7a97c9, full x64 143742-e3d682; split (probe c1-split-r52) plain x1 143746-fbaa2b, full x1 143750-8f2fdc.
+State: blocked on lead: C1's plain rows (round 52 at Xapiand:74125b8a5; full rows 1.3-1.6x better, plain unchanged); the invariant per durable step and options under Blocked on. Queued at 74125b8a5: suite 143710-8ab725, mutants 143717-4c2885, 143721-ca2f75, 143724-0b332d, 143727-62fbb3, 143730-e26d63; master plain x64 split 151904-3663a0 running.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -59,6 +59,44 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   locally at 5db141bd1. Not touched by round 52 (pool.cc only); this round's suite reruns them at its head.
 - Split probe for the new found: refs/probes/c1-split-r52 (Xapiand:6e435014c, at 74125b8a5;
   ~/.scratch/xapiand/cluster/c1split52.py adds `split_strata_dir_ms`).
+- C1 rows at Xapiand:74125b8a5 (strict, xapiand-cluster-bench; founds/s, runs 0/1/2) against master's:
+  plain x1 262.7/295.9/246.7 (143733-aedbae) vs 466-505; plain x64 642.4/671.5/709.0 (143736-0d4e3c) vs 896-953;
+  full x1 4.93/4.98/4.58 (143739-7a97c9) vs 5.85-5.94; full x64 8.65/7.91/8.72 (143742-e3d682) vs 12.7-13.7.
+  Full improved 1.3-1.6x from round 51 (2.96-3.08, 6.18-6.77); plain did not move. Not closed.
+- Plain x1 split, master (probe refs/probes/c1-split-master-r52, Xapiand:2faf91118: 4b305b730 with the bench's
+  counters declared outside its cluster-only block, the reason 4b305b730's jobs failed to build) 151902-a2fc02
+  against round 52's 143746-fbaa2b, ms per found: open_index 0.90-1.00 / 0.95; open_payload 1.06-1.19 / 1.25-1.29;
+  found 0.13-0.15 / 1.24-1.46, the whole gap: put 0 / 0.53-0.56 (all append_batch), marker 0 / 0.33-0.35, chain
+  0.13-0.15 / 0.09, strata 0 / 0.08, and 0.2-0.4 unattributed (found()'s and place_replica's two marker_io opens of
+  a missing directory, each a thrown ENOENT; write_file's remove of a missing tmp, another throw; a PosixIO built per
+  synced parent). Nothing runs twice in open_index and open_payload (both within ~10% of master). Master plain x64
+  split 151904-3663a0 running.
+- Mutants so far: c1-leftover-kept 143713-fc34de exit 1, its log's `FAIL test_a_marker_no_entry_names_is_replaced`
+  (msg from the lead: the tool counts a mutant only on a framework FAIL line; test_index_delete's main prints
+  `FAIL <case>` at line start, so every C1 mutant qualifies; a build break exits 126). The other five and the suite
+  143710-8ab725 still queued at 74125b8a5.
+- The lead's question, each plain durable step's invariant and crash case:
+  1. The waited `put pending`: required. Start reads only the list (L7, Q7's no-walk), so a found that answered
+     must be listed. Crash case: the found answers (found_replica: the coordinator counts this voter), the put is
+     lost to a kernel crash; start never registers G, a voter's frame finds no path (L5), and the voter that may
+     have acked forgets G. No other sync on the found's path covers it: in plain mode each fsync covers its own file
+     only (macOS fsync, Linux fsync alike), and the create's syncs are another journal's. Cost floor: the list
+     journal's append, 3 pwrite + 4 fsync, 0.53 ms; only the journal library can cut it (its README: an append
+     makes three barriers where a raw write-and-flush makes one).
+  2. The marker's syncs (file and directory, 0.33 ms): the marker must exist and decode once the entry is `live`,
+     since start never reads a live entry's marker and the open reads the group's voters from it (RFTHARD2), a drop
+     its state, the rebuild its truth (D3). Crash case if unsynced: the entry `pending` survives, the marker does
+     not; start erases the entry (L4) and the answered replica is gone. It can join the put's durability point only
+     if the `pending` record carries the marker's bytes (L2's put grows 52 + 8 per voter): then start rewrites a
+     pending entry's missing or torn marker from it, and the marker's fsync moves off the found to before its
+     `put live` (posted, unwaited). A format and D3 change (the entry is a pending found's truth until `live`):
+     the lead's call. Saves ~0.3 ms.
+  3. The unattributed 0.2-0.4 ms: no invariant; fixable inside the round (one marker_io per found, a stat before
+     building an IO for a path that may not exist, the fresh marker written without the tmp/rename, a parent's sync
+     as open+fsync instead of a PosixIO): estimated -0.2 ms.
+  With 2 and 3: found ~0.75-0.85 ms against master's 0.14, p50 ~2.9 against ~2.3 (~25% fewer founds/s at plain
+  x1); the residue is item 1, the list's append. Within 10% needs a cheaper journal append (library) or the list
+  entry riding a sync the create already makes (L1's rejected option 4, the host's turn log), both owner-level.
 
 2026-12-07 (51, implementation): B51's pin move, test_group_chunk_group, D5's founding voters, C1's split.
 - Pin (Xapiand:0448a8d49, 281c7bd7f, 5db141bd1; pushed; the lead told at 5db141bd1): refs/probes/r41-pin
@@ -1766,6 +1804,13 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- C1 plain rows (round 52, 2026-12-07): the found's waited list put (0.53 ms in plain, the journal's append floor)
+  is required by start's list-only read; the marker's sync (0.33 ms) can leave the found only if the `pending`
+  record carries the marker (L2 format, D3 change). Options: (a) accept the plain cost, measured above; (b) the
+  pending record carries the marker (recommended next, -0.3 ms) plus the overhead fixes (-0.2 ms), leaving ~25% at
+  plain x1; (c) a one-barrier append in the journal library (Detent's), or the list in the host's turn log
+  (L1 option 4), for parity. Recommendation: (b) now, (c) asked of the owner with these numbers.
 
 - Round 48 (2026-12-07): A15 is not whole, so no evidence was queued and State is not ready for review: D5's RPC
   methods, the founder's record check, the coordinator's and binding's tables, J-T2, T2, T3, T8 remain (Doing 48's
