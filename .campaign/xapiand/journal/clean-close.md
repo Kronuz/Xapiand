@@ -1,11 +1,11 @@
 # clean-close: journal
 
-State: waiting: design re-check (fix round 2: F1-r, N4; docs/mechanisms/clean-close.md) launches after the 2026-12-07 quota reset (lead); then ready for review
+State: ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the design waits for the lead's design review and for Detent's consensus quest (owner's yes pending).
+Nothing: the note waits for the lead's design re-check. Its (b) item 2 needs a ruling (Blocked on).
 
 ## Next
 
@@ -85,6 +85,18 @@ Nothing: the design waits for the lead's design review and for Detent's consensu
 - N4: strata forwards RoleChanged (group.hh:83) to a host callback; added to strata's file list. Reading
   `driver().state()` after open would race the election, which runs at a Tick after Start (core.h:752-757).
 
+- Lead (resume, no id: fix round 2 on F1-r and N4, cite consensus:b2c59c5 as the landed lazy NoOp, name each
+  repository's files): F1-r and N4 were already in the note at Xapiand:fb31d5454 (durability second re-check
+  APPROVE, bbff34363). This round, at Xapiand:16cec668f: master merged (4d074d7fb); (b) rewritten on the landed
+  form, consensus:b2c59c5 and journal:dbd0dc4 (journal-clean-close: `Store::close(closed, mode)`, `Close::deferred`,
+  `Host::commit_closes()`, the staged window), with line cites at those commits; (c) cites the journal's landed
+  rules and adds what Xapiand does above them; the chunked check calls `Driver::append_noop` (the no-op Command
+  fallback is gone); the files list names what is landed and what each repository still changes, the strata pins
+  (consensus deb12f7, journal 9c7e31cd) and what the bump brings in. Reading the landed form found two gaps, now
+  (b)'s "What the landed form leaves": the deferred mode never reaches the Store (worker.h:786 calls
+  `store_.close(closed)`; `Driver::close` and strata's close take no mode), and a group created and never written
+  is still released (driver_close_test.cc:1387-1400 `lazy_created_close`), the F1 class for t10's shape.
+
 ## Findings
 
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
@@ -130,7 +142,13 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-Nothing in this quest's design; the consensus part waits on the owner's yes for Detent's quest.
+The lead (with Detent): (b) item 2, a created and never-written group is released at every close under
+consensus:b2c59c5, so it never parks and gains a ballot record per new-process open. Options: (1) consensus also
+closes over the initialization record when it is the options' own, and the bootstrap branch merges
+`frontier.closed` (no cost at create or close); (2) create founds via journal's `Store::found`, strata publishing
+an empty bundle at create (a per-create cost); (3) accept the release and say so in A1. Recommended: 1, in one
+consensus change with item 1 (`Driver::close(id, Close mode)` for (c)). Both are Detent's files; the note names
+them.
 
 ## Evidence
 
@@ -156,3 +174,9 @@ Not ready: diagnosis only.
   the elected term is the one the retiring entry compares against.
 - (c) is limited to Stop 3 after `finish()`; sweep evictions keep their per-close commit (the review's option).
 - N4: RoleChanged is forwarded by strata rather than polled by Xapiand after open (the election races the open).
+- (c)'s mode travels per call (`Driver::close(id, Close mode)`, strata's `close(mode)`), not as a host-wide "stage
+  every close" switch: the journal already takes the mode per call, and a switch would be a second way.
+- The chunked check uses consensus's landed `Driver::append_noop`; a `Current` rejection means a write placed the
+  NoOp, which retires the commands the same way. The no-op Command fallback is dropped.
+- Not touched, the lead's: `campaign brief` flags tests/test_pool.cc (outside the file set; the Decisions return
+  it after `cluster`) and the reviewer's commits to reviews/clean-close-durability.md on this branch.
