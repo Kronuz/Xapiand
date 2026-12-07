@@ -10701,15 +10701,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "its design re-check reviews the note once consensus-close-mode (Detent, started 2026-12-06) settles gap 1 and 2",
+      "reason": "consensus:ba2ab65 landed (msg-649); strata's close(mode) carries it (strata-close-mode), then the note's design re-check",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "A clean shard's close costs no commit",
       "until": [
-        "detent:consensus-close-mode"
+        "strata-close-mode"
       ],
-      "updated": "2026-12-06T23:15:31",
+      "updated": "2026-12-07T00:51:18",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
