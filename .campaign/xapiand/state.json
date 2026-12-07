@@ -28790,6 +28790,8 @@
     "one-draw-termdict": {
       "accepted": {},
       "after": [],
+      "base": "edac74c72147321bf3d94cf07b7b912284c8de36",
+      "branch": "quest/xapiand/one-draw-termdict",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28805,6 +28807,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-termdict",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28812,9 +28815,10 @@
       "provides": [],
       "repo": "../termdict",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "termdict: one random draw per statement",
-      "updated": "2026-12-06T21:58:18"
+      "updated": "2026-12-06T21:58:25",
+      "worktree": "../termdict-wt/xapiand/one-draw-termdict"
     },
     "one-id": {
       "accepted": {
