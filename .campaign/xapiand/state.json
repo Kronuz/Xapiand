@@ -42216,11 +42216,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "approved (review accepted at faa121c9; CI 47790750030 green, suite 261207-013049-0894a8); it carries refound's pin prefix, whose Linux footprint check fails on journal's deque spare pool (msg-848); green here only by rotation alignment. Lands after the ring fix re-pins the prefix.",
       "repo": "../strata",
       "risk": "high",
       "status": "review",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T02:10:47",
+      "updated": "2026-12-07T02:49:36",
       "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
