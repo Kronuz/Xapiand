@@ -9112,15 +9112,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "t10's A2 needs clean-close (the stop's per-shard commit); test_node and loop_yield proven",
+      "reason": "landing the test_node and loop_yield increment (May land early); t10 still waits for clean-close",
       "repo": ".",
       "risk": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "until": [
-        "clean-close"
-      ],
-      "updated": "2026-12-01T16:28:57",
+      "updated": "2026-12-07T08:08:22",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
