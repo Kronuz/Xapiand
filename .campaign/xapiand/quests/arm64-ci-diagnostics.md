@@ -5,32 +5,25 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+arm64.yml's thread-stacks step skips cleanly when no Release binary was built and creates `.scratch/rows-arm64` before writing to it, so a failed build no longer fails the diagnosis step. test_index_delete_node names how a restart ended: its exit code, or minus the signal, and 'never became ready'. From the 2026-12-05 flake sweep (msg-621): Xapiand:903069ba6 and a3e82f30d. The sweep's two signal-handler diagnostics (3ae805f4a, 3248a5525) are dropped: they found the cause (traceback-arm64-unwind fixes it) and call fopen and sscanf inside a signal handler.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The suite passes at the landed head: `campaign verify --for A1`.
+- A2 [ci] Xapiand's CI and the arm64 workflow are green at the landed head.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None changed.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-06): owner's plan (msg-623 c) asked to land fix/arm64-ci-flakes and keep or drop its diagnostics once traceback lands: keep the exit status, drop the handler. arm64.yml's change touches a diagnosis step only, no gate. tests/test_index_delete_node.cc is also in cluster's set (cluster changes line 411 only); started with --force, whichever lands second merges.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: the branch is complete.

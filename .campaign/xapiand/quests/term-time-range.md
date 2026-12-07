@@ -5,32 +5,26 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A datetime range's ends go through `Datetime::timestamp_to_tm()` (now exported from datetime_msgpack.h) before the `time_t` cast in `GenerateTerms::datetime`, so an end naming no year from 1 to INT_MAX (or NaN) raises DatetimeError instead of an undefined cast that gives different years on x86 and arm64 (hunt row 'Unchecked double-to-time_t cast in term generation', 11-20). From the 2026-12-05 flake sweep (msg-621), branch fix/term-time-range at Xapiand:4f6f4c49c.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The suite passes at the landed head, with `test_datetime_range_out_of_years`: `campaign verify --for A1`.
+- A2 The new test fails without the fix: a `--fails-without` job at master's generate_terms.cc.
+- A3 [ci] Xapiand's CI is green at the landed head.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None changed.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-06): the sweep's branch as written; the lead read the diff. An out-of-range end now fails the request with DatetimeError, as a single out-of-range timestamp already does.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: the branch is complete.
