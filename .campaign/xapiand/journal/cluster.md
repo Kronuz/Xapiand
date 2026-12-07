@@ -1,9 +1,30 @@
 # cluster: journal
 
-State: blocked on lead: C1's plain rows (round 52 at Xapiand:74125b8a5; full rows 1.3-1.6x better, plain unchanged); the invariant per durable step and options under Blocked on. Queued at 74125b8a5: suite 143710-8ab725, mutants 143717-4c2885, 143721-ca2f75, 143724-0b332d, 143727-62fbb3, 143730-e26d63; master plain x64 split 151904-3663a0 running.
+State: working: C1 round 53 (Xapiand:3dbf8218c built; iteration job 154123-d34b20 queued; overhead probe 153138-5250e1 running; round 52's suite and mutants still running at 74125b8a5).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (53, performance): C1 round 53, the lead's ruling (quest Decisions "C1 round 53").
+msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "working: C1 round 53".
+- (1) Built (Xapiand:3dbf8218c): list format 2, a `pending` put carries the marker's bytes (record and checkpoint);
+  another format is refused before decoding, naming the rebuild. Found: chain and marker written unsynced, waited
+  `put pending` (the one durability point), `strata`, then the made directories' parents and the index's own synced
+  (before any engine commit). The marker's file sync moves to listed_live, posted on the pool's executor, then
+  `promote(group, member)`. Start: a `pending` entry whose marker is absent or torn is written again from the entry
+  (chain synced, write_file), then `live`. Docs: start-store.md L2-L4, lifecycle, crash rows, tests;
+  journal-durability.md; shard-groups.md. Tests: format 2 fixture + checkpoint round trip + format 1 refusal
+  (test_replica_list), lost and torn marker rewritten at start + the found's batch sees the marker and no `strata`
+  (test_index_delete). Mutants: c1-live-before-sync, c1-start-erases-lost, c1-record-no-marker, c1-old-format-read;
+  c1-put-unwaited, c1-chain-unsynced, c1-engine-dir-first follow the code; c1-marker-unsynced retired (its claim is
+  the design now).
+- (2) Overhead: found() no longer reads the marker before place_replica (adopt), no holds() loop before it, and a
+  missing directory is a stat, not a thrown failed open; write_file's tmp remove is gone from the found. Probe
+  refs/probes/c1-split-r53 (Xapiand:388a12b98, at round 52) times found's marker_io, the holds loop, place_replica's
+  marker_io and holds, staging_io: job 153138-5250e1.
+- (5) leader_none, departure_voters: both tests exist only on this branch (not on master), so "pre-existing on
+  master" cannot be shown; probe 153206-e2f4ce runs each x10 alone at round 52 to separate load from cause.
+- Next: iteration 154123-d34b20; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
 - Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
