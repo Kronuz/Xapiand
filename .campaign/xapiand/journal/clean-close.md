@@ -1,16 +1,20 @@
 # clean-close: journal
 
-State: blocked on lead: T1's files (the pins, close_group, commit_closes, Stop 3) are all in cluster's file set; re-check below finds no design change
+State: working: T1 built on cluster's branch (lead's ruling, option 3 built ahead); first local build and tests
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
 
-A3's "before" timing job at Xapiand:074fa2111 (master's src) while the file-set question waits.
+T1 on origin/quest/xapiand/cluster (merged at Xapiand:e1666b313): pins moved to strata 7c6f95e2's set, close_group
+deferred while finishing, `cluster::Groups::stop()` commits the staged closes, manager's "Stop 4", A1/A2 tests in
+tests/test_pool.cc (the probes replaced). Building test_pool locally under quiet light.
 
 ## Next
 
-1. After the review: per-repository quests (the lead's); here, Stop 3's commit_closes(), the stale chunked
-   command's NoOp request at open (shard_group.cc), and the A1/A2 tests (chunk retirement included).
+1. Local: test_pool's four clean-close cases; the full xapiand build.
+2. Evidence round: merge cluster again, commit, State ready for review, then A1 fails-without (mutant: close_group
+   with Close::now), A2 fails-without (mutant: strata's close skips its checkpoint loop, a patched copy through
+   FETCHCONTENT_SOURCE_DIR_STRATA), `campaign verify --for A1,A2`, A3's t10 x6 at the head (after timing).
 
 ## Re-check against strata:7c6f95e2 (strata-close-mode, consensus:ba2ab65), 2026-12-07
 
@@ -136,6 +140,18 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   re-check above. After merging master the branch carries no diff to .campaign/xapiand/reviews/ (`git diff
   master HEAD -- .campaign/xapiand/reviews/` is empty), so nothing to revert. T1 is blocked on its files (below).
 
+- Lead ruling (mid-task, no id, 2026-12-07; quest Decisions at Xapiand:519dfb37a): option 3 built ahead: merge
+  cluster's branch, build T1 there, merge cluster before each evidence round; clean-close lands after cluster and
+  gets the files then. RoleChanged gap accepted (hunt row). Done: cluster merged (e1666b313); T1 in progress.
+  Before-timing job 261207-093557-96eb5e at Xapiand:d44135cf6 (src identical to 074fa2111 and master f715c04ab:
+  `git diff 074fa2111 d44135cf6 -- src CMakeLists.txt harness` is empty).
+- Lead (mid-task, no id: third design re-check APPROVES at 16cec668f; fold N5 and N7 before T1): N5, (b)'s
+  "What landed after" (consensus 05f7843/ba2ab65 in f6bc278, strata 04e9d330, RFTHARD2 binding the fixed
+  configuration), the Status, (c), (d), (e) and the Files list against the new pins; N7, the note names the form:
+  `Groups::stop()` after the loops' turns and Drivers end, on the stopping thread with every loop adopted (the
+  journal's form; a call on one running loop races the others' tables once a host runs several loops). N6 is
+  cluster's.
+
 ## Findings
 
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
@@ -181,18 +197,7 @@ partition: the per-close cost arm64-flakes measured.
 
 ## Blocked on
 
-The lead: T1's files. Every file T1 changes is in cluster's file set (state.json), none in clean-close's
-(src/engine/shard.h, tests/test_clean_close*, docs/mechanisms/clean-close.md): CMakeLists.txt (the five pins
-above; a test target), src/database/shard.cc (`close_group` passes `Close::deferred` once the pool finishes),
-src/database/shard_group.{h,cc} (`ShardGroups::commit_closes()` on its loop), src/database/pool.cc (calls it
-after the catalogs' shutdown closes return), tests/test_pool.cc (the probes, A1/A2). Options:
-1. Carve these out of cluster for clean-close (about 60 lines outside the pins), one writer: clean-close lands
-   first, cluster merges master. Recommended: cluster has 0 of 15 criteria; this is small and landed.
-2. The pin bump alone first (its own quest or the lead's commit, suite-checked on a branch: 232 consensus
-   commits, the lazy NoOp among them), then option 1 without CMakeLists.txt.
-3. Wait for cluster to land (the Decisions' default).
-Also, (6) above: strata's RoleChanged forward for the chunked check is a strata quest, or the staging-file
-leak until the first write is accepted and named in the note.
+Nothing.
 
 ## Evidence
 
@@ -222,5 +227,15 @@ Not ready: diagnosis only.
   every close" switch: the journal already takes the mode per call, and a switch would be a second way.
 - The chunked check uses consensus's landed `Driver::append_noop`; a `Current` rejection means a write placed the
   NoOp, which retires the commands the same way. The no-op Command fallback is dropped.
+- Pins (CMakeLists.txt): cluster's strata a16bd14f (consensus 6f7d92d, journal cf2bebb) predates close(mode), so
+  T1 moves them forward to strata 7c6f95e2's set: consensus f6bc278, journal a2f10bf, completion 9ca83cc, varint
+  efed272, faultlab 0d1d33d (each of cluster's is an ancestor; task 477a7d3 already; compressors and workpool kept,
+  Xapiand's are newer).
+- commit_closes runs in `cluster::Groups::stop()` (the journal's form), not in pool.cc at the end of Stop 3: the
+  Host and its loops are Groups' since cluster, and with several loops only the stopping thread owns every table.
+  The manager calls `stop()` explicitly as "Stop 4" to log a failure; `~Groups` stops without rethrowing.
+- A2's "commits on close" is observed as the close publishing a bundle into the journal (its files change across
+  the close), since a deferred clean close changes nothing there; the kill -9 checks run before and after the
+  host's stop.
 - Not touched, the lead's: `campaign brief` flags tests/test_pool.cc (outside the file set; the Decisions return
   it after `cluster`) and the reviewer's commits to reviews/clean-close-durability.md on this branch.
