@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting: the footprint fix round starts after the 2026-12-07 quota reset (lead rulings Xapiand:02bda324f and c6fd29806, msg-1 and msg-2; pins tip strata:cae2f8cf unpushed); A1's plain power rows and mutants wait on Detent. Jobs pending: A2/A3 probe 261202-102025-de48ad (passed); A5 261202-071947-07a404 (passed) 261202-071953-06310f 261202-072859-ca173f 261202-072905-d96711 261202-072910-dbf9b9 261202-072916-c8b3bf 261202-072922-ee3e71
+State: waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,16 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Pin prefix
+
+Footprint fix round (2026-12-06), pins tip strata:a851295b, pushed, merged into the quest branch
+(strata:d436a1fe): option 1 and the churn check (Findings, "Fresh ids", "window split"). Local
+(quiet light, ctest's way, syncs issued in the first run): `footprint: ok`; settles in 2 runs
+(+131,536 B, -9,216 B), measured run +0 B; first run: idle group own -898 B, closed own 1,703 B,
+descriptors 1.02; churn 8 + 8 cycles of 128 fresh ids, settling past-index growth 9,216 0 0 4,104
+0 0 0 0 B, checked 0 B in all 8. Leak mutant (a `std::set` node per destroyed id in `~group`):
+churn cycles 8-15 each +2,560 B past the index, FAIL; the same-id measured run still +0 B, so the
+churn is what sees a keyed leak. Jobs: build-test 261206-233910-732e0b, mutant probe
+261206-233929-ff719d (passes when the footprint fails in the churn).
 
 Branch quest/xapiand/strata-refound-build-pins from main strata:f833f5ef: strata:7b702687 the four
 pins, strata:a1501e98 the PosixIO migration, strata:dada5300 reopen_damaged, strata:daa10de8 the
@@ -44,7 +54,11 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
 
 ## Doing
 
-A2/A3 probe 261202-071857-a0efcc at strata:7a820055 failed; both causes were the test's, fixed at
+Footprint fix round done (Pin prefix, above); waiting on its jobs and on the lead's ruling on the
+churn bound and the window split (Blocked on). A5: APFS measured (Evidence), ext4 rerunning after
+the vm.sh fix (strata:7ab89b68).
+
+Earlier: A2/A3 probe 261202-071857-a0efcc at strata:7a820055 failed; both causes were the test's, fixed at
 strata:1718157e:
 - `records` segfaulted (139): it took oracle's digest of the closed old group, whose file set the
   close lets go of (`file_set::close` sets `io_ = nullptr`, group.hh:771). The digest is now taken
@@ -87,8 +101,13 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read probe 261202-071857-a0efcc (records, old-copy); fix until both pass; then the three new
-   mutants locally, and C3's `refound` at every lifetime `points` event (not written yet).
+1. Read the pin prefix's build-test 261206-233910-732e0b and mutant probe 261206-233929-ff719d;
+   the lead lands the prefix (`campaign land --upto`) once green and the churn bound is ruled.
+2. Read the ext4 jobs (261206-234008-804588 build, then 261206-234011-81fc3e, -234023-ca342b,
+   -234025-685835, -234027-d120e7); a build failure prints its errors now: fix it, rerun.
+3. A2/A3: the probe 261202-102025-de48ad passed at strata:b5bd40ab (records 8 cases, old-copy 2
+   cases); the three mutants (`identity-kept`, `found-empty`, `marker-on-released`) locally, and
+   C3's `refound` at every lifetime `points` event (not written yet).
 2. Read round 1's jobs at strata:c43ae091 as they end (a mutant counts only if it built: check
    for FAILED or error lines before calling it killed); record verdicts below the Evidence table.
 3. Read the pin prefix's build-test and footprint probe; record the retained bytes per peak group.
@@ -96,6 +115,35 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
    (A1-A4 tagged, `campaign verify`); A5's rows cite the four APFS jobs.
 
 ## Findings
+
+- Fresh ids (ruling c6fd29806, 2026-12-06): the owner of the ~16 B per destroyed id is journal's
+  Host group-table index (journal dbd0dc4, include/journal/host.h), not strata. `Host::commit`
+  (host.h:529) writes a slot's shard; a slot's first write inserts its root node into `nodes_[slot]`
+  (host.h:578, an 8 B vector block) and pushes it on `orphans_[slot]` (host.h:562), whose `clear()`
+  (host.h:566) keeps the 8 B capacity. GROUP_FOOTPRINT_TRACE=8 over two fresh cycles: 116 live 8 B
+  blocks, 57 `vector::insert` and 59 `vector::push_back`, both under `Host::commit` from
+  `Host::commit_transitions` in `TurnDriver::start`. Per fresh cycle the 8 B blocks are 2x the
+  table slots its ids first write (`host_detail::slot`, host_table.h:102; 24 cycles of 64: 126 for
+  64 slots, 122/62, 118/63 ... 92/49); nothing else grows.
+  Bounded: `host_detail::slots` is 4096 (host_table.h:87), so at most 4096 x 16 B = 64 KiB per host.
+  Past that, `nodes_` grows only when a slot's shard splits past `leaf_bytes` (4096 B of entries):
+  8 B per on-disk shard file, an index of the table's files, which keep every closed or deleted
+  group's entry by design (`filed`, host_table.h:240). Measured: 32 fresh cycles of 128 ids (4,096
+  ids, local, nosync): every cycle's growth is exactly 16 B x slots first written, except two
+  one-time pool steps (cycle 0: 128 TurnLog map nodes of 72 B, +9,216 B; cycle 3: one TurnLog
+  reclaim deque block, +4,104 B). Past the slot index, 0 B per id.
+- The measured run's window split (same ids, settled): the groups' window still reads +481 B per
+  group past the closed row: 56 B view-table nodes, 112 B Ranges and 72 B TurnLog nodes, each +64
+  in the groups' window and -64 in the rows' window. The journal frees them lazily, in the next
+  run's rows window (the view table's sweep, the turn log's node pool): the run as a whole adds 0 B.
+  So no window split can read 0 B for a destroyed group while the journal sweeps lazily; the zero
+  is checked over the measured run (Rulings).
+- ext4 jobs (A5): 261202-072859-ca173f (the build) and its four runs measured nothing. The VM's
+  build failed ("ninja: build stopped: subcommand failed"), hidden by `| tail -1` with no
+  pipefail, and each run's `refound_cost` was missing ("No such file or directory") yet exited 0:
+  under `set -e` a failure inside an `&&` list does not stop the script, and the last command
+  (`cd && rm -rf ~/rfrun`) succeeded. vm.sh fix prepared (errors printed, one command per line);
+  the build's own error is unknown until it reruns.
 
 - The old-open abort (process 66237, 3 h 17 min): a use after free in the test, not a throw in
   strata's shutdown. `old_open` handed the live target group to `open_refused`, which destroyed
@@ -139,6 +187,21 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
   a PosixIO migrate with the pins, in `FlushMode::full` (the old default synced files in full).
 
 ## Blocked on
+
+Lead: the churn's bound and the destroyed bound's form (ruling c6fd29806 asks for the bound once
+the owner is known; Findings, "Fresh ids" and "window split"). Built at strata:a851295b as
+recommended below; it passes locally. Options:
+(a) The churn: past journal's slot index (16 B per table slot first written, `Host::nodes_` and
+    `Host::orphans_`, at most 4096 slots = 64 KiB per host), 0 B per id in each of 8 checked
+    cycles after 8 settling cycles; the destroyed bound: 0 B over the settled measured run (all of
+    it, rows and groups), the window split printed. Strata-side, no journal change. Recommended.
+(b) As (a), and Detent's journal shrinks `orphans_[slot]` on `clear()` (8 B x touched slots) and
+    frees the view-table range and turn-log node eagerly at close, so the window split reads 0 B
+    and is checked again; a journal change for about 240 B per closed group of lag.
+(c) Per-id growth 0 B strictly: needs the journal to drop a slot's root once it holds no resident
+    entry, though its shard file stays on disk (it holds closed entries by design).
+The test depends on `j::host_detail::slot` to count first-written slots; a journal change to the
+slot index shows as a churn failure with its numbers.
 
 Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture`
 contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75
@@ -214,12 +277,19 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | not built (C2 (a), (b), identity-kept) |
 | A3 | not built (C3, found-empty, marker-on-released) |
 | A4 | 261202-065236-ac8ebe (cases incl. open-rules 2 and 3); mutants 261202-065239-e9acf4 voters-unchecked, 261202-065241-614e9f target-unchecked |
-| A5 | not run (Blocked on: job length); bench strata:c7bf2221 |
+| A5 | APFS, measured (exclusive, strata:7a820055, 250 groups per arm, full mode, 4 jobs = 1,000 per arm): 261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Per group, mean (range, sd): re-found serial 508.1 ms (463.5-557.3, 43.8), 22.44 syncs, 26.44 device flushes; batched 445.4 ms (428.2-466.8, 17.6), 22.09 syncs, 25.11 flushes; open after it serial 295.2 ms (267.0-330.6, 28.7), 10.77 syncs, 15.77 flushes; batched 164.6 ms (162.6-167.9, 2.4), 10.12 syncs, 11.19 flushes. ext4: rerunning (261206-234008-804588 build; runs 261206-234011-81fc3e, -234023-ca342b, -234025-685835, -234027-d120e7); the first four measured nothing (Findings) |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
 
 Examined: 261202-065217-22393c (plain sweep at strata:c43ae091) failed, `crash plain one power
 distinct` (Blocked on); its plain mutants 261202-065219-4cd190 (stopped), -065221-37a45e,
 -065224-93146c, -065226-c4f283 superseded by the one-power-equal runs.
+
+A5 ext4 at strata:4ef693d0, measured nothing though they exited 0 (Findings, "ext4 jobs"):
+261202-072859-ca173f (build failed, hidden), 261202-072905-d96711, -072910-dbf9b9, -072916-c8b3bf,
+-072922-ee3e71 (binary missing). Their fsync probe ran: VM 4 KiB fsync median 1.22-1.34 ms.
+Mis-submitted and skipped (tool refused the 10-minute exclusive build, the runs had no build to
+follow): 261206-233942-c061a5, -233944-df1622, -233946-1f1ce1, -233949-35cd9e.
+A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab passed (records 8 cases, old-copy 2 cases).
 
 Build-test at strata:c43ae091: 261202-065248-bb635f (expected to fail group_refound_crash_plain
 and group_footprint, both Blocked on).
@@ -231,6 +301,18 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- The settled run reopens its rows and groups over the same ids (`open_row` recovers a row that
+  the host holds); only the first run creates them, so the open, idle and closed checks stay on
+  it (a reopened index holds a second descriptor and about 2.5 KB more than a deferred-created
+  one, which the bare indexes are). The settling runs, the measured run and the churn skip syncs.
+- The destroyed bound is checked as the settled measured run's growth (0 B), not its window
+  split (the journal's lazy sweep and node pool move about 481 B per group between windows);
+  pending the lead's ruling (Blocked on, option (a)).
+- The churn is the run itself over fresh ids (rows and groups in the run's shape, so its pools
+  meet the run's peak), 8 settling cycles and 8 checked: 32 fresh cycles showed two one-time pool
+  steps (cycles 0 and 3) and 0 B past the slot index in all others.
+- The ext4 build job runs under `--long` (as before): the tool caps an exclusive job at 10 minutes.
 
 - The pin prefix is a new branch from main with the pin commits cherry-picked and the warm-up on
   top, merged into the quest branch (no history rewritten); its jobs use their own slot so they do
