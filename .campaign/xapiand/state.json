@@ -13647,6 +13647,8 @@
     "compressors-pins": {
       "accepted": {},
       "after": [],
+      "base": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+      "branch": "quest/xapiand/compressors-pins",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -13668,6 +13670,7 @@
         "THIRD-PARTY-NOTICES",
         ".github/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/compressors-pins",
       "landed": [],
       "lenses": [
         "correctness"
@@ -13679,9 +13682,10 @@
       ],
       "repo": "../compressors",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
-      "updated": "2026-12-07T12:34:48"
+      "updated": "2026-12-07T12:35:35",
+      "worktree": "../compressors-wt/xapiand/compressors-pins"
     },
     "consensus-c3-rows": {
       "accepted": {},
