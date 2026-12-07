@@ -5,32 +5,25 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's group_catalog test pins through `pin_request`'s waiter instead of polling `try_pin`: a poller descheduled past a failed slot's 10 ms backoff started a second open, so one pin counted two failed opens (CI: 'two pins opened the group and failed: 3', run 46603180818, macos-arm64). The old helper with a 15 ms poll fails 5 of 5; the new one passes 5 of 5, failed-open 100/100 serial and 40/40 eight-way. catalog_stress's two-catalog run prints its first failed op (diagnostic). From the 2026-12-05 flake sweep (msg-621). Test code only.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The suite passes at the landed head: `campaign verify --for A1`.
+- A2 [ci] strata's CI is green on every platform at the landed head, arm64 included.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None changed.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-06): a fix branch from the 2026-12-05 flake sweep (msg-621), landed as written (fix/failed-open-count); the lead read the diff.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: the branch is complete.
