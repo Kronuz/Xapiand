@@ -1,6 +1,6 @@
 # strata-close-mode: journal
 
-State: waiting on jobs 261207-013049-0894a8 (A3 suite) and CI at strata:faa121c9
+State: waiting on jobs 261207-074301-681374 (A3 suite) and CI run 47857462441 at strata:4e1527b4
 Quest: .campaign/xapiand/quests/strata-close-mode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,13 +9,28 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+Fix round (lead, TSan at strata:9b959026): CI run 47843379241, job 146712630123 (linux-tsan),
+group_close_mode_created reported a race between the driver freeing a runtime_error's message and the
+main thread reading it. Cause: the test harness, not a library type. `start()`
+(test/group/group_close_mode_test.cc:122-131 at 9b959026) set `done` from spawn's callback, which
+task's run_then (task coroutine.hh:157-163) calls before destroying the task; the inner task's
+promise (coroutine.hh:60, `error = current_exception()`) still referenced the exception, so the
+driver's ~task (:133, via run_then) released the last reference after main had read `what()` (:68)
+and dropped its own. That order is real (libstdc++'s exception_ptr refcount is atomic) but
+uninstrumented, so TSan saw no edge. The exception is consensus's `Corruption`
+(journal codec.h:35, a plain `std::runtime_error`): its message is a heap COW string it owns, not a
+pointer into a frame. Fix strata:4e1527b4: `start()` awaits the work in its own scope and sets
+`done` after that scope destroys the work's frames. Local: group_close_mode_test modes and created
+passed 3 of 3 runs (macOS, no TSan). No cheap local TSan repro (the TSan build of strata's
+dependencies is not cheap here); CI's linux-tsan row is the proof.
+
 Round 1 code done at strata:faa121c9 (pins 06a61d67, plumbing 04e9d330, test + doc faa121c9; merged the
 pin prefix a851295b and its Linux fix 86a6fd0a per the lead's message). Submitting A1/A2 test, the
 A1 mutant and A3 verify.
 
 ## Next
 
-1. Wait on the round's jobs; fold any failure.
+1. Wait on suite 261207-074301-681374 and CI run 47857462441 (linux-tsan); fold any failure.
 2. Merge strata main once the pin prefix lands (strata-refound-build-pins).
 
 ## Blocked on
@@ -76,5 +91,7 @@ Docs: strata docs/mechanisms/group-close.md.
 - R4 The witness's mode test hosts a lone-voter consensus group in strata's `witness` class: the
   path under test is the class's plumbing, whatever its role (a witness founding override would be
   released, never reaching the Store).
+- R5 The TSan fix stays in the test harness (its file set): the harness, not task or consensus,
+  handed the result over before the frames holding the exception were destroyed.
 - Note: `campaign status` warned that detent:consensus-seeds-rate-flake-2 changes contract
   consensus:close-mode; its brief was not readable from here. The lead should check it before landing.
