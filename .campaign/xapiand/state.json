@@ -8527,18 +8527,52 @@
         ".github/workflows/arm64.yml",
         "tests/test_index_delete_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-07T00:18:51",
+          "ci": {
+            "carried": true,
+            "commit": "c125e1b0a13d7234f75a4b79efaa7d24b4e533da",
+            "runs": [
+              47761517410
+            ]
+          },
+          "commit": "32fc932f4a312448dd993a808e1c06ccb9e0f77c",
+          "criteria": {
+            "A1": "261206-223517-e0ae74 (passed at 32967b3a71bd; only 1 merge from main since, none touching its files)",
+            "A2": "CI green at c125e1b0a13d (carried to 32fc932f4a31 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "32967b3a71bd1386942751e3565ddb69d3a93b16",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-223517-e0ae74",
+              "level": "light",
+              "seconds": 687.9,
+              "state": "done",
+              "what": "arm64-ci-diagnostics check suite at 32967b3a71bd"
+            }
+          ],
+          "final": true,
+          "from": "6e1b3f8e737355be6501e530ef6ef79e70086008",
+          "reason": "",
+          "tested": "32fc932f4a312448dd993a808e1c06ccb9e0f77c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "started by force: cluster changes test_index_delete_node.cc line 411 only; this quest changes the restart's status lines, disjoint hunks",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "arm64 CI: thread-stacks step and the delete test's restart status",
-      "updated": "2026-12-06T22:07:42",
-      "worktree": "../Xapiand-wt/xapiand/arm64-ci-diagnostics"
+      "updated": "2026-12-07T00:19:48",
+      "worktree": ""
     },
     "arm64-flakes": {
       "accepted": {},
