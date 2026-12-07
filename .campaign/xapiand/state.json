@@ -8349,6 +8349,187 @@
       "id": "msg-650",
       "notice": "skill landed 41a91d50580570090fedec6c2aca4335f8717530",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:41a91d5 test_campaigns: the slow test's pid file appears only once written"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:29:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:29:02",
+      "by": "campaign",
+      "closed": "answered cluster with the step-5 ruling",
+      "id": "msg-651",
+      "settles": {
+        "todo": "e603b24e"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:34:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:34:00",
+      "by": "campaign",
+      "closed": "cluster answered (msg-13; its step-5 contributor updates the journal); strata-close-mode's review starts when its 3 jobs end",
+      "id": "msg-652",
+      "settles": {
+        "todo": "342221f6"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; listed 5 min): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason\ntodo: review strata-close-mode (its journal says waiting on jobs 261207-013043-b7b976 261207-013046-aa84d4 261207-013049-0894a8; then launch its correctness review; new): `campaign set strata-close-mode status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:44:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:44:28",
+      "by": "campaign",
+      "closed": "answered (msg-13, cluster.md 2026-12-07); the step-5 contributor's next journal commit clears it",
+      "id": "msg-653",
+      "settles": {
+        "todo": "ec78398d"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; listed 15 min): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:58:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:58:26",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: raced-twins installed",
+      "id": "msg-654",
+      "notice": "skill installed 41a91d50580570090fedec6c2aca4335f8717530",
+      "text": "campaign skill: agent-campaign:41a91d5 installed here, 6 commits: agent-campaign:f1a26d1 raced-twins: a raced slot job is never reused or counted; agent-campaign:1ac5f8e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:8b5f54d raced-twins: evidence gaps, the hold hint and job show name a raced job; agent-campaign:a5aa24e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:1226b30 raced-twins: race_of lists past a frozen read; a raced fails-without job counts nothing; agent-campaign:41a91d5 test_campaigns: the slow test's pid file appears only once written"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:58:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:58:37",
+      "by": "kronuz",
+      "closed": "checked status for raced rows",
+      "id": "msg-655",
+      "text": "campaign-v3 lead: campaign skill agent-campaign:41a91d5 installed (the worker restarts after its tick; running jobs keep running). raced-twins landed: a passed slot job that ran --after its build with another commit's job between, in the same slot, is never reused nor a twin, and a raced fails-without job proves nothing. Evidence gaps, the hold hint and `job show` name the raced job. So a plain `campaign job rerun ID` now runs a raced row afresh instead of returning \"(reused)\"; the --force --build workaround is no longer needed for new reruns. A few criteria you read as met may now show a raced job: rerun it. Still open (hunt rows): a rerun ordered after a build at another commit stays raced; supersede cancels tagged A/B arms (submit without --quest or pin --commit); reuse does not add new --for tags."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:20:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:20:28",
+      "by": "campaign",
+      "closed": "T2a's jobs running; the quest's one review waits for T2b (Q2), which starts after strata-close-mode lands",
+      "id": "msg-656",
+      "settles": {
+        "todo": "498a9f23"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-021530-83c3e2 261207-021602-1a0101 261207-020828-ddb27e and 13 mutants (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:25:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:25:37",
+      "by": "campaign",
+      "closed": "parked until strata-close-mode",
+      "id": "msg-657",
+      "settles": {
+        "todo": "7b2f63f1"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence; then launch its correctness review; listed 5 min): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:51:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:51:33",
+      "by": "campaign",
+      "closed": "read: suite passed, CI green, review accepted; parked until=detent:journal-turnlog-shrink (carries refound's prefix, whose Linux footprint check needs journal's spare ring)",
+      "id": "msg-658",
+      "settles": {
+        "todo": "0d740be6"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-close-mode (its journal waits on jobs 261207-013049-0894a8, which passed 47 min ago; new): `campaign status strata-close-mode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:52:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:52:12",
+      "by": "kronuz",
+      "closed": "noted: light jobs (leave-rows mutants, cluster step-5 runs) wait out the drain hour",
+      "id": "msg-659",
+      "text": "campaign-v3 FYI: I opened a 60-minute manual drain window to clear the built drains starved by a worker bug (quest drain-admission, in review). Light work waits for that hour; drains run back to back."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T03:12:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T03:12:34",
+      "by": "lead",
+      "closed": "noted: journal:13f7578 (found power-atomic) clears refound's plain-crash blocker; the prefix re-pins once the spares ring lands, carrying both",
+      "id": "msg-660",
+      "text": "journal-found-power-atomic landed at journal:13f7578 (found all-or-nothing under a plain-mode power cut; plain-mode found now costs ~84 ms, 4 device flushes). The spares ring (msg-848) comes next as a quick fix to journal main; I'll message its hash."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T03:23:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T03:23:02",
+      "by": "campaign",
+      "closed": "parked status=blocked until=detent:journal-turnlog-shrink",
+      "id": "msg-661",
+      "settles": {
+        "todo": "c9ac8e27"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-close-mode (its journal waits on jobs 261207-013049-0894a8, which passed 79 min ago; listed 32 min): `campaign status strata-close-mode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T03:23:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T03:23:50",
+      "by": "kronuz",
+      "closed": "thanks; strata-close-mode stays status=blocked until the ring",
+      "id": "msg-662",
+      "text": "campaign-v3 re msg-261: confirmed, folded into the LOW park row. The waits-on-jobs case itself goes away when todo-ci-waiter installs: a State waiting on named jobs holds every item until they end, review or not. It's in its last jobs now and lands tonight if they pass."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T03:54:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T03:54:13",
+      "by": "campaign",
+      "closed": "read: four step-5 jobs done, the cleanup never ran (slot moved) and is requeued as 261207-035445-b9c3ed; a contributor fills start-store.md's Cost, then the design check",
+      "id": "msg-663",
+      "settles": {
+        "todo": "e6d55167"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261207-014545-c5424b, 261207-014553-39a794, 261207-014557-e9b65b, 261207-014600-45d185 and 261207-014610-2fcc42, which ended (done, failed) 0 min ago; new): `campaign status cluster`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -10968,7 +11149,14 @@
         "tests/test_shard_group.cc",
         "tests/test_index_delete.cc",
         "docs/mechanisms/journal-durability.md",
-        "tests/test_index_delete_node.cc"
+        "tests/test_index_delete_node.cc",
+        "src/database/replica_list.*",
+        "tests/test_replica_list.cc",
+        "tests/test_shard_group.cc",
+        "tests/test_index_delete.cc",
+        "src/manager.cc",
+        "docs/mechanisms/journal-durability.md",
+        "harness/async_allowlist.tsv"
       ],
       "history": [
         {
@@ -11296,7 +11484,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-06T22:05:25",
+      "updated": "2026-12-07T04:01:05",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -41963,8 +42151,129 @@
       "updated": "2026-11-30T14:47:51",
       "worktree": ""
     },
-    "strata-close-mode": {
+    "strata-close-join-now": {
       "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/group_close_mode_test.cc",
+        "docs/mechanisms/group-close.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [
+        "strata-close-mode"
+      ],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata: a close(now) joining a deferred close takes now",
+      "updated": "2026-12-07T02:11:04"
+    },
+    "strata-close-mode": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-07T02:10:47",
+          "base": "1d7265f614c3690a3714495028c168484809941e",
+          "blobs": {
+            "CMakeLists.txt": "100644:05add3a2fbe37800c34477356731d5be0c0b360a",
+            "bench/catalog_tiers/catalog_tiers.cc": "100644:dcf21e5f654375bba42b7d581525c6e4f810ca1c",
+            "bench/eager_open/eager_open.cc": "100644:6bfe98ac63231a1162d0afb2c11483e4f4d9b1f7",
+            "bench/hybrid/c1_strata.cc": "100644:7439a3d92f80b52886beefefaa8b0f6f7e25d8a2",
+            "bench/idle_index/idle_index.cc": "100644:3d31030f7ce1e2effb7d7e3508afb07d3fff7073",
+            "bench/kv/kv_strata.hh": "100644:b3dd10091eef73ad3f896224b3e856a4d0175de5",
+            "bench/kv/probes/rocksdb-parity/checkpoint-floor.cc": "100644:07bdb7ae1495ea09f1d8718e9fe1f676df207595",
+            "bench/kv/probes/rocksdb-parity/rehome.cc": "100644:2a5eb52a98b3afe6bded284317c431a456ea7b1e",
+            "bench/kv/proto/bufmem.cc": "100644:b52473999e731bfa435986b5642f5c7b88ba601a",
+            "docs/mechanisms/group-close.md": "100644:1df41ec6cd778ab7c0cbf11e598f51cba74482cb",
+            "include/strata/core/counted_io.hh": "100644:72e32da297dbf8ffa940d724f5e7f3a59db8870e",
+            "include/strata/group/group.hh": "100644:6dab2473534e1e8be6c7c0bdcc37d06b8233ea79",
+            "include/strata/group/install.hh": "100644:6b8fa7bd3ce701fe8e91973311650e12fd3e602b",
+            "include/strata/group/witness.hh": "100644:792067688357c26e537d00b2b607812754d69e08",
+            "test/background_merge_test.cc": "100644:6b9d03881e6bae197fa9a3c39331834f4916f078",
+            "test/cold_hooks.hh": "100644:3337fb2a6c9d7f51bc270e9a262657a2eef6db29",
+            "test/counted_hooks.hh": "100644:a5c03677e4bb55d45141910068783c778a1168be",
+            "test/counted_io_test.cc": "100644:5e7c27d9218890c22bb7e76356468f9e230139d0",
+            "test/directory_test.cc": "100644:abb6dd7a643f13f6fb02e83e40d9153cb6d9f270",
+            "test/flush_memory_test.cc": "100644:d96743c4630c8b7c51983314de6b587baebfd15d",
+            "test/format14_test.cc": "100644:d5c4c3335eadefd6f4744dffaedd4b04b41cd7b8",
+            "test/group/file_set_test.cc": "100644:ee6ad3e34e8bc6dd58c1e2cf8ed92ffc8824dcb4",
+            "test/group/footprint_test.cc": "100644:5953df31797be50a25c1c92b3e2012940257c090",
+            "test/group/group_catalog_test.cc": "100644:66dadf064bfe5e9de5585f8e6643efc967bc0286",
+            "test/group/group_close_mode_test.cc": "100644:1a92217e867c73f837d7a69c7dc6a39ee8120795",
+            "test/group/host_io.hh": "100644:7d3b700f3ad619c9ae4add499cfa77aad1b46d9a",
+            "test/index_test.cc": "100644:f7297e0df88aa5d2b9fd999d161f311c4d85cf87",
+            "test/install_errors_test.cc": "100644:b4f978f39cca289d4544b3b6819d4bc27ee5bc5f",
+            "test/kv_strata_batch_test.cc": "100644:442c177c5af093b0dab3ad4f3bd99843391a886e",
+            "test/standalone_turn_log_test.cc": "100644:aa0adc6cd27c679b6d39db57c6ee5be9427e3b5c",
+            "test/test_barrier_cohort.cc": "100644:ba05b8eea6c29b990fee58b14b8768b1434a71c2",
+            "test/test_checkpoint_window.cc": "100644:c8b934c8f376dbf1f4f53becf903b34b12b272b3",
+            "test/test_large_tx.cc": "100644:a71ace8a4ab0907ff4c565b6c34ae8c8d5c1137f",
+            "test/test_reopen_damaged.cc": "100644:6f6f118cf56475bcbe1a6d09ea31ae6476ec8199",
+            "test/test_reopen_loops.cc": "100644:e3976907b64828b81a32071da5b1147655b2dfc7",
+            "test/test_ryw.cc": "100644:bbfc40006e07685cc2e58d7438b3d1e2ddee6095"
+          },
+          "by": "review",
+          "commit": "faa121c9f48f7821b043d3e514dd18b4e4ef77c7",
+          "criteria": "ee0dec84bec69de8",
+          "diffs": {
+            "CMakeLists.txt": "f40078d179b24064",
+            "bench/catalog_tiers/catalog_tiers.cc": "31e47345bee0ab67",
+            "bench/eager_open/eager_open.cc": "1e7d89e5d1e4b342",
+            "bench/hybrid/c1_strata.cc": "5b817c43907a6585",
+            "bench/idle_index/idle_index.cc": "ba2f93bcf003be42",
+            "bench/kv/kv_strata.hh": "1800b31de93446af",
+            "bench/kv/probes/rocksdb-parity/checkpoint-floor.cc": "3366706f28bb3833",
+            "bench/kv/probes/rocksdb-parity/rehome.cc": "841fdb8613f2a14c",
+            "bench/kv/proto/bufmem.cc": "4b26d571d44cd8e9",
+            "docs/mechanisms/group-close.md": "78faac0c38e29d95",
+            "include/strata/core/counted_io.hh": "f2a433a5ae266fb1",
+            "include/strata/group/group.hh": "4f47be8419cb2e06",
+            "include/strata/group/install.hh": "73f82a40ae347a2d",
+            "include/strata/group/witness.hh": "aafeb79e09f3e1bd",
+            "test/background_merge_test.cc": "0a40ff7d173950c7",
+            "test/cold_hooks.hh": "fa7245f981d90f8a",
+            "test/counted_hooks.hh": "77c1a20be23e60ed",
+            "test/counted_io_test.cc": "bc5264b415345a0a",
+            "test/directory_test.cc": "47687a954e3f5fcc",
+            "test/flush_memory_test.cc": "8965d7298a7a5236",
+            "test/format14_test.cc": "999d390007aa0ea0",
+            "test/group/file_set_test.cc": "54ae08a1235fe15d",
+            "test/group/footprint_test.cc": "0adedea0b000d7b7",
+            "test/group/group_catalog_test.cc": "0ef246a4976da301",
+            "test/group/group_close_mode_test.cc": "94d13209836b19ed",
+            "test/group/host_io.hh": "55cbd2695db8f65b",
+            "test/index_test.cc": "6fe79df609b2b3ff",
+            "test/install_errors_test.cc": "d3b58a146a5088f8",
+            "test/kv_strata_batch_test.cc": "53613050219e8ce8",
+            "test/standalone_turn_log_test.cc": "b5806f2d3699cb92",
+            "test/test_barrier_cohort.cc": "d6230d22434330cb",
+            "test/test_checkpoint_window.cc": "ea6190862f82b9d3",
+            "test/test_large_tx.cc": "504cb8c5638b28b6",
+            "test/test_reopen_damaged.cc": "c1d20995094c0602",
+            "test/test_reopen_loops.cc": "e726a289d49ce136",
+            "test/test_ryw.cc": "41b17a8e21a2085e"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b7b65e31c3fa418b42eff380e0f5f5be37373492",
+          "reviewed": "faa121c9f48f7821b043d3e514dd18b4e4ef77c7",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "1d7265f614c3690a3714495028c168484809941e",
       "branch": "quest/xapiand/strata-close-mode",
@@ -41995,12 +42304,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "started by force: overlaps strata-refound-build's group.hh, CMakeLists.txt and test/**: this quest changes only the close path and the pins (quest Decisions)",
+      "reason": "approved and green at faa121c9; lands after the journal spare-ring re-pin of refound's prefix (msg-848)",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T00:51:11",
+      "until": [
+        "detent:journal-turnlog-shrink"
+      ],
+      "updated": "2026-12-07T03:23:11",
       "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
@@ -42645,6 +42957,48 @@
       "updated": "2026-11-24T00:35:39",
       "worktree": "../strata-wt/xapiand/strata-journal-pin"
     },
+    "strata-leave-rows": {
+      "accepted": {},
+      "after": [],
+      "base": "1d7265f614c3690a3714495028c168484809941e",
+      "branch": "quest/xapiand/strata-leave-rows",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/placement/**",
+        "test/placement/**",
+        "docs/design/leave-rows.md",
+        "docs/mechanisms/leave-rows.md",
+        "docs/mechanisms/placement-root.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [
+        "strata:leave-rows"
+      ],
+      "reason": "T2a built (mutants and strict bench queued); T2b (Q2, group.hh/bundle.hh) and the one review follow strata-close-mode's landing",
+      "repo": "../strata",
+      "risk": "high",
+      "status": "blocked",
+      "title": "strata: pending-leave rows and a drop's membership at its index",
+      "until": [
+        "strata-close-mode"
+      ],
+      "updated": "2026-12-07T02:25:44",
+      "worktree": "../strata-wt/xapiand/strata-leave-rows"
+    },
     "strata-nospace-position": {
       "accepted": {},
       "after": [
@@ -43157,15 +43511,15 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
-      "reason": "A1's plain power rows and mutants wait on Detent's journal-found-power-atomic; the 5 queued ext4 A5 jobs and the pin prefix's gate run meanwhile (set active when they end)",
+      "reason": "pin prefix waits on journal's fixed spare ring (msg-848, Detent taking it as journal-turnlog-shrink A5); then re-park on journal-found-power-atomic for A5's ext4 jobs",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "strata re-founds a group from its checkpoint (build)",
       "until": [
-        "detent:journal-found-power-atomic"
+        "detent:journal-turnlog-shrink"
       ],
-      "updated": "2026-12-07T00:31:02",
+      "updated": "2026-12-07T02:49:38",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {

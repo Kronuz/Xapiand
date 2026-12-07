@@ -104,3 +104,9 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   strong, high).
 - T2 Step 3: the pins, the flushes, the open's rules, `refound_pending`, `refound_finish`, C1-C3
   and C6 (implementation, strong, high; after T1).
+
+- Lead (2026-12-07), on the Linux churn failure (strata CI 47789024843 at 86a6fd0a; cause in the journal at
+  Xapiand:225c0b025: journal's TurnLog spares_ is a std::deque, and libstdc++ allocates a 512 B node every 64
+  rotations): option 1. journal holds the pool without allocating on rotation (asked of Detent, msg-848); the
+  churn check and its 0 B bound stay as ruled. Option 2 (spare_segments = 0) measures a configuration nobody runs;
+  option 3 subtracts the node, a raised bound. The prefix lands on the journal pin that carries the fix.
