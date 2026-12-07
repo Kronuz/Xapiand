@@ -42693,7 +42693,8 @@
         "include/strata/placement/**",
         "test/placement/**",
         "docs/design/leave-rows.md",
-        "docs/mechanisms/leave-rows.md"
+        "docs/mechanisms/leave-rows.md",
+        "docs/mechanisms/placement-root.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
       "landed": [],
@@ -42705,12 +42706,11 @@
       "provides": [
         "strata:leave-rows"
       ],
-      "reason": "started by force: only test/placement/** overlaps strata-refound-build's test/** glob; refound-build changes test/group/** and its own refound tests, not placement",
       "repo": "../strata",
       "risk": "high",
       "status": "active",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-07T01:26:43",
+      "updated": "2026-12-07T01:42:35",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
