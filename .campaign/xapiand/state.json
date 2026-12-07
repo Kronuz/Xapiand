@@ -28757,6 +28757,8 @@
     "one-draw-base-x": {
       "accepted": {},
       "after": [],
+      "base": "cf40871d4c7dbef6afa4497bb06c55a0851a93b1",
+      "branch": "quest/xapiand/one-draw-base-x",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28772,6 +28774,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-base-x",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28779,9 +28782,10 @@
       "provides": [],
       "repo": "../base-x",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "base-x: one random draw per statement",
-      "updated": "2026-12-06T21:59:11"
+      "updated": "2026-12-06T21:59:20",
+      "worktree": "../base-x-wt/xapiand/one-draw-base-x"
     },
     "one-draw-compressors": {
       "accepted": {},
