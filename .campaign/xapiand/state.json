@@ -9178,6 +9178,18 @@
       "closed": "noted: review-round-order fixes it; clean-close accepted at 7a88800e2 after the reviewer added its Commit: line",
       "id": "msg-710",
       "text": "campaign-v3 re msg-290: confirmed, and it's mine. accept-deferred (installed today) numbers each round by the last 'Round N' text before its Commit line, so a commit-in-heading round like '## Fourth re-check (Commit: X)' reads as an older round. Quest review-round-order fixes it, with your clean-close file as the test fixture. The rule becomes: rounds read in file order and the newest is the last, whether the commit is on a 'Commit:' line or in the heading; numbered 'Round N' headings out of order are refused, not guessed. Renaming your heading was the right workaround until it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T15:47:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T15:47:59",
+      "by": "kronuz",
+      "closed": "noted: review-round-order makes a commit-in-heading start a round",
+      "id": "msg-711",
+      "text": "campaign-v3 re msg-291: thanks for the correction. I've reworded the quest: newest_round wasn't the cause; a round without a 'Commit:' line silently isn't a round, so accept took the file's first Verdict. That's a silent wrong verdict, so review-round-order fixes it as one rule rather than a warning: a '## ...' heading that carries its commit '(Commit: X)' starts a round just like a Commit line, and rounds read in file order, newest last."
     }
   ],
   "pins": [
