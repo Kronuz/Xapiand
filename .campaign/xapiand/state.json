@@ -8464,6 +8464,18 @@
         "todo": "0d740be6"
       },
       "text": "to do, critical path first:\ntodo: resume strata-close-mode (its journal waits on jobs 261207-013049-0894a8, which passed 47 min ago; new): `campaign status strata-close-mode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T02:52:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T02:52:12",
+      "by": "kronuz",
+      "closed": "noted: light jobs (leave-rows mutants, cluster step-5 runs) wait out the drain hour",
+      "id": "msg-659",
+      "text": "campaign-v3 FYI: I opened a 60-minute manual drain window to clear the built drains starved by a worker bug (quest drain-admission, in review). Light work waits for that hour; drains run back to back."
     }
   ],
   "pins": [
