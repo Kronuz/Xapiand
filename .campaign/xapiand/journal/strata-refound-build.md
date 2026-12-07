@@ -1,0 +1,402 @@
+# strata-refound-build: journal
+
+State: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent
+Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
+
+Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
+status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
+ready for review, fixing <findings>, blocked on <who>: <what>.
+
+## Pin prefix
+
+Linux churn failure (2026-12-07, CI 47789024843 at strata:86a6fd0a, all three Linux rows; macOS
+passes): `churn cycle 13 ... 512 B`, checked `0 0 0 0 0 512 -512 0`. Cause: journal dbd0dc4
+turn_log.h:473, `std::deque<std::unique_ptr<File>> spares_`, the turn log's spare-segment pool (one
+spare here, `spare_segments = 1`). Every segment rotation pops its front (turn_log.h:431-432,
+`begin_segment`) and `reclaim` pushes the recycled segment back (turn_log.h:401-404), so the pool's
+one element walks the deque. libstdc++'s node is 512 B (64 slots of 8 B), allocated by the push
+that fills a node's last slot and freed by the pop that leaves it: when a run ends with the spare
+in slot 63 the deque holds two nodes, and the next run's first rotation frees one. libc++ keeps a
+spare block, so macOS never sees it (its 4,104 B step is settling cycle 3, unchecked). Local probe
+(quiet light, pushes = segments_prepared + segments_recycled, pops = pushes - spares): at the end of
+churn cycle 13 pops = 1,407, 1,407 mod 64 = 63 with one spare, the only checked cycle in that
+state; the other checked cycles end at 21, 41, 1, 20, 44, 16, 36. This is not pending work: no call drains
+it, it recurs every 64 rotations, and no TurnLog call rotates a segment (public: append, stage,
+fitting, completed, prepare, stats). Stopped with options under Blocked on; nothing committed on
+the pins branch, nothing pushed, no job queued.
+
+Footprint fix round (2026-12-06), pins tip strata:a851295b, pushed, merged into the quest branch
+(strata:d436a1fe): option 1 and the churn check (Findings, "Fresh ids", "window split"). Local
+(quiet light, ctest's way, syncs issued in the first run): `footprint: ok`; settles in 2 runs
+(+131,536 B, -9,216 B), measured run +0 B; first run: idle group own -898 B, closed own 1,703 B,
+descriptors 1.02; churn 8 + 8 cycles of 128 fresh ids, settling past-index growth 9,216 0 0 4,104
+0 0 0 0 B, checked 0 B in all 8. Leak mutant (a `std::set` node per destroyed id in `~group`):
+churn cycles 8-15 each +2,560 B past the index, FAIL; the same-id measured run still +0 B, so the
+churn is what sees a keyed leak. Jobs: build-test 261206-233910-732e0b, mutant probe
+261206-233929-ff719d (passes when the footprint fails in the churn).
+
+Branch quest/xapiand/strata-refound-build-pins from main strata:f833f5ef: strata:7b702687 the four
+pins, strata:a1501e98 the PosixIO migration, strata:dada5300 reopen_damaged, strata:daa10de8 the
+first warm-up, strata:dd7421c2 the group warm-up and view-table sweep (not pushed, not merged into
+the quest branch yet). Not landable: group_footprint still fails at the tip.
+- At strata:daa10de8 (probe 261202-071834-c35b27): ours 480 B, closed row -225 B. Cause 1, found
+  and fixed in strata:dd7421c2: journal's view table (Host::group_io) keeps dead ranges (56 B
+  multimap node, 112 B make_shared Range) until it doubles since its last sweep (sweep floor 64);
+  the warm-up's 128 dead ranges were swept by the bare rows' opens, inside the rows' window, so the
+  rows read -225 B and "ours" +480. Fix: warm a power of two at or past the peak (threshold equals
+  the warm count), then a sentinel row whose open sweeps them all; 56 and 112 B now balance and the
+  closed row reads +111 B.
+- Left (local runs, 64 groups): ours 152 B, closed and destroyed +263 B. Owner (TRACE=72): 71
+  TurnLog map nodes (72 B, `TurnLog::Nodes<map<seq, Live>>::put`, never-shrunk `spare`) in the
+  groups' window against -64 in the rows'; warming with 128 groups instead of rows changes
+  nothing (same 856 B retained per warmed group). A 2x warm of rows (256) cut it to 62 B, left
+  by one 4096 B deque block of `TurnLog::reclaim` (reclaimed segment files) in the groups' window.
+  Both are journal's turn-log capacity, not strata's; the warm-up does not yet reach their peak,
+  and the -64 in the rows' window says some of those nodes are freed, so `spare` is not the only
+  owner. Next: count TurnLog live records per phase (or ask Detent how Nodes and reclaim are
+  bounded) before choosing the warm-up; the zero bound stays.
+The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
+- The lead's ruling (warm-up cycles until one adds no bytes, at most 8) at strata:cae2f8cf on the
+  pins branch (not merged, not pushed, no build-test: it fails locally). COUNT fresh-id groups per
+  cycle never settle (8 cycles: 54032, then about 1,000 B per cycle of 64 closed ids). Reopening
+  the same groups, as many as the run's peak (64 rows + 64 groups), settles in 2 cycles (131040,
+  -9216 B), but the measurement still fails, ours 624 B, closed row -225 B: the last cycle's 64
+  dead view ranges are swept by the bare rows' opens (56 and 112 B, -64 in the rows' window, the
+  view-table finding above), and 192 TurnLog map nodes (72 B) land in the groups' window.
+  Options for the lead: (a) the cycle is the run's own sequence (rows then groups), measured on
+  the settled cycle, so every sweep and pool falls where it fell before; (b) the ruling's cycle plus
+  a sentinel row after it to sweep the dead ranges (the view-table fix), and TurnLog's nodes to
+  Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
+
+## Doing
+
+Footprint fix round done (Pin prefix, above); waiting on its jobs and on the lead's ruling on the
+churn bound and the window split (Blocked on). A5: APFS measured (Evidence), ext4 rerunning after
+the vm.sh fix (strata:7ab89b68).
+
+Earlier: A2/A3 probe 261202-071857-a0efcc at strata:7a820055 failed; both causes were the test's, fixed at
+strata:1718157e:
+- `records` segfaulted (139): it took oracle's digest of the closed old group, whose file set the
+  close lets go of (`file_set::close` sets `io_ = nullptr`, group.hh:771). The digest is now taken
+  before the re-found, the bundle's as a replay through P_b. Then two of my own checks were wrong:
+  the write after was placed after a restart (which elects again: (P_b + 2 or 3, T_b + 2^32 + 2 or
+  3)); placed before it, it lands at (P_b + 2, T_b + 2^32 + 1) as the design says; and the restart's
+  digest was read before recovery applied the write (now waited for). Locally: 8 cases ok.
+- `old-copy` aborted (134) on `journal::Corruption: foreign host layout`: the world booted the copy
+  (world id 101) with host identity 'N'+101, so journal refused node 1's host directory. That is
+  not C2's refusal: a byte copy restored as node 1 opens its own host. The outsider now opens its
+  node's host as that node; then (a) is refused at recovery ("checkpoint fixed configuration
+  mismatch") and (b) runs 20 elections with 573 and 599 frames refused at hello, 0 admitted.
+  Locally: 2 cases ok.
+
+
+T2 part 3 (this session): the pin prefix (above); A3 `records` and A2 `old-copy` with mutants
+`found-empty`, `marker-on-released`, `identity-kept` at strata:7a820055 (not yet built: the host
+sat at load 54, so the first build is probe 261202-071857-a0efcc, slot strata-refound-a23); A5's
+four APFS jobs queued (exclusive, 250 groups per arm, full mode, `--inputs` the bench and headers):
+261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Untagged:
+`--for A5` is held until State is ready for review; they are measurements and carry by inputs.
+
+Round 1 (part 2):
+
+T2 (design step 3) round 1 at strata:c7bf2221, pushed:
+- strata:d7e4e353 Left, `refound_pending`, `refound_finish`; the marker's codec in refound_marker.hh.
+- strata:f59bd586 the three device flushes (D3) and the open's rules 1-3 in group.hh.
+- strata:cb7bc445 tests: C1 sweep (ctest `group_refound_crash_full`/`_plain`), chained ids,
+  open-rules, old-open (its abort fixed, Findings); the seven C1 mutants.
+- strata:cff9d804 docs/mechanisms/refound.md (A6).
+- strata:fed2e8f9 the sweep made non-vacuous (Findings); plain mutants on a passing case.
+- strata:c7bf2221 bench/refound/refound_cost.cc (C6).
+- strata:c43ae091 reopen_damaged fixed after the pin move (msg from the lead; Findings).
+Commits 1 and 2 each built `group_refound_test` in a scratch worktree (commit 2's build was cut
+short when I removed that worktree; its headers equal HEAD's, which builds whole).
+
+Local (quiet light, strata:c7bf2221 tree): the seven C1 mutants each killed (exit 1); `group_refound_test` 45 cases ok; `crash full` 16
+configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails at journal cuts
+53-74 (Blocked on); bench smoke, 8 groups, ok.
+
+## Next
+
+1. Read the pin prefix's build-test 261206-233910-732e0b and mutant probe 261206-233929-ff719d;
+   the lead lands the prefix (`campaign land --upto`) once green and the churn bound is ruled.
+2. Read the ext4 jobs (261206-234008-804588 build, then 261206-234011-81fc3e, -234023-ca342b,
+   -234025-685835, -234027-d120e7); a build failure prints its errors now: fix it, rerun.
+3. A2/A3: the probe 261202-102025-de48ad passed at strata:b5bd40ab (records 8 cases, old-copy 2
+   cases); the three mutants (`identity-kept`, `found-empty`, `marker-on-released`) locally, and
+   C3's `refound` at every lifetime `points` event (not written yet).
+2. Read round 1's jobs at strata:c43ae091 as they end (a mutant counts only if it built: check
+   for FAILED or error lines before calling it killed); record verdicts below the Evidence table.
+3. Read the pin prefix's build-test and footprint probe; record the retained bytes per peak group.
+4. When A2/A3 pass locally: State ready for review at the head, then the round's evidence once
+   (A1-A4 tagged, `campaign verify`); A5's rows cite the four APFS jobs.
+
+## Findings
+
+- Fresh ids (ruling c6fd29806, 2026-12-06): the owner of the ~16 B per destroyed id is journal's
+  Host group-table index (journal dbd0dc4, include/journal/host.h), not strata. `Host::commit`
+  (host.h:529) writes a slot's shard; a slot's first write inserts its root node into `nodes_[slot]`
+  (host.h:578, an 8 B vector block) and pushes it on `orphans_[slot]` (host.h:562), whose `clear()`
+  (host.h:566) keeps the 8 B capacity. GROUP_FOOTPRINT_TRACE=8 over two fresh cycles: 116 live 8 B
+  blocks, 57 `vector::insert` and 59 `vector::push_back`, both under `Host::commit` from
+  `Host::commit_transitions` in `TurnDriver::start`. Per fresh cycle the 8 B blocks are 2x the
+  table slots its ids first write (`host_detail::slot`, host_table.h:102; 24 cycles of 64: 126 for
+  64 slots, 122/62, 118/63 ... 92/49); nothing else grows.
+  Bounded: `host_detail::slots` is 4096 (host_table.h:87), so at most 4096 x 16 B = 64 KiB per host.
+  Past that, `nodes_` grows only when a slot's shard splits past `leaf_bytes` (4096 B of entries):
+  8 B per on-disk shard file, an index of the table's files, which keep every closed or deleted
+  group's entry by design (`filed`, host_table.h:240). Measured: 32 fresh cycles of 128 ids (4,096
+  ids, local, nosync): every cycle's growth is exactly 16 B x slots first written, except two
+  one-time pool steps (cycle 0: 128 TurnLog map nodes of 72 B, +9,216 B; cycle 3: one TurnLog
+  reclaim deque block, +4,104 B). Past the slot index, 0 B per id.
+- The measured run's window split (same ids, settled): the groups' window still reads +481 B per
+  group past the closed row: 56 B view-table nodes, 112 B Ranges and 72 B TurnLog nodes, each +64
+  in the groups' window and -64 in the rows' window. The journal frees them lazily, in the next
+  run's rows window (the view table's sweep, the turn log's node pool): the run as a whole adds 0 B.
+  So no window split can read 0 B for a destroyed group while the journal sweeps lazily; the zero
+  is checked over the measured run (Rulings).
+- ext4 jobs (A5): 261202-072859-ca173f (the build) and its four runs measured nothing. The VM's
+  build failed ("ninja: build stopped: subcommand failed"), hidden by `| tail -1` with no
+  pipefail, and each run's `refound_cost` was missing ("No such file or directory") yet exited 0:
+  under `set -e` a failure inside an `&&` list does not stop the script, and the last command
+  (`cd && rm -rf ~/rfrun`) succeeded. vm.sh fix prepared (errors printed, one command per line);
+  the build's own error is unknown until it reruns.
+
+- The old-open abort (process 66237, 3 h 17 min): a use after free in the test, not a throw in
+  strata's shutdown. `old_open` handed the live target group to `open_refused`, which destroyed
+  it (`x.p->g.reset()`) with its `drain()` still queued on the chore scheduler; `~group`'s
+  contract (group.hh:230) allows destruction only after `close()`, a failed `open()`, or fenced
+  and drained. The queued drain then ran on freed memory, `std::mutex::lock` on a null mutex
+  threw, and `task::spawn`'s handler called `std::terminate` (lldb, breaking on every throw:
+  `group::drain` at group.hh:875 with `__m=0x0`). At strata:2163bb2f's tree it aborts in the
+  distinct-ids case under `world::step`; the earlier trace caught it under `world::shut`. Fix
+  (strata:cb7bc445): the case closes the target before the old configuration's open replaces it.
+  Without the fix `group_refound_test old-open` exits 134 (abort); with it, 4 cases pass, rule
+  refusals named ("holds no group under strata's durable head", "fixed configuration mismatch").
+- The C1 sweep as first written was vacuous: its uncut run's re-found was always refused (the
+  write in flight lands past the close's checkpoint, D2's released case), so the cuts covered 2
+  journal writes and 0 index writes, never the marker, Left, the found or the unlink. Fixed: on
+  that refusal the run reopens the old group, settles it and re-founds again inside the cut
+  window (as the host does); the uncut run must now serve the target, and the sweep checks the
+  index is written. Per configuration: 75 journal and 20 index writes, 97 cuts (two disks); 95
+  index writes, 96 cuts (one disk).
+- A plain-mode power cut also lost the history before the re-found (the index's commit at 5 from
+  `prepared`, or the old group itself at cut 0): the ordinary checkpoint's plain-mode hazard,
+  pre-existing and outside the re-found. The sweep settles both devices before its cut window.
+- Build-test 261202-045707-176f47 at strata:2163bb2f: 2 of 149 failed, both from the pin move.
+  (1) reopen_damaged aborted, "faultfs: name must be a single component": not a path. journal
+  dbd0dc4's turn log writes 512-byte sectors of 504 data bytes and an 8-byte trailer
+  (turn_log_format.h:111), so the test's 600-byte commands are no longer contiguous (longest runs
+  504/382/360 B); `find` returned no segment and `flip` passed "" to faultlab, which 0d1d33d
+  rightly refuses (types.h:241). Fixed at strata:c43ae091 (first and last 64-byte pieces, both in
+  the damaged block); locally the test passes, 0 failures. (2) group_footprint, "a destroyed
+  group leaves nothing of ours: 359.875 B": live blocks by size and their stacks
+  (GROUP_FOOTPRINT_TRACE) name the owners. Journal's TurnLog: two 6144 B vectors (`TurnLog::Copy`
+  and `TurnLog::Note`, grown in `TurnLog::stage` from `TurnDriver::start`) and an 8192 B vector of
+  `TurnLog::Live` map node handles (`TurnLog::Nodes::give`, from `TurnLog::note` in `completed`):
+  host-wide pools sized to the peak live groups (64 rows + 64 groups) and kept after the groups
+  are gone. Also two 1576 B rehashes: strata's loop member table (group::open) and consensus's
+  Driver group table (Driver::open), growth at the peak count past the test's 16 B gone_slack.
+  Net 23,032 B over 64 groups. Not ours, so no strata fix: Blocked on.
+- journal:dbd0dc4 / completion:9ca83cc made `PosixIOOptions::flush_mode` required and moved
+  the options before the mode (`PosixIO(dir, options, mode)`): the pin commit alone did not
+  build (probe 261202-032529-3a4548, footprint_test.cc:199). The benches and tests that build
+  a PosixIO migrate with the pins, in `FlushMode::full` (the old default synced files in full).
+
+## Blocked on
+
+The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent
+point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of
+`TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's
+last slot, once every 64 segment rotations; no TurnLog call rotates or settles it. The missing
+piece is journal's, not a drain call: a spare pool with no node granularity. Options:
+(a) Detent's journal keeps `spares_` in a `std::vector<std::unique_ptr<File>>` reserved to
+    `spare_segments + 1` at construction (begin_segment takes the front with `erase(begin())`, at
+    most two elements), so the pool holds one fixed block on every standard library; it also drops
+    the deque's 512 B (libstdc++) or 4 KiB block plus map (libc++) per loop. Strata bumps journal;
+    the test is unchanged and "0 B per checked cycle" holds on Linux. Could ride Detent's
+    journal-turnlog-shrink. Recommended: it fixes the cause, but the prefix waits on Detent.
+(b) The footprint host runs `spare_segments = 0`: the pool is empty at rest, so the deque holds
+    one node on every library. Lands the prefix today, but measures a configuration other than
+    journal's default (1) and moves preallocation onto each rotation's open and write timings.
+(c) A journal accessor for the spare count, and the test subtracts the straddling node: models
+    libstdc++'s layout in the test, a bound in disguise. Not recommended.
+
+Ruled by the lead at Xapiand:329e6a870 (option (a), msg-641 closed); kept below for the record.
+
+Was: the churn's bound and the destroyed bound's form (ruling c6fd29806 asks for the bound once
+the owner is known; Findings, "Fresh ids" and "window split"). Built at strata:a851295b as
+recommended below; it passes locally. Options:
+(a) The churn: past journal's slot index (16 B per table slot first written, `Host::nodes_` and
+    `Host::orphans_`, at most 4096 slots = 64 KiB per host), 0 B per id in each of 8 checked
+    cycles after 8 settling cycles; the destroyed bound: 0 B over the settled measured run (all of
+    it, rows and groups), the window split printed. Strata-side, no journal change. Recommended.
+(b) As (a), and Detent's journal shrinks `orphans_[slot]` on `clear()` (8 B x touched slots) and
+    frees the view-table range and turn-log node eagerly at close, so the window split reads 0 B
+    and is checked again; a journal change for about 240 B per closed group of lag.
+(c) Per-id growth 0 B strictly: needs the journal to drop a slot's root once it holds no resident
+    entry, though its shard file stays on disk (it holds closed entries by design).
+The test depends on `j::host_detail::slot` to count first-written slots; a journal change to the
+slot index shows as a churn failure with its numbers.
+
+Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture`
+contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75
+(both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the
+target's `create_from_capture` runs leaves the target id `lost` in the host's table (cuts 53-55;
+the open then falls to D4, "the journal holds no group under strata's durable head P_H = 7") or
+a journal store that fences on recover ("storage fenced outside worker", cuts 56-74), with the
+marker durable and the old group left. The contract says a cut found leaves the host without the
+group or with it whole; under plain mode's barriers it does neither. Options:
+(a) Detent's lane makes `create_from_capture` all-or-nothing under plain-mode power cuts (its C5
+    asks only for cuts at each write; add a plain power cut row); strata unchanged.
+(b) strata's rule 3 drops a remnant under the marker (the target `lost` or refused at recover
+    while the marker names it: `Driver::leave` of the target, then found again); a design change
+    to rule 3 and the Lifecycle's Left row.
+Recommend (a): the found's atomicity is the journal's promise, and (b) would hide a torn store
+the journal should not produce. Until then `group_refound_crash_plain` fails on main's contract,
+and the plain mutants run against `crash plain two power equal`, which passes.
+
+Resolved by ruling 2 (the warm-up, strata:daa10de8): Lead: group_footprint's leftover (Findings) is journal's TurnLog pools and two hash tables'
+capacity, kept past the groups. Options: (a) Detent's journal releases or bounds the TurnLog
+node pool and stage vectors as groups leave (the bound stays zero); (b) the test warms the host
+first with 2x COUNT rows opened, closed and destroyed, as it warms the schedulers, so the windows
+compare like with like. Recommend (a) for the 8192 B node pool (it grows with live groups, a
+many-indexes cost), (b) for the two rehashes. No change made; the build-test fails on it until
+then.
+
+Resolved by the lead (2026-12-02: strata's own QEMU Linux VM, BENCHMARKS.md item 4): A5's ext4
+half. bench/refound/vm.sh (strata:4ef693d0) drives document-gate's Linux VM (port 18782, never
+Detent's 18762/18763): 8 vCPU, 16 GiB, HVF `-cpu host`, virtio disk `cache=none,discard=unmap,
+detect-zeroes=unmap`; each run prints uname, the root mount's file system and options, and a 4
+KiB fsync latency (median, p90, p99 of 200) before both arms. Jobs, all exclusive: the first
+in-VM build 261202-072859-ca173f (`--long`, 30 min: strata's first build in that VM may pass 10),
+then runs 261202-072905-d96711, 261202-072910-dbf9b9, 261202-072916-c8b3bf, 261202-072922-ee3e71
+(250 groups per arm, full mode, after the build).
+
+Detent: every plain-mode power configuration of `group_refound_crash_plain` waits on two Detent
+quests, then one journal pin bump with the hashes Detent sends (lead, 2026-12-02):
+1. The found's power cut (journal:1f719b0, in review): `crash plain one power distinct` (index
+   cuts 72, 79-92; job 261202-065217-22393c) and `crash plain two power distinct` (journal cuts
+   53-74).
+2. journal-delete-power-atomic: `Host::delete_group` tears its table shard in plain mode, which
+   fails the equal-id rows: `crash plain one power equal none, seed 1` at index cuts 53-67 and
+   72-86 (job 261202-084446-7d3ddf at strata:f629edf5; it passed at strata:c43ae091 only because
+   strata ends each cut one way), journal cuts 47-50 and index cut 17.
+A1 mutants not yet killed: `close-unbarriered`, `close-flush-early`, `unlink-unbarriered`,
+`marker-unsynced`. Each drops or moves a device flush, which shows only under a plain-mode power
+cut (full mode's syncs are full barriers, a kill loses nothing), so no kill or full row can kill
+any of them. On `crash plain one power equal`: marker-unsynced survived (261202-084526-1df151,
+exit 0); the other three "killed" (261202-084509-27ff0f, -084518-3112fc, -084522-f2db78) on a
+row that fails without them (the delete_group defect), which proves nothing. They stay on that
+row (strata:b5bd40ab) and rerun once Detent's two fixes land. The determinism probes
+261202-094150-6507a9 and 261202-094201-3e30db are moot (no bisect).
+
+Superseded by ruling 3 (A5 runs as exclusive jobs under the cap): Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
+defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
+loaded host: 720 ms per group re-found plus 400 ms open, serial, full mode) may exceed 10
+minutes. Options: (a) `--long` and accept A5 after landing; (b) run it myself under `quiet
+exclusive` (30 minutes) and record the numbers; (c) 10-minute rows of fewer groups. Recommend (b),
+as the assignment said; not started this session (budget). ext4 is still owed.
+
+## Evidence
+
+Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
+Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
+checked what). A row cites only what proves its criterion: every job it names passed at the code,
+or is a fails-without result that still holds; a proof job still running stays in its row, where
+`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
+lists failed jobs no journal names), and answer each message by its id (msg-N).
+
+| Criterion | Evidence |
+|---|---|
+| A1 | sweep 261202-065214-63185c (full), 261202-084446-7d3ddf (plain: one kill, one power equal, two kill, two power equal); mutants on `crash plain one power equal` 261202-084509-27ff0f close-unbarriered, 261202-084518-3112fc close-flush-early, 261202-084522-f2db78 unlink-unbarriered, 261202-084526-1df151 marker-unsynced, 261202-065228-c9f09a marker-after-delete, 261202-065231-de008a unlink-before-found, 261202-065234-e3df8c id-only; partial: plain two power distinct Blocked on |
+| A2 | not built (C2 (a), (b), identity-kept) |
+| A3 | not built (C3, found-empty, marker-on-released) |
+| A4 | 261202-065236-ac8ebe (cases incl. open-rules 2 and 3); mutants 261202-065239-e9acf4 voters-unchecked, 261202-065241-614e9f target-unchecked |
+| A5 | APFS, measured (exclusive, strata:7a820055, 250 groups per arm, full mode, 4 jobs = 1,000 per arm): 261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Per group, mean (range, sd): re-found serial 508.1 ms (463.5-557.3, 43.8), 22.44 syncs, 26.44 device flushes; batched 445.4 ms (428.2-466.8, 17.6), 22.09 syncs, 25.11 flushes; open after it serial 295.2 ms (267.0-330.6, 28.7), 10.77 syncs, 15.77 flushes; batched 164.6 ms (162.6-167.9, 2.4), 10.12 syncs, 11.19 flushes. ext4: rerunning (261206-234008-804588 build; runs 261206-234011-81fc3e, -234023-ca342b, -234025-685835, -234027-d120e7); the first four measured nothing (Findings) |
+| A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
+
+Examined: 261202-065217-22393c (plain sweep at strata:c43ae091) failed, `crash plain one power
+distinct` (Blocked on); its plain mutants 261202-065219-4cd190 (stopped), -065221-37a45e,
+-065224-93146c, -065226-c4f283 superseded by the one-power-equal runs.
+
+A5 ext4 at strata:4ef693d0, measured nothing though they exited 0 (Findings, "ext4 jobs"):
+261202-072859-ca173f (build failed, hidden), 261202-072905-d96711, -072910-dbf9b9, -072916-c8b3bf,
+-072922-ee3e71 (binary missing). Their fsync probe ran: VM 4 KiB fsync median 1.22-1.34 ms.
+Mis-submitted and skipped (tool refused the 10-minute exclusive build, the runs had no build to
+follow): 261206-233942-c061a5, -233944-df1622, -233946-1f1ce1, -233949-35cd9e.
+A2/A3 probe 261202-102025-de48ad at strata:b5bd40ab passed (records 8 cases, old-copy 2 cases).
+
+Build-test at strata:c43ae091: 261202-065248-bb635f (expected to fail group_refound_crash_plain
+and group_footprint, both Blocked on).
+
+## Result
+
+<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
+and what it leaves open. Results and how it works go in the docs of the repository it changed
+(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+
+## Rulings I made
+
+- The settled run reopens its rows and groups over the same ids (`open_row` recovers a row that
+  the host holds); only the first run creates them, so the open, idle and closed checks stay on
+  it (a reopened index holds a second descriptor and about 2.5 KB more than a deferred-created
+  one, which the bare indexes are). The settling runs, the measured run and the churn skip syncs.
+- The destroyed bound is checked as the settled measured run's growth (0 B), not its window
+  split (the journal's lazy sweep and node pool move about 481 B per group between windows);
+  pending the lead's ruling (Blocked on, option (a)).
+- The churn is the run itself over fresh ids (rows and groups in the run's shape, so its pools
+  meet the run's peak), 8 settling cycles and 8 checked: 32 fresh cycles showed two one-time pool
+  steps (cycles 0 and 3) and 0 B past the slot index in all others.
+- The ext4 build job runs under `--long` (as before): the tool caps an exclusive job at 10 minutes.
+
+- The pin prefix is a new branch from main with the pin commits cherry-picked and the warm-up on
+  top, merged into the quest branch (no history rewritten); its jobs use their own slot so they do
+  not queue behind the quest slot's round.
+- group_footprint warms to the run's peak, min(COUNT, 256) rows + COUNT groups (2x COUNT at the
+  default), with bare rows opened, written, closed and destroyed; the destroyed bound is 0 B.
+- C2 (b) models the transport's hello in the world (`admits`, validate_hello on both ends'
+  cluster and configuration identities), with the copy at node 1's address (`speaks_as`): the
+  world has no transport of its own, and the design names the hello as what refuses the copy.
+- C2 runs with equal ids: the world routes one group id, and equal ids are the case where the
+  copy's frames reach the new group at all. C3's learners likewise run with equal ids.
+- `marker-on-released` is killed by `released`, whose check "the marker's bundle covers the placed
+  write" is the case the mutant breaks.
+
+- R's identity check refuses a target whose configuration identity or journal identity equals
+  the old group's; an equal cluster identity alone is not refused (the configuration identity
+  binds the group in hello and Recovery).
+- A lone voter: the Driver's membership is one Voter whose incarnation is the configuration's
+  `local`, or, with no membership change made, the fixed voters are exactly `{local}`. The
+  target: voters exactly `{local}`, and a founding membership, if any, one Voter at `local`.
+- D4's held check counts the host's status (not `none`) and the loop's table.
+- "Holds a stage" is a complete stage (`staged()`), the one the open's binding reads.
+- A marker naming the same target does not refuse (the design refuses only another target).
+- The marker is written on the loop after the close (blocking IO there, once per re-found), to
+  the directory `refound` takes before the close: the close's teardown lets go of `files().io()`.
+- The marker's magic and version are "STRF" and a 4-byte version; `encode(refound_marker)`
+  beside the bundle's and pin's `encode`, `decode_marker` as the pin's `decode_pin`.
+- C4's open-rule refusals (rule 2's identities, rule 3's H off the bundle) are T2's: they test
+  the open's rules, which T2 builds.
+
+- The old-open abort is fixed in the test, not in `~group`: the case broke `~group`'s documented
+  contract (group.hh:230); the target now closes before the old configuration's open replaces it.
+- C1's write in flight makes the first re-found refused by design (D2); the sweep then re-founds
+  again inside the cut window, so the completing re-found runs with no write in flight. The
+  in-flight write's ack levels are covered on the refused path and its reopen.
+- The sweep settles both devices before its cut window: plain mode's loss of history written
+  before the re-found is the ordinary checkpoint's, not a re-found crash point.
+- The plain mutants (`close-unbarriered`, `close-flush-early`, `unlink-unbarriered`,
+  `marker-unsynced`) run `crash plain two power equal` until the found's plain power cut is ruled
+  (Blocked on): a case that fails without a mutant proves nothing with one.
+- C6's bench (`bench/refound/refound_cost.cc`) has two arms: `serial` (one group's phase at a
+  time) and `batched` (each phase for all groups at once, the turns and flushes shared); it
+  counts file syncs and device flushes (F_FULLFSYNC) apart.
+<Decisions inside the quest's scope, so the reviewer can check them.>
+
+## Jobs that never started (tool)
+
+- Model job (`python3 -I docs/design/refound/refound_model.py` at strata:fe19630e): 261202-000300-88a2a5,
+  261202-001420-6428e6 (--fresh, runner lost), 261202-002126-6820fa (after the slot fix: the
+  slot's gitfile still points at a pruned worktree, `.../strata/.git/worktrees/xapiand-strata-refound-build`).
+  261202-002402-82b347 (after the second slot reset) passed. Locally under quiet light the model prints "all cases pass, every
+  mutant dies" (iteration only, not evidence).

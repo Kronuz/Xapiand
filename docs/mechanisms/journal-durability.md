@@ -1,7 +1,7 @@
 > Status: in progress (quest journal-replaces-wal). Built: the prepared write, the command codec, the group's
 > application, each index's group in its catalog slot, the writes, blobs and RESTORE through it, the commit
-> as the checkpoint, and the HTTP levels. The WAL, its fsync threads and the scheduler library are deleted. Pending: deleting a group
-> with its index (the index DELETE answers 501, and strata's journal pin predates `Host::delete_group`).
+> as the checkpoint, and the HTTP levels. The WAL, its fsync threads and the scheduler library are deleted. An index's
+> `DELETE` deletes its group with it (`Host::delete_group`, `docs/mechanisms/index-delete.md`).
 > Design: `docs/design/cluster-release.md` D2, D3, D4, D12, D16, D17; strata `docs/mechanisms/replication-group.md`.
 
 # Journal durability (how it works)

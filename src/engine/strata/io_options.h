@@ -32,7 +32,7 @@ namespace engine::strata {
 // Logged once per volume (completion's rule) where the ordering barrier does not flush: macOS on storage
 // other than an internal Apple SSD.
 inline void log_barrier_warning(void*, const kronuz::journal::BarrierWarning& warning) {
-	L_WARNING("Ordering barrier on {} ({}) is not guaranteed to flush: commits stay durable, but their order after a crash is not. Pass --full-flush-ordering to flush in full.", warning.volume, warning.source);
+	L_WARNING("Ordering barrier on {} ({}) is not guaranteed to flush: after a power loss, recent commits may be lost and their order is not guaranteed. Pass --full-flush-ordering to flush in full.", warning.volume, warning.source);
 }
 
 // The options of every directory IO Xapiand builds (shard acquire, the pool's resolve, the journal host):

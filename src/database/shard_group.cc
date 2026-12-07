@@ -661,6 +661,39 @@ ShardGroups::holds(kronuz::consensus::GroupId id)
 }
 
 
+bool
+ShardGroups::delete_group(kronuz::consensus::GroupId id)
+{
+	std::mutex mtx;
+	std::condition_variable cv;
+	bool done = false;
+	bool deleted = false;
+	std::exception_ptr error;
+	auto erase = [&]() -> task::task<void> {
+		if (host_->status(id) == kronuz::journal::GroupStatus::closed) {
+			host_->delete_group(id);
+			deleted = true;
+		}
+		co_return;
+	};
+	task::spawn(loop_thread_.ref(), erase(), [&](std::exception_ptr e) {
+		std::lock_guard<std::mutex> lk(mtx);
+		error = e;
+		done = true;
+		cv.notify_one();   // under the lock: the waiter's frame outlives it
+	});
+	{
+		std::unique_lock<std::mutex> lk(mtx);
+		cv.wait(lk, [&] { return done; });
+	}
+	if (error) {
+		std::rethrow_exception(error);
+	}
+	closed(id, std::nullopt);
+	return deleted;
+}
+
+
 ShardGroups::group_type::config
 ShardGroups::config(const std::array<char, 16>& uuid)
 {

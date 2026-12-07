@@ -51,6 +51,7 @@
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
 #include "database/schema.h"                // for Schema
+#include "database/index_delete.h"           // for index_delete::run, IndexGates
 #include "endpoint.h"                       // for Endpoints, Endpoint
 #include "epoch.hh"                         // for epoch::now
 #include "error.hh"                         // for error:name, error::description
@@ -58,6 +59,7 @@
 #include "field_parser.h"                   // for FieldParser, FieldParserError
 #include "hashes.hh"                        // for hhl
 #include "http_utils.h"                     // for catch_http_errors
+#include "index_path.h"                     // for index_path::reserved
 #include "http_accept.h"                    // for http::AcceptCache (content negotiation)
 #include "http_asio.h"                      // for http::HttpAsioService (the reactors' admission gates)
 #include "http_handler.h"                   // for http::ResponseWriter (Leg 2 stage 3c)
@@ -148,7 +150,7 @@ static int write_levels(Request& request, const query_field_t& query_field);
 static MsgPack node_obj();
 static task::task<MsgPack> retrieve_database(Request& request, const query_field_t& query_field, std::string_view selector);
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
-static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr);
+static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false);
 
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
 // response is formatted from `request` state (content negotiation, serialization) and
@@ -870,7 +872,7 @@ document_exists_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN);
+	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a read creates no index
 
 	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
 
@@ -1549,7 +1551,38 @@ delete_database_view(Request& request)
 		co_return;
 	}
 
-	write_status_response(request, HTTP_STATUS_NOT_IMPLEMENTED);
+	auto query_field = query_field_maker(request, 0);
+	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	const std::string path(unsharded_path(request.endpoints[0].path).first);
+	if (index_path::internal(path)) {
+		THROW(ClientError, "Index {} is reserved and cannot be deleted", repr(path));
+	}
+
+	request.processing = std::chrono::steady_clock::now();
+
+	// The whole delete, ordered against the index's writes by its gate (docs/mechanisms/index-delete.md).
+	auto& pool = *XapiandManager::manager(true)->database_pool;
+	const auto cancel = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
+	const bool found = co_await index_delete::run(pool, path, cancel);
+	if (!found) {
+		throw engine::Error(engine::errc::not_found, "No such database: " + path);
+	}
+
+	request.ready = std::chrono::steady_clock::now();
+
+	write_http_response(request, HTTP_STATUS_NO_CONTENT);
+
+	auto took = std::chrono::duration_cast<std::chrono::nanoseconds>(request.ready - request.processing).count();
+	L_TIME("Deleting database took {}", strings::from_delta(took));
+
+	Metrics::metrics()
+		.xapiand_operations_summary
+		.Add({
+			{"operation", "delete_database"},
+		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+		.Observe(took / 1e9);
 }
 
 
@@ -1603,7 +1636,7 @@ commit_database_view(Request& request)
 	L_CALL("commit_database_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_PRIMARY);
-	co_await resolve_index_endpoints(request, query_field);
+	co_await resolve_index_endpoints(request, query_field, nullptr, true);   // a commit creates the index
 
 	request.processing = std::chrono::steady_clock::now();
 
@@ -1831,7 +1864,7 @@ check_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints);
+	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a check creates no index
 
 	auto status = co_await db_handler.check();
 
@@ -2289,12 +2322,45 @@ url_resolve(Request& request)
 }
 
 
+// The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
+// holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
+// gates are taken in path order, so two requests cannot wait on each other's.
+static task::task<void>
+pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
+{
+	auto& gates = XapiandManager::manager(true)->database_pool->gates();
+	std::vector<std::string> paths;
+	for (const auto& name : names) {
+		std::string path(unsharded_path(Endpoint(name).path).first);
+		if (!index_path::internal(path)) {
+			paths.push_back(std::move(path));
+		}
+	}
+	std::sort(paths.begin(), paths.end());
+	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+	for (auto& path : paths) {
+		if (!writes) {
+			co_await gates.pass(path);
+			continue;
+		}
+		if (index_path::reserved(path)) {
+			THROW(ClientError, "Index path {} has a segment named 'strata' past its first, the engine's own directory of an index: a reserved name", repr(path));
+		}
+		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
+		if (!held) {
+			request.gate_holds.push_back(co_await gates.write(std::move(path)));
+		}
+	}
+}
+
+
 static task::task<size_t>
-resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings)
+resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings, bool creates)
 {
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
 	auto paths = co_await expand_paths(request, query_field.patterns);
+	co_await pass_gates(request, paths, query_field.writable || creates);
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
 	auto* const budget = query_field.patterns ? &*request.budget : nullptr;
 	static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget);

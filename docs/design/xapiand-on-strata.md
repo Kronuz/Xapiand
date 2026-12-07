@@ -350,9 +350,12 @@ moves onto the 7a path; L1's design starts in parallel with the X steps.
 
 - **Behavior long tail.** Estimates, `OP_SYNONYM` statistics, and parser output can differ
   where the E2E suite is silent; T7 lists them.
-- **Commit cost.** `commit()` is durable (`F_FULLFSYNC` on macOS, `index.hh:555`) where
-  Xapiand runs `DB_NO_SYNC` behind an async WAL (`shard.cc:79`). The debounced autocommit
-  decides the cost. Not measured here; the lead measures on `main`.
+- **Commit cost.** `commit()` syncs through completion's flush mode: `plain` by default, `full`
+  under `--full-flush-ordering` (`io_options.h:41-42`), handed to each shard's `PosixIO`
+  (`shard.cc:469`). On macOS plain is `fsync` plus `F_BARRIERFSYNC` at ordering points (an
+  order, not a device flush) and full is `F_FULLFSYNC` at every sync. On Linux both modes are
+  `fsync` (`fdatasync` for data); elsewhere, `fsync` (`posix_sync.h:72-92`). The debounced
+  autocommit decides the cost. Not measured here; the lead measures on `main`.
 - **Many small indexes.** Open and idle cost per shard through the pool is `small-indexes.md`'s
   subject and is not on this path.
 - **Seam overhead.** `Document` is copied once into Xapian's on write and `DocView` is lazy on

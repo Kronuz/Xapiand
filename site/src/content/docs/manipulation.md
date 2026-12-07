@@ -349,24 +349,8 @@ pm.test("Response is success", function() {
 e2e:end -->
 
 Deleting answers `204 No Content`, and `404 Not Found` when the document does
-not exist. There is no request that deletes an index; `DELETE /twitter/user/`
-answers `501 Not Implemented`:
-
-```rest
-DELETE /twitter/user/
-```
-
-<!-- e2e:begin
----
-description: DELETE of an index is not implemented
----
-
-```js
-pm.test("Deleting an index answers 501", function () {
-  pm.response.to.have.status(501);
-});
-```
-e2e:end -->
+not exist. `DELETE` on an index path, such as `/twitter/user/`, deletes the whole
+index (see [Delete Index](/Xapiand/reference-guide/indexes/delete-api)).
 
 ## Checking a Document
 

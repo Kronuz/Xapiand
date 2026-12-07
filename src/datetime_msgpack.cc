@@ -459,8 +459,8 @@ static inline void process_date_datetime(Datetime::tm_t& tm, Zone& zone, const M
 
 // A timestamp names a year from 1 to INT_MAX, like the library's date math. Outside it (or NaN) the conversion to
 // whole seconds is undefined and x86 and arm64 give different years, so the range is checked first.
-static Datetime::tm_t
-timestamp_to_tm(double timestamp)
+Datetime::tm_t
+Datetime::timestamp_to_tm(double timestamp)
 {
 	static const auto bounds = [] {
 		Datetime::tm_t first{1, 1, 1, 0, 0, 0};
