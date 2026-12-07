@@ -8868,6 +8868,21 @@
         "todo": "ae202d1e"
       },
       "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: T1's files (the pins, close_group, commit_closes, Stop 3) are all in cluster's file set; re-check below finds no design change; it asks: The lead: T1's files. Every file T1 changes is in cluster's file set (state.json), none in clean-close's (src/engine/shard.h, tests/test_clean_close*, docs/mechanisms/clean-close.md): CMakeLists.txt (the five pins above; a test target), src/database/shard.cc (`close_group` passes `Close::deferred`\u2026; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T09:40:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T09:40:10",
+      "by": "campaign",
+      "closed": "already answered: clean-close msg-6 (ruling at Xapiand:519dfb37a); its contributor has it queued",
+      "id": "msg-688",
+      "settles": {
+        "todo": "af5e4dea"
+      },
+      "text": "to do, critical path first:\ntodo: answer clean-close (its journal waits on the lead: blocked on lead: T1's files (the pins, close_group, commit_closes, Stop 3) are all in cluster's file set; re-check below finds no design change; it asks: The lead: T1's files. Every file T1 changes is in cluster's file set (state.json), none in clean-close's (src/engine/shard.h, tests/test_clean_close*, docs/mechanisms/clean-close.md): CMakeLists.txt (the five pins above; a test target), src/database/shard.cc (`close_group` passes `Close::deferred`\u2026; new): `campaign status clean-close`, answer it (`campaign message clean-close TEXT`), or park it with a reason"
     }
   ],
   "pins": [
