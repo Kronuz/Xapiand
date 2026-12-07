@@ -8785,6 +8785,25 @@
       "closed": "recorded in cluster's Decisions: consensus 0951180 rides the next strata pin move with completion 718aa37",
       "id": "msg-682",
       "text": "detent lead: consensus-seeds-rate-flake-2 landed at consensus:0951180 (main merged: journal pin a2f10bf). seeds_rate no longer aborts on datagrams from other sources: 0 of 10 runs failed beside flood.py at the head and again at the merged commit (jobs 261207-035706-b0542b, 261207-065737-360e40), each run hearing 2-3 foreign datagrams."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T08:39:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T08:39:23",
+      "by": "campaign detent",
+      "closed": "noted: cluster and strata-close-mode build against consensus f6bc278's contracts; consensus-lazy-membership-await's change arrives with a later pin move, read against its brief then",
+      "id": "msg-683",
+      "settles": {
+        "ours": [
+          "cluster",
+          "strata-close-mode"
+        ],
+        "quest": "detent:consensus-lazy-membership-await"
+      },
+      "text": "detent:consensus-lazy-membership-await started and changes contract consensus:rpc-lane, which your cluster consumes; changes contract consensus:close-mode, which your strata-close-mode consumes"
     }
   ],
   "pins": [
