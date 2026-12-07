@@ -177,11 +177,17 @@ struct GroupMarker {
 	std::uint64_t group = 0;
 	std::uint64_t incarnation = 0;   // the shard's
 	std::uint64_t member = 0;        // this replica's member incarnation
+	// A founder's: the voters the group was founded with, `member` among them, in the record's order. They are the
+	// group's fixed configuration (consensus's RFTHARD2): every open passes them, whatever the membership is now.
+	// A joiner's: none.
+	std::vector<std::uint64_t> voters;
 	bool operator==(const GroupMarker&) const = default;
 };
 
 inline constexpr std::string_view GROUP_MARKER = "group";
-inline constexpr std::size_t GROUP_MARKER_BYTES = 51;
+// The marker's size: 52 bytes and 8 per voter, at most MARKER_VOTERS voters.
+inline constexpr std::size_t GROUP_MARKER_BYTES = 52;
+inline constexpr std::size_t MARKER_VOTERS = 64;
 
 // A group no record names (a node-local index, or a pool with no root) is this node's alone: this cluster id, an id
 // with the top bit set (placement's counter never reaches it) and member incarnation 1.
@@ -214,9 +220,9 @@ std::optional<std::string> read_file(kronuz::journal::IO& directory, std::string
 // Writes `bytes` durably as `name` in `directory`: `<name>.tmp`, synced, renamed over the name, the directory synced.
 void write_file(kronuz::journal::IO& directory, std::string_view name, std::string_view bytes);
 
-// The options every shard group opens with (D4): the founder's voters (none for a joiner), snapshots on as the root's,
-// the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing and quiescence.
-kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>& voters, std::size_t log_bytes);
+// The options every shard group opens with (D4): the marker's voters (a founder's founding voters, a joiner's none),
+// snapshots on as the root's, the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing and quiescence.
+kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, std::size_t log_bytes);
 
 // A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.
 struct ShardGroup {

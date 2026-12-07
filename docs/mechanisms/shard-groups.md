@@ -17,9 +17,12 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
 (`DatabasePool::set_groups`); the cluster's `Node` binds its transport to it. A start that finds
 `.xapiand/journal`, the layout before it, exits 65 naming DUMP and RESTORE (`usedir`, main.cc).
 
-- **The marker (D3).** `<index>/group`, 51 bytes beside `strata/`: magic `XGRP`, version, state
-  (`live` or `dropped`), role, cluster id, group id, shard incarnation, member incarnation,
-  CRC-32C. A new index's directory chain is created with each parent synced up to the data
+- **The marker (D3).** `<index>/group`, 52 bytes and 8 per voter beside `strata/`: magic `XGRP`,
+  version 2, state (`live` or `dropped`), role, cluster id, group id, shard incarnation, member
+  incarnation, the voter count and the founding voters, CRC-32C. A founder's voters are the
+  record's (1 to 64, its own member among them; `{1}` for a group of this node's own), a joiner's
+  none: they are the group's fixed configuration, which consensus checks at every open of a closed
+  created group (RFTHARD2), so every open passes them, whatever the membership has become. A new index's directory chain is created with each parent synced up to the data
   directory, then the marker is written to `group.tmp`, synced, renamed and its directory synced,
   all before the group's first row. The open reads it to name the group; an index holding state
   with no marker refuses to open. A drop rewrites it `dropped` before it moves `strata/`, and

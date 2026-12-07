@@ -22,7 +22,7 @@
 
 #include "database/shard_group.h"
 
-#include <algorithm>               // for std::max
+#include <algorithm>               // for std::max, std::find
 #include <chrono>                  // for std::chrono
 #include <condition_variable>      // for std::condition_variable
 #include <cstring>                 // for std::memcpy
@@ -30,7 +30,7 @@
 #include <format>                  // for std::format
 #include <random>                  // for std::random_device
 #include <span>                    // for std::span
-#include <stdexcept>               // for std::logic_error
+#include <stdexcept>               // for std::logic_error, std::invalid_argument
 #include <system_error>            // for std::system_error
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
@@ -522,7 +522,7 @@ namespace {
 namespace jn = kronuz::journal;
 
 constexpr std::string_view MARKER_MAGIC = "XGRP";
-constexpr std::uint8_t MARKER_VERSION = 1;
+constexpr std::uint8_t MARKER_VERSION = 2;
 
 void
 put_be(std::string& out, std::uint64_t v)
@@ -562,6 +562,16 @@ encode_marker(const GroupMarker& marker)
 	put_be(out, marker.group);
 	put_be(out, marker.incarnation);
 	put_be(out, marker.member);
+	const bool founder = marker.role == GroupMarker::Role::founder;
+	if (founder ? marker.voters.empty() || marker.voters.size() > MARKER_VOTERS ||
+					  std::find(marker.voters.begin(), marker.voters.end(), marker.member) == marker.voters.end()
+				: !marker.voters.empty()) {
+		throw std::invalid_argument("A group marker's voters: a founder's name it, 1 to 64; a joiner's none");
+	}
+	out.push_back(static_cast<char>(marker.voters.size()));
+	for (const auto voter : marker.voters) {
+		put_be(out, voter);
+	}
 	const auto crc = kronuz::crc32c::crc32c(out);
 	for (int i = 3; i >= 0; --i) {
 		out.push_back(static_cast<char>((crc >> (8 * i)) & 0xff));
@@ -573,17 +583,19 @@ encode_marker(const GroupMarker& marker)
 GroupMarker
 decode_marker(std::string_view bytes)
 {
-	if (bytes.size() != GROUP_MARKER_BYTES) {
-		bad_marker(std::format("{} bytes, not {}", bytes.size(), GROUP_MARKER_BYTES));
+	const auto voters = bytes.size() > 47 ? static_cast<std::size_t>(static_cast<std::uint8_t>(bytes[47])) : 0;
+	const auto size = GROUP_MARKER_BYTES + 8 * voters;
+	if (bytes.size() != size) {
+		bad_marker(std::format("{} bytes, not {}", bytes.size(), size));
 	}
 	if (bytes.substr(0, 4) != MARKER_MAGIC) {
 		bad_marker("no magic");
 	}
 	std::uint32_t crc = 0;
-	for (std::size_t i = GROUP_MARKER_BYTES - 4; i != GROUP_MARKER_BYTES; ++i) {
+	for (std::size_t i = size - 4; i != size; ++i) {
 		crc = (crc << 8) | static_cast<unsigned char>(bytes[i]);
 	}
-	if (crc != kronuz::crc32c::crc32c(bytes.substr(0, GROUP_MARKER_BYTES - 4))) {
+	if (crc != kronuz::crc32c::crc32c(bytes.substr(0, size - 4))) {
 		bad_marker("checksum");
 	}
 	if (static_cast<std::uint8_t>(bytes[4]) != MARKER_VERSION) {
@@ -607,6 +619,13 @@ decode_marker(std::string_view bytes)
 	if (m.group == 0 || m.member == 0) {
 		bad_marker("group or member 0");
 	}
+	for (std::size_t i = 0; i != voters; ++i) {
+		m.voters.push_back(get_be(bytes, 48 + 8 * i));
+	}
+	const bool named = std::find(m.voters.begin(), m.voters.end(), m.member) != m.voters.end();
+	if (m.role == GroupMarker::Role::founder ? voters > MARKER_VOTERS || !named : voters != 0) {
+		bad_marker("voters");
+	}
 	return m;
 }
 
@@ -614,7 +633,7 @@ decode_marker(std::string_view bytes)
 std::optional<GroupMarker>
 read_marker(jn::IO& directory)
 {
-	auto bytes = read_file(directory, GROUP_MARKER, GROUP_MARKER_BYTES + 1);
+	auto bytes = read_file(directory, GROUP_MARKER, GROUP_MARKER_BYTES + 8 * MARKER_VOTERS + 1);
 	if (!bytes) {
 		return std::nullopt;
 	}
@@ -694,14 +713,12 @@ write_file(jn::IO& directory, std::string_view name, std::string_view bytes)
 
 
 kronuz::consensus::GroupOptions
-shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>& voters, std::size_t log_bytes)
+shard_group_options(const GroupMarker& marker, std::size_t log_bytes)
 {
 	kronuz::consensus::GroupOptions o;
 	o.configuration.cluster = marker.cluster;
 	o.configuration.local = marker.member;
-	if (marker.role == GroupMarker::Role::founder) {
-		o.configuration.voters = voters;
-	}
+	o.configuration.voters = marker.voters;   // a founder's founding voters, at every open (RFTHARD2); a joiner's none
 	// One configuration id per group incarnation, the same at every founder: 'G', the group id and the incarnation's
 	// low 56 bits, big-endian (cluster::install_of).
 	o.configuration.configuration[0] = 'G';
@@ -838,7 +855,7 @@ shard_config(const GroupMarker& marker, std::optional<std::string> closed, const
 {
 	ShardGroup::group_type::config c;
 	c.id = marker.group;
-	c.options = shard_group_options(marker, {marker.member}, log_bytes);   // founders at rf 1 (step 3)
+	c.options = shard_group_options(marker, log_bytes);
 	c.identity = index.manifest().uuid;
 	c.closed = std::move(closed);
 	return c;

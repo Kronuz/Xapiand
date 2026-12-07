@@ -6,8 +6,11 @@
 > `record` check on `IndexRecords::read_index` (R1's three outcomes), tested by
 > `test_a_found_writes_nothing_until_the_record_names_it`; the calls' codecs (`rpc_methods`), and `found`,
 > `replica_join` and `leave` served on every node (`src/cluster/replica_calls.*`, bound to the pool in manager.cc,
-> tested by cluster_rpc_methods_replicas). Not built: `members`, the founder's `create` with the record's voters (a
-> founder opens with itself alone, rf 1), the coordinator's and the binding's tables, J-T2, T2, T3, T8; the leave row's ack waits for strata-leave-rows' pin
+> tested by cluster_rpc_methods_replicas); the founder's `create` with the record's voters (round 51): the marker holds
+> the founding voters, every open passes them (consensus's RFTHARD2 checks them at each reopen of a closed created
+> group), and a found stores its group closed so a voter's first frame opens it. Not built: `members` (needs the
+> committed membership at the leader, which consensus's Driver does not expose: `GroupState` carries the latest
+> membership), the coordinator's and the binding's tables, J-T2, T2, T3, T8; the leave row's ack waits for strata-leave-rows' pin
 > (its seam is `drop_files`). How it works: docs/mechanisms/journal-durability.md, "The replica list". Before the
 > build: It expands D5 of
 > [shard-group-host.md](../shard-group-host.md) into lifecycle tables on both sides of each call,

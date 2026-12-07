@@ -115,6 +115,18 @@ case $name in
 		mutate src/database/pool.cc 's/ \|\| read\.shards\[shard\]\.group != group \|\|\n/ ||\n/' 'read.shards[shard].group != group'
 		run test_index_delete found_writes_nothing
 		;;
+	d5-voters-ignored)          # RFTHARD2: a founder opens with itself alone, not the marker's founding voters
+		mutate src/database/shard_group.cc 's/o\.configuration\.voters = marker\.voters;/o.configuration.voters = {marker.member};/' 'o.configuration.voters = marker.voters;'
+		run test_index_delete found_writes_nothing
+		;;
+	d5-founder-unkept)          # the founder's table: a found leaves its group unstored, so no voter's frame opens it
+		mutate src/database/pool.cc 's/\t\t\t\tgroups_->keep\(\{\{group, marker\.member\}\}\);[^\n]*\n//' 'groups_->keep({{group, marker.member}});'
+		run test_index_delete found_writes_nothing
+		;;
+	chunk-open-outlives-term)   # a reopened group's first write leaves the commands a crash left open (shard_group.cc)
+		mutate src/database/shard_group.cc 's/\tstd::erase_if\(s\.open, \[&\]\(const auto& open\) \{ return chunked_term\(open\.first\) < e\.term; \}\);\n//' 'std::erase_if(s.open, [&](const auto& open) { return chunked_term(open.first) < e.term; });'
+		run test_group_chunk_group kill_at_each_crash_point
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127

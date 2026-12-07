@@ -547,6 +547,15 @@ void verify(const fs::path& root, const Trial& trial, std::uint64_t at) {
 	if (n.g->fenced()) {
 		fail(at, "the recovered group is fenced: " + n.g->fence_reason());
 	}
+	// A reopened lone voter appends no entry until its first write (consensus's lazy NoOp): one write starts the
+	// term's entries, and the cleanup of the commands the crash left open runs at it.
+	try {
+		n.run(n.g->propose(encode_entry(Command{}), sg::ack::quorum));
+		n.idle();
+	} catch (const std::exception& e) {
+		fail(at, std::string("the reopened group's first write failed: ") + e.what());
+		return;
+	}
 	if (n.app.first) {
 		fail(at, "the reopened group applied no entry");
 	}
