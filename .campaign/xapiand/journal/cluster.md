@@ -1,9 +1,42 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:568c2a474 (round 51): suite 261207-111553-b8135e (A15,A10, full ctest); mutants d5-voters-ignored 111557-814664, d5-founder-unkept 111602-fa0142, chunk-open-outlives-term 111605-499c00, round 49's again 111624-a12ab7, 111629-03baf3, 111635-c6478e, 111639-8b29d9, 111644-581db0 (A15), 111648-ba9efc (A10); C1 split probes 110339-1ee296, 110342-7adf7e, 110346-b62ee5, 110352-894e34, 110355-ac0823; C1 master full x64 060450-c14a2b; round 50's 084354..084401 queued at its own head; CI at Xapiand:1942f38b0's push. Handed off past 300k: next contributor reads the C1 split, proposes the found's fix with numbers, then `members` (consensus ask) and the coordinator's table.
+State: round 52 (C1, one durability point per found): design written below; building. Round 51's jobs (111553..111648) still queued at Xapiand:568c2a474.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
+- Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
+  each ~21 ms on this i9: `put pending` (the list journal's waited append: 3 F_FULLFSYNC, journal README) 62-65 ms,
+  the chain (mkdir and a parent sync per directory: 2) 41-44 ms, the marker (tmp, file sync, rename, directory sync:
+  2) 42-43 ms. Master's found is the chain alone (2). Lock waits ~0.
+- Design. Steps: (1) the chain made, no syncs; (2) the marker written (tmp, rename); (3) their fsyncs through
+  plain-mode IOs: each made directory's parent but the index's own, the marker file, the index directory (its sync
+  covers the `strata` entry and the marker's name); (4) `put pending`, waited: the one durability point, returned
+  before the found answers. macOS full: (3) is fsync alone, and the list's first F_FULLFSYNC flushes the drive's
+  cache with it (completion flush-mode.md: F_FULLFSYNC covers another file's writes once synced), so (3) rides (4)
+  when the index and the list share a device; on another device, or with no list, one flush_device on the index's
+  directory follows (3). Linux and FreeBSD: fsync is the flush in both modes, (3) is durable on return, the calls
+  are today's minus the duplicates. macOS plain: fsyncs, as today. Expected: 3 flushes per found (the list's append
+  is the floor) against master's 2 at x1 full; at x64 the list's batch is shared, the chain's flushes are not.
+- The durable order inverts L3: chain and marker before the entry. A found whose put returned has all three; a marker
+  no entry names is a found that never answered: a leftover.
+- Power cut between steps, what it leaves and how recovery reads it:
+  | Cut | Durable | Recovery |
+  |---|---|---|
+  | in (1)-(3) | any subset of the made directories and the marker's tmp, name and bytes (macOS: drive order); no entry | start reads only the list: nothing; the caller's retry, or the next found or join at the path, finds the leftover and replaces it (below); directories are reused |
+  | after (3), before (4)'s commit | chain and marker (macOS: at the list's first flush); no entry (journal recovery cuts the torn batch) | as above |
+  | after (4) | `pending`, chain, marker | L4's `pending`, live marker row: `put live`, stored, created at its wake (unchanged) |
+  | after the create, before `put live` | `pending`, marker, the row | as above (unchanged) |
+- Leftover rule (place_replica): a marker is listed when the list's entry for its group names this path. Unlisted
+  (decodable; or undecodable while no entry names the path, one list pass on that path only): removed, its directory
+  synced, then the found places its own. Listed: today's rules (`again` for its own, `path` for another live one, a
+  tombstone whose rows are gone frees it). Undecodable and listed: corrupt, as today. found()'s resume runs for a
+  listed live marker only.
+- Proof: T1 (test_index_delete power_cut) checks the list after the retried create, and that a commit acknowledged
+  before a cut survives it; tests for an unlisted live marker of another group, an unlisted torn marker (replaced),
+  a listed torn one (corrupt). Mutants: leftover-kept (the lookup skipped: an unlisted marker passes as listed),
+  put-unwaited, marker-unsynced, chain-unsynced. Then the four C1 rows at the new head and its split.
 
 2026-12-07 (51, implementation): B51's pin move, test_group_chunk_group, D5's founding voters, C1's split.
 - Pin (Xapiand:0448a8d49, 281c7bd7f, 5db141bd1; pushed; the lead told at 5db141bd1): refs/probes/r41-pin
