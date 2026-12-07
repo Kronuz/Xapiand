@@ -28787,6 +28787,35 @@
       "updated": "2026-12-06T21:58:11",
       "worktree": "../sortable-wt/xapiand/one-draw-sortable"
     },
+    "one-draw-termdict": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/**",
+        "bench/**",
+        "tools/**",
+        "fuzz/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../termdict",
+      "risk": "low",
+      "status": "planned",
+      "title": "termdict: one random draw per statement",
+      "updated": "2026-12-06T21:58:18"
+    },
     "one-id": {
       "accepted": {
         "durability": {
