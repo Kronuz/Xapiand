@@ -8023,6 +8023,12 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-631"
+    },
+    {
+      "at": "2026-12-06T22:21:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-632"
     }
   ],
   "quests": {
@@ -29215,18 +29221,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-strict-stox",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:26:45",
+          "ci": {
+            "commit": "0657541a222f3251e68df1dd71aa19b5a0723774",
+            "runs": [
+              47760249066
+            ]
+          },
+          "commit": "0657541a222f3251e68df1dd71aa19b5a0723774",
+          "criteria": {
+            "A1": "261206-215856-8241bc",
+            "A2": "CI green at 0657541a222f"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "0657541a222f3251e68df1dd71aa19b5a0723774",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215856-8241bc",
+              "level": "light",
+              "seconds": 154.4,
+              "state": "done",
+              "what": "one-draw-strict-stox check suite at 0657541a222f"
+            }
+          ],
+          "final": true,
+          "from": "aebfcd9273cabd5c742270748b6e2179fb3a58cb",
+          "reason": "",
+          "tested": "0657541a222f3251e68df1dd71aa19b5a0723774"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../strict-stox",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strict-stox: one random draw per statement",
-      "updated": "2026-12-06T21:58:50",
-      "worktree": "../strict-stox-wt/xapiand/one-draw-strict-stox"
+      "updated": "2026-12-06T22:26:48",
+      "worktree": ""
     },
     "one-draw-string-similarity": {
       "accepted": {},
