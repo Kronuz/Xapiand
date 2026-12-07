@@ -8987,6 +8987,21 @@
       "id": "msg-696",
       "notice": "skill landed 03c37b5e8db69b71d21e32894a037f24a2a87f90",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:03c37b5 Retry failed jobs: job submit --retries, job list --failed, wind-down docs"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T12:54:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T12:54:48",
+      "by": "campaign",
+      "closed": "false to-do: the journal's State is 'waiting on jobs'; 'ready for review' matched the template's instruction line 8",
+      "id": "msg-697",
+      "settles": {
+        "todo": "003d4e5a"
+      },
+      "text": "to do, critical path first:\ntodo: review compressors-pins (its journal says ready for review; then launch its correctness review; new): `campaign set compressors-pins status=review`"
     }
   ],
   "pins": [
