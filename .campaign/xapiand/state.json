@@ -43901,6 +43901,8 @@
     "traceback-arm64-unwind": {
       "accepted": {},
       "after": [],
+      "base": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
+      "branch": "quest/xapiand/traceback-arm64-unwind",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -43913,6 +43915,7 @@
       "files": [
         "traceback.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/traceback-arm64-unwind",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -43920,9 +43923,10 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "traceback: dump fence and arm64 frame-record unwind",
-      "updated": "2026-12-06T21:53:07"
+      "updated": "2026-12-06T21:53:40",
+      "worktree": "../traceback-wt/xapiand/traceback-arm64-unwind"
     },
     "traceback-name-race": {
       "accepted": {
