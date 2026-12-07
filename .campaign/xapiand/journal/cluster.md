@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: step 4, round 44: ready for review at Xapiand:74db43bbf (B56 Q5: the three-outcome root read, D8's reconcile,
+State: ready for review (step 4, round 44; code Xapiand:74db43bbf: B56 Q5, the three-outcome root read, D8's reconcile,
 T9a). ASan root cause in progress: probe 261206-224935-37c27d (rerun of 220956-4ca35b, timed out at 218 of 269).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
