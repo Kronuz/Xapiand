@@ -1,8 +1,7 @@
 # cluster: journal
 
-State: step 4, round 44: blocked on lead: design check of docs/design/shard-group-host/reconcile.md (B56's lifecycle
-tables; Q3-Q5 under Blocked on). CI fix at Xapiand:041011326 (async_check rows) pushed; waiting on probe
-261206-220956-4ca35b (CI's ASan test_index_delete throw, reproduced on macOS) and the branch's CI run.
+State: step 4, round 44: ready for review at Xapiand:74db43bbf (B56 Q5: the three-outcome root read, D8's reconcile,
+T9a). ASan root cause in progress: probe 261206-224935-37c27d (rerun of 220956-4ca35b, timed out at 218 of 269).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -34,6 +33,20 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   the mechanism before the design check.
 - Merged master (Xapiand:3a0299128, clean: workflows, README, site, the campaign's files).
 - test_node's stop-bound flake (lead: 1 in 4 at 2d0bd29a8, cluster-side): not in this round's path; not looked at.
+- Lead (msg, 2026-12-06; quest file at Xapiand:2e6cedf11): Q3 yes (leave rows are Q2's strata quest's), Q4 yes (S3/S5
+  wait for step 5's start store), Q5 yes; the ASan failure is this round's. Answered: Q5 built, ASan below.
+- Q5 built (Xapiand:74db43bbf). Root read (R1): `RootRecords::index_at` answers `membership::RootRead` (present or
+  absent at the applied index read in the same read_applied, unknown off the leader, on a throw or an invalid
+  path); the placement answer carries `root_index` ("i"); `ShardMap::read` (never the cache) maps no answer,
+  index 0 or corrupt bytes to unknown; `record()` shares the decoding. Reconcile: src/cluster/reconcile.{h,cc},
+  `decide(replica, self, record, answer)` -> nothing, keep, leave, ask, unclaimed, finish, remove; the record is
+  `unread` at an epoch move. T9a: tests/cluster/test_reconcile.cc (table: every D8 row; unknown: 160 inputs do
+  nothing; evidence: implications per act), test_shard_map `read`, rpc_methods codec with root_index. Local
+  (quiet light): reconcile 1143 checks, rpc_methods codec 41, shard_map read 11 pass. Mutants (specs in
+  .scratch/xapiand/cluster-r44): r9-unknown-as-absent 159 FAIL lines, r9-tombstone-named-by-leave-removed 27,
+  r9-unread-as-absent 11, each in table/unknown; r1-read-unknown-as-absent (shard_map read) not run locally.
+- ASan probe 261206-220956-4ca35b timed out building (218 of 269 at the 30-minute bound, load ~64); rerun with
+  --force as 261206-224935-37c27d (incremental in the slot's build-asan).
 
 2026-12-02 (43): fresh contributor, step 4's start reconcile (B55, D8, T4).
 - D8's start cases (docs/design/shard-group-host.md D8's table, its last paragraph, the crash points), and what
@@ -1422,13 +1435,10 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- B56, design check (round 44) of docs/design/shard-group-host/reconcile.md. Q3: pending leave rows (tag `V`, node,
-  group; the delete that writes one per member of the drop's membership; ack; retire; a range read by node) join
-  Q2's strata quest, one strata pin for both; recommended. Q4: S3 and S5 at start wait for step 5's start store
-  (R76); until then start reconciles tombstones (notes) and leave rows (keyed by node) only; recommended. Q5: build
-  now the three-outcome root read (present, absent at a root index, unknown) and the reconcile as one function
-  of (marker, answer), with T9a and its mutants against a scan stand-in; the group's drop entry and the scan's
-  wiring wait for the strata pin; recommended.
+- Q2 (strata, its own quest, B56 Q3): `drop` answering its membership, and the pending-leave rows (tag `V`, node,
+  group; the delete writing one per member of the drop's membership; ack; retire; a range read by node). The group's
+  drop entry (D7's order), the scan's wiring and S2/S6's ack wait for its pin. S3/S5 at start wait for step 5's
+  start store (B56 Q4). Not this quest's to build.
 - B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
   pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
   wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
