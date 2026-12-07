@@ -1,6 +1,6 @@
 # strata-close-mode: journal
 
-State: ready for review
+State: waiting on jobs 261207-013043-b7b976 261207-013046-aa84d4 261207-013049-0894a8
 Quest: .campaign/xapiand/quests/strata-close-mode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
