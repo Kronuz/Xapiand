@@ -406,7 +406,7 @@ void Client::unary(NodeId node, Method method, std::string envelope, std::string
 }
 
 void Client::post(NodeId node, std::function<void()> f) {
-	asio::post(loops_.at(transport_.loop_of_node(node)), std::move(f));
+	asio::post(loops_.at(transport_.bulk_loop_of_node(node)), std::move(f));
 }
 
 // ServerCall
@@ -523,7 +523,7 @@ void Service::serve(Method method, Handler handler) {
 	const Handler& h = *handlers_[index];
 	transport_.handle(method_id(method), [this, method, &h](RpcCall c, const lane::Incoming& in) -> std::optional<lane::Events> {
 		std::shared_ptr<ServerCall> s(
-			new ServerCall(transport_, loops_.at(transport_.loop_of_node(c.node)), c, method, in.total, range_, h));
+			new ServerCall(transport_, loops_.at(transport_.bulk_loop_of_node(c.node)), c, method, in.total, range_, h));
 		lane::Events events;
 		events.body = [s](std::string_view bytes, bool end) { s->received(bytes, end); };
 		events.credit = [s] {

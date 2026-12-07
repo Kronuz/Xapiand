@@ -111,7 +111,8 @@ server's `done` tells its handler, which stops its work. A cancel does the same 
 
 ## Threads
 
-Everything runs on the call's loop, `HostTransport::loop_of_node(node)`: `Client::call`, the
+Everything runs on the call's loop, the peer's bulk loop `HostTransport::bulk_loop_of_node(node)`
+(`Groups`' one bulk loop, thread `JB`, which carries no group): `Client::call`, the
 handlers, `ServerCall`'s methods and the callbacks. `Client::unary` and `ServerCall::post` may be
 called from any thread and post there; a handler that works on another thread posts its reply
 back with `post`, which drops it once the call ended.

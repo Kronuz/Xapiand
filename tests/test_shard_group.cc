@@ -342,6 +342,7 @@ public:
 	void remove(std::string_view n) override { in_->remove(n); }
 	std::unique_ptr<kronuz::journal::DirectoryCursor> scan_directory() override { return in_->scan_directory(); }
 	void sync_directory() override { in_->sync_directory(); }
+	void flush_device() override { in_->flush_device(); }
 
 private:
 	std::unique_ptr<kronuz::journal::File> wrap(std::unique_ptr<kronuz::journal::File> f) { return std::make_unique<ReadBoundFile>(std::move(f), *largest_); }

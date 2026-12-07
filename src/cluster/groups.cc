@@ -126,6 +126,13 @@ Groups::Groups(std::filesystem::path journal, std::uint32_t loops, jn::PosixIOOp
 		});
 		loops_.push_back(std::move(l));
 	}
+	auto b = std::make_unique<Loop>();
+	b->index = std::uint32_t(loops_.size());
+	b->thread = std::thread([b = b.get()] {
+		set_thread_name("JB");
+		b->io.run();
+	});
+	bulk_.push_back(std::move(b));
 }
 
 // The host's open recovers its turn logs and preallocates their segments (64 MiB of zeros each,
@@ -176,11 +183,11 @@ bool Groups::opened() const {
 }
 
 asio::io_context& Groups::io(std::uint32_t loop) {
-	return loops_.at(loop)->io;
+	return loop < loops_.size() ? loops_[loop]->io : bulk_.at(loop - loops_.size())->io;
 }
 
 task::asio_scheduler& Groups::scheduler(std::uint32_t loop) {
-	return loops_.at(loop)->scheduler;
+	return loop < loops_.size() ? loops_[loop]->scheduler : bulk_.at(loop - loops_.size())->scheduler;
 }
 
 bool Groups::holds(GroupId group) {
@@ -306,7 +313,7 @@ void Groups::wire(Loop& lr) {
 		}
 	};
 	// strata fetches from the loop (the pin) or the chore (the stage): the peer's node is read on the
-	// group's loop, the lane's fetch runs on the peer node's loop; strata's `done` takes any thread.
+	// group's loop, the lane's fetch runs on the peer node's bulk loop; strata's `done` takes any thread.
 	l->strata->fetch = [this, l](GroupId group, NodeId peer, std::string name, sg::fetch_done done) {
 		asio::dispatch(l->io, [this, l, group, peer, name = std::move(name), done = std::move(done)]() mutable {
 			const auto node = l->transport ? node_of(*l, group, peer) : 0;
@@ -314,7 +321,7 @@ void Groups::wire(Loop& lr) {
 				done(std::make_error_code(std::errc::not_connected), std::nullopt);
 				return;
 			}
-			auto* to = loops_[l->transport->loop_of_node(node)].get();
+			auto* to = bulk_.at(l->transport->bulk_loop_of_node(node) - loops_.size()).get();
 			asio::post(to->io, [to, node, name = fetch_name(group, name), done = std::move(done)]() mutable {
 				if (!to->transport) {
 					done(std::make_error_code(std::errc::not_connected), std::nullopt);
@@ -366,6 +373,10 @@ void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 			});
 		});
 	}
+	for (auto& bp : bulk_) {
+		auto* b = bp.get();
+		on_loop(b->scheduler, [b, &t] { b->transport = &t; });  // its fetches
+	}
 }
 
 void Groups::unbind() {
@@ -377,6 +388,10 @@ void Groups::unbind() {
 			l->heard.clear();
 			l->gates.clear();
 		});
+	}
+	for (auto& bp : bulk_) {
+		auto* b = bp.get();
+		on_loop(b->scheduler, [b] { b->transport = nullptr; });
 	}
 }
 
@@ -426,11 +441,13 @@ std::size_t Groups::stop(bool rethrow) {
 		chores_.clear();
 		host_.reset();
 	}
-	for (auto& l : loops_) {
-		l->work.reset();
-		l->io.stop();
-		if (l->thread.joinable()) {
-			l->thread.join();
+	for (auto* set : {&loops_, &bulk_}) {
+		for (auto& l : *set) {
+			l->work.reset();
+			l->io.stop();
+			if (l->thread.joinable()) {
+				l->thread.join();
+			}
 		}
 	}
 	if (failed && rethrow) {

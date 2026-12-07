@@ -30,7 +30,7 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
   this node's own (top bit set, never a placement id, member incarnation 1, cluster `XLOCAL`).
   The group's id comes from the marker, never from the index's uuid.
 - **Options (D4).** `shard_group_options`: the founder's voters, snapshots `{1, 1 MiB, 2}`, the
-  log bound (16 MiB, 65,536 entries), consensus's default timing with a 3 s install flight and
+  log bound (16 MiB, 65,536 entries), consensus's default timing (its 60 s install flight) and
   quiescence on. A lone voter campaigns at its start.
 - **Stored and closed (D6).** An open group is stored in the transport (`Groups::store`), its
   install reads served; at its close (`Groups::closing`) it stays stored with no `GroupOpen` or

@@ -30,7 +30,7 @@
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
-#include <consensus/transport/admission_join.h>  // for join_detail::replace_file
+#include <consensus/transport/admission_join.h>  // for join_detail::publish
 
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
@@ -372,7 +372,7 @@ struct RootRecords::Group {
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
-		c.options.timing = cs::Timing{50, 150, 250, 500, 3000};  // one group per cluster: heartbeat 50 ms, election 250-500 ms, an install flight 3 s
+		c.options.timing = cs::Timing{50, 150, 250, 500};  // one group per cluster: heartbeat 50 ms, election 250-500 ms, the default install flight
 		// A learner behind the log's base (a close or the log bound cut it) installs the leader's
 		// checkpoint (strata's group-install): its image is strata's bundle, 1 MiB at most.
 		c.options.snapshots = cs::SnapshotLimits{1, 1u << 20, 2};
@@ -814,8 +814,10 @@ std::uint64_t saved_incarnation(const std::filesystem::path& directory) {
 // The replica's directory and its incarnation, durably, before its group is made.
 void save_incarnation(const std::filesystem::path& directory, std::uint64_t incarnation) {
 	std::filesystem::create_directories(directory);
-	cjd::replace_file(directory, "incarnation", std::to_string(incarnation) + "\n", false);
-	cjd::sync_directory(directory);
+	jn::PosixIO io(directory, jn::PosixIOOptions{jn::FlushMode::full});
+	const auto text = std::to_string(incarnation) + "\n";
+	const cjd::IdentityFile file{"incarnation", text, false};
+	cjd::publish(io, {&file, 1});  // staged, synced, renamed, the directory synced
 }
 
 }  // namespace

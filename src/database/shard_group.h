@@ -215,7 +215,7 @@ std::optional<std::string> read_file(kronuz::journal::IO& directory, std::string
 void write_file(kronuz::journal::IO& directory, std::string_view name, std::string_view bytes);
 
 // The options every shard group opens with (D4): the founder's voters (none for a joiner), snapshots on as the root's,
-// the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing with a 3 s install flight and quiescence.
+// the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing and quiescence.
 kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>& voters, std::size_t log_bytes);
 
 // A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.

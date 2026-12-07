@@ -76,7 +76,7 @@ class Groups {
 	// The root's id in the layout before D2: a host holding it with the root's records is refused.
 	static constexpr GroupId legacy_root_group = 1;
 
-	// Starts `loops` loops (at least one). `journal` holds every hosted group's journal, opened by
+	// Starts `loops` group loops (at least one) and the bulk loop. `journal` holds every hosted group's journal, opened by
 	// open() or the first hosted group, its files synced per `io` (D177); empty, the node hosts no
 	// group. The root applies on a chore of its own, shard groups on `chores` others (D4).
 	explicit Groups(std::filesystem::path journal, std::uint32_t loops = 1, kronuz::journal::PosixIOOptions io = {kronuz::journal::FlushMode::full},
@@ -85,8 +85,11 @@ class Groups {
 	Groups(const Groups&) = delete;
 	Groups& operator=(const Groups&) = delete;
 
-	// The loops a transport runs on, in its order.
+	// The loops a transport runs on, in its order: `loops()` group loops, then `bulk_loops()` bulk
+	// loops (thread JB), which carry the peers' Bulk connections, their calls and fetches, no group.
 	std::uint32_t loops() const noexcept { return std::uint32_t(loops_.size()); }
+	std::uint32_t bulk_loops() const noexcept { return std::uint32_t(bulk_.size()); }
+	// A transport loop's, 0 to loops() + bulk_loops() - 1.
 	asio::io_context& io(std::uint32_t loop);
 	task::asio_scheduler& scheduler(std::uint32_t loop);
 
@@ -193,6 +196,7 @@ class Groups {
 	kronuz::journal::PosixIOOptions io_options_;
 	std::uint32_t shard_chores_;
 	std::vector<std::unique_ptr<Loop>> loops_;
+	std::vector<std::unique_ptr<Loop>> bulk_;  // one: its io, scheduler, thread and bound transport alone
 	std::unique_ptr<kronuz::journal::Host> host_;
 	struct Chore;
 	std::unique_ptr<Chore> chore_;

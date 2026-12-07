@@ -716,7 +716,6 @@ shard_group_options(const GroupMarker& marker, const std::vector<std::uint64_t>&
 	o.limits.rpc_bytes = 2 * COMMAND_ENTRY_BYTES;
 	o.limits.log_bytes = log_bytes;
 	o.limits.log_entries = LOG_ENTRIES;
-	o.timing.snapshot_timeout = 3000;   // consensus's first-flight close (msg-587): the root's flight
 	o.timing.quiesce = true;
 	// A learner behind the log's base installs the leader's checkpoint: strata's bundle, as the root's.
 	o.snapshots = kronuz::consensus::SnapshotLimits{1, 1u << 20, 2};

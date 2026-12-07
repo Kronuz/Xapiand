@@ -34,6 +34,7 @@
 #include <stdexcept>                                 // for std::runtime_error
 #include <string>                                    // for std::string
 #include <thread>                                    // for std::thread
+#include <utility>                                   // for std::pair
 #include <vector>                                    // for std::vector
 
 #include <asio/executor_work_guard.hpp>
@@ -175,14 +176,16 @@ struct Loop {
 };
 
 // One node: its loops, acceptor and transport. open(), then the caller installs handlers, then start().
+// `loops` are the transport's in its order: L group loops, then one bulk loop.
 struct Host {
 	NodeId node;
+	std::uint32_t groups;
 	std::vector<std::unique_ptr<Loop>> loops;
 	asio::ip::tcp::acceptor acceptor;
 	std::unique_ptr<HostTransport> transport;
 	std::shared_ptr<asio::ssl::context> tls;
 	bool running = false;
-	Host(NodeId n, std::uint32_t L = 1) : node(n), loops(make(L)), acceptor(loops[0]->io, {asio::ip::address_v4::loopback(), 0}) {}
+	Host(NodeId n, std::uint32_t L = 1) : node(n), groups(L), loops(make(L + 1)), acceptor(loops[0]->io, {asio::ip::address_v4::loopback(), 0}) {}
 	static std::vector<std::unique_ptr<Loop>> make(std::uint32_t L) {
 		std::vector<std::unique_ptr<Loop>> loops;
 		for (std::uint32_t k = 0; k != L; ++k)
@@ -210,12 +213,10 @@ struct Host {
 			o.epoch.fill('E');
 			return o;
 		};
-		std::vector<HostLoop> at;
-		for (auto& l : loops)
-			at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
+		auto [at, bulk] = host_loops();
 		Identity cluster{};
 		cluster.fill('X');
-		transport = std::make_unique<HostTransport>(at, tls, NodePins(node, pins, tls->native_handle()), cluster, addresses, options);
+		transport = std::make_unique<HostTransport>(at, bulk, tls, NodePins(node, pins, tls->native_handle()), cluster, addresses, options);
 	}
 	// The cluster CA policy alone: this node knows only its own pin and no address (membership's).
 	NodePins open_alone(const Certificates& certs, const std::string& name, Identity cluster, HostTransportOptions options = {}) {
@@ -229,11 +230,16 @@ struct Host {
 			o.epoch.fill('E');
 			return o;
 		};
-		std::vector<HostLoop> at;
-		for (auto& l : loops)
-			at.push_back({l->io.get_executor(), task::scheduler_ref::of(l->scheduler)});
-		transport = std::make_unique<HostTransport>(at, tls, pins, cluster, std::map<NodeId, PeerAddress>{}, options);
+		auto [at, bulk] = host_loops();
+		transport = std::make_unique<HostTransport>(at, bulk, tls, pins, cluster, std::map<NodeId, PeerAddress>{}, options);
 		return pins;
+	}
+	// The group loops and the bulk loop, as the transport takes them.
+	std::pair<std::vector<HostLoop>, std::vector<HostLoop>> host_loops() const {
+		std::pair<std::vector<HostLoop>, std::vector<HostLoop>> r;
+		for (std::uint32_t k = 0; k != loops.size(); ++k)
+			(k < groups ? r.first : r.second).push_back({loops[k]->io.get_executor(), task::scheduler_ref::of(loops[k]->scheduler)});
+		return r;
 	}
 	void start() {
 		transport->serve(acceptor);
@@ -241,8 +247,8 @@ struct Host {
 			l->start();
 		running = true;
 	}
-	// Runs f on the loop of node `peer`'s connections and waits for it.
-	template <class F> auto at(NodeId peer, F f) { return loops[transport->loop_of_node(peer)]->at(std::move(f)); }
+	// Runs f on the loop of calls to and from node `peer` (its Bulk connection's) and waits for it.
+	template <class F> auto at(NodeId peer, F f) { return loops[transport->bulk_loop_of_node(peer)]->at(std::move(f)); }
 	void stop() {
 		if (!running)
 			return;
