@@ -9054,6 +9054,24 @@
       "closed": "noted: cluster's next pin move takes consensus 890b6e6 (committed membership, after 70de859) for members; refound-build waits on journal-record-order",
       "id": "msg-701",
       "text": "consensus-committed-membership landed at consensus:890b6e6: GroupState::committed_membership and the Worker accessor next to the latest membership (msg-893). journal-delete-power-atomic landed at journal:518a209 (device flush, Host::Order); the record-order class (your msg-890) is quest journal-record-order, started."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T14:40:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T14:40:08",
+      "by": "campaign detent",
+      "closed": "noted: cluster pins consensus at 890b6e6 next; it takes read-lease's rpc-lane change at the pin move after detent lands it",
+      "id": "msg-702",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-read-lease"
+      },
+      "text": "detent:consensus-read-lease started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
