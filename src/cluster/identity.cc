@@ -46,9 +46,10 @@ namespace ct = kronuz::consensus::transport;
 namespace jd = kronuz::consensus::transport::join_detail;
 namespace jn = kronuz::journal;
 
-// The state directory's IO: full syncs (the identity survives a power cut as the root's records do),
-// admitting the symlinked or shared directories the data root's IOs admit.
+// The state directory's IO, the directory made first: full syncs (the identity survives a power cut as the root's
+// records do), admitting the symlinked or shared directories the data root's IOs admit.
 jn::PosixIO identity_io(const std::filesystem::path& dir) {
+	std::filesystem::create_directories(dir);
 	return jn::PosixIO(dir, jn::PosixIOOptions{jn::FlushMode::full, true, true});
 }
 
@@ -314,7 +315,6 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) { return issuer.issue(request); });
 	if (answer.fault)
 		throw std::runtime_error("cluster: founding: node 1's certificate refused");
-	std::filesystem::create_directories(dir);  // an empty state directory may not exist yet
 	publish(dir, "ca.key", f.record.ca_key);
 	ct::Joined joined{1, key_pem, pem_of(jd::certificate_of(answer.certificate).get()), f.record.ca};
 	auto io = identity_io(dir);
