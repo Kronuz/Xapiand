@@ -44733,18 +44733,51 @@
       "files": [
         "traceback.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/traceback-arm64-unwind",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:23:35",
+          "ci": {
+            "commit": "5783f169bea4e26ece8bb72674075cf252438ef3",
+            "runs": [
+              47759646663
+            ]
+          },
+          "commit": "5783f169bea4e26ece8bb72674075cf252438ef3",
+          "criteria": {
+            "A1": "261206-215354-9ea8e1",
+            "A2": "CI green at 5783f169bea4"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "5783f169bea4e26ece8bb72674075cf252438ef3",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215354-9ea8e1",
+              "level": "light",
+              "seconds": 21.8,
+              "state": "done",
+              "what": "traceback-arm64-unwind check suite at 5783f169bea4"
+            }
+          ],
+          "final": true,
+          "from": "1335cbea9ecd8bc0f1dc35464c9c6d9185ce374a",
+          "reason": "",
+          "tested": "5783f169bea4e26ece8bb72674075cf252438ef3"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../traceback",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "traceback: dump fence and arm64 frame-record unwind",
-      "updated": "2026-12-06T21:53:40",
-      "worktree": "../traceback-wt/xapiand/traceback-arm64-unwind"
+      "updated": "2026-12-06T22:23:38",
+      "worktree": ""
     },
     "traceback-name-race": {
       "accepted": {
