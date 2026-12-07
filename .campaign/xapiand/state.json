@@ -41869,19 +41869,52 @@
         "test/catalog_stress_test.cc",
         "test/group/group_catalog_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-failed-open-count",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:19:09",
+          "ci": {
+            "commit": "1d7265f614c3690a3714495028c168484809941e",
+            "runs": [
+              47568332327
+            ]
+          },
+          "commit": "1d7265f614c3690a3714495028c168484809941e",
+          "criteria": {
+            "A1": "261206-221102-69ab81",
+            "A2": "CI green at 1d7265f614c3"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "1d7265f614c3690a3714495028c168484809941e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-221102-69ab81",
+              "level": "light",
+              "seconds": 1178.2,
+              "state": "done",
+              "what": "strata-failed-open-count check suite at 1d7265f614c3"
+            }
+          ],
+          "final": true,
+          "from": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
+          "reason": "",
+          "tested": "1d7265f614c3690a3714495028c168484809941e"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "started by force: strata-refound-build changes group_catalog_test.cc at line 324 only (one line); this fix changes the pin helper at 485: disjoint hunks, it merges main cleanly",
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata: the catalog test pins through a request's waiter",
-      "updated": "2026-12-06T22:10:48",
-      "worktree": "../strata-wt/xapiand/strata-failed-open-count"
+      "updated": "2026-12-06T23:19:16",
+      "worktree": ""
     },
     "strata-fields": {
       "accepted": {},
