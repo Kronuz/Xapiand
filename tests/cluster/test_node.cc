@@ -30,6 +30,8 @@
 //            node is refused `repinned` by a node that never met that node (the directory's pin)
 //   retired  a node the root removes is refused and its links closed on every node within 2 s
 //   down     a killed node is logged suspect, then down, within 2 s of its last keepalive
+//   restart_window  M7: a restart answered `duplicate` by one root election, whose retry meets a later
+//            election's 2 s window, waits that window out and is admitted, never refused
 //   xapiand_cluster_test_node [case]
 
 #include "cluster/membership_node.h"
@@ -87,7 +89,21 @@ class FakeRoot final : public membership::Root {
 		members_.erase(node);
 		++version_;
 	}
+	// M7: the admission records, each step committed at once; `asked` the times a node's were read.
+	membership::AdmissionRecord admission(NodeId node) const override {
+		const auto it = admissions.find(node);
+		if (it == admissions.end())
+			return {};
+		asked[node].push_back(steady::now());
+		return it->second;
+	}
+	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<membership::AdmitAnswer>)> done) override {
+		asio::post(home_, [this, node, boot, number, done = std::move(done)] { done(membership::admit(admissions[node], next, boot, number)); });
+	}
 	int records = 0;
+	std::map<NodeId, membership::AdmissionRecord> admissions;
+	std::uint64_t next = 100;
+	mutable std::map<NodeId, std::vector<steady::time_point>> asked;
 
   private:
 	asio::any_io_executor home_;
@@ -106,6 +122,7 @@ struct Node {
 	std::mutex mutex;
 	std::vector<std::pair<membership::Transition, steady::time_point>> transitions;
 	std::vector<membership::Refusal> refusals;
+	std::vector<std::pair<membership::AdmissionOutcome, steady::time_point>> outcomes;
 
 	// `name`'s certificate; `seeds` the cluster ports it starts from; a root when `founder`.
 	// With `with_root`, a node other than the founder holds a root too, naming node 1 the leader.
@@ -117,7 +134,8 @@ struct Node {
 		if (founder || with_root)
 			root = std::make_unique<FakeRoot>(host.executors()[0], Member{id, peer, bytes(certs.pin(name))});
 	}
-	void begin(std::vector<PeerAddress> seeds) {
+	// `tune` changes the options before the start (M7's admission, the timing).
+	void begin(std::vector<PeerAddress> seeds, const std::function<void(membership::Options&)>& tune = {}) {
 		membership::Options o;
 		o.name = "node" + std::to_string(host.node);
 		o.http = "127.0.0.1:8880";
@@ -125,6 +143,8 @@ struct Node {
 		o.seeds = std::move(seeds);
 		o.boot = 1000 + host.node;
 		o.dial = 1s;
+		if (tune)
+			tune(o);
 		membership = std::make_unique<membership::Membership>(*host.transport, *client, *service,
 															   task::scheduler_ref::of(host.loops[0]->scheduler), host.executors(),
 															   pins, host.tls, root.get(), o);
@@ -135,6 +155,10 @@ struct Node {
 		membership->on_refused = [this](const membership::Refusal& r) {
 			std::lock_guard hold(mutex);
 			refusals.push_back(r);
+		};
+		membership->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t) {
+			std::lock_guard hold(mutex);
+			outcomes.emplace_back(a, steady::now());
 		};
 		membership->serve();
 		host.start();
@@ -329,6 +353,65 @@ void test_leaders_crossed() {
 	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, 2s));
 }
 
+// M7's retry per leader window (cluster-membership.md, the boot's table): node 2 restarts while the root
+// records another boot of it, a process since gone. The root's first election answers its admission
+// `duplicate` for 2 s; a second election 0.8 s after that first answer opens a window of its own, which
+// still answers `duplicate` 2.5 s after the first. The restart waits that window out and is admitted.
+void test_restart_window() {
+	Certificates certs{std::filesystem::current_path() / ("test_node.tls." + std::to_string(::getpid())), 2, uri};
+	constexpr std::uint64_t gone = 777;  // the admitted boot, whose process is gone
+	Node one(certs, 1, "node1", cluster_id('X'), true);
+	Node two(certs, 2, "node2", cluster_id('X'), false);
+	one.root->lead(0);  // no election until node 2 asks
+	one.root->admissions[2] = {5, 0, 0, gone};
+	one.begin({});
+	two.begin({one.address()}, [](membership::Options& o) {
+		o.admit = true;
+		o.admission = 5;
+	});
+	const auto asks = [&] { return one.home([&] { return one.root->asked[2]; }); };
+	const auto elected = [&] {
+		return one.home([&] { return one.membership->liveness() ? std::optional(one.membership->liveness()->elected()) : std::nullopt; });
+	};
+	// Node 2 reaches node 1, then the first election: node 2's next keepalive is answered `duplicate`.
+	CHECK(until([&] { return two.keepalives() >= 2; }, 5s));
+	one.home([&] { one.root->lead(1); });
+	CHECK(until([&] { return !asks().empty(); }, 3s));
+	const auto first = asks().front();
+	const auto e1 = elected();
+	CHECK(e1 && first - *e1 < 1s);
+	// The second election: node 1 steps down for a tick and leads again, its window open from then.
+	std::this_thread::sleep_until(first + 800ms);
+	one.home([&] { one.root->lead(0); });
+	CHECK(until([&] { return !elected(); }, 2s));
+	one.home([&] { one.root->lead(1); });
+	CHECK(until([&] { return elected().has_value(); }, 2s));
+	const auto e2 = *elected();
+	std::printf("restart_window: second election %lld ms after the first answer\n",
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(e2 - first).count()));
+	CHECK(e2 - first < 2s);  // its window holds past the first answer's 2.5 s retry
+	CHECK(until(
+		[&] {
+			std::lock_guard hold(two.mutex);
+			return !two.outcomes.empty();
+		},
+		8s));
+	std::lock_guard hold(two.mutex);
+	CHECK_EQ(two.outcomes.size(), 1u);
+	if (!two.outcomes.empty()) {
+		const auto& [outcome, at] = two.outcomes.front();
+		std::printf("restart_window: %s %lld ms after the first answer\n", outcome == membership::AdmissionOutcome::admitted ? "admitted" : "refused",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(at - first).count()));
+		CHECK(outcome == membership::AdmissionOutcome::admitted);
+		CHECK(at - e2 >= 2s);  // once the second election's window closed
+	}
+	CHECK(one.home([&] { return one.root->admissions[2].boot; }) == 1002u);
+	two.end();
+	one.end();
+	std::error_code ignored;
+	std::filesystem::remove_all(certs.path(""), ignored);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -337,7 +420,8 @@ int main(int argc, char** argv) {
 		void (*run)();
 	};
 	const Case cases[] = {{"form", test_form}, {"refused", test_refused}, {"retired", test_retired}, {"down", test_down},
-						  {"leader_none", test_leader_none}, {"leaders_crossed", test_leaders_crossed}};
+						  {"leader_none", test_leader_none}, {"leaders_crossed", test_leaders_crossed},
+						  {"restart_window", test_restart_window}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
