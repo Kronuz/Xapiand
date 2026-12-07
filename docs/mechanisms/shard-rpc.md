@@ -19,6 +19,13 @@ the caller as its certificate names it.
 | `0x58530007` | `keepalive` | a node's 500 ms keepalive to the root leader (D6) |
 | `0x58530008` | `directory` | the node directory as the answering node applied it (M5) |
 | `0x58530009` | `placement` | an index's record, paths by prefix, or a create, asked of the root leader (shard-groups.md) |
+| `0x5853000a` | `join` | a node's join with its token (M3) |
+| `0x5853000b` | `departure` | a node's leave or removal (M6) |
+| `0x5853000c` | `cold` | a root voter's admission number while the root has no leader (M7) |
+| `0x5853000d` | `found` | a shard replica founded on a voter the root's record names (D5) |
+| `0x5853000e` | `replica_join` | a shard replica joined as a learner (D5) |
+| `0x5853000f` | `leave` | a removed shard replica left (D5) |
+| `0x58530010` | `members` | a shard group's committed membership, asked of its leader (D5; not served yet) |
 
 The ids start at `0x58530000` ("XS") so other users of the same transport keep their own.
 
@@ -57,6 +64,9 @@ add fields), and throws `Malformed` on anything else; `request<T>(call)` answers
 | `info` | groups | a map by group id |
 | `keepalive` | name, HTTP and peer addresses, boot id, groups held | the root leader this node knows, the directory's version, the root epoch it last heard |
 | `placement` | the operation (record, paths, create), the path or prefix, a create's shards and `rf` | the leader's root epoch, the namespace record's bytes (`strata::placement`'s encoding) or none, the paths; `not_leader` naming the leader elsewhere |
+| `found` | path, group, shard incarnation, the root index the caller read the record at | `ok`, or `path`, `held`, `record`, `unknown` (join-leave.md's founder table) |
+| `replica_join` | path, group, shard incarnation, member incarnation, the committed membership the caller read | `ok`, or `path`, `held`, `member` |
+| `leave` | group, member incarnation, the membership's index that removed it | `done` |
 | `directory` | the version the caller applied | the version and each member's node id, cluster port, pin, admitted boot and name, in node order |
 
 `forward_write` and `get` relay the HTTP request itself, so the node that serves it runs the same

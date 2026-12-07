@@ -228,6 +228,7 @@ void Node::start() {
 	departures_->serve(*service_);
 	shard_map_->serve(*service_);
 	joins_->serve(*service_);
+	serve_replicas(*service_, options_.replicas);
 	writer_.thread = std::thread([this] { writer_.io.run(); });
 	running_ = true;
 	if (root_) {

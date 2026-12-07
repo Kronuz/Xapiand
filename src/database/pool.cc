@@ -995,29 +995,53 @@ DatabasePool::found(const std::string& path)
 			marker.member = f.member;
 		}
 	}
-	auto io = marker_io(path);
-	if (auto held = io ? read_marker(*io) : std::nullopt) {
-		if (held->state == GroupMarker::State::live) {
+	if (auto io = marker_io(path)) {
+		if (auto held = read_marker(*io); held && held->state == GroupMarker::State::live) {
 			// A found the crash table resumes: its entry and marker are written, its chain made again if a cut lost it.
 			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
 			return *held;
-		}
-		// A tombstone: its drop deleted the rows, so the path is free; with rows left, the drop is not finished.
-		if (groups_ != nullptr && groups_->holds(held->group)) {
-			throw engine::Error(engine::errc::not_available, "Index " + repr(path) + " is being deleted: it is not created");
-		}
-		io->remove(GROUP_MARKER);
-		io->sync_directory();
-		if (replicas_) {
-			replicas_->erase(held->group);   // after its marker, as a drop's last step
 		}
 	}
 	// A group no record names is this node's alone: an id placement never gives, not one the host holds (D5).
 	while (marker.group == 0 || ((marker.group & LOCAL_GROUP_BIT) != 0 && groups_ != nullptr && groups_->holds(marker.group))) {
 		marker.group = LOCAL_GROUP_BIT | (random_int(1, std::numeric_limits<std::uint64_t>::max()) & ~LOCAL_GROUP_BIT);
 	}
+	switch (place_replica(path, marker)) {
+		case Placed::written:
+		case Placed::again:
+			return marker;
+		case Placed::path:
+			// A tombstone whose drop still holds rows: the drop is not finished.
+			throw engine::Error(engine::errc::not_available, "Index " + repr(path) + " is being deleted: it is not created");
+		case Placed::held:
+			break;
+	}
+	throw engine::Error(engine::errc::corrupt, strings::format("The index {} would found group {:016x}, which the journal already holds with no marker here: it is not created", repr(path), marker.group));
+}
+
+
+DatabasePool::Placed
+DatabasePool::place_replica(const std::string& path, const GroupMarker& marker)
+{
+	auto io = marker_io(path);
+	if (auto held = io ? read_marker(*io) : std::nullopt) {
+		if (held->group == marker.group && held->member == marker.member && held->state == GroupMarker::State::live) {
+			// A retry: its entry and marker are written; the chain made whole.
+			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
+			return Placed::again;
+		}
+		if (held->state == GroupMarker::State::live || (groups_ != nullptr && groups_->holds(held->group))) {
+			return Placed::path;   // another replica's live marker, or a drop not finished
+		}
+		// A tombstone whose drop deleted the rows: the path is free.
+		io->remove(GROUP_MARKER);
+		io->sync_directory();
+		if (replicas_) {
+			replicas_->erase(held->group);   // after its marker, as a drop's last step
+		}
+	}
 	if (groups_ != nullptr && groups_->holds(marker.group)) {
-		throw engine::Error(engine::errc::corrupt, strings::format("The index {} would found group {:016x}, which the journal already holds with no marker here: it is not created", repr(path), marker.group));
+		return Placed::held;   // a row for G with no marker here
 	}
 	// L3: the entry is durable before the marker, so the marker never exists unlisted.
 	if (replicas_) {
@@ -1038,7 +1062,60 @@ DatabasePool::found(const std::string& path)
 		}
 	}
 	write_marker(*io, marker);
-	return marker;
+	return Placed::written;
+}
+
+
+task::task<DatabasePool::FoundAnswer>
+DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index)
+{
+	auto* records = this->records();
+	if (!groups_ || !replicas_ || index_io_ || records == nullptr) {
+		throw engine::Error(engine::errc::invalid, "A found needs the journal, the replica list, the index's own directory and the root's records");
+	}
+	IndexChores chores(*work_pool_);
+	auto answer = FoundAnswer::ok;
+	co_await chores.run(engine::ChoreClass::query, [&] {
+		// A retry: G's live marker is here, and nothing is read.
+		if (auto io = marker_io(path)) {
+			if (const auto held = read_marker(*io); held && held->state == GroupMarker::State::live && held->group == group &&
+				held->incarnation == incarnation && held->role == GroupMarker::Role::founder) {
+				place_replica(path, *held);
+				return;
+			}
+		}
+		// R1: only a record read at or past the caller's root index, naming G at its incarnation and this node a voter
+		// of the shard, founds; absent or another placement refuses `record`, and no answer (or a lagging one) `unknown`.
+		const auto read = records->read_index(std::string(unsharded_path(path).first));
+		if (read.outcome == cluster::RecordRead::Outcome::unknown || read.index < root_index) {
+			answer = FoundAnswer::unknown;
+			return;
+		}
+		const auto shard = shard_of(path);
+		if (read.outcome == cluster::RecordRead::Outcome::absent || shard >= read.shards.size() || read.shards[shard].group != group ||
+			read.shards[shard].incarnation != incarnation) {
+			answer = FoundAnswer::record;
+			return;
+		}
+		const auto& f = read.shards[shard];
+		GroupMarker marker;
+		marker.cluster = f.cluster;
+		marker.group = f.group;
+		marker.incarnation = f.incarnation;
+		marker.member = f.member;
+		switch (place_replica(path, marker)) {
+			case Placed::written:
+			case Placed::again:
+				break;
+			case Placed::path:
+				answer = FoundAnswer::path;
+				break;
+			case Placed::held:
+				answer = FoundAnswer::held;
+				break;
+		}
+	});
+	co_return answer;
 }
 
 
@@ -1063,42 +1140,18 @@ DatabasePool::join_replica(std::string path, GroupMarker joining, std::uint64_t 
 	}
 	auto answer = JoinAnswer::ok;
 	co_await chores.run(engine::ChoreClass::query, [&] {
-		auto io = marker_io(path);
-		if (auto held = io ? read_marker(*io) : std::nullopt) {
-			if (held->group == group && held->member == joining.member && held->state == GroupMarker::State::live) {
-				// A retry: its entry and marker are written; the chain made whole and the group stored again.
-				create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
-				groups_->keep({{group, joining.member}});
-				return;
-			}
-			if (held->state == GroupMarker::State::live || groups_->holds(held->group)) {
-				answer = JoinAnswer::path;   // another replica's live marker, or a drop not finished
-				return;
-			}
-			io->remove(GROUP_MARKER);
-			io->sync_directory();
-			replicas_->erase(held->group);
+		switch (place_replica(path, joining)) {
+			case Placed::written:
+			case Placed::again:
+				groups_->keep({{group, joining.member}});   // stored closed: the leader's first frame wakes it (L5)
+				break;
+			case Placed::path:
+				answer = JoinAnswer::path;
+				break;
+			case Placed::held:
+				answer = JoinAnswer::held;
+				break;
 		}
-		if (groups_->holds(group)) {
-			answer = JoinAnswer::held;   // a row for G with no marker here (found's `held`)
-			return;
-		}
-		// L3: the entry is durable before the marker, so the marker never exists unlisted.
-		replicas_->put({group, joining.member, ReplicaList::State::pending, path}, true);
-		try {
-			create_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
-		} catch (...) {
-			replicas_->erase(group);   // no marker was written
-			throw;
-		}
-		if (!io) {
-			io = marker_io(path);
-			if (!io) {
-				throw std::system_error(std::make_error_code(std::errc::no_such_file_or_directory), "The index's directory " + repr(path));
-			}
-		}
-		write_marker(*io, joining);
-		groups_->keep({{group, joining.member}});   // stored closed: the leader's first frame wakes it (L5)
 	});
 	co_return answer;
 }

@@ -54,6 +54,7 @@
 #include "color_tools.hh"                        // for color
 #include "database/handler.h"                    // for DatabaseHandler, committer_commit
 #include "database/pool.h"                       // for DatabasePool
+#include "database/shard_group.h"                // for GroupMarker, GroupMembership
 #include "database/replica_list.h"                // for ReplicaList::Damaged
 #include "engine/host_asio.h"                    // for engine::AsioHost
 #include "engine/strata/io_options.h"            // for engine::strata::posix_io_options
@@ -90,6 +91,7 @@
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
 #include "cluster/groups.h"                      // for cluster::Groups, cluster::LayoutRefused
+#include "cluster/replica_calls.h"               // for cluster::ReplicaCalls
 #include "cluster/server.h"                      // for cluster::Server
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
@@ -115,6 +117,76 @@
 #define CLUSTER_LABEL "cluster"
 
 // XAPIAND_LAG_PROBE=0 turns the loop probes off (to profile or measure without them).
+namespace {
+
+// D5's calls to this node's replicas (docs/design/shard-group-host/join-leave.md), each a task on the pool's control
+// loop; a step that throws answers the call `internal`.
+class PoolReplicas final : public cluster::ReplicaCalls {
+public:
+	using Outcome = cluster::rpc::ReplicaAnswer::Outcome;
+	PoolReplicas(DatabasePool& pool, std::uint64_t self, std::array<char, 16> cluster) : pool_(pool), self_(self), cluster_(cluster) { }
+
+	void found(cluster::rpc::FoundRequest r, Done done) override {
+		pool_.run_detached(answer(found_step(pool_, std::move(r)), std::move(done)));
+	}
+	void join(cluster::rpc::ReplicaJoinRequest r, Done done) override {
+		pool_.run_detached(answer(join_step(pool_, self_, cluster_, std::move(r)), std::move(done)));
+	}
+	void leave(cluster::rpc::LeaveRequest r, Done done) override {
+		pool_.run_detached(answer(leave_step(pool_, r), std::move(done)));
+	}
+
+private:
+	static task::task<void> answer(task::task<Outcome> step, Done done) {
+		std::optional<Outcome> out;
+		try {
+			out = co_await std::move(step);
+		} catch (const std::exception& exc) {
+			L_WARNING("A shard replica's call failed: {}", exc.what());
+		}
+		done(out);
+	}
+	static task::task<Outcome> found_step(DatabasePool& pool, cluster::rpc::FoundRequest r) {
+		using A = DatabasePool::FoundAnswer;
+		switch (co_await pool.found_replica(std::move(r.path), r.group, r.incarnation, r.root_index)) {
+			case A::ok: co_return Outcome::ok;
+			case A::path: co_return Outcome::path;
+			case A::held: co_return Outcome::held;
+			case A::record: co_return Outcome::record;
+			case A::unknown: break;
+		}
+		co_return Outcome::unknown;
+	}
+	static task::task<Outcome> join_step(DatabasePool& pool, std::uint64_t self, std::array<char, 16> cluster, cluster::rpc::ReplicaJoinRequest r) {
+		using A = DatabasePool::JoinAnswer;
+		GroupMarker joining;
+		joining.role = GroupMarker::Role::joiner;
+		joining.cluster = cluster;
+		joining.group = r.group;
+		joining.incarnation = r.incarnation;
+		joining.member = r.member;
+		GroupMembership membership{r.membership.index, std::move(r.membership.members), r.membership.next_incarnation};
+		switch (co_await pool.join_replica(std::move(r.path), joining, self, std::move(membership))) {
+			case A::ok: co_return Outcome::ok;
+			case A::path: co_return Outcome::path;
+			case A::held: co_return Outcome::held;
+			case A::member: break;
+		}
+		co_return Outcome::member;
+	}
+	static task::task<Outcome> leave_step(DatabasePool& pool, cluster::rpc::LeaveRequest r) {
+		co_await pool.leave_replica(r.group, r.member);
+		co_return Outcome::done;
+	}
+
+	DatabasePool& pool_;
+	std::uint64_t self_;
+	std::array<char, 16> cluster_;
+};
+
+}  // namespace
+
+
 static bool
 lag_probe_enabled()
 {
@@ -929,6 +1001,8 @@ XapiandManager::start_cluster()
 		cluster_server = std::make_unique<cluster::Server>(std::move(o));
 		cluster_server->start();
 		database_pool->set_records(&cluster_server->records());
+		replica_calls = std::make_unique<PoolReplicas>(*database_pool, cluster_server->node(), cluster_server->cluster());
+		cluster_server->set_replicas(replica_calls.get());
 	} catch (const cluster::LayoutRefused& exc) {
 		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
 		L_CRIT("{}", exc.what());
@@ -1193,6 +1267,7 @@ XapiandManager::join()
 	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains. It goes with
 	// the manager, so a drain's create or delete finds the root unanswered rather than gone.
 	if (cluster_server) {
+		cluster_server->set_replicas(nullptr);
 		cluster_server->stop();
 	}
 

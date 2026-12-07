@@ -368,6 +368,7 @@ struct RegisterRecords final : cluster::IndexRecords {
 		paths.insert(index);
 		return std::vector<cluster::Founding>(1);
 	}
+	cluster::RecordRead read_index(const std::string&) override { return {}; }
 	bool drop_index(const std::string&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
 };
@@ -544,6 +545,91 @@ void test_an_uncommitted_join_keeps_until_a_membership_passes_it() {
 		CHECK_FALSE(node.pool.replicas()->lookup(JOINED).has_value());
 		CHECK_FALSE(marker_at(node.pool, path).has_value());
 		CHECK_FALSE(node.pool.groups()->holds(JOINED));
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
+// The root's record as a founder reads it (R1): one read answer, set by the test.
+struct ReadRecords final : cluster::IndexRecords {
+	cluster::RecordRead answer;
+	int reads = 0;
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override { return std::nullopt; }
+	cluster::RecordRead read_index(const std::string&) override {
+		++reads;
+		return answer;
+	}
+	bool drop_index(const std::string&) override { return false; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::nullopt; }
+};
+
+// One shard's record naming `group` at incarnation 1 and this node a voter of it (or no voter, with `voter` false).
+cluster::RecordRead present_at(std::uint64_t index, std::uint64_t group, bool voter = true) {
+	cluster::Founding f;
+	f.cluster = LOCAL_CLUSTER;
+	f.voters = {NODE, 8, 9};
+	if (voter) {
+		f.group = group;
+		f.incarnation = 1;
+		f.member = NODE;
+	} else {
+		f.voters.clear();
+	}
+	return {cluster::RecordRead::Outcome::present, index, {f}};
+}
+
+using FoundAnswer = DatabasePool::FoundAnswer;
+
+// D5's found, the founder's table (join-leave.md): nothing is written before the root's record, read at or past the
+// caller's root index, names the group and this node a voter of the shard. An unknown or lagging read answers
+// `unknown`, an absent record or another placement `record`; then the entry and the marker, a retry answering ok with
+// no read, and a found of another group at the path refused `path`.
+void test_a_found_writes_nothing_until_the_record_names_it() {
+	const auto journal = fresh("journal_found");
+	const auto path = fresh("found");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		const auto found = [&] { return engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)); };
+		const auto nothing_written = [&] {
+			return !node.pool.replicas()->lookup(JOINED).has_value() && !marker_at(node.pool, path).has_value() && !node.pool.groups()->holds(JOINED);
+		};
+		CHECK(found() == FoundAnswer::unknown);   // no root answer
+		CHECK_TRUE(nothing_written());
+		records.answer = present_at(4, JOINED);   // a read behind the caller's index
+		CHECK(found() == FoundAnswer::unknown);
+		CHECK_TRUE(nothing_written());
+		records.answer = {cluster::RecordRead::Outcome::absent, 6, {}};
+		CHECK(found() == FoundAnswer::record);
+		CHECK_TRUE(nothing_written());
+		records.answer = present_at(6, JOINED + 1);   // another group placed
+		CHECK(found() == FoundAnswer::record);
+		records.answer = present_at(6, JOINED, false);   // this node no voter
+		CHECK(found() == FoundAnswer::record);
+		records.answer = present_at(6, JOINED);
+		records.answer.shards[0].incarnation = 2;   // another incarnation of the shard
+		CHECK(found() == FoundAnswer::record);
+		CHECK_TRUE(nothing_written());
+		records.answer = present_at(5, JOINED);
+		CHECK(found() == FoundAnswer::ok);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->member == NODE && listed->state == ReplicaList::State::pending && listed->path == path);
+		const auto marker = marker_at(node.pool, path);
+		CHECK_TRUE(marker && marker->group == JOINED && marker->member == NODE && marker->incarnation == 1 &&
+				   marker->role == GroupMarker::Role::founder && marker->state == GroupMarker::State::live);
+		// A retry finds its marker and reads nothing, even with no root answer.
+		const auto reads = records.reads;
+		records.answer = {};
+		CHECK(found() == FoundAnswer::ok);
+		CHECK_EQ(records.reads, reads);
+		// Another group's found at the same path: refused, the first kept.
+		records.answer = present_at(7, JOINED + 1);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED + 1, 1, 7)) == FoundAnswer::path);
+		CHECK_EQ(marker_at(node.pool, path)->group, JOINED);
+		node.pool.set_records(nullptr);
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
@@ -1236,6 +1322,7 @@ struct T1Records final : cluster::IndexRecords {
 		f.voters = {1};
 		return std::vector<cluster::Founding>{f};
 	}
+	cluster::RecordRead read_index(const std::string&) override { return {}; }
 	bool drop_index(const std::string&) override {
 		if (recorded) {
 			recorded = false;
@@ -1429,6 +1516,7 @@ int main(int argc, char** argv) {
 		{"test_a_rebuild_lists_a_data_directory_made_before_the_list", test_a_rebuild_lists_a_data_directory_made_before_the_list},
 		{"test_a_stale_leave_after_a_rejoin_keeps_the_new_member", test_a_stale_leave_after_a_rejoin_keeps_the_new_member},
 		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
+		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

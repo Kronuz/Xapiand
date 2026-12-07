@@ -29,7 +29,7 @@ run() {   # TARGET CASE
 
 case $name in
 	lt1-marker-first)      # L-T1: a found writes its marker before its `pending` entry
-		mutate src/database/pool.cc 's/\tif \(replicas_\) \{\n\t\treplicas_->put\(\{marker\.group, marker\.member, ReplicaList::State::pending, path\}, true\);\n\t\}\n(\ttry \{)/$1/; s/(\twrite_marker\(\*io, marker\);\n)(\treturn marker;)/$1\tif (replicas_) { replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true); }\n$2/' $'\tif (replicas_) {\n\t\treplicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);'
+		mutate src/database/pool.cc 's/\tif \(replicas_\) \{\n\t\treplicas_->put\(\{marker\.group, marker\.member, ReplicaList::State::pending, path\}, true\);\n\t\}\n(\ttry \{)/$1/; s/(\twrite_marker\(\*io, marker\);\n)(\treturn Placed::written;)/$1\tif (replicas_) { replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true); }\n$2/' $'\tif (replicas_) {\n\t\treplicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);'
 		run test_index_delete power_cut
 		;;
 	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry
@@ -73,6 +73,19 @@ case $name in
 		mutate src/cluster/membership_admission.cc 's/\tif \(since && \(by != from \|\| \(election != 0 && window != 0 && election != window\)\)\) \{\n\t\tsince\.reset\(\);\n\t\}\n//' 'since.reset();'
 		run cluster_test_membership retry
 		;;
+	dup-clock-reverted)    # M7 at Xapiand:d0a7e33b5's parent: one duplicate clock across leader elections
+		files="src/cluster/membership_admission.cc src/cluster/membership_admission.h src/cluster/membership_node.cc src/cluster/membership_node.h"
+		mkdir -p "$root/.scratch/mutant/reverted"
+		for f in $files; do cp "$f" "$root/.scratch/mutant/reverted/${f//\//_}"; done
+		trap 'for f in '"$files"'; do cp "$root/.scratch/mutant/reverted/${f//\//_}" "$root/$f"; done' EXIT
+		git show d0a7e33b5 -- $files | git apply -R || { echo "mutant $name not applied"; exit 126; }
+		run cluster_test_node restart_window
+		;;
+	replicas-unserved)     # D5: found, replica_join and leave not served
+		mutate src/cluster/replica_calls.cc 's/(void serve_replicas\(rpc::Service& service, std::function<ReplicaCalls\*\(\)> calls\) \{\n)/$1\treturn;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		perl -0ne 'exit(/calls\) \{\n\treturn;/ ? 0 : 1)' src/cluster/replica_calls.cc || { echo "mutant $name not applied"; exit 126; }
+		run cluster_test_rpc_methods replicas
+		;;
 	c2-start-stops)        # C2: a start stops at a `live` entry whose directory is gone
 		mutate src/database/pool.cc 's/(\t\tif \(e\.state == ReplicaList::State::live\) \{\n)(\t\t\tstored\.emplace_back)/$1\t\t\tif (!marker_io(e.path)) {\n\t\t\t\tthrow std::runtime_error("no directory at " + e.path);\n\t\t\t}\n$2/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
 		grep -qF 'no directory at' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
@@ -93,6 +106,14 @@ case $name in
 	jt3-leave-by-group)         # J-T3: a leave keyed by its group alone
 		mutate src/database/pool.cc 's/if \(!listed \|\| listed->member != member \|\| listed->state == ReplicaList::State::dropping\)/if (!listed || listed->state == ReplicaList::State::dropping)/' 'listed->member != member ||'
 		run test_index_delete stale_leave
+		;;
+	found-lagging-read)         # the founder's table: a record read behind the caller's root index founds
+		mutate src/database/pool.cc 's/ \|\| read\.index < root_index\) \{/) {/' '|| read.index < root_index) {'
+		run test_index_delete found_writes_nothing
+		;;
+	found-any-group)            # the founder's table: a record naming another group, or this node no voter, founds
+		mutate src/database/pool.cc 's/ \|\| read\.shards\[shard\]\.group != group \|\|\n/ ||\n/' 'read.shards[shard].group != group'
+		run test_index_delete found_writes_nothing
 		;;
 	*)
 		echo "unknown mutant $name"

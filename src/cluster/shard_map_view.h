@@ -88,12 +88,25 @@ struct Founding {
 	bool operator==(const Founding&) const = default;
 };
 
+// A pure read of an index's record at the root leader (shard-group-host R1): present, with per shard
+// what this node founds of it, or absent, each at the root index read; unknown (no leader, no answer,
+// a corrupt record) changes nothing.
+struct RecordRead {
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	Outcome outcome = Outcome::unknown;
+	std::uint64_t index = 0;      // present, absent: the root index read at
+	std::vector<Founding> shards;  // present's, in shard order
+	bool operator==(const RecordRead&) const = default;
+};
+
 class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
 	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node
 	// founds of it.
 	virtual std::optional<std::vector<Founding>> record_index(const std::string& index) = 0;
+	// Reads `index`'s record, never creating it.
+	virtual RecordRead read_index(const std::string& index) = 0;
 	// Deletes `index`'s record: true once none is left.
 	virtual bool drop_index(const std::string& index) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all).

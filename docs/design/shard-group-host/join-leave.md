@@ -2,8 +2,12 @@
 
 > Status: ACCEPTED (D192, 2026-12-07). BUILT, the replica's side in the pool (round 48):
 > `DatabasePool::join_replica`, `leave_replica`, `check_member` and `member_gone` (positive evidence (1)), with
-> J-T1 and J-T3 in tests/test_index_delete.cc; not built: the shard RPC methods, the founder's `record` check, the
-> coordinator's and the binding's tables, J-T2, T2, T3, T8; the leave row's ack waits for strata-leave-rows' pin
+> J-T1 and J-T3 in tests/test_index_delete.cc; the founder's side (round 50): `DatabasePool::found_replica`, its
+> `record` check on `IndexRecords::read_index` (R1's three outcomes), tested by
+> `test_a_found_writes_nothing_until_the_record_names_it`; the calls' codecs (`rpc_methods`), and `found`,
+> `replica_join` and `leave` served on every node (`src/cluster/replica_calls.*`, bound to the pool in manager.cc,
+> tested by cluster_rpc_methods_replicas). Not built: `members`, the founder's `create` with the record's voters (a
+> founder opens with itself alone, rf 1), the coordinator's and the binding's tables, J-T2, T2, T3, T8; the leave row's ack waits for strata-leave-rows' pin
 > (its seam is `drop_files`). How it works: docs/mechanisms/journal-durability.md, "The replica list". Before the
 > build: It expands D5 of
 > [shard-group-host.md](../shard-group-host.md) into lifecycle tables on both sides of each call,

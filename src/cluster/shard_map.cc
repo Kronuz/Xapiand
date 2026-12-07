@@ -308,6 +308,31 @@ read_of(const std::optional<rpc::PlacementAnswer>& a)
 	return {Outcome::present, a->root_index, std::move(r)};
 }
 
+// Per shard of `record`, what `self` founds of it: group 0 where the record names it no voter.
+std::vector<Founding>
+foundings_of(const sp::namespace_record& record, NodeId self)
+{
+	std::vector<Founding> out;
+	for (const auto& s : record.shards) {
+		Founding f;
+		for (const auto& m : s.members) {
+			if (m.node == self && m.role == sp::role::voter) {
+				f.group = s.group;
+				f.incarnation = s.incarnation;
+				f.member = self;
+			}
+			if (m.role == sp::role::voter) {
+				f.voters.push_back(m.node);
+			}
+		}
+		if (!f.group) {
+			f.voters.clear();
+		}
+		out.push_back(std::move(f));
+	}
+	return out;
+}
+
 }  // namespace
 
 
@@ -401,30 +426,28 @@ ShardMap::blocking(rpc::PlacementRequest request) const
 std::optional<std::vector<Founding>>
 ShardMap::record_index(const std::string& index)
 {
-	const auto a = blocking({rpc::PlacementRequest::Op::create, index, 1, 1});
-	const auto record = decoded(a);
+	const auto record = decoded(blocking({rpc::PlacementRequest::Op::create, index, 1, 1}));
 	if (!record) {
 		return std::nullopt;
 	}
-	std::vector<Founding> out;
-	for (const auto& s : record->shards) {
-		Founding f;
-		for (const auto& m : s.members) {
-			if (m.node == self_ && m.role == sp::role::voter) {
-				f.group = s.group;
-				f.incarnation = s.incarnation;
-				f.member = self_;
-			}
-			if (m.role == sp::role::voter) {
-				f.voters.push_back(m.node);
-			}
-		}
-		if (!f.group) {
-			f.voters.clear();
-		}
-		out.push_back(std::move(f));
+	return foundings_of(*record, self_);
+}
+
+
+RecordRead
+ShardMap::read_index(const std::string& index)
+{
+	using Outcome = membership::RootRead::Outcome;
+	const auto r = read_of(blocking({rpc::PlacementRequest::Op::record, index, 0, 0}));
+	switch (r.outcome) {
+		case Outcome::present:
+			return {RecordRead::Outcome::present, r.index, foundings_of(*r.record, self_)};
+		case Outcome::absent:
+			return {RecordRead::Outcome::absent, r.index, {}};
+		case Outcome::unknown:
+			break;
 	}
-	return out;
+	return {};
 }
 
 

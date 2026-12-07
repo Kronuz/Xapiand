@@ -510,6 +510,11 @@ class DatabasePool {
 	// A drop's deletion, in the open of `path` after its close: its `dropping` entry, its tombstone, then the files move
 	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
+	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. The same replica's live marker
+	// is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`; a row for
+	// the group with no marker refuses `held`; else its `pending` entry is durable before the chain and the marker (L3).
+	enum class Placed { written, again, path, held };
+	Placed place_replica(const std::string& path, const GroupMarker& marker);
 	// The steps past the tombstone: the move, then finish_moved.
 	void move_files(const std::string& path, std::uint64_t group);
 	void finish_moved(const std::string& path, std::uint64_t group);
@@ -633,6 +638,11 @@ public:
 	// so the leader's frames wake it. A retry answers as the first did. This node holding G as another member m0 joins
 	// only when `membership` attests m0 gone (member_gone), leaving m0 first; else it refuses `member`.
 	enum class JoinAnswer { ok, path, held, member };
+	// D5's found on a founder (join-leave.md, the founder's table): the replica of `group` at shard incarnation
+	// `incarnation` at `path`, once the root's record, read at or past `root_index`, names that group and this node a
+	// voter of the shard; else `record`, or `unknown` with no root answer, and nothing is written. A retry answers ok.
+	enum class FoundAnswer { ok, path, held, record, unknown };
+	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index);
 	task::task<JoinAnswer> join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership);
 	// D5's leave (the removed member's table): this node's replica of `group` leaves when it is `member`, as a drop of
 	// its index without the root's record; a stale member or no replica answers done with nothing changed.

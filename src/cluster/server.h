@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <array>       // for std::array
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint64_t
 #include <functional>  // for std::function
@@ -36,6 +37,8 @@
 #include "cluster/shard_map_view.h"  // for IndexRecords
 
 namespace cluster {
+
+class ReplicaCalls;  // cluster/replica_calls.h
 
 class Groups;
 
@@ -101,9 +104,12 @@ class Server {
 	void stop();  // idempotent
 
 	std::uint64_t node() const noexcept;
+	std::array<char, 16> cluster() const noexcept;  // the cluster's id, as its markers name it
 	// The root's index records, from any thread that is no loop: unanswered (false, nullopt) before
 	// start() and after stop().
 	IndexRecords& records() noexcept;
+	// D5's calls to this node's replicas (found, replica_join, leave) go to `calls` from now on; null refuses them.
+	void set_replicas(ReplicaCalls* calls) noexcept;
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 
   private:

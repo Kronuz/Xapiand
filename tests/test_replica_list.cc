@@ -143,6 +143,7 @@ struct Records final : cluster::IndexRecords {
 		paths.insert(index);
 		return std::vector<cluster::Founding>(1);
 	}
+	cluster::RecordRead read_index(const std::string&) override { return {}; }
 	bool drop_index(const std::string&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
 };

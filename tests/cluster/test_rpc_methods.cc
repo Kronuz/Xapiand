@@ -28,6 +28,7 @@
 //              their bodies; a malformed envelope is answered bad_request
 //   xapiand_cluster_test_rpc_methods [case]
 
+#include "cluster/replica_calls.h"
 #include "cluster/rpc_methods.h"
 #include "rpc_pair.h"
 #include "rpc_samples.h"
@@ -316,6 +317,79 @@ void test_wire() {
 	CHECK(bad->failure->text.find("lacks") != std::string::npos);
 }
 
+// D5's calls served (join-leave.md, "The calls"): found, replica_join and leave reach the ReplicaCalls set at the
+// call, each request whole and each outcome answered; none set answers unavailable, a step that fails internal, and a
+// malformed request bad_request before the calls see it.
+struct Calls final : cluster::ReplicaCalls {
+	std::mutex mutex;
+	std::vector<rpc::FoundRequest> founds;
+	std::vector<rpc::ReplicaJoinRequest> joins;
+	std::vector<rpc::LeaveRequest> leaves;
+	std::optional<rpc::ReplicaAnswer::Outcome> next = rpc::ReplicaAnswer::Outcome::ok;
+	void found(rpc::FoundRequest r, Done done) override {
+		std::lock_guard hold(mutex);
+		founds.push_back(std::move(r));
+		std::thread([done = std::move(done), a = next] { done(a); }).detach();  // answered from another thread
+	}
+	void join(rpc::ReplicaJoinRequest r, Done done) override {
+		std::lock_guard hold(mutex);
+		joins.push_back(std::move(r));
+		done(next);
+	}
+	void leave(rpc::LeaveRequest r, Done done) override {
+		std::lock_guard hold(mutex);
+		leaves.push_back(r);
+		done(next);
+	}
+};
+
+void test_replicas() {
+	Pair p;
+	std::atomic<cluster::ReplicaCalls*> current{nullptr};
+	cluster::serve_replicas(*p.service, [&] { return current.load(); });
+	p.start();
+	using O = rpc::ReplicaAnswer::Outcome;
+	const auto outcome = [&](rpc::Method m, std::string envelope) -> std::optional<O> {
+		auto c = p.unary(m, std::move(envelope));
+		CHECK(c->wait());
+		if (!c->done || c->failure) {
+			if (!c->done)
+				return std::nullopt;
+			std::printf("replicas: %s failed %s\n", std::string(rpc::name(m)).c_str(), std::string(rpc::name(c->failure->status)).c_str());
+			return std::nullopt;
+		}
+		return rpc::ReplicaAnswer::decode(c->reply.envelope).outcome;
+	};
+	const rpc::FoundRequest found{"twitter/.__1", 77, 3, 41};
+	const rpc::ReplicaJoinRequest join{"twitter/.__1", 77, 3, 5, {40, {{1, 2}, {4, 3}}, 5}};
+	const rpc::LeaveRequest leave{77, 4, 42};
+	// No calls set: unavailable.
+	auto none = p.unary(rpc::Method::found, found.encode());
+	REQUIRE(none->wait());
+	CHECK(none->failure && none->failure->status == rpc::Status::unavailable);
+	Calls calls;
+	current = &calls;
+	CHECK(outcome(rpc::Method::found, found.encode()) == O::ok);
+	calls.next = O::record;
+	CHECK(outcome(rpc::Method::found, found.encode()) == O::record);
+	calls.next = O::member;
+	CHECK(outcome(rpc::Method::replica_join, join.encode()) == O::member);
+	calls.next = O::done;
+	CHECK(outcome(rpc::Method::leave, leave.encode()) == O::done);
+	calls.next = std::nullopt;  // the step threw
+	auto failed = p.unary(rpc::Method::leave, leave.encode());
+	REQUIRE(failed->wait());
+	CHECK(failed->failure && failed->failure->status == rpc::Status::internal);
+	auto bad = p.unary(rpc::Method::replica_join, MsgPack({{"p", "a"}, {"g", 1}, {"c", 1}, {"n", 2}}).serialize());
+	REQUIRE(bad->wait());
+	CHECK(bad->failure && bad->failure->status == rpc::Status::bad_request);
+	std::lock_guard hold(calls.mutex);
+	CHECK((calls.founds == std::vector<rpc::FoundRequest>{found, found}));
+	CHECK((calls.joins == std::vector<rpc::ReplicaJoinRequest>{join}));
+	CHECK((calls.leaves == std::vector<rpc::LeaveRequest>{leave, leave}));
+	current = nullptr;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -323,7 +397,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"codec", test_codec}, {"malformed", test_malformed}, {"wire", test_wire}};
+	const Case cases[] = {{"codec", test_codec}, {"malformed", test_malformed}, {"wire", test_wire}, {"replicas", test_replicas}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

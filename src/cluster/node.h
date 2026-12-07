@@ -48,6 +48,7 @@
 #include "cluster/membership_node.h"  // for Membership
 #include "cluster/membership_root.h"  // for RootRecords
 #include "cluster/joins.h"              // for Joins
+#include "cluster/replica_calls.h"      // for ReplicaCalls
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
 #include "cluster/shard_map.h"        // for ShardMap
 
@@ -97,6 +98,8 @@ struct NodeOptions {
 	// empty, the boot is not admitted (tests of other mechanisms).
 	std::filesystem::path state;
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
+	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
+	std::function<ReplicaCalls*()> replicas;
 };
 
 class Node {

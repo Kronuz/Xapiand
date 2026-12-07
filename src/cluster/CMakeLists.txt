@@ -12,7 +12,7 @@ set(CLUSTER_SRC "${CMAKE_CURRENT_SOURCE_DIR}")
 # admission.h picks its calls by OPENSSL_VERSION_NUMBER).
 set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 
-add_library(xapiand_cluster_rpc STATIC "${CLUSTER_SRC}/rpc.cc" "${CLUSTER_SRC}/rpc_methods.cc")
+add_library(xapiand_cluster_rpc STATIC "${CLUSTER_SRC}/rpc.cc" "${CLUSTER_SRC}/rpc_methods.cc" "${CLUSTER_SRC}/replica_calls.cc")
 target_include_directories(xapiand_cluster_rpc PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_compile_features(xapiand_cluster_rpc PUBLIC cxx_std_20)
 target_link_libraries(xapiand_cluster_rpc PUBLIC consensus::transport msgpack::msgpack)

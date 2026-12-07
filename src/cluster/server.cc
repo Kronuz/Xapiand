@@ -159,6 +159,7 @@ struct Server::Impl {
 		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
 		n.boot = options.boot;
 		n.state = state;
+		n.replicas = [this] { return replicas.load(); };
 		try {
 			cluster = std::make_unique<Node>(*options.groups, std::move(n));
 		} catch (const std::exception& e) {
@@ -503,6 +504,13 @@ struct Server::Impl {
 			}
 			return out;
 		}
+		RecordRead read_index(const std::string& index) override {
+			auto out = at_node(RecordRead{}, [&](ShardMap& m) { return m.read_index(index); });
+			for (auto& f : out.shards) {
+				f.cluster = i.identity.cluster;
+			}
+			return out;
+		}
 		bool drop_index(const std::string& index) override {
 			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
 		}
@@ -511,6 +519,7 @@ struct Server::Impl {
 		}
 	};
 	Records records{*this};
+	std::atomic<ReplicaCalls*> replicas{nullptr};
 
 	void replace_marker() {
 		const auto open = state / "open";
@@ -578,8 +587,10 @@ void Server::stop() {
 }
 
 std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
+std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.cluster; }
 
 IndexRecords& Server::records() noexcept { return impl_->records; }
+void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
 
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();
