@@ -1004,6 +1004,13 @@ DatabasePool::marker_io(const std::string& path)
 }
 
 
+struct DatabasePool::Held {
+	std::optional<GroupMarker> marker;
+	bool torn = false;
+	bool listed = true;
+};
+
+
 GroupMarker
 DatabasePool::found(const std::string& path)
 {

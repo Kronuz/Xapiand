@@ -517,12 +517,8 @@ class DatabasePool {
 	// waited put is the found's one durability point, and the engine's directory comes last (L3, C1).
 	enum class Placed { written, again, path, held };
 	Placed place_replica(const std::string& path, const GroupMarker& marker);
-	// The marker at `path` through `io`, and whether the list names it there; an undecodable one is `torn`.
-	struct Held {
-		std::optional<GroupMarker> marker;
-		bool torn = false;
-		bool listed = true;
-	};
+	// The marker at `path` through `io`, and whether the list names it there; an undecodable one is `torn` (pool.cc).
+	struct Held;
 	Held held_marker(kronuz::journal::IO& io, const std::string& path);
 	// The IO a found stages its marker through: plain-mode syncs, which the list's waited put flushes (C1).
 	std::unique_ptr<kronuz::journal::IO> staging_io(const std::string& path);
