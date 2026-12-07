@@ -442,3 +442,5 @@ None: wire format and public behavior.
      in this quest's set; add the read there.
   5. tests/test_node.cc's arm64 fix (arm64-flakes, Xapiand:7001d656f: hold a turn over a write no autocommit refreshes)
      lands through this quest, since cluster holds that file: port it onto cluster's version of the test.
+- Lead (2026-12-07), msg-682: consensus-seeds-rate-flake-2 landed at consensus:0951180 (journal a2f10bf); it rides the
+  same next strata pin move as completion 718aa37, measured there.
