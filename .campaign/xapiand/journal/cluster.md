@@ -1,7 +1,11 @@
 # cluster: journal
 
-State: ready for review (step 4, round 44; code Xapiand:74db43bbf: B56 Q5, the three-outcome root read, D8's reconcile,
-T9a). ASan root cause in progress: probe 261206-224935-37c27d (rerun of 220956-4ca35b, timed out at 218 of 269).
+State: step 4, round 44: waiting on jobs (all 261206-) 225013-775d35 (A15 tests at Xapiand:28b90bd62, code 74db43bbf:
+reconcile, shard_map all cases with read, rpc_methods), mutants that must fail: 225016-4f5ce9 r9-unknown-as-absent,
+225021-ede6e8 r9-tombstone-named-by-leave-removed, 225024-0cf49d r9-unread-as-absent, 225028-98f5ad
+r1-read-unknown-as-absent; ASan probe 224935-37c27d (root cause of CI's test_index_delete throw, next step on its
+result); CI run 47763007394 at c9ad1bbbc (first Linux unit run since step 3). Not pushed past c9ad1bbbc: a push
+would cancel that run.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
