@@ -25,7 +25,7 @@
 # the SIGTERM, the stop held to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's
 # phases from the node's log (milliseconds): Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the
 # log's last line. BASE=<checkout> interleaves a run of that checkout's build before each of this one's (an A/B; only
-# this checkout's failures count). BUILD_ONLY=1 builds and exits, so a light job builds and a strict one times.
+# this checkout's failures count); FIRST=after runs this one's first in each pair. BUILD_ONLY=1 builds and exits, so a light job builds and a strict one times.
 # HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per run and restored. Exits 1 when a run fails.
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -57,9 +57,12 @@ s = s[:at] + """        def slow_put():   # one PUT in flight for 25 s, its body
                     c.sendall(bytes([b]))
                     time.sleep(1.0)
                 c.settimeout(120)
-                print(f"A3 the in-flight PUT answered {time.perf_counter() - stop_began:.1f} s after SIGTERM", c.recv(64).split(b"\\r\\n")[0], flush=True)
+                status = c.recv(64).split(b"\\r\\n")[0]
+                put_answered.append(time.perf_counter())
+                print(f"A3 the in-flight PUT answered {put_answered[0] - stop_began:.1f} s after SIGTERM", status, flush=True)
 
         stop_began = time.perf_counter() + 1.0
+        put_answered = []
         threading.Thread(target=slow_put, daemon=True).start()
         time.sleep(1.0)
 """ + s[at:]
@@ -68,7 +71,9 @@ sub("""            node.wait(timeout=20)
         except subprocess.TimeoutExpired:
             failures.append("the node did not stop within 20 s of SIGTERM")
 """, """            node.wait(timeout=45 + 35)
-            print(f"graceful stop: the node exited {node.returncode} in {time.perf_counter() - stop_began:.1f} s")
+            exited = time.perf_counter()
+            print(f"graceful stop: the node exited {node.returncode} in {exited - stop_began:.1f} s"
+                  + (f", {exited - put_answered[0]:.2f} s after the in-flight PUT answered" if put_answered else ""))
             if node.returncode != 0:
                 failures.append(f"the node's stop exited {node.returncode}")
         except subprocess.TimeoutExpired:
@@ -76,7 +81,7 @@ sub("""            node.wait(timeout=20)
         import re
         marks, last = {}, None
         for line in open(os.path.join(tmp, "node.log"), errors="replace"):
-            m = re.search(r"(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3})", line)
+            m = re.search(r"(\\d\\d):?(\\d\\d):?(\\d\\d)\\.(\\d{3})", line)
             if not m:
                 continue
             t = ((int(m[1]) * 60 + int(m[2])) * 60 + int(m[3])) + int(m[4]) / 1000
@@ -91,6 +96,9 @@ sub("""            node.wait(timeout=20)
             print(f"A3 stop phases: stop1 {s2 - s1:.3f} s, stop2 {s3 - s2:.3f} s, stop3 {s4 - s3:.3f} s, stop4 to the last line {last - s4:.3f} s")
         else:
             print("A3 stop phases: not found in the node log", sorted(marks))
+            lines = open(os.path.join(tmp, "node.log"), errors="replace").read().splitlines()
+            for line in lines[:3] + [l for l in lines if "Stop" in l][:6] + lines[-4:]:
+                print("A3 node log:", line[:200])
 """)
 open(p, "w").write(s)
 PY
@@ -108,14 +116,15 @@ run() {   # run DIR LABEL: one run of DIR's build and harness; nonzero when it f
 	git -C "$1" checkout -- harness/lua_bounds.py
 	echo "== $2 at $(git -C "$1" rev-parse --short=9 HEAD):"
 	grep -E "$ROW	" "$out.txt"
-	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/$ROW.log" | head -12
+	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/$ROW.log" | head -24
 	rm -rf -- "$out" "$out.txt"
 	return $rc
 }
 f=0 fb=0
 for i in $(seq "$RUNS"); do
+	[ "${FIRST:-before}" = after ] && { run "$HERE" "after, run $i" || f=$((f + 1)); }
 	[ -n "$BASE" ] && { run "$BASE" "before, run $i" || fb=$((fb + 1)); }
-	run "$HERE" "after, run $i" || f=$((f + 1))
+	[ "${FIRST:-before}" = after ] || { run "$HERE" "after, run $i" || f=$((f + 1)); }
 done
 [ -n "$BASE" ] && echo "$ROW before at $(git -C "$BASE" rev-parse --short=9 HEAD): failed $fb of $RUNS"
 echo "$ROW at $(git -C "$HERE" rev-parse --short=9 HEAD): failed $f of $RUNS"
