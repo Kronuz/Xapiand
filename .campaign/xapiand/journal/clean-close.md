@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review: T1 at Xapiand:7a88800e2 (cluster Xapiand:3fa467bb2 merged); targeted suites pass (261207-134859-47097e)
+State: waiting on jobs 261207-142525-33761d (A1,A2 plain), 261207-142529-df6732 (A1 fails-without), 261207-142532-2dfa52 (A2 fails-without), 261207-142625-ebf329 (A3 builds), 261207-142639-d8be38, 261207-142643-e7a481, 261207-142648-362e23 (A3 strict parts)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,17 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+000. Evidence round at Xapiand:91c6c73c5 (T1 + cluster Xapiand:3fa467bb2 merged at Xapiand:7a88800e2):
+   A1/A2 plain 261207-142525-33761d (the four cases, one by one); A1 fails-without 261207-142529-df6732 at the mutant
+   Xapiand:65ee857e9 (refs/probes/clean-close-a1-mutant: close_group always Close::now; `xapiand_test_pool
+   clean_close`, both A1 cases); A2 fails-without 261207-142532-2dfa52 (`bash tests/test_clean_close_mutant.sh`, its
+   build in the job's build step); `campaign verify clean-close --for A1,A2` queued nothing (build-test is CI's:
+   pushed). A3: Release builds 261207-142625-ebf329 (bench slot, head and the ref checkout at d44135cf6), then three
+   strict parts (strict caps a job at 10 min): 261207-142639-d8be38, 261207-142643-e7a481, 261207-142648-362e23,
+   each RUNS=2 interleaved pairs, before (d44135cf6) then after (head); their "A3 stop phases" lines are the
+   timings. When they end: fill Evidence, report the before/after phases. master moved 2 files (bottle action);
+   not merged (the lead's).
 
 00. 2026-12-07: the four A1/A2 tests had never run. Probes (unversioned jobs in this worktree: 261207-125124-e4c093,
    261207-125348-68ad39, 261207-133326-711ad5) found three test faults, all fixed at Xapiand:be6208f7c: ClosingNode
@@ -249,9 +260,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | none yet (tests at Xapiand:cf44692fd, not built) |
-| A2 | none yet (tests and mutant script at Xapiand:cf44692fd) |
-| A3 | before and after in one strict A/B job (Release; base Xapiand:d44135cf6, master's src), after the builds 261207-122142-3f4412 and 261207-122200-4500dc; not submitted |
+| A1 | 261207-142525-33761d (plain, head Xapiand:91c6c73c5), 261207-142529-df6732 (fails-without at Xapiand:65ee857e9): queued |
+| A2 | 261207-142525-33761d (plain), 261207-142532-2dfa52 (fails-without, strata's close loop skipped): queued |
+| A3 | strict A/B parts 261207-142639-d8be38, 261207-142643-e7a481, 261207-142648-362e23 (Release; before Xapiand:d44135cf6, after Xapiand:91c6c73c5), after build 261207-142625-ebf329: queued |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
