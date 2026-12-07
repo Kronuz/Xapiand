@@ -8394,6 +8394,19 @@
         "todo": "ec78398d"
       },
       "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; listed 15 min): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:58:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:58:26",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: raced-twins installed",
+      "id": "msg-654",
+      "notice": "skill installed 41a91d50580570090fedec6c2aca4335f8717530",
+      "text": "campaign skill: agent-campaign:41a91d5 installed here, 6 commits: agent-campaign:f1a26d1 raced-twins: a raced slot job is never reused or counted; agent-campaign:1ac5f8e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:8b5f54d raced-twins: evidence gaps, the hold hint and job show name a raced job; agent-campaign:a5aa24e Merge branch 'main' into quest/campaign-v3/raced-twins; agent-campaign:1226b30 raced-twins: race_of lists past a frozen read; a raced fails-without job counts nothing; agent-campaign:41a91d5 test_campaigns: the slow test's pid file appears only once written"
     }
   ],
   "pins": [
