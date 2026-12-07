@@ -18838,6 +18838,8 @@
     "fst-neon-label": {
       "accepted": {},
       "after": [],
+      "base": "f1cdc77e0b84a34ffd0bebdc748ee503bfd76d06",
+      "branch": "quest/xapiand/fst-neon-label",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -18852,6 +18854,7 @@
         "README.md",
         "ARCHITECTURE.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/fst-neon-label",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -18859,9 +18862,10 @@
       "provides": [],
       "repo": "../fst",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "fst: NEON label search on arm64",
-      "updated": "2026-12-06T21:56:48"
+      "updated": "2026-12-06T21:56:54",
+      "worktree": "../fst-wt/xapiand/fst-neon-label"
     },
     "fuzz-cpu-hour": {
       "accepted": {},
