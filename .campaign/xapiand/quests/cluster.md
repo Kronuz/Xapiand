@@ -455,3 +455,7 @@ None: wire format and public behavior.
   cleanup moves to that write (clean-close's named gap). The test writes one entry after the reopen and then asserts
   both checks as before: the reopened group applied that entry and no open chunked command outlived it. It must still
   fail with the cleanup removed (a mutant).
+- Lead (2026-12-07), round 51 (Xapiand:3fa467bb2): B51's pin head 5db141bd1 passes 189 of 189 locally. D5's founder
+  marker carries the founding voters (1942f38b0). `members` waits on Detent's committed-membership read in consensus
+  (asked by message), and is never served from the latest configuration meanwhile. C1's master rows are complete
+  (full ×64: 12.7–13.7/s at master against 6.18–6.77/s at head, 2.0×); the cost split decides the fix.
