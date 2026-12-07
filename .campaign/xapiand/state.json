@@ -8758,6 +8758,21 @@
         "todo": "40d23177"
       },
       "text": "to do, critical path first:\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T08:38:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T08:38:23",
+      "by": "campaign",
+      "closed": "resumed: its contributor is fixing the TSan race's second round (CI 47857462441 failed linux-tsan at 4e1527b4)",
+      "id": "msg-681",
+      "settles": {
+        "todo": "41cd006f"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-close-mode (its journal waits on jobs 261207-074331-1980c0 and 261207-074301-681374, which passed 40 min ago; new): `campaign status strata-close-mode`, read them, or park it with a reason"
     }
   ],
   "pins": [
