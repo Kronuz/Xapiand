@@ -8170,6 +8170,21 @@
         "todo": "6c1e2ee5"
       },
       "text": "to do, critical path first:\ntodo: resume term-time-range (nothing moved it for 72 min: working; new): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:30:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:30:36",
+      "by": "campaign",
+      "closed": "both wait on CI; land after the pin bump's suite",
+      "id": "msg-639",
+      "settles": {
+        "todo": "839fae50"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-ci-diagnostics (nothing moved it for 83 min: working; new): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 83 min: working; listed 11 min): `campaign status term-time-range`, or park it with a reason"
     }
   ],
   "quests": {
