@@ -65,6 +65,7 @@
 #include "database/flags.h"
 #include "database/index_delete.h"
 #include "database/pool.h"
+#include "database/replica_list.h"
 #include "database/shard.h"
 #include "database/shard_group.h"
 #include "engine/document.h"
@@ -126,6 +127,7 @@ std::string fresh(const char* name) {
 	std::string path = std::string("index_delete_") + name + ".db";
 	fs::remove_all(path);
 	fs::remove_all(path + ".deleted");
+	fs::remove_all(path + ".replicas");
 	return path;
 }
 
@@ -234,6 +236,7 @@ void test_a_drop_then_a_create_starts_empty_after_a_restart() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 }
 
@@ -250,6 +253,7 @@ void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
 	for (std::size_t at = 0; at <= STEPS.size(); ++at) {
 		fs::remove_all(journal);
 		fs::remove_all(journal + ".deleted");
+		fs::remove_all(journal + ".replicas");
 		fs::remove_all(path);
 		fs::remove(group_file);
 		std::fflush(nullptr);
@@ -268,6 +272,9 @@ void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
 					std::fprintf(stderr, "  FAIL: step %zu is %.*s, not %.*s\n", step, static_cast<int>(name.size()), name.data(), static_cast<int>(STEPS[step].size()), STEPS[step].data());
 					std::_Exit(3);
 				}
+				// A concurrent found's batch can write any queued record at any step (L3): the worst case is each one
+				// durable as soon as it is queued.
+				node.pool.replicas()->flush();
 				if (step++ == at) {
 					std::fflush(nullptr);
 					::raise(SIGKILL);
@@ -301,6 +308,9 @@ void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
 			}
 			CHECK_TRUE(dropped_empty(journal));
 			CHECK_FALSE(fs::exists(fs::path(path) / "strata"));
+			// L-T1: the drop ran to its end: no tombstone is left, and the list holds no entry of the group.
+			CHECK_FALSE(fs::exists(fs::path(path) / GROUP_MARKER));
+			CHECK_FALSE(node.pool.replicas()->lookup(old).has_value());
 			check_new(node.pool, path, old);
 			Shard shard = use(node.pool, path);
 			engine::sync_wait(shard.add_document(make("Knew", "after")));
@@ -314,8 +324,41 @@ void test_a_drop_killed_at_each_step_leaves_all_or_nothing() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 	fs::remove(group_file);
+}
+
+// C2 (D192): a start whose `live` entry has no directory (removed by hand) keeps going, since it reads no live marker;
+// that index's open fails naming its path, and the other indexes serve.
+void test_a_start_keeps_going_past_an_index_removed_by_hand() {
+	const auto journal = fresh("journal_c2");
+	const auto gone = fresh("c2_gone");
+	const auto kept = fresh("c2_kept");
+	{
+		Server node(journal);
+		fill(node.pool, gone);
+		fill(node.pool, kept);
+	}
+	fs::remove_all(gone);
+	{
+		Server node(journal);
+		CHECK_EQ(doc_count(node.pool, kept), 5u);
+		std::string reason;
+		try {
+			pin(node.pool, gone, OPEN);
+		} catch (const engine::Error& error) {
+			reason = error.description();
+		}
+		CHECK_NE(reason.find(gone), std::string::npos);
+		if (reason.find(gone) == std::string::npos) {
+			std::fprintf(stderr, "  the open of the removed index answered %s\n", reason.empty() ? "nothing" : reason.c_str());
+		}
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(kept);
 }
 
 // A missing index is not found, before and after a drop, and nothing is made for it.
@@ -336,6 +379,7 @@ void test_a_missing_index_is_not_found() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 }
 
@@ -372,6 +416,7 @@ void test_deleting_a_parent_keeps_its_nested_index() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(parent);
 }
 
@@ -393,6 +438,7 @@ void test_a_sharded_index_leaves_no_directory() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 }
 
@@ -420,6 +466,7 @@ void test_a_drop_waits_for_its_holders() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 }
 
@@ -447,6 +494,7 @@ void test_a_nested_strata_index_is_not_created() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(parent);
 	fs::remove_all("strata");
 }
@@ -479,6 +527,7 @@ void test_a_path_being_deleted_is_not_created() {
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 	fs::remove_all(path + "x");
 }
@@ -849,6 +898,7 @@ void test_a_start_resumes_no_delete_from_a_torn_intent() {
 	CHECK_TRUE(steps.empty());
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
 }
 
@@ -925,6 +975,19 @@ struct PowerCut {
 		}
 		return std::make_unique<fl::io>(*fs, p);
 	}
+	// The replica list's directory, made durable once: a power cut drops its unsynced entries as it does a marker's.
+	std::shared_ptr<kronuz::journal::IO> list_io(const std::string& p) {
+		{
+			std::lock_guard<std::mutex> lk(mutex);
+			if (!dirs.contains(p)) {
+				fs::create_directories(p);
+				fs->make_directory(p);
+				fl::io(*fs, "").sync_directory();
+				dirs[p] = true;
+			}
+		}
+		return std::make_shared<fl::io>(*fs, p);
+	}
 	// Power loss: only synced names and bytes survive, and the disk follows the model.
 	void crash() {
 		for (auto it = dirs.begin(); it != dirs.end();) {   // what the pool removed or moved away is gone
@@ -996,6 +1059,7 @@ struct T1Records final : cluster::IndexRecords {
 void attach(DatabasePool& pool, PowerCut& cut, T1Records& records) {
 	pool.set_records(&records);
 	pool.set_marker_io([&cut](const std::string& p) { return cut.marker_io(p); });
+	pool.set_replica_io([&cut](const std::string& p) { return cut.list_io(p); });
 	pool.directory_ops = {
 		[&cut](const std::string& p) { return cut.exists(p); },
 		[&cut](const std::string& p) { cut.make(p); },
@@ -1018,6 +1082,30 @@ std::pair<std::uint64_t, std::size_t> found_at(DatabasePool& pool, const std::st
 	return {0, 0};
 }
 
+// L-T1 (start-store.md, L3, L4): after a start, the marker at `path` is listed, `live` for a live marker and `dropping`
+// for a tombstone the start could not finish; and the list holds no entry in flight a start would have settled.
+void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, const char* what, std::uint64_t at) {
+	std::optional<GroupMarker> marker;
+	if (auto marker_dir = cut.marker_io(path)) {
+		marker = read_marker(*marker_dir);
+	}
+	bool listed = true;
+	if (marker) {
+		const auto entry = pool.replicas()->lookup(marker->group);
+		const auto state = marker->state == GroupMarker::State::live ? ReplicaList::State::live : ReplicaList::State::dropping;
+		listed = entry && entry->path == path && entry->state == state;
+	}
+	bool settled = true;
+	pool.replicas()->for_each([&](const ReplicaList::Entry& e) {
+		settled = settled && e.state != ReplicaList::State::pending && (e.state != ReplicaList::State::live || (marker && marker->group == e.group));
+	});
+	CHECK_TRUE(listed);
+	CHECK_TRUE(settled);
+	if (!listed || !settled) {
+		std::fprintf(stderr, "  %s, cut at %llu: the marker (%s) and the list disagree after the start\n", what, static_cast<unsigned long long>(at), marker ? (marker->state == GroupMarker::State::live ? "live" : "a tombstone") : "none");
+	}
+}
+
 // T1 (shard-group-host D3, R6; the crash table's found, create, close and drop rows): a power cut at each marker and
 // directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
 // chain before the group's row, so the retried create founds the record's group, and a committed write survives
@@ -1031,6 +1119,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 	const auto clean = [&] {
 		fs::remove_all(journal);
 		fs::remove_all(journal + ".deleted");
+		fs::remove_all(journal + ".replicas");
 		fs::remove_all(root);
 	};
 	std::uint64_t points = 0;
@@ -1055,6 +1144,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.crash();
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
+			check_listed(node.pool, cut, path, "create", at);
 			const auto [group, docs] = found_at(node.pool, path, "create", at);
 			CHECK_EQ(group, 42u);
 			if (!cut_off) {
@@ -1096,6 +1186,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		}
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
+			check_listed(node.pool, cut, path, "drop", at);
 			bool whole = false;
 			try {
 				CHECK_EQ(doc_count(node.pool, path), 5u);
@@ -1144,6 +1235,7 @@ int main(int argc, char** argv) {
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
+		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

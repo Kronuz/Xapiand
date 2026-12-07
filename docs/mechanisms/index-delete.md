@@ -16,9 +16,9 @@ left to replay into it.
 ```
  drop(key):  pin ─▶ drops_[key] = group ─▶ hand the pin back (replace close) ─▶ pin again
  the close:  holders drain ─▶ commit ─▶ group closes (checkpoint, closed in the journal) ─▶ index closes
- the open:   resolve(key) finds drops_[key] ─▶ note <journal>.deleted/<group>.drop ─▶ tombstone <key>/group
+ the open:   resolve(key) finds drops_[key] ─▶ put dropping (replica list) ─▶ tombstone <key>/group
              ─▶ move <key>/strata to <journal>.deleted/<group> ─▶ Host::delete_group ─▶ remove the moved files
-             ─▶ remove the tombstone, rmdir <key> if empty ─▶ remove the note ─▶ index_not_created
+             ─▶ remove the tombstone, rmdir <key> if empty ─▶ erase (replica list) ─▶ index_not_created
 ```
 
 The drop hands its pin back as a fenced holder does (`catalog::reopen`): new pins wait, the other
@@ -43,30 +43,29 @@ delete. The node's own indexes (`.xapiand/...`) have no record.
 
 ## The decision and the atomic step
 
-The drop's note, `<journal>.deleted/<group>.drop` (the index's path and a newline, written as the marker is: a
-synced temporary file renamed over the name, the directory synced), goes first, so a start can find the drop.
-The tombstone (the marker's state `dropped`, D3 in `docs/design/shard-group-host.md`) decides the drop: from it
+The drop's `dropping` entry in the replica list (`<journal>.replicas`, docs/design/shard-group-host/start-store.md,
+L3 and L8) is durable first, so a start finds the drop without listing a directory. The tombstone (the marker's state `dropped`, D3 in `docs/design/shard-group-host.md`) decides the drop: from it
 on, the index never opens again, and a start finishes the drop. Moving the index's `strata` directory out of its
 path (one `rename`, then both directories synced) is the one atomic step on the files. A path on another volume
-than `<journal>.deleted` is refused before the note.
+than `<journal>.deleted` is refused before the entry.
 
 | Killed at | On disk | The next start |
 |---|---|---|
-| `begin`, `closed` | the index whole, its group closed; maybe the note | serves it; removes the note; the client's retry deletes it |
-| `tombstoned` | the note, the tombstone, the files at the path | moves the files, deletes the group and the files, the tombstone, then the note |
-| `moved` | the note, the tombstone, the files in `<journal>.deleted/<group>` | deletes the group and the files, the tombstone, then the note |
-| `group deleted` | the files there, no group | removes the files, the tombstone, then the note |
-| `files removed` | the note, the tombstone | removes the tombstone, then the note |
-| `removed` | nothing of it | nothing |
+| `begin`, `closed` | the index whole, its group closed; maybe `dropping` | serves it; `dropping` with a live marker turns `live`; the client's retry deletes it |
+| `tombstoned` | `dropping`, the tombstone, the files at the path | moves the files, deletes the group and the files, the tombstone, then the entry |
+| `moved` | `dropping`, the tombstone, the files in `<journal>.deleted/<group>` | deletes the group and the files, the tombstone, then the entry |
+| `group deleted` | the files there, no group | removes the files, the tombstone, then the entry |
+| `files removed` | `dropping`, the tombstone | removes the tombstone, then the entry |
+| `removed` | `dropping` unless a later batch wrote its `erase` | `erase` (no marker) |
 
-`set_groups` runs `finish_drops` before the first open: each note is finished as the table says
-(`finish_noted`), then each `<group>` directory no note named. The note's path is touched only when its marker
-names the note's group, and a live marker there means the tombstone never became durable: the index is whole and
-only the note goes. A note's temporary file (`.drop.tmp`) is a note never published, whose drop wrote no
-tombstone: it is removed. The group goes before the files, so no start meets a closed group without its index
+`set_groups` reads the list before the first open (`start_replicas`, L4): each `dropping` entry is checked
+against its marker. A tombstone naming its group is finished as the table says (`finish_tombstoned`); a live marker
+there means the tombstone never became durable: the index is whole and the entry turns `live`; no marker, or
+another group's, erases the entry. The erase goes after the marker and the empty directories, unwaited: a crash
+that loses it leaves `dropping` with no marker, which the next start erases. The group goes before the files, so no start meets a closed group without its index
 directory's files in hand, and an index whose group is gone is never at its path (an index there whose journal
 lacks its group refuses to open, `refuse_without_journal`). A group still open in the journal (its close failed)
-keeps its files and the note until a later start finds it closed.
+keeps its files, its tombstone and its `dropping` entry until a later start finds it closed.
 
 A client's retried drop after such a start finds no index (`not_found`), as after a drop that ended.
 
@@ -186,8 +185,7 @@ One counter per cache, not per key: a delete is rare and a refused insert costs 
 ### The reserved segment
 
 `strata` past the first segment of an index path is the engine's own directory of the index above
-it. `index_path::reserved` answers it: a start's registration (`indexes_under`) does not record it, the
-view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
+it. `index_path::reserved` answers it: the view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
 to create it, for every other creator.
 
 ## Limits
@@ -199,4 +197,3 @@ to create it, for every other creator.
 - An entered write (a foreign schema's save into an index before the request's own) may join a
   delete that awaits its index, so a steady stream of them delays that delete.
 - A restore from the command line (`--restore`) takes no gate.
-- `indexes_under` in `src/database/pool.cc` keeps its own copy of the `strata` rule.

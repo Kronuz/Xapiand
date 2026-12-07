@@ -1,6 +1,9 @@
 # The replica list: what a start reads instead of a walk (D6's start store, R76, R77)
 
-> Status: DESIGN CHECK (step 5, 2026-12-07), before any code. It gives D6 of
+> Status: ACCEPTED (D192, 2026-12-07); L1-L8 BUILT (`src/database/replica_list.{h,cc}`, the pool's wiring; how it
+> works: docs/mechanisms/journal-durability.md, "The replica list"). Q6 (a), Q7 waits for the owner, Q8 (b): the
+> offline rebuild is not built yet. The list's directory is `<journal>.replicas` (`.xapiand/groups.replicas`),
+> named as the dropped directory is, so every journal has its own. Before the build: It gives D6 of
 > [shard-group-host.md](../shard-group-host.md) its start store, which S3, S5 and T10 of
 > [reconcile.md](reconcile.md) need (Q4), and the wake's group-to-path lookup (R77). Lines cite
 > Xapiand:7a963cd2b, journal:cf2bebb (the pin), strata:a16bd14. Measured numbers are jobs, named in
@@ -8,7 +11,7 @@
 
 ## Summary
 
-A node keeps one durable list of its replicas, `.xapiand/replicas`: for each group it holds, the
+A node keeps one durable list of its replicas, `.xapiand/groups.replicas`: for each group it holds, the
 member incarnation, a state and the index path. Start reads it with one sequential read and knows
 every replica without listing a directory. It stores each in the transport (`Groups::keep`,
 `groups.h:138`), hands the reconcile its replicas (`reconcile.h`'s `Replica`), and a frame for a
@@ -29,7 +32,7 @@ walk would need on top) never begins.
 
 **L1. A journal, its owned backend, in its own directory.** The list is a `kronuz::journal::Journal`
 (journal's README: batches durable on return, checkpoint generations, a torn tail cut at recovery,
-fail-closed on corruption) on a `PosixIO` over `.xapiand/replicas` with
+fail-closed on corruption) on a `PosixIO` over `.xapiand/groups.replicas` with
 `engine::strata::posix_io_options()` (`io_options.h`, D177's flush). Batches carry the changes;
 a checkpoint carries the whole list.
 *Not chosen:*

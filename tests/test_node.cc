@@ -69,6 +69,9 @@
 #include "database/lock.h"
 #include "engine/query.h"
 #include "database/pool.h"
+#include "database/replica_list.h"
+#include "completion/posix.h"
+#include "engine/strata/io_options.h"
 #include "database/schemas_lru.h"
 #include "database/shard.h"
 #include "cluster/groups.h"         // for cluster::Groups
@@ -1454,8 +1457,9 @@ static void test_a_kill_during_create_leaves_the_records_consistent() {
 	}
 }
 
-// B35 (d): indexes on disk from before the root's records (made by hand here) register at the start. The first start
-// is killed after its fifth registration; the restart registers the rest, each once, and the root then records them all.
+// B35 (d), L7: indexes the replica list holds and the root lacks (both made by hand here) register at the start, from
+// the list. The first start is killed after its fifth registration; the restart registers the rest, each once, and the
+// root then records them all.
 static const char* const register_dir = "node_register_data";
 
 [[noreturn]] static void register_child(const char* log_path, int kill_after, const char* count_path) {
@@ -1488,11 +1492,21 @@ static const char* const register_dir = "node_register_data";
 
 static void test_a_kill_during_registration_registers_every_index_after_the_restart() {
 	std::filesystem::remove_all(register_dir);
-	for (int i = 0; i < 20; ++i) {
-		std::filesystem::create_directories(std::string(register_dir) + "/reg/i" + std::to_string(i) + "/strata");
-		if (i % 4 == 0) {
-			std::filesystem::create_directories(std::string(register_dir) + "/reg/i" + std::to_string(i) + "/sub/.__1/strata");
+	{
+		const auto list_dir = std::string(register_dir) + "/.xapiand/groups.replicas";
+		std::filesystem::create_directories(list_dir);
+		ReplicaList list(std::make_shared<kronuz::journal::PosixIO>(list_dir, engine::strata::posix_io_options()), list_dir);
+		std::uint64_t group = 1;
+		for (int i = 0; i < 20; ++i) {
+			const auto index = "reg/i" + std::to_string(i);
+			std::filesystem::create_directories(std::string(register_dir) + "/" + index + "/strata");
+			list.put({group++, 1, ReplicaList::State::live, index}, false);
+			if (i % 4 == 0) {
+				std::filesystem::create_directories(std::string(register_dir) + "/" + index + "/sub/.__1/strata");
+				list.put({group++, 1, ReplicaList::State::live, index + "/sub/.__1"}, false);
+			}
 		}
+		list.flush();
 	}
 	const char* count_path = "node_register.count";
 	std::filesystem::remove(count_path);

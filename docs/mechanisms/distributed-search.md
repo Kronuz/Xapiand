@@ -91,7 +91,7 @@ loops, implemented by `ShardMap` and served by `cluster::Server::records()`:
 | Root does not answer a create | same | nothing | the directory made for it is removed; the request answers 503 |
 | Index deleted | `DatabasePool::drop`, before the index's files go | `drop`: deletes the record; none there is done | not listed; a nested index's own record stays |
 | Root does not answer a delete | same | nothing | the delete answers 503; its intent runs again at the next start |
-| Start | `XapiandManager::register_indexes`, before the HTTP listeners open | `create` for each index on disk with no record (from before the records, or a kill between a directory and its record); retried 30 s while there is no leader | every index on disk listed |
+| Start | `XapiandManager::register_indexes`, before the HTTP listeners open | `create` for each index the replica list holds `live` with no record (L7: the list, never a walk of the data directory); retried 30 s while there is no leader | every listed index recorded |
 | Pattern | `expand_paths`, in a query chore | `paths` for each pattern's literal prefix (one read for prefixes that extend another), at most `--max-search-indexes` + 1 names | `index_pattern::expand` matches them; names with a `.` segment (the node's own) are never listed |
 
 Every node goes through the root, a cluster of one included: a founder before its first token runs

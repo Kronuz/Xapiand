@@ -54,6 +54,7 @@
 #include "color_tools.hh"                        // for color
 #include "database/handler.h"                    // for DatabaseHandler, committer_commit
 #include "database/pool.h"                       // for DatabasePool
+#include "database/replica_list.h"                // for ReplicaList::Damaged
 #include "engine/host_asio.h"                    // for engine::AsioHost
 #include "engine/strata/io_options.h"            // for engine::strata::posix_io_options
 #include "engine/sync.h"                         // for engine::sync_wait
@@ -308,6 +309,10 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 	cluster_groups = std::make_unique<cluster::Groups>(".xapiand/groups", 1, engine::strata::posix_io_options());
 	try {
 		database_pool->set_groups(*cluster_groups);
+	} catch (const ReplicaList::Damaged& exc) {
+		// Q8: the node stops naming the list; nothing walks the data directory at a start.
+		L_CRIT("{}: the node does not start", exc.what());
+		throw SystemExit(EX_DATAERR);
 	} catch (const std::exception& exc) {
 		struct rlimit fsize {};
 		const bool limited = ::getrlimit(RLIMIT_FSIZE, &fsize) == 0 && fsize.rlim_cur != RLIM_INFINITY;
@@ -984,8 +989,8 @@ XapiandManager::setup_node_task()
 }
 
 
-// The indexes on disk the root holds no record of register before the node serves (docs/mechanisms/distributed-search.md,
-// "Patterns from the root"), retried while the root has no leader, for 30 s at most.
+// The indexes the replica list holds that the root has no record of register before the node serves
+// (docs/mechanisms/distributed-search.md, "Patterns from the root"), retried while the root has no leader, for 30 s at most.
 task::task<void>
 XapiandManager::register_indexes()
 {
@@ -997,11 +1002,11 @@ XapiandManager::register_indexes()
 		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
 		for (;;) {
 			try {
-				if (database_pool->register_indexes(Endpoint::cwd)) {
+				if (database_pool->register_indexes()) {
 					return;
 				}
 			} catch (const std::exception& exc) {
-				L_ERR("The indexes on disk could not be listed to register them with the root: {}", exc.what());
+				L_ERR("The replica list could not be read to register its indexes with the root: {}", exc.what());
 				return;
 			}
 			if (std::chrono::steady_clock::now() >= until || atom_sig.load() != 0) {

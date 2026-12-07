@@ -311,6 +311,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		try {
 			group_->group.open_blocking();
 			group_->stored();
+			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
 			// P_b > P_H) and tore the group down: nothing was written, and every open refuses the same way.

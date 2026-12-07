@@ -60,6 +60,7 @@
 #include "database/handler.h"
 #include "database/lock.h"
 #include "database/pool.h"
+#include "database/replica_list.h"
 #include "pool_support.h"
 #include "database/shard.h"
 #include "cluster/groups.h"                 // for cluster::Groups
@@ -145,6 +146,7 @@ std::string fresh_name(const char* name) {
 std::string fresh(const char* name) {
 	std::string path = std::string("pool_test_") + name + ".db";
 	std::filesystem::remove_all(path);
+	std::filesystem::remove_all(path + ".replicas");   // a journal's replica list
 	return path;
 }
 
@@ -1694,8 +1696,9 @@ void chore_dropped_by_its_resume() {
 #endif
 
 // A chore is over for its owner when its task resumes: the owner may drop the chores then, while the worker is still leaving.
-// Registration records the indexes on disk the root lacks, but for one whose delete a start resumed (its gate held):
-// that delete drops the record before the files, so recording it beside the delete would outlive the index.
+// Registration records the indexes the replica list holds live and the root lacks (L7), but for one whose delete a
+// start resumed (its gate held): that delete drops the record before the files, so recording it beside the delete would
+// outlive the index. An entry in flight registers nothing.
 void test_registration_skips_an_index_being_deleted() {
 	struct Records final : cluster::IndexRecords {
 		std::set<std::string> paths;
@@ -1711,24 +1714,30 @@ void test_registration_skips_an_index_being_deleted() {
 			return out;
 		}
 	};
-	const auto root = fresh("register");
-	std::filesystem::create_directories(root + "/kept/strata");
-	std::filesystem::create_directories(root + "/gone/strata");
-	std::filesystem::create_directories(root + "/kept/inner/.__0");
+	const auto journal = fresh("register_journal");
 	Records records;
 	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		auto& list = *pool.replicas();
+		list.put({1, 1, ReplicaList::State::live, "kept"}, true);
+		list.put({2, 1, ReplicaList::State::live, "gone"}, true);
+		list.put({3, 1, ReplicaList::State::live, "kept/inner/.__0"}, true);
+		list.put({4, 1, ReplicaList::State::live, "kept/inner/.__1"}, true);
+		list.put({5, 1, ReplicaList::State::pending, "flight"}, true);
+		list.put({6, 1, ReplicaList::State::live, ".local"}, true);
 		pool.set_records(&records);
 		{
 			auto gate = pool.gates().claim("gone");
-			CHECK_TRUE(pool.register_indexes(root));
+			CHECK_TRUE(pool.register_indexes());
 			CHECK((records.paths == std::set<std::string>{"kept", "kept/inner"}));
 		}
-		CHECK_TRUE(pool.register_indexes(root));
+		CHECK_TRUE(pool.register_indexes());
 		CHECK((records.paths == std::set<std::string>{"gone", "kept", "kept/inner"}));
 		pool.set_records(nullptr);
 	}
-	std::filesystem::remove_all(root);
+	fresh("register_journal");
 }
 
 void test_a_detached_task_may_block_once_the_control_is_gone() {

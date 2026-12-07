@@ -83,6 +83,7 @@ class IndexPin;
 namespace cluster { class Groups; }
 struct GroupMarker;
 struct ShardGroup;
+class ReplicaList;
 class ChunkedUpload;
 struct CommandWrite;
 
@@ -482,21 +483,39 @@ class DatabasePool {
 	std::map<std::string, std::uint64_t, std::less<>> drops_;   // under drops_mtx_
 	std::atomic<std::size_t> drops_pending_{0};                 // drops_.size(), read by every open without the lock
 
+	// The node's replica list (docs/design/shard-group-host/start-store.md), opened at set_groups, and the work its
+	// checkpoints and the wake's lookups run as (L5, L6).
+	std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> replica_io_;
+	std::unique_ptr<strata::executor::group> replica_work_;
+	// The wake hook's way to the pool: the host's loops outlive the pool, so finish() and the destructor cut it.
+	struct Waker {
+		std::mutex mtx;
+		DatabasePool* pool = nullptr;   // under mtx
+	};
+	std::shared_ptr<Waker> waker_ = std::make_shared<Waker>();
+	void stop_wakes() noexcept;
+	std::unique_ptr<ReplicaList> replicas_;
+	// The list's IO: a new list is made beside its directory and renamed into place, so a crash leaves none or a whole one.
+	std::shared_ptr<kronuz::journal::IO> open_replica_io(const std::string& directory);
+	// L4: at set_groups, each entry in flight checked against its marker, and every live replica stored.
+	void start_replicas();
+	// L5: a frame for the closed `group` opens its index, found in the list off the loop.
+	void wake(std::uint64_t group);
+	task::task<void> wake_index(std::string path);
+
 	// The drop `key` owes, taken by the open that pays it; none when it owes none.
 	std::optional<std::uint64_t> take_drop(std::string_view key);
 	bool dropping(std::string_view key);
-	// A drop's deletion, in the open of `path` after its close: its note, its tombstone, then the files move to the
-	// dropped directory, and the group, the files, the tombstone and the note go (docs/mechanisms/index-delete.md).
+	// A drop's deletion, in the open of `path` after its close: its `dropping` entry, its tombstone, then the files move
+	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
 	// The steps past the tombstone: the move, then finish_moved.
 	void move_files(const std::string& path, std::uint64_t group);
 	void finish_moved(const std::string& path, std::uint64_t group);
 	// The group's rows, then its moved files; false when the journal still holds the group open, files kept.
 	bool finish_dropped(const std::string& at, std::uint64_t group);
-	// At set_groups, before any open: every drop a crash stopped past its note is finished, or left whole when its
-	// tombstone was not written (D8's tombstone row, at start).
-	void finish_drops();
-	void finish_noted(const std::string& path, std::uint64_t group);
+	// At start, a `dropping` entry whose tombstone a crash left (D8's tombstone row): the steps still owed run.
+	void finish_tombstoned(const std::string& path, std::uint64_t group);
 	// At set_groups: claims the gate of each delete a crash left pending, before anything is served, and posts its
 	// finish to the control loop (index_delete::finish).
 	void finish_index_deletes();
@@ -542,10 +561,10 @@ public:
 		return records_.load(std::memory_order_acquire);
 	}
 
-	// Blocking, once at a start before the node serves: records each index under `root` the root holds no record of
-	// (one from before the records, or one a crash left between its directory and its record), but for one a pending
-	// delete holds. Idempotent; false when the root did not record them all.
-	bool register_indexes(const std::string& root);
+	// Blocking, once at a start before the node serves: records each index the replica list holds live and the root
+	// holds no record of, but for one a pending delete holds (L7: no directory is walked). Idempotent; false when the
+	// root did not record them all.
+	bool register_indexes();
 	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
 	// the node starts.
 	static inline std::function<void(std::string_view path)> register_step;
@@ -583,6 +602,18 @@ public:
 		return groups_;
 	}
 
+	// The replica list, set_groups' (null before): `<journal>.replicas`.
+	ReplicaList* replicas() const noexcept {
+		return replicas_.get();
+	}
+	std::string replica_directory() const;
+	// Gives the replica list another IO (a test's faultfs), by its directory; set before set_groups.
+	void set_replica_io(std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> io) {
+		replica_io_ = std::move(io);
+	}
+	// At a shard's open, once its group is stored: a replica this process founded is `live` (L3, unwaited).
+	void listed_live(std::uint64_t group);
+
 	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
 	std::size_t log_bytes() const noexcept { return log_bytes_.load(std::memory_order_relaxed); }
 	void log_bytes(std::size_t bytes) noexcept { log_bytes_.store(bytes, std::memory_order_relaxed); }
@@ -592,7 +623,8 @@ public:
 	void keep_closed(std::uint64_t group, std::optional<std::string> record);
 
 	// Founds the group of the index at `path` (D3, D5, founders at rf 1): the root's record names its group, else the
-	// node picks one; the marker is written before any row of it. A marker already there is the answer.
+	// node picks one; its `pending` entry is durable before the directory chain, and the marker before any row of it.
+	// A marker already there is the answer.
 	GroupMarker found(const std::string& path);
 
 	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.

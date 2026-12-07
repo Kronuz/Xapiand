@@ -139,6 +139,32 @@ directory and index (strata's group-catalog, D169):
    its bundle covers what it committed, and the process keeps its closed record, so a reopen resumes its term
    with no election. The catalog's commit hook stays a plain strata commit.
 
+## The replica list
+
+`src/database/replica_list.{h,cc}` (docs/design/shard-group-host/start-store.md, L1-L8). Every group this node holds
+has one entry in `<journal>.replicas` (`.xapiand/groups.replicas`): its member incarnation, a state and the index
+path, in a `kronuz::journal::Journal` of its own on a `PosixIO` with the flush mode above. Batches carry `put` and
+`erase` records; a checkpoint carries the whole list, sorted by group. The marker stays the replica's truth: the list
+never misses one.
+
+| Step | Waits | Why |
+|---|---|---|
+| a found's `put pending`, before the directory chain and the marker | yes | the marker never exists unlisted |
+| a drop's `put dropping`, before the tombstone | yes | a tombstone never sits behind `live`, which start keeps unread |
+| `put live` once the group is stored; `erase` after the marker and the empty directories | no | a lost one leaves `pending` or `dropping`, which the start checks against the marker |
+
+Concurrent waited puts share a batch: the one that writes takes every record queued meanwhile. A start
+(`set_groups`, `start_replicas`) reads the list once: a `live` entry is stored in the transport (`Groups::keep`)
+unread; an entry in flight is checked against its marker (L4). The registration reads the list's live paths (L7),
+and a frame for a closed group finds its path in it off the loop (`DatabasePool::wake`, L5). A checkpoint is due
+once the changes past the last one reach 4,096 or 1/64 of the list (L6); it runs on the pool's executor, freezes
+the changes and encodes them with no lock held, then takes the writer's role, merges the changes made meanwhile into
+the encoded bytes (one pass over the slots, their paths appended), and publishes covering the journal's whole
+sequence, as the journal requires. The next checkpoint's full encode drops the paths a merge left unreferenced.
+A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
+last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
+during its creation leaves none or a whole one.
+
 ## Who writes the index
 
 The shard's turn (`ShardEndpoint::turn`) is the index's one writer: strata lets a thread read the index outside a
