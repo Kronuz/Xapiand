@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent
+State: waiting on jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); the pin prefix (strata:a851295b) passed 261206-233910-732e0b and 261206-233929-ff719d and lands early once gate 261207-000845-b705d4 and CI pass; A1's plain power rows and mutants wait on Detent
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -188,7 +188,9 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Blocked on
 
-Lead: the churn's bound and the destroyed bound's form (ruling c6fd29806 asks for the bound once
+Ruled by the lead at Xapiand:329e6a870 (option (a), msg-641 closed); kept below for the record.
+
+Was: the churn's bound and the destroyed bound's form (ruling c6fd29806 asks for the bound once
 the owner is known; Findings, "Fresh ids" and "window split"). Built at strata:a851295b as
 recommended below; it passes locally. Options:
 (a) The churn: past journal's slot index (16 B per table slot first written, `Host::nodes_` and
