@@ -727,6 +727,11 @@ public:
 	// thread), never on a loop. Every root that holds a pin is destroyed before (C24).
 	void finish();
 
+	// Whether finish() ran: the pool opens nothing again, so its closes stage their table records (clean-close (c)).
+	bool finishing() const noexcept {
+		return finished_.load();
+	}
+
 	// Awaits the catalog's shutdown until `wakeup`: every index committed and closed. True once it ended.
 	bool join(std::chrono::steady_clock::time_point wakeup);
 

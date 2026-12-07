@@ -1413,6 +1413,16 @@ XapiandManager::join()
 
 	// The cluster's Node runs on the groups' loops: it goes first.
 	cluster_server.reset();
+	if (cluster_groups) {
+		// Stop 3's closes staged their table records: they commit here, in one table commit.
+		L(-LOG_NOTICE, NOTICE_COL, "Stop 4: the journal host");
+		try {
+			const auto committed = cluster_groups->stop();
+			L_MANAGER("The journal host committed {} staged close{}", committed, committed == 1 ? "" : "s");
+		} catch (const std::exception& exc) {
+			L_WARNING("The indexes' staged closes did not commit ({}): their journals replay them at the next open", exc.what());
+		}
+	}
 	cluster_groups.reset();
 
 	schemas.reset();

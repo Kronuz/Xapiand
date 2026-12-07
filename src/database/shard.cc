@@ -403,6 +403,8 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 
 // The catalog's close_payload, before the index's close: the group checkpoints what it applied and keeps its closed
 // record for a reopen in this process. A throw (fenced, a failed checkpoint) leaves its log and last bundle standing.
+// A finishing pool's close stages its table record, which the journal host's stop commits with the others'
+// (docs/mechanisms/clean-close.md (c)): a clean group's close then writes and syncs nothing.
 void
 ShardEndpoint::close_group()
 {
@@ -411,7 +413,7 @@ ShardEndpoint::close_group()
 	}
 	auto& group = group_->group;
 	group_->closing();
-	group.close_blocking();
+	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
 }
 

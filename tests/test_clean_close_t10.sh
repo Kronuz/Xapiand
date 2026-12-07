@@ -23,7 +23,7 @@
 # test_clean_close_t10.sh: clean-close's A3. gate7c_rows.sh's t10_lua_asan row (harness/lua_bounds.py, about 70
 # indexes x 5 shards) RUNS times, with one PUT whose body takes 25 s in flight 1 s before the SIGTERM, the stop held
 # to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's phases from the node's
-# log (milliseconds): SIGTERM -> Stop 1 -> Stop 2 -> Stop 3 -> exit. HOGS=N adds N `nice -n 10 yes` beside it.
+# log (milliseconds): Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the log's last line. HOGS=N adds N `nice -n 10 yes` beside it.
 # lua_bounds.py is patched for the run and restored. Exits 1 when any run fails.
 set -u
 cd "$(dirname "$0")/.."
@@ -70,14 +70,15 @@ sub("""            node.wait(timeout=20)
             if not m:
                 continue
             t = ((int(m[1]) * 60 + int(m[2])) * 60 + int(m[3])) + int(m[4]) / 1000
-            for name in ("Stop 1", "Stop 2", "Stop 3"):
+            for name in ("Stop 1", "Stop 2", "Stop 3", "Stop 4"):
                 if name in line:
                     marks[name] = t
             if "Stop 1" in marks:
                 last = t
         if "Stop 3" in marks and last is not None:
             s1, s2, s3 = marks["Stop 1"], marks.get("Stop 2", marks["Stop 3"]), marks["Stop 3"]
-            print(f"A3 stop phases: stop1 {s2 - s1:.3f} s, stop2 {s3 - s2:.3f} s, stop3 to the last line {last - s3:.3f} s")
+            s4 = marks.get("Stop 4", last)
+            print(f"A3 stop phases: stop1 {s2 - s1:.3f} s, stop2 {s3 - s2:.3f} s, stop3 {s4 - s3:.3f} s, stop4 to the last line {last - s4:.3f} s")
         else:
             print("A3 stop phases: not found in the node log", sorted(marks))
 """)

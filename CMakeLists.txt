@@ -735,7 +735,7 @@ FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_
 FetchContent_MakeAvailable(task)
 
 # varint: the LEB128 and serialize_length codec strata consumes; pinned here so one copy builds.
-FetchContent_Declare(varint GIT_REPOSITORY https://github.com/Kronuz/varint.git GIT_TAG 4dd60a8f199c52f98af2e784d4097cc86f243eb1)
+FetchContent_Declare(varint GIT_REPOSITORY https://github.com/Kronuz/varint.git GIT_TAG efed272ffb834d97e5d7424bb8f2fba5779938d4)  # varint main: strata 7c6f95e2's pin
 
 # zstd: compressors' Zstandard backend (compressor_zstd.{h,cc}) compresses document
 # data and stored blobs (src/database/data.cc). Found from the system (Homebrew on
@@ -762,10 +762,10 @@ set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 # strata and the libraries strata links.
 # journal, consensus and completion ahead of strata's pins: the flush mode PosixIO requires (journal-sync-mode,
 # D177) and Driver::leave's delete of a released replica (cluster B4).
-FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 834bbbd42b1a35cadd76f924b776d662d64bb53d)  # completion main: journal cf2bebb's pin
-FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG cf2bebb55aa9917286e0b37bd276d3f48bc95d5e)  # journal main: a released group's delete (consensus 6f7d92d's pin)
-FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 6f7d92db98b9796d79f77067ac0f9c01ea568dd0)  # consensus main: a TimeoutNow reserves a quorum-1 win (B28), ahead of strata's deb12f7b
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG a16bd14fa04581764c75a01e9cec84c16c4a65cf)  # strata main: quorum waiters answered at an index (strata-journal-behind); consensus deb12f7b: token v2 joins on the transport port
+FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 9ca83cca400ee5318f74aa480b56a4b9d4ff48ec)  # completion main: strata 7c6f95e2's pin
+FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG a2f10bfd152f569299509105a96814d8d7ca884d)  # journal main: staged closes and Host::commit_closes (consensus f6bc278's pin)
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG f6bc2785c1a04bacb9a856ef65f79a0012dde6b4)  # consensus main: the lazy election NoOp and Driver::close(id, mode) (strata 7c6f95e2's pin)
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91)  # strata main: group::close(mode) (strata-close-mode)
 FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
 FetchContent_MakeAvailable(prospect)
 
@@ -1924,7 +1924,7 @@ if (BUILD_TESTS)
 		add_subdirectory(tests/cluster)
 
 		# faultlab's faultfs, the crash model test_pool runs its indexes on; it reuses strata's completion target.
-		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 83fbde73c008e15e64ea7aa73c4c3b9b94e0599c)  # faultlab main: plain and full syncs, journal's pin
+		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 0d1d33d663ad17e1b5c1c22dcc3072eb33fb3dc9)  # faultlab main: strata 7c6f95e2's pin
 		FetchContent_MakeAvailable(faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_index_delete PRIVATE faultlab::faultlab)   # T1's power cuts

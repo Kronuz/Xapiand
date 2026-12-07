@@ -100,8 +100,11 @@ class Groups {
 	// are dropped and its gates go, until the next bind. Every hosted group stays open.
 	void unbind();
 	// From a thread that is none of the loops, once every hosted group closed and no transport is
-	// bound: ends each loop's Driver and turns, closes the host and ends the loops. Idempotent.
-	void stop();
+	// bound: ends each loop's Driver and turns, commits the closes staged with Close::deferred in one
+	// table commit (journal's Host::commit_closes), closes the host and ends the loops. Idempotent.
+	// Returns how many staged closes it committed; a failed commit throws after the teardown, its
+	// groups' records left in the log for the next open to replay.
+	std::size_t stop();
 
 	// The journal's directory, as constructed.
 	const std::filesystem::path& directory() const noexcept { return journal_; }
@@ -179,6 +182,8 @@ class Groups {
 	// Opens the journal host, the chore and each loop's strata loop, and runs each loop's turns and
 	// Driver, once (open_mutex_ held).
 	void open_locked();
+	// stop(); the destructor's keeps a failed commit_closes silent (the log keeps those groups' records).
+	std::size_t stop(bool rethrow);
 	// A loop's strata sends, transfers and fetches, over the transport bound when each runs; at the open.
 	void wire(Loop& l);
 	// The node of `group`'s member `incarnation`: by its membership, else by the frames it sent.

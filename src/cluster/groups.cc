@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::max
 #include <charconv>   // for std::from_chars
+#include <exception>  // for std::exception_ptr
 #include <format>     // for std::format
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
@@ -196,7 +197,7 @@ bool Groups::holds(GroupId group) {
 }
 
 Groups::~Groups() {
-	stop();
+	stop(false);
 }
 
 std::uint32_t Groups::index_of(GroupId group) const {
@@ -379,12 +380,18 @@ void Groups::unbind() {
 	}
 }
 
-void Groups::stop() {
+std::size_t Groups::stop() {
+	return stop(true);
+}
+
+std::size_t Groups::stop(bool rethrow) {
 	std::lock_guard hold(open_mutex_);
 	if (stopped_) {
-		return;
+		return 0;
 	}
 	stopped_ = true;
+	std::size_t committed = 0;
+	std::exception_ptr failed;
 	if (host_) {
 		for (auto& lp : loops_) {
 			auto* l = lp.get();
@@ -397,6 +404,15 @@ void Groups::stop() {
 				}
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			}
+		}
+		// No loop runs its turns: this thread owns every loop's table, as commit_closes requires.
+		for (std::uint32_t at = 0; at < loops_.size(); ++at) {
+			host_->adopt_loop(at);
+		}
+		try {
+			committed = host_->commit_closes();
+		} catch (...) {
+			failed = std::current_exception();
 		}
 		// The completion drivers' descriptors and timers are their loops'.
 		for (auto& lp : loops_) {
@@ -417,6 +433,10 @@ void Groups::stop() {
 			l->thread.join();
 		}
 	}
+	if (failed && rethrow) {
+		std::rethrow_exception(failed);
+	}
+	return committed;
 }
 
 void Groups::store(GroupId group, NodeId incarnation, ct::GroupOpen open, Serve serve) {
