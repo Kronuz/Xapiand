@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review: A3's script at Xapiand:739f632ed (phase parse proved by 261207-150407-b69974); code unchanged since Xapiand:7a88800e2
+State: waiting on jobs 261207-153436-9d0660, 261207-153440-a02061, 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 (A3 strict pairs at Xapiand:627c3066b, odd before-first, even after-first)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -289,7 +289,7 @@ Nothing.
 |---|---|
 | A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
 | A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | pending: 261207-142639-d8be38 invalid (speed limit, phases unparsed); parse probe 261207-150407-b69974; strict pairs next |
+| A3 | strict pairs 261207-153436-9d0660, 261207-153440-a02061, 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 at Xapiand:627c3066b (before Xapiand:d44135cf6, Release): queued; probe 261207-150407-b69974 (light): before stop3 1.710 s; after stop3 0.133 + stop4 0.662 s |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
