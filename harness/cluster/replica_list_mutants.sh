@@ -2,6 +2,7 @@
 # The replica list's mutants (docs/design/shard-group-host/start-store.md, Tests; D192's C2) and D5's (join-leave.md,
 # Tests): each breaks one claim, rebuilds the test that proves it and runs it, which must fail. Run from the
 # checkout's root after a build of the tests in build-ninja (a job's --build); the source is restored on exit.
+# owner-batch-unheld fails under TSan only: BUILD_DIR names a -DTSAN=ON build.
 #
 #   harness/cluster/replica_list_mutants.sh NAME
 set -u
@@ -56,8 +57,17 @@ case $name in
 		run test_replica_list checkpoint_during
 		;;
 	lt4-drops-tail)        # L-T4: a checkpoint forgets the changes queued while it published
-		mutate src/database/replica_list.cc 's/(\t\t\t\/\/ What the checkpoint holds leaves the changes[^\n]*\n)\t\t\tfor \(const auto& \[group, value\] : now\) \{\n.*?\n\t\t\t\}\n/$1\t\t\tchanges_.clear();\n/s' 'it->second == value'
+		mutate src/database/replica_list.cc 's/(\t\t\t\t\/\/ What the checkpoint holds leaves the changes[^\n]*\n)\t\t\t\tfor \(const auto& \[group, value\] : now\) \{\n.*?\n\t\t\t\t\}\n/$1\t\t\t\tchanges_.clear();\n/s' 'it->second == value'
 		run test_replica_list checkpoint_during
+		;;
+	owner-batch-unheld)    # The journal's one owner: a batch appends without it, beside a lookup's read (TSan build)
+		mutate src/database/replica_list.cc 's/\t\tstd::lock_guard<std::mutex> owner\(journal_mtx_\);\n(\t\tjournal_->append_batch)/$1/' $'owner(journal_mtx_);\n\t\tjournal_->append_batch'
+		run test_replica_list reads_beside
+		;;
+	q7-start-walks)        # Q7 (D193 (1)): the start walks the data directory again; the no-walk check must fail
+		mutate src/database/pool.cc 's/(DatabasePool::start_replicas\(\)\n\{\n)/$1\tfor (const auto\& entry : std::filesystem::recursive_directory_iterator(".")) {\n\t\t(void)entry;\n\t}\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		grep -qF 'recursive_directory_iterator(".")' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
+		python3 -I harness/cluster/no_walk_check.py
 		;;
 	c2-start-stops)        # C2: a start stops at a `live` entry whose directory is gone
 		mutate src/database/pool.cc 's/(\t\tif \(e\.state == ReplicaList::State::live\) \{\n)(\t\t\tstored\.emplace_back)/$1\t\t\tif (!marker_io(e.path)) {\n\t\t\t\tthrow std::runtime_error("no directory at " + e.path);\n\t\t\t}\n$2/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
