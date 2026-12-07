@@ -29038,18 +29038,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-htm",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:18:18",
+          "ci": {
+            "commit": "a858cfcbedf878101698270e63b3401f5208ab3b",
+            "runs": [
+              47760410167
+            ]
+          },
+          "commit": "a858cfcbedf878101698270e63b3401f5208ab3b",
+          "criteria": {
+            "A1": "261206-220016-e6c95f",
+            "A2": "CI green at a858cfcbedf8"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "a858cfcbedf878101698270e63b3401f5208ab3b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-220016-e6c95f",
+              "level": "light",
+              "seconds": 67.6,
+              "state": "done",
+              "what": "one-draw-htm check suite at a858cfcbedf8"
+            }
+          ],
+          "final": true,
+          "from": "6fff441baa6a5620f0633281d226cb92bc9b77e7",
+          "reason": "",
+          "tested": "a858cfcbedf878101698270e63b3401f5208ab3b"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../htm",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "htm: one random draw per statement",
-      "updated": "2026-12-06T21:59:59",
-      "worktree": "../htm-wt/xapiand/one-draw-htm"
+      "updated": "2026-12-06T22:18:21",
+      "worktree": ""
     },
     "one-draw-prospect": {
       "accepted": {},
