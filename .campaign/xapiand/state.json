@@ -11553,7 +11553,8 @@
         "src/manager.cc",
         "docs/mechanisms/journal-durability.md",
         "harness/async_allowlist.tsv",
-        "tests/test_index_delete_mutants.sh"
+        "tests/test_index_delete_mutants.sh",
+        "tests/test_group_chunk_group.cc"
       ],
       "history": [
         {
@@ -11967,7 +11968,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-07T08:07:56",
+      "updated": "2026-12-07T10:37:55",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
