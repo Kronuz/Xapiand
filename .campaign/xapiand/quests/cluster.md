@@ -382,6 +382,12 @@ Runs once, when the feature is complete and before it lands.
   The D8 cases that need unbuilt parts are next: the root's scan (S1, S3, S5) and D7's pending leaves (S2 and the
   ack). Q2 goes to strata as its own quest, and S4 waits on D5. That round starts after the 2026-12-07 quota reset.
 
+- Lead (2026-12-06), on B56's lifecycle tables (docs/design/shard-group-host/reconcile.md, Xapiand:eeb7e9a44): Q3
+  yes, the pending-leave rows are a strata record kind and go into Q2's strata quest, one strata pin for both. Q4
+  yes, S3 and S5 wait for step 5's start store (R76): no walk. Q5 yes, build the three-outcome root read and the
+  reconcile function now, with T9a and its mutants against a stand-in scan. The ASan-only test_index_delete
+  failure (group.hh:751, a blocking open waiting on itself after fork) is in this round's path: root-cause it.
+
 ## May land early
 
 None: wire format and public behavior.
