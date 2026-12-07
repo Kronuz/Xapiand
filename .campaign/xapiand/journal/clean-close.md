@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: working: T1 builds at Xapiand:1eb662185 (cluster head Xapiand:5db141bd1); the four test_pool tests run as a job (Next 3)
+State: waiting on jobs 261207-111936-d23945, 261207-112006-eff824 (probes: the four tests, the targeted suites at Xapiand:db645ead4), 261207-113108-999624 (A3 before, rerun)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,14 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+0. Lead (mid-task, no id, 2026-12-07): builds and tests only through `campaign job submit`, never a direct `quiet
+   light` hold. Built locally once at 1eb662185 (rc 0, before the message); from here everything is a job. Probes
+   queued at Xapiand:db645ead4: 261207-111936-d23945 (the four A1/A2 cases), 261207-112006-eff824 (ctest
+   test_pool, test_shard_group, test_index_delete, test_replica_list, test_node). The before timing
+   261207-093557-96eb5e timed out in its ASan build (30 min cap under load 123); rerun as 261207-113108-999624 at
+   d44135cf6 in slot xapiand-clean-close-before (benches never share the mutants' slot). When the probes pass:
+   push, then Next 4 (after-timing in slot xapiand-clean-close-bench).
 
 1. Done (2cdb75ba3). Before each evidence round, merge origin/quest/xapiand/cluster again (lead's ruling).
 2. Build: `quiet light clean-close 90 ... -- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_FULLY_DISCONNECTED=OFF
@@ -228,7 +236,7 @@ Nothing.
 |---|---|
 | A1 | none yet (tests at Xapiand:cf44692fd, not built) |
 | A2 | none yet (tests and mutant script at Xapiand:cf44692fd) |
-| A3 | before: job 261207-093557-96eb5e at Xapiand:d44135cf6 (master's src), queued; after: at the head, not submitted |
+| A3 | before: job 261207-113108-999624 at Xapiand:d44135cf6 (master's src; 261207-093557-96eb5e's build timed out), queued; after: at the head, not submitted |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
