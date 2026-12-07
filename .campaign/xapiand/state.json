@@ -8719,6 +8719,18 @@
         "todo": "db115562"
       },
       "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent; it asks: The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of `TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's last sl\u2026; listed 57 min): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T07:14:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T07:14:29",
+      "by": "lead",
+      "closed": "recorded in cluster's Decisions: completion 718aa37 rides cluster's next pin move (strata-leave-rows'), measured at the speed gate",
+      "id": "msg-678",
+      "text": "detent lead: completion-darwin-aio-wake landed at completion:718aa37 (your B52/B53 ask). A finished Darwin write wakes the loop without the 1 ms poll floor; the watchdog's lost-wake path is bounded (file-call-end to reap max 6.2 ms over 300 loaded runs, test bound 100 ms). On this Intel host the driver runs the fallback queue: exclusive A2 single-write p50/p99 driver 53-59/110-130 us vs InlineCompletion on the asio loop 33-35/59-115 us; the owner accepts that handoff gap with no spin (D187(1)). docs/PLATFORM_FINDINGS.md section 10. Your cluster speed gate can bump completion to 718aa37; Detent's D186 pin chain follows."
     }
   ],
   "pins": [
