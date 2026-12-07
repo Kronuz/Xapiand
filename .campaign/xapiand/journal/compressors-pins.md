@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: waiting on jobs 261207-125414-0c7131 261207-125419-fb2865 261207-125429-0de483 261207-125438-facc47
+State: ready for review
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,19 +9,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 (A1 at the old pins, may land early) is code-complete at compressors:6dd92b4: CMake
-fix, test/pinned consumer tests, test/frames fixtures and golden (written by bootstrap job
-261207-124857-0015df at the old pins, deduplicated). Mutant for fails-without:
-refs/mutants/compressors-pins-a1 = 94b5329d (CMakeLists.txt's dependency and link sections as on
-53a5d46, the tests kept).
+Round 2 code-complete at compressors:2796cba: pins zstd 1.6.0 (916e8e70) and LZ4 1.11.1
+(aa4647fa), LICENSE notices, README/API versions, golden.txt from the new pins (bootstrap job
+261207-125832-63ca56: old fixtures decoded with the new pins, only golden differed).
+Mutant: refs/mutants/compressors-pins-a1-r2 = 02968cba (fix reverted at the new pins).
 
 ## Next
 
-1. Round 1 evidence: A1 test job, A1 fails-without at the mutant, `campaign verify --for A1`,
-   push the branch for CI; A4 old-pin bench (strict) at 6dd92b4 on
-   ~/.scratch/xapiand/compressors-pins/corpus-20000.json (sha256 6b2ba61f...), 8 MiB.
-2. Round 2: bump pins (zstd commit 916e8e70, LZ4 aa4647fa), regenerate golden.txt, notices (A5),
-   A2/A3 suite + CI, A4 new-pin bench, docs/pins.md with the changed-bytes list and numbers.
+1. Evidence at 2796cba: A1+A2 ctest job, A1 fails-without at 02968cba (also runs the targets
+   test alone), `campaign verify --for A1,A2`, push for CI (A3), A4 strict benches new/old/new.
+2. docs/pins.md: changed-bytes list (A3) and A4 table; then final journal.
 
 ## Blocked on
 
