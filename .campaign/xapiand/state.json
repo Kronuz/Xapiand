@@ -8364,6 +8364,21 @@
         "todo": "e603b24e"
       },
       "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:34:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:34:00",
+      "by": "campaign",
+      "closed": "cluster answered (msg-13; its step-5 contributor updates the journal); strata-close-mode's review starts when its 3 jobs end",
+      "id": "msg-652",
+      "settles": {
+        "todo": "342221f6"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; listed 5 min): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason\ntodo: review strata-close-mode (its journal says waiting on jobs 261207-013043-b7b976 261207-013046-aa84d4 261207-013049-0894a8; then launch its correctness review; new): `campaign set strata-close-mode status=review`"
     }
   ],
   "pins": [
