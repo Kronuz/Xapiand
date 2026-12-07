@@ -9,15 +9,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Round 1 (A1 at the old pins, may land early): CMake fix + test/pinned consumer tests + test/frames
+fixtures. Bootstrap job writes the old-pin fixtures and golden into
+~/.scratch/xapiand/compressors-pins/frames-old; commit them as test/frames/.
 
 ## Next
 
-1. <step>
+1. Commit test/frames (zstd-1.5.7.frames, lz4-1.10.0.frames, golden.txt) from the bootstrap job.
+2. A1 evidence: `ctest -R compressors_pinned` job --for A1; fails-without at a mutant commit (this
+   CMakeLists.txt reverted to 53a5d46's, tests kept).
+3. A4 old-pin bench (strict) at the round-1 commit: compressors_bench_codecs on
+   ~/.scratch/xapiand/compressors-pins/corpus-20000.json (sha256 6b2ba61f...), 8 MiB.
+4. Round 2: bump pins (zstd commit 916e8e70, LZ4 aa4647fa), regenerate golden.txt, notices (A5),
+   A2/A3 suite + CI, A4 new-pin bench, docs/pins.md with the changed-bytes list and numbers.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -40,4 +48,18 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- zstd v1.6.0 is an annotated tag: f51e6be603b4 (the quest's id) is the tag object; the commit it
+  names is 916e8e70b33317d469a41ee837e47317807815c8 (`git ls-remote`: `v1.6.0^{}`; ZSTD_VERSION
+  1.6.0, "updated changelog for v1.6.0", 2026-11-23). The pin is that commit. LZ4 v1.11.1 is a
+  lightweight tag: aa4647fa is the commit (LZ4_VERSION 1.11.1, 2026-11-09).
+- Class swept for A1 (a consumer's earlier state wins over the pin): pre-set ZSTD_/LZ4_ cache
+  entries, a found package (zstd_FOUND), pre-defined zstd::libzstd / lz4::lz4 targets, a directory
+  include path with another copy's headers, an earlier FetchContent declaration or
+  FETCHCONTENT_SOURCE_DIR override. compressors now links the fetched static targets by name,
+  puts their headers first (BEFORE PRIVATE), and checks the fetched header's version (pinned:
+  FATAL_ERROR). Tests: compressors_pinned (cache + include path), compressors_pinned_targets
+  (zstd_FOUND + targets + include path), compressors_pinned_{zstd,lz4}_override.
+- Deflate is out of A2/A3: zlib is not pinned (system), so its bytes may differ by platform.
+- The zstd levels covered are every level 1..22 plus -131072 (ZSTD_minCLevel), -5, -1; level 0
+  is level 3. LZ4: acceleration 1 (the only one compressors exposes), stream and raw block.
+- The bench lives in test/bench_codecs.cc: bench/ is outside the quest's file set.
