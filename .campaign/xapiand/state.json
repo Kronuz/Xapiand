@@ -41950,6 +41950,41 @@
       "updated": "2026-11-30T14:47:51",
       "worktree": ""
     },
+    "strata-close-mode": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [
+        "consensus:close-mode"
+      ],
+      "files": [
+        "include/strata/group/group.hh",
+        "include/strata/group/witness.hh",
+        "test/group/group_close_mode_test.cc",
+        "test/group/CMakeLists.txt",
+        "CMakeLists.txt",
+        "docs/mechanisms/group-close.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata closes a group in the mode its caller names",
+      "updated": "2026-12-07T00:50:38"
+    },
     "strata-engine-callbacks": {
       "accepted": {},
       "after": [],
