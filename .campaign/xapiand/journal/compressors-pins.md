@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: waiting on jobs 261207-154659-64fd73 261207-154707-aea17c 261207-154715-5f3d3d 261207-154720-afee81 261207-154725-21e505
+State: ready for review
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
