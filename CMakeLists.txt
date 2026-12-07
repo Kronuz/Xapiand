@@ -1130,9 +1130,14 @@ list(APPEND XAPIAND_SRC_LIST "${workpool_SOURCE_DIR}/thread.cc")
 # structured-object glue (src/datetime_msgpack.cc) stays in Xapiand and is
 # globbed above.
 list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_math.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_calendar.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_format.cc")
+list(APPEND XAPIAND_SRC_LIST "${datetime_SOURCE_DIR}/datetime_time.cc")
 # The extracted logger's out-of-line implementation, in place of the removed
 # src/logger.cc.
 list(APPEND XAPIAND_SRC_LIST "${logger_SOURCE_DIR}/logger.cc")
+list(APPEND XAPIAND_SRC_LIST "${logger_SOURCE_DIR}/logger_timestamp.cc")
 # The de-vendored http-parser state machine, in place of the removed
 # src/http_parser.c (+ its http_parser.h / http_parser_enums.h headers). Compiled
 # as C++ (.cc) into XAPIAND_OBJ; byte-identical to the former in-tree parser.
