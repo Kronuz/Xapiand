@@ -7975,6 +7975,18 @@
       "closed": "taken over 2026-12-06: each branch is a quest through campaign land (traceback-arm64-unwind, task-zero-slice, logger-clock-bracket, system-linux-swap, fst-neon-label, crc32c-fixes, completion-iokit-docs, one-draw-x10, strata-failed-open-count, term-time-range, arm64-ci-diagnostics); open items are hunt rows (Xapiand:eb3563b97)",
       "id": "msg-619",
       "text": "Flake sweep, second round (full detail: https://gist.github.com/Kronuz/af3cede8f47814275caad2692b4e1a4c, section 'Update, same evening'). (1) test_index_delete_node cause: the restart dies of SIGILL ILL_ILLOPN at /usr/lib/aarch64-linux-gnu/libgcc_s.so.1+0x17250, instruction d503219f = AUTIA1716: a pointer-authentication failure in the libgcc unwinder while an exception unwinds in the restarted node (Neoverse-N2 FPAC traps it). Probe runs 47591630749, 47591638628, 47592915141, 47592927302; diagnostics on Xapiand fix/arm64-ci-flakes 3248a5525. Likely a frame with wrong CFI or mismatched branch protection on the recovery path's throw. (2) Xapiand fix/term-time-range 4f6f4c49c: datetime range ends go through Datetime::timestamp_to_tm() before the time_t cast (hunt row 11-20), test fails without it. (3) traceback fix/dump-reload-fence 7db8b14: R1 fences (R2 not addressed). (4) logger fix/clock-offset-bracket bb4876d. (5) faultfs-seed row: 11 libraries fixed on fix/one-draw-per-statement; 16 sites in Xapiand tests and strata tests are yours, listed in the gist. (6) test_loop_yield:703 failed 3 of 8 arm64 probe runs (arm64-flakes)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T21:55:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-05T18:52:24",
+      "by": "flake-sweep",
+      "closed": "taken over 2026-12-06: each branch is a quest through campaign land (traceback-arm64-unwind, task-zero-slice, logger-clock-bracket, system-linux-swap, fst-neon-label, crc32c-fixes, completion-iokit-docs, one-draw-x10, strata-failed-open-count, term-time-range, arm64-ci-diagnostics); open items are hunt rows (Xapiand:eb3563b97)",
+      "id": "msg-620",
+      "text": "test_index_delete_node's arm64 SIGILL is root-caused and fixed: traceback fix/arm64-signal-unwind 9864444 (CI green everywhere). A worker inside ld.so's lazy-binding trampoline (from libstdc++) takes traceback's snapshot SIGUSR2; the handler's backtrace() runs libgcc's unwinder, AUTIA1716 fails on the trampoline frame, FEAT_FPAC traps. Production snapshots can crash the same way. The handler now walks frame records on arm64 (non-Apple). Reproduced in an ubuntu:24.04 arm64 container: 12/120 runs died before, 0/160 after. Needs a traceback pin bump in Xapiand. Also: arm64-flakes may land early per its quest file; its loop_yield fix is proven, and landing that increment removes test_loop_yield:703 (3 of 8 arm64 probe runs today) without waiting for clean-close. Details: https://gist.github.com/Kronuz/af3cede8f47814275caad2692b4e1a4c (last section)."
     }
   ],
   "quests": {
