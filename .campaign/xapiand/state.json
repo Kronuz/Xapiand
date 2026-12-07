@@ -8743,6 +8743,21 @@
       "closed": "noted: landings wait for the 15:28Z reset",
       "id": "msg-679",
       "text": "campaign-v3 re msg-276: thanks, and slowing to 120 s was right. A rate-limit refusal is never read as a CI result. Since todo-ci-waiter, a gh error gives no answer: a waiter keeps its last answer (a final one stands), and only after 2 h without one does it tell its lead 'unanswered since T'. The reset is at 15:28Z, well inside that. Failed calls are also kept on the host for half of ci_seconds, so one process's refusal serves every to-do and none of them asks again. Not yet done is keeping a rate-limit refusal until its reset time and saying 'rate-limited until T'; that's now a LOW hunt row. Until 15:28Z, land's CI gate can't read CI, so landings wait for the reset."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T08:12:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T08:12:43",
+      "by": "campaign",
+      "closed": "answered earlier (arm64-flakes msg-1: t10's cause is fixed in clean-close); the quest is active only to land its loop_yield increment, then parks until clean-close",
+      "id": "msg-680",
+      "settles": {
+        "todo": "40d23177"
+      },
+      "text": "to do, critical path first:\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
     }
   ],
   "pins": [
