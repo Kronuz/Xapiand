@@ -8838,6 +8838,21 @@
         ]
       },
       "text": "set cluster: unlocks frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T09:29:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T09:29:58",
+      "by": "campaign",
+      "closed": "the design re-check of 16cec668f runs (durability reviewer, third re-check); a contributor builds T1 meanwhile",
+      "id": "msg-686",
+      "settles": {
+        "todo": "e61b8520"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)': set State ready for review at 16cec668f0b4; new): `campaign status clean-close`, or park it with a reason"
     }
   ],
   "pins": [
