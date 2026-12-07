@@ -422,7 +422,7 @@ Records out of date (the lead's, not the owner's):
 | journal | Caller-chosen flush mode | `journal-sync-mode` (landed journal:fc5c59b49), D177 | landed |
 | journal | Lost bound survives a first-open power cut | `detent:journal-bound-first-open` (landed journal:a2d65da45), D171 | landed |
 | journal | Delete a left group's journal | `journal-group-delete`, `journal-delete-released` (ours, landed) | landed |
-| journal | Rule-5 damage kept across a power cut at epoch open | fixed (journal-bound-first-open, landed journal:a2d65da; 0 of 17 cuts at journal:0163834, 0 of 1,656 in full mode); Detent adds the crash loop to journal's CI (msg-515) | X2 R2: cite journal:a2d65da |
+| journal | Rule-5 damage kept across a power cut at epoch open | fixed (journal-bound-first-open, landed journal:a2d65da; 0 of 17 cuts at journal:0163834, 0 of 1,656 in full mode); the crash loop (17 operations x 18 endings, by value) and its mutant guard the order in journal's CI since journal:c5260a6 (journal-rule5-power-cut); `docs/mechanisms/lost-bound.md` has the cut table (plain mode's 262 of 3,312) | X2 R2: cite journal:a2d65da |
 | journal | A `FUZZ_DECODER` pin for C2's CPU-hour | landed (journal:9cdaa34); Xapiand's journal pin moves with `cluster` | X2 R9 |
 | strata | Stale-journal refusal and applied term (D182-D184) | `strata-journal-behind` (strata:a16bd14fa), `strata-applied-term` (landed) | X2 A13: pin moves with `cluster` |
 | strata | Field ids checked at every map | `field-check-at-map` (landed strata:539fa10e5); needs Xapiand's strata pin at strata:c7debe2f+ (the cluster branch's has it, master's not) and prospect at prospect:abfeeda+ (neither pin has it) | `drop-open-verify` (no exit) |

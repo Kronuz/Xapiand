@@ -10,7 +10,7 @@
 documents over HTTP, then search them with full text, geospatial, and range queries.
 It runs on one machine.
 
-📖 Official site: [kronuz.github.io/Xapiand](https://kronuz.github.io/Xapiand)
+📖 Official site: [kronuz.com/Xapiand](https://kronuz.com/Xapiand)
 
 ## 📦 Installation
 
@@ -20,7 +20,7 @@ brew install Kronuz/tap/xapiand && xapiand                     # macOS
 ```
 
 Each release also ships RPM and DEB packages; see
-[Installation](https://kronuz.github.io/Xapiand/installation/), or build from source
+[Installation](https://kronuz.com/Xapiand/installation/), or build from source
 below.
 
 ## 🚀 Quick start
@@ -35,7 +35,7 @@ curl -X SEARCH 'localhost:8880/twitter/tweet/?q=user:Kronuz'  # search for it
 
 The index is created on first write. A write is searchable once the node answered
 it; `?commit` also refreshes the index before the answer. The
-[Quick-start](https://kronuz.github.io/Xapiand/quickstart/) continues with
+[Quick-start](https://kronuz.com/Xapiand/quickstart/) continues with
 searches, aggregations, and geo queries.
 
 ## ✨ What it is
@@ -114,7 +114,7 @@ plus the extracted `cuuid` condensed-UUID value type, the `msgpack` keystone
 ## 🤝 Contributing
 
 Issues and pull requests are welcome; see the
-[contributing guide](https://kronuz.github.io/Xapiand/contributing/) and
+[contributing guide](https://kronuz.com/Xapiand/contributing/) and
 [AGENTS.md](AGENTS.md). The documentation examples double as the end-to-end test
 suite ([testing.md](docs/dev/testing.md)).
 

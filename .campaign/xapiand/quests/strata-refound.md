@@ -43,6 +43,18 @@ Xapiand's `cluster` A9 makes, named in A1.
   consensus-links-boot-tiebreak and lazy-noop-close (shared driver.h/worker.h). completion-flush-device
   starts after completion-native-sync-timing's seam lands, then journal-flush-device forwards it.
   Each pins on landing (D178). The strata build waits on all three.
+- Lead (2026-12-01): completion-flush-device landed at completion:9ca83cc (msg-528): syncfs on Linux,
+  F_FULLFSYNC on macOS, directory fsync on FreeBSD (no UFS cache flush). Still waiting:
+  journal-flush-device (after faultlab's crash-model support) and consensus-create-from-capture.
+  faultlab-flush-device landed at faultlab:0d1d33d (msg-529): faultfs injects faults on flush_device
+  and models it; the build re-pins faultlab with completion:9ca83cc.
+  journal-flush-device landed at journal:ad42bb7 (msg-536): all three flush_device pieces are in.
+  On re-pinning faultlab, check strata's tests for fixed op-name tables (faultlab's op enum gained
+  flush_device in the middle). create_from_capture now waits on journal-store-found: Store::create
+  staged an empty checkpoint before the capture, so a crash between reopened a partial group.
+  journal-store-found landed at journal:dbd0dc4 (msg-543): Store::found takes the slot without a record;
+  the first publication is the single commit point (absent or whole across 1,386 cuts); create, found
+  and close_group refuse with EIO on a failed loop. consensus-create-from-capture resumes on it.
 
 ## May land early
 

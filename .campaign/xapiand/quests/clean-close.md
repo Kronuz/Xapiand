@@ -52,6 +52,16 @@ any shard that is not clean.
   create and delete through the root); clean-close's branch hasn't changed them. They return when
   `cluster` lands; clean-close rebases on that.
 
+- Lead (2026-12-01): src/database/shard.* moves to `cluster` (B41: the group host's open path);
+  clean-close's branch hasn't changed it. It returns when `cluster` lands; clean-close rebases on that.
+
+- Lead (2026-12-06), on the note's two gaps (Xapiand:16cec668f, (b) "What the landed form leaves"): option 1 for
+  gap 2 (consensus closes over the initialization record when it is the options' own; a founding override keeps
+  the release), in one consensus change with gap 1 (`Driver::close(id, Close mode)` carried to `close_store`).
+  Asked of Detent's lead; strata's `group::close(mode)` and `close_blocking(mode)` follow in this campaign once
+  consensus lands. Option 2 is rejected (a per-create cost the many-indexes workload pays on every create);
+  option 3 leaves F1's class open for t10's shape. The design re-check runs on Detent's answer.
+
 ## May land early
 
 None.
