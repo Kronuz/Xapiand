@@ -1,6 +1,6 @@
 # strata-close-mode: journal
 
-State: waiting on jobs 261207-074331-1980c0 (A1/A2 test), 261207-074301-681374 (A3 suite) and CI run 47857462441 at strata:4e1527b4
+State: waiting on jobs (A1/A2 test rerun below), 261207-084210-915008 (A3 suite) and CI run 47869705906 at strata:37ccc949
 Quest: .campaign/xapiand/quests/strata-close-mode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,6 +8,19 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
+
+Fix round 2 (lead, TSan again at strata:4e1527b4: CI run 47857462441, job 146762201293). The free had
+moved one level up: `run`'s frame held the shared `started` whose exception_ptr the driver released
+last, again ordered only by libstdc++'s uninstrumented exception refcount. Class: every test that
+hands a call's exception_ptr from a scheduler driven on its own thread to the main thread. Members
+in test/group: group_close_mode_test.cc, lifetime_test.cc (held section), group_catalog_test.cc.
+The others (journal_behind_test, lone_voter_test, world.hh for repair/voters/witness/sim) drive
+their schedulers on the main thread: no cross-thread exception. Shape, strata:37ccc949: `started`
+carries `std::optional<failure>` (dynamic type and what(), taken on the driver by `caught()`); the
+driver destroys the call's frames, and every exception in them, before the release store of
+`done`; main shares no exception object with the driver. lifetime_test's is_closed compares the type
+with cs::closed. Local (macOS, no TSan): group_close_mode, group_lifetime, group_catalog ctest rows
+12 of 12 passed. Proof is CI's linux-tsan row.
 
 Fix round (lead, TSan at strata:9b959026): CI run 47843379241, job 146712630123 (linux-tsan),
 group_close_mode_created reported a race between the driver freeing a runtime_error's message and the
@@ -30,7 +43,7 @@ A1 mutant and A3 verify.
 
 ## Next
 
-1. Wait on test 261207-074331-1980c0 (rerun of b7b976), suite 261207-074301-681374 and CI run 47857462441 (linux-tsan); fold any failure.
+1. Wait on the A1/A2 rerun, suite 261207-084210-915008 and CI run 47869705906 (linux-tsan); fold any failure.
 2. Merge strata main once the pin prefix lands (strata-refound-build-pins).
 
 ## Blocked on
@@ -93,5 +106,7 @@ Docs: strata docs/mechanisms/group-close.md.
   released, never reaching the Store).
 - R5 The TSan fix stays in the test harness (its file set): the harness, not task or consensus,
   handed the result over before the frames holding the exception were destroyed.
+- R6 On the lead's instruction (round 2) the fix reaches lifetime_test.cc and group_catalog_test.cc
+  beyond the file set: they share the cross-thread handoff; no active quest holds them.
 - Note: `campaign status` warned that detent:consensus-seeds-rate-flake-2 changes contract
   consensus:close-mode; its brief was not readable from here. The lead should check it before landing.
