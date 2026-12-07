@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:74125b8a5 (round 52, C1: one durability point per found).
+State: waiting on jobs at Xapiand:222857195 (round 52, code 74125b8a5): suite 261207-143710-8ab725 (A15,A10); mutants (A15, fails-without) c1-leftover-kept 143713-fc34de, c1-leftover-engine 143717-4c2885, c1-put-unwaited 143721-ca2f75, c1-marker-unsynced 143724-0b332d, c1-chain-unsynced 143727-62fbb3, c1-engine-dir-first 143730-e26d63; C1 rows (strict, xapiand-cluster-bench) plain x1 143733-aedbae, plain x64 143736-0d4e3c, full x1 143739-7a97c9, full x64 143742-e3d682; split (probe c1-split-r52) plain x1 143746-fbaa2b, full x1 143750-8f2fdc.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
