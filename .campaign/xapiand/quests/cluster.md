@@ -470,3 +470,14 @@ None: wire format and public behavior.
 - Lead (2026-12-07): consensus-committed-membership landed (consensus:890b6e6, GroupState::committed_membership and
   the Worker accessor). After round 52, cluster moves consensus to 890b6e6 (it includes 70de859) and builds `members`
   on the committed read.
+- Lead (2026-12-07), C1 round 53: after round 52 (Xapiand:74125b8a5) the full rows are within 17-36% of master and the
+  plain rows within 25-44%. The plain split (fbaa2b against master's a2fc02) puts the whole gap in the found's
+  durable steps: list put 0.53 ms, marker 0.33 ms, and 0.2-0.4 ms of overhead. Ruling:
+  (1) The `pending` record carries the marker's bytes, so the marker's sync leaves the found's path. This is a
+  format change (L2, D3), open until release; it needs a fixture, a decode test of the old shape or a refusal, and
+  a power-cut row for it.
+  (2) Fix the unattributed overhead.
+  (3) Ask Detent for a one-barrier journal append (msg to detent's lead).
+  (4) Remaining: one waited put per found is the cost of start reading only the list (L7, no walk). If the rows stay
+  more than ~10% from master after (1)-(3), the lead takes the measured numbers to the owner (start-time win
+  against found cost). `members` is unblocked: consensus:890b6e6 landed (see the decision above).
