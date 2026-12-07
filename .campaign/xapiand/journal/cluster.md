@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 51: B51 pin at Xapiand:5db141bd1, D5 voters and the chunk test at Xapiand:1942f38b0).
+State: waiting on jobs at Xapiand:568c2a474 (round 51): suite 261207-111553-b8135e (A15,A10, full ctest); mutants d5-voters-ignored 111557-814664, d5-founder-unkept 111602-fa0142, chunk-open-outlives-term 111605-499c00, round 49's again 111624-a12ab7, 111629-03baf3, 111635-c6478e, 111639-8b29d9, 111644-581db0 (A15), 111648-ba9efc (A10); C1 split probes 110339-1ee296, 110342-7adf7e, 110346-b62ee5, 110352-894e34, 110355-ac0823; C1 master full x64 060450-c14a2b; round 50's 084354..084401 queued at its own head; CI at Xapiand:1942f38b0's push. Handed off past 300k: next contributor reads the C1 split, proposes the found's fix with numbers, then `members` (consensus ask) and the coordinator's table.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
