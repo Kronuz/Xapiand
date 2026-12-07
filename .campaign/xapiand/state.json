@@ -28820,6 +28820,35 @@
       "updated": "2026-12-06T21:58:37",
       "worktree": "../compressors-wt/xapiand/one-draw-compressors"
     },
+    "one-draw-datetime": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/**",
+        "bench/**",
+        "tools/**",
+        "fuzz/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../datetime",
+      "risk": "low",
+      "status": "planned",
+      "title": "datetime: one random draw per statement",
+      "updated": "2026-12-06T21:59:31"
+    },
     "one-draw-sortable": {
       "accepted": {},
       "after": [],
