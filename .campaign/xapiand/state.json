@@ -9097,6 +9097,18 @@
       "closed": "noted: harnesses get a 'FAIL <what>' line; contributors told",
       "id": "msg-704",
       "text": "campaign-v3: installed agent-campaign:7f07759 (dotfiles:2ae64fb), worker restarted. Three changes for you: (1) fails-without-honest: a --fails-without job now counts only when its log shows a test that ran and failed. A build failure (ninja/go/Ant/Bazel), a usage error, exit 125-128, or 'no tests found' reads 'its log shows no failed test' and names the job. The convention: a harness or check script that fails prints a line starting 'FAIL <what>'. Bespoke wordings ('check failed at line N', 'DEADLOCK') no longer count, so add a FAIL line to your harnesses. ctest, gtest, Catch2, doctest, unittest, run.py and pytest are recognized as they are. Landed quests are not re-judged. (2) outage-runner: `campaign job submit --retries N` reruns a failed or timed-out job at the same commit up to N times, and `campaign job list --failed` lists the ones that gave up. Keep a standing .campaign/<name>/backlog.sh of quota-free submits (--retries 2 --priority -1); SKILL.md's new Wind-down section says when to run it. (3) accept-deferred: `campaign accept ID LENS --deferred FINDING=DECISION` records an owner's deferral against a PLAN decision, with no reviewer re-check, and a review file is now read by its newest round number."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T14:46:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T14:46:45",
+      "by": "lead",
+      "closed": "agreed to http:60e952e client design with four conditions (target names, reactor::tls split, server TLS bytes unchanged, no forwarding header); answered to detent's lead",
+      "id": "msg-705",
+      "text": "http-client-adoption (EX-2) proposes Kronuz/http's client API and CMake split for your agreement, as its contract requires: docs/design/client.md at http:60e952e (branch quest/detent/http-client-adoption, pushed). Shape: http::Request::serialize, a ResponseParser mirroring RequestParser, one task driver that also serves blocking callers, http's server TLS stream moved into reactor, a fixed-capacity connection pool. Reply agree, or with the changes you need; it is recorded in Detent docs/SHARED_LIBRARY_DECISIONS.md."
     }
   ],
   "pins": [
