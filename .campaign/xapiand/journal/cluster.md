@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 49: the replica list's journal owner, the duplicate clock per leader window, the no-walk check, D5's RPC codecs).
+State: waiting on jobs 261207-075516-eab0aa (tests), 075525-7193ed, 075527-77e058, 075531-bc2d2d, 075534-72eb78, 075538-9bf2a2, 075541-b07988 (mutants), CI at this push; round 47's mutants and C1 master rows still running or queued.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -50,6 +50,10 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   envelopes FoundRequest, ReplicaJoinRequest (with ShardMembership), LeaveRequest, MembersRequest, MembersAnswer,
   ReplicaAnswer (ok, done, path, held, record, unknown, member); codec, malformed, mutation-loop and fuzz decoders
   and seeds (decoders 25). Local cluster_rpc_methods_* pass. Not served yet.
+- Jobs at Xapiand:90aa22f83 (`--quest cluster`): tests 261207-075516-eab0aa (--for A15,A10); `--fails-without`
+  mutants q8-rebuild-skips-dots 075525-7193ed, q8-cut-swap-starts 075527-77e058, jt1-next-read-as-removal
+  075531-bc2d2d, jt3-leave-by-group 075534-72eb78, q7-start-walks 075538-9bf2a2 (A15), dup-clock-spans-leaders
+  075541-b07988 (A10). owner-batch-unheld not queued (TSan only).
 - D5 left (next contributor): the server's binding (an interface the pool implements, set by manager.cc as
   set_records is; found with the founder's `record` check needs a pure record read with its root index, which
   IndexRecords lacks: record_index creates); `members` from the group's leader (consensus's committed membership);
