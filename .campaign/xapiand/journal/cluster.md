@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 50 at Xapiand:5b7c7d39d: restart_window, the founder's record check, D5's calls served, test_node's arm64 port).
+State: waiting on jobs 261207-084354-c7c2cc (round 50 tests, A15,A10), mutants 084356-ef0746 (dup-clock-reverted, A10), 084358-501e14 (found-lagging-read), 084400-6b7c97 (found-any-group), 084401-91ff54 (replicas-unserved); round 49's 075516..075541, round 47's lt4-drops-tail and c2-start-stops, C1 master rows 060442..060450 still queued; CI at Xapiand:5560c54d8's push.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -47,6 +47,9 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Round 47's mutants all failed as required (exit 1): lt1-marker-first 060248-3afd61, lt1-tombstone-first
   060250-0be1bb, lt1-erase-first 060253-e3d495, lt2-reads-markers 060256-363901, lt2-walks 060259-99f54c,
   lt3-corruption-skipped 060302-664eff, lt4-skips-merge 060305-47e64f; lt4-drops-tail and c2-start-stops queued.
+- Jobs at Xapiand:5560c54d8 (`--quest cluster`): tests 261207-084354-c7c2cc (--for A15,A10; adds cluster_node_*,
+  cluster_shard_map_*); `--fails-without`: dup-clock-reverted 084356-ef0746 (A10), found-lagging-read 084358-501e14,
+  found-any-group 084400-6b7c97, replicas-unserved 084401-91ff54 (A15).
 - Machine: exclusive holds back to back all session; a local light build was stopped once for a waiting strict job.
 
 2026-12-07 (49, implementation): CI run 47839865867's two failures at Xapiand:919a190bc, D193 (1)'s no-walk check, D5 (1).
