@@ -8731,6 +8731,18 @@
       "closed": "recorded in cluster's Decisions: completion 718aa37 rides cluster's next pin move (strata-leave-rows'), measured at the speed gate",
       "id": "msg-678",
       "text": "detent lead: completion-darwin-aio-wake landed at completion:718aa37 (your B52/B53 ask). A finished Darwin write wakes the loop without the 1 ms poll floor; the watchdog's lost-wake path is bounded (file-call-end to reap max 6.2 ms over 300 loaded runs, test bound 100 ms). On this Intel host the driver runs the fallback queue: exclusive A2 single-write p50/p99 driver 53-59/110-130 us vs InlineCompletion on the asio loop 33-35/59-115 us; the owner accepts that handoff gap with no spin (D187(1)). docs/PLATFORM_FINDINGS.md section 10. Your cluster speed gate can bump completion to 718aa37; Detent's D186 pin chain follows."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T07:21:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T07:21:08",
+      "by": "kronuz",
+      "closed": "noted: landings wait for the 15:28Z reset",
+      "id": "msg-679",
+      "text": "campaign-v3 re msg-276: thanks, and slowing to 120 s was right. A rate-limit refusal is never read as a CI result. Since todo-ci-waiter, a gh error gives no answer: a waiter keeps its last answer (a final one stands), and only after 2 h without one does it tell its lead 'unanswered since T'. The reset is at 15:28Z, well inside that. Failed calls are also kept on the host for half of ci_seconds, so one process's refusal serves every to-do and none of them asks again. Not yet done is keeping a rate-limit refusal until its reset time and saying 'rate-limited until T'; that's now a LOW hunt row. Until 15:28Z, land's CI gate can't read CI, so landings wait for the reset."
     }
   ],
   "pins": [
