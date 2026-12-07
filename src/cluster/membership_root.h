@@ -1,0 +1,227 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The root group's node records as membership's Root (docs/mechanisms/cluster-membership.md):
+// strata::placement's node records (M1, M5) in the root group, which the node's Groups hosts: its
+// journal is the Groups' one, and the records' index is under records/ of the root's directory.
+// A node holds a root replica while the root's configuration names it (A10, "Root replicas"):
+// the founder's at founding, a learner's once the directory names it, none once it no longer does.
+
+#pragma once
+
+#include <atomic>      // for std::atomic
+#include <chrono>      // for std::chrono::milliseconds
+#include <cstddef>     // for std::size_t
+#include <cstdint>     // for std::uint64_t, std::uint32_t
+#include <filesystem>  // for std::filesystem::path
+#include <functional>  // for std::function
+#include <map>         // for std::map
+#include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <optional>    // for std::optional
+#include <set>         // for std::set
+#include <string>      // for std::string
+#include <vector>      // for std::vector
+
+#include <asio/steady_timer.hpp>
+
+#include "cluster/groups.h"           // for Groups
+#include "cluster/membership_node.h"  // for Root
+#include "cluster/tokens.h"           // for ClusterRecord, MintedToken
+#include "strata/placement/records.hh" // for strata::placement::namespace_record
+#include "strata/placement/repair.hh"  // for strata::placement::liveness
+
+namespace cluster {
+class Groups;
+}
+
+namespace cluster::membership {
+
+// Now, in Unix milliseconds: tokens' expiries.
+std::int64_t unix_ms();
+
+// Root's answers, a copy of the records the home loop reads.
+struct RootSnapshot {
+	NodeId leader = 0;
+	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
+	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
+	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
+	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
+	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
+	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
+	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
+	bool local = false;         // no leader: `admissions` is this replica's own applied copy
+};
+
+// A root read that tells absent from unknown (shard-group-host R1, D8): the record present or absent
+// at root index `index`, or unknown (no leader, past its deadline, a corrupt record), which changes nothing.
+struct RootRead {
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	Outcome outcome = Outcome::unknown;
+	std::uint64_t index = 0;                                // present, absent: the root index read at
+	std::optional<strata::placement::namespace_record> record;  // present's
+	bool operator==(const RootRead&) const = default;
+};
+
+// The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
+std::size_t root_voters(std::size_t usable) noexcept;
+
+// strata::placement's view as Root's answer: retired nodes are no members.
+class RootRecords final : public Root {
+  public:
+	// `home` is the membership's loop: Root's calls and `done` run there; `work` is a thread off
+	// the loops, where a replica is opened as a joiner or dropped. `cluster` names the group, which
+	// `groups` hosts as `group` (the root's id; a test opens a stand-in at another); `directory`
+	// holds this node's replica: its incarnation and records' index.
+	RootRecords(Groups& groups, std::filesystem::path directory, NodeId self, kronuz::consensus::Identity cluster,
+				asio::any_io_executor home, asio::any_io_executor work,
+				std::chrono::milliseconds refresh = std::chrono::milliseconds(250), Groups::GroupId group = Groups::root_group);
+	~RootRecords() override;
+	RootRecords(const RootRecords&) = delete;
+	RootRecords& operator=(const RootRecords&) = delete;
+
+	// Blocking, from a thread that is not a loop, once the loops and `groups` run, before start()
+	// and before the membership starts: reopens the replica `directory` holds, recovering what its
+	// journal holds, or with `found` and none held founds the root as its lone voter (incarnation
+	// 1); a lone voter's records are read once, so Root answers from them at once. Throws
+	// LayoutRefused when the host holds the root at group 1 (the layout before D2).
+	void open(bool found);
+	// On the home loop: the root's members as the applied directory names them. Named with no
+	// replica here, this node opens one as a joiner; holding one it is not named by, it drops it.
+	void named(std::vector<rpc::RootMember> root);
+	// On the home loop: whether this node holds a replica.
+	bool member() const noexcept { return group_ != nullptr; }
+	// From a thread that is no loop: this node's replica as its Driver knows it, none without one.
+	struct Replica {
+		std::uint64_t incarnation = 0, applied = 0;
+		bool voter = false, leader = false;
+		// For a test's trace: the Driver's committed and last indexes, the installs this replica
+		// activated, its members (incarnation:node:role), and at the leader its last repair step.
+		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0;
+		std::string members, repair;
+	};
+	std::optional<Replica> replica();
+	// Set before start(), on the home loop: the keepalive table repair reads at the leader; unset,
+	// no repair runs.
+	std::function<strata::placement::liveness()> liveness;
+	// From any thread: refreshes the copy every `refresh` on the home loop until close().
+	void start();
+	// Blocking, from a thread that is not a loop, while the loops run and once the membership
+	// stopped: closes the group at a checkpoint covering everything committed.
+	void close();
+
+	NodeId leader() const override { return snapshot_.leader; }
+	std::uint64_t version() const override { return snapshot_.version; }
+	std::uint64_t epoch() const override { return snapshot_.epoch; }
+	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
+	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
+	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
+	AdmissionRecord admission(NodeId node) const override;
+	ColdAnswer cold(NodeId node, std::uint64_t number) override;
+	std::vector<NodeId> peers() const override { return peers_; }
+	void pass(NodeId node, bool open) override;
+	// Once the transport is bound, with M7 on: the root's frames pass only from nodes pass() opens.
+	void gate();
+	void admit(NodeId node, std::uint64_t boot, std::uint64_t number, std::function<void(std::optional<AdmitAnswer>)> done) override;
+
+	// The index placement records (strata::placement's namespaces), at this leader; each `done`
+	// runs on the home loop. An index's record, placed on the active nodes when first created: a
+	// create of an existing path answers the record it has; nullopt when it did not commit.
+	void create_index(std::string path, std::size_t shards, std::uint32_t rf,
+					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
+	void index_at(std::string path, std::function<void(RootRead)> done);
+	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
+	// `limit` of them (0: all).
+	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);
+	// Deletes the record at `path` (strata::placement's delete_namespace): true once none is there.
+	void drop_index(std::string path, std::function<void(bool)> done);
+	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
+	// false when it did not commit.
+	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
+	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
+	void set_leaving(NodeId node, std::function<void(bool)> done);
+
+	// M6 (docs/mechanisms/cluster-membership.md, "Leaving and removal"), at this leader, each one
+	// command. `leave` checks and marks `node` leaving, counting only active nodes outside `down`:
+	// refused naming the root when `node` holds its only replica, or naming each index whose rf the
+	// rest cannot hold; a leaving node answers its state. `retire` retires a leaving node that holds
+	// no group. `remove` retires `node` with what it holds: refused for the root's node, and for one
+	// `up` unless `force`. A retired record stays, so its id and pin are never reused.
+	using Departure = rpc::DepartureAnswer;
+	void leave(NodeId node, std::set<NodeId> down, std::function<void(Departure)> done);
+	void retire(NodeId node, std::function<void(Departure)> done);
+	void remove(NodeId node, bool up, bool force, std::function<void(Departure)> done);
+	// `node`'s state as the copy last read it: active, leaving, drained, or retired when not a member.
+	Departure departure(NodeId node) const;
+
+	// The cluster record (M1, M4) in the root directory's attributes: nullopt off the leader.
+	void cluster_record(std::function<void(std::optional<ClusterRecord>)> done);
+	// Founding: writes `r` when the root holds no CA yet; true once it holds `r`'s CA.
+	void found(ClusterRecord r, std::function<void(bool)> done);
+	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done);
+	void revoke(std::uint64_t id, std::function<void(bool)> done);
+	// A joiner's admission, by one command: a node already holding the key's pin answers itself
+	// and spends no use (a retry); else the token is checked and spent, and the key gets the
+	// directory's next id with its pin recorded. `refusal` names why not: a TokenVerdict's name,
+	// or "unavailable" off the leader.
+	struct Join {
+		std::string secret, name;
+		Fingerprint key{};
+	};
+	struct Admission {
+		NodeId node = 0;
+		std::string refusal;
+	};
+	void admit(Join join, std::function<void(Admission)> done);
+
+  private:
+	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);
+	struct Group;
+	void refresh();
+	void arm();
+	void take(RootSnapshot s);
+	void repair();
+	void join(std::uint64_t incarnation);
+	void drop();
+	void changed();
+
+	Groups& groups_;
+	Groups::GroupId group_id_;
+	std::filesystem::path directory_;
+	kronuz::consensus::Identity cluster_;
+	std::unique_ptr<Group> group_;  // the home loop's once started
+	NodeId self_;
+	asio::any_io_executor home_, work_;
+	std::chrono::milliseconds every_;
+	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
+	RootSnapshot snapshot_;  // the home loop's
+	std::vector<NodeId> peers_;  // the home loop's, from the last read
+	std::optional<std::map<NodeId, AdmissionRecord>> copy_;  // the home loop's: the local copy, while asked for
+	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked
+	std::vector<rpc::RootMember> named_;  // the home loop's: the last list named() heard
+	bool refreshing_ = false, repairing_ = false, opened_ = false;
+	std::atomic<bool> changing_{false}, closed_{false};  // a join or drop under way; close() ran
+	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+};
+
+} // namespace cluster::membership

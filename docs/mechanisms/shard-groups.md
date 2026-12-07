@@ -1,0 +1,144 @@
+> Status: in progress (quest cluster, task shard-map). Built: write routing (`src/cluster/write_route.*`) over
+> the shard RPC, tested over three hosts with a fake group; the shard map over the root's placement records
+> on the node holding the root (`src/cluster/shard_map.*`) and what each node opens of a shard's group.
+> Pending: the map read from nodes without the root (a placement RPC method and the cache), the HTTP write
+> path calling the router and opening the groups (B4), `linearizable` and `prefix` reads.
+> Design: `docs/design/cluster-release.md` D5, D8.
+
+# Shard groups (how it works)
+
+Every shard is a `strata::group` (`docs/mechanisms/journal-durability.md`). In a cluster the group has `rf`
+members on the nodes the root chose, and any node serves any request: a write goes to the group's leader.
+
+## The group host
+
+One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and every shard group
+(`docs/design/shard-group-host.md`, D1). The manager owns it and hands it to the pool
+(`DatabasePool::set_groups`); the cluster's `Node` binds its transport to it. A start that finds
+`.xapiand/journal`, the layout before it, exits 65 naming DUMP and RESTORE (`usedir`, main.cc).
+
+- **The marker (D3).** `<index>/group`, 51 bytes beside `strata/`: magic `XGRP`, version, state
+  (`live` or `dropped`), role, cluster id, group id, shard incarnation, member incarnation,
+  CRC-32C. A new index's directory chain is created with each parent synced up to the data
+  directory, then the marker is written to `group.tmp`, synced, renamed and its directory synced,
+  all before the group's first row. The open reads it to name the group; an index holding state
+  with no marker refuses to open. A drop rewrites it `dropped` before it moves `strata/`, and
+  removes it once the rows and files are gone.
+- **Founding (step 3, rf 1).** `DatabasePool::found`: the root's record names the group, its
+  incarnation and this node as a voter (`IndexRecords::record_index` returns a `Founding` per
+  shard); a node-local index, a pool with no root, or a record naming another node gets a group of
+  this node's own (top bit set, never a placement id, member incarnation 1, cluster `XLOCAL`).
+  The group's id comes from the marker, never from the index's uuid.
+- **Options (D4).** `shard_group_options`: the founder's voters, snapshots `{1, 1 MiB, 2}`, the
+  log bound (16 MiB, 65,536 entries), consensus's default timing with a 3 s install flight and
+  quiescence on. A lone voter campaigns at its start.
+- **Stored and closed (D6).** An open group is stored in the transport (`Groups::store`), its
+  install reads served; at its close (`Groups::closing`) it stays stored with no `GroupOpen` or
+  serve kept: its open is derived from the cluster and group id (`Groups::shard_open`). A frame
+  for a stored closed group calls the wake hook (`Groups::on_wake`) and is dropped, for Raft to
+  resend. `Groups::keep` stores closed groups in bulk. Each costs Groups' `GroupTable` entry and
+  the transport's.
+
+## The shard map
+
+The root group holds one `strata::placement` namespace record per index (`P` + path): its `rf`, and per
+shard a group id, an incarnation and the members, the preferred leader first
+(`docs/design/cluster-release.md` D5, D7). `RootRecords` (`src/cluster/membership_root.*`) proposes and
+reads them beside the node records:
+
+| Operation | Command or read | Answer |
+|---|---|---|
+| `create_index(path, shards, rf)` | `strata::placement::create_namespace`: each shard on `rf` active nodes, the fewest leaderships first, then the fewest groups; `rf` 2 takes a witness on a third node; `rf` past the nodes runs short | the record; an existing path answers its record unchanged |
+| `index_at(path)` | the applied record | the record, or none |
+| `paths(prefix)` | a key range scan: keys store `/` as byte 0, so a path prefix is a key prefix | paths sorted as strings, nested ones included |
+| `set_leaving(node)` | `strata::placement::drain`: the node turns `leaving` | placement skips it; its shards stay until repair moves them |
+| `replace_index(path, record)` | `strata::placement::replace_namespace`: repair's change of members, roles or incarnations | committed or not |
+
+Reads answer only at the root leader, after its read barrier. `ShardMap` (`src/cluster/shard_map.*`) is
+the `ShardMapView` every node reads: `shards(index)` gives each shard's data members (witnesses left out, the
+preferred leader first), `indexes(prefix)` the paths, and `up` comes from membership.
+
+### The shard map from any node
+
+At the root leader `ShardMap` reads the records. Any other node asks the root leader membership knows by
+the `placement` method (record, paths, create); a node that does not lead answers `not_leader` naming the
+leader it knows, and the asker follows that once. Records heard this way are kept in an LRU of at most
+65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
+
+The root epoch is the root group's applied index as the leader's records were last read: every root
+command moves it, a leader's election too. The root leader answers each keepalive with it, and a node
+takes it only from the root leader's own answer, since another member's may be older.
+
+| Cache event | What it does | What a lookup answers after |
+|---|---|---|
+| miss | asks the root leader; keeps the answer if no drop came since the ask | the record, or none (not kept) |
+| hit | moves the record to the front | the kept record |
+| full | drops the least recently used | a miss for it |
+| the root epoch moves | drops every record, moves the generation | a miss for all |
+| `forget(index)`: a redirect, an unknown group or an incarnation mismatch | drops that record, moves the generation | a miss for it |
+| no root leader known, or the ask fails | nothing kept | none |
+
+The generation makes an answer asked before a drop and heard after it a one-time answer: it is returned,
+never kept. A record changed at the root reaches a node within one refresh (250 ms) and one keepalive
+(500 ms); until then a route on it meets a redirect or an unknown group, which `forget` turns into a miss.
+`create(index, shards, rf)` from any node runs at the root leader, so two nodes creating one index on first
+write read one placement (R27).
+
+What a node opens of a shard's group is `install_of(cluster, shard, self)`:
+
+| The node in the record | Role | Configuration |
+|---|---|---|
+| a voter | founder | the record's voters, `local` this node |
+| a learner or a witness | joiner: opens the group to be added by repair's membership change (`strata:placement-repair`) | no voters |
+| absent | none | none |
+
+Founders of one incarnation share the configuration id `G` + group id + the incarnation's low 56 bits, so a
+group recreated at a new incarnation never meets its old replicas.
+
+Tests: `tests/cluster/test_shard_map.cc` (`cluster_shard_map_*`): rf 3, 2 and 5 on three nodes, a joined
+node taking the next shard, a leaving node taking none, the records and paths read back equal after the
+root group reopens, and the installs. `tests/cluster/test_cluster_node.cc placement`
+(`cluster_server_placement`): four `cluster::Node`s over TLS read what the root leader reads after a create
+from a non-root node, a record replaced at the root, a join, a leave and the root's restart.
+
+## Write routing
+
+`cluster::route_write` runs on the node that received the write (D8). It asks one node, then at most one more:
+
+```
+ receiving node ──▶ hinted leader ──▶ serves it                       201, one forward
+                          │ not_leader(hint)
+                          └──────────▶ the hint ──▶ serves it          201, two forwards
+                                            │ not_leader again
+                                            └──▶ 503, Retry-After 1 s  (an election in progress)
+```
+
+The first node asked is the leader hint the node learned last (`LeaderHints`, by group and incarnation),
+else the record's first replica that is up. The receiving node is asked in process when it is that node
+(`LocalWrites`), so a write received at its leader takes no forward. A node that does not lead answers
+`not_leader` with its own hint; the receiving node follows it once, never the client, and the serving
+node never forwards (`serve_forward_write`), so a write takes at most two forwards.
+
+| Answer from the node asked | Hint | Then |
+|---|---|---|
+| served | learn the node | its answer |
+| `not_leader` with a hint | learn the hint | ask the hint, unless it was asked already or this was the second attempt: 503 |
+| `not_leader` with no hint | forget | 503 |
+| never started (no connection, expired, drained, overloaded) | forget | ask the record's next replica up not yet asked; on the second attempt 503 |
+| `unavailable` (no quorum), `unknown_group` | forget | 503 |
+| `unknown_outcome`, timed out, cancelled, aborted | kept | 504, `unknown_outcome`: never sent again |
+| any other status (`conflict`, `bad_request`, `too_large`, ...) | kept | its HTTP status |
+
+Every 503 carries `Retry-After: 1` (the minimum election timeout). A write the server may have run is
+never sent again: its retry is the client's, idempotent by version (the write's expected version, which
+a second apply refuses with 409).
+
+Hints are never written to the root (D5). The table holds `leader_hints_capacity` (10^4, D5's shard-map
+cache bound) entries; a full table drops its lowest group, whose next write costs one redirect.
+
+`serve_forward_write` buffers the body to `rpc::envelope_bytes` (16 MiB) and refuses more with
+`too_large`, and refuses a request whose `hops` exceeds the two attempts with `bad_request`.
+
+Tests: `tests/cluster/test_route.cc` (`cluster_route_*`), three hosts over loopback TLS and a fake group
+with a versioned store: fresh and stale hints, the second miss, no quorum, an unknown outcome, a node with
+no connection, and the bounds.

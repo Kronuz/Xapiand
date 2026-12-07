@@ -1,0 +1,201 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// A node's cluster side as the server runs it (docs/mechanisms/cluster-membership.md, "The
+// node"): its loops, the transport on the cluster port, the shard RPC, membership with its
+// `--seed`s and multicast seeds, and the root group's records on a node that holds them.
+
+#pragma once
+
+#include <chrono>      // for std::chrono::milliseconds
+#include <cstdint>     // for std::uint16_t, std::uint32_t
+#include <filesystem>  // for std::filesystem::path
+#include <functional>  // for std::function
+#include <future>      // for std::packaged_task
+#include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <optional>    // for std::optional
+#include <string>      // for std::string
+#include <thread>      // for std::thread
+#include <vector>      // for std::vector
+
+#include <asio/executor_work_guard.hpp>
+#include <asio/io_context.hpp>
+#include <asio/ip/tcp.hpp>
+#include <asio/post.hpp>
+#include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
+
+#include "cluster/departure.h"        // for Departures
+#include "cluster/groups.h"           // for Groups
+#include "cluster/membership_node.h"  // for Membership
+#include "cluster/membership_root.h"  // for RootRecords
+#include "cluster/joins.h"              // for Joins
+#include "cluster/replica_calls.h"      // for ReplicaCalls
+#include "cluster/rpc.h"              // for rpc::Client, rpc::Service
+#include "cluster/shard_map.h"        // for ShardMap
+
+namespace cluster {
+
+using kronuz::consensus::Identity;
+using kronuz::consensus::NodeId;
+using kronuz::consensus::transport::PeerAddress;
+using kronuz::consensus::transport::SeedOptions;
+using kronuz::consensus::transport::JoinOptions;
+
+// The join pool every member serves on its cluster port (M4, F25): consensus's JoinService keeps
+// at most `pool` joiners at once and `per_source` from one address, refusing past either rather
+// than evicting; it delays an address opening more than `rate` a second, and frees a slot whose
+// request has not arrived `slot` after its accept.
+inline JoinOptions join_limits() {
+	JoinOptions o;
+	o.slot = std::chrono::seconds(10);
+	o.answer = std::chrono::seconds(10);
+	o.pool = 64;
+	o.per_source = 8;
+	o.rate = 10;
+	return o;
+}
+
+// The service name a node announces its cluster port by, and seeds.
+inline constexpr const char* seed_service = "xapiand";
+
+struct NodeOptions {
+	NodeId node = 0;     // the id its certificate names
+	Identity cluster{};  // the cluster's id: the transport's hello and the announcements'
+	std::shared_ptr<asio::ssl::context> tls;  // its certificate and key, trusting the cluster CA
+	std::string bind = "127.0.0.1";  // the cluster port's address, as others dial it
+	std::uint16_t port = 0;          // the cluster port; 0 picks one
+	bool closed = false;             // no cluster port: a founder's cluster of one before its first token
+	std::string name, http;
+	std::vector<PeerAddress> seeds;      // --seed
+	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
+	std::filesystem::path root;          // where this node holds a root replica while the root names it
+	bool found_root = false;             // with no replica in `root`, it founds the root as its lone voter
+	membership::Timing timing;
+	std::chrono::milliseconds dial{2000};
+	std::uint64_t boot = 0;  // this process start's random id
+	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
+	JoinOptions joins = join_limits();
+	// M7: the state directory whose `admission` file this boot presents and saves offers to;
+	// empty, the boot is not admitted (tests of other mechanisms).
+	std::filesystem::path state;
+	std::chrono::milliseconds refresh{std::chrono::hours(1)};
+	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
+	std::function<ReplicaCalls*()> replicas;
+};
+
+class Node {
+  public:
+	// Binds the cluster port unless closed; nothing runs until start(). It runs on `groups`' loops
+	// and binds its transport to them; `groups` outlives it and keeps every group it hosts open
+	// when this Node stops (D1).
+	Node(Groups& groups, NodeOptions options);
+	~Node();
+	Node(const Node&) = delete;
+	Node& operator=(const Node&) = delete;
+
+	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
+	// records, serves the cluster port, starts membership and the multicast seeds. Once.
+	void start();
+	// From a thread that is none of its loops: membership and the seeds stop first, so no step
+	// runs after, then the root closes, the transport drains and unbinds from the groups, which run
+	// on. Idempotent.
+	void stop();
+
+	// Set before start(); they run on the home loop (the transport's loop 0).
+	std::function<void(const membership::Transition&)> on_transition, on_standing;
+	std::function<void(const membership::Refusal&)> on_refused;
+	std::function<void(const std::string&)> on_multicast_unavailable;
+	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void()> on_members;  // the directory or the root leader membership() knows changed
+	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
+	// M7: a boot check's refusal, of `peer`'s hello carrying `boot` (`here`), or of this boot's hello by `peer`.
+	std::function<void(NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here)> on_boot_refused;
+	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
+
+	std::uint16_t port() const { return port_; }
+	PeerAddress address() const { return {options_.bind, port_}; }
+	bool running() const noexcept { return running_; }
+	bool closed() const noexcept { return options_.closed; }
+
+	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.
+	template <class F> auto at_home(F f) -> decltype(f()) {
+		std::packaged_task<decltype(f())()> call(std::move(f));
+		auto result = call.get_future();
+		asio::post(groups_.io(0), [&call] { call(); });
+		return result.get();
+	}
+	membership::Membership& membership() { return *membership_; }
+	kronuz::consensus::transport::Seeds* seeds() { return seeds_.get(); }
+	membership::RootRecords* root() { return root_.get(); }
+	Groups* groups() { return &groups_; }
+	// From any thread once started: the shard map, read at the root leader or asked of it.
+	ShardMap& shard_map() { return *shard_map_; }
+	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
+	// founding. `ttl` none never expires; `uses` 0 is unlimited.
+	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// On the home loop, at the root leader: true once token `id` is revoked, false elsewhere.
+	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
+	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
+	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	// On the home loop (M6): this node's leave, the root's check answered, then driven to its
+	// retirement; and another node's removal. Both at the root leader, wherever it runs.
+	void leave(std::function<void(rpc::DepartureAnswer)> done) { departures_->leave(std::move(done)); }
+	void remove(NodeId node, bool force, std::function<void(rpc::DepartureAnswer)> done) {
+		departures_->ask({rpc::DepartureRequest::Op::remove, node, force}, std::move(done));
+	}
+	NodeId id() const noexcept { return options_.node; }
+	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
+	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
+
+  private:
+	void open_host();
+	struct Loop {
+		asio::io_context io;
+		asio::executor_work_guard<asio::io_context::executor_type> work = asio::make_work_guard(io);
+		std::thread thread;
+	};
+	rpc::Executors executors() const;
+	void multicast();
+	// The transport's check of a peer's hello (M7), on any loop: the membership answers at home.
+	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
+	void save_peers();
+
+	Groups& groups_;
+	NodeOptions options_;
+	Loop writer_;  // the state directory's writes (M7's offers), off the loops
+	bool opening_ = false;  // on the home loop: the journal host's open was posted to the writer
+	asio::ip::tcp::acceptor acceptor_;
+	std::uint16_t port_ = 0;
+	std::vector<std::string> peers_;  // home loop: the peers last saved
+	std::unique_ptr<membership::RootRecords> root_;
+	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
+	std::unique_ptr<rpc::Client> client_;
+	std::unique_ptr<rpc::Service> service_;
+	std::unique_ptr<membership::Membership> membership_;
+	std::unique_ptr<ShardMap> shard_map_;
+	std::unique_ptr<Joins> joins_;
+	std::unique_ptr<Departures> departures_;
+	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
+	bool started_ = false, running_ = false;
+};
+
+} // namespace cluster

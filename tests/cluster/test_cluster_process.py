@@ -1,0 +1,1387 @@
+#!/usr/bin/env python3
+# Copyright © 2026 Germán Méndez Bravo (Kronuz)
+# SPDX-License-Identifier: MIT
+"""The server's startup running the cluster side (src/manager.cc start_cluster, src/cluster/server.h).
+
+single         an empty directory founds a cluster of one: HTTP port alone, no UDP socket for 10 s,
+               a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7)
+tokens         token create opens the cluster port, prints the run command and deletes ca.key; list and revoke
+               manage tokens; refusals exit 1 naming them; no output or log holds a secret (A7)
+three          XAPIAND_TOKEN joins two nodes; a member ignores a token; revoked, malformed, expired,
+               used and another cluster's member exit nonzero naming it; a joiner waits naming the
+               cluster until a member answers; a killed node is logged down within 2 s (A9)
+multicast_two  two foundings on one multicast group stay two clusters (A8)
+leave          node leave on the founder, the root's leader, once the root grew to three: it retires,
+               holding only the retired marker, and a new node joins through another with its token
+               (A10); a member's leave retires it, and a restart with the token or without exits
+               naming `retired`; node remove refuses an up node, retires a killed one, and its
+               restarted directory is never admitted; the last node's leave is refused `root` (A12)
+founder_emptied five nodes restart with the founder's directory emptied: four serve from their state,
+               it joins as node 6; the CA key is on root members alone (A10)
+leader_changes 20 rounds each killing the root leader's host: a hot copy started at once exits
+               `duplicate` within 3 s and is never admitted; the killed host is admitted again (A11;
+               red, not registered: B29)
+leader_restart three rounds each killing the root leader's host, which restarts from its state and
+               is admitted again (A10, A11)
+cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
+               than its last admission exits `stale` and the root never elects with it; a voter whose
+               copy missed another's admission and the others start, and every voter is admitted (A10, A11)
+
+  test_cluster_process.py XAPIAND_BINARY CASE
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+
+FAILURES: list[str] = []
+
+
+def check(ok: bool, what: str) -> bool:
+    print(("  ok:   " if ok else "  FAIL: ") + what, flush=True)
+    if not ok:
+        FAILURES.append(what)
+    return ok
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if probe():
+            return True
+        time.sleep(step)
+    return probe()
+
+
+class Process:
+    def __init__(
+        self,
+        binary: str,
+        root: Path,
+        name: str,
+        args: list[str],
+        token: str | None = None,
+        http: int | None = None,
+        node_name: str | None = None,
+    ) -> None:
+        self.binary = binary
+        self.name = name
+        self.http = http or free_port()
+        self.data = root / name
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.log = root / f"{name}.log"
+        argv = [
+            binary,
+            "--name",
+            node_name or name,
+            "--port",
+            str(self.http),
+            "--bind-address",
+            "127.0.0.1",
+            "-D",
+            str(self.data),
+            *args,
+        ]
+        env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
+        if token is not None:
+            env["XAPIAND_TOKEN"] = token
+        with self.log.open("ab") as out:
+            self.process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, env=env)
+
+    def text(self) -> str:
+        return self.log.read_text(errors="replace")
+
+    def ready(self, seconds: float = 30.0) -> bool:
+        def answered() -> bool:
+            if self.process.poll() is not None:
+                return True
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.http}/", timeout=2) as r:
+                    return r.status == 200
+            except OSError:
+                return False
+
+        return until(answered, seconds, 0.25) and self.process.poll() is None
+
+    def exited(self, seconds: float = 30.0) -> int | None:
+        try:
+            return self.process.wait(seconds)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def stop(self, seconds: float = 30.0) -> int | None:
+        if self.process.poll() is None:
+            self.process.send_signal(signal.SIGTERM)
+            try:
+                self.process.wait(seconds)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+                return None
+        return self.process.returncode
+
+    def token(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """`xapiand token ARGS -D DATA`: its exit code, stdout and stderr."""
+        return self.call("token", *args)
+
+    def call(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """`xapiand ARGS -D DATA`, a call to this node's local socket."""
+        env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
+        return subprocess.run(
+            [self.binary, *args, "-D", str(self.data)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+            check=False,
+        )
+
+    def create(self, *args: str) -> str:
+        r = self.token("create", *args)
+        m = TOKEN.search(r.stdout)
+        check(
+            r.returncode == 0 and m is not None,
+            f"{self.name}: token create {' '.join(args)} prints a token (exit {r.returncode}: {r.stderr.strip()})",
+        )
+        return m.group(0) if m else ""
+
+
+def at_leader(nodes: list[Process], *args: str, seconds: float = 10.0) -> subprocess.CompletedProcess[str]:
+    """`xapiand token ARGS` at whichever running node leads the root, which may move (A10)."""
+    deadline = time.monotonic() + seconds
+    while True:
+        r: subprocess.CompletedProcess[str] | None = None
+        for p in nodes:
+            if p.process.poll() is not None:
+                continue
+            r = p.token(*args)
+            if "leads the root group" not in r.stderr and "no root leader" not in r.stderr:
+                return r
+        if r is None or time.monotonic() >= deadline:
+            return r if r is not None else subprocess.CompletedProcess(args, 1, "", "no node runs")
+        time.sleep(0.2)
+
+
+def create_at_leader(nodes: list[Process], *args: str) -> str:
+    r = at_leader(nodes, "create", *args)
+    m = TOKEN.search(r.stdout)
+    check(
+        r.returncode == 0 and m is not None,
+        f"token create {' '.join(args)} at the root leader prints a token (exit {r.returncode}: {r.stderr.strip()})",
+    )
+    return m.group(0) if m else ""
+
+
+TOKEN = re.compile(r"DTJT0002[0-9a-f]{160}")
+CLUSTER_ID = re.compile(r"founded cluster ([0-9a-f]{32})")
+
+
+def sockets(pid: int) -> tuple[set[int], int]:
+    """The TCP ports `pid` listens on, and how many UDP sockets it holds."""
+    if sys.platform.startswith("linux"):
+        inodes = set()
+        for fd in Path(f"/proc/{pid}/fd").iterdir():
+            try:
+                target = os.readlink(fd)
+            except OSError:
+                continue
+            if target.startswith("socket:["):
+                inodes.add(target[8:-1])
+        listening: set[int] = set()
+        udp = 0
+        for table in ("tcp", "tcp6", "udp", "udp6"):
+            path = Path(f"/proc/{pid}/net/{table}")
+            if not path.exists():
+                continue
+            for line in path.read_text().splitlines()[1:]:
+                fields = line.split()
+                if fields[9] not in inodes:
+                    continue
+                if table.startswith("udp"):
+                    udp += 1
+                elif fields[3] == "0A":  # LISTEN
+                    listening.add(int(fields[1].rsplit(":", 1)[1], 16))
+        return listening, udp
+    out = subprocess.run(
+        ["lsof", "-nP", "-a", "-p", str(pid), "-i"], capture_output=True, text=True, check=False
+    ).stdout
+    listening = {int(m.group(1)) for m in re.finditer(r"TCP \S*:(\d+) \(LISTEN\)", out)}
+    udp = sum(1 for line in out.splitlines() if " UDP " in line)
+    return listening, udp
+
+
+def secret_free(text: str, tokens: list[str], what: str) -> None:
+    """Neither a token nor its secret (its last 64 hex digits) appears in `text`."""
+    leaked = [t for t in tokens if t and (t in text or t[-64:] in text)]
+    check(not leaked, f"{what} holds no token secret")
+
+
+def http_status(port: int, method: str, path: str) -> tuple[int, str]:
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            return r.status, r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
+def nodes_view(port: int) -> tuple[set[str], list[str]] | None:
+    """`GET /`'s `nodes`: the names it lists and those it marks leader; None without the list."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            nodes = json.loads(r.read()).get("nodes")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(nodes, list):
+        return None
+    return {str(n.get("name")) for n in nodes}, [str(n.get("name")) for n in nodes if n.get("leader")]
+
+
+def root_roles(port: int) -> dict[str, str] | None:
+    """`GET /`'s `nodes`: each root member's name and role (voter, learner or witness)."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            nodes = json.loads(r.read()).get("nodes")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(nodes, list):
+        return None
+    return {str(n.get("name")): str(n["root"]) for n in nodes if n.get("root")}
+
+
+def root_grown(procs: list[Process], voters: int, seconds: float) -> bool:
+    """Every process's root list names the same `voters` voters and no learner: each learner installed and
+    was promoted. Slow while a learner's first install flight fails (consensus:4cd5f91, B45)."""
+
+    def grown() -> bool:
+        views = [root_roles(p.http) for p in procs]
+        if any(v is None for v in views):
+            return False
+        sets = {frozenset(n for n, role in v.items() if role == "voter") for v in views if v is not None}
+        learners = any(role == "learner" for v in views if v is not None for role in v.values())
+        return len(sets) == 1 and len(next(iter(sets))) == voters and not learners
+
+    return until(grown, seconds, 0.25)
+
+
+def test_single(binary: str, root: Path) -> None:
+    """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
+    started = time.monotonic()
+    node = Process(binary, root, "solo", [])
+    try:
+        check(node.ready(), "a server on an empty directory answers GET /")
+        state = node.data / ".xapiand" / "cluster"
+        check(
+            (state / "node.pem").is_file() and (state / "ca.pem").is_file(),
+            "it founds: its state directory holds node 1's certificate and the CA",
+        )
+        check(bool(CLUSTER_ID.search(node.text())), "it logs the founding, naming the cluster id")
+        check(
+            stat.S_IMODE(state.stat().st_mode) == 0o700,
+            f"the state directory is 0700 ({oct(stat.S_IMODE(state.stat().st_mode))})",
+        )
+        sock = state / "control.sock"
+        check(
+            sock.is_socket() and stat.S_IMODE(sock.stat().st_mode) == 0o600, "the local socket is a socket of mode 0600"
+        )
+        while True:
+            listening, udp = sockets(node.process.pid)
+            check(
+                listening == {node.http}, f"it listens on its HTTP port alone ({sorted(listening)}, HTTP {node.http})"
+            )
+            check(udp == 0, f"it holds no UDP socket, so sends no datagram ({udp})")
+            if time.monotonic() - started >= 10.0:
+                break
+            time.sleep(min(2.5, max(0.1, 10.0 - (time.monotonic() - started))))
+        check(
+            (node.data / ".xapiand" / "root" / "incarnation").exists(),
+            "it holds the root records as their lone voter, its cluster port closed (B35)",
+        )
+        view = nodes_view(node.http)
+        check(view == ({"solo"}, ["solo"]), f"GET / lists the node alone, leading ({view})")
+        for method, path in (
+            ("GET", "/:cluster/tokens"),
+            ("POST", "/:cluster/tokens"),
+            ("DELETE", "/:cluster/tokens/1"),
+        ):
+            status, body = http_status(node.http, method, path)
+            check(
+                status in (404, 405) and not TOKEN.search(body),
+                f"HTTP {method} {path} from loopback is not served: 404 or 405 ({status})",
+            )
+        r = node.token("list")
+        check(
+            r.returncode == 0 and r.stdout.splitlines() == ["id\tstate\texpires\tuses"],
+            f"token list on a closed cluster lists none ({r.returncode}: {r.stdout!r})",
+        )
+        listening, udp = sockets(node.process.pid)
+        check(listening == {node.http} and udp == 0, "token list opens nothing")
+        h = subprocess.run([binary, "--help"], capture_output=True, text=True, check=False).stdout.lower()
+        check(
+            "--token" in h and not re.search(r"insecure|plaintext|no-tls|no-auth|cluster-cert", h),
+            "--help offers --token and no flag that disables authentication",
+        )
+    finally:
+        check(node.stop() == 0, "it exits 0 on SIGTERM")
+    check(not (node.data / ".xapiand" / "cluster" / "control.sock").exists(), "the local socket is gone after the stop")
+
+
+def test_http_port_taken(binary: str, root: Path) -> None:
+    """B31: a second node on a taken HTTP port exits naming it; the first keeps the port alone."""
+    first = Process(binary, root, "first", [])
+    second: Process | None = None
+    try:
+        check(first.ready(), "the first node answers GET /")
+        second = Process(binary, root, "second", [], http=first.http)
+        code = second.exited(30.0)
+        check(code is not None and code != 0, f"the second node exits nonzero ({code})")
+        check(
+            f"The HTTP port 127.0.0.1:{first.http} cannot be bound" in second.text(),
+            "its log names the taken port",
+        )
+        names = set()
+        for _ in range(20):
+            view = nodes_view(first.http)
+            names |= view[0] if view else {"?"}
+        check(names == {"first"}, f"every GET / reaches the first node ({names})")
+    finally:
+        if second is not None:
+            second.stop()
+        check(first.stop() == 0, "the first node exits 0 on SIGTERM")
+
+
+def test_tokens(binary: str, root: Path) -> None:
+    """A7: token create opens the cluster port; list and revoke manage tokens; no secret leaks."""
+    port = free_port()
+    node = Process(binary, root, "founder", ["--cluster-port", str(port), "--no-multicast"])
+    made: list[str] = []
+    outputs: list[str] = []
+    try:
+        check(node.ready(), "the founder answers GET /")
+        r = node.token("create", "--ttl", "1h", "--uses", "2")
+        outputs.append(r.stderr)
+        m = TOKEN.search(r.stdout)
+        check(r.returncode == 0 and m is not None, f"token create prints a token ({r.returncode}: {r.stderr.strip()})")
+        made.append(m.group(0) if m else "")
+        check(
+            f"XAPIAND_TOKEN={made[0]} xapiand --seed 127.0.0.1:{port}" in r.stdout,
+            "it prints the run command seeded at this node",
+        )
+        check(
+            re.search(r"^token 1, expires \S+Z, 2 uses$", r.stdout, re.MULTILINE) is not None,
+            f"it names the token's id, expiry and uses ({r.stdout.splitlines()[:1]})",
+        )
+        check(until(lambda: port in sockets(node.process.pid)[0], 5.0), "the cluster port is open after it")
+        key = node.data / ".xapiand" / "cluster" / "ca.key"
+        check(
+            until(lambda: not key.exists(), 5.0), "ca.key leaves the state directory once the root holds the CA (A10)"
+        )
+        made.append(node.create("--ttl", "never"))
+        made.append(node.create())
+        r = node.token("list")
+        outputs += [r.stdout, r.stderr]
+        rows = [line.split("\t") for line in r.stdout.splitlines()[1:]]
+        check(
+            r.returncode == 0 and [row[0] for row in rows] == ["1", "2", "3"],
+            f"token list lists the three ({r.stdout!r})",
+        )
+        check(
+            rows[0][1:] == ["live", rows[0][2], "2"] and rows[1][2] == "never" and rows[1][3] == "unlimited",
+            f"with their state, expiry and uses ({rows})",
+        )
+        r = node.token("revoke", "1")
+        outputs += [r.stdout, r.stderr]
+        check(
+            r.returncode == 0 and r.stdout == "token 1 revoked\n",
+            f"token revoke 1 revokes it ({r.returncode}: {r.stdout!r})",
+        )
+        r = node.token("list")
+        outputs.append(r.stdout)
+        check(r.stdout.splitlines()[1].split("\t")[1] == "revoked", "token list shows it revoked")
+        r = node.token("revoke", "99")
+        outputs += [r.stdout, r.stderr]
+        check(
+            r.returncode == 1 and r.stderr == "refused: no token 99\n" and not r.stdout,
+            f"revoking no token exits 1 naming it ({r.returncode}: {r.stderr!r})",
+        )
+        r = node.token("create", "--ttl", "5x")
+        outputs += [r.stdout, r.stderr]
+        check(
+            r.returncode == 1 and "ttl 5x" in r.stderr and not TOKEN.search(r.stdout + r.stderr),
+            f"a bad ttl exits 1 naming it ({r.stderr!r})",
+        )
+        r = node.token("create", "--uses", "two")
+        outputs += [r.stdout, r.stderr]
+        check(r.returncode == 1 and "uses two" in r.stderr, f"a bad count exits 1 naming it ({r.stderr!r})")
+        check(node.stop() == 0, "the founder exits 0 on SIGTERM")
+        node = Process(binary, root, "founder", ["--cluster-port", str(port), "--no-multicast"], http=node.http)
+        check(node.ready(), "the founder restarts")
+        check(
+            until(lambda: port in sockets(node.process.pid)[0], 5.0),
+            "its cluster port opens at the restart, a token once made",
+        )
+        r = node.token("list")
+        outputs.append(r.stdout)
+        check(len(r.stdout.splitlines()) == 4, "its tokens survive the restart")
+    finally:
+        node.stop()
+        for text in outputs:
+            secret_free(text, made, "token list and refusal output")
+        secret_free(node.text(), made, "the founder's log")
+
+
+def test_three(binary: str, root: Path) -> None:
+    """A9: --token joins, waits naming the cluster, ignores the token as a member; refusals exit nonzero."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    made: list[str] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        token = one.create()
+        made.append(token)
+
+        def joiner(name: str, text: str | None, seed: int = port1) -> Process:
+            return Process(
+                binary,
+                root,
+                name,
+                ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{seed}", "--no-multicast"],
+                token=text,
+            )
+
+        nodes += [joiner("node2", token), joiner("node3", token)]
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins with XAPIAND_TOKEN and answers GET /")
+        three = re.compile(r"cluster: directory version \d+, 3 members")
+        for node in nodes:
+            check(
+                until(lambda node=node: bool(three.search(node.text())), 10.0),
+                f"{node.name} applies a directory of three",
+            )
+        # B8: every node's GET / lists the directory by name, with one root leader they agree on.
+        names = {"node1", "node2", "node3"}
+        views: list[tuple[set[str], list[str]] | None] = []
+
+        def agreed() -> bool:
+            views[:] = [nodes_view(node.http) for node in nodes]
+            leaders = {tuple(v[1]) for v in views if v is not None}
+            return all(v is not None and v[0] == names and len(v[1]) == 1 for v in views) and len(leaders) == 1
+
+        check(until(agreed, 10.0), f"each GET / lists node1-3 and the same one leader ({views})")
+        check(
+            re.search(rf"joined cluster {cluster_id} as node [23]\b", nodes[1].text()) is not None,
+            "node2 logs its join, naming the cluster",
+        )
+        check(root_grown(nodes, 3, 60.0), "the root grows to three voters: every node names three, no learner")
+
+        # A member restarted with a token ignores it, even a revoked one.
+        revoked = create_at_leader(nodes)
+        made.append(revoked)
+        r = at_leader(nodes, "list")
+        check(
+            at_leader(nodes, "revoke", r.stdout.splitlines()[-1].split("\t")[0]).returncode == 0,
+            "the second token is revoked",
+        )
+        check(nodes[1].stop() == 0, "node2 stops")
+        nodes[1] = Process(
+            binary,
+            root,
+            "node2",
+            ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+            token=revoked,
+            http=nodes[1].http,
+        )
+        check(nodes[1].ready(), "node2 restarts with a revoked token: a member ignores it")
+        check(until(lambda: len(three.findall(nodes[1].text())) >= 2, 10.0), "node2 is a member of three again")
+
+        # Refusals of an empty directory: each exits nonzero naming it, never founding.
+        def refused(name: str, text: str, word: str, seed: int = port1) -> None:
+            p = joiner(name, text, seed)
+            code = p.exited(30.0)
+            if code is None:
+                p.stop()
+            founded = (p.data / ".xapiand" / "cluster" / "node.pem").exists()
+            check(
+                code not in (None, 0) and f"the token is refused: {word}" in p.text() and not founded,
+                f"{name}: exits {code} naming `{word}`, never founding",
+            )
+
+        refused("revoked", revoked, "revoked")
+        refused("malformed", "DTJT0002" + "zz" * 80, "malformed")
+        brief = create_at_leader(nodes, "--ttl", "1s")
+        made.append(brief)
+        time.sleep(1.5)
+        refused("expired", brief, "expired")
+        once = create_at_leader(nodes, "--uses", "1")
+        made.append(once)
+        used = joiner("used1", once)
+        check(used.ready(), "a one-use token joins one node")
+        nodes.append(used)
+        refused("used2", once, "used")
+
+        # Another cluster's member, given this cluster's token: refused naming both ids.
+        other = Process(binary, root, "other", ["--no-multicast"])
+        check(other.ready(), "another founder runs")
+        m = CLUSTER_ID.search(other.text())
+        other_id = m.group(1) if m else "?"
+        check(other.stop() == 0, "it stops")
+        other = Process(
+            binary, root, "other", ["--no-multicast", "--seed", f"127.0.0.1:{port1}"], token=token, http=other.http
+        )
+        code = other.exited(30.0)
+        text = other.text()
+        check(
+            code not in (None, 0) and "refused: cluster" in text and cluster_id in text and other_id in text,
+            f"a member of another cluster exits {code} naming both ids",
+        )
+
+        # A joiner waits with backoff naming the cluster id until a member answers, then joins.
+        check(one.stop() == 0, "node1 stops")
+        waiter = joiner("waiter", token)
+        nodes.append(waiter)
+        waiting = re.compile(rf"waiting on cluster {cluster_id}")
+        check(
+            until(lambda: len(waiting.findall(waiter.text())) >= 2, 15.0),
+            "the joiner waits, naming the cluster id, more than once",
+        )
+        check(
+            waiter.process.poll() is None and not (waiter.data / ".xapiand" / "cluster" / "node.pem").exists(),
+            "it never founds while it waits",
+        )
+        one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
+        nodes[0] = one
+        check(one.ready(), "node1 restarts")
+        check(waiter.ready(40.0), "the waiting joiner joins once node1 answers")
+
+        # A killed node other than the root leader is logged down by the leader within 2 s (a
+        # killed leader waits for an election, whose table counts silence from then).
+        def node_of(p: Process) -> int:
+            found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
+            return int(found.group(1)) if found else 1 if p is one else 0
+
+        r = at_leader(nodes, "list")
+        refusal = next(
+            (
+                m
+                for q in nodes
+                if q.process.poll() is None
+                for m in [re.search(r"node (\d+) leads", q.token("list").stderr)]
+                if m
+            ),
+            None,
+        )
+        leader = int(refusal.group(1)) if refusal else 0
+        check(r.returncode == 0 and leader != 0, f"the root leader is known (node {leader})")
+        victim = next(p for p in nodes[1:3] if node_of(p) != leader)
+        vid = node_of(victim)
+        alive = [p for p in nodes if p is not victim and p.process.poll() is None]
+        marks = [len(p.text()) for p in alive]
+        killed = time.monotonic()
+        victim.process.kill()
+        victim.process.wait()
+        down = re.compile(rf"cluster: node {vid} suspect -> down")
+        logged = until(lambda: any(down.search(p.text()[m:]) for p, m in zip(alive, marks)), 5.0, 0.02)
+        took = time.monotonic() - killed
+        check(logged and took <= 2.0, f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill")
+    finally:
+        for node in nodes:
+            killed_here = node.process.poll() == -signal.SIGKILL
+            code = node.stop()
+            if not killed_here:
+                check(code == 0, f"{node.name} exits 0 on SIGTERM (got {code})")
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def test_multicast_two(binary: str, root: Path) -> None:
+    """A8: two foundings on one multicast group are two clusters; neither seeds from the other."""
+    a = Process(binary, root, "a", ["--cluster-port", str(free_port())])
+    b = Process(binary, root, "b", ["--cluster-port", str(free_port())])
+    try:
+        check(a.ready() and b.ready(), "two empty directories found and answer GET /")
+        ids = [CLUSTER_ID.search(n.text()) for n in (a, b)]
+        check(all(ids) and ids[0].group(1) != ids[1].group(1), "with two cluster ids")  # type: ignore[union-attr]
+        cas = [(n.data / ".xapiand" / "cluster" / "ca.pem").read_bytes() for n in (a, b)]
+        check(cas[0] != cas[1], "and two CAs")
+        ta, tb = a.create(), b.create()
+        check(ta != tb and ta[8:40] != tb[8:40], "their tokens name their own clusters")
+        time.sleep(5.0)
+        for n in (a, b):
+            check(
+                re.search(r"directory version \d+, [2-9] members", n.text()) is None,
+                f"{n.name} never lists the other's node",
+            )
+    finally:
+        check(a.stop() == 0 and b.stop() == 0, "both exit 0 on SIGTERM")
+
+
+def test_rejoin(binary: str, root: Path) -> None:
+    """A14: a joiner killed after the root commits its join comes back as the same node, the use kept.
+
+    A kill between the root's commit and the joiner's save leaves its state directory holding the
+    join key alone (saved before its request; the certificate and CA saved after the answer). The
+    joiner is killed once it runs, and its directory cut back to that state: deterministic, where a
+    kill timed against the commit would race the answer.
+    """
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    made: list[str] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        once = one.create("--uses", "1")
+        made.append(once)
+        args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+        two = Process(binary, root, "node2", args, token=once)
+        nodes.append(two)
+        check(two.ready(), "node2 joins with a one-use token")
+        joined = re.compile(rf"joined cluster {cluster_id} as node (\d+)")
+        first = joined.findall(two.text())
+        check(first == ["2"], f"node2 joined once, as node 2 (logged {first})")
+        state = two.data / ".xapiand" / "cluster"
+        two.process.kill()
+        two.process.wait()
+        for name in ("node.pem", "ca.pem"):
+            (state / name).unlink(missing_ok=True)
+        check(
+            (state / "node.key").exists() and not (state / "node.pem").exists(),
+            "its directory holds the join key alone, as a kill after the root's commit leaves it",
+        )
+        two = Process(binary, root, "node2", args, token=once, http=two.http)
+        nodes[1] = two
+        check(two.ready(), "node2 restarts with the same one-use token and runs")
+        again = joined.findall(two.text())
+        check(again == ["2", "2"], f"it comes back as node 2, the id the root committed (logged {again})")
+        two_members = re.compile(r"cluster: directory version \d+, 2 members")
+        check(until(lambda: len(two_members.findall(two.text())) >= 2, 10.0), "node2 is a member of two again")
+        check(re.search(r"directory version \d+, [3-9] members", one.text()) is None, "node1 never lists a third node")
+        late = Process(
+            binary,
+            root,
+            "node3",
+            ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+            token=once,
+        )
+        nodes.append(late)
+        code = late.exited(30.0)
+        check(
+            code not in (None, 0) and "the token is refused: used" in late.text(),
+            f"the token's one use stays spent: a new directory exits {code} naming `used`",
+        )
+    finally:
+        for node in nodes:
+            code = node.stop()
+            if node.name != "node3":
+                check(code == 0, f"{node.name} exits 0 on SIGTERM (got {code})")
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def test_peers(binary: str, root: Path) -> None:
+    """A10: members find each other from their state. Three nodes form from node1's seed, the root
+    on all three; all stop; nodes 2 and 3 restart with `--seed` naming node1 alone, which stays
+    down: they dial the peers their last directory saved, elect the root (2 of 3), admit each other
+    and serve."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        ports = {"node2": free_port(), "node3": free_port()}
+
+        def start(name: str, text: str | None = None, http: int | None = None) -> Process:
+            p = Process(
+                binary,
+                root,
+                name,
+                ["--cluster-port", str(ports[name]), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                token=text,
+                http=http,
+            )
+            nodes.append(p)
+            return p
+
+        two, three = start("node2", token), start("node3", token)
+        for p in (two, three):
+            check(p.ready(), f"{p.name} joins")
+
+        def peers(p: Process) -> str:
+            try:
+                return (p.data / ".xapiand" / "cluster" / "peers").read_text()
+            except OSError:
+                return ""
+
+        check(root_grown([one, two, three], 3, 60.0), "the root grows to three voters: nodes 2 and 3 promoted")
+        check(
+            until(lambda: peers(two).count("\n") == 2 and peers(three).count("\n") == 2, 10.0),
+            f"each saved the other two members' addresses ({peers(two)!r}, {peers(three)!r})",
+        )
+        check(
+            str(ports["node3"]) in peers(two) and str(ports["node2"]) in peers(three),
+            "naming each other's cluster port",
+        )
+        for p in (one, two, three):
+            check(p.stop() == 0, f"{p.name} stops")
+        admitted = re.compile(r"cluster: admitted node \d+")
+        two = start("node2", http=two.http)
+        three = start("node3", http=three.http)
+        for p in (two, three):
+            check(p.ready(30.0), f"{p.name} restarts with node1 down and answers GET /")
+            check(until(lambda p=p: len(admitted.findall(p.text())) >= 2, 30.0), f"{p.name} is admitted again")
+    finally:
+        for node in nodes:
+            node.stop()
+
+
+PEM_KEY = re.compile(rb"-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+-----END PRIVATE KEY-----\n")
+
+
+def root_ca_key(p: Process, timeout: float = 10.0) -> bytes:
+    """The CA key a founder's root holds: its root opens at the founding (B35), which moves the key
+    out of `ca.key`; read from the root's files (the node's own key in `cluster/` aside) once no
+    `ca.key` is left, b"" if none shows."""
+    state = p.data / ".xapiand"
+
+    def found() -> bytes:
+        if any(p.data.rglob("ca.key")):
+            return b""
+        for f in state.rglob("*"):
+            try:
+                m = None if (state / "cluster") in f.parents or not f.is_file() else PEM_KEY.search(f.read_bytes())
+            except OSError:
+                m = None
+            if m:
+                return m.group(0)
+        return b""
+
+    until(lambda: bool(found()), timeout)
+    return found()
+
+
+def ca_key_scan(nodes: list[Process], key: bytes) -> tuple[list[str], list[str], set[str]]:
+    """The nodes whose data directory holds a `ca.key` file; the files holding the CA key's PEM
+    body (its bytes) in a node that holds no root replica; the root members holding it."""
+    lines = [line for line in key.splitlines() if line and not line.startswith(b"-----")]
+    body = max(lines, key=len) if lines else b""  # a full base64 line: 64 bytes no other file holds
+    files, strays, holders = [], [], set()
+    for p in nodes:
+        if any(p.data.rglob("ca.key")):
+            files.append(p.name)
+        member = (p.data / ".xapiand" / "root").exists()
+        for f in p.data.rglob("*"):
+            try:
+                held = bool(body) and f.is_file() and body in f.read_bytes()
+            except OSError:
+                held = False
+            if held and member:
+                holders.add(p.name)
+            elif held:
+                strays.append(f"{p.name}:{f.relative_to(p.data)}")
+    return files, strays, holders
+
+
+def test_founder_emptied(binary: str, root: Path) -> None:
+    """A10 (D151): the founder is not special. Five nodes form from node1's seed, the root on all
+    five; no node keeps a `ca.key`; all stop; node1's directory is emptied; all five start with
+    the one live token. Nodes 2 to 5 reopen the root from their state, elect (4 of 5), are
+    admitted and serve; node1's empty directory joins through a surviving member as node 6, and a
+    root write (a token) commits. The CA key's bytes are on root members alone."""
+    ports = {f"node{i}": free_port() for i in range(1, 6)}
+    seed1 = f"127.0.0.1:{ports['node1']}"
+    nodes: list[Process] = []
+    made: list[str] = []
+
+    def start(name: str, token: str | None, seeds: list[str], http: int | None = None) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"]
+        for s in seeds:
+            args += ["--seed", s]
+        p = Process(binary, root, name, args, token=token, http=http)
+        nodes.append(p)
+        return p
+
+    try:
+        one = start("node1", None, [])
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        key = root_ca_key(one)
+        check(b"PRIVATE KEY" in key, "the founding put the CA key in node1's root records, its ca.key gone")
+        token = one.create("--ttl", "never")
+        made.append(token)
+        rest = [start(f"node{i}", token, [seed1]) for i in range(2, 6)]
+        for p in rest:
+            check(p.ready(), f"{p.name} joins")
+
+        check(root_grown([one, *rest], 5, 120.0), "the root grows to five voters: nodes 2 to 5 promoted")
+        files, strays, holders = ca_key_scan(nodes, key)
+        check(not files, f"no node keeps a ca.key file once the root holds the CA ({files})")
+        check(not strays, f"only root members hold the CA key's bytes ({strays})")
+        check(len(holders) == 5, f"every root member holds them ({sorted(holders)})")
+
+        old = list(nodes)
+        for p in old:
+            check(p.stop() == 0, f"{p.name} stops")
+        shutil.rmtree(one.data)
+        nodes.clear()
+        others = [f"127.0.0.1:{ports[f'node{i}']}" for i in range(2, 6)]
+        rest = [start(p.name, token, [seed1], http=p.http) for p in old[1:]]
+        one = start("node1", token, others, http=old[0].http)
+        admitted = re.compile(r"cluster: admitted node (\d+)")
+        for p in rest:
+            check(p.ready(30.0), f"{p.name} restarts from its state and answers GET /")
+            check(
+                until(lambda p=p: len(admitted.findall(p.text())) >= 2, 30.0),
+                f"{p.name} is admitted again ({admitted.findall(p.text())})",
+            )
+        check(one.ready(60.0), "node1's emptied directory joins and answers GET /")
+        joined = re.compile(rf"joined cluster {cluster_id} as node (\d+)")
+        check(joined.findall(one.text()) == ["6"], f"it joined as node 6, a new node ({joined.findall(one.text())})")
+        made.append(create_at_leader(nodes))
+        files, strays, holders = ca_key_scan(nodes, key)
+        check(
+            not files and not strays and holders,
+            f"the CA key is on root members alone after ({files}, {strays}, {sorted(holders)})",
+        )
+    finally:
+        for node in nodes:
+            node.stop()
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def root_leader(nodes: list[Process], seconds: float = 15.0) -> Process | None:
+    """The running node that leads the root: the one whose `token list` answers."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        for p in nodes:
+            if p.process.poll() is None and p.token("list").returncode == 0:
+                return p
+        time.sleep(0.1)
+    return None
+
+
+def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: bool = True) -> None:
+    """A11 (M7, B15) across root leader changes: six nodes, the root on five; 20 rounds, each
+    killing the root leader's host and starting at once a hot copy of the node holding no root
+    replica. The new leader counts every admitted boot heard at its election, so each copy exits
+    `duplicate` within 3 s of its first admission request, is never admitted and opens no group;
+    the killed host restarts from its state and is admitted again."""
+    names = [f"node{i}" for i in range(1, 7)]
+    ports = {name: free_port() for name in names}
+    seeds = [arg for name in names for arg in ("--seed", f"127.0.0.1:{ports[name]}")]
+    skip = shutil.ignore_patterns("control.sock")
+    nodes: dict[str, Process] = {}
+    copies: list[Process] = []
+
+    def start(name: str, token: str | None = None) -> Process:
+        old = nodes.get(name)
+        p = Process(
+            binary,
+            root,
+            name,
+            ["--cluster-port", str(ports[name]), "--no-multicast", *seeds],
+            token=token,
+            http=old.http if old else None,
+        )
+        nodes[name] = p
+        return p
+
+    def admitted(p: Process) -> list[str]:
+        return re.findall(r"cluster: admitted node \d+ \(admission (\d+)\)", p.text())
+
+    try:
+        one = start("node1")
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        for name in names[1:]:
+            check(start(name, token).ready(), f"{name} joins")
+        live = list(nodes.values())
+
+        def members() -> int:
+            return sum((p.data / ".xapiand" / "root").exists() for p in live)
+
+        check(root_grown(live, 5, 120.0), "the root grows to five voters, no learner")
+        check(until(lambda: members() == 5, 10.0), "five nodes hold root replicas")
+        plain = [p for p in live if not (p.data / ".xapiand" / "root").exists()]
+        check(len(plain) == 1, f"one node holds no root replica ({[p.name for p in plain]})")
+        if not plain:
+            return
+        original = plain[0]
+        shutil.copytree(original.data, root / "copy", ignore=skip)
+        took: list[float] = []
+        for r in range(rounds):
+            leader = root_leader(list(nodes.values()))
+            if not check(leader is not None and leader is not original, f"round {r + 1}: a root leader answers"):
+                break
+            assert leader is not None
+            leader.process.kill()
+            leader.process.wait()
+            if not copies_too:
+                time.sleep(2.5)  # the new leader's window for the killed boot (M7) closes
+                before = len(admitted(leader))
+                back = start(leader.name)
+                check(
+                    back.ready(30.0) and until(lambda b=back, n=before: len(admitted(b)) > n, 30.0),
+                    f"round {r + 1}: {leader.name}, killed as the leader, restarts and is admitted again",
+                )
+                continue
+            name = f"copy{r}"
+            shutil.copytree(root / "copy", root / name)
+            copy = Process(
+                binary,
+                root,
+                name,
+                ["--cluster-port", str(free_port()), "--no-multicast", *seeds],
+                node_name=original.name,
+            )
+            copies.append(copy)
+            began = None
+            if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):
+                began = time.monotonic()
+            code = copy.exited(15.0)
+            took.append(time.monotonic() - began if began else -1.0)
+            check(
+                code not in (None, 0) and "refused: duplicate" in copy.text() and 0 <= took[-1] <= 3.0,
+                f"round {r + 1}: the hot copy exits {code} naming `duplicate` {took[-1]:.2f} s after it began admitting",
+            )
+            check(not admitted(copy), f"round {r + 1}: the copy is never admitted")
+            groups = copy.data / ".xapiand" / "groups"   # the pool's empty directory; the host's open fills it
+            check(not groups.exists() or not any(groups.iterdir()), f"round {r + 1}: the copy opens no group")
+            check(original.process.poll() is None, f"round {r + 1}: the original runs on")
+            before = len(admitted(leader))
+            back = start(leader.name)
+            check(
+                back.ready(30.0) and until(lambda b=back, n=before: len(admitted(b)) > n, 30.0),
+                f"round {r + 1}: {leader.name}, killed as the leader, restarts and is admitted again",
+            )
+            shutil.rmtree(copy.data, ignore_errors=True)
+        if copies_too:
+            print(f"  copies' exits: max {max(took, default=0):.2f} s over {len(took)} rounds", flush=True)
+        check(
+            len(admitted(original)) == 1 and original.process.poll() is None,
+            "the original was admitted once and runs on",
+        )
+    finally:
+        for node in [*nodes.values(), *copies]:
+            node.stop()
+
+
+def test_admission(binary: str, root: Path) -> None:
+    """A11 (M7) on one root: a hot copy exits `duplicate` and is never admitted; a backup older
+    than one admission exits `stale` on every restart; kills at each step, each restarted at once,
+    end admitted; an original replaced while cut off exits `duplicate` once it heals (C1). The
+    timing bounds are the unit cases' (cluster_membership_retry, _duplicate, _hello): this test
+    orders events and never sleeps against a window."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    admitted2 = re.compile(r"cluster: admitted node 2 \(admission (\d+)\)")
+    skip = shutil.ignore_patterns("control.sock")
+
+    def args() -> list[str]:
+        return ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+
+    def start(name: str, token: str | None = None, http: int | None = None) -> Process:
+        p = Process(binary, root, name, args(), token=token, http=http, node_name="node2" if name != "node1" else None)
+        nodes.append(p)
+        return p
+
+    def admitted(p: Process, times: int = 1) -> bool:
+        return until(lambda: len(admitted2.findall(p.text())) >= times or p.process.poll() is not None, 30.0) and (
+            len(admitted2.findall(p.text())) >= times
+        )
+
+    def saved(p: Process) -> str:
+        try:
+            return (p.data / ".xapiand" / "cluster" / "admission").read_text()
+        except OSError:
+            return ""
+
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create()
+        check(until(lambda: "cluster: admitted node 1" in one.text(), 10.0), "node1 admits itself at the root")
+        two = start("node2", token)
+        check(two.ready() and admitted(two), "node2 joins and is admitted")
+
+        # A hot copy beside the running original, without the journal host node2 opened once admitted.
+        shutil.copytree(two.data, root / "copy", ignore=shutil.ignore_patterns("control.sock", "groups"))
+        copy = start("copy")
+        hello = None
+        if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):
+            hello = time.monotonic()
+        code = copy.exited(15.0)
+        took = time.monotonic() - hello if hello else -1.0
+        check(
+            code not in (None, 0) and "refused: duplicate" in copy.text(),
+            f"the hot copy exits {code} naming `duplicate`",
+        )
+        # Its first hello goes as the seed answers; the refusal comes 2.5 s after it (the `retry` unit
+        # case) and the process exits at once, nothing opened.
+        check(0 <= took <= 3.0, f"the hot copy exits {took:.2f} s after it began admitting, within 3 s")
+        check(admitted2.search(copy.text()) is None, "the copy is never admitted")
+        # It opens no group: not even the journal host, whose open would delay its first hello. The
+        # pool makes the host's directory at start (its identity, for J1b's refusal); the host's open
+        # is what fills it.
+        groups = copy.data / ".xapiand" / "groups"
+        check(not groups.exists() or not any(groups.iterdir()), "the copy opens no journal host")
+        check(
+            two.process.poll() is None and len(admitted2.findall(two.text())) == 1,
+            "the original runs on, admitted once",
+        )
+
+        # A backup older than one admission: `stale` on every restart.
+        shutil.copytree(two.data, root / "backup", ignore=skip)
+        first = int(admitted2.findall(two.text())[0])
+        check(two.stop() == 0, "node2 stops")
+        two = start("node2", http=two.http)
+        check(two.ready() and admitted(two, 2), "node2 restarts and is admitted again")
+        numbers = [int(n) for n in admitted2.findall(two.text())]
+        check(numbers[-1] > first, f"with a number above its last ({numbers})")
+        check(two.stop() == 0, "node2 stops")
+        for attempt in range(3):
+            backup = start("backup")
+            code = backup.exited(20.0)
+            check(
+                code not in (None, 0) and "refused: stale" in backup.text(),
+                f"the backup's start {attempt + 1} exits {code} naming `stale`",
+            )
+            check(admitted2.search(backup.text()) is None, f"the backup's start {attempt + 1} is never admitted")
+            backup.log.unlink()
+
+        # Kills at each step, each restarted at once: before any answer, once the offer is saved,
+        # once admitted. The last start is admitted.
+        points = {
+            "admitting": lambda p, before: "admitting at the root leader" in p.text(),
+            "offer saved": lambda p, before: saved(p) != before,
+            "admitted": lambda p, before: admitted2.search(p.text()) is not None,
+        }
+        for point, reached in points.items():
+            before = saved(two)
+            two = start("node2", http=two.http)
+            check(
+                until(lambda r=reached, p=two, b=before: r(p, b) or p.process.poll() is not None, 30.0, 0.005),
+                f"node2 reaches `{point}`",
+            )
+            two.process.kill()
+            two.process.wait()
+        two = start("node2", http=two.http)
+        check(two.ready(30.0) and admitted(two), "after kills at each step, an immediate restart is admitted")
+
+        # C1: the original cut off (stopped), a copy started at once is admitted once the
+        # original's window closes, then the cut heals: the original exits `duplicate`.
+        shutil.copytree(two.data, root / "copy2", ignore=skip)
+        before = len(admitted2.findall(two.text()))  # node2.log holds every node2 start's lines
+        two.process.send_signal(signal.SIGSTOP)
+        copy2 = start("copy2")
+        check(copy2.ready(30.0) and admitted(copy2), "a copy started at once beside the cut-off original is admitted")
+        two.process.send_signal(signal.SIGCONT)
+        code = two.exited(15.0)
+        check(
+            code not in (None, 0) and "refused: duplicate" in two.text(),
+            f"the original, healed, exits {code} naming `duplicate`",
+        )
+        check(len(admitted2.findall(two.text())) == before, "the original is never admitted again")
+        check(copy2.process.poll() is None and copy2.ready(5.0), "the admitted copy runs on and answers GET /")
+    finally:
+        for node in nodes:
+            node.process.send_signal(signal.SIGCONT)
+            node.stop()
+
+
+def test_leave(binary: str, root: Path) -> None:
+    """A12 (M6), A10: node leave and node remove over the local socket, the founder leaving first."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    made: list[str] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster_id = m.group(1) if m else "?"
+        token = one.create()
+        made.append(token)
+
+        def start(name: str, seed: int, text: str | None = token, http: int | None = None) -> Process:
+            args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{seed}", "--no-multicast"]
+            return Process(binary, root, name, args, token=text, http=http)
+
+        def node_id(p: Process) -> int:
+            found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
+            return int(found.group(1)) if found else 0
+
+        def cluster_port(p: Process) -> int:
+            found = re.search(r"listening on TCP 127\.0\.0\.1:(\d+) \(TLS\)", p.text())
+            return int(found.group(1)) if found else 0
+
+        def members(p: Process, n: int, since: int = 0) -> bool:
+            return until(lambda: re.search(rf"directory version \d+, {n} members", p.text()[since:]) is not None, 10.0)
+
+        def retires(p: Process, name: str, nid: int) -> None:
+            r = p.call("node", "leave")
+            check(
+                r.returncode == 0 and f"node {nid} left cluster {cluster_id}" in r.stdout,
+                f"node leave on {name} exits {r.returncode}: {(r.stdout + r.stderr).strip()}",
+            )
+            code = p.exited(30.0)
+            check(code == 0, f"{name} stops and exits 0 (got {code})")
+            left = sorted(str(f.relative_to(p.data)) for f in p.data.rglob("*") if f.is_file())
+            check(
+                left == [".xapiand/cluster/retired"], f"{name}'s data directory holds the retired marker alone: {left}"
+            )
+
+        two = start("node2", port1)
+        nodes.append(two)
+        check(two.ready(), "node2 joins")
+        three = start("node3", port1)
+        nodes.append(three)
+        check(three.ready(), "node3 joins")
+        id2, id3 = node_id(two), node_id(three)
+        check(id2 != 0 and id3 != 0 and id2 != id3, f"nodes 2 and 3 joined as {id2} and {id3}")
+        for p in nodes:
+            check(members(p, 3), f"{p.name} applies a directory of three")
+
+        # The founder, the root's leader, leaves once the root grew to the others: its root role
+        # moves off (leadership first) and the CA key stays in the root's records; it retires.
+        # The leave while the root still grows is cluster_server_root_leave_early's.
+        check(root_grown(nodes, 3, 60.0), "the root grows to three voters: every node promoted")
+        at2, at3 = len(two.text()), len(three.text())
+        retires(one, "node1", 1)
+        check(members(two, 2, at2), "node2 applies a directory of two")
+        check(members(three, 2, at3), "node3 applies a directory of two")
+        four = start("node4", cluster_port(two))
+        nodes.append(four)
+        check(four.ready(), "node4 joins through node2 with the founder's token once the founder left")
+        id4 = node_id(four)
+        check(id4 not in (0, 1, id2, id3), f"node4 joined as a new node ({id4})")
+        check(members(four, 3), "node4 applies a directory of three")
+
+        at2 = len(two.text())
+        retires(three, "node3", id3)
+        check(members(two, 2, at2), "node2 applies a directory of two again")
+        for text in (token, None):
+            mark = len(three.text())
+            again = start("node3", cluster_port(two), text, three.http)
+            code = again.exited(30.0)
+            if code is None:
+                again.stop()
+            tail = three.text()[mark:]
+            check(
+                code not in (None, 0) and "refused: retired" in tail and "joined cluster" not in tail,
+                f"node3 restarted {'with' if text else 'without'} the token exits {code} naming `retired`",
+            )
+
+        # Two nodes left, one root voter: the node not holding it is removed.
+        def holds(p: Process) -> bool:
+            return (p.data / ".xapiand" / "root").is_dir()
+
+        check(until(lambda: holds(two) != holds(four), 10.0), "one of node2 and node4 holds the root")
+        keep, gone = (two, four) if holds(two) else (four, two)
+        gid = node_id(gone)
+        r = keep.call("node", "remove", str(gid))
+        check(
+            r.returncode == 1 and "refused: up" in r.stderr,
+            f"node remove {gid} while it runs exits {r.returncode} naming `up` ({r.stderr.strip()})",
+        )
+        at = len(keep.text())
+        gone.process.kill()
+        gone.process.wait()
+        check(
+            until(lambda: f"node {gid} suspect -> down" in keep.text()[at:], 10.0), f"{keep.name} logs node {gid} down"
+        )
+        at = len(keep.text())
+        r = keep.call("node", "remove", str(gid))
+        check(
+            r.returncode == 0 and f"node {gid} retired" in r.stdout,
+            f"node remove {gid} once down exits {r.returncode}: {(r.stdout + r.stderr).strip()}",
+        )
+        check(members(keep, 1, at), f"{keep.name} applies a directory of one")
+        r = keep.call("node", "leave")
+        check(
+            r.returncode == 1 and "refused: root" in r.stderr,
+            f"node leave on the last node exits {r.returncode} naming the root ({r.stderr.strip()})",
+        )
+        mark = len(gone.text())
+        again = start(gone.name, cluster_port(keep), None, gone.http)
+        nodes.append(again)
+        check(
+            not until(lambda: "cluster: admitted node" in gone.text()[mark:], 6.0),
+            f"{gone.name}'s directory, restarted, is never admitted: every member refuses its pin",
+        )
+        survivor = keep
+    finally:
+        for node in nodes:
+            code = node.stop()
+            if node is locals().get("survivor"):
+                check(code == 0, f"{node.name} exits 0 on SIGTERM (got {code})")
+        for log in root.glob("*.log"):
+            secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def test_cold_lagging(binary: str, root: Path) -> None:
+    """A10, A11 (M7, B15): root voters check each other by their own copies while the root has no
+    leader. Three nodes, the root on all three. node2 stops, so its copy misses what follows; node3
+    stops, its directory is backed up, and it restarts and is admitted again under a new number
+    node1's and node3's copies record; node3 stops. node1 runs alone, admitted, with no root leader.
+    node3's backup starts: node1's copy answers it `stale`, so it exits naming that and the root
+    never elects with it (node1's `token list`, which waits for a leader, never answers). Then a
+    cold start of all three: node2 and node3 first, node2's copy behind node3's admission (it
+    answers `wait`, never `stale`), then node1; every voter is admitted."""
+    ports = {f"node{i}": free_port() for i in range(1, 4)}
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None = None, http: int | None = None, data: str | None = None) -> Process:
+        own = data or name
+        args = ["--cluster-port", str(ports[own]), "--no-multicast"]
+        args += [a for n in ports if n != own for a in ("--seed", f"127.0.0.1:{ports[n]}")]
+        p = Process(binary, root, name, args, token=token, http=http, node_name=own)
+        nodes.append(p)
+        return p
+
+    admitted = re.compile(r"cluster: admitted node \d+")
+    try:
+        one = start("node1")
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--ttl", "never")
+        two, three = start("node2", token), start("node3", token)
+        for p in (two, three):
+            check(p.ready(), f"{p.name} joins")
+        check(root_grown([one, two, three], 3, 60.0), "the root grows to three voters: nodes 2 and 3 promoted")
+        check(two.stop() == 0, "node2 stops: its copy misses what follows")
+        check(three.stop() == 0, "node3 stops")
+        shutil.copytree(three.data, root / "node3b")
+        three = start("node3", http=three.http)
+        check(three.ready(30.0), "node3 restarts beside node1 alone and answers GET /")
+        check(
+            until(lambda: len(admitted.findall(three.text())) >= 2, 30.0),
+            "node3 is admitted again: a new number, past its backup's",
+        )
+        check(three.stop() == 0, "node3 stops: node1 runs alone, with no root leader")
+
+        stale = start("node3b", data="node3")
+        led: list[str] = []
+        deadline = time.monotonic() + 30.0
+        while stale.process.poll() is None and time.monotonic() < deadline:
+            r = one.token("list")  # waits up to 5 s for a root leader
+            if r.returncode == 0:
+                led.append(r.stdout)
+        code = stale.exited(1.0)
+        check(
+            code not in (None, 0) and "refused: stale" in stale.text(),
+            f"node3's backup exits {code} naming `stale`: node1's copy holds node3's newer number",
+        )
+        check(not led, f"the root never elects with the backup: node1's token list never answers ({len(led)} answered)")
+        check(one.stop() == 0, "node1 stops: no node runs")
+
+        two = start("node2", http=two.http)
+        three = start("node3", http=three.http)
+        time.sleep(4.0)
+        check(
+            two.process.poll() is None and three.process.poll() is None,
+            "nodes 2 and 3 run on the cold start: node2's copy, behind node3's admission, never answers `stale`",
+        )
+        one = start("node1", http=one.http)
+        for p in (one, two, three):
+            check(p.ready(30.0), f"{p.name} is admitted on the cold start and answers GET /")
+    finally:
+        for node in nodes:
+            node.stop()
+
+
+def refused_layout(binary: str, root: Path, name: str, what: str) -> None:
+    """A start on a data directory in a layout no release wrote exits 65 naming DUMP and RESTORE."""
+    p = Process(binary, root, name, [])
+    try:
+        code = p.exited(60.0)
+        check(code == 65, f"{what}: the start exits 65 ({code})")
+        check("DUMP" in p.text() and "RESTORE" in p.text(), f"{what}: its log names DUMP and RESTORE")
+    finally:
+        p.stop()
+
+
+def test_journal_layout(binary: str, root: Path) -> None:
+    """T7 (shard-group-host, Migration): a data directory holding `.xapiand/journal` is refused with exit 65."""
+    (root / "old" / ".xapiand" / "journal").mkdir(parents=True)
+    refused_layout(binary, root, "old", "a .xapiand/journal")
+
+
+def test_root_layout(binary: str, root: Path) -> None:
+    """B47 (shard-group-host D2, N2): a data directory holding the root at group 1 is refused with exit 65."""
+    maker = os.environ.get("CLUSTER_TEST_SERVER", "")
+    if not maker:
+        print("skip: CLUSTER_TEST_SERVER names no test server binary")
+        sys.exit(77)
+    made = subprocess.run(
+        [maker, "legacy_layout", str(root / "old")], capture_output=True, text=True, timeout=120, check=False
+    )
+    check(made.returncode == 0, f"the legacy layout is made ({made.returncode}: {made.stderr.strip()[-200:]})")
+    refused_layout(binary, root, "old", "the root at group 1")
+
+
+def main() -> int:
+    binary, case = sys.argv[1], sys.argv[2]
+    cases = {
+        "single": test_single,
+        "tokens": test_tokens,
+        "http_port_taken": test_http_port_taken,
+        "three": test_three,
+        "multicast_two": test_multicast_two,
+        "rejoin": test_rejoin,
+        "admission": test_admission,
+        "peers": test_peers,
+        "founder_emptied": test_founder_emptied,
+        "leader_changes": test_leader_changes,
+        "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
+        "leave": test_leave,
+        "cold_lagging": test_cold_lagging,
+        "journal_layout": test_journal_layout,
+        "root_layout": test_root_layout,
+    }
+    root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+    print(case, flush=True)
+    try:
+        cases[case](binary, root)
+    finally:
+        if FAILURES:
+            for log in sorted(root.glob("*.log")):
+                print(f"--- {log.name} (last 40 lines)")
+                print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+            shutil.rmtree(root, ignore_errors=True)
+    if FAILURES:
+        print(f"{len(FAILURES)} checks FAILED", file=sys.stderr)
+        return 1
+    print("OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

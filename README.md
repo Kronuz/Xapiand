@@ -75,7 +75,7 @@ sane: one binary does something useful immediately.
 
 ## 🛠️ Building
 
-Requires a C++20 compiler, CMake 3.16 or newer, and OpenSSL 3 (unless `-DTLS=OFF`).
+Requires a C++20 compiler, CMake 3.16 or newer, and OpenSSL 3.
 Dependencies are fetched automatically at configure time via CMake `FetchContent` (see
 below).
 

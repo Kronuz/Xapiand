@@ -47,8 +47,8 @@
 
 #include <sys/types.h>          // for dev_t, ino_t
 
+#include "cluster/shard_map_view.h"  // for cluster::IndexRecords
 #include "database/index_delete.h"
-#include "database/name_index.h"  // for NameIndex
 #include "endpoint.h"           // for Endpoints, Endpoint
 #include <string_view>         // for std::string_view
 
@@ -80,8 +80,11 @@ class Shard;
 class Locator;
 class DatabasePool;
 class IndexPin;
-class ShardGroups;
+namespace cluster { class Groups; }
+struct GroupMarker;
+struct GroupMembership;
 struct ShardGroup;
+class ReplicaList;
 class ChunkedUpload;
 struct CommandWrite;
 
@@ -314,7 +317,7 @@ private:
 	void open_blocking(kronuz::journal::IO& directory, prospect::index& index);
 	// The open's refusals, each logged once with its cause: an index that holds state whose group the journal lacks
 	// (nothing touched), and a failure after the group opened (the group closed first, on its loop).
-	void refuse_without_journal(ShardGroups& groups, kronuz::journal::IO& directory, prospect::index& index);
+	void refuse_without_journal(cluster::Groups& groups, const GroupMarker& marker, kronuz::journal::IO& directory, prospect::index& index);
 	[[noreturn]] void refuse_opened_group(std::exception_ptr failed);
 
 	// The catalog's commit chore (x-pool D7, C24): runs with no pin held, under the chore's lease, at the bound
@@ -445,10 +448,15 @@ class DatabasePool {
 	std::chrono::milliseconds patience_{30s};           // how long the destructor waits for the shutdown before debug builds abort
 	// The IO of an index's files, by the index's path; empty: a PosixIO on <path>/strata. Set before the first pin.
 	std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> index_io_;
-	// The journal the indexes' groups log in (cluster-release D2), once set; it outlives the catalogs.
-	std::unique_ptr<ShardGroups> groups_;
+	// The IO of an index's own directory, where its group marker lives, by the index's path; empty: a PosixIO on it.
+	std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> marker_io_;
+	// The node's journal host the indexes' groups run on (shard-group-host D1), once set; it outlives the catalogs.
+	cluster::Groups* groups_ = nullptr;
 	std::string journal_;   // its directory, lexically normal, without a trailing separator
-	std::optional<std::pair<dev_t, ino_t>> journal_id_;   // its directory's device and inode, read once at set_journal
+	std::optional<std::pair<dev_t, ino_t>> journal_id_;   // its directory's device and inode, read once at set_groups
+	std::atomic<std::size_t> log_bytes_;                  // the log's bound in bytes a group opens with
+	std::mutex closed_mtx_;
+	std::map<std::uint64_t, std::string> closed_;          // a group's last close's record in this process, under closed_mtx_
 
 	// The catalogs' timer (on the control loop), their budget, their shutdown, and the catalogs, in the order they
 	// are made: the catalogs go first, once the timer has run what is still armed (their destructors wait for them).
@@ -458,7 +466,7 @@ class DatabasePool {
 	struct Shutdown;
 	std::mutex shutdown_mtx_;
 	std::shared_ptr<Shutdown> shutdown_;  // under shutdown_mtx_
-	NameIndex names_;  // kept by the catalog's resolve, so it goes after the catalog
+	std::atomic<cluster::IndexRecords*> records_{nullptr};
 	// One catalog per pool partition (cheap-reopen D1, strata cold-tier D4): each runs its transitions in a lane of
 	// its own, so opens and closes of different partitions run at once. A key's partition is a hash of the key.
 	std::vector<std::unique_ptr<IndexCatalog>> catalogs_;
@@ -476,15 +484,45 @@ class DatabasePool {
 	std::map<std::string, std::uint64_t, std::less<>> drops_;   // under drops_mtx_
 	std::atomic<std::size_t> drops_pending_{0};                 // drops_.size(), read by every open without the lock
 
+	// The node's replica list (docs/design/shard-group-host/start-store.md), opened at set_groups, and the work its
+	// checkpoints and the wake's lookups run as (L5, L6).
+	std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> replica_io_;
+	std::unique_ptr<strata::executor::group> replica_work_;
+	// The wake hook's way to the pool: the host's loops outlive the pool, so finish() and the destructor cut it.
+	struct Waker {
+		std::mutex mtx;
+		DatabasePool* pool = nullptr;   // under mtx
+	};
+	std::shared_ptr<Waker> waker_ = std::make_shared<Waker>();
+	void stop_wakes() noexcept;
+	std::unique_ptr<ReplicaList> replicas_;
+	// The list's IO: a new list is made beside its directory and renamed into place, so a crash leaves none or a whole one.
+	std::shared_ptr<kronuz::journal::IO> open_replica_io(const std::string& directory);
+	// L4: at set_groups, each entry in flight checked against its marker, and every live replica stored.
+	void start_replicas();
+	// L5: a frame for the closed `group` opens its index, found in the list off the loop.
+	void wake(std::uint64_t group);
+	task::task<void> wake_index(std::string path);
+
 	// The drop `key` owes, taken by the open that pays it; none when it owes none.
 	std::optional<std::uint64_t> take_drop(std::string_view key);
 	bool dropping(std::string_view key);
-	// A drop's deletion, in the open of `path` after its close: the files move to the dropped directory (the point of
-	// no return), then the group and the files go. Every dropped directory left by a crash is finished by set_journal.
+	// A drop's deletion, in the open of `path` after its close: its `dropping` entry, its tombstone, then the files move
+	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
-	void finish_dropped(const std::string& at, std::uint64_t group);
-	void finish_drops();
-	// At set_journal: claims the gate of each delete a crash left pending, before anything is served, and posts its
+	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. The same replica's live marker
+	// is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`; a row for
+	// the group with no marker refuses `held`; else its `pending` entry is durable before the chain and the marker (L3).
+	enum class Placed { written, again, path, held };
+	Placed place_replica(const std::string& path, const GroupMarker& marker);
+	// The steps past the tombstone: the move, then finish_moved.
+	void move_files(const std::string& path, std::uint64_t group);
+	void finish_moved(const std::string& path, std::uint64_t group);
+	// The group's rows, then its moved files; false when the journal still holds the group open, files kept.
+	bool finish_dropped(const std::string& at, std::uint64_t group);
+	// At start, a `dropping` entry whose tombstone a crash left (D8's tombstone row): the steps still owed run.
+	void finish_tombstoned(const std::string& path, std::uint64_t group);
+	// At set_groups: claims the gate of each delete a crash left pending, before anything is served, and posts its
 	// finish to the control loop (index_delete::finish).
 	void finish_index_deletes();
 
@@ -519,33 +557,33 @@ public:
 		return *catalogs_[i];
 	}
 
-	// The names of the indexes under the data directory, for index patterns (docs/design/name-index.md).
-	NameIndex& names() noexcept {
-		return names_;
+	// The root's index records (docs/mechanisms/distributed-search.md, "Patterns from the root"): an index's create
+	// and delete go through them. Null (a TLS-off build, a pool a test makes) records nothing. The cluster side sets
+	// it before the node serves and outlives every call.
+	void set_records(cluster::IndexRecords* records) noexcept {
+		records_.store(records, std::memory_order_release);
+	}
+	cluster::IndexRecords* records() const noexcept {
+		return records_.load(std::memory_order_acquire);
 	}
 
-	// Starts the names' build over `root` as a task of the control loop, unless one runs, one ended well, or there
-	// is no control loop (D5). It never waits: until the build ends, patterns walk.
-	void build_names(const std::string& root);
+	// Blocking, once at a start before the node serves: records each index the replica list holds live and the root
+	// holds no record of, but for one a pending delete holds (L7: no directory is walked). Idempotent; false when the
+	// root did not record them all.
+	bool register_indexes();
+	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
+	// the node starts.
+	static inline std::function<void(std::string_view path)> register_step;
 
 	// The open indexes the sweep keeps (soft_open): the pool size, at most what the descriptors' soft cap holds (D11).
 	std::size_t soft_open() const noexcept {
 		return soft_open_;
 	}
 
-	// A null control also stops the names' build: it is a task of the control loop (name-index D5). Its owner clears
-	// it when the loop's scheduler closes, not before: a detached task run on the thread that drains the loop could
-	// wait for a task of that loop.
+	// Its owner clears the control when the loop's scheduler closes, not before: a detached task run on the thread
+	// that drains the loop could wait for a task of that loop.
 	void set_control(engine::Host* control) noexcept {
-		if (control == nullptr) {
-			names_.request_stop();
-		}
 		control_.store(control, std::memory_order_release);
-	}
-
-	// Stops the names' build, a task of the control loop, so a shutdown's drain does not wait for it.
-	void stop_names() noexcept {
-		names_.request_stop();
 	}
 
 	void set_turn_timeout(double seconds) noexcept {
@@ -561,14 +599,74 @@ public:
 		buffered_docs_cap_.store(cap, std::memory_order_relaxed);
 	}
 
-	// The journal over `directory`: every index opened from here on is a lone-voter group logged there. Set before
-	// the first pin. An index path at or inside `directory` is refused (errc::invalid) before anything is created: by
-	// name first, and on a path that does not open, by the identity of its deepest existing ancestor (any spelling).
-	void set_journal(const std::string& directory);
+	// The node's journal host: every index opened from here on is a shard group on it, named by its marker (D3).
+	// Set before the first pin. An index path at or inside its directory is refused (errc::invalid) before anything
+	// is created: by name first, and on a path that does not open, by the identity of its deepest existing ancestor.
+	void set_groups(cluster::Groups& groups);
 
-	ShardGroups* groups() const noexcept {
-		return groups_.get();
+	cluster::Groups* groups() const noexcept {
+		return groups_;
 	}
+
+	// The replica list, set_groups' (null before): `<journal>.replicas`.
+	ReplicaList* replicas() const noexcept {
+		return replicas_.get();
+	}
+	std::string replica_directory() const;
+	// Gives the replica list another IO (a test's faultfs), by its directory; set before set_groups.
+	void set_replica_io(std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> io) {
+		replica_io_ = std::move(io);
+	}
+	// At a shard's open, once its group is stored: a replica this process founded is `live` (L3, unwaited).
+	void listed_live(std::uint64_t group);
+
+	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
+	std::size_t log_bytes() const noexcept { return log_bytes_.load(std::memory_order_relaxed); }
+	void log_bytes(std::size_t bytes) noexcept { log_bytes_.store(bytes, std::memory_order_relaxed); }
+
+	// A group's record its close kept, taken by its next open in this process; nullopt erases it.
+	std::optional<std::string> take_closed(std::uint64_t group);
+	void keep_closed(std::uint64_t group, std::optional<std::string> record);
+
+	// Founds the group of the index at `path` (D3, D5, founders at rf 1): the root's record names its group, else the
+	// node picks one; its `pending` entry is durable before the directory chain, and the marker before any row of it.
+	// A marker already there is the answer.
+	GroupMarker found(const std::string& path);
+
+	// D5's join on the joiner (docs/design/shard-group-host/join-leave.md, the joiner's table): the replica (G, m) of
+	// `joining` at `path`, its `pending` entry durable before the directory chain and the marker, then stored closed
+	// so the leader's frames wake it. A retry answers as the first did. This node holding G as another member m0 joins
+	// only when `membership` attests m0 gone (member_gone), leaving m0 first; else it refuses `member`.
+	enum class JoinAnswer { ok, path, held, member };
+	// D5's found on a founder (join-leave.md, the founder's table): the replica of `group` at shard incarnation
+	// `incarnation` at `path`, once the root's record, read at or past `root_index`, names that group and this node a
+	// voter of the shard; else `record`, or `unknown` with no root answer, and nothing is written. A retry answers ok.
+	enum class FoundAnswer { ok, path, held, record, unknown };
+	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index);
+	task::task<JoinAnswer> join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership);
+	// D5's leave (the removed member's table): this node's replica of `group` leaves when it is `member`, as a drop of
+	// its index without the root's record; a stale member or no replica answers done with nothing changed.
+	task::task<void> leave_replica(std::uint64_t group, std::uint64_t member);
+	// Positive evidence from a scan or a `members` answer: this node's replica of `group` leaves when `membership`
+	// attests its member gone; it keeps otherwise (B43). True when it left.
+	task::task<bool> check_member(std::uint64_t group, std::uint64_t node, GroupMembership membership);
+
+	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
+	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
+	// Gives the markers another IO (a test's faultfs); set before the first pin.
+	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
+		marker_io_ = std::move(io);
+	}
+
+	// Test seam: how a new index's directory chain is made (D3, R6): `make` creates one directory, `sync` syncs one;
+	// and how a drop's `move` renames an index's files out of its path. Empty: mkdir, PosixIO's sync_directory, rename.
+	struct DirectoryOps {
+		std::function<bool(const std::string&)> exists;
+		std::function<void(const std::string&)> make;
+		std::function<void(const std::string&)> sync;
+		std::function<void(const std::string& from, const std::string& to)> move;
+	};
+	DirectoryOps directory_ops;
 
 	// Gives the indexes' files another IO (a test's faultlab faultfs); set before the first pin. An IO with no index
 	// in it is a missing index, created by a create pin.
@@ -604,6 +702,8 @@ public:
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
 	// only the wait for the first pin: once the close begins, the deletion runs to its end.
 	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
+	// The drop's local steps, the root's record left as it is: a leave's (D5).
+	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {});
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;

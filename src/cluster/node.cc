@@ -1,0 +1,390 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+#include "cluster/node.h"
+
+#include "cluster/server.h"  // for default_cluster_port
+
+#include "cluster/identity.h"  // for load_admission, save_admission, save_retired, load_peers, save_peers
+
+#include <algorithm>  // for std::none_of, std::sort
+#include <limits>     // for std::numeric_limits
+#include <stdexcept>  // for std::runtime_error
+#include <utility>    // for std::move
+
+namespace cluster {
+
+namespace transport = kronuz::consensus::transport;
+
+Node::Node(Groups& groups, NodeOptions options) : groups_(groups), options_(std::move(options)), acceptor_(groups_.io(0)) {
+	if (!options_.node || !options_.tls) {
+		throw std::invalid_argument("cluster node: no node id or no TLS context");
+	}
+	if (options_.closed) {
+		return;
+	}
+	const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), options_.port);
+	acceptor_.open(at.protocol());
+	acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+	acceptor_.bind(at);
+	acceptor_.listen();
+	port_ = acceptor_.local_endpoint().port();
+}
+
+Node::~Node() {
+	stop();
+}
+
+rpc::Executors Node::executors() const {
+	rpc::Executors r;
+	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
+		r.push_back(groups_.io(k).get_executor());
+	return r;
+}
+
+void Node::start() {
+	if (started_) {
+		throw std::logic_error("cluster node: started once");
+	}
+	started_ = true;
+	const auto home = groups_.io(0).get_executor();
+	if (!options_.root.empty()) {
+		if (!groups_.hosting())
+			throw std::invalid_argument("cluster node: a root directory and no journal to host it in");
+		root_ = std::make_unique<membership::RootRecords>(groups_, options_.root, options_.node, options_.cluster, home,
+														  writer_.io.get_executor());
+	}
+	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
+	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
+							 options_.tls->native_handle());
+	transport::HostTransportOptions t;
+	groups_.options(t);
+	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
+	t.joins = options_.joins;
+	t.links.boot = membership::boot_identity(options_.boot);
+	t.links.check_boot = [this](const transport::NodeHello& peer, task::scheduler_ref) { return check_boot(this, peer); };
+	t.links.boot_refused = [this](NodeId peer, std::uint32_t reason) {
+		asio::post(groups_.io(0), [this, peer, reason] {
+			if (on_boot_refused)
+				on_boot_refused(peer, options_.boot, reason, false);
+			membership_->boot_refused(peer, reason);
+		});
+	};
+	std::vector<transport::HostLoop> at;
+	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
+		at.push_back({groups_.io(k).get_executor(), task::scheduler_ref::of(groups_.scheduler(k))});
+	transport_ = std::make_unique<transport::HostTransport>(at, options_.tls, pins, options_.cluster,
+															std::map<NodeId, PeerAddress>{}, t);
+	groups_.bind(*transport_, options_.cluster);
+	client_ = std::make_unique<rpc::Client>(*transport_, executors());
+	service_ = std::make_unique<rpc::Service>(*transport_, executors());
+	membership::Options m;
+	m.name = options_.name;
+	m.http = options_.http;
+	// A closed node records the port it opens on (the root's node record needs an address); nobody dials it.
+	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" +
+			 std::to_string(options_.closed ? (options_.port ? options_.port : default_cluster_port) : port_);
+	m.seeds = options_.seeds;
+	if (!options_.state.empty()) {
+		// The members the last applied directory named (A10): found again with any seed gone.
+		for (const auto& line : load_peers(options_.state)) {
+			const auto a = membership::parse_peer(line);
+			if (a && line != m.peer &&
+				std::none_of(m.seeds.begin(), m.seeds.end(), [&](const PeerAddress& s) { return s.host == a->host && s.port == a->port; }))
+				m.seeds.push_back(*a);
+		}
+	}
+	m.timing = options_.timing;
+	m.dial = options_.dial;
+	m.boot = options_.boot;
+	m.admit = !options_.state.empty();
+	m.admission = m.admit ? load_admission(options_.state) : 0;
+	if (root_ && m.admit) {
+		root_->gate();  // M7: a root peer's frames pass once its boot is accepted cold or admitted
+	}
+	m.refresh = options_.refresh;
+	membership_ = std::make_unique<membership::Membership>(*transport_, *client_, *service_, task::scheduler_ref::of(groups_.scheduler(0)),
+														   executors(), pins, options_.tls, root_.get(), m);
+	membership_->on_transition = [this](const membership::Transition& x) {
+		if (on_transition)
+			on_transition(x);
+	};
+	membership_->on_standing = [this](const membership::Transition& x) {
+		if (on_standing)
+			on_standing(x);
+	};
+	membership_->on_refused = [this](const membership::Refusal& x) {
+		if (on_refused)
+			on_refused(x);
+	};
+	membership_->on_offer = [this](std::uint64_t n, std::function<void(bool)> saved) {
+		asio::post(writer_.io, [state = options_.state, n, saved = std::move(saved)] {
+			bool ok = true;
+			try {
+				save_admission(state, n);
+			} catch (const std::exception&) {
+				ok = false;  // the old number is presented again and gets a new offer
+			}
+			saved(ok);
+		});
+	};
+	membership_->on_admission = [this](membership::AdmissionOutcome a, std::uint64_t n) {
+		if (a == membership::AdmissionOutcome::admitted) {
+			departures_->resume();
+			open_host();
+		}
+		if (on_admission)
+			on_admission(a, n);
+	};
+	membership_->on_directory = [this, admit = m.admit](std::uint64_t version, std::size_t members) {
+		if (!admit && membership_->directory().count(options_.node))
+			open_host();  // a member without M7's admission: listed is its admission
+		if (root_)
+			root_->named(membership_->root_members());
+		save_peers();
+		if (on_directory)
+			on_directory(version, members);
+		if (on_members)
+			on_members();
+	};
+	membership_->on_leader = [this](NodeId) {
+		if (on_members)
+			on_members();
+	};
+	if (root_) {
+		// The keepalive table at the root leader, as strata's repair reads it (ms, steady clock).
+		root_->liveness = [this] {
+			const auto ms = [](membership::Clock::time_point t) {
+				return std::uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count());
+			};
+			strata::placement::liveness l;
+			const auto* table = membership_->liveness();
+			if (!table) {
+				l.full_at = std::numeric_limits<std::uint64_t>::max();  // no table yet: no node known up
+				return l;
+			}
+			for (const auto& [node, heard] : table->down())
+				l.down_since[node] = ms(heard);
+			l.full_at = ms(table->elected() + options_.timing.interval * options_.timing.down_after);
+			return l;
+		};
+	}
+	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, std::function<bool(NodeId)>{}, home,
+											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
+	joins_ = std::make_unique<Joins>(root_.get(), options_.node, options_.cluster, home, task::scheduler_ref::of(groups_.scheduler(0)),
+									 *client_, [this] { return membership_->leader(); }, options_.founding);
+	joins_->on_founded = [this] {
+		asio::post(writer_.io, [state = options_.state] {
+			try {
+				if (!state.empty())
+					erase_ca_key(state);
+			} catch (const std::exception&) {
+				// kept: the next start founds from it again, a no-op once the record holds the CA
+			}
+		});
+	};
+	membership_->on_root = [this](std::uint64_t epoch) {
+		shard_map_->changed(epoch);
+		joins_->found();
+	};
+	departures_ = std::make_unique<Departures>(root_.get(), *membership_, options_.node, home, *client_,
+											   std::chrono::duration_cast<std::chrono::milliseconds>(options_.timing.interval));
+	departures_->save_marker = [this](std::function<void(bool)> saved) {
+		asio::post(writer_.io, [state = options_.state, node = options_.node, cluster = options_.cluster, saved = std::move(saved)] {
+			bool ok = true;
+			try {
+				if (!state.empty())
+					save_retired(state, node, cluster);
+			} catch (const std::exception&) {
+				ok = false;  // asked again at the next interval
+			}
+			saved(ok);
+		});
+	};
+	departures_->on_retired = [this] {
+		if (on_retired)
+			on_retired();
+	};
+	membership_->serve();
+	departures_->serve(*service_);
+	shard_map_->serve(*service_);
+	joins_->serve(*service_);
+	serve_replicas(*service_, options_.replicas);
+	writer_.thread = std::thread([this] { writer_.io.run(); });
+	running_ = true;
+	if (root_) {
+		root_->open(options_.found_root);  // before the port serves: the first keepalive answered finds its records
+	}
+	if (!options_.closed) {
+		at_home([this] { transport_->serve(acceptor_); });
+	}
+	if (root_) {
+		root_->start();
+	}
+	at_home([this] { departures_->start(); });  // before admission, which resumes a leave
+	membership_->start();
+	if (options_.multicast) {
+		at_home([this] { multicast(); });
+	}
+}
+
+// On the home loop: the other members' cluster addresses, saved on the writer thread when changed.
+void Node::save_peers() {
+	if (options_.state.empty())
+		return;
+	std::vector<std::string> peers;
+	for (const auto& [node, m] : membership_->directory())
+		if (node != options_.node && !m.peer.empty())
+			peers.push_back(m.peer);
+	std::sort(peers.begin(), peers.end());
+	if (peers.empty() || peers == peers_)
+		return;
+	peers_ = peers;
+	asio::post(writer_.io, [this, state = options_.state, peers = std::move(peers)] {
+		try {
+			cluster::save_peers(state, peers);
+		} catch (const std::exception&) {
+			asio::post(groups_.io(0), [this] { peers_.clear(); });  // saved again at the next directory
+		}
+	});
+}
+
+task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer) {
+	const membership::Hello hello{membership::boot_of(peer.boot), peer.directory};
+	co_return co_await task::await_asio<void(std::uint32_t)>([node, id = peer.node, hello](auto done) {
+		asio::post(node->groups_.io(0), [node, id, hello, done = std::move(done)]() mutable {
+			const auto code = node->membership_->check_boot(id, hello);
+			if (code && node->on_boot_refused)
+				node->on_boot_refused(id, hello.boot, code, true);
+			done(code);
+		});
+	});
+}
+
+void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
+	joins_->mint(ttl, uses, std::move(done));
+}
+
+void Node::revoke_token(std::uint64_t id, std::function<void(bool)> done) {
+	joins_->revoke(id, std::move(done));
+}
+
+void Node::list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+	joins_->list(std::move(done));
+}
+
+// On the home loop: announces the cluster port, and dials each announced one as a seed.
+void Node::multicast() {
+	seeds_ = std::make_unique<transport::Seeds>(groups_.io(0).get_executor(), options_.cluster,
+												std::vector<transport::SeedService>{{seed_service, port_}},
+												std::set<std::string>{seed_service}, *options_.multicast);
+	seeds_->on_unavailable = [this](const std::string& reason) {
+		if (on_multicast_unavailable)
+			on_multicast_unavailable(reason);
+	};
+	seeds_->on_dial = [this](const transport::Seed& seed) {
+		const auto id = seed.id;
+		membership_->dial({seed.address.to_string(), seed.port(seed_service)}, [this, id](NodeId node) {
+			if (!seeds_)
+				return;
+			if (node)
+				seeds_->joined(id);
+			else
+				seeds_->failed(id);
+		});
+	};
+	seeds_->start();
+}
+
+// On the home loop, once this boot is a member: the journal host opens off the loops, before the
+// root or a shard group names this node, so a learner's open finds it ready.
+void Node::open_host() {
+	if (opening_ || !groups_.hosting())
+		return;
+	opening_ = true;
+	asio::post(writer_.io, [g = &groups_] {
+		try {
+			g->open();
+		} catch (const std::exception&) {
+			// the first hosted group opens it, or fails there
+		}
+	});
+}
+
+void Node::stop() {
+	if (!running_) {
+		if (transport_)
+			groups_.unbind();  // a start that failed before its loops' work began
+		root_.reset();
+		return;
+	}
+	at_home([this] {
+		departures_->stop();
+		membership_->stop();
+		if (seeds_)
+			seeds_->stop();
+	});
+	for (int i = 0; seeds_ && !at_home([this] { return seeds_->drained(); }); ++i) {
+		if (i > 2000)
+			throw std::runtime_error("cluster node: multicast seeds did not drain");
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	if (root_)
+		root_->close();  // on the loops, which still run
+	transport_->stop();
+	for (std::uint32_t k = 0; k != groups_.loops(); ++k)
+		for (int i = 0; ![&] {
+				 std::packaged_task<bool()> call([&] { return transport_->drained(k); });
+				 auto r = call.get_future();
+				 asio::post(groups_.io(k), [&call] { call(); });
+				 return r.get();
+			 }();
+			 ++i) {
+			if (i > 2000)
+				throw std::runtime_error("cluster node: the transport did not drain");
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+	groups_.unbind();  // the groups it hosts stay open; their sends wait for the next transport
+	writer_.work.reset();  // a save under way finishes; its answer finds the membership stopped
+	if (writer_.thread.joinable())
+		writer_.thread.join();
+	// The loops run on: what the stops above posted (cancelled timers, closed links) runs before
+	// anything it names is destroyed.
+	for (int round = 0; round != 2; ++round)
+		for (std::uint32_t k = 0; k != groups_.loops(); ++k) {
+			std::promise<void> p;
+			asio::post(groups_.io(k), [&p] { p.set_value(); });
+			p.get_future().get();
+		}
+	running_ = false;
+	seeds_.reset();
+	shard_map_.reset();
+	joins_.reset();
+	departures_.reset();
+	membership_.reset();
+	root_.reset();
+	service_.reset();
+	client_.reset();
+	transport_.reset();
+}
+
+} // namespace cluster

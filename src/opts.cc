@@ -28,12 +28,15 @@
 #include <cstdio>                                 // for std::fprintf
 #include <cstdlib>                                // for std::size_t, std::getenv, std::exit
 #include <cstring>                                // for std::strchr, std::strrchr
+#include <filesystem>                             // for std::filesystem::is_directory
 #include <thread>                                 // for std::thread
 #include <sysexits.h>                             // for EX_USAGE
 
 #include <CLI/CLI.hpp>                            // for CLI::App (command-line parser)
 
 #include "hashes.hh"                              // for fnv1ah32
+#include "cluster/server.h"                       // for cluster::control_command
+#include "database/replica_list.h"               // for rebuild_replica_list
 #include "memory_stats.h"                        // for get_total_ram
 #include "package.h"                              // for Package::VERSION
 #include "xapiand_strings.hh"                             // for strings::lower
@@ -80,6 +83,40 @@ database_pool_size_for(std::size_t requested, std::uint64_t ram_bytes)
 	constexpr std::uint64_t bytes_per_open_index = 40 * 1024;   // measured cost of an open index
 	return static_cast<std::size_t>(std::max<std::uint64_t>(1, ram_bytes / 100 / bytes_per_open_index));
 }
+
+
+namespace {
+
+// `xapiand replicas rebuild` (start-store.md Q8 (b)): the stopped node's list made again from its markers. Prints
+// what it listed and each marker it left out; the exit status is the command's.
+int
+rebuild_replicas(std::string database)
+{
+	if (database.ends_with("/.xapiand")) {
+		database.resize(database.size() - 9);
+	}
+	if (!std::filesystem::is_directory(database + "/.xapiand")) {
+		std::fprintf(stderr, "no node's data directory at %s\n", database.c_str());
+		return EX_USAGE;
+	}
+	try {
+		const auto made = rebuild_replica_list(database, ".xapiand/groups");
+		for (const auto& line : made.skipped) {
+			std::fprintf(stderr, "left out %s\n", line.c_str());
+		}
+		std::printf("Rebuilt the replica list of %s: %zu live, %zu dropping, %zu left out, from %zu directories\n",
+			database.c_str(), made.live, made.dropping, made.skipped.size(), made.directories);
+		return EX_OK;
+	} catch (const ReplicaList::Busy& exc) {
+		std::fprintf(stderr, "%s\n", exc.what());
+		return EX_TEMPFAIL;
+	} catch (const std::exception& exc) {
+		std::fprintf(stderr, "The replica list of %s was not rebuilt: %s\n", database.c_str(), exc.what());
+		return EX_IOERR;
+	}
+}
+
+}  // namespace
 
 
 opts_t
@@ -155,12 +192,6 @@ parseOptions(int argc, char** argv)
 			->check(CLI::Range(std::size_t{1}, std::size_t{1} << 40));
 		std::size_t concurrent_search_indexes = 0;
 		app.add_option("--concurrent-search-indexes", concurrent_search_indexes, "Most indexes one search holds open at once; it reads the rest in later batches. 0: a reactor's share of the database pool (the pool size over the reactors).");
-		std::size_t search_walk_queue = 8;
-		app.add_option("--search-walk-queue", search_walk_queue, "Most searches that may wait to look up the index names of their patterns behind the one that is looking (one walk of the data directory runs at a time); a search over that answers 429 with Retry-After.")
-			->check(CLI::Range(std::size_t{0}, std::size_t{1} << 20));
-		double search_walk_wait = 10;
-		app.add_option("--search-walk-wait", search_walk_wait, "Seconds a search waits for its turn to look up the index names of its patterns; a search that waits longer answers 503 with Retry-After.")
-			->check(CLI::Range(0.001, 3600.0));
 		std::size_t schema_pool_size = SCHEMA_POOL_SIZE;
 		app.add_option("--schema-pool-size", schema_pool_size, "Maximum number of schemas in schema pool.");
 		std::size_t schema_versions_size = SCHEMAS_VERSIONS_CACHE_SIZE;
@@ -187,11 +218,57 @@ parseOptions(int argc, char** argv)
 
 		std::string tls_cert, tls_key;
 		std::size_t tls_max_connections = 1024;
-#ifdef XAPIAND_TLS
 		app.add_option("--tls-cert", tls_cert, "Serve the HTTP API over TLS with this PEM certificate chain (with --tls-key).");
 		app.add_option("--tls-key", tls_key, "The PEM private key for --tls-cert; refused when readable by group or others.");
 		app.add_option("--tls-max-connections", tls_max_connections, "Most TLS connections held at once (default 1024).");
-#endif
+		std::string cluster_token;
+		unsigned int cluster_port = 0;
+		std::vector<std::string> seeds;
+		bool no_multicast = false;
+		CLI::App* token_cmd = nullptr;
+		CLI::App* token_create = nullptr;
+		CLI::App* token_list = nullptr;
+		CLI::App* token_revoke = nullptr;
+		std::string token_ttl;
+		std::string token_uses;
+		std::string token_id;
+		CLI::App* node_cmd = nullptr;
+		CLI::App* node_leave = nullptr;
+		CLI::App* node_remove = nullptr;
+		std::string node_id;
+		bool node_force = false;
+		CLI::App* replicas_cmd = nullptr;
+		CLI::App* replicas_rebuild = nullptr;
+		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
+		app.add_option("--cluster-port", cluster_port, "TCP port of the node-to-node TLS links (default 9880).");
+		app.add_option("--seed", seeds, "HOST[:PORT] of a member to join through; repeatable.");
+		app.add_flag("--no-multicast", no_multicast, "Neither announce the cluster port nor join through announced ones.");
+		token_cmd = app.add_subcommand("token", "Join tokens of the node running at -D, over its local socket.");
+		token_cmd->require_subcommand(1);
+		token_cmd->fallthrough();
+		token_create = token_cmd->add_subcommand("create", "Make a join token (and open a cluster of one to joins) and print the run command that uses it.");
+		token_create->add_option("--ttl", token_ttl, "How long it lives: digits and s, m, h or d, or never (default 24h).");
+		token_create->add_option("--uses", token_uses, "How many joins it admits (default unlimited).");
+		token_create->fallthrough();
+		token_list = token_cmd->add_subcommand("list", "The cluster's tokens: id, state, expiry and uses left, never a secret.");
+		token_list->fallthrough();
+		token_revoke = token_cmd->add_subcommand("revoke", "Revoke a token by its id.");
+		token_revoke->add_option("id", token_id, "The token's id, as token list shows it.")->required();
+		token_revoke->fallthrough();
+		node_cmd = app.add_subcommand("node", "Membership of the node running at -D, over its local socket.");
+		node_cmd->require_subcommand(1);
+		node_cmd->fallthrough();
+		node_leave = node_cmd->add_subcommand("leave", "Drain this node, retire it and delete its data, leaving a marker so it never runs again.");
+		node_leave->fallthrough();
+		node_remove = node_cmd->add_subcommand("remove", "Retire a dead node and revoke its pin; its replicas are lost with it.");
+		node_remove->add_option("id", node_id, "The node's id.")->required();
+		node_remove->add_flag("--force", node_force, "Retire it even when it is not down.");
+		node_remove->fallthrough();
+		replicas_cmd = app.add_subcommand("replicas", "The replica list of the node at -D, which must be stopped.");
+		replicas_cmd->require_subcommand(1);
+		replicas_cmd->fallthrough();
+		replicas_rebuild = replicas_cmd->add_subcommand("rebuild", "List every replica by its marker in one walk of the data directory, write a fresh list and exit.");
+		replicas_rebuild->fallthrough();
 
 		bool iterm2 = false;
 		app.add_flag("--iterm2", iterm2, "Set marks, tabs, title, badges and growl.");
@@ -263,6 +340,34 @@ parseOptions(int argc, char** argv)
 		app.add_option("-D,--database", database, "Path to the root of the node.");
 
 		app.parse(argc, argv);
+
+		if (token_cmd && token_cmd->parsed()) {
+			const auto state = database + "/.xapiand/cluster";
+			if (token_create->parsed()) {
+				std::string query;
+				if (!token_ttl.empty()) {
+					query += "ttl=" + token_ttl;
+				}
+				if (!token_uses.empty()) {
+					query += (query.empty() ? "" : "&") + std::string("uses=") + token_uses;
+				}
+				std::exit(cluster::control_command(state, "POST", "/:cluster/tokens" + (query.empty() ? "" : "?" + query)));
+			}
+			if (token_list->parsed()) {
+				std::exit(cluster::control_command(state, "GET", "/:cluster/tokens"));
+			}
+			std::exit(cluster::control_command(state, "DELETE", "/:cluster/tokens/" + token_id));
+		}
+		if (node_cmd && node_cmd->parsed()) {
+			const auto state = database + "/.xapiand/cluster";
+			if (node_leave->parsed()) {
+				std::exit(cluster::control_command(state, "POST", "/:cluster/leave"));
+			}
+			std::exit(cluster::control_command(state, "DELETE", "/:cluster/nodes/" + node_id + (node_force ? "?force" : "")));
+		}
+		if (replicas_cmd && replicas_cmd->parsed()) {
+			std::exit(rebuild_replicas(database));
+		}
 
 #ifdef XAPIAND_RANDOM_ERRORS
 		o.random_errors_db = random_errors_db;
@@ -345,6 +450,12 @@ parseOptions(int argc, char** argv)
 		o.tls_cert = tls_cert;
 		o.tls_key = tls_key;
 		o.tls_max_connections = tls_max_connections;
+		o.cluster_token = cluster_token;
+		if (cluster_port) {
+			o.cluster_port = cluster_port;
+		}
+		o.seeds = seeds;
+		o.multicast = !no_multicast;
 		o.node_name = node_name;
 		o.pidfile = pidfile;
 		o.logfile = logfile;
@@ -354,8 +465,6 @@ parseOptions(int argc, char** argv)
 		o.full_flush_ordering = full_flush_ordering;
 		o.max_search_indexes = max_search_indexes;
 		o.concurrent_search_indexes = concurrent_search_indexes;
-		o.search_walk_queue = search_walk_queue;
-		o.search_walk_wait = search_walk_wait;
 		o.schema_pool_size = schema_pool_size;
 		o.schema_versions_size =  schema_versions_size;
 		o.scripts_cache_size = scripts_cache_size;
@@ -426,6 +535,9 @@ parseOptions(int argc, char** argv)
 		};
 		if (tls_cert.empty() != tls_key.empty()) {
 			usage_error("Option invalid: --tls-cert and --tls-key go together");
+		}
+		if (cluster_port > 65535) {
+			usage_error("Option invalid: --cluster-port is a TCP port");
 		}
 		if ((!o.dump_documents.empty()) && !o.restore_documents.empty()) {
 			usage_error("Cannot dump and restore at the same time");

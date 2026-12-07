@@ -1,0 +1,2375 @@
+# cluster: journal
+
+State: waiting on jobs 261207-084354-c7c2cc (round 50 tests, A15,A10), mutants 084356-ef0746 (dup-clock-reverted, A10), 084358-501e14 (found-lagging-read), 084400-6b7c97 (found-any-group), 084401-91ff54 (replicas-unserved); round 49's 075516..075541, round 47's lt4-drops-tail and c2-start-stops, C1 master rows 060442..060450 still queued; CI at Xapiand:5560c54d8's push.
+Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
+
+## Doing
+
+2026-12-07 (50, implementation): the lead's five points on round 48 (Xapiand:9bc164d94).
+- (2) founder_emptied's cause, a deterministic test: `cluster_node_restart_window` (tests/cluster/test_node.cc,
+  Xapiand:6826149b4). In-process membership, node 1's fake root now keeps M7's admission records: node 2 restarts
+  while the root records boot 777. The root elects only once node 2 asks (E1); its keepalive is answered
+  `duplicate`; at 0.8 s after that first answer node 1 steps down for a tick and leads again (E2, its own 2 s window).
+  At the parent's clock the restart's retry ends 2.5 s after the first answer while E2 still answers `duplicate`:
+  refused (any E2 answer past 2.5 s refuses it, so the parent fails whatever E2's exact time). With d0a7e33b5's
+  per-window clock it waits E2's window out and is admitted (checked: admitted, at >= E2 + 2 s, the root's boot
+  now 1002). Mutant `dup-clock-reverted` reverts d0a7e33b5's four src/cluster/membership_* files (the parent's
+  clock) and runs it; `dup-clock-spans-leaders` also applies.
+- (5) tests/test_node.cc: arm64-flakes' Xapiand:7001d656f ported (applied cleanly), Xapiand:93d871e81. Class swept:
+  every case holding a turn over an unrefreshed write. Two more on this branch: the half-closed count
+  (apply_unrefreshed + dirty check) and the half-closed list commit's child (autocommits waited, exit 6; marker
+  refreshed, exit 7).
+- (4) IndexRecords::read_index (src/cluster/shard_map_view.h), RecordRead {unknown, present, absent; root index;
+  Founding per shard}; ShardMap reads it by the placement record op (never the cache), foundings_of shared with
+  record_index; server.cc binds it. Founder's `record` check: `DatabasePool::found_replica` (pool.{h,cc}); retry
+  first (G's live founder marker: ok, no read), then the read: unknown or index < caller's root index -> `unknown`;
+  absent, no such shard, another group or incarnation, or this node no voter -> `record`; else place_replica.
+  `place_replica` is now the one writer of entry, chain and marker for found, found_replica and join_replica.
+  Test `test_a_found_writes_nothing_until_the_record_names_it` (test_index_delete); mutants found-lagging-read,
+  found-any-group. The lt1-marker-first mutant's pattern follows the move (`return Placed::written;`).
+- D5 (1) served: `found`, `replica_join`, `leave` through `cluster::ReplicaCalls` (src/cluster/replica_calls.*, in
+  xapiand_cluster_rpc), Node serves it (NodeOptions::replicas), Server::set_replicas, manager.cc's PoolReplicas
+  (run_detached tasks; a throw answers `internal`; joiner's cluster from Server::cluster()). Test
+  `cluster_rpc_methods_replicas`; mutant replicas-unserved. shard-rpc.md lists methods 0x5853000a-10.
+  Commit Xapiand:5b7c7d39d. async_check --strict --owed: unclassified 0 (pool.cc's file row 6 -> 5).
+- Not built (next contributor): `members` (the group's committed membership at its leader, consensus); the
+  founder's `create` with the record's voters (shard_config opens a founder with {member} alone, rf 1: an rf-3
+  founder needs the voters in its marker or read at open); the coordinator's table (ShardMap::create, `found` to
+  each voter, 201 on a quorum, 503 Retry-After); the binding's tables; J-T2, T2, T3, T8; the found of G2 over a
+  live G1 marker refuses `path` (the table's "G1 on positive evidence finishes" waits for D8's reconcile).
+- Local (quiet light, not evidence): restart_window passes (second election 996 ms after the first answer, admitted
+  at 3497 ms); cluster_rpc_methods_replicas 17 checks; found_writes_nothing 17, stale_leave 17, uncommitted_join 10.
+  Mutants failed locally: dup-clock-reverted (the parent's clock: "refused 2501 ms after the first answer", the CI
+  run's 2.5 s signature), found-lagging-read, found-any-group, replicas-unserved.
+- CI run 47860086300 at Xapiand:42e970ab5 (round 49's code): "Unit tests under TSan" green (the replica list's
+  one-owner fix, test_replica_list L-T4 included), ThreadSanitizer, ASan+UBSan, E2E green; Build + unit + smoke and
+  ASan unit tests still running when this round pushed.
+- Round 47's mutants all failed as required (exit 1): lt1-marker-first 060248-3afd61, lt1-tombstone-first
+  060250-0be1bb, lt1-erase-first 060253-e3d495, lt2-reads-markers 060256-363901, lt2-walks 060259-99f54c,
+  lt3-corruption-skipped 060302-664eff, lt4-skips-merge 060305-47e64f; lt4-drops-tail and c2-start-stops queued.
+- Jobs at Xapiand:5560c54d8 (`--quest cluster`): tests 261207-084354-c7c2cc (--for A15,A10; adds cluster_node_*,
+  cluster_shard_map_*); `--fails-without`: dup-clock-reverted 084356-ef0746 (A10), found-lagging-read 084358-501e14,
+  found-any-group 084400-6b7c97, replicas-unserved 084401-91ff54 (A15).
+- Machine: exclusive holds back to back all session; a local light build was stopped once for a waiting strict job.
+
+2026-12-07 (49, implementation): CI run 47839865867's two failures at Xapiand:919a190bc, D193 (1)'s no-walk check, D5 (1).
+- (1) TSan, test_replica_list: cause confirmed, the lead's reading corrected in one point. journal.h:80 says
+  "Synchronous, single-owner": an ArtifactRead's constructor (artifact.h:366) bumps the OwnerSession's
+  mutation_sequence and reads `failed`, as start_append (journal.h:396) does. The checkpoint read held only the
+  reader's base_mtx_ (not the list's mtx_, released before the read); the batch held only the writer's role. Lookups
+  (wake, L5) and for_each (start, registration) raced the same way. Chosen: every journal call goes through one owner
+  (`journal_mtx_`), because no journal API gives a reader a session of its own (a second Journal would need the
+  owner lock; reading the artifact file directly bypasses the journal), and the checkpoint stays on disk (no 46 B per
+  replica in memory). Lock order journal_mtx_ then mtx_; nothing waits for the owner holding mtx_ (lookup checks the
+  changes, releases mtx_, then takes the owner). Cost: a lookup that misses the changes waits for at most one batch's
+  barrier or one checkpoint's publish+verify+swap; unwaited puts and erases never wait. Code Xapiand:edcdcf807
+  (replica_list.{h,cc}, journal-durability.md, async_allowlist 28 -> 32). Test
+  `test_reads_beside_batches_and_checkpoints_share_the_journal` (2 waited-put writers, 2 lookup readers, a pass
+  thread, 8 checkpoints): local 134,731 lookups, 864 passes, 40 checks pass. Mutant owner-batch-unheld (TSan build
+  only, BUILD_DIR): no local TSan build (a full -DTSAN=ON Xapiand build took the light slot the M1/A3 strict job
+  waited behind; stopped); the proof is CI's TSan unit row at this push, red at 919a190bc on L-T4.
+- (2) cluster_process_founder_emptied, TSan only: not the replica list (no src/cluster change in
+  8a98c12f3..919a190bc; the test is on this branch only, not master; passed in the TSan unit row at 8a2259644,
+  cd3549628, 8a98c12f3 and c9ad1bbbc, failed at 919a190bc; passes locally at head, 47 s). Nodes 2, 4, 5 restarted,
+  then each logged `refused: duplicate` at 44.40-44.43, 2.25-2.5 s after reaching the root at ~41.9; node 3 was
+  admitted (42.46), the root lost its quorum when they exited, so `token create` found no leader. M7's clock:
+  the leader answers `duplicate` for 2 s from its election (liveness duplicate_window); the node ends 2.5 s after its
+  first `duplicate` (duplicate_retry). A single election cannot refuse a restart (the answer comes after lead(), so
+  the retry outlasts the window), so the failing run met a later election's window (node 3's log shows the root's
+  liveness flapping 43.68-44.94); the clock ran on across it (membership_node.cc:292-309). Fix Xapiand:d0a7e33b5:
+  a `duplicate` answer names its leader's election (KeepaliveAnswer.number, unused for duplicate), and
+  DuplicateClock (membership_admission.h, replaces duplicate_ends) starts again for another leader or election; a
+  hello's refusal names none and keeps its window. Test: test_membership retry (a later election at 1.9 s refuses
+  only at 4.4 s); mutant dup-clock-spans-leaders failed it locally (4 of 19). Local: cluster_membership_*,
+  process rejoin, admission, founder_emptied, leader_restart, cold_lagging pass. Which election moved in the CI run
+  is inferred from the timeline, not logged.
+- (3) CI run 47849026721 at Xapiand:dbdcd838d (cancelled by this round's push after these ended): "Build + unit +
+  smoke" green (cb6e2640e's async rows hold), E2E, ASan+UBSan and ThreadSanitizer green; "Unit tests under TSan"
+  failed 1 of 185: test_replica_list, the same race (ArtifactRead beside start_append, replica_list.cc:115);
+  founder_emptied passed there (49.8 s): 1 failure in 6 TSan runs on this branch, a timing hazard, not a
+  deterministic break. Log: ~/.scratch/xapiand/cluster/tsan-dbdc.log.
+- D193 (1), msg from the lead (Q7): the no-walk check is an inline command in .campaign/xapiand/state.json (the
+  `no-walk` check, `! git grep -n "expand(Endpoint::cwd" -- src`), not a file. Its replacement is
+  harness/cluster/no_walk_check.py (Xapiand:e8bec17f7): fails on `expand(Endpoint::cwd` in src, `indexes_under` in
+  src/database, and any directory walk there (directory_iterator, opendir/readdir, fts, ftw, glob,
+  scan_directory) outside three named functions: RebuildWalk::walk (the offline rebuild, the only data-root walk),
+  index_delete::intents (the `.deleted` directory) and has_bundle_files (one index's own directory). Passes at head;
+  mutant q7-start-walks (a recursive_directory_iterator(".") at start_replicas) fails it locally. The lead points the
+  check at `python3 -I harness/cluster/no_walk_check.py`.
+- D5 (1), Xapiand:094332916: shard RPC methods `found`, `replica_join`, `leave`, `members` (rpc.h, method_count 16),
+  envelopes FoundRequest, ReplicaJoinRequest (with ShardMembership), LeaveRequest, MembersRequest, MembersAnswer,
+  ReplicaAnswer (ok, done, path, held, record, unknown, member); codec, malformed, mutation-loop and fuzz decoders
+  and seeds (decoders 25). Local cluster_rpc_methods_* pass. Not served yet.
+- Jobs at Xapiand:90aa22f83 (`--quest cluster`): tests 261207-075516-eab0aa (--for A15,A10); `--fails-without`
+  mutants q8-rebuild-skips-dots 075525-7193ed, q8-cut-swap-starts 075527-77e058, jt1-next-read-as-removal
+  075531-bc2d2d, jt3-leave-by-group 075534-72eb78, q7-start-walks 075538-9bf2a2 (A15), dup-clock-spans-leaders
+  075541-b07988 (A10). owner-batch-unheld not queued (TSan only).
+- D5 left (next contributor): the server's binding (an interface the pool implements, set by manager.cc as
+  set_records is; found with the founder's `record` check needs a pure record read with its root index, which
+  IndexRecords lacks: record_index creates); `members` from the group's leader (consensus's committed membership);
+  the coordinator's and the binding's tables; J-T2, T2, T3, T8. Open item (5) of round 48 stands.
+
+2026-12-07 (48, implementation): the lead's rebuild ruling (Q8 (b)), then D5's calls.
+- Code Xapiand:cb6e2640e: `rebuild_replica_list` (src/database/replica_list.{h,cc}): one walk of the data directory
+  (skips `<journal>`, `.replicas*`, `.deleted`, each replica's `strata`; follows symlinks, each inode once), live
+  marker -> `live`, tombstone -> `dropping`; fresh list in `<dir>.rebuild`, checkpointed, old moved to `<dir>.old`,
+  fresh renamed in, parent synced, `.old` removed; the old list's owner lock held throughout (Busy, exit 75, while a
+  node holds it). `open_replica_io` refuses a start that finds `<dir>.old` and no list (R94). CLI `xapiand replicas
+  rebuild -D DIR` (src/opts.cc). Docs: journal-durability.md "The replica list", start-store.md Status, site options.md.
+- Test: test_index_delete `test_a_rebuild_lists_a_data_directory_made_before_the_list` (pre-list directory: nothing
+  registered or stored; rebuild refused while a node runs; rebuild; every index registered, stored, listed live and
+  serving 5 docs; cut swap refused at start, a second rebuild whole). Mutants (harness/cluster/replica_list_mutants.sh):
+  q8-rebuild-skips-dots, q8-cut-swap-starts; both failed it locally (quiet light), the test passed (39 checks).
+- Found while checking: async_check --strict failed at round 47's code (replica_list.{h,cc}: 57 hits unclassified;
+  CI's build-test step runs it). Rows added in the same commit; --strict --owed with strata's extern passes locally.
+- Round 47's tests job 261207-060246-477623 passed (exit 0). C1 at head (Xapiand:8cc96397c) done, strict, founds/s
+  runs 0/1/2: plain x1 270.8/259.8/270.5 (060337-172fc6); plain x64 708.4/684.3/592.9 (060410-e8c33e); full x1
+  2.96/3.07/3.08, p50 317-329 ms (060415-58628e); full x64 6.77/6.18/6.41, p50 8.1-8.9 s (060420-00799e). Master rows
+  060442..060450 still queued; the nine mutants 060248..060310 still queued.
+- Rebuild's evidence not submitted: `--for A15` is held until State says ready for review, which the lead reserves
+  for A15 whole. Commands for the round (build as round 47's, `--target ... xapiand`): tests `sh -c 'ctest
+  --test-dir build-ninja -R "^test_(replica_list|index_delete|pool|node)$" --output-on-failure'`; `--fails-without`
+  `bash harness/cluster/replica_list_mutants.sh NAME` for q8-rebuild-skips-dots, q8-cut-swap-starts,
+  jt1-next-read-as-removal, jt3-leave-by-group.
+- D5, the replica's side in the pool (code Xapiand:e6a58aedc): `join_replica` (joiner's table: refuses `member`
+  unless member_gone attests m0 gone, then leaves m0 first; `path` for another live marker or an unfinished drop;
+  `held` for a row with no marker; put pending waited, chain, joiner marker, Groups::keep), `leave_replica` (keyed
+  by (G, m); stale or absent: done; installed: drop_local, the drop without the root's record; joined, never
+  installed (pin answers not_found): drop_files then Groups::unkeep, new), `check_member`, `member_gone`
+  (shard_group.{h,cc}), GroupMembership. Tests (test_index_delete): J-T3 `stale_leave` (17 checks), J-T1
+  `uncommitted_join` (10 checks), both pass locally; mutants jt1-next-read-as-removal, jt3-leave-by-group.
+- CI run 47839865867 at Xapiand:919a190bc (round 47's code): `async_check --strict` failed (the replica list's
+  unclassified hits; fixed at Xapiand:cb6e2640e) and "Unit tests under TSan" failed; its log was not served while
+  the run's ASan unit job still ran: read it first (`gh run view --job 146700575384 --log`) before new work. Not
+  pushed this session (a push cancels the run in progress; the round is not whole).
+- Groups::unkeep (src/cluster/groups.cc) is new code on the loops: test_node and the cluster tests were not run
+  locally; the round's tests job should add them.
+- D5 left (where the next contributor starts): (1) shard RPC methods `found`, `replica_join` (Method::join is the
+  node join's), `leave`, `members` in rpc_methods.{h,cc} + rpc.h's enum, codecs and fuzz seeds, served by the server
+  calling the pool's functions; (2) the founder's `record` check (the root's record names this node a voter at or
+  past the index) and `found` with the coordinator's table (ShardMap::create then `found` to each voter); (3) the
+  binding's tables at the shard leader (repair's change -> `replica_join` -> change_membership) per Q9 (a); (4) J-T2
+  (faultfs crash at each join and leave step; copy T1's PowerCut harness in test_index_delete.cc), T2, T3, T8 (need
+  (1)-(3) and multi-node, tests/cluster/test_cluster_node.cc); (5) open item for review: a leave of a never-installed
+  replica takes no path gate, so an install in flight from the old leader could race its move (the leader stops
+  sending once the removal commits; not proven).
+
+2026-12-07 (47, implementation): step 5's replica list (L1-L8, L-T1..L-T4, C2, C1) as the first commit series;
+D5's calls are left for the next contributor (scope rule: the whole is past ~300k tokens).
+- Merged master (Xapiand:72d2bad6a). Code Xapiand:789f02ea5: src/database/replica_list.{h,cc}; wiring in pool
+  (found, drop, finish_moved, set_groups/start_replicas, register_indexes, wake), shard.cc (`listed_live` once the
+  group is stored), manager.cc (a damaged list stops the start, EX_DATAERR); indexes_under, finish_drops and the
+  drop note deleted. Docs: journal-durability.md "The replica list", index-delete.md, distributed-search.md,
+  start-store.md Status. Harness Xapiand:6c045d553: harness/cluster/replica_list_mutants.sh (nine mutants),
+  harness/cluster/found_bench.cc (C1; a job copies it to tests/test_found_bench.cc at master and at head).
+- Local (quiet light, not evidence): test_replica_list 32 checks, test_index_delete 595 (38 power cuts),
+  test_pool 2672, test_node 3434, async_check unclassified 0.
+- Jobs at Xapiand:8cc96397c (all `--quest cluster`): A15 tests 261207-060246-477623 (replica_list, index_delete,
+  pool, node); mutants `--fails-without` (harness/cluster/replica_list_mutants.sh NAME): lt1-marker-first
+  060248-3afd61, lt1-tombstone-first 060250-0be1bb, lt1-erase-first 060253-e3d495, lt2-reads-markers 060256-363901,
+  lt2-walks 060259-99f54c, lt3-corruption-skipped 060302-664eff, lt4-skips-merge 060305-47e64f, lt4-drops-tail
+  060308-d4dbae, c2-start-stops 060310-c61b87 (all nine failed locally as required). C1 strict, `N CONCURRENCY` x3
+  runs: head plain 200x1 060337-172fc6, plain 512x64 060410-e8c33e, full 40x1 060415-58628e, full 256x64
+  060420-00799e; master (bench copied by --ref) 060442-b3e5ae, 060445-0bcbee, 060447-1cc6f6, 060450-c14a2b, after
+  the head jobs so the slot rebuilds once. Local smoke (light, loaded, not evidence): head plain 67/s x1, 249/s x64;
+  full 2.2/s x1.
+- Where D5's calls start (next contributor): docs/design/shard-group-host/join-leave.md, found/join/leave/members.
+  The list's API they use: `ReplicaList::put({group, member, pending, path}, true)` before a join's marker,
+  `put dropping` before a leave's tombstone, `erase` after; `DatabasePool::found` (pool.cc) is the local found's
+  shape to copy. J-T1..J-T3 not started. The leave-row steps (`V` rows, the ack) wait for strata-leave-rows' pin:
+  the seam is `DatabasePool::drop_files` (put dropping, then the tombstone), where a leave's row write goes before
+  the tombstone; nothing is stubbed.
+
+2026-12-07 (46, design): step 5's design per the lead's 2026-12-07 ruling (option (a)). No uncommitted work was left.
+- docs/design/shard-group-host/start-store.md: the replica list (D6's start store, R76; R77's wake), a
+  journal::Journal at `.xapiand/replicas`, group -> (member, state pending|live|dropping, path); L1-L8, the entry's
+  lifecycle, crash points, tests L-T1..L-T4, files; Q6-Q8. docs/design/shard-group-host/join-leave.md: D5's calls,
+  found/join/leave tables on both sides, positive evidence for a member (next_incarnation > m), crash points, tests
+  T2/T3/T8/J-T1..3; Q9, Q10. Linked from shard-group-host.md D5, D6.
+- Bench harness/cluster/start_store_bench.{cc,sh} (Xapiand:7aab648f6): before = Xapiand:7a963cd2b's start
+  (indexes_under copied from pool.cc:610-629, plus one marker read per index); after = the list. Calibration under
+  light (not evidence, loaded host): walk 107-122 us/index listing + 54-387 us/index marker reads warm at 20k; tree
+  setup 2.5 ms/index, so the walk's tree is 200k (1M would not fit a 30-minute setup job); list at 20k: recover
+  0.11-0.12 us/index, wake lookup p50 0.034 ms, checkpoint 46 B/index.
+- Jobs: 261207-014545-c5424b tree 200k (light), 261207-014553-39a794 walk 200k (strict, after it),
+  261207-014557-e9b65b list 1M (strict), 261207-014600-45d185 list 4M (strict), 261207-014610-2fcc42 removes the
+  tree (after the walk; if the walk fails, `harness/cluster/start_store_bench.sh clean 200000` by hand).
+- Jobs done at Xapiand:7aab648f6 on host kronuz (Intel i9-9980HK MacBook), strict holds: walk 200k start 76.0 s
+  (380 us/index: 102.8 listing + 283.4 marker read); list start 0.041 s at 1M, 0.170 s at 4M (0.040-0.042 us per
+  replica); wake lookup p50 27-30 us, p99 37-68 us; checkpoint 46 B/index; a found's extra append 0.63 ms plain,
+  63 ms full (1.0 ms per put in a batch of 64). Projected: the walk at 1M (380 s) and 4M (1,520 s), the list at
+  200k (8 ms). Calibration numbers not used. The tree's removal 261207-014610-2fcc42 never ran; the lead requeued
+  it as 261207-035445-b9c3ed (reads skipped); the 200k tree still stands in ~/.scratch/xapiand.
+- Next: the lead's design check; Q6-Q10 stay open.
+
+2026-12-07 (45, after the lead's msg: round 45 green): A15 rows recorded (tests 261207-002935-22d565 passed, mutant
+  261207-002939-bd532c failed as required, CI run 47780883759 at Xapiand:8a2259644 green on every row). Merged master
+  (Xapiand:0442032b1, clean: CMakeLists split sources, arm64.yml, datetime_msgpack, generate_terms,
+  test_index_delete_node, the campaign's files); pushed for CI. Step 4's remaining pieces all wait (Blocked on).
+
+2026-12-07 (45): fresh contributor; round 44's jobs, CI run 47763007394 (at c9ad1bbbc).
+- Round 44's jobs (lead): 261206-225013-775d35 passed; mutants 225016-4f5ce9, 225021-ede6e8, 225024-0cf49d,
+  225028-98f5ad failed as required; ASan probe 224935-37c27d passed 3 of 3 on macOS (no local repro).
+- CI run 47763007394: two failures, both in code only this branch has (src/cluster/groups.cc is not on master;
+  master's last CI at Xapiand:072c891c2 was cancelled, its sanitizer rows never ran this code).
+  (1) TSan, cluster_server_root_grow_reopened: data race on consensus `Core::leader()` (core.h:324). Read by
+  `Groups::node_of` (groups.cc:228) from strata's install fetch hook on the chore thread JC00 (stage_image stages
+  on the chore, install.hh:267 window_awaiter calls `loop.fetch`), written by `Core::follower` on the loop JL.
+  `node_of` also reads the loop's `heard` map. Cause: the fetch hook read the loop's state on whatever thread
+  strata called it from (the pin on the loop, the stage on the chore).
+  Fix: the hook `asio::dispatch`es to the group's loop first (inline when already there), then posts the lane's
+  fetch to the peer's loop as before; `node_of` throws a logic_error off its loop, so any off-loop caller fails
+  loudly. Class (strata/transport hooks reading a loop's state): send, send_transfer (driver dispatch, on the
+  loop), open_of, member_of (transport, on loop_of_group, the same mapping as index_of), every
+  `driver().state` caller in src (membership_root.cc x5, shard_group.cc next_chunked_id: each schedule_on the
+  loop first); only fetch was off the loop. Test: cluster_server_root_grow_reopened (B39: each learner installs
+  the leader's checkpoint, so every stage fetches from the chore); mutant r45-fetch-off-loop (the dispatch removed,
+  the check kept) must fail it.
+  (2) ASan+UBSan, test_index_delete 2 of 258: `strata::group: a blocking open ... waits on itself` (group.hh:752)
+  in test_a_drop_killed_at_each_step_leaves_all_or_nothing and test_a_power_cut_at_each_marker_step (round 44's CI:
+  two other restart cases). Cause: `task::blocking_scheduler::runs_here()` is "true on the thread that drives it
+  (the constructing thread until a drive())" (task drivers.hh:219). `Groups::Chore` is constructed by
+  open_locked on the thread of the first hosted group's open (ShardGroup's constructor via chore(group)), which
+  then calls `open_blocking` on the same thread: if the chore's new thread has not yet entered drive(), strata's
+  `chore_.runs_here()` names the opening thread and refuses. Each test restart is a fresh Groups, so a fresh race;
+  ASan's slower thread start widens it. Fix: Chore's constructor posts one call and waits for it, so it returns
+  once its thread drives. Evidence: CI's ASan row, red at the branch's last two runs (2 of 360 at 2d0bd29a8, 2 of
+  258 at c9ad1bbbc, four different restart cases), must go green at this push. A local test does not discriminate:
+  a test_shard_group check (20 fresh Groups x 33 chores, runs_here() from the opening thread right after the open)
+  passed 154 of 154 with the wait removed on macOS (every chore drives before open_locked's loop round trip
+  returns), so it was dropped (Xapiand:937d3b528). async_allowlist: a row for the constructor's wait
+  (driving|std::promise<void>*, 2); local `async_check.sh --strict`: unclassified 0, no error.
+- Built (Xapiand:7bdd4a9db). Local (quiet light, RelWithDebInfo): root_grow_reopened x2 passed (6 of 6, grown in
+  13.1 s); mutant r45-fetch-off-loop locally: 3 of 6 FAILED (CHECK(grown) at :554 after 20.1 s, :570 x2).
+
+2026-12-06 (44): fresh contributor; round 43's jobs, CI at 2d0bd29a8, B56.
+- Round 43's jobs (all 261202-, at Xapiand:64cfa932b, code c4911e7fc): 114542-bcdb3b passed (7 of 7: test_index_delete,
+  cluster_server_root_id/first_token/stored_closed/stored_set, cluster_process_journal_layout/root_layout). Mutants
+  failed as required, each on T1/T4 checks after a clean build (check_kills.sh): 114549-ca21ce t4-unfinished-at-start
+  (:294 not_found, :295 holds, :302, :303), 114600-ce59e2 t4-note-decides (:1106 whole == live, :1115, :1116),
+  114611-1f90b2 t1-no-tombstone (:1106, :1115, :1116). Gate: 114623-aada64 cluster RED (read, search, aggregations,
+  failover, replay: steps 5-7 unbuilt; membership and history pass), 114625-c05883 no-walk green.
+- CI at 2d0bd29a8 (run 47004245979), the first since step 3 to get past the build (earlier runs failed compiling
+  test_index_delete_node's JOURNAL_DIRECTORY, fixed by the lead):
+  (1) async_check --strict: pool.cc:564 `::mkdir` unclassified, and six rows over their counts (pool.cc mutex `.`,
+  the drop rows, `fs`; main.cc's `.xapiand/journal` stat; groups.cc open_mutex_ 10 of 8; groups.h 3 of 2). Fixed at
+  Xapiand:041011326 (R85); local `async_check.sh --strict`: unclassified 0, no error. The unit-test and smoke steps
+  never ran on Linux RelWithDebInfo since step 3: this push is their first run.
+  (2) Unit tests under ASan+UBSan: test_index_delete 2 of 360 failed, both `threw strata::group: a blocking open on
+  the loop, the group's chore or under the index's write lease waits on itself` (group.hh:751), at the kill sweep's
+  `tombstoned` restart and in test_a_start_resumes_no_delete_from_a_torn_intent; TSan (same Debug -O1) passed;
+  macOS RelWithDebInfo passes. Both follow a fork in the parent process. Cause unknown: probe 261206-220956-4ca35b
+  builds Debug -O1 ASan+UBSan on macOS and runs the test x3. Next: if it reproduces, trace which thread opens
+  (task::current, the chore's driver id) at the throw; else read the Linux run's ASan log at the next CI.
+- B56 (lead): the scan and pending leaves cannot be built in this set as D7 says. The root accepts only strata's
+  keys (records.hh:442-463), so a pending leave row is a strata record kind, like Q2; the node record's attributes
+  (in the set) are read on every 250 ms refresh, so not those. S3 and S5 at start need the list of live markers,
+  which only a walk or step 5's start store (R76) gives. Lifecycle tables and the owner split:
+  docs/design/shard-group-host/reconcile.md (Xapiand:eeb7e9a44); questions Q3-Q5 under Blocked on. No code for
+  the mechanism before the design check.
+- Merged master (Xapiand:3a0299128, clean: workflows, README, site, the campaign's files).
+- test_node's stop-bound flake (lead: 1 in 4 at 2d0bd29a8, cluster-side): not in this round's path; not looked at.
+- Lead (msg, 2026-12-06; quest file at Xapiand:2e6cedf11): Q3 yes (leave rows are Q2's strata quest's), Q4 yes (S3/S5
+  wait for step 5's start store), Q5 yes; the ASan failure is this round's. Answered: Q5 built, ASan below.
+- Q5 built (Xapiand:74db43bbf). Root read (R1): `RootRecords::index_at` answers `membership::RootRead` (present or
+  absent at the applied index read in the same read_applied, unknown off the leader, on a throw or an invalid
+  path); the placement answer carries `root_index` ("i"); `ShardMap::read` (never the cache) maps no answer,
+  index 0 or corrupt bytes to unknown; `record()` shares the decoding. Reconcile: src/cluster/reconcile.{h,cc},
+  `decide(replica, self, record, answer)` -> nothing, keep, leave, ask, unclaimed, finish, remove; the record is
+  `unread` at an epoch move. T9a: tests/cluster/test_reconcile.cc (table: every D8 row; unknown: 160 inputs do
+  nothing; evidence: implications per act), test_shard_map `read`, rpc_methods codec with root_index. Local
+  (quiet light): reconcile 1143 checks, rpc_methods codec 41, shard_map read 11 pass. Mutants (specs in
+  .scratch/xapiand/cluster-r44): r9-unknown-as-absent 159 FAIL lines, r9-tombstone-named-by-leave-removed 27,
+  r9-unread-as-absent 11, each in table/unknown; r1-read-unknown-as-absent (shard_map read) not run locally.
+- ASan probe 261206-220956-4ca35b timed out building (218 of 269 at the 30-minute bound, load ~64); rerun with
+  --force as 261206-224935-37c27d (incremental in the slot's build-asan).
+
+2026-12-02 (43): fresh contributor, step 4's start reconcile (B55, D8, T4).
+- D8's start cases (docs/design/shard-group-host.md D8's table, its last paragraph, the crash points), and what
+  each needs:
+  S1 any marker, scan unknown: nothing. Needs the root's scan (D8: `scan(node, full)`), not built.
+  S2 live (G, m), a pending leave names G dropped: leaves, acks. Needs D7's pending leaves and Q2 (strata's `drop`
+     answering its membership, outside the set).
+  S3 live (G, m), a record names G and this node: keeps. Today's start keeps every live marker; testable only
+     against a scan.
+  S4 live (G, m), a record names G without this node, or a pending leave names m removed: asks the group's leader
+     (`members(group)`, D5, step 5).
+  S5 live (G, m), no record names G (start only): closes, reports unclaimed. Needs the scan and D6's start store
+     (R76); T10.
+  S6 tombstone, an answer: finishes its steps (move, rows, files) and acks; removes the tombstone once neither a
+     record nor a pending leave names it. The B55 half-drop is this row's local half: the crash point "tombstone:
+     never opens; finishes the steps". Built this round; the ack and the scan-gated removal need D7.
+  S7 a directory with no marker: empty goes; holding files is logged, never opened. Start finds no such directory
+     without a walk (no-walk); the drop's own directories are removed by its steps.
+  This round: S6's local half, at rf 1 (T4's rf-1 sweep). S1-S5, S6's ack, and T4's rf-3 half go under Blocked on.
+- Built (Xapiand:c4911e7fc): the drop writes a note `<journal>.deleted/<group>.drop` (the path and a newline, via
+  write_file: tmp, sync, rename, directory sync) before its tombstone, and removes it last. `finish_drops` at
+  set_groups reads each note (`finish_noted`): tombstone of the note's group at the path and files still there:
+  moves them, then rows, files, tombstone, note; files already moved: the same from the rows on; a live marker
+  (the tombstone never durable): the index is whole, only the note goes; a `.drop.tmp`: a note never published,
+  removed. A path on another volume is refused before the note (it used to leave a tombstone). The drop's steps
+  gain `tombstoned` (between the tombstone and the move). write_marker/read_marker now use write_file/read_file
+  (shard_group.*), one implementation. docs/mechanisms/index-delete.md: "The decision and the atomic step".
+- Tests: T1's power-cut sweep cuts the move too (PowerCut::move refuses once the power is off; the model attaches
+  its seams before set_groups so the start reconcile reads the faultfs markers); it checks the outcome follows the
+  tombstone (whole iff the marker read after the cut is live) and that a retried drop finds a gone index
+  not_found. The kill sweep: killed at `tombstoned` now ends gone. Local: test_index_delete 427 checks pass.
+- Mutants (.scratch/xapiand/cluster-r43/*.json): t4-unfinished-at-start (finish_drops skips notes): locally the
+  kill sweep at `tombstoned` (:294 pin not_found, :295 holds, :302, :303) and T1 at the window (:1104
+  not_available, :1110 the retried drop, :1112-1115) fail, 11 checks, nothing else. t4-note-decides (a note
+  finishes a drop over a live marker): locally only T1's `whole == live` (:1106) and the found after it (:1115,
+  :1116) fail; the kill sweep passes (its kills fall before the note or after the tombstone).
+
+2026-12-02 (42): fresh contributor; the suite at B54's fix, T1, the A15 jobs without the pin.
+- B54 closed: root_grow and root_grow_reopened pass at Xapiand:ab2b4e595 (261202-044744-0467f5); root_grow fails at
+  refs/mutants/b54-wire-at-bind (261202-044758-7b27ea).
+- Cluster suite at Xapiand:2bd7b9542 (B54's fix), probe 261202-052123-77ae23: 81 of 82 (13 failed at e78d6c834).
+  The one failure, cluster_process_admission "the copy opens no journal host": the copy holds an empty
+  `.xapiand/groups`. Probe (.scratch/xapiand/cluster-r42/probe_process.py, admission-probe.log): the copy holds no
+  root replica (no `.xapiand/root`), and the directory is empty. Cause: `DatabasePool::set_groups` (round 39, was
+  set_journal) creates the host's directory at start for its device and inode (J1b's another-spelling refusal),
+  as set_journal made `.xapiand/journal`; the host never opened. Not B38, not B45, not a host open: the check's
+  proxy was too strict. Fixed in the test (Xapiand:2947cef59): the directory holds nothing (ruling R82). Passed
+  locally after.
+- T1 (Xapiand:f031a901a), tests/test_index_delete.cc `test_a_power_cut_at_each_marker_step_keeps_the_marker_first`:
+  `PowerCut`: markers on faultlab's faultfs (one filesystem), the directories the pool makes (`directory_ops`) on
+  the disk and in a model that loses, at a power cut, each one made since its parent's last sync, with all under
+  it; `power_off_after(k)` cuts every marker and directory step (a model step checks the power, its sync is a
+  faultfs mutation); `crash()` keeps only synced names and bytes (names/sizes durable, epochs none) and the disk
+  follows. A fake `IndexRecords` names group 42 (43 after its drop). Create (then a commit and a clean close: the
+  last point is the close's power loss): the retried create founds 42 and keeps the committed write. Drop: the
+  index is whole (the retry deletes it) or gone; 42 is not held; a create founds 43 with no document. 22 cuts,
+  79 checks, pass locally. Mutant specs (.scratch/xapiand/cluster-r42/*.json, made by mutant.py with no checkout):
+  t1-row-before-marker (found writes no marker; the open writes it after `stored()`), t1-no-ancestor-sync,
+  t1-no-tombstone. Local (quiet light, try_mutant.sh): each fails T1: no-ancestor-sync and row-before-marker at
+  the retried create ("would found group 2a, which the journal already holds with no marker here"),
+  no-tombstone at the create after the drop (it founds 42, not 43).
+- msg (coordinator, round 42): 060437-847de0 "failed" only at build (shard.cc:314 `founded` undeclared): mutant.py
+  wrote each edit from the base, so a file with several edits kept only the last. Fixed (edits accumulate per
+  file); rebuilt refs/mutants/t1-row-before-marker (8cb02f992, the code run locally) and t12-grouptable
+  (8fc62f738: builds, and locally fails T12's `per <= 64.0`); the old t12 job a8e4dd cancelled; resubmitted
+  062947-4cb777 and 063321-c75218 (--force: the State held them; no code changed). The other six mutants have one
+  edit each. Kill check per ended job: .scratch/xapiand/cluster-r42/check_kills.sh JOB... (build exit, then the
+  test's FAIL lines). So far 060445-815567 (no ancestor sync): build 0, T1's checks fail (test_index_delete.cc
+  :1044 group == 42, :1046 docs, :1090 holds(42)).
+- Found for step 4 (T4, D8), not tested here: a power cut between the tombstone's write and the move leaves a
+  tombstone over a whole index; the pool then answers not_available ("being deleted") to the open and to the
+  client's retried drop (its pin is DB_OPEN), until D8's reconcile finishes the steps. The faultfs model cannot
+  cut between them (the move is on the disk). Also: faultfs models full flushes; under the default plain flush on
+  macOS a directory sync persists nothing across a power cut (D177's choice), so T1 holds under
+  `--full-flush-ordering`.
+
+2026-12-02 (41): fresh contributor, B51's pin move and round; the lead's message (round 41): root_grow once at
+bd2c0a333 (e78d6c834's parent) and once at e78d6c834 under quiet light before any x50.
+- Pins checked on each library's main: consensus 6118511, completion 9ca83cc, journal dbd0dc4 (main's head; contains
+  0163834, a2d65da, c5260a6), datetime 7f7ce82, traceback 1335cbe, system 92a65954bb28 (system-memory-linux's landed
+  hash, already pinned). Both consensus 6118511 and journal dbd0dc4 pin faultlab 0d1d33d (main), which the move needs:
+  completion 9ca83cc makes `IO::flush_device` pure virtual and faultlab 83fbde7's io lacks it.
+- The move does not build (refs/probes/r41-pin, Xapiand:bd12bb1ad, not on the branch; log
+  .scratch/xapiand/cluster-r41/build-pin.log): (1) strata a16bd14, and strata main f833f5ef too, has three
+  journal::IO wrappers without `flush_device`: include/strata/core/counted_io.hh:152 `counted_io` (allocated at :163)
+  and include/strata/group/install.hh:203 `prefixed_io` (instantiated at :614 and :660), so every TU that includes
+  strata's group or core headers fails ("abstract class"). Outside the set (Blocked on). (2) consensus 6118511's
+  `HostTransport(loops, bulk, tls, ...)` takes 1-4,096 bulk loops beside the group loops (consensus 7731ae4: Bulk
+  connections, calls and the fetch reader move to them); node.cc:95 passes none. In the set: a bulk loop (owned by the
+  Node, which carries no group, or by Groups, a D1 question), Executors over loops then bulk loops, rpc.cc:405 and
+  :522 on `bulk_loop_of_node`, and the tests that make a HostTransport (rpc_pair.h and the like). Not built yet.
+  The commit also carries datetime's split sources (datetime.cc, _math, _calendar, _format, _time into
+  XAPIAND_SRC_LIST), test_shard_group.cc's ReadBoundIO forwarding flush_device, and B51's flight back to the default
+  (membership_root.cc `Timing{50, 150, 250, 500}`, shard_group_options without snapshot_timeout, docs).
+- The check_boot "last call wins" test: M7's root gate moved out of Membership into `RootGate`
+  (membership_admission.h/.cc: boots, cold acceptances, passing; each call answers a moved state), so its rule is
+  testable as values. `cluster_membership_gate`: hello sequences end as the last hello says, every order of two
+  hellos over {admitted, copy, cold-accepted, none}; cold and directory moves; no report without a move.
+  Membership::check_boot, the cold handler and apply call it and forward moves to `Root::pass`.
+- The lead's check (msg, round 41), root_grow once each under quiet light, test server built per commit in
+  .scratch/xapiand/cluster-r41 (logs root_grow-parent.log, root_grow-e78.log, root_grow-head.log):
+  bd2c0a333 (e78d6c834's parent): pass, 22 checks, 16.6 s, voters 1v 2v 3v 4v 5v then 1v 2v 3v.
+  e78d6c834: fail, node 2 stays a learner (voters 1v 2l to the end), never 3 voters.
+  head (611d24603's code): fail the same, 97 s, user CPU 2.7 s (not starved; load 15-25 at both runs).
+  So steps 1-2 caused it, not load. root_grow_reopened at head with B42's trace (rgr-head.log): node 2's replica
+  opens at 2.66 s as a learner (inc 2, applied 0, last 0) and stays at applied 0 for 20 s; the leader (node 1,
+  applied 8) repairs with `change rejected 2` (NotReady) every pass, and its Groups count `transfers sent 0 taken 0
+  unhosted 0 gated 0` on every node for the whole run: the leader never sends the install, and nothing reaches the
+  learner. At bd2c0a333 (B42's trace, round 37) Begin 1 was taken at +0.1 s from the open. Suspects, untested: the
+  sends path after D1's bind (sends that exist only while bound, or a group stored before `bind` re-stores it), or the
+  root at 2^64-1 in the transport's or snapshot channel's group lookups. Next: the same trace at e78d6c834 with the
+  leader's Driver outgoing messages to node 2 counted (appends and transfers), to see which layer drops them.
+- B54 cause (code read against the trace; Xapiand:ab2b4e595): bd2c0a333's Groups wired a loop's strata hooks (send,
+  send_transfer, fetch) when it made the loop's strata if a transport was bound, and at bind. e78d6c834's open_locked
+  makes the strata without wiring, and bind wires only `if (l->strata)`. Since D1 the Node binds at start and the host
+  opens later (Node::open_host at membership, or the first hosted group), so a learner's loop is never wired: its
+  Raft replies and every transfer are dropped at `strata->send` (empty hooks). The leader hears no answer from the
+  learner and never learns it needs an install: `transfers sent 0` on every node, the learner at applied 0. The
+  founder's root opens its host before bind (its root opens in the Node's constructor), which is why the lone voter
+  and every single-node test worked. Fix: wire once when the strata is made (hooks read `l->transport` when each
+  runs, null while unbound); bind no longer wires. Local runs under quiet light starved (load 309); evidence queued.
+  Before (quiet light, this round): root_grow fails at e78d6c834 and at 611d24603 (head before the fix), passes at
+  bd2c0a333 in 16.6 s.
+- B33's log: `Node::on_boot_refused(peer, boot, reason, here)` from both ends (our check_boot refusing a peer's hello,
+  and a peer refusing this boot's hello); the server logs `cluster: boot check refused node N boot B: duplicate` and
+  `cluster: node N refused this boot B: duplicate` at warning, so the cold x10 at the pin shows every refusal.
+
+2026-12-02 (40): fresh contributor, B50 then T12, exit 65 and the unit tests. Commits Xapiand:c8dec272b (T12),
+f3c2c6553 (exit 65), d4152b529 (root open failure), 09c00ed33 (host opens for holds/delete_group), 90cfe3c19
+(two tests on Groups), e2f412ddf (T5/T6 bounded steps).
+- B50, the write loss. Probes at named commits on 09024b72e, one change each (refs/probes/b50-inline 98cfb2af0:
+  Groups' loops on InlineCompletion; b50-timing 47f343f82: shard Timing {20, 40, 100, 200, 3000}; b50-noquiesce
+  53777f9fb), job 261202-015250-1ca49e (strict, 500 PUTs x 3 trials per arm, arms A B I T Q Q T I B A;
+  .scratch/xapiand/cluster-step3/probes/ab1). p50 / p99 ms per trial:
+  A e78d6c834: 0.99/1.65 0.86/1.37 0.85/2.20; 0.83/1.26 0.96/2.26 0.87/1.13
+  B head:      1.35/4.57 1.17/4.09 1.09/2.81; 1.08/2.62 1.07/3.04 1.19/4.58
+  inline:      0.99/1.71 1.00/1.60 1.00/1.33; 1.06/1.62 0.96/1.18 1.02/1.35
+  timing:      1.11/3.78 1.04/2.71 1.10/2.81; 1.12/5.00 1.01/2.73 1.12/4.20
+  noquiesce:   1.08/3.62 1.15/3.72 1.10/2.79; 1.06/2.86 1.14/4.12 1.03/2.66
+  Timing and quiesce: no change. The completion driver is the cause: inline recovers p99 fully (1.2-1.7 vs B
+  2.6-4.6, A 1.1-2.3) and most of p50 (0.96-1.06 vs B 1.07-1.35, A 0.83-0.99; ~0.1 ms left, the asio loop's
+  cross-thread post against the blocking scheduler's, unmeasured). Mechanism (completion 834bbbd): on Darwin,
+  BsdCompletionQueue submits a write as aio_write with SIGEV_NONE (bsd_completion.h:119-123, "Darwin 24 rejects
+  SIGEV_KEVENT"), so nothing signals its end; AsioCompletionDriver::drive reaps it on its bounded poll, a 1 ms
+  timer (asio_completion.h:310-312). Every turn-log write waits up to 1 ms; fsyncs go through the fallback worker,
+  which wakes the loop by EVFILT_USER at once. Linux (io_uring) and FreeBSD (SIGEV_KEVENT) are not measured and
+  have no such poll. The fix is the library's (Blocked on); InlineCompletion on the loops would put fsync on the
+  transport's thread, against D1.
+  Confirming probe, job 261202-024420-73228f (strict; arms e78d6c834, head3 = 09c00ed33, inline, nonative): nonative
+  is head3 built with completion's Darwin writes forced through the fallback worker (patch
+  .scratch/xapiand/cluster-step3/probes/nonative.patch on completion 834bbbd, the build's copy reverted after).
+  If nonative matches inline, the 1 ms poll is the whole cause.
+- T12 (Xapiand:c8dec272b): `cluster::StoredGroups` (src/cluster/stored_groups.h): the ids in an open-addressed
+  set (8 B a slot, load 0.5-0.75, backward-shift erase), one usual incarnation (the first stored) and a GroupTable
+  for the others; keep() reserves once. 68.8 B -> 56.1-57.0 B per stored closed group at 1,000,000; the rest is the
+  transport's GroupTable<Stored> (24 B entries, consensus). Test `cluster_server_stored_set` (model check, 200,000
+  random set/restore/erase steps).
+- Exit 65 (Xapiand:f3c2c6553): the refusal was mapped (start_cluster's catch throws SystemExit(65)), but
+  XapiandManager::run's catch(...) set status 70 before its shutdown rethrew; a SystemExit now keeps its code.
+  cluster_process_root_layout: 70 -> 65; journal_layout 65.
+- T5 mutant hang (coordinator): RootRecords::open dropped its Group only on strata's fence, so another failure
+  (the mutant's "group is attached to this loop") left a never-attached group that close() then awaited forever,
+  inside the stand-in's constructor. Xapiand:d4152b529 drops it on every failed open. Probe job 261202-021402-464f74
+  runs root_id at refs/mutants/d2-root-at-1-v2 (52581b2ca, HEAD d4152b529 + root_group = 1): it must fail, not hang.
+- The host opens lazily (first hosted group, or Node::open_host at membership), and two calls answered from a
+  closed host: `holds` said false (test_pool's six reopen tests refused every index with state: "holds no group"),
+  `delete_group` deleted nothing (test_index_delete's crash-at-"moved" drop never finished). Both open the host
+  first. Class: Groups calls that read host_ (holds, delete_group, erase; erase runs only right after a close, so
+  the host is open). In a server a restart that pins an index before open_host would have refused it as corrupt.
+- tests/test_shard_group.cc and tests/test_index_delete.cc moved to cluster::Groups (io options and thread names
+  JL, JC00 root, JC01-JC02 shards; the pool over a Groups; group ids from the marker).
+- Local (quiet light) at e2f412ddf's code: stored_set, stored_closed (56.1-58.1 B over runs), root_id, first_token
+  pass; root_layout and journal_layout pass; test_pool 2707, test_index_delete 313, test_shard_group 134, test_node
+  3434 pass (test_node's http grace check, test_node.cc:1146, failed once under load and passed both other runs).
+
+2026-12-02 (39): fresh contributor, shard-group host step 3 (D3, D4, D6, rf 1 founders, ShardGroups gone).
+- Groups (D4, D177, D6): the host's IO takes `engine::strata::posix_io_options()` (plain, `--full-flush-ordering` full);
+  the root applies on chore JC00, shard groups on JC01-JC02 (`chore(GroupId)`); loop threads JL/JL<k>. Per loop a
+  `GroupTable<NodeId> stored` holds every stored group, open or closed; `store` (open), `closing` (stays stored, no
+  GroupOpen or serve kept), `forget` (unstored: the root, a leave), `keep` (bulk, closed), `delete_group`. A closed
+  group's open is derived (`shard_open(cluster, group)`); `bind(transport, cluster)` re-stores every stored group;
+  a frame for a stored closed group counts `woken`, calls `on_wake` and is dropped.
+- D3: `GroupMarker` (shard_group.h), 51 bytes, `write_marker` (tmp, sync, rename, directory sync), `read_marker`.
+  The pool's `create_index_directory` makes each missing ancestor and syncs its parent (`DirectoryOps` test seam);
+  `DatabasePool::found` writes the marker before any row: the root's `Founding` (IndexRecords::record_index now
+  returns one per shard) or, with no record naming this node, a local group (top bit, cluster XLOCAL, member 1).
+  ShardEndpoint reads the marker, founds an empty unmarked index, refuses one holding state. A drop tombstones the
+  marker before the move and removes it after the files; found clears a tombstone whose rows are gone.
+- D4: `shard_group_options(marker, voters, log_bytes)`: founder voters, snapshots {1, 1 MiB, 2}, default timing with
+  snapshot_timeout 3 s and quiesce. ShardGroup opens on `Groups::loop_of(group)` and `chore(group)`; `stored()` after
+  its open, `closing()` before its close. Closed records stay in the pool (`keep_closed`/`take_closed`), as before.
+- Deleted: ShardGroups, JOURNAL_DIRECTORY, `set_journal` (now `set_groups`), the strays move. usedir refuses
+  `.xapiand/journal` with exit 65 naming DUMP and RESTORE.
+- Tests: T12 `cluster_server_stored_closed` (1,000,000 stored closed groups on a bound node, bytes per group from the
+  allocator, <= 64); T7 `cluster_process_journal_layout`; B47 `cluster_process_root_layout` (the layout made by
+  `xapiand_cluster_test_server legacy_layout DIR`). test_pool migrated to `set_groups`.
+- Local (quiet light): cluster_server root, root_id, first_token, placement; cluster_shard_map place, install, drop;
+  cluster_process_journal_layout pass. cluster_server_stored_closed fails: 68.8 B per stored closed group
+  (Groups' GroupTable<NodeId> plus the transport's GroupTable<Stored>, ~38 B measured in N1). cluster_process_root_layout
+  fails: exit 70, the same at e78d6c834 with this test (and there its log names no DUMP/RESTORE): the refusal
+  surfaces after "admitting at the root leader", past the manager's synchronous catch, as SystemExit 70.
+  cluster_process_single timed out once (an HTTP read at its restart, test_cluster_process.py:329) under load;
+  passed after at this commit and at e78d6c834.
+- Speed gate (B41 Q6), quiet strict, A = e78d6c834, B = 2c3a3e71f, order A B A2 B2, shakespeare RESTORE x3 and 500
+  sequential PUTs x3 per arm (.scratch/xapiand/cluster-step3/gate.sh, gate.log):
+  RESTORE median s: A 7.409, A2 7.464 (A/A 0.7%); B 7.571, B2 7.491: +1.2%, inside the spread (A runs 7.06-7.77).
+  Single-write p50 ms: A 0.83-0.86, A2 0.80-0.87; B 1.08-1.11, B2 1.08-1.12: +0.25 ms, +29%, beyond the A/A.
+  Single-write p99 ms: A 1.14-1.54, A2 1.09-1.32; B 2.55-3.79, B2 2.58-3.04: about 2.2x, beyond the A/A.
+  Disk after the restore: A 212.6 MB, B 148.6 MB (one host's preallocated turn log, not two).
+
+Next for step 3 (the next contributor):
+0. Done (42): B54 closed; the suite at its fix 81 of 82, the admission check fixed (R82).
+1. The write loss: its fix is completion's (Blocked on). After the lead's answer, rerun the speed gate (.scratch/
+   xapiand/cluster-step3/probes/ab.sh, arms e78d6c834 head inline) at the fix.
+2. B51 (round 41 state): the pin move is parked at refs/probes/r41-pin (Xapiand:bd12bb1ad; cherry-pick it). It
+   waits for strata-refound-build's pin commit (strata:74c33edc forwards `flush_device`; the lead says when it
+   lands), with the bulk loops in Groups (one loop) and faultlab 0d1d33d. Then, at the pin: root_grow_reopened
+   x50 (bar 0 of 50), cold_lagging x10 with the boot-refusal log lines grepped into the job's output,
+   `cluster_membership_gate`, the suite, and the single-write A/B (.scratch/xapiand/cluster-step3/probes/ab.sh).
+3. The A15 round without the pin (round 42, Evidence and State name the jobs): T1 (test_index_delete power_cut)
+   with mutants t1-row-before-marker, t1-no-ancestor-sync, t1-no-tombstone; T5 root_id (t5-root-at-1), T6
+   first_token (t6-node-owned-host), T7 journal_layout (t7-journal-unrefused), T12 stored_closed
+   (t12-grouptable: Groups' GroupTable back), B47 root_layout (b47-exit-70). Specs in
+   .scratch/xapiand/cluster-r42/*.json; refs/mutants/<name> made by .scratch/xapiand/cluster-r42/mutant.py on the
+   round's head. A mutant passing its test is a weak test: fix the test, never the mutant.
+4. Start stores every marked replica (D6) is not built: ShardEndpoint stores at open and keeps it stored at close;
+   ruling R76 below. The pool's wake hook is not installed (R77).
+5. Step 4 (T4), per B55: start's reconcile (D8) finishes a half-dropped index (tombstone written, files not
+   moved), which until then answers not_available to the open and to the retried drop (Doing 42). Extend T1's
+   sweep to cut between the tombstone and the move, with a mutant that leaves the drop unfinished.
+
+2026-12-02 (38): fresh contributor, shard-group host First steps 1 and 2 only (D190; B40-B46). Commit Xapiand:e78d6c834.
+- D2: `Groups::root_group` = 2^64-1 (was `membership_root.cc` group 1). N2: `RootRecords::open` catches strata's
+  fence (records with state, no row for the root's id) and, when the host holds group 1 (`Groups::holds`), throws
+  `cluster::LayoutRefused` naming DUMP and RESTORE; the manager maps it to EX_DATAERR (65). RootRecords takes its
+  group id as a last constructor argument (default the root's) so a test opens a shard stand-in at group 1.
+- D1: the manager owns `cluster::Groups(".xapiand/groups")` (under XAPIAND_TLS until tls-required merges), passed
+  through `ServerOptions::groups`. Groups owns its loops (threads); the Node runs its transport, RPC and membership
+  on them, `bind`s at start (per loop: transport pointer, deliveries, sends, every hosted group re-stored) and
+  `unbind`s at stop (sends dropped, gates and heard senders cleared). Node::stop no longer stops loops: after the
+  drains it runs one step on each loop twice, then destroys its parts. The manager resets the server, then the
+  groups, after the pool. NodeOptions loses `journal` and `loops`.
+- a8299fc43 folded: one `Groups::open()` (idempotent) opens the host; the Node calls it on its writer thread at
+  membership (`open_host`, was `prepare_host`), and `loop_of`/`chore` call it at a first hosted group. No
+  `Groups::start`/`prepare`. See ruling R73 for why the host does not open at the manager's construction.
+- Tests (tests/cluster/test_cluster_node.cc, `Standin`: a lone-voter RootRecords at a chosen id on a Groups):
+  T5 `cluster_server_root_id`: the root and a group-1 stand-in on one host both open and commit; then a host with
+  the root's records at group 1 (made by a stand-in at group 1 in the root's directory) refuses with the remedy.
+  T6 `cluster_server_first_token`: a closed founder's Node with a group-1 stand-in open; 50 writes posted, the Node
+  replaced by an open one on the same Groups: all 50 commit, the stand-in stays leader at incarnation 1, a later
+  write commits, the root leads again. Mutants: refs/mutants/d2-root-at-1 (Xapiand:785aa6646, root_group = 1) and
+  refs/mutants/d1-node-owned-host (Xapiand:491dac9e0, Node::stop also stops the Groups).
+- Local (quiet light, build/): root_id, first_token, root, join, placement, crossed, clusters pass; cluster_shard_map
+  12 of 12. harness/async_check.py --strict: 0 unclassified (index_delete.cc "shrunk" rows are not this round's).
+- Not done here: a process-level exit-65 test (the layout needs a group-1 root; the unit test checks the refusal,
+  the manager's catch is three lines). Step 3 is the next launch.
+
+2026-12-01 (37): fresh contributor, B42 only. Trace Xapiand:ffb416a58 (each replica's Driver state, installs and
+the leader's last repair step; Groups' transfer frames: sent, taken, unhosted, gated), sampled every 100 ms by
+root_grow_reopened and printed on failure. Reproduced locally on a loaded host (load 10): 4 of 4 failed at 20.0-20.1 s,
+voters 1v 2v 3l (logs .scratch/xapiand/b42-trace/t2/run1-4.log); idle host 10 of 10 passed in 13.0-16.1 s.
+Cause, per learner, from those logs (run1; node 2, ms): config adds the learner 1540, the record names it 2529, its
+replica opens 5407 (+2.9 s), Begin 1 taken 5517 and never answered (consensus's fresh-channel close, msg-587), Begin 2
+taken 8509 (+3.0 s, the 3 s flight), first reply 9381, installed 11987 (+3.5 s from Begin 2), voter 12425. Node 3:
+named 14069, opened 17160 (+3.1 s), Begin 1 17270 unanswered, deadline at 20.0 s. Idle host: open +0.2-1.0 s,
+install +0.1-0.4 s. So nothing is lost or stuck: the learners are serial (strata's plan adds one, promotes it, then the
+next) and each costs open + one wasted 3 s flight + install; under I/O load the open and the install take ~3 s each,
+so two learners take ~21-22 s. No unhosted or gated frame in any run: the leader's first Begin waits for the
+learner's open. Promotion fires on the first repair pass after the install (NotReady, reason 2, until then).
+The B39 suite's process failures follow from it: three and peers (root not three voters in time), cold_lagging and
+peers' restarts with node 1 down (node 3 still a learner: no quorum without node 1), founder_emptied (node 5 a
+learner, not holding the records).
+B42 fix, Xapiand:a8299fc43. The open's breakdown (temporary prints in RootRecords::join, loaded disk, two runs):
+named to the work thread 0-30 ms, save_incarnation 80-410 ms, the journal host's first open (Groups::open) 1.4-2.5 s,
+the group's open 0.3-0.4 s. The host's open preallocates its turn-log segments (journal's TurnLogOptions: 64 MiB of
+zeros per segment, synced). Fix: Node::prepare_host posts Groups::prepare to the writer thread once the boot is a
+member (on_admission admitted; without M7's admission, the first directory listing this node), so the host is open
+before any group names the node; M7's admission waits on nothing. Measured (.scratch/xapiand/b42-trace/io, synthetic
+256 MiB write-and-sync loop, interleaved, 3 each): learner named-to-open 0.58-0.87 s lazy, 0.10-0.19 s ahead; growth
+15.5-16.0 s lazy, 13.1-14.6 s ahead. Flushes (A/B .scratch/xapiand/b42-trace/ab, plain vs full for the root and the
+host): the open is unchanged and Begin 2 to install drops from ~2.8 s to 1.4-1.9 s, still 3 of 4 failed under that
+load: not the cause, and B41 Q2 moves the root to D177 in task group-host, not here.
+What remains per learner is consensus's fresh-channel flight (3 s with the workaround): Begin 1 reaches the learner's
+Driver (Groups counts it taken; nothing unhosted, gated or dropped) and is never answered (the learner sends 0
+frames), Begin 2 comes 3.0 s later and installs. Detent's consensus-snapshot-first-flight removes it.
+Mutant refs/mutants/b42-lazy-host (Xapiand:55608cfa1, prepare_host a no-op): root_grow's `groups()->opened()` checks
+fail. Process test: the hot copy leaves out node2's journal (opened now at admission), so "the copy opens no journal
+host" still tests the copy.
+B45 (lead, 2026-12-01, msg-545): Detent confirmed the cause from this trace: Begin 1 is stamped at the channel's clock 0
+and run_one cancels it as idle before its Accepted leaves; fix consensus:4cd5f91, approved, lands after
+consensus-links-boot-tiebreak. No consensus workaround here. The trace (Xapiand:ffb416a58, 2d379a8bc: Replica's Driver
+fields, Groups' transfer counters, root_grow_reopened's sampler printing on failure only) stays as a diagnostic: a few
+atomics and fields, and it is what named the cause.
+The process failures in suite 261201-211515-2e5b86, checked against the tests: no separate cause. cold_lagging and
+peers wait for each joiner's `root/incarnation` file (written when the learner's replica opens, before its install)
+and then sleep 3 s for the promotion; with the lost first flight the second learner is still a learner when nodes 2
+and 3 stop, so voters are {1, 2} and node 3 restarted beside node 1 has no quorum: every later check there follows
+(not admitted, no `stale`, the cold start). founder_emptied waits the same way then sleeps 5 s: node 5's replica is
+open but not installed, so it does not hold the CA bytes yet ("every root member holds them" lists node1-4); its other
+checks pass. three: the root not three voters in time. All four end with consensus:4cd5f91. Recommendation for the
+next round: those waits read the promotion (a voter field in GET / or a log line) instead of a fixed sleep.
+B46 (lead): keep a8299fc43. The process tests wait on the condition: GET / names each root member's role (`root`:
+voter, learner, witness; Xapiand:b185cf523), and three, peers, founder_emptied, leader_changes, leave and cold_lagging
+wait until every node names the expected voters and no learner (deadline 60 s for three voters, 120 s for five)
+instead of the incarnation file plus a fixed 3 or 5 s sleep. No promotion-standing sleep is left (the remaining
+sleeps: token expiry, two clusters' announcements, the M7 window, cold_lagging's "never answers stale" window).
+
+2026-12-01 (36): fresh contributor; B39 root-caused and fixed, B38 too large for this session (design in Next, "B38
+design"). docs/design/cluster-release.md:591 no longer names walk_gate.h (Xapiand:6819ed4f6).
+B39 cause: the root group opened without `GroupOptions::snapshots`, so a learner behind the leader's log base can
+never catch up (no install), and any close cuts the root's log at a checkpoint. B35's closed founder closes its root
+at the closed-to-open swap, so every founding hit it; before B35 only a founder restarted before its first join did.
+Bisect jobs (harness .scratch/xapiand/cluster/exp/formjob.sh, 3 processes, 20 s): 261201-195814-022e2c at
+6fe2018c2 restart 0: three replicas (passed); 261201-195816-109fd0 at 6fe2018c2 with the founder restarted before
+the joins: two (failed): the same failure before B35, so B35 exposed it, not made it. Trace (temporary prints, in
+process): leader term 2 committed 20, learner term 2 committed 0 last 0; with snapshots on, the leader sends Begin,
+the learner reserves the image, then its channel closes the session in the same step (see consensus finding below),
+the flight times out at snapshot_timeout (60 s) and only then retries.
+Consensus finding (Detent's, not fixed here): on a learner's first transfer frame `Driver::installing` makes the
+Install, `install_step` runs `channel.receive` (Begin: `Receiving{..., active = now_}` with the channel's `now_` still
+0) before `channel.run_one(tick)`, whose timeout check (`now_ - active >= timeout_`) then closes the session at once;
+the Accepted never leaves. The second flight, on a channel that has ticked, works. Root workaround in our set: an
+install flight of 3 s (`Timing` snapshot_timeout 3000; the root's image is at most 1 MiB), so a learner installs on
+the second flight about 3 s in (5 s: two learners did not finish in the test's 20 s; 3 s: 3 of 3 passed, 15 s a run).
+Fix: root `snapshots = {1, 1 MiB, 2}`, snapshot_timeout 3 s. Test `cluster_server_root_grow_reopened`
+(found, close, reopen, two joins: three voters within 20 s, each applied the leader's): fails without (local: voters
+1v 2l, 3 of 6 checks failed). Process tests updated for B35's closed founder: `single` checks the founder holds the
+root records closed (it opened them at the founding); `founder_emptied` reads the CA key from node1's root files
+(the founding moves it out of ca.key at once now), then scans as before.
+Class (B39): every consensus group Xapiand opens with peers. Today only the root (src/cluster/membership_root.cc);
+B4's rf shard groups must open with snapshots too (Next, B38 design, step 1).
+
+2026-12-01 (35): fresh contributor; B36 done, the lead's msg on the cluster check (harness formation) acted on.
+B36 (Xapiand:6ee685d81): wide-search, index-delete, reader-views, testing, the site's api, changelog, internals and
+coverage say patterns read the root's records; docs/design/name-index.md labelled superseded by B35, kept; the API
+verbs table loses a stray 429 row (a merge's). async_check --strict was red at e966655ce (CI's gate): 7 unclassified
+B35 sites and 3 pool.cc rows over count; now 0 unclassified, --strict and --owed exit 0 (rows: node swap, records'
+shared hold, ShardMap::blocking, registration listing and its 200 ms retry, the resolve's cleanup of an unrecorded
+create; name_index.cc's and the walk's rows gone). Repo grep for name_index, names(), WalkGate, search_walk_*:
+outside the set only docs/status/behavior-changes-audit.md:138, docs/status/phase7c-wide-sr8.md:25 (Blocked on),
+docs/design/cluster-release.md:591 (names src/walk_gate.h in quest 14's file list).
+Found while writing index-delete's record section: a start's pending delete (posted at set_journal) races
+registration (a merge chore in setup_node_task): the delete drops the record, registration lists the index still on
+disk and records it again, a record that outlives the index. Fixed at Xapiand:a416c80c5 (skip a path whose delete
+gate is held); `test_registration_skips_an_index_being_deleted` 4 checks, fails without the skip (local, 1 of 4).
+Cluster check (msg from the lead): harness/cluster ran three founders, each its own cluster. Xapiand:21ff6e13b forms
+it as A7/A9 do (node 1 founds; `token create --uses N-1` on node 1; the others join with XAPIAND_TOKEN and --seed).
+Local run at that harness (build of the worktree): membership 3/3 and one leader; history green; read, search,
+aggregations red (a PUT on node 1 is not on node 2/3: the HTTP write path does not route, B4's wiring, Next 5);
+failover red (no new leader within 30 s after node 1's kill -9); replay red (read on 2/3).
+Failover cause, being found: the root never grows to three voters. Local probe (3 processes, 20 s): node 1 and the
+first joiner hold .xapiand/root, the second never does, with or without the closed-to-open swap (a restarted
+founder too). cluster_process_three fails the same way locally at the head ("the root grows to three voters");
+cluster_server_root_grow (in process) passes. Linux CI at Xapiand:8f6b55e11 passed process_three, so the suspects are
+Xapiand:29005c251, aa268ea32, 0762c8917 (or macOS only).
+Bisect (local probe .scratch/xapiand/cluster/exp/form.sh, 3 processes, 20 s; temporary fprintf in RootRecords repair):
+src at Xapiand:6fe2018c2 (pre-B35 merge): all three hold a root replica; head with 29005c251 reverted: two; head with
+registration disabled: two. At the head the leader's repair plans 3 voters (3 usable, none down) and its promotion
+of the learner (`change`, 2 members, joining 0) is rejected NotReady about 77 times in 20 s: by consensus D3 the
+learner's matched index stays below the commit index (or no entry of the term is committed). So B35's cluster-side
+changes (Xapiand:aa268ea32 node.cc/server.cc/membership_root.cc/shard_map.cc/rpc_methods.cc, or 0762c8917) stop the
+learner catching up; not found yet which. The joiner with the replica logs nothing. Next: log the learner's progress
+and the leader's commit/term at the rejection, then the root frames between node 1 and the learner.
+
+2026-12-01 (34): B35 (a), (b), (d) built as ruled (one path):
+(a) `IndexRecords` (src/cluster/shard_map_view.h: record_index, drop_index, index_paths; blocking, off the loops),
+implemented by `ShardMap` over the placement RPC (new op `drop`, `limit` on `paths`, `done` on the answer; root:
+`RootRecords::drop_index` over strata's `delete_namespace`, `paths` takes a limit) and served by
+`cluster::Server::records()`. The pool's create (resolve with the create intent) records the unsharded index after
+its directory is made (root silent: the directory goes, 503); `DatabasePool::drop` deletes the record before the
+files (root silent: 503, the intent reruns at the next start). Every node, a cluster of one included: a founder
+before its first token now runs a closed `Node` (no acceptor, no multicast, empty peer) holding the root as lone
+voter; `open_port` swaps it for an open node on the same replica under an exclusive hold.
+(b) `index_pattern::expand(items, bounds, source, checkpoint)` reads `source(literal prefix, cap+1)` once per kept
+prefix and matches with `match`; `.` segments never listed. Deleted: the walk (`Walk`, old `expand(root,...)`,
+`Unreadable`, `walk_work`), src/walk_gate.h, `--search-walk-queue/-wait`, `names()`/`build_names`/`stop_names`,
+src/database/name_index.*, tests/name_index_mutants.sh. fuzz_index_expand runs over in-memory records.
+(d) `DatabasePool::register_indexes` (sorted on-disk list vs `index_paths("", 0)`, `record_index` for each missing,
+static seam `register_step`), run by `XapiandManager::register_indexes` in a merge chore before make_servers,
+retrying 30 s while the root has no leader.
+Tests: test_shard_map `drop`, `patterns` (parity: tests/cluster/nested_patterns.h, master's walk fixture and its
+answers, also read by test_index_pattern over memory); test_rpc_methods round-trips drop/limit/done; test_node
+`test_a_kill_during_create_leaves_the_records_consistent`, `test_a_kill_during_registration_registers_every_index_after_the_restart`,
+`test_a_node_over_the_cap_answers_a_wildcard` (HTTP-created index listed).
+msg (lead, B35): building as ruled; Blocked on B36 for the files outside the set.
+Local under quiet light (worktree build): test_index_pattern 222 checks; test_shard_map patterns 60, drop 16,
+restart, place; rpc_methods codec 40; test_node over_cap 36, kill-during-registration 8, kill-during-create 9.
+Found by the parity test: `twitter/**` read prefix `twitter/` missed `twitter` (a trailing `**` matches no
+segment); fixed at Xapiand:1c93e4906. A closed node's record needs an address (strata refuses an empty one): it
+records its configured cluster port unbound (Xapiand:0762c8917); fresh and restarted closed founders reach READY.
+Mutants (plumbing commits on the head): mutant/xapiand/cluster-root-drops-nested (Xapiand:f839ce57d),
+-create-unrecorded (Xapiand:4f372cdc1), -registers-nothing (Xapiand:fe8348a22).
+
+2026-12-01 (33): lead's message on no-walk red (B1(a) due now): read the walk, `names()`, the root's `indexes` and the
+create path; the root never hears of an HTTP-created index (B35), so nothing built. Evidence round at f819295e2
+stands (no code change).
+
+2026-12-01 (32): B32 attributed, B34 applied. 261201-163452-fd6e4f (http eb08b59, master's pin): client_leaves 0 of 3
+failed; 261201-163513-3acdc1 (ec273dd, ours): 3 of 3 failed (requests_inflight held 2 s, no cancel counted), and
+taken_port passed (exit 69). So http 33c3f7f. Xapiand:f819295e2: client_leaves leaves with a reset (SO_LINGER 0);
+new case `test_a_count_whose_client_half_closes_is_answered` (a COUNT waiting for the held turn, shutdown(SHUT_WR),
+answered 200 with total 1, no cancel counted; a COUNT since the raw K1 document makes a SEARCH answer 400 "Type:
+0x20 is an unknown type"). Local under quiet light: client_leaves 17 checks, the half-close case 3 of 3.
+Controls at 4d786e223 failed as required: 261201-162710-6d1c9d (leader-none-kept: test_node.cc:311),
+261201-162713-788ec7 (nobody-seeds-only: test_cluster_node.cc:616, :631, :635), 261201-162717-8b890e
+(hurry-uncapped: :327 asked <= 15).
+msg (lead, B34): done as ruled; no Blocked on entry.
+
+2026-12-01 (31): fresh contributor; B32 and B33 read. Taken-port case expects 69 (EX_UNAVAILABLE), Xapiand:96a61ce85.
+client_leaves: CI run 46752272025 at Xapiand:8f6b55e11 fails both cases on all three Linux rows (plain, TSan,
+ASan+UBSan) the same way: test_node.cc:3249 requests_inflight stays 1 for the whole 2 s ("let the search go 2001011
+us after its client left"), :3252 cancelled metric unchanged. Deterministic, not a flake. Suspect: http 33c3f7f
+("Keep a half-closed client's response; cancel on reset or failed write"), between master's pin eb08b59 and ours
+ec273dd: EOF is a half-close now and cancels nothing; the test's `::close(fd)` with nothing unread sends a FIN, not a
+reset. http's CHANGELOG (2026-11-18) says a test that used close() as a hang-up needs a reset (SO_LINGER 0).
+Attribution jobs in State, test unchanged.
+Fix job 261201-162654-e4078a at Xapiand:4d786e223 (code 29005c251) passed: leader_none, leaders_crossed, form,
+refused, retired, down x3 each, root_leave_early 10 of 10, root_leave, root_leave3, departure_voters, standing (32
+runs, 0 failed). It ran before Xapiand:96a61ce85 (test_node.cc only), so the tool counts it as other code.
+
+2026-12-01 (30): controls run locally (in the worktree build, each mutant applied then reverted): leader-none-kept
+fails leader_none at test_node.cc:311; hurry-uncapped fails leaders_crossed (5529 keepalives in 2 s, cap 15);
+nobody-seeds-only fails root_leave_early at :616, :631, :635. Linux trace: quest/xapiand/cluster-cold-probe at
+Xapiand:a6607e40a (29005c251 plus probes, peers and cold_lagging x5; the first push, 7db739d4f, stopped at
+async_check on the probe lines). Its TSan unit job (run 46770701496): peers 5 of 5, cold_lagging 5 of 5 passed, so
+no failing trace. Cold cause: still unknown. What is known: c586b7d's CI failure is node1 losing leadership about
+3 s after its election while its window refused nodes 2 and 3 (Doing (29)); 8f6b55e's CI and every run since passed.
+Candidate (a) of Doing (29) stays the lead suspect; a fix would change M7's rule at the leader's hello check (a boot
+this leader accepted by `cold` is refused `duplicate` on its link, cutting the quorum the gate formed), which is a
+contract change for the lead, not mine, and needs a failing trace first.
+msg-14 (lead, status): answered in this entry and State; jobs below.
+2026-12-01 (29): root_leave_early fixed (Xapiand:29005c251): `answered` leaves a leader that answers none or this
+node (next member at once); `nobody()` takes members and seeds by turns, members first (the step-down lands there in
+the same tick); the seed's first keepalive goes through `hurry`. Test fix in root_leave_early's early variant: it
+now waits for node 1's root record to name it before the leave (`before.contains(1)` read an empty list: "voters 0
+before"; the leave is still on {1 voter, learners}: "voters 1 before"). Local under quiet light: leader_none,
+leaders_crossed (12 keepalives in 2 s, cap 15), form, down, refused, retired green; root_leave_early 5 of 5 (node 1
+retires on its own ask, the root `2v`); root_leave, root_leave3 green. Controls on branches
+mutant/xapiand/cluster-leader-none-kept (Xapiand:47e0c09b6), -nobody-seeds-only (Xapiand:fac0cd40d),
+-hurry-uncapped (Xapiand:3aa16f760).
+Cold: probe 161478 ran nothing (wrong binary path). Locally with the probe binary (Xapiand:37f8fed80 + trace):
+cold_lagging 13 of 13 and peers 10 of 10 pass. A kept trace (cold_lagging run 1) shows the design working: cold
+answers, gates open pairwise, one election (n1 at 71163), then n1 refuses nodes 2 and 3 `duplicate` for 2 s
+(their recorded boots counted heard at the election), admits both at 73541. Two things the trace shows:
+1. The copy flaps: `take()` drops `copy_` on every non-local read, and reads are local only within 2 s of the last
+   `cold` asked, so a voter not asked for 2 s answers the next ask `wait` and accepts only one interval later
+   (n3: copy dropped 69760, n1's ask 70157 `wait`, 70658 accepted). A delay, not a deadlock.
+2. CI c586b7d (no probes) cold_lagging: node1 leads at :17 (it logs nodes 2 and 3 suspect at :18, down at :19,
+   never heard: their keepalives are answered `duplicate`), then node1's own standing goes suspect and down at :21
+   (it stopped leading), up again at :22 with a new directory version, and node2 is refused `duplicate` at :22.
+   So node1 lost leadership about 3 s after its election and a new table (a new 2 s window) began at :22.
+   Candidates, to be told apart by the Linux trace: (a) the leader's link check (`check_boot` at the leader
+   refuses another boot than the record's `duplicate` while the recorded one counts heard) refuses the voters'
+   redials, so the root loses its followers' links and CheckQuorum ends the term; (b) the repair pass at the
+   leader counts nodes 2 and 3 `lost` (down in its table at :19) and plans a 1-voter root (`root_voters(usable)`).
+   Either makes M7's window cut the quorum the cold start just formed.
+The local failure 19f7af (no election for 90 s at Xapiand:f061947f0) is a different shape: no node logs a leader
+at all; not reproduced in 25 local runs since.
+B32 (new, for the lead): CI at Xapiand:8f6b55e11 fails tests/test_node.cc (outside this file set):
+`test_a_node_on_a_taken_port_ends_the_process` expects exit 70 (EX_SOFTWARE), B31's manager change exits 69
+(EX_UNAVAILABLE) by design (msg-9); and two `..._client_leaves_...` cases (requests_inflight, cancelled metric),
+which passed at c586b7d; between them only B31 (123c0288a), the http pin ec273dd (600b754f9) and the system pin.
+
+2026-12-01 (28): fresh contributor. Probes read.
+Cold probe 261201-134151-161478 ran nothing: probe.sh passed `build-ninja/xapiand`, the binary is
+`build-ninja/bin/xapiand` (FileNotFoundError in both cases' run.txt). Reproducing locally instead.
+root_leave_early, probe 261201-134429-21e554 (run 1 of 10 failed, trace in its out/run.1.txt). Hypothesis half
+confirmed: the sweep and the refused asks are consequences, not the cause. Timeline (ms mod 100000):
+1. 34705 node 1 asks its leave state of itself (still leading); 34785 node 1 `leader 1 -> 0`; 34788 node 2 leads.
+2. From then node 1 asks `to 0` every 500 ms: it knows no leader and has no contact (a founder never had one; the
+   tick's step-down sets `leader_ = 0` and leaves `contact_` at 0), no seeds, so `dial_next` does nothing. Its
+   replica, removed from the root, never hears node 2. No keepalive leaves node 1 again.
+3. 36791 node 2's sweep retires node 1 (drained, not up): node 2 never heard it, 2 s after the election.
+4. Node 3 keeps its keepalives on node 1 (`answer from 1 leader 0`, 64 times, 34792 to 66315): `answered()`
+   rotates on "no leader" only when this node knows none (`else if (!leader_)`), and node 3's `leader_` is 1, so a
+   leader that answers it no longer leads is asked forever. Node 3 learns leader 2 only at 67070.
+Mechanism: membership's leader tracking has two transitions with no way out: (a) this replica stops leading and
+the node is left with no leader and no contact; (b) the known leader answers naming none (or this node), and the
+node keeps asking it. Not consensus: TimeoutNow and the commit did their part (B28's fix holds). Class: every
+transition where the known leader stops being one without a miss; the table lists them (its replica stops
+leading, the leader answers none, answers another, misses, its replica names a new one). Third round on this
+mechanism (after 2026-11-30's "names none rotates" and Xapiand:1a8ef6900's leader_restart fix), so per the rule
+the lifecycle table first: docs/mechanisms/cluster-membership.md "Whom a node asks" (states leading, leader L,
+contact C, nobody x events), the old four rows folded into it (the stale "after `suspect_after` misses" row
+corrected to R63's first miss).
+Planned code, after the design check: (a) in `tick`, the step-down (`leader_ == self_`) also sets the contact to
+the next member after this node, asked in the same tick; (b) in `answered`, an answer from `leader_` naming none
+or this node clears the leader and rotates to the next member after it. Tests: `root_leave_early` gains value
+checks that node 1 and node 3 name node 2 within 1.5 s of the move (control: (a) reverted); test_node.cc
+`leader_none` (FakeRoot at node 1 gains a settable leader: node 1 answers none; nodes 2 and 3 leave leader 1
+within 1.5 s and follow node 1 back when it leads again; control: (b) reverted). Not changed: a leaving node that
+is swept while down stays `leaving` (the note's departure table says so); with (a) it is never down here.
+msg-12 (lead, test_pool): the same condition, new words. At master's strata pin (7a4284c4) the older index
+opened past consensus's recover and fenced in strata's bundle check: "the bundle is past strata's durable head
+(P_b > P_H)". The head's strata (a16bd14f) refuses earlier, at consensus's recover gate (strata fb562472, with
+928e595e's applied-term gate): `refusal()` names "strata's durable head P_H = N (term T) is below the recovered
+log's base (B, term T'), last E: the index is older than the journal; put its index back, or reinstall it". The
+log's base is the checkpoint's P_b, so P_H < base is P_b > P_H. Kind stays corrupt. Test now asserts "is below the
+recovered log's base" and "the index is older than the journal" (Xapiand:38ec7aee8); job 261201-141741-3c387e.
+msg-13 (lead, design check approved with C1 and the `nobody` check): R68; building it.
+
+2026-12-01 (27, cont.): root_leave_early x5 e07ad8 (at Xapiand:d76ace3b7) failed run 1. The build contains B28's fix:
+the slot's consensus-src is 6f7d92d (3a2904c an ancestor) and the job rebuilt test_cluster_node.cc.o and the binary
+(its own --build; msg-10's rule holds for every job I queue). The dump: node 2 leads a root of `2v` at applied 13 and
+says node 1 `retired`; node 1's replica is at applied 10, no voter, no leader known, its departure `leaving`; node 3
+names leader 1. So leadership moved (TimeoutNow did its part); node 1 never hears its retirement. Hypothesis to
+check with the trace: node 1 learns no new leader once removed, so it keepalives nobody; node 2's table counts it
+down past full_at, the sweep retires it (drained, not up), its pin goes, and every later ask is refused, so
+`on_retired` never runs. A step of our leave path, not consensus's, if the trace shows it.
+CI at Xapiand:c586b7dbb `test_pool` (test_an_index_older_than_its_journal_refuses: the refusal no longer names
+P_b > P_H): suspected the journal pin move (cf2bebb; master pins fc5c59b); attribution jobs b163fa (head) and 0c9ec9
+(master).
+msg-10: every job of mine carries its own --build; none ran --after a separate build. Nothing to recheck.
+msg-11: system pinned at 92a6595 (Xapiand:8f6b55e11), beside msg-8's http pin; additive memory_stats API only.
+Lead on B31: on macOS the control proves only the named-port line (the second bind fails there either way). Linux:
+`cluster_process_http_port_taken` runs in CI's Build + unit + smoke (ctest over every cluster_process case) at the
+head; the control runs on CI as quest/xapiand/cluster-b31-control (the mutant Xapiand:bce8d2bd7; a throwaway branch,
+deleted once read). The local VMs are Detent's, so CI is the Linux run.
+
+2026-12-01 (27): the lead's round. B30 closed: the file set is restored (30 globs plus search_views.cc).
+Jobs: 0178da (every cluster test but root_leave_early, at Xapiand:f061947f0) passed; cold_lagging x5 19f7af failed
+1 of 5: after the cold start no node is ever admitted (all three log only `admitting at the root leader`, standing
+`down`, for 90 s); controls root-ungated 0952a6 failed as required (the backup's root elected: 29 token lists
+answered). CI at Xapiand:c586b7dbb: Build + unit + smoke failed `test_pool` (2 of 2934 checks, to attribute),
+root_leave_early, peers (node2's new boot refused `duplicate` 4 s after node1's election: repeated elections
+restart the 2 s window past its 2.5 s retry) and cold_lagging (the same `duplicate` on node2 and node3); TSan:
+root_leave_early and founder_emptied (timeout). One class: cold restarts with old boots in the records.
+msg-8: http pinned at ec273dd (Xapiand:600b754f9), not main's head 24d2416, which brings the Limits API and the
+http_asio split; ec273dd carries the same task and reactor pins as eb08b59. Evidence: 985b37 builds it and runs
+the process cases; the full suite at the head after the cold fix.
+msg-9 (B31): Xapiand:123c0288a. make_servers claims the HTTP port with a bind without SO_REUSEPORT, held until
+set_ready_impl's reactors bind it; EADDRINUSE ends the start (EX_UNAVAILABLE) naming the port, or tries the next of
+ten when no --port was given. The cluster port's acceptor binds without SO_REUSEPORT already: no change. Test
+`cluster_process` `http_port_taken`; control `mutant/xapiand/cluster-port-unclaimed` (Xapiand:bce8d2bd7): on macOS
+it fails on the named-port line (the reactors' own bind fails there unnamed), on Linux also on the shared port.
+
+2026-12-01 (26): fresh contributor. The seven jobs above were still queued (one running) at start. B8 built
+(Xapiand:d9447088e): `GET /` and `:info` list `nodes` (id, name, cluster port, `leader` = the root leader this
+node knows). The directory answer carries each member's name from its node record (`n`, wire change in
+`DirectoryAnswer::Member`, open until release). The HTTP side reads a snapshot, never a cluster loop: the server
+gives each view to `ServerOptions::on_members` on the home loop (a directory applied, or `Membership::on_leader`,
+new, fired by `set_leader` at the five places the known leader moves), and the manager keeps the last one in
+`atomic_shared_ptr` (`cluster_nodes`); a founder with its port closed lists itself alone, leading. The blocking
+`Server::members()` (at_home, no caller) is removed. Lifecycle rows in docs/mechanisms/cluster-membership.md,
+"The server". Tests: `cluster_process` `single` (itself alone, leading) and `three` (each node lists node1-3 and the
+same one leader); `rpc_methods` codec round-trips the name. Compiled with -fsyntax-only against the job slot's
+flags (all 8 changed TUs) before commit. Control `mutant/xapiand/cluster-nodes-unlisted` (Xapiand:dec251fa8: node_obj
+without the block). Jobs 261201-123543-d70fb2, 261201-123559-994da7. B8's (2), the `run.sh check` harness options,
+stays with the cluster check after B4.
+
+2026-12-01 (25): fresh contributor. Master merged (Xapiand:140b672e2). Step (c)'s `cold` built: a `cold` method
+(boot, saved admission number) sent each interval to every root peer while this replica knows no leader, until the
+peer accepts; answered by `cold_check` on the answerer's own applied copy (read on the chore between entries, only
+while leaderless and once applied reaches its known commit), `wait` while it knows a leader; `stale` ends the boot.
+The root gate (`Groups::gate`/`pass`, on with M7): a peer's root frames pass while its hello's boot is the one a
+`cold` here accepted or the applied directory admitted. Note and lifecycle rows in docs/mechanisms/cluster-membership.md.
+Test `cluster_process` `cold_lagging`; controls planned `cold-any-number`, `cold-stale-above`, `root-ungated`.
+First local run failed 5 checks: consensus keeps a dead leader's id until an election succeeds, and a closed record
+reopens a follower naming the old leader, so "the replica knows no leader" never held (the backup never asked, the
+cold-started nodes never asked). Fixed before commit (R66): the sender asks before its admission or while no root
+leader answers it; a follower answers from its copy only while its standing is not `up`, the leader from its records
+(`wait` while another admitted boot is heard); the copy is read on demand (2 s after the last `cold` asked). Local run
+2 passed every check. Committed Xapiand:f061947f0; controls on mutant/xapiand/cluster-cold-any-number
+(Xapiand:acdaf49ac), -cold-stale-above (Xapiand:58bda3e3a), -root-ungated (Xapiand:9fa1d5d76). Jobs: every cluster test
+but root_leave_early 261201-120736-0178da, cold_lagging x5 261201-120738-19f7af, controls 261201-120740-aabe96,
+261201-120743-8fd2a8, 261201-120745-0952a6.
+msg-7 (lead: B28 landed): pinned consensus 6f7d92d (main, containing 3a2904c; three commits past 901b677, no pin of its
+own changed) at Xapiand:d76ace3b7. Jobs: root_leave_early x5 261201-120805-e07ad8; every cluster test, root_leave_early
+included, 261201-120807-317521. Evidence goes in once they pass.
+
+2026-12-01 (24): fresh contributor. Jobs at Xapiand:1a8ef6900: 261201-103401-1d7c8e (founder_emptied,
+leader_restart, peers, three x3) passed; control leader-follow-reverted 261201-103357-3360d3 failed as required;
+suite 261201-103359-f28049 failed 1 of 67, `cluster_server_root` (lead's msg: attribute first).
+Root attributed, pre-existing, a test race: x10 passed at both 1a8ef6900 (261201-104634-058302) and its parent
+b550d2b63 (261201-104636-cd0d57). A version timeline probe (10 runs): versions 3 and 4 by 260 ms, version 5 at
+2.00-2.02 s, the root's member list (node 1's applied root members 0 -> 1). `settled()` took the version after a
+quiet second, so it returned 4 in 8 of 10 runs; a stop landing after the 2 s record (the loaded suite) reopens at 5.
+Not R63's: it adds no record. Fix Xapiand:7ef124b78: `settled()` waits for every node to apply the member list (the
+event, as forged waits for its voters); the class is the one helper (its only caller is root; forged and the root_*
+cases already wait on events). Root x10 at the fix 261201-105709-a12d01 passed; control `root-settle-quiet`
+(Xapiand:338764568, no member-list wait, the stop 2.5 s later) 261201-105711-5e3661 failed at :385 and :387 as
+the suite did.
+B29 attributed: consensus Links' tie-break, not our join caps (those cap join-magic accepts only; node dials skip
+them). Probes (temporary prints in links.h's dial/accept/tie-break and in `Membership::check_boot`, reverted), three
+runs at Xapiand:1a8ef6900 (copy admitted, original exits `duplicate` in round 8 of run 1 and round 7 of run 2), run 2
+round 7, node 4 killed, node 1 elected:
+1. t=51739227: the copy (node 6's certificate, boot 1716.., directory 0) dials node 1, still a member (its root
+   names the dead node 4); our member check admits an unadmitted boot (it finds the leader through members); Bulk
+   link (6) up at node 1, held by the copy.
+2. t=51739512: the original (admitted boot 1119.., directory 31) dials node 1: check 0, refused by the tie-break
+   (`find`=1, links.h:442 via :321).
+3. Node 1 leads from about t=51739600 (since_elected 0); every original dial then passes the leader's check (r=0,
+   since_elected 44 ms on) and is refused the same way, each 200 ms, while the copy's link lives. The leader never
+   hears the original, its 2 s window closes, the copy is admitted, the original's next hello is refused
+   `duplicate`.
+Second symptom, same assumption: a copy whose dials reach members holding the original's link is refused by the
+tie-break with reason 0 and learns nothing there; it learns `duplicate` only from the leader (copies 15 s without an
+exit in 7 of 40 rounds of two parallel runs). Writeup under Blocked on. The 127.0.0.N split was not needed (macOS
+has only 127.0.0.1 on lo0 without sudo): no handshake eviction in any of the three runs (0 `evict` lines), and the refusals are the tie-break.
+
+2026-12-01 (23b, lead's msg: root-cause B29): narrowed, not fixed; no job (probes only, reverted). Two probe runs
+(temporary prints of keepalive failures and of `check_boot` at both ends, Xapiand:1a8ef6900):
+1. The original's keepalives to a restarted node fail `expired` (rpc Fault 1: the deadline passed before the call
+   was sent): no link to it forms within 500 ms, for 3+ s. Every node involved was killed and restarted in an
+   earlier round (round 4: node 1, restarted in round 1, elected).
+2. The restarted node 1, leading, runs `check_boot` on node 6's dialer hellos every 200-600 ms and passes them
+   (reason 0), yet no link forms; node 6 never runs `check_boot` on node 1's hello after node 1's restart. In
+   consensus `links.h` (deb12f7) the dialer skips its check only when the acceptor's hello says `refused`
+   (links.h:210), and the acceptor refuses with reason 0 only by the tie-break, `!wins(peer, lane)`
+   (links.h:320, 441): node 1 holds node 6's lane slot (a link, or its own dial `offered`, which wins since
+   6 > 1), while node 6 never adopts any dial from node 1 (its `check_boot` would run at links.h:317).
+So it is the transport, not M7's rule. Two candidates, untested: (a) node 1's own dial to node 6 never reaches node
+6's hello stage, e.g. node 6's accept path throttles it: every test node dials from 127.0.0.1, and the join pool's
+per-source limits (`admit` at accept, M4: 8 at once per source, slowed past 10 a second) count every peer's redials
+(200 ms each) as one source; (b) a stale slot at node 1 for node 6. Next: read Links' stats (refused, abandoned,
+boot_refused) at both ends in the window, and rerun with each node on its own loopback address (127.0.0.N) to
+rule (a) in or out. If (a), the join cap must not count authenticated node dials (ours: the cap is our M4 wiring
+over consensus's JoinService); if (b), a consensus writeup for Detent as B28.
+
+2026-12-01 (23): fresh contributor. `founder_emptied` built (Xapiand:b550d2b63): five nodes, all stop, node1's
+directory emptied, all five start with one live token (`--ttl never`); nodes 2-5 reopen the root from their state,
+elect, are admitted again and serve; the emptied directory joins through a survivor as node 6; a token commits at
+the root. Byte scan: no `ca.key` anywhere once the root holds the CA; a base64 line of the key (the record stores
+the PEM with its newlines) is in every root member's files and in no other node's, before and after. Passed with
+no code change. Control `founder-root-only` (Xapiand:7df7e22d7: only incarnation 1 reopens at start) fails the
+four restarts.
+`leader_changes` (A11's 20 root leader changes, six nodes, the root on five, a hot copy of the non-root node
+started at each kill of the leader's host) found two bugs, both pre-existing in the membership's leader tracking:
+1. A killed root leader's host restarted and was never admitted (lc1, lc3: 90 s): its replica named the new leader,
+   the tick re-adopted it at every miss (`!leader_ && root_->leader()`), `missed` found no member (empty directory
+   at start), and no seed was ever dialed, so the node had no route to the leader (each keepalive failed at once).
+   Its `token list` also hung 60 s. Fixed at Xapiand:1a8ef6900: a replica's new leader is adopted once
+   (`root_seen_`); the first missed keepalive asks the next member at once (`hurry`, at most two a tick); keepalive
+   answers name the replica's leader; with no member left, `dial_next`. Test `leader_restart` (three rounds) passes
+   locally; control `leader-follow-reverted` (Xapiand:1a8ef6900's two membership files reverted).
+2. B29, still red: the copy is admitted and the running original exits `duplicate` in some rounds (2 of 3 runs
+   before the fix, 1 of 20 rounds in each of 3 runs after). Probe trace (temporary prints, reverted), round 2:
+   node 2 (leader) killed, node 1 (restarted in round 1) elected; members answer leader 1 at once, but every
+   keepalive from the original (node 6) to node 1 misses at its 500 ms deadline for 3 s, while the fresh copy
+   reaches node 1 at once and is admitted once node 1's 2 s window passes. So node 6's link to the restarted node 1
+   carries nothing until something ends it; I did not find what (a stale link held until `dead_after`, 5 s, fits).
+   Also: the copy's exit bound (3 s) measured from its start is 3.1-5.0 s, because it includes the election and the
+   leader's discovery (R62).
+
+2026-12-01 (22): fresh contributor. The red suite 261201-062331-2f4269 (every cluster test at Xapiand:6c612cd64, 3
+of 64) attributed: all three failures are introduced by A10 step (b) at Xapiand:1a66c994e (root replicas), none by
+the lazy host (684d52e9f), departure_voters (d6fd11f28) or peers (71afcef06), none pre-existing or load-only.
+Jobs (forged, process three, process leave, x5 each): 261201-074738-5ac930 at 1a66c994e failed 5 of 5, 5 of 5, 5 of
+5; 261201-074741-e19032 at its parent Xapiand:dae0aff31 passed 15 of 15.
+1. forged: the root records its member list in the cluster record after formation (`ClusterRecord::root`), a
+   version of its own, so the version read at `formed()` moves. Test fix: `Cluster::settled()` (formed, then the
+   version still 1 s later), used by forged and root.
+2. three: (a) "node1 alone holds the root group" is step (b)'s old truth: the root grows to all three. (b) The
+   waiter's join reached node1 right after its restart, before it knew the root leader (node1 is no longer the lone
+   voter that elects itself before serving), and "no root leader to ask" was a final refusal: exit 70. Fix:
+   refusals that are no verdict on the token carry the reason prefix `unavailable: ` (identity.h's
+   `join_unavailable`: no root leader known, the leader did not answer or issue, the admission not committed),
+   and the joiner waits and asks again. (c) the down line comes from the root leader, wherever it is now.
+3. leave: node1's leave is no longer refused `root` (B21: the handoff is A10's). Asked as soon as the third node
+   joined, it wedged the root for good (every node `this node down`, no leader answering). Reproduced in process:
+   `cluster_server_root_leave_early` (3 nodes, the leave while the root still grows: {1 voter, 2 learner}) fails
+   2 of 2 locally; settled (`root_leave3`, 3 voters) passes. Trace: the plan promotes 2 beside leaving 1 (no other
+   voter to take leadership first, so consensus hands off as the leader leaves, D4); node 1 commits its removal
+   (index 10) and hands off by TimeoutNow; node 2 campaigns on it as the lone voter (quorum 1), wins term 2, and
+   its replica is Fenced: "persistence lacks preowned reservation" (consensus worker.h), commit stuck at 9. Cause
+   (traced with temporary prints in consensus core.h/driver.h, reverted): consensus's admission plan for a
+   received TimeoutNow reserves the ballot alone (admission.h: "The target campaigns at once: its ballot"), while
+   a target that is the group's only voter wins at once and appends the no-op and its commit continuation, as a
+   Tick or a PreVoteResponse plan reserves. Unchanged at consensus:901b677. A consensus bug (Detent's): B28.
+   Test changes at Xapiand:d40b9e77e: forged and root use `Cluster::settled()`; three checks the root on all three
+   nodes and the kill's down line at whichever node leads; leave: the founder leaves once the root grew (3 s past
+   every `.xapiand/root`, as peers waits), then node4 joins through node2 with the founder's token, node3 leaves,
+   the node not holding the root is removed, and the last node's leave is refused `root`; root_leave runs at 3 and
+   4 nodes; `root_leave_early` is B28's reproduction (red until consensus is fixed). Code: the `unavailable: `
+   join refusals; control `mutant/xapiand/cluster-join-unavailable-final` (Xapiand:52081b815, every join refusal
+   final again). Note doc: "Joining with a token".
+Local at Xapiand:d40b9e77e: forged, root, root_leave, root_leave3, leave pass; three then failed on two more of
+step (b)'s assumptions, fixed in the test: token create/list/revoke run at the root leader, which moves (a member
+refuses naming it; `at_leader` asks each running node), and the kill's 2 s bound holds for a node that does not
+lead (a killed leader waits for an election, whose table counts silence from then: 2.54 s seen when node 3 led),
+so the test asks who leads and kills another root member.
+Step (c), `ca.key` deleted: `RootRecords::found` answers true only when the record holds the founding's own CA
+(written now, or held at a restart); `Joins::on_founded` then has the Node delete `ca.key` on the writer thread and
+sync the directory (`erase_ca_key`); a failed delete is retried at the next start (found is a no-op then). The
+founder necessarily leads when found commits (nothing joins before the record holds the CA). Test: process
+`tokens` checks `ca.key` is gone within 5 s of the first token; `three` restarts node1 without it. Control
+`mutant/xapiand/cluster-ca-key-kept` (the delete skipped). Note doc updated.
+forged again (lead's msg, job 261201-085759-e38e03 failed forged 3 of 15 at Xapiand:a880a5709): `settled()`'s 1 s
+quiet period does not hold. Traced (temporary prints of each root write, reverted): two root-list writes, the first
+right after election (recorded [] -> [1v]), the second ~1.5-1.7 s later (-> [1v 2l]): once the leader's liveness
+table fills (three intervals past its election) the repair adds a learner on node 2. In `Cluster(true)` nodes 2 and 3
+host no root (`replicas` false), so that learner never opens: a harness shape no server runs (every server node
+hosts). Not a redundant write. Fix: forged runs with replicas and waits for the event itself, the recorded root
+naming three voters (`root_is`), then reads the version. Latent in `root` (replicas false, `settled()`): it passed,
+but the same learner add can land after its quiet period; noted for the next round (its restart checks assume node 1
+the lone voter).
+msg-5 (B4 unblocked, pins consensus:901b677, journal:cf2bebb): noted, not moved this session: it is Next 3. The
+move alone does not carry B28's fix (consensus admission.h is unchanged from deb12f7 to 901b677). Planned as
+Xapiand-level FetchContent declarations of consensus and journal ahead of strata's (first declaration wins),
+strata at a16bd14 does not use `not_at_rest` (checked); the build decides the rest.
+msg-6 (D173 bulk loops, heads-up): nothing here builds against it until it lands; `Groups` keeps one
+`strata::group::loop` per transport loop, and B25's fetch-on-a-loop hunt row is to retire with it once it lands.
+
+2026-12-01 (21): fresh contributor. Merged master (Xapiand:aa9f00405; B26's rows from d522a9588).
+Step (a)'s admission regression root-caused (R59). Probes: 261201-040846-b3e073 at Xapiand:2059e4ed2 failed 7 of 20,
+261201-040851-c438cd at its parent passed 20 of 20. The failing runs' tails are not a self-duplicate: node 2's
+"refused: duplicate" after "admitted node 2 (admission 4)" is the test's last phase (C1: the SIGSTOPped original,
+resumed, exits `duplicate` as required; node1's log shows copy2 admitted first). The failing check is earlier, cut by
+the tail; the only bound left is "the hot copy exits within 3 s". Local at the step (b) head (quiet light): 0 of 8
+failed but the copy exited 2.74-2.97 s (journal (15): 2.63 s before step (a)). Timing Node::start (temporary
+instrumentation): the `Groups` constructor took 120-640 ms on every node (journal Host open: owner lock, recovery,
+full-flush turn logs), all before membership's first hello; the copy's exit is first hello + the 2.5 s retry. It
+also broke A11's "opens no group": the copy opened `.xapiand/groups`.
+Fix at Xapiand:684d52e9f: `Groups` opens its host with the first hosted group (`loop_of`/`chore`, from a thread that
+is no loop: start thread, writer thread); on its loops via `on_loop` once they run (member_of reads the loop's
+strata there), wired to the transport and run there; `bind` registers deliveries on every loop (none hosted until
+open); `stop` forbids a later open. A node holding a root replica opens at start, before serving, as before.
+Tests: root_grow checks node 2 (2 nodes) and node 4 (4 nodes) never create their journal, and node 2's exists once
+the root names it; process admission checks the copy has no `.xapiand/groups`. Local at the fix: root, root_grow,
+root_leave, standing, placement, join, shard_map place/install/departure_concurrent pass; admission x8 0 failed,
+the copy exits 2.66-2.69 s. Control `mutant/xapiand/cluster-a10-eager-host` (Xapiand:1dcd0ce4a: the constructor
+opens the host). Note doc updated ("Root replicas", start table).
+Step (b)'s jobs at Xapiand:1ac13441a: root_grow x5 261201-050025-281c3e passed, root_leave x5 261201-050028-59418d
+passed; controls failed as required at their checks (not the build): 2c4af2 (voters-fixed-1), 9872fc
+(learner-unopened), ecb254 (leave-keeps-root), 36758d (leave-answer-stale). Every-cluster-test b7ce53 was cancelled
+(superseded at the fix's head).
+Step (b)'s last row at Xapiand:d6fd11f28: `cluster_server_departure_voters` (a root of three voters, records of fake
+nodes at the leader, 8 active at rf 6, 20 rounds of 5 leaves issued together): local 20 of 20 x2. `committed-view`
+(every root command prepared with no pending list) also passes 20 of 20 locally: strata's writer prepares each
+command after `read_applied`, whose read index already covers the previous leave's commit (R60). Control
+`check-then-mark` (Xapiand:41e6a879b, ported from A12) fails 0 of 20 locally.
+Step (c), `peers` at Xapiand:71afcef06: each applied directory saves the other members' cluster addresses to
+`.xapiand/cluster/peers` on the writer thread when changed; a start dials them as seeds besides `--seed` (not its own
+address). Process case `peers`: three nodes, all stop, nodes 2 and 3 restart with `--seed` naming node 1 alone (down):
+admitted again and serving. Local pass; control `peers-undialed` (Xapiand:dbd705e56) fails its 4 restart checks
+locally. The test waits 3 s after both hold `.xapiand/root/incarnation` for the learners' promotion (no log line
+says it). Pushed at Xapiand:64f5bf9b9.
+Eager-host controls at Xapiand:1dcd0ce4a failed as required, each at the new check only: 261201-055147-cd4e84
+(root_grow: `!exists(journal2)`, `!exists(journal4)`), 261201-055149-d66ca3 (admission: "the copy opens no journal
+host").
+
+2026-12-01 (20): fresh contributor. Merged master (Xapiand:dae0aff31, B25's rows); B25 recorded as ruled.
+Step (a)'s regression 261201-032310-cc32f3 FAILED: 59 of 60, `cluster_process_admission` (the kept log has only
+the summary). Lead's msg: 20 runs at step (a) and at its parent tell regression from flake. Probes
+261201-040846-b3e073 (at Xapiand:2059e4ed2) and 261201-040851-c438cd (at its parent Xapiand:1672ed5ac), each the
+test x20 printing every failure's tail.
+A10 step (b) at Xapiand:1a66c994e (see "Root replicas", "Repair and roles"): every hosting node has a RootRecords;
+`.xapiand/root/incarnation` names its replica (1: the founder's fixed lone voter; else a joiner). Each refresh at
+the leader: the root's members recorded in the cluster record (`ClusterRecord::root`, codec v2) when they differ
+from the configuration, else one step of `plan(nullptr, root_voters(usable), report, nodes_of(...))`. The
+directory answer carries `root`; a named node opens a replica on the writer thread, an unnamed one drops it
+(forget, close, `Groups::erase` = journal delete_group, directory removed). leader() maps the leader's
+incarnation to its node. Leave/remove refused `root` only for a cluster of one; drained waits for the root to
+drop the node. Server: every node gets `root`, `found_root` = ca.key present. Tests: cluster_server_root_grow
+(5 nodes: 1 voter at 2 nodes, 3 at 3 and 4, 5 at 5, every member votes and applies the leader's index; back to 3
+when node 5 leaves, its replica and directory gone): local pass, 20 checks. Mutant branches at 1a66c994e:
+voters-fixed-1 4ebfa4886, learner-unopened 550bc3b45, leave-keeps-root 325a0abab.
+cluster_server_root_leave failed locally: the root replaced node 1 (2v 3v 4v) but node 1 never retired. Cause
+(diagnosed by each node's view at the timeout): the leader's own leave asked its state at once, and
+`departure()` answered from the copy before the leave's refresh, `active`, which ends the drive. Before A10 the
+leader could never leave. Fix: the leave's answer marks the node leaving in the copy at once (as admit does).
+Then root_leave passes locally (9 checks; root 2v 3v 4v when node 1 retired). Other local: root, standing, placement, join, clusters, joincap, shard_map (257), rpc_methods (207) pass;
+`root` now compares the directory, not the version (the root's member list is recorded too).
+root_grow then failed 1 of 3 locally: leadership left node 1 under a loaded host (load 33 on 16) with the lone
+voter's 20/40/100-200 ms timing. Root timing set to B24's {50, 150, 250, 500} now (step (c)'s item), and
+root_grow finds the leader among the voters; its shrink check is at the active node the root sheds (node 4 in
+every run), since the leaving node retires before it may fetch the list. Local at Xapiand:1ac13441a: root_grow
+3 of 3, root_leave 2 of 2, root, standing, placement, join, shard_map pass. Pushed.
+Controls at Xapiand:1ac13441a (branches `mutant/xapiand/cluster-a10-*`): voters-fixed-1 8319a5a47 (root_grow),
+learner-unopened d0d09303c (root_grow), leave-keeps-root 0cbddad7a (root_leave), leave-answer-stale 0d3b45f61
+(root_leave). Jobs in State. Not built yet: `departure_concurrent` over three voters with `committed-view`
+(needs an in-process multi-voter root in test_shard_map's harness).
+
+2026-12-01 (19): fresh contributor. Recorded: A12's evidence 261201-022331-0e3e15 passed at Xapiand:26860e5a7 (every
+cluster test with the contact fix); A4's forged x20 and crossed x5 261201-022333-469729 passed; control
+261201-022335-004f2b (same-contact) failed as required (exit 8). The earlier failure 261201-014529-5726cc was the
+`forged` multicast-formation flake, fixed at Xapiand:26860e5a7 (Doing (18)). Merged master (Xapiand:1672ed5ac).
+A10 step (a), the `cluster::Groups` binding (src/cluster/groups.*), as B24 ruled: per transport loop a
+`strata::group::loop` on that loop's scheduler; one journal host for every group at `.xapiand/groups`
+(`NodeOptions::journal`; the server passes it for every node), its IO off the loops (AsioCompletionDriver over
+NativeCompletionQueue); one chore thread; `open_of` from the open each hosted group was stored with,
+`member_of` from its Driver's membership; Send to the node the membership names for the peer incarnation, else
+the node whose authenticated frames came from it (a joiner's leader); deliveries to `Driver::receive`, transfer
+frames to `Driver::transfer`; installs fetch on the lane as `<group>:<name>`, served under one mutex so `forget`
+waits for a read in flight; `store`/`forget` per group on its loop. RootRecords lost its loop thread, chore thread
+and journal host: its records' index is `<root>/records`, its group rides `Groups`, and `open()` stores it on the
+transport. Node::start: Groups before the transport, loops, Groups' Drivers, the root opened, then the port served;
+stop: membership, the root closed on the running loops, the transport drained, Groups' Drivers ended, the loops.
+The root is still the lone voter on node 1: step (b) adds voters by repair. The note's "The root's records", "The
+node" and "Root replicas" say so.
+Code at Xapiand:2059e4ed2. Local under `quiet light` (build/, Ninja): every cluster test, 62 of 62 (process tests
+after R57: the first run put the journal at `.xapiand/journal` and the founder's token create failed `lock journal
+directory`). Not proven yet: the binding's sends, deliveries and fetches carry no frame until step (b) puts a
+second root member on the network (`root_grow` is their test). No mutant for step (a): it is a move with no new
+claim; its evidence is that nothing regressed. 261201-032301-018cb8 (same run, tagged A10) cancelled and
+resubmitted as 261201-032310-cc32f3 (A4, A12): A10 is not met by it.
+async_check `--strict` at this head: 10 unclassified (groups.*) and 2 rows over count (node.h, server.cc): B25.
+
+2026-12-01 (18): lead's message: evidence 261201-014529-5726cc FAILED, 58 of 59 passed and `cluster_server_forged`
+failed. Not the merge: the cluster code is the same at both commits, and the test failed 5 of 20 local runs at
+Xapiand:4d57be9fa and 3 of 20 at the head (quiet light). Root cause, from a dump of each node's view on a failed
+formation: nodes 2 and 3 found each other by multicast before either reached node 1. An answer naming no leader kept
+the same contact when the directory named no other member, and a node with a contact dials no seed, so the two asked
+each other forever (leader 0, members 0, no refusal). Fixed at Xapiand:26860e5a7: the next contact is the next
+directory member, else the next node a seed's dial reached, else none, so the next tick dials the seeds again. New
+case `crossed` (nodes 2 and 3 seeded with each other first while node 1 is down; they form once it starts), and
+`forged` dumps each node's view when its formation fails. Local at the fix: forged 0 of 20 failed, crossed 3 of 3.
+Jobs in State; control `same-contact` restores the old rotation.
+
+2026-12-01 (17): fresh contributor. Recorded: A12's evidence 261201-000206-fc8fe5 passed at Xapiand:4d57be9fa and all
+12 controls failed as required (abb840 4233ff 84c377 db5f31 c0ffbe d1fe5f 094a0d 255781 eb3df2 b6e1ae 9f7176
+ccc422). Merged master (Xapiand:7f0ca549f: B22's rows, ctest for tests/test_*_http.py); src/index_resolver_lru.*
+and three site pages left the file set (index-delete's). async_check `--strict` at the merge: unclassified 0, none
+over count, exit 0: no new rows.
+A12's concurrent leaves (B20-B23 ruling): `departure_concurrent` (Xapiand:333baca9d), 20 rounds of 5 leaves issued
+together on 6 active nodes at rf 4; each round exactly 2 pass and 3 are refused naming `twitter (4 copies)` and
+`the 3 that would remain`. Local: 20 of 20 rounds, 4.5 s. The guard is check and mark in one root command.
+Control `check-then-mark` (the check a read, the mark a second command): locally 0 of 20 rounds in 3 of 3 runs
+(it also fails `departure_race`). Probed, not a control: `committed-view` (the check over the applied view, no
+pending commands) passes 60 of 60 rounds: at a lone voter each submit's quorum read already follows the previous
+commit, so the pending view is inert until the root commits over the network; it becomes A10's row (B24).
+A12's open parts, as ruled: moving a leaving node's groups (B4); the root handoff (A10, B21).
+A10: the root-replica lifecycle table, for the design check before any code (B24).
+msg-4 (lead, B24 ruling) answered: recorded under Blocked on as B24 ruled; the note says it passed and that the root's
+50 ms heartbeat is one group per cluster, never per index (Xapiand:fe99c2fd6). A10's build starts next round.
+Evidence 261201-012948-a1922a FAILED at build: master's engine seam (Xapiand:3485e5a3f, more-like-this) added
+engine::TermStatistics in src/engine/shard.h, and src/engine/search.h's own TermStatistics redefined it in every file
+including both. Fixed at Xapiand:439f0820b: the search's figures, sums over an index's shards with a 64-bit df, are
+`IndexTermStatistics`. Local under quiet light: every evidence target builds; cluster_search and cluster_shard_map 14 of
+14 passed. Resubmitted: 261201-014529-5726cc at Xapiand:fe99c2fd6. Control 261201-012951-db42a6 (check-then-mark) failed
+as required (exit 8, a test failure: its target never includes engine headers).
+
+2026-11-30 (16): fresh contributor. A11 proven: evidence 261130-230403-a0622b passed at Xapiand:1b2b000ad and all ten
+controls were killed (53d6a8, 722234, 5f1989, a0f88d, 13bc24, 8b74d2, a0c9ca, 973fbc, 865425, adec5f). B17's
+async_check rows are on master (Xapiand:3c67672dc), merged here (Xapiand:b88598077). B19 ruled: `tick-paced`
+replaces `full-teardown`, no change. A12 (M6) this round: lifecycle table first in the note ("Leaving and
+removal", Xapiand:368988448), then the code at Xapiand:4d57be9fa (pushed):
+1. Root commands (src/cluster/membership_root.*), one each: `leave(node, down)` refuses `root` on the root's
+   node, refuses naming each index whose rf exceeds the active nodes left outside the leader's down set
+   ("number_of_replicas: twitter (3 copies) need more nodes than the 2 that would remain"), else strata's
+   `drain`; over the pending view, so two leaves see each other. `retire` only a leaving node holding no group.
+   `remove(node, up, force)` refuses `root`, `up` without force, else retires with what it holds. Retired
+   records stay; `prepare_admit` refuses a retired key `retired` before the token check.
+2. `departure` method (0x5853000B; ops state, leave, retire, remove; node from the certificate but remove's)
+   and `cluster::Departures` (src/cluster/departure.*): ask at the leader (one not_leader redirect); the leaving
+   node polls its state each interval, on `drained` saves `.xapiand/cluster/retired` on the writer thread, asks
+   `retire` once, then `on_retired`; resumed after admission on a restart; the leader retires leaving, drained,
+   down nodes each interval.
+3. Server/manager/opts: `xapiand node leave` (POST /:cluster/leave, answered at retirement or after 10 s with
+   the groups left) and `node remove ID [--force]` (DELETE /:cluster/nodes/ID); `control_command` replaces
+   `token_command`; `on_retired` stops the server (SIGTERM path, exit 0), then `erase_retired` empties the
+   data directory but the marker; `resolve_identity` refuses a marked directory first (`refused: retired`).
+   ControlSocket::stop lets answers handed in before it be written (at most 1 s).
+Local under `quiet light` (build/, Ninja): shard_map departure_size 16, _race 7, _retire 17, _remove 12 checks;
+shard_map leave; rpc_methods codec, malformed; process leave 26 checks (exit 0 holding only the marker,
+restart with and without the token exits naming `retired`, `up` refused, a killed node removed, its directory
+never admitted again): all passed.
+Controls (`mutant/xapiand/cluster-a12-*`, local branches, each must fail its test): leave-unchecked,
+down-usable, root-leavable, unnamed (departure_size); leaving-usable (departure_race); retire-undrained,
+retired-key-rejoins (departure_retire); remove-up, remove-keeps-member (departure_remove); no-marker,
+data-kept (process_leave); departure-op-range (rpc_methods_malformed). Ids in State.
+Not a control: ControlSocket::stop's wait (a `node leave` caller losing its answer as the node stops):
+a race, so no mutant fails deterministically; the process test sees the answer every run.
+
+2026-11-30 (15): code settled at Xapiand:c0f264df9. The exit measured 3.01 s even with the fast exit: the first
+keepalive went before the seed was routed (it failed, and the first refusal came at the next tick) and a refused
+keepalive dropped the contact, so the recheck had no target. Now the first keepalive goes once the seed is routed
+and the recheck redials the seeds when it has no contact: 2.63 s in 5 of 5 local runs (was 3.01-3.02).
+Control `full-teardown` (the catch removed, SystemExit's teardown back) does NOT fail: probed locally it also
+exits 2.63 s; the teardown before serving costs ~10 ms here, so the 0.45 s seen in round 13 was the tick pacing,
+not the teardown. The fast exit stays as ruled (B18). The exit-time check's control is `tick-paced` (first keepalive
+at the tick and no recheck, round 13's pacing, which measured 3.01-3.02 s); it fails the 3 s check by ~10 ms, so it
+is thin: B19. Local: membership, node, server, process, shard_map 30 of 30; admission OK x3.
+Final async_check rows for master (B17), as TSV (path, rule, pattern, class, count, reason):
+  src/cluster/server.cc	mutex	lock_guard hold\(admission_mutex\)	allow	1	on_admission stores this boot's outcome under the admission mutex, on the cluster home loop once per boot; the start thread is its only other holder (cluster A11)
+  src/cluster/server.cc	mutex	unique_lock hold\(admission_mutex\)	allow	1	admitted() on the server's start thread before it serves, never a loop (cluster A11)
+  src/cluster/server.cc	wait	admission_changed\.wait_for	allow	1	admitted() waits for this boot's admission on the server's start thread before it serves, waking every 100 ms to see a stop (cluster A11)
+  src/cluster/identity.cc	file	.	allow	16	(existing reason) plus: load_admission in Node::start on the start thread, and save_admission on the Node's writer thread at an offer, never a loop (cluster A11)
+  src/cluster/identity.h	file	.	allow	7	(unchanged reason)
+  src/cluster/node.h	file	.	allow	2	(existing reason) plus NodeOptions::state, the state directory, a path only (cluster A11)
+  src/cluster/node.cc	wait	thread\.join	allow	2	(existing reason) plus the writer thread, joined from the server's main thread after its work guard is released (cluster A11)
+Evidence: 261130-230403-a0622b (every cluster test at Xapiand:1b2b000ad, xapiand rebuilt). Controls on
+`cluster_process_admission` at mutant branches off Xapiand:c0f264df9 (local refs; the remote's round-13 mutant
+branches are stale, not force-pushed): 230405-13bc24 hello-unchecked, 230408-8b74d2 c1-ignored, 230411-a0c9ca
+stale-runs, 230414-973fbc no-retry, 230416-865425 offer-unsaved, 230419-adec5f tick-paced. Unit controls passed
+(failed as required, exit 8): 223606-53d6a8 c1-hello and 223610-722234 member-unchecked (cluster_membership_hello),
+223614-5f1989 retry-short (cluster_membership_retry), 223618-a0f88d directory-boot-dropped (cluster_rpc_methods_codec).
+Next: read the jobs; then A12 (M6 leave and removal) with a clean stop's `release` (R50).
+
+2026-11-30 (14): lead's message (B17, B18 ruled, Xapiand:8c929d39f): merged master (Xapiand:713c0627e). Answered:
+B17 (3): `save_admission` runs on the node's writer thread (`Node::writer_`, an io_context with one thread; R51),
+the offer presented once its save completes, no keepalive meanwhile (`saving_`); `load_admission` stays on the
+start thread. B18: a refusal before serving throws `cluster::AdmissionRefused`, and the manager logs it and exits
+at once (`Logging::finish/join`, `_Exit(EX_CONFIG)`), as the abandoned-writes exit does; the retry stays 2.5 s.
+The exit still measured 3.01 s: the refusal waited for the first tick at or after 2.5 s (ticks are not in phase
+with the first refusal), so a keepalive now goes exactly when the retry ends (`recheck_`), which keeps "ends on a
+duplicate answer at least 2.5 s after the first". The process case checks the exit within 3 s of the copy's
+`admitting` line; control `full-teardown` restores the SystemExit path. Jobs of round 13 that ran the old code
+were cancelled (a7cced, 6339b1, d21650, d169ef, 26d952, 85a87f); its unit controls run on (53d6a8 c1-hello,
+722234 member-unchecked, 5f1989 retry-short, a0f88d directory-boot-dropped).
+
+2026-11-30 (13): fresh contributor. Merged wip/xapiand/cluster-a11 (Xapiand:e356bcda9; the local branch deleted)
+and master (Xapiand:914091190). Built (Xapiand:2b2a4d402, f55e4d769): consensus's `check_boot` at both ends
+(`Node::check_boot` hops to the home loop; `Membership::check_boot` over the pure `check_hello`), `boot_refused`
+feeding `admission_step(duplicate)`, `LinkOptions::boot` from the u64 boot, hellos claiming the directory version
+that holds the boot's admission (`hello_version_`), directory members carrying their admitted boot (codec `b`),
+the first keepalive sent as soon as a seed answers (was the next tick: 500 ms off every start), the retry
+as `duplicate_ends` (pure, clock injected). Tests: `cluster_membership_hello` (verdicts at the leader and at a
+member, C1), `cluster_membership_retry` (2.5 s from the first refusal, outlasting the 2 s window),
+`cluster_process_admission` registered: hot copy, stale backup x3, kills ordered by events (`admitting`, the
+`admission` file changed, `admitted`) each restarted at once, C1 (SIGSTOP, a copy started at once admitted once
+the window closes and the frozen link dies, SIGCONT: the original exits `duplicate`, never admitted again).
+Local under `quiet light`: admission OK (hot copy exit measured 3.02 s after its `admitting` line, see B18);
+membership, node, server, process, rpc_methods: 28 of 28.
+Evidence: <ids below, filled at submit>.
+Controls (mutant branches `mutant/xapiand/cluster-a11-*`, each must fail its test): hello-unchecked,
+c1-ignored, stale-runs, no-retry, offer-unsaved (cluster_process_admission); c1-hello, member-unchecked
+(cluster_membership_hello); retry-short (cluster_membership_retry); directory-boot-dropped
+(cluster_rpc_methods_codec). Not a control: `heard` from any boot in `admit_here` (the WIP list's
+heard-any-boot): a copy's keepalive never reaches the leader now that its hello is refused, so no test can
+fail it; the guard stays as defense in depth.
+"Opens no group": no group rides the transport yet (Node's `member_of` answers none); the process test checks
+the copy and the healed original are never admitted, which is what gates groups. Group membership by boot is
+checkable once B4 opens shard groups.
+Next: read the jobs; then A12 (M6 leave and removal), with `release` on a clean stop (R50).
+
+2026-11-30 (12): lead's message (B13, B14 with C1, B15 ruled in the quest's Decisions, Xapiand:8fdd05a32): merged
+master (Xapiand:75bb523fd). Answered: C1 is built into the wiring below (an admitted boot whose keepalive finds another
+boot recorded is answered `duplicate` and exits); B15's single-root clauses are this round's target, the root-replica
+ones marked pending after A10; B13 noted (A9's carry waits on the strata quest).
+A14 proven: 261130-213538-8e3be1 (every cluster test at Xapiand:e59cd52b2, xapiand rebuilt) passed; controls all
+failed as required (exit 8): d48a9d (per-source-9), 5d25ac (pool-65), a45760 (rate-1000), 6f75fb (slot-30s),
+481af5 (joins-unwired), 11e0ee (rejoin-fresh-key).
+A11 WIP (wip/xapiand/cluster-a11, Xapiand:cbc9e378f, one commit on Xapiand:75bb523fd's parent line; merge it to
+continue): `AdmissionRecord` in the node record's `attributes` (32 bytes), `RootRecords::admit` (one command, the
+snapshot updated at commit), the root leader's step inside the keepalive (Keepalive `admitting`/`number`, answer
+`admission`/`number`; ruling R47), `heard` only from the admitted boot or a node with none, `duplicate` by the
+table before any commit, the leader admitting itself in `tick`, the node's `admission` file (`save_admission`, by
+rename, before presenting), `duplicate` retried 2.5 s before admission and final after it (C1), hourly refresh,
+`Server` waiting for admission before it serves and exiting EX_CONFIG naming `stale` or `duplicate`, the manager's
+`on_refused` exit for C1. Builds; locally process three, tokens and rejoin pass with it.
+Not passing: the `admission` process case (written, not registered in CMake). Its first run: node2 admitted, but a
+hot copy never exits: the copy dials node 1 as node 2 while the original's link is up, and the transport's hello
+(duplicate lane, DTHL0003) settles that connection before any keepalive reaches the leader, so no `duplicate`
+answer ever comes; the copy then disturbs node 2's later restarts. The design's own path is consensus addition 7:
+`LinkOptions::check_boot` at the acceptor (refuse a hello whose boot is not the admitted one heard within 2 s, a
+reason code for `duplicate`) and `boot_refused` at the dialer feeding `admission_step(duplicate)`; and
+`LinkOptions::boot` set from the u64 boot. Open question for that step: how consensus settles a second connection
+of one node id whose boot differs (a restart vs a copy); read links.h's hello settle before wiring. Also in the WIP:
+`cluster_process_three`'s "node2 logs its join" accepts node 2 or 3 (the two joiners race for ids; it failed once
+locally on that race).
+Next: merge wip/xapiand/cluster-a11, wire check_boot/boot_refused, register `admission`, make it pass, then mutants
+(dup-unchecked, heard-any-boot, stale-runs, c1-ignored, no-retry, offer-unsaved) and async_check rows for the new
+hits (identity.cc file, server.cc condition wait) under Blocked on.
+
+2026-11-30 (11): fresh contributor. Merged master (Xapiand:9798381ee: A7-A14 under Acceptance criteria, B12's rows).
+Recorded: M4 proven at Xapiand:caeb4c610: 261130-210529-322ad5 passed, all nine `cluster-m4-*` controls failed as
+required (ea0a38, 485237, 204631, f03b0a, a40385, cd3afe, 5f1662, d0e117, e2c138); re-filed under A7, A8, A9 below.
+A14 built (Xapiand:10438fbb6):
+1. `cluster::join_limits()` (src/cluster/node.h) names M4's join pool, consensus's `JoinService`: 64 at once, 8 per
+   address, refused past either with no eviction, an address's bucket of 10 refilled at 10 a second, a 10 s slot;
+   `NodeOptions::joins` carries it to `HostTransportOptions::joins`; `Node::join_service()` reads its counters.
+2. `cluster_server_joincap`: 8 held from one address, the 9th closed at once, `busy` 1, none evicted; the 8 freed by
+   the slot deadline at >= 10 s (`cut` 8) and closed; a 16-joiner burst from a refilled bucket delays at least every
+   joiner past `10 + 10 T` (T measured) and at most 6; 64 held and the 65th closed with the per-address cap lifted;
+   the real caps from 8 addresses of 127/8 fill 64 and refuse a 9th address where 127/8 is local (Linux CI; macOS has
+   127.0.0.1 alone, so locally it prints that and fails only under CI). Arrivals are ordered: each joiner opens once
+   the pool took or refused the last, since the handshakes' pool (2 per address before a first byte) evicts.
+3. `cluster_process_rejoin`: a one-use token joins node 2; SIGKILL; its directory cut back to `node.key` alone (the
+   state a kill between the root's commit and the save leaves, deterministic); restarted with the same token it
+   logs `joined ... as node 2` again, is one of two members, node 1 never lists a third, and a new directory with the
+   token exits naming `used`.
+Local (quiet light, build/): joincap 102 checks passed (burst 0.045 s: 5 owed, 6 delayed); rejoin passed.
+A11 not coded: its wiring is a state machine over the root, keepalives and hellos, so its lifecycle table went to
+the note first (Xapiand:e59cd52b2) for the lead's design check (B14); the clauses needing root replicas or salvage
+are B15.
+Next: once B14 passes, build the wiring as the table says (admit command and method, state file, keepalives of
+unadmitted boots never heard, release on clean stop, check_boot), then the process cases: hot copy `duplicate`
+within 3 s and no group, backup `stale` on each restart, a kill between steps admitted, an immediate restart
+admitted; m7_admission.py's cases beside them. Then A12 (M6).
+
+2026-11-30 (10): fresh contributor. Read last round's jobs: 261130-200841-487cec (every cluster test, xapiand rebuilt,
+at Xapiand:057f3a7c8) passed; 261130-200843-53afac (process single and three) passed; all nine
+`mutant/xapiand/cluster-join2-*` controls failed the join case as required (c57834, ee8a69, 922c39, d7bd34, 3520f8,
+7f9f82, 155aa2, 434895, c56dd9): the token join core is proven at Xapiand:3223fdef4 (same code). Superseded (ran
+before the fixes, abort at founding): 661c46, f3f390, 9887d9, ed5334. CI 46573767596 at Xapiand:3223fdef4 not read.
+Built M4's rest at Xapiand:caeb4c610:
+1. `--token` (`XAPIAND_TOKEN`) and the state directory `.xapiand/cluster` (0700) replace `--cluster-cert/-key/-ca`,
+   deleted with their docs and test use. `resolve_identity` (src/cluster/identity.*) is the design's table: nothing
+   founds a cluster of one (cluster port closed: HTTP only, no UDP, until `token create` writes `open`); a token
+   joins an empty directory through `--seed`, logging `waiting on cluster <id>` with backoff, never founding; a
+   member ignores its own cluster's token; another cluster's (naming both ids), malformed, expired, revoked, used,
+   and a key without certificate end the start (EX_CONFIG) as `the token is refused: <name>`. A signal ends a join's
+   wait at its next round (`ServerOptions::stopping`).
+2. `token create [--ttl D|never] [--uses N]`, `token list`, `token revoke ID` (CLI11 subcommands in src/opts.cc,
+   `cluster::token_command`) over `.xapiand/cluster/control.sock` (src/cluster/control.*): HTTP/1.1, one request
+   per connection, 4 KiB cap. Non-local callers refused three ways: a Unix socket (nothing off-host reaches it),
+   mode 0600 in a 0700 directory, and the peer's uid (`SO_PEERCRED`/`getpeereid`) must be the server's euid, else
+   403 before any route. Membership routes on HTTP: GET and DELETE 404, POST 405 (R40).
+3. Tests: server `clusters` (A8 in-process: two foundings, two ids and CAs; A's token at B refused `cluster` by the
+   joiner before the secret goes out; B's cluster with A's pin refused `ca`; A's secret at B refused `token`),
+   `resolve` (the table's refusals by name, no message holds the secret), `socket` (0600, owner routes, another uid
+   403, long request 400); process `single` (A7: founds, HTTP only and no UDP over 10 s, 0700/0600, routes not on
+   HTTP, `--help` has no auth-off flag), `tokens` (A7: create opens the port and prints the run command, list,
+   revoke, bad ttl/uses/id exit 1 by name, restart reopens, no output or log holds a secret), `three` (A9: two
+   joins by XAPIAND_TOKEN, a member restarted with a revoked token runs, revoked/malformed/expired/used exit
+   nonzero naming it never founding, another cluster's member names both ids, a joiner waits naming the cluster and
+   joins once node 1 returns, down within 2 s, no log holds a secret), `multicast_two` (A8 on one multicast group;
+   Linux CI only, the `-E multicast` local filter skips it).
+Local under `quiet light` (build/, Ninja) at the commit: server join, clusters, resolve, socket; process single,
+tokens, three: 7 of 7 passed. Mutants `mutant/xapiand/cluster-m4-*`, one per refusal or claim (State).
+Next: read the nine controls and CI at Xapiand:c3425f178; if all fail as required and CI is red only on B12, M4 is ready for review but B13 (M3). Then whatever review asks. Not built: M3 (B13), multicast as a join's seed source (R41).
+
+2026-11-30 (9): fresh contributor. Last round's jobs: 261130-192536-1486dd at Xapiand:2a5129366 FAILED (two causes
+below); 261130-191354-1a89f3 at Xapiand:7761421ab superseded (before the key-pin fix, its aborts expected); controls
+261130-192559-661c46 and 261130-192602-f3f390 "failed" by aborting at the founding (the cause 1 below), so they prove
+nothing; 261130-192604-9887d9 and 261130-192607-ed5334 the same code, as meaningless (cancelling them was refused).
+Reproduced locally (`quiet light`, Ninja, `build/`), then root-caused:
+1. `cluster_server_join` aborted: `found_cluster` (src/cluster/identity.cc:235) wrote `ca.key` into a state
+   directory nothing had made ("join: create .../one/ca.key: No such file or directory"). Fix: it makes the
+   directory first (Xapiand:9d393fa39).
+2. With 1 fixed, the join test failed at test_cluster_node.cc:490 (node 1 and 2 never form). Probed: every
+   `Membership::record` at the root leader ended `invalid` (strata verdict 3), the root holding node 2 (admitted with
+   no address) and not node 1. `prepare` (src/cluster/membership_root.cc:109) wrote `addresses = {peer, http}` with
+   an empty HTTP address (the join test's nodes set none), which strata's `decode_node` refuses ("empty address",
+   strata records.hh). Fix: the HTTP address is listed only when the node has one (Xapiand:9d393fa39).
+3. `cluster_process_three` was not broken by the pin or the join: the job's `--build` built only test targets, so
+   ctest ran the slot's stale `xapiand` from 1a89f3 at Xapiand:7761421ab (its log: "git:7761421ab", "node pins:
+   the local certificate is not the local node's key", certificate pins against consensus's key pins). Locally,
+   with `xapiand` rebuilt at the fixes, process_single and process_three pass; job 261130-200843-53afac runs them
+   at Xapiand:89379cf29 with `xapiand` rebuilt. Every job now builds the `xapiand` target.
+Locally at Xapiand:057f3a7c8: cluster_server_join, cluster_process_single, cluster_process_three passed.
+Also built (Xapiand:057f3a7c8): `Node::mint_token` answers the token's id and text (`IssuedToken`),
+`Node::revoke_token` (`Joins::revoke`, at the root leader); the join test now checks a revoked token is refused
+`refused:revoked`. Controls, one per refusal and per fix, at new local branches `mutant/xapiand/cluster-join2-*` (the
+old `cluster-join-*` sit on the abort): no-state-dir, empty-http, any-secret (`token`), ignores-expiry (`expired`),
+ignores-uses (`used`), ignores-revoked (`revoked`), malformed-unnamed (`malformed`: the decode failure rethrown
+unnamed), retry-spends (a retry spends a use), retry-any-key (admission matches any key: a different key reusing a
+spent token joins as an existing node). Note: Xapiand:3c4379015.
+Done so far: controls 261130-200849-c57834 (no-state-dir: aborts on ca.key) and 261130-200852-ee8a69 (empty-http:
+fails at test_cluster_node.cc:491, the forming check) fail as required. The rest pending after one 600 s wait.
+Next: read the pending jobs and CI at Xapiand:3223fdef4; then M4's `--token`/state directory (A9) and
+`token create/list/revoke` on the local socket (A7), now that `revoke_token` and the token id exist.
+
+2026-11-30 (8): msg (lead, unnumbered): CI green at Xapiand:bd739685c (run 46561717383, TSan included); B9 and the
+fixture fix done. Recorded: 261130-183021-cb5278 passed; 261130-183002-2f2cc8 "failed" as a control because macOS
+TSan ignores libcrypto, so it cannot fail here: Linux CI's red at Xapiand:e2cd89177 (run 46554746318) and green at
+Xapiand:bd739685c are the before and after. B11 filed in hunt.md (Xapiand:517b32abd), left there.
+
+M4, first slice (the token join). Merged master (Xapiand:ec9a6e654, campaign files only). Pins: strata at its head
+a16bd14f (Xapiand:7761421ab), which pins consensus deb12f7b (token v2, DTJN0002 joins on the transport port, P-256
+CSRs). Xapiand's own task/completion/journal/reactor pins already cover strata's; consensus's newer top-level pins
+are not needed to build (the whole-build job decides). Consensus pins are key pins now: the node's own pin and the
+tests' hash the key (Xapiand:89379cf29).
+
+Built (Xapiand:2a5129366): `src/cluster/identity.*` (the saved identity, founding, `join_cluster` with backoff;
+`certificate_names` moved here from server.cc, one place), `src/cluster/tokens.*` (the cluster record in the root
+directory's attributes: CA, tokens by digest, expiry, uses, revoked), `src/cluster/joins.*` (every member serves joins:
+the root leader issues through consensus's `Issuer`, others relay by the new `join` method 0x5853000A, one redirect),
+`RootRecords::{cluster_record, found, mint, revoke, admit}` (admission is one root command: a known key pin answers its
+node and spends no use, else check, spend, next id), `Node::mint_token`, `NodeOptions::founding`. Mechanism note:
+cluster-membership.md "Joining with a token". Test `cluster_server_join`: found, mint, node 2 joins and forms, `token`,
+`expired`, `used`, `malformed` refused by name, node 3's retry with its saved key is node 3, node 2 restarts from its
+files. Syntax-checked locally against the slot's flags; not run locally (the jobs decide). Mutants
+`mutant/xapiand/cluster-join-{any-secret,ignores-expiry,ignores-uses,retry-spends}` (Xapiand:c6cf9f5ae, 5e81af63d,
+15a24548c, 25df3eae0).
+
+Not built yet (next round): the run command's `--token`/`XAPIAND_TOKEN` and state directory replacing
+`--cluster-cert/key/ca` in `src/opts.*` and `ServerOptions` (A9); `token create/list/revoke` on the 0600 Unix socket
+(A7, M4); founding binds only HTTP and sends no datagram until the first `token create` (A7); two foundings refusing
+each other's tokens and a joiner refusing another CA (A8: consensus's `cluster`/`ca` faults, needs a two-cluster
+test); a `revoked` case; M3's carried indexes.
+
+2026-11-30 (7): fresh contributor. Recorded last round, all as required: B9 forged 20 of 20 under TSan
+261130-173616-c050a3 passed; control 261130-173621-4555eb exit 8 (our own race in libcrypto's verify callback
+still reported); placement/server/shard map/node/rpc 261130-173625-724534 passed; control 261130-173630-575134
+killed.
+
+CI at Xapiand:e2cd89177 (run 46554746318), "Unit tests under TSan": cluster_rpc_unary, _statuses,
+_handler-throws, _versions, _framing, _methods_wire red on "data race rpc.h:286 Service::~Service" (main
+thread frees a handler that transport thread T2 read in ServerCall::received), and cluster_server_placement
+on "posix_event::~posix_event" (the test's Loop freed while node 1's loop thread signals it after a post).
+Ruled (b) for the rpc reports, by evidence:
+- A/B on Linux CI: run 46539979540 at Xapiand:2d442d9fd (no suppression) passed all six; run 46554746318 at
+  Xapiand:e2cd89177 failed all six. `test_rpc.cc`, `rpc_pair.h`, `hosts.h`, `Service` are identical between them
+  (rpc.h/rpc.cc add only `placement`'s id); the one difference is B9's suppression. No mutant branch pushed:
+  ci.yml runs on master, xapiand, fix/**, quest/**, quick/**, not mutant/**, and the natural A/B already exists.
+- Mechanism: consensus `Connection` reads with `SSL_set_rfd` (connection.h:84), so OpenSSL's socket BIO calls
+  `read()` from libcrypto.so; `called_from_lib` ignores that interceptor, and its FdAcquire with it. The
+  handler's read precedes the reply, the reply precedes the client's `done`, the test's wait precedes the free,
+  but TSan sees no edge across the TLS link. Writes go through consensus's own BIO (`send` from instrumented
+  code), so only the read side is lost. The loss adds reports only (fewer happens-before edges); it hides none.
+- Not (a): production `cluster::Node::stop` stops the transport, drains, joins its loops, then frees `service_`.
+  Pair alone freed the Service while both hosts' loops ran (no call in flight; a contract breach of rpc.h's
+  "serve() before the transport's serve()", whose handlers outlive serving).
+- Narrowing the suppression is not expressible (B11): `race:` matches any frame of either stack, the
+  own-race control's stack passes through libcrypto (X509_verify_cert), the forged race's libcrypto frames are
+  unnamed (`<null> libcrypto.so.3+0x24f351`) and its top frame is the memcpy/memcmp interceptor.
+
+Fix (Xapiand:890be96e3, tests only): `Pair` stops and joins both hosts before its Service and Client go, as
+`cluster::Node`, `test_route`'s `Cluster` and `test_node`'s `Node` already do; `test_placement`'s Loop is
+declared before the Cluster, so the nodes are joined before it is freed (that race is independent of B9: an
+asio post signals the condition after unlocking). `tsan_suppressions.cc` says the TLS link carries no edge.
+Class swept (fixtures that free what loop threads use while they run): rpc::Service owners Pair (fixed),
+test_route Cluster (stops first), test_node Node (stops first), cluster::Node (stops first); Loops that node
+threads resume awaits on: test_placement's (fixed), test_cluster_node's choose_interface (no node). The
+fails-without is the same TSan run at Xapiand:e2cd89177 (261130-183002-2f2cc8), on Linux CI run 46554746318.
+
+2026-11-30 (6): fresh contributor. Recorded last round: A2 shard map 261130-154814-db18d2 passed; controls
+261130-154832-be0776, 261130-154834-58aa7c, 261130-154836-6b2dd8 killed (exit 8); A4 re-run
+261130-154817-e85d06 passed. Verify at Xapiand:b9cdd672c red as expected: cluster 261130-154911-adceae
+(membership, read, search, aggregations, failover, replay; history passes: B4, B8), no-walk
+261130-154912-16d2b9 (`src/server/search_views.cc:2361`, the search task's B1 (a)). Merged master
+(Xapiand:669598ff7, clean: the B9 decision, freebsd.yml).
+
+B9, as the owner ruled (Xapiand:967a4d25f): `tests/cluster/tsan_suppressions.cc` defines
+`__tsan_default_suppressions()` returning `called_from_lib:libcrypto.so` (R30), compiled into every cluster
+test binary only under TSan; CI's TSAN_OPTIONS untouched. Control `mutant/xapiand/cluster-tsan-own-race`
+(Xapiand:9fce505d0): in `forged`, nodes 1 and 2's home loops each run 50 `X509_verify_cert`s whose verify callback (called
+by libcrypto) bumps one plain int, so our own state races from two nodes' threads inside libcrypto's callback.
+Not run locally (the local TSan build queued behind an exclusive hold); the jobs decide.
+
+Next 2 built (Xapiand:2a86e7c2e): the `placement` method (0x58530009: record, paths, create) answered by the
+root leader, `not_leader` with the leader's id elsewhere, followed once. `ShardMap` replaces `RootShardMap` on
+every node (R33): local reads at the root leader, the RPC elsewhere, an LRU of 65,536 records (R32) dropped
+whole when the root epoch moves (R31: the root group's applied index, now in every keepalive answer) and by
+path through `forget()`; a generation keeps an answer asked before a drop from being kept. `RootRecords`
+gains `replace_index` (repair's change); its writes refresh the copy at once. Lifecycle table: shard-groups.md
+"The shard map from any node". `cluster_server_placement`: four `cluster::Node`s over TLS; a create from node
+2, a record replaced at the root (members reordered, incarnation moved), a join (node 4 takes a shard of `b`), a
+leave (`d` off node 4) and the root's restart (R34): nodes 2, 3 and 4 read and route to the groups node 1 reads.
+Local (`quiet light`): placement 26 checks; shard_map 5 cases, rpc_methods 3, node form, server
+forged/root/standing green. Control `mutant/xapiand/cluster-placement-keeps-cache` (Xapiand:64e69c141,
+`changed()` keeps the cache): fails 3 of 26 locally (lines 391, 392, 418: stale `a` after the replace and
+after the restart).
+
+Not built: Next 4's streamed `forward_write` bodies (the router's `LocalWrites`/`WritePeers` take a whole
+`std::string` body; streaming changes both and the HTTP side that feeds it, which is B4's file), left for the
+round that wires B4.
+
+2026-11-30 (5): fresh contributor (the last one ended at its budget). Recorded last round: A4 tests
+261130-143046-edef63 passed; controls 261130-140228-d3e099, 261130-140232-9f175d and 261130-143050-cf9e59 killed
+(exit 8). Merged master (Xapiand:b9d3e3ed5, clean: master-rows-after-jrw at Xapiand:e7c7bf85e, B7's rows).
+
+CI at Xapiand:92eccd4aa (run 46527984950), root-caused:
+- "Build + unit + smoke": `async_check --strict` had 15 unclassified; master's B7 rows cover 14. The 15th,
+  `src/cluster/server.cc:80`, was B6's second read of the certificate PEM with `fopen`. Fixed at the cause
+  (Xapiand:98860f142): the server reads node and cluster from the leaf the TLS context already loaded
+  (`SSL_CTX_get0_certificate`); one read. Locally `--strict`: unclassified 0 at Xapiand:b9cdd672c.
+- "Unit tests under TSan": `cluster_server_forged` failed on a data race inside libcrypto (memcpy under two
+  OpenSSL-global rwlocks on one loop thread, memcmp with none on another node's loop thread, both inside
+  `Connection::want`'s handshake step). Both sides are in uninstrumented OpenSSL 3.0; the locks are
+  OpenSSL's own, created by `CRYPTO_THREAD_run_once`. No Xapiand object is shared unsafely: each node has its
+  own SSL_CTX; OpenSSL documents its shared state as thread-safe and TSan cannot see its atomics. Passed in
+  the run before (flaky). B9.
+
+Built (Next 2, the part inside the file set; Xapiand:1e9fbd04b, b9cdd672c): `RootRecords` proposes and reads
+`strata::placement` namespace records: `create_index` (an existing path answers its record), `index_at`,
+`paths(prefix)` (a key range: keys store `/` as byte 0), `set_leaving` (strata's `drain`). `src/cluster/shard_map.*`:
+`RootShardMap` (the `ShardMapView` over them on the root's node, liveness from `up`), `replicas_of` (witnesses
+out, preferred leader first), `install_of`/`installs_of` (what a node opens of a shard's group: founder with
+the record's voters, joiner for a learner or witness, none). `tests/cluster/test_shard_map.cc`: place (rf 3 on
+three nodes: all voters, each node one preferred leadership; rf 2: two voters and a witness, search reads two;
+rf 5 runs short at three, rf kept; a second create answers the first record), join (node 4 takes the next
+shard), leave (a leaving node takes none of 8 later shards; its own stays), restart (four records and paths
+equal after the root group reopens; the next group id unused), install. Local under `quiet light`: 49, 12,
+17, 21, 19 checks; with process single/three and server root/forged all green. Mutants
+`mutant/xapiand/cluster-{map-keeps-witness,paths-raw-slash,leaving-noop}`. Mechanism note: shard-groups.md
+"The shard map".
+
+Lead's note on pushes (unnumbered): this round had pushed nothing before it (origin was at Xapiand:7c7b73265);
+one push at the end of the round, as asked.
+
+2026-11-30 (4): read last round. A4 tests 261130-130315-081641 passed; controls multicast-no-dial and root-forgets
+killed; standing-any-answer 261130-130322-cbd06b SURVIVED (the test only checked `down` within 2 s, which the
+mutant still reached between answers). CI at Xapiand:2add77b9d (run 46512759538): docs E2E and TSan green;
+"Unit tests under TSan" and "under ASan + UBSan" red on `cluster_server_standing` (nodes 2 and 3 never `up` again
+after node 1's restart); "Build + unit + smoke" red at `async_check --strict`: 14 unclassified hits in
+`src/cluster/membership_root.*` and `node.*` (start/stop paths on the main thread), rows outside the file set (B7).
+
+(a) The standing gap, and the bug it hid: the test now holds node 1 stopped 3 s after `down` and checks no `up`
+or `suspect` follows and `standing()` stays `down`. At the old code that failed the restart check
+(locally 2 of 20, as CI's sanitizers did): once nodes 2 and 3 lost the root leader, each answered the other naming
+no leader, and an answer with no leader kept the same contact, so neither asked node 1 again. Fix
+(Xapiand:089a5cb13): an answer naming no leader (or this node) moves the contact to the next other member in the
+directory (the same contact when there is none, which multicast's first contact needs). Class (the keepalive
+target's transitions on an answer): names its sender (stays, refreshes standing), names another node (follows
+it), names none (rotates, the fix), a miss from the leader (rotates after `suspect_after`), a miss from a contact
+(rotates). Tests: `standing` (hold, then restart) for none-and-miss, `form`/`down`/`multicast` for the rest.
+Locally: server 4 cases x3 and node 4 cases green; standing-any-answer-2 mutant fails 6 and 8 of 20.
+Controls killed (exit 8): 261130-140228-d3e099 at `mutant/xapiand/cluster-standing-any-answer-2`
+(Xapiand:3a5b6a355; lines 310-312: nodes came back up while node 1 was stopped) and 261130-140232-9f175d at
+`mutant/xapiand/cluster-standing-no-rotate` (Xapiand:3b9a39569; line 317: never up after the restart).
+
+(b) B6 built (Xapiand:349229200), msg-3: `--cluster-cert/--cluster-key/--cluster-ca` (PEM, until M4),
+`--cluster-port` (9880), `--seed HOST[:PORT]`, `--no-multicast`; `XapiandManager::run` starts the node on the main
+thread before setup, `join()` stops it first; node 1 holds the root in `.xapiand/root` (R24). The server sees only
+`src/cluster/server.h` (std types); the libraries moved to `src/cluster/CMakeLists.txt`, linked into
+XAPIAND_OBJ under TLS (consensus's transport on with TLS, not only with tests). Without the options a server is
+as before: `tests/cluster/test_cluster_process.py single` (HTTP port alone, no UDP socket, no root directory, no
+cluster log line, exit 0). `three`: three processes from one seed apply a directory of three, node 1 holds the root,
+node 3 killed is logged `down` at node 1 in 1111, 1194, 1373 ms, all exit 0 on SIGTERM. Control
+`mutant/xapiand/cluster-server-no-start` (Xapiand:ce7144870). Notes: mechanism note "The server", site
+`options.md` "Cluster".
+
+The cluster check cannot turn green this round: read, search, aggregations, failover and replay need the shard map
+and write path (B4), and its membership item reads `GET /`'s `nodes`, which `node_obj` in
+`src/server/search_views.cc` (not in the file set) does not list (B8); its nodes also need the cluster options
+(the harness's `--node-args`, B8).
+
+2026-11-30 (3): msg-2 answered: master merged (Xapiand:3c1074cdb, clean; it brings `harness/async_allowlist.tsv`'s
+`LeaderHints` row, B5); `harness/async_check.sh --strict` exits 0 there (279 hits: allow 263, owed 0,
+unclassified 0). M4's token join stays last, against strata's consensus pin once strata-journal-behind moves it.
+
+Built the rest of A4 (Xapiand:baf25b9d3): `src/cluster/node.*` (`cluster::Node`: loops, transport on the cluster
+port with only its own pin, RPC, `Membership`, consensus `Seeds` multicast dialed through `Membership::dial`,
+start/stop order), `src/cluster/membership_root.*` (`RootRecords`: `Root` over `strata::placement` node records
+in a lone voter's root group, its own journal and index), `Membership` changes (the root leader records itself;
+multicast dials beside `--seed` ones; its own liveness `standing()` from the root leader's answers, judged at
+tick and sweep; `Root::record` carries name and HTTP port), `tests/cluster/test_cluster_node.cc` (multicast,
+forged, root, standing; multicast cases skip 77 off CI where no interface carries it), the mechanism note's
+"The root's records", "This node's own liveness", "The node". Local under `quiet light`: node 4 cases and
+server 4 cases green three times in a row; standing: nodes 2 and 3 `down` 1497 ms after the root leader stopped;
+forged: 174 other-cluster announcements dropped, the other CA's node refused `tls` (its chain fails the
+handshake before the pins). Mutant branches `mutant/xapiand/cluster-{multicast-no-dial,root-forgets,standing-any-answer}`.
+Not built: the server's startup constructing `cluster::Node` (B6), the token join (M4).
+
+2026-11-30 (2): read the round. A2 route tests 261130-094104-6d4fd5 passed; control 261130-094109-029984
+failed as required (mutant killed); A5 at the merge 261130-094112-157d2a passed. Expected reds:
+cluster check 261130-094121-f2fa49 (membership, read, search, aggregations, failover, replay: nodes 2 and 3
+answer 404 for node 1's index, since nothing routes a write or a read across nodes; green needs the
+shard map and the write-path hook, Next 2 and B4, and this round's membership wired into the server);
+no-walk 261130-094121-d623ae (`src/server/search_views.cc:2361` still calls `expand(Endpoint::cwd`;
+green once the search task's B1 (a) takes `search_views.cc` and replaces the walk with the root's
+records). CI at Xapiand:d0a3ab212 (run 46476061485): TSan, ASan+UBSan, unit under ASan+UBSan,
+TSan unit, docs E2E green; Build + unit + smoke red at `async_check --strict`: 4 unclassified
+`std::lock_guard` in `src/cluster/write_route.cc` (`LeaderHints`), this quest's; the row it needs is in
+`harness/async_allowlist.tsv`, outside the file set (B5).
+
+Built this round (Next 3, first slice, A4): `src/cluster/membership_node.*` (`Membership`: seed dials
+over TLS authenticated by the pins under the cluster CA policy, keepalives to the root leader, the
+leader's liveness table and sweep, the directory fetched on a newer version and applied with its pins),
+the `directory` RPC method, `tests/cluster/test_node.cc` (form, refused, retired, down) and the
+mechanism note's wiring section. Local, under `quiet light` at Xapiand:c077fd580: form 44 checks,
+refused 15, retired 7 (refused everywhere in 491 ms), down 7 (logged 1742 ms after the kill),
+rpc_methods codec/malformed/wire 188, all green. Mutant branches
+`mutant/xapiand/cluster-membership-{no-fetch,trust-first-use,no-sweep,keeps-removed}`, one per claim.
+Not built: the token join exchange (M4; consensus additions 1 to 3 exist on no consensus branch),
+multicast `Seeds` wiring (`dial()` is its hook), the `Root` over the root group's records, and the
+server running `Membership` (needs the root group and the opts; with the shard map, Next 2).
+
+msg-1 (lead, B3 and B4): B3 closed by PLAN D149; this round builds on it (the cluster CA is the trust
+anchor, a CA-signed node is pinned at first join, then the directory's pin is applied everywhere).
+B4 left as the lead wrote: nothing built in `handler.*`, `shard_group.*` or `pool.*`.
+
+2026-11-30: merged master (1314 commits: journal-replaces-wal, consensus-join-v2, consensus-recover-gate,
+placement, group-heal, node-admission, multicast-seeds) at Xapiand:cc8f51ffe. One conflict,
+`CMakeLists.txt`: master's task, completion and journal pins kept; consensus now comes from strata's pin
+(consensus:6e1122cc, which has the RPC lane, transport admission and `Seeds`); `CONSENSUS_TRANSPORT` is set
+before strata makes consensus available, with reactor declared ahead so Xapiand's reactor pin wins (R13).
+Built A2's routing core: `src/cluster/write_route.*` (`route_write`, `serve_forward_write`, `LeaderHints`,
+`RpcWritePeers`), `tests/cluster/test_route.cc` (7 cases over three TLS hosts), `docs/mechanisms/shard-groups.md`.
+
+Local, under `quiet light` at Xapiand:d0a3ab212 (Ninja, build/): all 28 `cluster_*` tests pass
+(rpc 9, rpc_methods 3, route 7, membership 5, search 4); route cases 11, 18, 11, 6, 10, 6, 12 checks.
+Consensus at strata's pin needed two test fixes (Xapiand:d0a3ab212): `HostTransportOptions::open_of`
+is required now, and OpenSSL's headers must come as user includes (R15).
+
+Old jobs at Xapiand:ff4ca20e7, stale (master changed underneath: the shard path is now strata::group):
+261121-172909-58037c (cluster_* tests) passed; 261121-172931-6d32fb (admission control) passed as required;
+261121-172942-3f8c76 (cluster check) red on membership, read, search, aggregations, failover, replay (no
+shard map yet: nodes 2 and 3 404 on node 1's index); 261121-172942-792d1c (no-walk) red: the walk is still
+at `src/server/search_views.cc:2361`, which the search task takes once journal-replaces-wal freed it.
+
+2026-11-21 (2): A5 closed: TSan x3 261121-085756-35e5b9 and plain 261121-054412-d9be07 green, CI
+green at Xapiand:ff4098d0b (CI 44910406634, arm64 44910406427, FreeBSD 44910406369). Built what
+waits on nothing: membership's M7 admission rule (`src/cluster/membership_admission.*`) and the
+root leader's keepalive table (`src/cluster/membership_liveness.*`), pure code with unit tests
+(`tests/cluster/test_membership.cc`: admission, the model's 4,000 random histories, cold check,
+liveness, duplicate) and `docs/mechanisms/cluster-membership.md`. No master merge: these jobs need
+nothing from it.
+
+2026-11-21: read the 2026-11-20 jobs and CI at Xapiand:44c2ba5e4; fixed this quest's one red,
+merged master (clean, Xapiand:4fa179c7c), pushed. Membership design is at revision 3
+(`docs/design/cluster-membership.md`), waiting on the lead's design round; nothing of it is built.
+
+Failures and whose they are:
+
+| Failure | Cause | Owner |
+|---|---|---|
+| TSan `cluster_rpc_streams`: 261120-095830-2935c9 (exit 8), CI "Unit tests under TSan" | `test_streams`' forward_write handler ran `CHECK_EQ` on the loop thread, racing `testh::checks` | this quest; fixed at Xapiand:a2470c24a (the handler records an atomic, the main thread checks) |
+| build-test 261120-104100-17872a (exit 1; ctest 89/89 green), CI "Blocking calls on reactor paths", arm64 and FreeBSD rows `t1_strict_owed` and `gate_tools` | `async_check --strict`: `async_allowlist.tsv:37` `src/engine/strata/shard.cc` 6 hits for 5 allowed, `pool.cc` row stale; files this branch never touched | master at the merge base Xapiand:b9de2ed42; fixed on master by Xapiand:bf593a759 and Xapiand:7290c10d8, in this branch by the merge |
+| cluster 261120-104101-0779b2 (exit 2) | `harness/run_all.sh cluster`: "unknown layer: cluster" | the lead's; fixed 2026-11-21T05:54 (the check now runs the checklist on 3 and 5 nodes); expected red until `shard-map` |
+| no-walk 261120-104101-65db6c (exit 1) | `expand(Endpoint::cwd` is still in `src`: removing it is task `search` (A3), not built | expected red until `search` |
+
+Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fuzz smoke
+261120-104118-187dc4 and seeds 1-3 261120-104125-6ca616, 261120-104127-4d45de,
+261120-104128-564b3a (75 min, no crash); ASan+UBSan 261120-095833-f98de7.
+
+## Next
+
+0. Done 2026-12-01 (25): `cold`, `cold_lagging` and the root gate; B28's pin (msg-7). Left of step (c): `leader_changes`
+   with B29.
+   B29 attributed and written up (Blocked on); when Detent's fix lands, pin it, register `leader_changes` (CMake
+   foreach), restate its copy bound (R62), add `election-forgets-heard`.
+   Plan for the rest of step (c), for the next contributor: `cold` as the table's "cold start, no leader" row: a
+   `cold` method (the voter's saved admission number, once per peer at start while its replica has no leader),
+   answered by `cold_check` against the receiver's own copy, which needs a local read of the root's applied
+   records at a follower (`Group::read` reads only at the leader today); `Groups` drops root frames from a peer
+   until either end accepted the other; `stale` exits the voter. `cold_lagging`: a voter's `.xapiand/root` copied
+   back from before another voter's refresh, its `admission` current; every voter admitted; controls
+   `cold-any-number` (cold_check accepts all: a stale backup of a voter joins the election) and a too-strict one
+   (stale above the record). B4's pin move done at Xapiand:b0bdcabc9 (its suite job in State); B28's and B29's
+   fixes come with Detent's next consensus pin; `root_leave_early` goes green with B28's.
+1. Record the State jobs in Evidence (A4, A9, A10, A12) and the controls.
+2. Step (c), the rest: `cold` request with `cold_check` (a voter's saved admission number, sent once to each peer
+   before root frames are accepted from it); process cases `founder_emptied` (also the byte scan for the CA key),
+   `cold_lagging`, `leader_changes`; controls founder-root-only, cold-any-number, election-forgets-heard. The
+   `peers` case already shows a cold restart of two voters (no cold_check yet), so `cold` is the safety part.
+3. B4's pin move (msg-5): consensus:901b677 and journal:cf2bebb, declared in Xapiand's CMakeLists before strata;
+   a full cluster run at the move. Then B28's fix with Detent's next consensus pin; `root_leave_early` goes green.
+4. D5's "own groups from local metadata" part of the cache, with B4 (the write path's group metadata);
+   the router calling `ShardMap::forget` on a redirect, unknown group or incarnation mismatch.
+5. B4's wiring (once the lead widens the set): the write path resolves a shard through the map, opens its
+   group by `install_of` on `Groups` (voters instead of the lone voter), and calls `route_write`.
+6. Streamed `forward_write` bodies (uploads past 16 MiB) through the router; `linearizable` reads.
+7. The token join (M4) last; the cluster check's membership item (B8). B11, B13 as ruled.
+
+### B38 design (2026-12-01, contributor 36): the HTTP paths through the shard map
+
+What exists: `route_write`, `serve_forward_write`, `RpcWritePeers`, `LeaderHints` (src/cluster/write_route.*),
+`cluster::search` fan-out with `Nodes`/`LocalShards` (src/cluster/search.*), `ShardMap::shards/create/record`,
+`install_of`/`installs_of`. None is called from the HTTP side: `grep route_write\|cluster::search src/server
+src/database` is empty, and no node serves `forward_write`, `get`, `stats` or `search` (node.cc:232-234 serve
+departures, placement, joins only). Two journal hosts run per process: `ShardGroups` (src/database/shard_group.*,
+`.xapiand/journal`, every shard a lone voter, its own loop) and `cluster::Groups` (src/cluster/groups.*,
+`.xapiand/groups`, over the cluster transport; only the root uses it). An rf > 1 shard needs its group's frames on
+the cluster transport, so B4 is one host, not a bridge: the gap is that mechanism, not wiring.
+
+Call graph to build (one path, every node, a cluster of one included):
+```
+ write view (search_views.cc write_document_view, update/delete/restore/commit)
+   -> resolve_index_endpoints -> ShardMap::shards(index)  (record; create places shards from _settings)
+   -> this node leads the shard's group?  yes: DatabaseHandler as today, on the group (LocalWrites::serve)
+                                          no:  route_write(Relayed{verb,path,query,ct,accept,group,inc})
+                                               -> RpcWritePeers::forward -> peer serve_forward_write
+                                               -> peer LocalWrites::serve = the same view, in process
+ read view (retrieve_document_view, get): holder? local (prefix) / leader read (linearizable)
+                                          else get over the RPC to replica_order(map, shard)
+ search/count view -> cluster::search(map, RpcNodes, indexes, request) -> serve_stats/serve_search at holders
+```
+Steps and files:
+1. One group host (B4 core): `ShardGroups` opens a shard's group on `cluster::Groups` (its journal, loops and
+   transport) with the record's voters by `install_of`, `GroupOptions::snapshots` set (B39's lesson: a learner
+   past the log base installs); a cluster of one keeps rf 1 on the same host. Files: src/database/shard_group.*,
+   src/database/pool.*, src/cluster/groups.*, src/cluster/node.*, src/cluster/server.*, src/manager.*. A
+   lifecycle table first (shard group states x events: open, join as learner, install, promote, drop, close).
+2. Create places shards from `_settings` (`number_of_shards`, `number_of_replicas`): `record_index` (rf 1, one
+   shard, R69) becomes `ShardMap::create(index, shards, rf)`; the pool opens only the groups `installs_of` names
+   for this node. Files: src/database/pool.*, src/cluster/shard_map.*.
+3. `LocalWrites` over the view: a `Relayed` request run through `dispatch_request` on a synthetic `Request`
+   whose response is captured (status, content type, headers, body). Files: src/server/search_views.cc (and the
+   Request/response seam it needs, likely src/server/http_*.h: outside the set, a Blocked-on ask).
+4. Write views call `route_write` when this node does not lead; the node serves `forward_write` (node.cc
+   service). `ShardMap::forget` on redirect/unknown group. Files: src/server/search_views.cc,
+   src/database/handler.*, src/cluster/node.*.
+5. Reads: `get` served and called (replica_order); `linearizable` at the leader after its quorum probe.
+6. Search and count: `RpcNodes` over `stats`/`search`, `LocalShards` over the pool; search_view and count_view
+   call `cluster::search`; aggregations merge as the fan-out does. Files: src/cluster/search.*, rpc_methods.*,
+   src/server/search_views.cc.
+7. The cluster check (harness/cluster/run.sh check) read, search, aggregations, replay green at 3 and 5.
+Estimate: step 1 alone is a multi-round mechanism (high risk: durability, installs); 2-6 are about 1,500 lines.
+
+## Dependencies at 2026-11-30
+
+| Contract | State | What it gates here |
+|---|---|---|
+| `consensus:rpc-lane` | landed; at strata's consensus pin 6e1122cc, which this build uses | everything over the RPC |
+| `consensus` node admission, `Seeds` | landed (`node-admission`, `multicast-seeds`); at consensus:6e1122cc | `membership`, multicast (A4) |
+| `consensus` join v2, recover gate | landed (consensus:deb12f7b, newer than strata's pin) | joins after the root's recovery (A4); waits on strata's next consensus pin |
+| `strata:group`, `strata:group-install` | landed (`group-core`, `group-heal`) | groups on `rf` nodes (A1, A2, A6) |
+| `strata:placement-records`, `placement-repair` | landed (`placement`) | the shard map, patterns, drain, replicas |
+| `xapiand:command` | landed (`journal-replaces-wal`, Xapiand:9c3ee442a) | what a forwarded write proposes at the leader |
+| `prospect:supplied-stats` | landed | `search` (A3, met) |
+| master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
+
+## Blocked on
+
+- Round 48 (2026-12-07): A15 is not whole, so no evidence was queued and State is not ready for review: D5's RPC
+  methods, the founder's record check, the coordinator's and binding's tables, J-T2, T2, T3, T8 remain (Doing 48's
+  list). Leave rows wait for strata-leave-rows' pin (seam drop_files). Q7 untouched; if approved, it must exempt
+  rebuild_replica_list's offline walk (R94).
+
+- Step 5 round 47 (2026-12-07): (1) D5's calls (found/join/leave/members RPCs, J-T1..J-T3) are the next
+  contributor's (Doing 47 says where). (2) Leave rows (`V`, the ack) wait for strata-leave-rows' pin; seam:
+  `DatabasePool::drop_files`. (3) Q7's no-walk extension waits for the owner; the check is untouched. (4) Q8: an
+  index made before this build has a live marker and no list entry: it is not registered or kept at start until
+  the offline `xapiand replicas rebuild` (Q8 (b)) exists; not built. (5) For the lead, outside the set:
+  tests/test_index_delete_mutants.sh's `no-recovery` mutant matches `\tfinish_drops();\n\tfinish_index_deletes();`,
+  and finish_drops is gone: drop its first line so it matches `\tfinish_index_deletes();` alone.
+
+- Step 5's design (2026-12-07), for the lead's design check: start-store.md Q6 (file set: replica_list.*,
+  test_replica_list.cc; rec. yes), Q7 (no-walk also fails on indexes_under: a gate change, owner's yes; rec. yes),
+  Q8 (a damaged list: offline `xapiand replicas rebuild` by one walk; rec. (b)); join-leave.md Q9 (shard repair at
+  millions of groups: event-driven passes over a records-by-node read; rec. (a)), Q10 (an uncommitted join's replica
+  stays until a membership passes its incarnation; rec. (a)).
+
+- Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is
+  green (round 45). Each remaining step-4 piece waits on something this quest does not own:
+  T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one strata quest, B56
+  Q3; no such quest is open in `campaign status`); T10 and S3/S5 need step 5's start store (R76, Q4); T11's rf-3
+  half and S4 need D5 (step 5). Options: (a) the lead opens the strata quest now from reconcile.md's split (leave
+  rows `V`, `delete_namespace` writing one per member, `ack_leave`, `retire`, the range read, `drop` answering its
+  membership), and this quest starts step 5's design: lifecycle tables for R76's start store (with its cost to
+  measure) and D5's join and leave, for a design check before code; (b) hold this quest until the strata pin.
+  Recommendation: (a), the start store first, since it also unblocks step 4's S3, S5 and T10. Default if no answer:
+  the next contributor writes the start store's lifecycle table and stops for the design check.
+
+- Q2 (strata, its own quest, B56 Q3): `drop` answering its membership, and the pending-leave rows (tag `V`, node,
+  group; the delete writing one per member of the drop's membership; ack; retire; a range read by node). The group's
+  drop entry (D7's order), the scan's wiring and S2/S6's ack wait for its pin. S3/S5 at start wait for step 5's
+  start store (B56 Q4). Not this quest's to build.
+- B51's pin move (round 41) needs a strata change: completion 9ca83cc (consensus 6118511's and journal dbd0dc4's
+  pin) makes `journal::IO::flush_device` pure virtual, and strata (a16bd14 pinned, f833f5ef main) has three IO
+  wrappers without it: core/counted_io.hh `counted_io` and group/install.hh `prefixed_io` (one class, two uses).
+  Xapiand's TUs that include them fail to compile. Options: (a) a strata quest: forward `flush_device` in both
+  wrappers and pin completion 9ca83cc, journal dbd0dc4, consensus 6118511, faultlab 0d1d33d; Xapiand then pins that
+  strata with the rest; recommended, two lines plus pins. (b) Hold B51 until strata's next pin move carries it.
+  Nothing in the set works around it. Meanwhile, in the set: consensus's bulk loops (Doing 41, item 2); ruling asked:
+  the bulk loop's owner. Recommendation: Groups (D1: the manager owns the loops the transport runs on; a Node
+  replaced by the first token keeps them), one bulk loop, its thread `JB`.
+- B50, the single-write loss (round 40, cause found, fix is a library's): Groups' AsioCompletionDriver over
+  completion's BsdCompletionQueue. On Darwin a write is aio_write with SIGEV_NONE and is reaped only by the
+  driver's 1 ms poll timer (bsd_completion.h:119-123, asio_completion.h:310-312). Job 261202-015250-1ca49e:
+  p50/p99 ms, A (e78d6c834) 0.83-0.99 / 1.13-2.26, B (head) 1.07-1.35 / 2.62-4.58, B on InlineCompletion
+  0.96-1.06 / 1.18-1.71; consensus timing and quiesce change nothing. Options: (a) completion: wake the loop when
+  a Darwin aio write ends (the fallback worker for writes too, as for syncs, which wakes by EVFILT_USER; or
+  aio_suspend on the worker), recommended, for Detent's completion owner; (b) InlineCompletion on Groups' loops,
+  which recovers it but runs fsync on the transport's thread (against D1); (c) accept ~0.25 ms p50 and ~2x p99 on
+  macOS only. Linux and FreeBSD are not measured.
+- consensus:4cd5f91 landing (B45). Then: the pin move, the root's flight back to the default, root_grow_reopened
+  x50 and the suite.
+- Ruling asked: keep or drop Xapiand:a8299fc43 (a member opens its journal host before it hosts). It is not a
+  consensus workaround: it takes the host's first open (turn-log preallocation, 1.4-2.5 s on a loaded disk, measured
+  by prints in join) off every learner's path, root and shard groups alike, and holds after 4cd5f91. Measured under a
+  disk-write loop: learner named-to-open 0.58-0.87 s before, 0.10-0.19 s after. Recommendation: keep (its evidence is
+  queued); drop is `git revert a8299fc43` with the root_grow and process-test lines it changed.
+- B42, consensus's part (Detent, consensus-snapshot-first-flight, msg-587): each root learner still loses its first
+  install flight (3 s with the workaround). Evidence (.scratch/xapiand/b42-trace/t2/run1.log, node 2): its replica
+  opens at 5407 ms, Groups hands Begin 1 to Driver::transfer at 5517 ms (taken 1; unhosted 0, gated 0, Driver dropped
+  0), the learner sends no frame back, Begin 2 arrives at 8509 ms and the learner answers at 9381 ms, installed at
+  11987 ms. Not blocking the fix; the 3 s flight goes when that quest lands (B40).
+- B36 done (Xapiand:6ee685d81). Outside the set, still naming the walk: docs/status/behavior-changes-audit.md:138
+  (row 35: `--search-walk-queue`, `--search-walk-wait`) and docs/status/phase7c-wide-sr8.md:25 (`WalkGate` "is
+  untouched"), both status records of past rounds; docs/design/cluster-release.md:591 lists `src/walk_gate.h` in
+  quest 14's files. Ask: who edits them (recommendation: the lead marks the two status rows "removed by B35" and drops
+  walk_gate.h from the design's list).
+- B35's end-to-end proof needs B4's wiring (contract question for the lead). With the harness forming one cluster
+  (Xapiand:21ff6e13b), the cluster check's read, search and aggregations items fail because a PUT on node 1 writes
+  node 1's local index only: the HTTP write path does not resolve the shard through the map nor route the write
+  (Next 5, B4's wiring); replay's reads on nodes 2 and 3 fail the same way. B35 (a), (b), (d) do not include it.
+  Options: (1) widen this round to B4's wiring (handler.* and shard_group.* are in the set: the write path places
+  shards at the root, opens rf groups by `install_of` and calls `route_write`; reads on a non-holder route to a
+  holder), a multi-round build; (2) B35 is done when membership, failover and history are green and read, search,
+  aggregations, replay stay red, named by `--expect-fail`, until B4 lands. Recommendation: (2) for B35, then (1) as
+  the next round. Failover is mine either way: the root does not grow to three voters (Doing (35)).
+- B37 (TLS-off build, record per B35 (c)): with TLS off there is no root: an index's create records nothing, and
+  any pattern (`_all`, `test*`) answers 400 ("Index patterns read the root's records ..., which a build without TLS
+  has none of"). Plain names, writes and deletes work. Nothing changed in CMakeLists.txt.
+
+- B35 (lead; msg on no-walk 261201-170101-0adfc2, B1(a)): the root's expansion cannot replace the walk yet, so
+  nothing is built (no second path). Read at Xapiand:f819295e2:
+  1. The root knows only indexes created through `ShardMap::create` (placement `create`, src/cluster/shard_map.cc:309).
+     The HTTP path creates an index with `create_index_directory` in `src/database/pool.cc:694` (the pool's open
+     with `op.create`) and never asks the root; deletes never tell it either. So `ShardMapView::indexes(prefix)` on
+     a running node answers none of its HTTP-created indexes: every pattern (`_all`, `test*`, `twitter/*`) would
+     match nothing, single node and cluster alike. This is B4's wiring (the write path through the map), with
+     `src/database/pool.*` and `handler.*` outside the file set.
+  2. The cluster side builds only with `XAPIAND_TLS` (CMakeLists.txt:1214, `option(TLS ... ON)`): a TLS-off build has
+     no root at all.
+  3. A data directory from before the root records exists (indexes on disk, no records): nothing registers them.
+  Shape I'd propose (one path): (a) the pool's create and delete of an index go through the root (`ShardMap::create`,
+  and a `drop` op), on every node, a cluster of one included, which is B4 and widens the set to
+  `src/database/pool.*` (and `handler.*` for the delete); (b) `expand_paths` asks `indexes(literal prefix of each
+  glob)` and filters with `index_pattern`'s matcher (`fnmatch` rules, nested paths kept), then WalkGate,
+  `--search-walk-queue/-wait`, `index_pattern::expand(Endpoint::cwd)`, the `names()` index and their tests go;
+  (c) TLS becomes required (the cluster is the node), or the lead rules TLS-off builds out; (d) a one-time
+  registration at startup of indexes on disk with no record (an upgrade step, which `upgrade.md` names), not a
+  per-search walk. Parity test as asked: the root's answer against master's walk over a fixture tree (twitter,
+  twitter/user, nested deeper, `-` exclusions, `_all`), mutant `root-drops-nested`. Options: (i) widen the set and
+  build (a)-(d) here, after master-rows-after-jrw; (ii) leave no-walk red until B4 lands, as R11 had it.
+  Recommendation (i), with (c) ruled first: it is one mechanism for patterns and creation, and A1/A2 need (a) anyway.
+
+- B32 closed (lead B32, B34; Doing (32)): taken port 69 at Xapiand:96a61ce85; client_leaves attributed to http
+  33c3f7f and moved to a reset at Xapiand:f819295e2. Was: CI at Xapiand:8f6b55e11 (job 143018530531) fails
+  test_node: (1) `test_a_node_on_a_taken_port_ends_the_process` checks exit 70 (EX_SOFTWARE); B31 (Xapiand:123c0288a,
+  msg-9) exits EX_UNAVAILABLE (69) naming the port. Options: (a) the test expects 69, the code as ruled;
+  (b) B31 exits 70. Recommendation (a): 69 is sysexits' "service unavailable", what a taken port is. (2)
+  `test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted` and `..._in_its_first_schema_load_is_cancelled`
+  (test_node.cc:3249 requests_inflight, :3252 cancelled metric): green at c586b7d, red at 8f6b55e; the http pin
+  ec273dd (msg-8) is the likely cause (half-close handling), not attributed by a job.
+- B30 closed (lead, 2026-12-01: file set restored). Was: Xapiand:5e8f7a291 `campaign set cluster files=src/server/search_views.cc` replaced
+  the file set instead of adding to it: `campaign get cluster files` lists only that file, and the brief now calls
+  every quest file outside it (src/cluster/**, tests/cluster/**, CMakeLists.txt, the notes, src/manager.*, ...). I
+  worked as if it were added (B8 also touches src/cluster/**, tests/cluster/**, src/manager.*, the notes). Options:
+  (a) the lead restores the 30 globs plus src/server/search_views.cc; (b) leave it. Recommendation (a).
+- B8 status 2026-12-01 (26): (1) built, Xapiand:d9447088e, jobs in State. (2) the cluster check's harness options
+  stay for after B4, as planned. B11 and B13 unchanged: nothing in this file set.
+
+- B29 (lead, for Detent: consensus; attributed 2026-12-01 (24)): a same-id copy's link silences the live
+  original. consensus links.h (deb12f7, unchanged at 901b677): the acceptor's tie-break `wins()` (links.h:441-447)
+  refuses any hello of a lane whose slot holds an undrained link (`find`, :442), applied at :321 after `check_boot`
+  passed. It assumes the held link is the same process (a crossed or repeated dial); the hellos carry boots (M7),
+  and a held link of another boot is a second process. hello.md's contract checks a boot once per connection, so a
+  link admitted under one answer (a member admits an unadmitted boot) outlives the answer (that member becomes the
+  root leader, whose answer for that boot is `duplicate`). Mechanism, Doing (24): the copy links a member; the member
+  is elected; the original's dials pass the new leader's check and are refused by the tie-break every 200 ms; its 2 s
+  window closes unheard; the copy is admitted and the live original exits `duplicate`. Reproduction:
+  `cluster_process` `leader_changes` (Xapiand:1a8ef6900, unregistered; about 1 round in 20, a probe trace in Doing
+  (24)); a deterministic consensus test: Links A whose `check_boot` admits every boot; C (node 6's certificate, boot
+  c) dials A and links; A's check then refuses c; B (node 6's certificate, boot b) dials A: refused, reason 0, for as
+  long as C's link lives; expected: B links and C's link ends. Options: (a) consensus: on a held link (or offered
+  dial) whose remote boot differs from the newcomer's, `adopt` runs `check_boot` on the held hello again and
+  replaces the held link when it now refuses (the abort carries that reason when the held end can hear it); equal
+  boots keep today's tie-break. (b) consensus adds `HostTransport::recheck_boots()` and our membership calls it
+  at election: a second API and a second trigger to keep right. (c) ours alone: members refuse unadmitted boots of
+  a node with an admitted one, so copies link only to the leader: unadmitted restarts lose the members' way to the
+  leader (a scan of every member at scale), and it changes M7's contract. Recommendation (a). Its second symptom
+  (a copy learns nothing from members holding the original's link) stays a slow exit, not a safety bug; (a) with
+  both hellos given to `check_boot` would let a member answer it, Detent's call. A11's 20-change criterion stays red
+  until then; `leader_changes` stays unregistered; the 3 s bound is unchanged.
+- B28 status 2026-12-01 (23): `consensus-timeoutnow-reservation` still active (campaign brief), so the pin move
+  (msg-5) was not started this session.
+- B28 (lead, for Detent: consensus): a leader leaving a root of {itself as the only voter, learners} (a founder's
+  `node leave` asked while the root still grows to three) wedges the root for good. strata's plan promotes a
+  learner beside the leaving leader (no other voter to take leadership first, so D4's handoff); the leader commits
+  its removal and sends TimeoutNow; the target, now the only voter, campaigns, wins at once and is Fenced:
+  "persistence lacks preowned reservation". consensus admission.h's plan for a received TimeoutNow reserves the
+  ballot (`hard`) alone; a quorum-1 target also appends the no-op and the commit continuation (Tick and
+  PreVoteResponse reserve hard, noop, hard). Unchanged at consensus:901b677. Reproduction:
+  `cluster_server_root_leave_early` (Xapiand:d40b9e77e; fails 2 of 2 locally, trace in Doing (22)). Options:
+  (a) consensus plans hard, noop, hard for a TimeoutNow (a one-line plan change plus a lone-voter transfer test
+  there), Xapiand takes it with B4's pin move; (b) Xapiand avoids the shape: the root's repair turns a change whose
+  `leaving` is this lone-voter leader into a plain promotion, so the next pass transfers leadership first (a special
+  case over a consensus bug). Recommendation (a); `root_leave_early` stays red until then.
+- B27 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  the ca.key commit (Doing (22)): 6 unclassified (groups.cc open_mutex_), 2 rows over count (identity.cc 31,
+  identity.h 13; amended from 29 and 12 for erase_ca_key).
+  Rows as TSV (path, rule, pattern, class, count, reason): a new row, and rows 84, 86, 95, 96 replaced:
+  src/cluster/groups.cc	mutex	hold\(open_mutex_\)	allow	6	Groups' host open (loop_of, chore), bind, start, stop and opened() serialize on it, from the start thread, the Node's writer thread (a root replica's join) and the stop thread, never a loop; the host's open runs under it (cluster R59, A10)
+  src/cluster/groups.cc	wait	thread\.join|std::promise	allow	2	Groups' chore thread is joined at its teardown, and on_loop waits for one step on a loop, from Node::start, Node::stop and the host's first open on the start or writer thread, never a loop (cluster R59, A10)
+  src/cluster/groups.cc	file	.	allow	2	Groups::open makes the journal directory and opens its host at the first hosted group: RootRecords' open on the start thread or its join on the Node's writer thread, never a loop (cluster R59, A10)
+  src/cluster/identity.cc	file	.	allow	31	(existing reason) plus: load_peers in Node::start on the start thread, save_peers and erase_ca_key (remove, directory sync) on the Node's writer thread (cluster A10)
+  src/cluster/identity.h	file	.	allow	13	paths of the state directory only (cluster M4, A10)
+  Unrelated shrunk rows seen (pool.cc, schemas_lru.cc, shard_group.cc, index_delete.cc) are master's.
+
+- B26 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:1ac13441a: unclassified 0, 4 rows over count, all A10 step (b)'s. Rows as TSV (path, rule, pattern,
+  class, count, reason), replacing rows 75-78:
+  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	3	blocking() waits on the root group's work on its loop, replica() (tests) and close() for one step on the home loop, from Node::start, Node::stop and the node's writer thread, never a loop (cluster R23, A10)
+  src/cluster/membership_root.cc	file	.	allow	9	a replica's directory, incarnation file and records' index are made, read and removed by open() on the start thread and by join() and drop() on the node's writer thread, never a loop (cluster R23, A10)
+  src/cluster/membership_root.cc	sleep	.	allow	4	open() waits for a lone voter's election (at most 2 s), close() for a join or drop under way and for in-flight calls, drop() for in-flight calls, on the start, stop or writer thread (cluster R23, A10)
+  src/cluster/membership_root.h	file	.	allow	2	RootRecords takes the directory a replica lives in, a path, used off the loops (cluster R23, A10)
+  Not a row: Groups::erase calls journal's Host::delete_group on the group's loop, as its API requires (synchronous,
+  right after the close); async_check does not flag it.
+- B25 ruled (lead, 2026-12-01): the rows as worded (option a), on master at Xapiand:923dc7038, merged; the fetch
+  reader's read on a loop is a hunt row for B4.
+- B24 ruled (lead, 2026-12-01, msg-4): the root-replica table passes; build it. (1) voters 1/3/5 by strata's
+  repair; (2) one `cluster::Groups` for every transport group, B4's shards to use it unchanged; (3) `peers` saved
+  and dialed at start; (4) a `cold` request with the saved admission number; (5) `ca.key` deleted once the
+  cluster record holds the CA; (6) root timing heartbeat 50 ms, election 250-500 ms, the doc stating heartbeats
+  do not cost per index (one root group per cluster). Proofs as the table: one test and one mutant per claim.
+- B22 closed: the rows are on master (Xapiand:4334a317c), merged; async_check clean at the merge.
+- B20-B23 ruled (lead, 2026-12-01): A12 lands in parts; the concurrent-leave test built (Doing (17)).
+- B22 (lead, async_check rows; `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:4d57be9fa: 1 unclassified, 3 rows over count, all A12's. Rows as TSV (path, rule, pattern, class, count, reason):
+  src/cluster/control.cc	sleep	.	allow	1	ControlSocket::stop waits at most 1 s, polling each 1 ms, for answers handed in before the stop to be written (a node leave answered as its node retires), on the server's main thread, never a loop (cluster A12)
+  src/cluster/identity.cc	file	.	allow	26	(existing reason) plus: save_retired on the Node's writer thread, is_retired in resolve_identity on the start thread, erase_retired on the server's main thread after the manager joined (cluster A12)
+  src/cluster/identity.h	file	.	allow	10	(unchanged reason)
+  src/cluster/server.cc	file	.	allow	5	(existing reason) plus erase_retired's forward, called by the manager's main thread once the server stopped (cluster A12)
+- B20 (lead): A12's "drains, hands off leaderships": the moves need the repair binding over running groups
+  (B4; strata's repair steps run on each group). Built now: the drain is the root's record, retirement waits for
+  `drained` (load 0), proven at the records (departure_retire moves the member as repair would). Today a node
+  holding no group leaves end to end (process leave); one holding groups stays `leaving` and its `node leave`
+  answers after 10 s naming the groups left. Options: (a) the moves land with B4's wiring, A12's clause proven
+  then; (b) a record-only move now (no data moves while no group runs; wrong once groups exist). Recommendation (a).
+- B21 (lead): "and any root replica": until A10 places root replicas the root's node (the founder) holds the
+  root's only replica, so its leave and removal are refused `root` (tested). The handoff, with the CA key, is
+  built with A10's root replicas, as B15 placed A11's root-replica clauses. Information unless you rule otherwise.
+- B23 (lead, information): not built: `node leave --cancel`; a running force-removed node, or a removed node's
+  copy, learning `retired` (its handshakes fail its pin, so it waits unadmitted; M7's join exchange by key now
+  answers `retired`, but no node asks it yet). A12 asks only that removal revokes the pin, which the process
+  test shows (the restarted directory is never admitted).
+
+- B19 (lead, information): the B18 control `full-teardown` cannot fail: a refusal before serving tears down in
+  ~10 ms here, so the 3 s check cannot tell it from the fast exit. The control used is `tick-paced`, which fails
+  by ~10 ms (3.01 s against 3.0); a margin that thin is noted. No action needed unless you want a larger margin
+  (the only lever left would be a shorter retry, which B18 keeps at 2.5 s).
+- B17 ruled (lead): rows (1), (2), (4), (5) go to master; (3) refused and fixed (Doing (14)). Final rows in
+  Doing (15) once the code settles.
+- B18 ruled (lead): the 3 s bounds the process exit; fixed (Doing (14)).
+- B17 (was, for the record) (lead, async_check rows, `harness/async_allowlist.tsv` is outside this file set): `--strict` at
+  Xapiand:914091190 reports 3 unclassified and 3 rows over count, all A11's: (1) `src/cluster/server.cc:196`
+  `std::lock_guard hold(admission_mutex)` in `on_admission`, on the cluster home loop once per boot (an
+  outcome stored under a mutex the start thread waits on); (2) `server.cc:214` `std::unique_lock` and
+  `server.cc:218` `admission_changed.wait_for(100 ms)` in `admitted()`, on the server's start thread before it
+  serves, never a loop; (3) `src/cluster/identity.cc` 12 -> 16 (`load_admission` in Node::start on the start
+  thread; `save_admission` on the home loop at each offer, once per start and per hourly refresh: a 20-byte file
+  replaced by rename and synced, which M7 orders before the offer is presented); (4) `identity.h` 5 -> 7
+  (their declarations); (5) `src/cluster/node.h` 1 -> 2 (`NodeOptions::state`, a path only). Recommendation:
+  rows as worded; (3)'s fsync on the home loop is the design's (save before present) and rare.
+- B18 (lead, A11's 3 s): the refusal is decided 2.5 s after the copy's first refused hello (B14's retry,
+  outlasting the 2 s window; `cluster_membership_retry`), and the first hello now goes as soon as a seed
+  answers, so the decision lands ~2.55 s after start. The process then tears down (~0.45 s here), so the exit
+  measured 3.02 s after its `admitting` line locally. Options: (a) the 3 s bounds the refusal (decision),
+  as the model's step does; (b) trim the teardown on a refusal before serving (exit at once, nothing opened);
+  (c) a shorter retry (2.2 s, 0.2 s over the window). Recommendation (a), and (b) as a follow-up if the owner
+  wants the process gone within 3 s.
+- B14 closed (lead, 2026-11-30): passed with C1 (built in the WIP); B15 ruled: single-root clauses now, root-replica
+  ones pending after A10; B13 ruled: a strata quest re-founds, A9's carry waits on it.
+- B16 (lead, information): consensus's `JoinService` reads `steady_clock::now()` itself, so A14's rate check
+  cannot inject the clock; it orders arrivals and owes delays from the burst's measured length, retrying a burst
+  too slow to owe one (5 tries). A `JoinOptions::clock` in consensus would make it exact. No action needed for A14.
+- B12 closed: the lead added the rows on master (Xapiand:260d86b20), merged here.
+- B13 (lead): A9's last clause, "a never-peered solo node joins carrying its indexes (M3)", is not built: it needs
+  strata to re-found a group from its checkpoint as a lone voter of the new cluster (M3, "strata must add this").
+  Today a founder given another cluster's token is refused `cluster`, naming both ids. Options: (a) a strata quest
+  for the re-founding, then M3 here; (b) drop carrying for the first release (join only when empty).
+  Recommendation (a), as a separate quest after this one lands.
+- Note closed: A7-A14 are criteria now (Xapiand:197d82b0b); M4's rows re-filed under A7, A8, A9.
+- B11 (lead): B9's `called_from_lib:libcrypto.so` drops TSan's happens-before through every TLS link
+  (OpenSSL's socket BIO calls `read()` from libcrypto; consensus `Connection` uses `SSL_set_rfd`). Tests now
+  order teardown by joins, but any test that orders by a reply across nodes can report falsely again.
+  Options: (a) consensus reads through its own BIO calling `recv` from instrumented code, the mirror of
+  `socket_writes` (one shape both ways; the edge returns under B9; consensus repo, outside this file set);
+  (b) keep it, tests order by joins (done at Xapiand:890be96e3); (c) a narrower suppression: not expressible
+  (`race:` matches any frame; the control's stack passes through libcrypto, the forged frames are unnamed).
+  Recommendation (a), with (b) meanwhile.
+- B9 closed (owner, 2026-11-30): built at Xapiand:967a4d25f as ruled; proof jobs in State.
+- B10 (lead, information): a true root move is not testable until M4 places root replicas (R24, R34); this
+  round's "after the root moves" is the root leader's restart.
+- B7 closed: the rows landed on master (Xapiand:71f521028), merged here; the 15th hit fixed at its cause.
+- Was B7 (lead): CI's `async_check --strict` red on 14 unclassified hits in `src/cluster/membership_root.*`, `node.*`
+  (Node's start and stop on the server's main thread: the root group's loop join, `blocking()`'s promise,
+  directory creation, the election and drain polls). Rows checked locally (`--allowlist` on a copy: unclassified 0):
+  ```
+  src/cluster/membership_root.cc	wait	thread\.join|std::promise	allow	2	the root group's own loop thread is joined, and blocking() waits on its work, from Node::start and Node::stop on the server's main thread, never on a cluster or HTTP loop (cluster R23)
+  src/cluster/membership_root.cc	file	.	allow	4	the root group's directories are made and opened by RootRecords' constructor, from Node::start on the server's main thread before any loop runs (cluster R23)
+  src/cluster/membership_root.cc	sleep	.	allow	3	open() waits for the lone voter's election (at most 2 s) and close() and ~Group for the group's last turns, from Node::start and Node::stop on the server's main thread (cluster R23)
+  src/cluster/membership_root.h	file	.	allow	1	RootRecords takes the root group's directory, opened in its constructor on the server's main thread (cluster R23)
+  src/cluster/node.cc	sleep	.	allow	2	Node::stop polls the seeds' and the transport's drain from the server's main thread, never a loop's (cluster R23)
+  src/cluster/node.cc	wait	thread\.join	allow	1	Node::stop joins the cluster's loop threads from the server's main thread, after they stopped (cluster R23)
+  src/cluster/node.h	file	.	allow	1	NodeOptions names the root group's directory, a path only (cluster R23)
+  ```
+  Options: (a) the lead adds the rows to `harness/async_allowlist.tsv`; (b) widen the file set to it.
+  Recommendation (a), as for B5.
+- B8 (lead): the cluster check's membership item. (1) `GET /` must list the directory (`nodes`: name, leader),
+  from `node_obj` in `src/server/search_views.cc`, which is the `api` task's / outside this file set; the
+  directory's members carry node, cluster port and pin, and names come from the root's records. (2) The check's
+  command starts nodes with no cluster options; `harness/cluster/run.sh check` needs a CA and per-node
+  certificates and `--node-args`/`--join-args` with the cluster options (in this file set; I can do it with (1)).
+  Options: (a) widen the file set to `src/server/search_views.cc` for `node_obj`'s `nodes` only; (b) leave it to
+  the `api` task. Recommendation (a) after B4, so read and membership go green together.
+- B6 closed (msg-3): built at Xapiand:349229200. Was: B6 (lead): the server's startup and shutdown running `cluster::Node` need `src/manager.*` and `src/opts.*`,
+  outside the file set. The hook: at startup, with a cluster port configured, build `NodeOptions` (node id and
+  cluster from the certificate, `--seed`, multicast on by default per Q7 (b), root directory
+  `<data>/.xapiand/root` on the founder) and `start()`; at shutdown `stop()` before the HTTP side drains. Its
+  certificate comes from M4's token join, so without M4 the cluster check cannot pass either way. Options:
+  (a) widen the file set to `src/manager.*` and `src/opts.*` now, wiring behind a cluster-port option with
+  certificate paths until M4; (b) wire it together with M4's token join. Recommendation (b): one wiring, no
+  interim certificate flags to remove later.
+- B4 (lead): A2's wiring. The router is built and tested (`src/cluster/write_route.*`); calling it
+  from the HTTP write path needs `src/database/handler.*` (or `src/server/*_views.cc`) to resolve a
+  write's shard to a group and call `route_write`, and `ShardEndpoint::write_document`'s propose to
+  answer `not_leader`/`unavailable` as `LocalWrites`. The lead said not to touch `handler.*`,
+  `pool.*` or `shard_group.*` unless a criterion needs it: A1 and A2 need it. Options:
+  (a) widen the file set to `src/database/handler.*`, `src/database/shard_group.*` and
+      `src/server/document_views.cc` (or wherever the write route sits) once master-rows-after-jrw lands;
+  (b) a seam master owns: one hook in `handler.cc` that a cluster build fills, the rest in `src/cluster`.
+  Recommendation: (b), a hook of a few lines plus (a) for `shard_group.*`'s leader answer, after
+  master-rows-after-jrw lands, so the two never edit the same file at once.
+- B5 closed (msg-2): the row landed on master (Xapiand:98b62425b), merged here. Was: CI's `async_check --strict` needs a row for `LeaderHints`' mutex, in
+  `harness/async_allowlist.tsv` (not in the file set). Proposed row (tab separated):
+  `src/cluster/write_route.cc	mutex	hold\(mutex_\)	allow	4	LeaderHints: O(log n) map sections
+  over at most capacity hints (find, insert and trim, erase, size), no I/O or await under the lock,
+  taken by route_write on the loops (R14)`. Options: (a) the lead adds the row; (b) widen the file set
+  to that file for the one row. Recommendation (a).
+- B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
+
+## Evidence
+
+| Criterion | Evidence |
+|---|---|
+| A1 | none yet |
+| A2 | at Xapiand:2a86e7c2e: the map from any node (placement RPC, cache, create from a non-root node, a replace at the root, join, leave, root restart): 261130-173625-724534; control 261130-173630-575134 (placement-keeps-cache). At Xapiand:b9cdd672c: shard map (placement, rf, join, leave, restart, installs): 261130-154814-db18d2; controls 261130-154832-be0776 (map-keeps-witness), 261130-154834-58aa7c (paths-raw-slash), 261130-154836-6b2dd8 (leaving-noop). Earlier, at Xapiand:d0a3ab212: routing core only (statuses, hop counts over three TLS hosts, a fake group): 261130-094104-6d4fd5; control 261130-094109-029984 (mutant/xapiand/cluster-route-redirects). Not met: the HTTP write path does not call the router (B4) |
+| A3 | none yet |
+| A4 | at Xapiand:e59cd52b2: every cluster test 261130-213538-8e3be1 (passed). At Xapiand:caeb4c610 (M4, re-filed under A7-A9 below): every cluster test 261130-210529-322ad5 (passed); controls 261130-210531-ea0a38 (socket-any-uid: socket), 261130-210533-485237 (socket-mode: socket), 261130-210535-204631 (member-any-token: resolve), 261130-210537-f03b0a (key-founds: resolve), 261130-210539-a40385 (refusal-unnamed: process three), 261130-210541-cd3afe (founder-open: process single), 261130-210543-5f1662 (log-secret: process three), 261130-210545-d0e117 (ttl-any: process tokens), 261130-210547-e2c138 (revoke-unknown-ok: process tokens). A8's multicast clause runs only on Linux CI (`cluster_process_multicast_two`). Not met: M3's carry (B13). At Xapiand:057f3a7c8 (token join core, proven; 3223fdef4 same code): 261130-200841-487cec passed, 261130-200843-53afac passed; controls failed as required: c57834, ee8a69, 922c39, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Earlier, at Xapiand:057f3a7c8 (M4 token join, its fixes, revoked): 261130-200841-487cec; controls 261130-200849-c57834 (no-state-dir), 261130-200852-ee8a69 (empty-http), 261130-200854-922c39 (any-secret), 261130-200856-d7bd34 (ignores-expiry), 261130-200858-3520f8 (ignores-uses), 261130-200901-7f9f82 (ignores-revoked), 261130-200903-155aa2 (retry-spends), 261130-200905-434895 (retry-any-key), 261130-200908-c56dd9 (malformed-unnamed). Superseded (ran before the fixes): at Xapiand:2a5129366: 261130-192536-1486dd failed (causes in Doing (9)); controls 261130-192559-661c46 (join-any-secret), 261130-192602-f3f390 (join-ignores-expiry), 261130-192604-9887d9 (join-ignores-uses), 261130-192607-ed5334 (join-retry-spends). At Xapiand:890be96e3 (teardown order): TSan rpc pair, placement, forged 261130-183021-cb5278; fails without at Xapiand:e2cd89177 261130-183002-2f2cc8 and CI run 46554746318. At Xapiand:2a86e7c2e: B9's TSan forged 20 of 20 261130-173616-c050a3; control 261130-173621-4555eb (tsan-own-race); node, server tests 261130-173625-724534. At Xapiand:b9cdd672c (server reads the loaded leaf): 261130-154817-e85d06. At Xapiand:349229200: 261130-143046-edef63 passed; controls killed (exit 8). Earlier, at Xapiand:349229200: node, server (standing now holds the root leader stopped 3 s), process (single, three) and rpc_methods: 261130-143046-edef63; controls 261130-140228-d3e099 (standing-any-answer-2), 261130-140232-9f175d (standing-no-rotate), 261130-143050-cf9e59 (server-no-start). Not met: the `cluster` check (B4, B8). Earlier, at Xapiand:baf25b9d3: multicast (three nodes, no seed), forged (another cluster's announcement and another CA's node add no member), root (records survive node 1's restart, nothing rewritten), standing (down within 2 s): 261130-130315-081641; controls 261130-130318-01f64e (multicast-no-dial), 261130-130320-472179 (root-forgets), 261130-130322-cbd06b (standing-any-answer). Not met: the `cluster` check (B6, M4). Earlier, at Xapiand:c077fd580: tests 261130-104641-5cd801 passed; all four controls killed (exit 8): 261130-104648-ee5fd4 no-fetch (form), 261130-104655-9ccea6 trust-first-use (refused), 261130-104703-100f57 no-sweep (down), 261130-104709-fc49d3 keeps-removed (retired); cluster check 261130-104804-2ab91a and no-walk 261130-104805-ae6776 red as expected. Details of that round: three nodes form from one seed, another cluster and another CA refused by name, a re-keyed certificate refused `repinned`, a killed node logged down within 2 s, a retired node refused within 2 s: 261130-104641-5cd801; controls 261130-104648-ee5fd4 (no-fetch: form), 261130-104655-9ccea6 (trust-first-use: refused), 261130-104703-100f57 (no-sweep: down), 261130-104709-fc49d3 (keeps-removed: retired). Not met: multicast, and the `cluster` check (the server does not run membership yet). The multicast formation flake (forged 5 of 20 at Xapiand:4d57be9fa): fixed at Xapiand:26860e5a7, forged x20 and crossed x5 261201-022333-469729 passed; control 261201-022335-004f2b (same-contact) failed as required (exit 8) |
+| A7 | at Xapiand:caeb4c610 (M4: plain founding with HTTP only and no datagram for 10 s, token create/list/revoke, the 0600 socket, no auth-off flag): 261130-210529-322ad5 passed (cluster_process_single, _tokens; cluster_server_socket); controls failed as required: 261130-210531-ea0a38 (socket-any-uid), 261130-210533-485237 (socket-mode), 261130-210541-cd3afe (founder-open), 261130-210545-d0e117 (ttl-any), 261130-210547-e2c138 (revoke-unknown-ok). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
+| A8 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_server_clusters: two foundings, two ids and CAs, tokens refused across, a joiner refusing another CA); the multicast clause runs on Linux CI only (`cluster_process_multicast_two`). Controls of the join core at Xapiand:057f3a7c8: 922c39 (any-secret). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
+| A10 | at Xapiand:4d786e223 (code 29005c251, root_leave_early fix): node cases x3, root_leave_early x10, root cases 261201-162654-e4078a passed (32 of 32). At Xapiand:4745fd0e0: every cluster test but root_leave_early 261201-092006-bd4954, three/leave/tokens x5 261201-092003-94323f passed; controls 2c4af2, 9872fc, ecb254, 36758d (step b), 261201-085806-e393b6 (ca-key-kept). At Xapiand:b550d2b63: founder_emptied x5 261201-100331-b4d3f1 passed; control 261201-100335-985b87 (founder-root-only) failed as required. At Xapiand:1a8ef6900: founder_emptied, leader_restart, peers, three x3 261201-103401-1d7c8e passed; control 261201-103357-3360d3 (leader-follow-reverted) failed as required; every cluster test but root_leave_early 261201-103359-f28049 failed 1 of 67 (root's settle race, Doing (24)). At Xapiand:7ef124b78: root x10 261201-105709-a12d01 passed; control 261201-105711-5e3661 (root-settle-quiet) failed as required. At Xapiand:b0bdcabc9 (pin move; the slot built consensus 901b677, journal cf2bebb, task 477a7d3, completion 834bbbd): every cluster test but root_leave_early 261201-110548-66d576 passed (67 of 67). Left: cold, cold_lagging |
+| A9 | at Xapiand:caeb4c610: 261130-210529-322ad5 passed (cluster_process_three, cluster_server_resolve); controls failed as required: 261130-210535-204631 (member-any-token), 261130-210537-f03b0a (key-founds), 261130-210539-a40385 (refusal-unnamed), 261130-210543-5f1662 (log-secret); join core controls c57834, ee8a69, d7bd34, 3520f8, 7f9f82, 155aa2, 434895, c56dd9. Not met: M3's carry (B13). Rerun at Xapiand:e59cd52b2: 261130-213538-8e3be1 (passed) |
+| A12 | at Xapiand:4d57be9fa: every cluster test 261201-000206-fc8fe5 passed; controls failed as required: 261201-000209-abb840 (leave-unchecked), 261201-000211-4233ff (down-usable), 261201-000213-84c377 (root-leavable), 261201-000215-db5f31 (unnamed), 261201-000217-c0ffbe (leaving-usable), 261201-000220-d1fe5f (retire-undrained), 261201-000222-094a0d (retired-key-rejoins), 261201-000224-255781 (remove-up), 261201-000226-eb3df2 (remove-keeps-member), 261201-000229-b6e1ae (no-marker), 261201-000231-9f7176 (data-kept), 261201-000233-ccc422 (departure-op-range). Concurrent leaves: 261201-022331-0e3e15 at Xapiand:26860e5a7 passed (every cluster test; 261201-014529-5726cc at Xapiand:fe99c2fd6 failed on the `forged` multicast-formation flake, fixed at Xapiand:26860e5a7) (every cluster test, departure_concurrent included); control 261201-012951-db42a6 (check-then-mark) failed as required. Superseded: 261201-012948-a1922a failed at build (the TermStatistics redefinition from master, fixed at Xapiand:439f0820b). Open parts as ruled (B20-B23): the moves of a drain (B4); the root handoff (A10) |
+| A11 | single-root clauses and C1 at Xapiand:1b2b000ad: 261130-230403-a0622b passed; controls all killed: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-223618-a0f88d, 261130-230405-13bc24, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230414-973fbc, 261130-230416-865425, 261130-230419-adec5f (B19: tick-paced replaces full-teardown). Root-replica clauses (20 root leader changes, cold start, root salvage) pending after A10 (B15 ruled). Cold start at Xapiand:f061947f0: every cluster test but root_leave_early 261201-120736-0178da passed; cold_lagging x5 261201-120738-19f7af failed 1 of 5 (no node admitted after the cold start: being root-caused); controls 261201-120740-aabe96 (cold-any-number), 261201-120743-8fd2a8 (cold-stale-above) and 261201-120745-0952a6 (root-ungated: the backup's root elected) failed as required |
+| A14 | at Xapiand:e59cd52b2 (code at Xapiand:10438fbb6): 261130-213538-8e3be1 passed (cluster_server_joincap, cluster_process_rejoin and every cluster test); controls failed as required: 261130-213401-d48a9d (per-source-9), 261130-213403-5d25ac (pool-65), 261130-213406-a45760 (rate-1000), 261130-213409-6f75fb (slot-30s), 261130-213412-481af5 (joins-unwired), 261130-213416-11e0ee (rejoin-fresh-key). The 8-address clause runs on Linux CI only; the 64 cap is also checked from one address with the per-address cap lifted, which pool-65 fails here |
+| A15 | round 47 at Xapiand:8cc96397c: tests 261207-060246-477623 passed; mutants failed as required (exit 1): 261207-060248-3afd61 (lt1-marker-first), 060250-0be1bb (lt1-tombstone-first), 060253-e3d495 (lt1-erase-first), 060256-363901 (lt2-reads-markers), 060259-99f54c (lt2-walks), 060302-664eff (lt3-corruption-skipped), 060305-47e64f (lt4-skips-merge); lt4-drops-tail 060308-d4dbae and c2-start-stops 060310-c61b87 queued. C1 at head (strict, founds/s, 3 runs): plain x1 270.8/259.8/270.5, plain x64 708.4/684.3/592.9, full x1 2.96/3.07/3.08, full x64 6.77/6.18/6.41; master rows 060442..060450 queued. Round 50 jobs: see Doing. Earlier: round 45 at Xapiand:8f8d3e194 (code 937d3b528, CI run 47763007394's TSan race and ASan self-wait): tests 261207-002935-22d565 passed (cluster_server_root*, test_index_delete, test_shard_group); mutant 261207-002939-bd532c r45-fetch-off-loop failed as required (root_grow_reopened); CI run 47780883759 at Xapiand:8a2259644 green on every row (TSan and ASan+UBSan unit tests included): the chore fix's proof, its ASan row red without it at 2d0bd29a8 (run 47004245979) and c9ad1bbbc (run 47763007394). at Xapiand:64cfa932b (code c4911e7fc, round 43): tests 261202-114542-bcdb3b passed (T1 with the tombstone-to-move cut, T5, T6, T7, T12, B47); mutants failed as required 261202-114549-ca21ce (t4-unfinished-at-start), 261202-114600-ce59e2 (t4-note-decides), 261202-114611-1f90b2 (t1-no-tombstone). Not met: CI (ASan test_index_delete, round 44) and the D7/D8 cases past the local tombstone row |
+| A5 | at Xapiand:4fa179c7c: plain 261121-054412-d9be07 and TSan x3 261121-085756-35e5b9 (at Xapiand:ff4098d0b, same code) green; CI green at Xapiand:ff4098d0b; control 261120-095855-16a31d (mutant/xapiand/cluster-version fails `cluster_rpc_versions`); rerun at Xapiand:ff4ca20e7 in 261121-172909-58037c. Earlier: at Xapiand:f49d0e0f7: tests 261120-104107-5a4591, fuzz 261120-104118-187dc4 (smoke) and 261120-104125-6ca616, 261120-104127-4d45de, 261120-104128-564b3a (seeds 1-3, 25 min each, no crash); at Xapiand:37f0c5a5f: ASan+UBSan 261120-095833-f98de7 green, TSan 261120-095830-2935c9 red (test race, fixed at Xapiand:a2470c24a); control 261120-095855-16a31d fails as required; at Xapiand:4fa179c7c: e6cd96 never built (wrong build dir). |
+| A6 | B31 (msg-9) at Xapiand:123c0288a: control 261201-133447-4b0b43 (port-unclaimed) failed as required on macOS, on the named-port line only (this host cannot share a port: the reactors bind without SO_REUSEPORT here); the test at the head 261201-133438-985b37 pending; the Linux run of the control is CI on quest/xapiand/cluster-b31-control. B8 at Xapiand:d9447088e: control 261201-123559-994da7 (nodes-unlisted) failed as required; tests 261201-123543-d70fb2 pending. Not met: the rest of A6 |
+
+## Tasks for other agents
+
+- For Detent (consensus, found 2026-12-01 (36), B39): a learner's first snapshot flight always fails. In
+  `Driver::install_step` the first frame reaches `SnapshotChannel::receive` before any `run_one` tick, so Begin's
+  `Receiving.active` takes the channel's `now_` of 0; the `run_one(tick)` right after sets `now_` to the steady ms
+  and its timeout check (`now_ - active >= timeout_`) closes the session, dropping the queued Accepted. The leader's
+  flight then waits `snapshot_timeout` (60 s by default) before a second flight, which works. Repro: Xapiand
+  `cluster_server_root_grow_reopened` with the root's snapshot_timeout at 60000 (voters stay 1v 2l for 20 s).
+  Fix suggestion: tick the channel (or set `now_` from the tick) before the first receive. Xapiand's root works
+  around it with a 3 s install flight.
+
+Parallel writers pay only once the strata contracts exist. Once `group-core` and
+`journal-replaces-wal` land, `shard-map` and then `search` (after `shard-map`'s contract) are the
+two worth their own agents; `migration` and `api` follow. `membership` waits on B2 and B3.
+
+## Result
+
+Not yet.
+
+## Rulings I made
+
+- R93 (round 48): the rebuild lives in replica_list.{h,cc} (`rebuild_replica_list`), the CLI in opts.cc beside
+  `token` and `node`. A damaged marker or a second path naming a listed group is left out and printed; the rebuild
+  still writes the list and exits 0 (one bad marker must not keep every other index unlisted).
+- R94 (round 48): the swap is not atomic (no portable directory exchange), so a cut between its renames leaves
+  `<dir>.old` and no list; a start refuses that (ReplicaList::Damaged, EX_DATAERR) naming the rebuild, instead of
+  making an empty list. The rebuild's walk is the one directory walk left in src/database: if Q7's no-walk extension
+  is approved, it must exempt `rebuild_replica_list` (offline, never at a start).
+- R88 (round 47): the list lives at `<journal>.replicas` (`.xapiand/groups.replicas` on a server), beside
+  `<journal>.deleted`, so each journal (tests' too) has its own list and a reserved name the pool refuses as an
+  index path. A new list is made in `<dir>.tmp` and renamed, so a crash leaves none or a whole one.
+- R89 (round 47): a start does not open a `live` entry's group row; the index's open creates it as before (L-T2:
+  no marker read, no open). `promote` (pending to live) keeps an in-memory set of owed groups, so a reopen pays no
+  list IO.
+- R90 (round 47): a checkpoint publishes covering the journal's whole sequence (the journal refuses anything
+  else), so it encodes with no lock, then takes the writer's role and merges the changes made meanwhile in one pass
+  over the slots (their paths appended); the next full encode drops unreferenced paths.
+- R91 (round 47): found makes the index's directory chain itself (after `put pending`), also on a resumed found,
+  instead of the catalog's resolve before it: L3's order, and a cut that lost `strata/` after the marker is made
+  whole again.
+- R92 (round 47): L-T1 is two sweeps: the faultfs power cut (marker-first, tombstone-first) and the kill sweep with
+  the list flushed at each step (erase-first, which needs a `files removed` step after finish_dropped). L-T3's
+  torn-tail mutant has no Xapiand site (the journal's recovery cuts the tail); only corruption-skipped is a mutant.
+
+- R87 (step 5 design): the drop note (R84) folds into the replica list's `dropping` entry (L8): one durable fact,
+  one list; `<journal>.deleted` keeps the moved files and intents. `put live` and `erase` are written unwaited (L3):
+  start checks every pending and dropping entry against its marker, so a lost one costs a marker read, never a
+  wrong keep. Lead may overturn L8: then the note stays and the list carries pending and live only.
+
+- R86 (round 45): the Chore waits for its own thread at construction instead of the task library changing
+  blocking_scheduler (its runs_here() documents "the constructing thread until a drive()"): the contract is the
+  library's, the misuse ours. A fetch hook dispatches to its loop (inline there) rather than strata calling it
+  on the loop: strata's contract names no thread for the hook. `node_of` refuses off its loop with a logic_error
+  (a TLS lookup per send), so an off-loop caller fails loudly instead of racing.
+
+- R85 (round 44): async_check's new hits get rows or notes that name them: `closed_mtx_` moved from shard_group.cc to
+  pool.cc (its row moves), a row for the `namespace fs` aliases (no call), one for the drop note's reconcile
+  (finish_drops, finish_noted, dropped_io, remove_note), the drop row's note names move_files and finish_moved,
+  main.cc's `.xapiand/journal` stat its own row, and Groups' open_mutex_ row names holds, delete_group and
+  chore(group) from the catalog's WorkPool chores and the start's reconcile; shard_group.cc rows whose hits left
+  (thread.join, sleep_for, the moved fs rows) go. index_delete.cc's two shrunk rows are outside the set: left.
+
+- R83 (round 43, D8): a tombstone alone lets start finish the drop's steps (move, rows, files) without the root's
+  scan: the crash table's tombstone row ("never opens; finishes the steps"), and the tombstone is written only
+  after the drop is decided (today after the root erased the record). The tombstone's removal still follows the
+  files, as built, until D7's scan gates it. Lead may overturn: then start keeps the tombstone and files until a
+  scan answers, and the index stays not_available meanwhile.
+- R84 (round 43): start finds a half-dropped index from a note in `<journal>.deleted`, not from a walk (no-walk)
+  or the root (the record is erased first). One small file per drop in flight; it also lets start remove the
+  tombstone. A torn note (no newline; with the note synced before the tombstone, only where a sync persists
+  nothing, D177's macOS plain flush) is logged and left: its tombstoned index stays not_available. Not chosen: the delete intent (a pool drop without index_delete::run, T1's, has none; its path
+  needs the shard keys' markers) and the open finishing the drop (a marker read on every cold open).
+- R76 (D6, round 39): start does not yet store every marked replica: at rf 1 no peer sends a frame, and the walk
+  over millions of markers at start wants its cost measured with step 5's replicas. Open groups are stored at open
+  and stay stored when closed. Lead may overturn: it is `Groups::keep` over the pool's index walk.
+- R77 (D6, round 39): the pool installs no wake hook yet: a wake needs group -> path, and a per-group path in memory
+  breaks N1's budget. Groups calls `on_wake(group)`; step 5 picks the lookup (recommendation: an on-disk index
+  written at found, or the root record's path for replicated groups, which are the only ones peers send to).
+- R78 (round 39): a group no record names (node-local index, no root, or a record naming another node) is this
+  node's own: id with the top bit set, cluster XLOCAL, member 1. The last case keeps today's local copy until step 5
+  routes writes.
+- R79 (round 39): the closed records (consensus's closed state, a reopen without election) stay in memory in the
+  pool for groups closed in this process, as ShardGroups kept them; not part of T12's stored set.
+- R80 (round 39): the strays move (directories found inside `.xapiand/journal`) went with ShardGroups; no release
+  wrote that layout. Groups keeps `engine::strata::posix_io_options()` for its host; the root's records' own
+  `FlushMode::full` (B41 Q2) is not changed here.
+- R81 (round 39): a TLS-off build no longer links (the pool calls cluster::Groups); D189 removes that build
+  (task tls-required, not merged yet).
+- B55 (lead, Xapiand:e4a856e23), on R82 and the half-dropped index: R82 stands (an empty `.xapiand/groups` opens
+  no group). The half-dropped index goes to step 4's start reconcile, which finishes the drop; T1's sweep extends
+  to that cut, with its mutant (Next for step 3, item 5).
+- R82 (round 42): "the copy opens no journal host" means the host's open (turn logs, the delay before a hello),
+  not the directory: `set_groups` makes it empty at start for J1b's identity, as set_journal made
+  `.xapiand/journal`. The admission and leader_changes copies check the directory holds nothing. Not chosen: a
+  pool that makes no directory, which needs J1b's another-spelling refusal for a journal not yet created (a
+  symlink to it, a case-folded name). Lead may overturn: then the pool resolves the journal's identity at each
+  miss and J1b's test spells a journal that does not exist yet.
+
+- R73 (D1, round 38): the manager owns `Groups`, but its host does not open at construction. M7's process tests
+  (A11: "the copy opens no journal host", test_cluster_process.py:976 and :1051) require a refused copy to create
+  no `.xapiand/groups`, and B46 keeps a8299fc43's open-at-membership. One path: `Groups::open()`, from the Node at
+  membership or from the first hosted group. Step 3's start (D6: store every marked replica, open none) fits it.
+- R74 (D2/N2, round 38): the refusal keys on strata's fence plus a host row for group 1, not on "the host holds
+  group 1" alone: from step 3 a shard group is group 1 (placement's first id), so a bare group-1 check would refuse
+  every node holding the first index. A crash between the root's incarnation file and its group row leaves records
+  without state, which strata does not fence, so it is not refused.
+- R75 (T6's mutant, round 38): "a Node-owned host" is modelled as Node::stop also stopping the Groups (the host's
+  lifetime ends with the Node, as before D1). T6 exits 1 at once when the host closed with the Node, since the
+  stand-in cannot be closed after.
+
+- B42 (Xapiand:a8299fc43): a hosting node opens its journal host in the background once it is a member, not at its
+  first hosted group. M7's rule is "nothing opened before admission"; it still holds (admitted, or listed without
+  admission). Cost: each hosting member writes its turn-log segments once at admission, which every member of a
+  cluster of three or more needs anyway (the root's replicas, B38's shard groups).
+- R69 (B35 (a)): the pool records an index with one shard at rf 1 (`ShardMap::record_index`); the record names the
+  path, and B4's write path places its shards from the settings. Node-local indexes (a `.` segment) are never
+  recorded. Order: directory, then record (a kill between is healed by (d) at the next start); delete: record, then
+  files (the intent reruns both).
+- R70 (B35 (b)): an expansion's work bound counts the recorded names read (cap + 1 asked per prefix, 400 past the
+  cap), the "index names" work; the root answers at most `limit` paths so an RPC answer is bounded. Prefixes that
+  extend another's are not read again.
+- R71 (B35 (d)): registration runs at every start, before the HTTP listeners: one `paths("")` read and a create for
+  each index on disk without a record, so it costs one read when nothing is missing; root silent 30 s: logged, the
+  node serves, the next start registers.
+- R72 (B35 (a)): a closed founder runs a `Node` with no cluster port (A7's "binds only the HTTP port", no datagram)
+  so the root exists on every node; the first token swaps it for an open one.
+
+- R68 (lead's design check of "Whom a node asks", 2026-12-01, approved with C1): (1) every "asked at once"
+  is a hurried ask through `hurry` alone, at most two a tick across every row (the seed's first keepalive moves
+  into it); test `leaders_crossed`. (2) The check: `nobody` IS reachable with members known (a replica that stops
+  leading, e.g. a removed leader with no seed; an answer of none from the only other member), so its tick takes
+  members and seeds by turns, members first. That row replaces fix (a)'s step-down special case: the step-down
+  leaves `nobody`, whose row runs in the same tick. Two joiners that found each other still reach the seeds every
+  other tick.
+
+- R67 (B8): `nodes` is a snapshot published by the home loop, not a hop to it: a GET / never waits on a cluster
+  loop, and no handler can be stranded on a stopped node's io_context (the manager stops and drops the server
+  before the HTTP side drains). The view's `leader` is the root leader this node knows (membership's), so the
+  checklist's "all agree on one leader" reads each node's own view. Names ride the directory answer rather than
+  a second lookup at the root leader.
+
+- R66 (A10 step c, cold): whether a root leader exists is membership's view (a root leader answered within the
+  suspect window: `standing`), never the replica's Driver: consensus keeps a dead leader's id until an election
+  succeeds and a closed record reopens naming it. A boot sends `cold` before its admission or while no leader
+  answers it; a follower answers from its applied copy only while its standing is not `up`; the leader answers
+  from its records, `wait` while another admitted boot of that node is heard. The gate passes a peer on this end's
+  own judgment (a `cold` it accepted, or the directory's admitted boot), not on the peer having accepted this node
+  (Next's "either end"): that the peer accepted us says nothing about the peer, and a stale backup's answer could
+  open its own frames. The table's row already said "this voter accepted". So two voters with one lagging copy
+  elect only with the third (cold_lagging starts node1 last).
+
+- R64 (B4, msg-5): the pin move also moves task (477a7d3), completion (834bbbd) and allocators (51da477) to the
+  pins consensus 901b677 and journal cf2bebb build with, since our earlier declarations win over theirs; faultlab
+  and reactor stay (tests-only there).
+- R65 (A10): `Cluster::settled()` waits for the event (every node applied the root's member list), not a quiet
+  second; its only caller is `root`.
+- R62 (A11, leader_changes): the hot copy is of the node holding no root replica, so the test isolates the
+  election's heard rule; a root voter's hot copy opens its replica before admission (the table's "start with
+  `.xapiand/root`" row), which is `cold`'s case. The copy's 3 s bound cannot hold from its start across a leader
+  kill (the election and the discovery come first); A11's 3 s stays measured in `admission` (stable leader), and
+  leader_changes' bound is to be restated when it is registered.
+- R63 (A10, A11): the membership asks the next member at the first missed keepalive, not the second (the design
+  table's "asks the next member at each missed keepalive"); a slow live leader costs one extra RPC, since the
+  member answers the same leader.
+- R60 (A10, A12): the concurrent-leave guard's test at three voters is `cluster_server_departure_voters` in process
+  (test_cluster_node's Cluster with replicas), not test_shard_map's harness; its control is `check-then-mark`.
+  `committed-view` cannot fail it: each prepare runs after a read index covering the previous commit, so the pending
+  list is empty in practice. The pending view stays as the guard for a read index that does not (B24's table row
+  amended in the note).
+- R61 (A10 step c): `peers` lists the other members only (never this node's own address) and is rewritten only when
+  the list changes; a failed save is retried at the next directory. The process test keeps each node's cluster port
+  across its restart (a saved address names a port).
+- R59 (A10 step a fix, A11): the journal host opens with the first hosted group, not at `Node::start`. Cause of
+  step (a)'s admission failures: the host's open (120-640 ms measured) sat before the first hello, pushing the hot
+  copy's exit past 3 s under load, and the copy opened a group's journal (A11: "opens no group"). A node with a
+  saved root replica still opens it before serving; whether a hot copy of a root voter may (cold start) is step (c)'s
+  `cold_check`.
+- R57 (A10 step a): `Groups`' journal is `.xapiand/groups`, not B24's `.xapiand/journal`: that directory is the local
+  write path's own journal host (`JOURNAL_DIRECTORY`, src/database/shard_group.h), and two hosts cannot lock one
+  directory (the process tests failed `lock journal directory`). B4 merges them when shard groups move onto `Groups`.
+- R58 (A10 step a): one chore thread per `Groups` for every hosted group's apply and checkpoints (the root alone
+  today); B4 decides whether shard groups need a pool.
+
+- 2026-12-01: master's engine::TermStatistics (shard.h, one shard, 32-bit df) and the search's per-index sums stay two
+  types: the sums are 64-bit since they can pass one shard's doccount. Mine is renamed `IndexTermStatistics`; shard.h is
+  outside this file set. Unifying (shard.h's df to 64 bits) is the lead's call if wanted.
+
+- R53 (A12): a retired node's record stays `retired` (strata's `remove_node` is not used): its id and pin are
+  never reused, and a join by its key is refused `retired` before any token check.
+- R54 (A12): the leaving node saves its marker before it asks `retire`, and exits once the marker is saved
+  whether or not the answer arrives (its pin may be dropped first); the leader retires a leaving, drained node
+  once it is down, so either order ends retired. A crash before the marker leaves it leaving, resumed at the
+  next admission.
+- R55 (A12): `node remove` needs `--force` for any node not `down` in the leader's table (suspect included).
+  `up` in the root command means that.
+- R56 (A12): the data directory is emptied by the manager after its join (indexes closed), everything but
+  `.xapiand/cluster/retired`; a crash before that leaves the data and the marker, and the marker alone
+  decides a restart.
+
+- R51 (B17): the offer's save runs on one writer thread the Node owns, not a WorkPool worker: the cluster
+  libraries and their tests link no WorkPool (it brings the server's trace header and objects), and one 20-byte
+  rename per start or hour needs no pool. Same property the ruling asks: no file write on a loop.
+- R52 (B18): the retry's end is asked for by a keepalive exactly 2.5 s after the first refusal, not at the next
+  tick, so the exit lands at ~2.55 s instead of up to 3.0 s plus teardown; the boot still ends only on a
+  `duplicate` answer at least 2.5 s after the first, so a supervisor's restart is never ended by the timer.
+
+- R48 (A11): a member passes a hello whose directory version is newer than its own and starts a fetch, instead
+  of refusing it until fetched (B14's table said "fetching first"): the newcomer's own dials check members
+  newer than itself, and a refusal cuts the link it would fetch over (node 2 was never admitted that way). A
+  replaced boot reaching a member still behind is ended by the leader's answer to its next keepalive (C1).
+  Table row and note updated.
+- R49 (A11): timing clauses rest on unit cases with an injected clock (`retry`, `duplicate`); the process case
+  orders events (log lines, the admission file, SIGSTOP/SIGCONT) and only reports the copy's measured exit.
+- R50 (A11): a clean stop's `release` (B14's table) is not built this round: no single-root clause needs it (a
+  restart within 2 s of a clean stop waits out the window as a killed one does); it goes with A12's leave.
+
+- R47 (A11): the admission step rides the keepalive to the root leader (its `admitting` flag and number, the
+  answer's outcome), not a method of its own: the keepalive already finds the leader with one redirect and carries
+  the boot, and C1's `duplicate` arrives on the same answer. One exchange, no relay to duplicate.
+
+- R44 (A14): the join pool's values live in Xapiand (`join_limits()`), equal to consensus's defaults, so the caps
+  are named where the node is configured and a wiring mutant can fail them; the test checks each by what joiners
+  get, never the options' values.
+- R45 (A14): "killed after the root commits" is tested by cutting the killed joiner's directory back to the key
+  alone, the exact state such a kill leaves, instead of timing a kill against the commit, which races the answer.
+- R46 (A11): the admission wiring is a state machine across the root, keepalives and hellos; its lifecycle table
+  goes to the lead's design check before code, as the rules ask of a new mechanism's state machine.
+
+- R40 (M4): the membership routes are not routes of the HTTP server at all; it answers GET and DELETE 404 and POST
+  405 (its method check comes first). The test accepts 404 or 405 with no token in the body: no HTTP path reaches them.
+- R41 (M4): a token join dials `--seed` only; multicast stays a member's seed source (Q7 (b)). A token with no seed
+  is refused at once naming the cluster ("no seed to ask"), never founding.
+- R42 (M4): a founder opens its cluster port at its first `token create` and at every start after (the `open`
+  marker in the state directory); a joined node always opens it. `token create` on a node that does not lead the
+  root answers 503 naming the leader (no relay until root replicas exist, B10).
+- R43 (M4): `token create` prints `XAPIAND_TOKEN=<token> xapiand --seed HOST:PORT`, the environment form, since
+  other local users can read arguments; the token is printed once and only there.
+
+- R36: a node record lists its HTTP address only when it has one (strata's node record refuses an empty address);
+  readers take `addresses[0]` as the cluster port, so the order is unchanged. The state directory a founding
+  writes is made by `found_cluster`, as consensus's `Joined::save` makes a joiner's.
+- R37: the retry path stays as built (a recorded key pin answers its node without the token): only that key's
+  holder can pass the issuer's CSR check, and a different key with a spent token is refused `used` (the test's
+  `fourth`; control retry-any-key).
+
+- R30 (B9): the suppression is `called_from_lib:libcrypto.so` as the owner wrote it, and `libcrypto.*.dylib` under
+  `__APPLE__` so the local TSan jobs load it too (same library, macOS's file name). It compiles only under TSan
+  (`__SANITIZE_THREAD__` or `__has_feature(thread_sanitizer)`), into every `xapiand_cluster_test_*` binary.
+  Caveat: macOS's TSan defaults `ignore_noninstrumented_modules=1`, which already ignores libcrypto's
+  intercepted calls there, so the local 20-of-20 shows no regression; CI's Linux TSan is where the race was.
+- R31: the root epoch is the root group's applied index at the leader's last read (every root command moves
+  it, an election's entry too); a node takes it only from the root leader's own keepalive answer and drops its
+  whole placement cache on any change (`!=`, not `>`). Absent indexes and path lists are never cached.
+- R32: the placement cache holds at most 65,536 records (about 100 bytes each at rf 3: under 8 MiB); a miss
+  is one RPC. A node asks the leader membership knows and follows one `not_leader` redirect (D8's bound).
+- R33: `ShardMap` replaces `RootShardMap`: one type on every node, reading the records at the root leader and
+  asking it elsewhere.
+- R36 (M4): the cluster record (CA certificate and key, tokens) is the root directory record's `attributes`, strata's
+  slot for it (M1, M8); tokens keep the secret's SHA-256, expiry, a `limited` flag with uses left, `revoked` and when
+  they died; at most 1,024 kept, dead ones dropped a day after they died, at a mint (a joiner holding one hears why).
+- R37 (M4): the founder also saves `ca.key` (0600) in its identity directory and hands the record to `Node` as
+  `founding`; `Joins` writes it once the root leads (a no-op once a CA is held), so a crash before that write loses no
+  CA. Removing `ca.key` from the founder's disk is M8's.
+- R38 (M4): an admitted id is at least 2: node 1 is the founder's, which may not have recorded itself yet.
+- R39 (M4): a wrong secret answers consensus's `token` fault; `expired`, `revoked` and `used` answer `refused` with
+  that reason (consensus's faults name no expiry); the joiner exits naming both.
+- R35: B9's rpc teardown reports are (b), TSan's lost socket edge, not a product lifetime bug; fixed in the
+  tests' teardown order (Pair stops its hosts first; test_placement's Loop outlives the nodes), the suppression
+  unchanged (narrowing is B11). No mutant branch: CI does not run mutant/**; runs 46539979540 and 46554746318
+  are the A/B.
+- R34: "after the root moves" is tested as the root leader's restart (node 1 stopped, then started): the root
+  is a lone voter on node 1 until M4 places its replicas (R24), so it cannot move to another node yet. The
+  client follows whatever leader membership names, and the epoch moves on the new term's entry.
+
+- R27: a create of an existing index path answers the record it has, whatever shards and rf it asks: two
+  nodes creating one index on first write agree on one placement. Reads answer only at the root leader after
+  its read barrier; elsewhere they answer none (the RPC and cache are Next 2).
+- R28: a shard's group is founded by its recorded voters with one configuration id per incarnation (`G`, the
+  group id, the incarnation's low 56 bits); learners and witnesses open as joiners and are added by
+  placement-repair's membership change, since consensus admits a new member only as a learner.
+- R29: `paths(prefix)` answers string-prefix matches sorted as strings (`twitter`, `twitter-a`, `twitter/user`),
+  as `StaticShardMap` did, not the records' key order.
+
+- R23: Node's start and stop block the calling thread (the root's election, drains, loop joins) and run on the
+  server's main thread only, before the loop and in `join()`; the async check's rows say so (B7).
+- R24: until the token join places the root's replicas, the node whose certificate names id 1 holds the root
+  group (a lone voter in `.xapiand/root`): ids come from the root's counter (M1), so 1 is the founder's; nodes
+  2 and up join through `--seed` or multicast. The cluster id is the URI's 32 hex digits (M1's 16-byte id);
+  any other URI is refused at start (`EX_CONFIG`), naming it.
+- R25: cluster events log at forced notice (as the listening lines), so a default-verbosity server shows joins,
+  directory versions and `down`.
+- R26: the cluster port binds `--bind-address`, else the detected node address, which it also reports; one
+  address for both until a separate advertise address is needed.
+
+- R19: the root group is a lone voter on the node given a root directory, its own journal host (not the shards'
+  `ShardGroups`, which is `src/database`'s), syncing in `FlushMode::full`: node records are rare and are the
+  cluster's identity. A node record's addresses are the cluster port, then the HTTP port; the directory record's
+  strata version is the directory's version; `retired` nodes are no members. A known node is updated in place;
+  a retired one refused; an unchanged one skipped (no write).
+- R20: a node's own liveness counts only the root leader's answers (an answer whose leader is the answering
+  node): every member answers keepalives, so another member's answer naming a dead leader proves nothing.
+  `up` to `down` always passes `suspect`.
+- R21: another CA's node announced by multicast is refused `tls`, not `unpinned`: the transport's handshake
+  verifies the chain against the cluster CA before the pins see it (as `test_node refused` already shows).
+- R22: `tests/cluster`'s server library sets `COMPRESSORS_EXCEPTION_HEADER="msgpack_exception.h"`: strata
+  pulls compressors, whose own and Xapiand's exception headers both clash with msgpack's located exceptions;
+  msgpack's is the same `Error` and `THROW`. The directory drops the root's compressors definition with R8's two.
+
+- R16: under D149, a node with a CA-signed certificate joins by its first keepalive: the root leader
+  records it (cluster port, the pin its first join recorded) and every node pins it from the
+  directory (M5), so only the node it first contacts trusts the CA alone. The token exchange (M4)
+  replaces how a node gets its certificate, not this path. The keepalive's node is the caller's
+  certificate's, never the body's; the reported cluster port is trusted (trusted-cluster model).
+- R17: every node answers `keepalive` and `directory` from what it applied, so any member names the
+  leader; a missed keepalive to the leader, `suspect_after` (2) times, moves to the next member in the
+  directory, then the seeds. The directory answer is whole (not changes since), at most 16 MiB: about
+  200,000 members at 80 bytes each; changes-since waits for the root's records.
+- R18: a directory pin that differs from the one recorded here wins: the node is removed and admitted
+  again with the directory's pin (M5).
+
+- R15: `tests/cluster` sets `CMAKE_NO_SYSTEM_FROM_IMPORTED`: on this host the compiler adds
+  `-I/usr/local/include` (Homebrew's OpenSSL 4.1 headers) ahead of every `-isystem`, so OpenSSL::SSL's
+  3.6 headers lost and consensus's `admission.h` called `ASN1_STRING_get_length` (4.1 only), which
+  libcrypto 3.6 lacks. Hazard for the lead, not this quest's: master's `XAPIAND_OBJ` compiles its TLS
+  code against the same 4.1 headers while linking 3.6 on this host; it links today only because it
+  calls nothing version-gated.
+
+- R13: one consensus in the build, strata's pin (consensus:6e1122cc), replacing this branch's
+  consensus:e1f249d declaration (which came after strata's and was ignored). `CONSENSUS_TRANSPORT` is set
+  before `FetchContent_MakeAvailable(prospect)`, and reactor's declaration moved ahead of it, so
+  consensus's own reactor pin (ab69cf26) never wins over Xapiand's (886131ba). The branch's completion
+  and journal pins are dropped for master's newer ones; strata sets `COMPLETION_TASK`.
+- R14: the router counts attempts, not redirects: two at most, whether the first miss is a redirect or
+  a node that never started the call (no connection, expired, drained, overloaded), which tries the
+  record's next replica up. A node already asked is never asked again. `unavailable` and
+  `unknown_group` answer 503 with no second attempt (an election cannot fix them within one hop). A
+  failure after the server may have run is never resent (504, `unknown_outcome`). Every 503 carries
+  Retry-After 1 s, the minimum election timeout. The hint table drops its lowest group when full
+  (a dropped hint costs one redirect), rather than an LRU, since hints are an optimization.
+
+- R12: membership's admission and liveness are built ahead of their wiring as pure code (no
+  transport, no msgpack, their own static library), so they are tested now and the wiring only
+  calls them. Timing: `suspect` at two silent 500 ms intervals and `down` at three (D6's "500 ms x
+  3 misses"), so a 250 ms sweep logs `down` within 2 s (A4). The largest u64 number is `stale`
+  (no offer above it). The admission control is an inverted job (`! ctest`), since `--fails-without`
+  needs a criterion and M7's (A11) is not in the quest's A1-A6.
+
+- R11: the cluster-check and no-walk reds are not this quest's code to fix now (the first is the
+  check's command, outside the file set; the second is task `search`); the master merge is a plain
+  `git merge master`, not `campaign land --merge-main`, which may land.
+
+- R3: application failures ride the lane's `Error` frame (code 256 + Status, text), never a
+  response body, so a stream that fails midway and one refused up front look the same to the
+  caller; `not_leader`'s hint and `version_refused`'s range are decimal text.
+- R4: an envelope is at most 16 MiB (Xapiand's largest buffered body, `search_service.h`);
+  bodies and blobs are payloads, streamed, so the bound never caps a document.
+- R5: `forward_write` and `get` relay the HTTP request itself (`Relayed`/`Answer`), so the
+  serving node runs the handler a local request runs and `hops` carries D8's bound.
+- R6: payload bytes that arrive before a handler sets its sink stay unconsumed, holding the
+  caller's credit instead of extra memory.
+
+- R1: the shard RPC carries its own version in every call's header (u16, the range `[1, 1]` now)
+  instead of riding the lane's hello version (`Link::rpc`), which selects the lane's frame magic
+  and is consensus's. A call outside the server's range is answered `version_refused` with the
+  server's range, which the client names `PeerVersionRefused`.
+- R2: method ids are `0x58530000 + n` ("XS"), so other users of the same host transport
+  (consensus's own methods, Detent's fetch) never collide with Xapiand's.
+- R7: completion is pinned in Xapiand too (d8b538c67, newer than strata's e49f288): journal 9e11713ed
+  needs it, and its `completion::task` needs `COMPLETION_TASK` on before strata makes completion
+  available, so the root sets it. journal is declared with no Xapiand include site, so
+  `harness/pins_check.py` A1 now also lists journal (varint was already listed); the lead may
+  prefer journal declared by strata at its next pin and the declaration dropped then.
+- R8: `tests/cluster/CMakeLists.txt` drops the root's `MSGPACK_EXCEPTION_HEADER` and
+  `RAPIDJSON_PARSE_DEFAULT_FLAGS` definitions in its directory, so the cluster code builds against
+  `msgpack::msgpack` exactly as the library ships it (the build that was green standalone); linking
+  `XAPIAND_OBJ` instead would pull the whole server into a decoder fuzz target.
+- R9: the fuzz target adds `-fno-sanitize-recover=all` to the other targets' flags, so a UBSan
+  report stops the run and leaves a crash file. Its oracle: a decoder returns a value whose
+  re-encoding decodes to the same value, or throws `Malformed` (MsgPack-holding messages are
+  re-decoded only: NaN never equals itself).
+- R10: the hour is three 25-minute runs (75 minutes, seeds 1 to 3) behind a 60-second smoke: a
+  light fuzz job is capped at 30 minutes including the run.

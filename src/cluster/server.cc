@@ -1,0 +1,617 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+#include "cluster/server.h"
+
+#include <algorithm>    // for std::count, std::find_if
+#include <atomic>       // for std::atomic
+#include <condition_variable>  // for std::condition_variable
+#include <mutex>        // for std::mutex
+#include <shared_mutex> // for std::shared_mutex
+#include <charconv>     // for std::from_chars
+#include <ctime>        // for gmtime_r, strftime
+#include <cstdio>       // for std::fputs
+#include <fstream>      // for std::ofstream
+#include <stdexcept>    // for std::runtime_error
+#include <string_view>  // for std::string_view
+#include <utility>      // for std::move
+
+#include <unistd.h>  // for geteuid, chdir
+
+#include <openssl/ssl.h>
+
+#include "cluster/control.h"   // for ControlSocket
+#include "cluster/identity.h"  // for resolve_identity
+#include "cluster/node.h"      // for Node
+
+namespace cluster {
+
+namespace {
+
+// "HOST[:PORT]" (an IPv6 host bare or in brackets) as host:port, the port defaulting to 9880.
+PeerAddress seed_address(const std::string& seed) {
+	std::string full = seed;
+	const auto colons = std::count(seed.begin(), seed.end(), ':');
+	if (!seed.empty() && seed.front() == '[') {
+		if (seed.find("]:") == std::string::npos)
+			full += ":" + std::to_string(default_cluster_port);
+	} else if (colons == 0) {
+		full += ":" + std::to_string(default_cluster_port);
+	} else if (colons > 1) {
+		full = "[" + seed + "]:" + std::to_string(default_cluster_port);
+	}
+	auto address = membership::parse_peer(full);
+	if (!address)
+		throw std::runtime_error("cluster: --seed " + seed + " is not HOST[:PORT]");
+	return *address;
+}
+
+std::string level_text(membership::Liveness l) { return membership::name(l); }
+
+std::int64_t now_ms() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string utc(std::int64_t ms) {
+	if (!ms)
+		return "never";
+	const std::time_t t = static_cast<std::time_t>(ms / 1000);
+	std::tm tm{};
+	gmtime_r(&t, &tm);
+	char out[32];
+	std::strftime(out, sizeof(out), "%Y-%m-%dT%H:%M:%SZ", &tm);
+	return out;
+}
+
+// `never`, or digits and a unit (s, m, h, d) as a token's lifetime; nullopt in `ok` when invalid.
+std::optional<std::chrono::milliseconds> parse_ttl(std::string_view text, bool& ok) {
+	ok = true;
+	if (text == "never")
+		return std::nullopt;
+	std::uint64_t n = 0;
+	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), n);
+	const std::string_view unit(end, static_cast<std::size_t>(text.data() + text.size() - end));
+	const std::uint64_t scale = unit == "s" ? 1000 : unit == "m" ? 60'000 : unit == "h" ? 3'600'000 : unit == "d" ? 86'400'000 : 0;
+	if (error != std::errc{} || end == text.data() || !scale || !n || n > (std::uint64_t(1) << 40) / scale) {
+		ok = false;
+		return std::nullopt;
+	}
+	return std::chrono::milliseconds(n * scale);
+}
+
+const char* token_state(const JoinTokenRecord& t, std::int64_t now) {
+	if (t.revoked)
+		return "revoked";
+	if (t.limited && !t.uses)
+		return "used";
+	if (t.expires && t.expires <= now)
+		return "expired";
+	return "live";
+}
+
+} // namespace
+
+struct Server::Impl {
+	ServerOptions options;
+	NodeIdentity identity;
+	std::filesystem::path state;
+	// The node: closed (no cluster port, the root a lone voter here) for a founder before its first
+	// token, then replaced by an open one under `swap`'s exclusive hold.
+	std::unique_ptr<Node> cluster;
+	std::shared_mutex swap;
+	std::atomic<Node*> running{nullptr};  // the open node, once it serves its cluster port
+	// M7: the boot's admission outcome, set on the home loop and awaited by start().
+	std::mutex admission_mutex;
+	std::condition_variable admission_changed;
+	std::optional<membership::AdmissionOutcome> admission;
+	std::unique_ptr<ControlSocket> control;
+	bool started = false;
+	// M6: `node leave` callers waiting for this node's retirement, answered once; the list is the
+	// home loop's (the leave's answer and on_retired both run there).
+	struct Waiter {
+		std::atomic<bool> answered{false};
+		std::function<void(ControlAnswer)> done;
+	};
+	std::vector<std::shared_ptr<Waiter>> leaving;
+
+	void log(ServerOptions::Level level, const std::string& line) const {
+		if (options.log)
+			options.log(level, line);
+	}
+
+	// Binds the cluster port: a joined node, or a founder once a token was made; a `closed` node
+	// binds none and announces nothing.
+	void make_node(bool closed = false) {
+		NodeOptions n;
+		n.node = identity.node;
+		n.cluster = identity.cluster;
+		n.tls = identity.tls;
+		n.bind = options.bind;
+		n.port = options.port;
+		n.closed = closed;
+		n.name = options.name;
+		n.http = options.http;
+		for (const auto& s : options.seeds)
+			n.seeds.push_back(seed_address(s));
+		if (options.multicast && !closed)
+			n.multicast = SeedOptions{};
+		n.root = options.root;  // a replica while the root names this node (A10)
+		n.founding = founder_record(state, options.cluster);
+		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
+		n.boot = options.boot;
+		n.state = state;
+		n.replicas = [this] { return replicas.load(); };
+		try {
+			cluster = std::make_unique<Node>(*options.groups, std::move(n));
+		} catch (const std::exception& e) {
+			throw std::runtime_error(std::string("cluster: the cluster port ") + options.bind + ":" + std::to_string(options.port) + ": " + e.what());
+		}
+		auto& c = *cluster;
+		auto out = options.log;
+		const auto self = identity.node;
+		c.on_transition = [out](const membership::Transition& t) {
+			if (out)
+				out(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
+					"cluster: node " + std::to_string(t.node) + " " + level_text(t.from) + " -> " + level_text(t.to));
+		};
+		c.on_standing = [out, self](const membership::Transition& t) {
+			if (out)
+				out(t.to == membership::Liveness::up ? ServerOptions::Level::notice : ServerOptions::Level::warning,
+					"cluster: this node (" + std::to_string(self) + ") " + level_text(t.from) + " -> " + level_text(t.to));
+		};
+		c.on_refused = [out](const membership::Refusal& r) {
+			if (out)
+				out(ServerOptions::Level::warning, "cluster: seed " + r.seed.host + ":" + std::to_string(r.seed.port) + " refused (" + r.reason + "): " + r.text);
+		};
+		c.on_boot_refused = [out](NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here) {
+			if (out)
+				out(ServerOptions::Level::warning, here ? "cluster: boot check refused node " + std::to_string(peer) + " boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason))
+														: "cluster: node " + std::to_string(peer) + " refused this boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason)));
+		};
+		c.on_directory = [out](std::uint64_t version, std::size_t members) {
+			if (out)
+				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");
+		};
+		c.on_members = [members = options.on_members, &c] {
+			if (!members)
+				return;
+			std::vector<ServerMember> out;
+			const auto leader = c.membership().leader();
+			const auto root = c.membership().root_members();
+			for (const auto& [node, m] : c.membership().directory()) {
+				const auto r = std::find_if(root.begin(), root.end(), [node = node](const rpc::RootMember& x) { return x.node == node; });
+				// The role as consensus's MemberRole numbers it: voter, learner, witness.
+				const char* role = r == root.end() ? "" : r->role == 0 ? "voter" : r->role == 1 ? "learner" : "witness";
+				out.push_back({node, m.name, c.closed() ? std::string() : m.peer, node == leader, role});
+			}
+			members(std::move(out));
+		};
+		n_admission(c);
+		c.on_retired = [this] {
+			const auto line = "node " + std::to_string(identity.node) + " left cluster " + hex(identity.cluster) +
+							  ": it stops and deletes its data; a restart exits `retired`\n";
+			std::vector<std::shared_ptr<Waiter>> waiting;
+			waiting.swap(leaving);
+			for (auto& w : waiting)
+				if (!w->answered.exchange(true))
+					w->done({200, line});
+			log(ServerOptions::Level::warning, "cluster: " + line.substr(0, line.size() - 1));
+			if (options.on_retired)
+				options.on_retired();
+		};
+		c.on_multicast_unavailable = [out](const std::string& why) {
+			if (out)
+				out(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
+		};
+	}
+
+	// The refusal's line: what happened and what to do (M7).
+	std::string refusal(membership::AdmissionOutcome a) const {
+		const auto node = std::to_string(identity.node);
+		if (a == membership::AdmissionOutcome::stale)
+			return "cluster: refused: stale: this directory is an older copy of node " + node + " (a backup or a copy that lost to a newer one); empty " +
+				   state.string() + " and run with a token to join as a new node";
+		return "cluster: refused: duplicate: another process runs node " + node + " of cluster " + hex(identity.cluster) + "; stop one of them";
+	}
+
+	void n_admission(Node& c) {
+		c.on_admission = [this](membership::AdmissionOutcome a, std::uint64_t number) {
+			bool ran;
+			{
+				std::lock_guard hold(admission_mutex);
+				ran = admission == membership::AdmissionOutcome::admitted;
+				if (!ran)
+					admission = a;
+			}
+			admission_changed.notify_all();
+			if (a == membership::AdmissionOutcome::admitted)
+				log(ServerOptions::Level::notice, "cluster: admitted node " + std::to_string(identity.node) + " (admission " + std::to_string(number) + ")");
+			else if (ran) {
+				log(ServerOptions::Level::warning, refusal(a));
+				if (options.on_refused)
+					options.on_refused(refusal(a));
+			}
+		};
+	}
+
+	// Waits for this boot's admission: groups open only once admitted; a refusal throws naming it.
+	void admitted() {
+		std::unique_lock hold(admission_mutex);
+		while (!admission) {
+			if (options.stopping && options.stopping())
+				throw std::runtime_error("cluster: stopped while waiting for admission");
+			admission_changed.wait_for(hold, std::chrono::milliseconds(100));
+		}
+		if (*admission != membership::AdmissionOutcome::admitted)
+			throw AdmissionRefused(refusal(*admission));
+	}
+
+	void start_node() {
+		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
+		cluster->start();
+		admitted();
+		if (cluster->closed()) {
+			log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " holds the root records, its cluster port closed");
+			return;
+		}
+		running = cluster.get();
+		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " of cluster " + hex(identity.cluster) +
+											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");
+	}
+
+	// Runs `f` at the root leader, on the socket's thread, waiting up to 5 s for one to be elected.
+	void at_leader(std::function<void(ControlAnswer)> done, std::function<void(std::function<void(ControlAnswer)>)> f,
+				   std::chrono::steady_clock::time_point until) {
+		auto* node = running.load();
+		const NodeId leader = node->at_home([node] { return node->membership().leader(); });
+		if (leader == identity.node) {
+			f(std::move(done));
+		} else if (!leader && std::chrono::steady_clock::now() < until) {
+			control->after(std::chrono::milliseconds(50), [this, done = std::move(done), f = std::move(f), until]() mutable {
+				at_leader(std::move(done), std::move(f), until);
+			});
+		} else {
+			done({503, "refused: " + (leader ? "node " + std::to_string(leader) + " leads the root group: run this on it" : std::string("no root leader answers")) + "\n"});
+		}
+	}
+
+	// Mints at the root leader, on the socket's thread, retrying while a new root has no CA yet.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+			  std::function<void(ControlAnswer)> done) {
+		at_leader(std::move(done), [this, ttl, uses, until](std::function<void(ControlAnswer)> done) {
+			auto* node = running.load();
+			node->at_home([this, node, ttl, uses, until, done = std::move(done)]() mutable {
+				node->mint_token(ttl, uses, [this, node, ttl, uses, until, done = std::move(done)](std::optional<IssuedToken> t) mutable {
+					if (!t) {
+						if (std::chrono::steady_clock::now() >= until) {
+							done({503, "refused: the root group did not mint a token\n"});
+							return;
+						}
+						control->post([this, ttl, uses, until, done = std::move(done)]() mutable {
+							control->after(std::chrono::milliseconds(50), [this, ttl, uses, until, done = std::move(done)]() mutable {
+								mint(ttl, uses, until, std::move(done));
+							});
+						});
+						return;
+					}
+					const auto expires = ttl ? utc(now_ms() + ttl->count()) : std::string("never");
+					const auto seed = node->address();
+					const auto host = seed.host.find(':') == std::string::npos ? seed.host : "[" + seed.host + "]";
+					done({200, "token " + std::to_string(t->id) + ", expires " + expires + ", " +
+								   (uses ? std::to_string(uses) + " uses" : std::string("unlimited uses")) + "\nXAPIAND_TOKEN=" + t->text +
+								   " xapiand --seed " + host + ":" + std::to_string(seed.port) + "\n"});
+				});
+			});
+		}, until);
+	}
+
+	// The membership routes, on the socket's thread.
+	void route(ControlRequest r, std::function<void(ControlAnswer)> done) {
+		constexpr std::string_view tokens = "/:cluster/tokens";
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		if (r.path == tokens && r.method == "POST") {
+			bool ok = true;
+			std::optional<std::chrono::milliseconds> ttl = default_token_ttl;
+			if (auto t = r.query.find("ttl"); t != r.query.end())
+				ttl = parse_ttl(t->second, ok);
+			if (!ok) {
+				done({400, "refused: ttl " + r.query["ttl"] + " is not `never` or digits and s, m, h or d\n"});
+				return;
+			}
+			std::uint32_t uses = 0;
+			if (auto u = r.query.find("uses"); u != r.query.end()) {
+				const auto& v = u->second;
+				const auto [end, error] = std::from_chars(v.data(), v.data() + v.size(), uses);
+				if (error != std::errc{} || end != v.data() + v.size() || v.empty()) {
+					done({400, "refused: uses " + v + " is not a count\n"});
+					return;
+				}
+			}
+			if (!running.load()) {
+				try {
+					open_port();
+				} catch (const std::exception& e) {
+					done({503, std::string("refused: ") + e.what() + "\n"});
+					return;
+				}
+			}
+			mint(ttl, uses, until, std::move(done));
+			return;
+		}
+		if (r.path == tokens && r.method == "GET") {
+			if (!running.load()) {
+				done({200, "id\tstate\texpires\tuses\n"});
+				return;
+			}
+			at_leader(std::move(done), [this](std::function<void(ControlAnswer)> done) {
+				auto* node = running.load();
+				node->at_home([node, done = std::move(done)]() mutable {
+					node->list_tokens([done = std::move(done)](std::optional<std::vector<JoinTokenRecord>> list) {
+						if (!list) {
+							done({503, "refused: the root group did not list its tokens\n"});
+							return;
+						}
+						const auto now = now_ms();
+						std::string out = "id\tstate\texpires\tuses\n";
+						for (const auto& t : *list)
+							out += std::to_string(t.id) + "\t" + token_state(t, now) + "\t" + utc(t.expires) + "\t" +
+								   (t.limited ? std::to_string(t.uses) : std::string("unlimited")) + "\n";
+						done({200, std::move(out)});
+					});
+				});
+			}, until);
+			return;
+		}
+		if (r.path.starts_with(std::string(tokens) + "/") && r.method == "DELETE") {
+			const auto digits = std::string_view(r.path).substr(tokens.size() + 1);
+			std::uint64_t id = 0;
+			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), id);
+			if (error != std::errc{} || end != digits.data() + digits.size() || !id) {
+				done({400, "refused: " + std::string(digits) + " is not a token id\n"});
+				return;
+			}
+			if (!running.load()) {
+				done({404, "refused: no token " + std::to_string(id) + "\n"});
+				return;
+			}
+			at_leader(std::move(done), [this, id](std::function<void(ControlAnswer)> done) {
+				auto* node = running.load();
+				node->at_home([node, id, done = std::move(done)]() mutable {
+					node->revoke_token(id, [id, done = std::move(done)](bool ok) {
+						done(ok ? ControlAnswer{200, "token " + std::to_string(id) + " revoked\n"} : ControlAnswer{404, "refused: no token " + std::to_string(id) + "\n"});
+					});
+				});
+			}, until);
+			return;
+		}
+		if (r.path == "/:cluster/leave" && r.method == "POST") {
+			leave(std::move(done));
+			return;
+		}
+		constexpr std::string_view nodes = "/:cluster/nodes/";
+		if (r.path.starts_with(nodes) && r.method == "DELETE") {
+			const auto digits = std::string_view(r.path).substr(nodes.size());
+			std::uint64_t id = 0;
+			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), id);
+			if (error != std::errc{} || end != digits.data() + digits.size() || !id) {
+				done({400, "refused: " + std::string(digits) + " is not a node id\n"});
+				return;
+			}
+			remove(id, r.query.count("force") != 0, std::move(done));
+			return;
+		}
+		done({404, "refused: no route " + r.method + " " + r.path + "\n"});
+	}
+
+	static ControlAnswer departure_refused(const rpc::DepartureAnswer& a) {
+		return {a.reason.starts_with("unavailable") ? 503 : 409, "refused: " + a.reason + "\n"};
+	}
+
+	// M6: this node's leave, answered once it is retired, or with the drain's state after 10 s
+	// (the drain goes on at the root and this node retires once it ends).
+	void leave(std::function<void(ControlAnswer)> done) {
+		auto* node = running.load();
+		if (!node) {
+			done({409, "refused: root: this node is a cluster of one and holds the root group's only replica\n"});
+			return;
+		}
+		auto w = std::make_shared<Waiter>();
+		w->done = std::move(done);
+		node->at_home([this, node, w] {
+			node->leave([this, w](rpc::DepartureAnswer a) {
+				if (a.state == rpc::DepartureAnswer::State::refused || a.state == rpc::DepartureAnswer::State::active) {
+					if (!w->answered.exchange(true))
+						w->done(departure_refused(a));
+					return;
+				}
+				leaving.push_back(w);
+				const auto groups = a.groups;
+				control->post([this, w, groups] {
+					control->after(std::chrono::seconds(10), [this, w, groups] {
+						if (!w->answered.exchange(true))
+							w->done({200, "node " + std::to_string(identity.node) + " is leaving: " + std::to_string(groups) +
+											  " groups to move; the drain goes on and the node retires once it ends\n"});
+					});
+				});
+			});
+		});
+	}
+
+	// M6: `node remove N` at the root leader, wherever it runs.
+	void remove(NodeId id, bool force, std::function<void(ControlAnswer)> done) {
+		auto* node = running.load();
+		if (!node) {
+			done({404, "refused: unknown: no node " + std::to_string(id) + "\n"});
+			return;
+		}
+		node->at_home([node, id, force, done = std::move(done)]() mutable {
+			node->remove(id, force, [id, done = std::move(done)](rpc::DepartureAnswer a) {
+				if (a.state != rpc::DepartureAnswer::State::retired) {
+					done(departure_refused(a));
+					return;
+				}
+				done({200, "node " + std::to_string(id) + " retired: its pin is revoked on every node\n"});
+			});
+		});
+	}
+
+	// A founder's first token opens its cluster port, and every start after: the closed node stops
+	// and an open one starts on the same root replica.
+	void open_port() {
+		replace_marker();
+		std::unique_lock hold(swap);
+		if (cluster) {
+			cluster->stop();
+			cluster.reset();
+		}
+		make_node();
+		start_node();
+	}
+
+	// The root's index records, through whichever node runs (closed or open).
+	struct Records final : IndexRecords {
+		Impl& i;
+		explicit Records(Impl& impl) : i(impl) { }
+		template <class T, class F> T at_node(T fallback, F f) {
+			std::shared_lock hold(i.swap);
+			return i.cluster && i.cluster->running() ? f(i.cluster->shard_map()) : fallback;
+		}
+		std::optional<std::vector<Founding>> record_index(const std::string& index) override {
+			auto out = at_node(std::optional<std::vector<Founding>>{}, [&](ShardMap& m) { return m.record_index(index); });
+			if (out) {
+				for (auto& f : *out) {
+					f.cluster = i.identity.cluster;
+				}
+			}
+			return out;
+		}
+		RecordRead read_index(const std::string& index) override {
+			auto out = at_node(RecordRead{}, [&](ShardMap& m) { return m.read_index(index); });
+			for (auto& f : out.shards) {
+				f.cluster = i.identity.cluster;
+			}
+			return out;
+		}
+		bool drop_index(const std::string& index) override {
+			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
+		}
+		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
+			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit); });
+		}
+	};
+	Records records{*this};
+	std::atomic<ReplicaCalls*> replicas{nullptr};
+
+	void replace_marker() {
+		const auto open = state / "open";
+		std::ofstream out(open, std::ios::trunc);
+		if (!out)
+			throw std::runtime_error("cluster: cannot write " + open.string());
+	}
+};
+
+Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
+	auto& i = *impl_;
+	i.options = std::move(o);
+	if (!i.options.groups)
+		throw std::invalid_argument("cluster: no journal host for its groups");
+	i.state = i.options.state;
+	std::vector<PeerAddress> seeds;
+	for (const auto& s : i.options.seeds)
+		seeds.push_back(seed_address(s));
+	auto waiting = [&i](const std::string& line) {
+		if (i.options.stopping && i.options.stopping())
+			throw std::runtime_error("cluster: stopped while joining");
+		i.log(ServerOptions::Level::warning, line);
+	};
+	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, i.options.join_limit, waiting);
+	i.identity = std::move(resolved.identity);
+	std::filesystem::permissions(i.state, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+	if (resolved.founded)
+		i.log(ServerOptions::Level::warning, "cluster: founded cluster " + hex(i.identity.cluster) +
+												 " as a cluster of one; `xapiand token create` opens it to joins");
+	else if (resolved.joined)
+		i.log(ServerOptions::Level::notice, "cluster: joined cluster " + hex(i.identity.cluster) + " as node " + std::to_string(i.identity.node));
+	const bool closed = i.identity.node == 1 && !std::filesystem::exists(i.state / "open");
+	i.make_node(closed);
+	if (closed && i.options.on_members)
+		i.options.on_members({{i.identity.node, i.options.name, {}, true}});
+	i.control = std::make_unique<ControlSocket>(i.state / "control.sock", [&i](ControlRequest r, std::function<void(ControlAnswer)> done) {
+		i.route(std::move(r), std::move(done));
+	}, ::geteuid());
+}
+
+Server::~Server() {
+	try {
+		stop();
+	} catch (const std::exception&) {
+	}
+}
+
+void Server::start() {
+	auto& i = *impl_;
+	if (i.started)
+		return;
+	i.started = true;
+	i.start_node();
+	i.control->start();
+}
+
+void Server::stop() {
+	auto& i = *impl_;
+	if (i.control)
+		i.control->stop();  // no route runs after: the socket's thread is joined
+	std::unique_lock hold(i.swap);
+	if (i.cluster)
+		i.cluster->stop();
+	i.running = nullptr;
+}
+
+std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
+std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.cluster; }
+
+IndexRecords& Server::records() noexcept { return impl_->records; }
+void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
+
+std::uint16_t Server::port() const noexcept {
+	auto* node = impl_->running.load();
+	return node ? node->port() : 0;
+}
+
+int control_command(const std::string& state, const std::string& method, const std::string& target) {
+	// The socket's path, relative to the state directory, fits sun_path wherever the data lives.
+	if (::chdir(state.c_str()) != 0) {
+		std::fputs(("no node's state directory at " + state + "\n").c_str(), stderr);
+		return 1;
+	}
+	const auto a = control_call("control.sock", method, target);
+	std::fputs(a.body.c_str(), a.status == 200 ? stdout : stderr);
+	if (a.status == 0)
+		std::fputs(("is xapiand running with -D at " + state.substr(0, state.rfind("/.xapiand")) + "?\n").c_str(), stderr);
+	return a.status == 200 ? 0 : 1;
+}
+
+void erase_retired(const std::string& data, const std::string& state) {
+	cluster::erase_retired(std::filesystem::path(data), std::filesystem::path(state));
+}
+
+} // namespace cluster

@@ -27,6 +27,7 @@
 
 #include <cstdint>                       // for uint32_t
 #include <string>                        // for std::string
+#include <vector>                        // for std::vector
 
 
 extern struct opts_t {
@@ -53,6 +54,12 @@ extern struct opts_t {
 	std::string tls_cert, tls_key;
 	std::size_t tls_max_connections = 1024;
 	unsigned int http_port = XAPIAND_HTTP_SERVERPORT;
+	// The cluster side (src/cluster/server.h): its identity lives in .xapiand/cluster; --token (or
+	// XAPIAND_TOKEN) joins an empty one to the token's cluster, none founds a cluster of one.
+	std::string cluster_token;
+	unsigned int cluster_port = 9880;
+	std::vector<std::string> seeds;          // --seed HOST[:PORT]
+	bool multicast = true;                   // --no-multicast turns announcements off
 	std::string pidfile = "";
 	std::string logfile = "";
 	std::string uid = "";
@@ -62,8 +69,6 @@ extern struct opts_t {
 	bool full_flush_ordering = false;          // macOS: order commits with a full flush, not the barrier (D10)
 	ssize_t max_search_indexes = 100000;       // the runaway cap: a search over more answers 400
 	ssize_t concurrent_search_indexes = 0;     // the most indexes one search holds open at once; 0: a reactor's share of the pool
-	ssize_t search_walk_queue = 8;             // the pattern walks that may wait behind the one that runs; a search over that answers 429
-	double search_walk_wait = 10;              // the seconds a pattern walk waits for its turn; past it the search answers 503
 	ssize_t schema_pool_size = 30;
 	ssize_t schema_versions_size = 1000;
 	ssize_t scripts_cache_size = 100;           // compiled scripts a thread keeps; their bytes are capped too (docs/mechanisms/lua-memory.md)

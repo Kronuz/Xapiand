@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# The replica list's mutants (docs/design/shard-group-host/start-store.md, Tests; D192's C2) and D5's (join-leave.md,
+# Tests): each breaks one claim, rebuilds the test that proves it and runs it, which must fail. Run from the
+# checkout's root after a build of the tests in build-ninja (a job's --build); the source is restored on exit.
+# owner-batch-unheld fails under TSan only: BUILD_DIR names a -DTSAN=ON build.
+#
+#   harness/cluster/replica_list_mutants.sh NAME
+set -u
+name=${1:?mutant name}
+root=$PWD
+build=${BUILD_DIR:-build-ninja}
+
+mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT (may span lines)
+	file=$1
+	mkdir -p "$root/.scratch/mutant"
+	cp "$file" "$root/.scratch/mutant/original"
+	trap 'cp "$root/.scratch/mutant/original" "$root/$file"' EXIT
+	perl -0pi -e "$2" "$file"
+	if GONE=$3 perl -0ne 'exit(index($_, $ENV{GONE}) >= 0 ? 0 : 1)' "$file"; then
+		echo "mutant $name not applied"
+		exit 126
+	fi
+}
+
+run() {   # TARGET CASE
+	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	mkdir -p .scratch/mutant && cd .scratch/mutant && "../../$build/bin/xapiand_$1" "$2"
+}
+
+case $name in
+	lt1-marker-first)      # L-T1: a found writes its marker before its `pending` entry
+		mutate src/database/pool.cc 's/\tif \(replicas_\) \{\n\t\treplicas_->put\(\{marker\.group, marker\.member, ReplicaList::State::pending, path\}, true\);\n\t\}\n(\ttry \{)/$1/; s/(\twrite_marker\(\*io, marker\);\n)(\treturn Placed::written;)/$1\tif (replicas_) { replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true); }\n$2/' $'\tif (replicas_) {\n\t\treplicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);'
+		run test_index_delete power_cut
+		;;
+	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry
+		mutate src/database/pool.cc 's/(\tif \(replicas_\) \{\n\t\tstd::uint64_t member = 0;.*?\n\t\}\n)(\t\/\/ The marker turns into a tombstone.*?\n\t\}\n)/$2$1/s' $'\t}\n\t// The marker turns into a tombstone'
+		run test_index_delete power_cut
+		;;
+	lt1-erase-first)       # L-T1: a drop's entry is erased before its marker is removed
+		mutate src/database/pool.cc 's/(\tif \(drop_step\) \{\n\t\tdrop_step\("files removed"\);\n\t\})/\treplicas_->erase(group);\n$1/; s/\tif \(replicas_\) \{\n\t\treplicas_->erase\(group\);   \/\/ unwaited[^\n]*\n\t\}\n//' 'unwaited: a crash that loses it'
+		run test_index_delete killed_at_each_step
+		;;
+	lt2-reads-markers)     # L-T2: the start reads every entry's marker, `live` ones too
+		mutate src/database/pool.cc 's/\t\tif \(e\.state == ReplicaList::State::live\) \{\n\t\t\tstored\.emplace_back/\t\tif (false) {\n\t\t\tstored.emplace_back/' $'\t\tif (e.state == ReplicaList::State::live) {\n\t\t\tstored.emplace_back'
+		run test_replica_list million
+		;;
+	lt2-walks)             # L-T2: the registration walks the data directory instead of reading the list
+		mutate src/database/pool.cc 's/\treplicas_->for_each\(\[&\]\(const ReplicaList::Entry& e\) \{\n\t\tconst auto index = std::string\(unsharded_path\(e\.path\)\.first\);\n\t\tif \(e\.state == ReplicaList::State::live && !node_local\(index\)\) \{\n\t\t\tdisk\.push_back\(index\);\n\t\t\}\n\t\}\);/\tfor (auto it = std::filesystem::recursive_directory_iterator("."); it != std::filesystem::recursive_directory_iterator(); ++it) {\n\t\tif (it->is_directory() && std::filesystem::is_directory(it->path() \/ "strata")) {\n\t\t\tdisk.push_back(std::filesystem::relative(it->path(), ".").string());\n\t\t}\n\t}/' 'disk.push_back(index);'
+		run test_replica_list million
+		;;
+	lt3-corruption-skipped)   # L-T3: a damaged list opens as an empty one
+		mutate src/database/replica_list.cc 's/\t\} catch \(const jl::Corruption& exc\) \{\n\t\tthrow Damaged\([^\n]*\n/\t} catch (const jl::Corruption&) {\n\t\tchanges_.clear();\n/' 'catch (const jl::Corruption& exc)'
+		run test_replica_list torn
+		;;
+	lt4-skips-merge)       # L-T4: a checkpoint publishes without the changes made while it encoded
+		mutate src/database/replica_list.cc 's/\t\t\tif \(!delta\.empty\(\)\) \{/\t\t\tif (false) {/' 'if (!delta.empty()) {'
+		run test_replica_list checkpoint_during
+		;;
+	lt4-drops-tail)        # L-T4: a checkpoint forgets the changes queued while it published
+		mutate src/database/replica_list.cc 's/(\t\t\t\t\/\/ What the checkpoint holds leaves the changes[^\n]*\n)\t\t\t\tfor \(const auto& \[group, value\] : now\) \{\n.*?\n\t\t\t\t\}\n/$1\t\t\t\tchanges_.clear();\n/s' 'it->second == value'
+		run test_replica_list checkpoint_during
+		;;
+	owner-batch-unheld)    # The journal's one owner: a batch appends without it, beside a lookup's read (TSan build)
+		mutate src/database/replica_list.cc 's/\t\tstd::lock_guard<std::mutex> owner\(journal_mtx_\);\n(\t\tjournal_->append_batch)/$1/' $'owner(journal_mtx_);\n\t\tjournal_->append_batch'
+		run test_replica_list reads_beside
+		;;
+	q7-start-walks)        # Q7 (D193 (1)): the start walks the data directory again; the no-walk check must fail
+		mutate src/database/pool.cc 's/(DatabasePool::start_replicas\(\)\n\{\n)/$1\tfor (const auto\& entry : std::filesystem::recursive_directory_iterator(".")) {\n\t\t(void)entry;\n\t}\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		grep -qF 'recursive_directory_iterator(".")' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
+		python3 -I harness/cluster/no_walk_check.py
+		;;
+	dup-clock-spans-leaders)   # M7: a restart's `duplicate` clock runs on across leader elections
+		mutate src/cluster/membership_admission.cc 's/\tif \(since && \(by != from \|\| \(election != 0 && window != 0 && election != window\)\)\) \{\n\t\tsince\.reset\(\);\n\t\}\n//' 'since.reset();'
+		run cluster_test_membership retry
+		;;
+	dup-clock-reverted)    # M7 at Xapiand:d0a7e33b5's parent: one duplicate clock across leader elections
+		files="src/cluster/membership_admission.cc src/cluster/membership_admission.h src/cluster/membership_node.cc src/cluster/membership_node.h"
+		mkdir -p "$root/.scratch/mutant/reverted"
+		for f in $files; do cp "$f" "$root/.scratch/mutant/reverted/${f//\//_}"; done
+		trap 'for f in '"$files"'; do cp "$root/.scratch/mutant/reverted/${f//\//_}" "$root/$f"; done' EXIT
+		git show d0a7e33b5 -- $files | git apply -R || { echo "mutant $name not applied"; exit 126; }
+		run cluster_test_node restart_window
+		;;
+	replicas-unserved)     # D5: found, replica_join and leave not served
+		mutate src/cluster/replica_calls.cc 's/(void serve_replicas\(rpc::Service& service, std::function<ReplicaCalls\*\(\)> calls\) \{\n)/$1\treturn;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		perl -0ne 'exit(/calls\) \{\n\treturn;/ ? 0 : 1)' src/cluster/replica_calls.cc || { echo "mutant $name not applied"; exit 126; }
+		run cluster_test_rpc_methods replicas
+		;;
+	c2-start-stops)        # C2: a start stops at a `live` entry whose directory is gone
+		mutate src/database/pool.cc 's/(\t\tif \(e\.state == ReplicaList::State::live\) \{\n)(\t\t\tstored\.emplace_back)/$1\t\t\tif (!marker_io(e.path)) {\n\t\t\t\tthrow std::runtime_error("no directory at " + e.path);\n\t\t\t}\n$2/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		grep -qF 'no directory at' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
+		run test_index_delete removed_by_hand
+		;;
+	q8-rebuild-skips-dots)   # Q8 (b): the rebuild's walk skips names starting with `.` (shards, node-local indexes)
+		mutate src/database/replica_list.cc 's/if \(\(replica && name == "strata"\) \|\| !entry\.is_directory\(\)\) \{/if ((replica \&\& name == "strata") || name[0] == \x27.\x27 || !entry.is_directory()) {/' 'if ((replica && name == "strata") || !entry.is_directory()) {'
+		run test_index_delete rebuild_lists
+		;;
+	q8-cut-swap-starts)      # Q8 (b): a start after a cut swap makes an empty list instead of refusing
+		mutate src/database/pool.cc 's/\t\tif \(fs::exists\(directory \+ "\.old"\)\) \{/\t\tif (false) {/' 'if (fs::exists(directory + ".old")) {'
+		run test_index_delete rebuild_lists
+		;;
+	jt1-next-read-as-removal)   # J-T1: a membership with next_incarnation <= m read as m's removal
+		mutate src/database/shard_group.cc 's/\tif \(membership\.next_incarnation <= member\) \{\n\t\treturn false;\n\t\}\n//' 'if (membership.next_incarnation <= member) {'
+		run test_index_delete uncommitted_join
+		;;
+	jt3-leave-by-group)         # J-T3: a leave keyed by its group alone
+		mutate src/database/pool.cc 's/if \(!listed \|\| listed->member != member \|\| listed->state == ReplicaList::State::dropping\)/if (!listed || listed->state == ReplicaList::State::dropping)/' 'listed->member != member ||'
+		run test_index_delete stale_leave
+		;;
+	found-lagging-read)         # the founder's table: a record read behind the caller's root index founds
+		mutate src/database/pool.cc 's/ \|\| read\.index < root_index\) \{/) {/' '|| read.index < root_index) {'
+		run test_index_delete found_writes_nothing
+		;;
+	found-any-group)            # the founder's table: a record naming another group, or this node no voter, founds
+		mutate src/database/pool.cc 's/ \|\| read\.shards\[shard\]\.group != group \|\|\n/ ||\n/' 'read.shards[shard].group != group'
+		run test_index_delete found_writes_nothing
+		;;
+	*)
+		echo "unknown mutant $name"
+		exit 127
+		;;
+esac

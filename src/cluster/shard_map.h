@@ -1,0 +1,150 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+/*
+ * The shard map over the root's placement records (docs/mechanisms/shard-groups.md): an index's
+ * shards as strata::placement placed them, and what each node opens of a shard's group.
+ */
+
+#pragma once
+
+#include <array>       // for std::array
+#include <chrono>      // for std::chrono::seconds
+#include <cstddef>     // for std::size_t
+#include <cstdint>     // for std::uint32_t, std::uint64_t
+#include <functional>  // for std::function
+#include <list>        // for std::list
+#include <optional>    // for std::optional
+#include <string>      // for std::string
+#include <unordered_map>  // for std::unordered_map
+#include <vector>      // for std::vector
+
+#include <asio/any_io_executor.hpp>
+
+#include "cluster/membership_root.h"     // for RootRecords
+#include "cluster/rpc_methods.h"         // for rpc::PlacementRequest, rpc::PlacementAnswer
+#include "cluster/shard_map_view.h"      // for ShardMapView, ShardReplicas
+#include "consensus/types.h"             // for FixedConfiguration, Identity
+#include "strata/placement/records.hh"   // for strata::placement::namespace_record, shard
+
+namespace cluster {
+
+// A namespace record's shards as search and routing read them: the data members, witnesses left
+// out, the preferred leader first.
+std::vector<ShardReplicas> replicas_of(const strata::placement::namespace_record& record);
+
+// What node `self` opens of a shard's group. A recorded voter founds it with the record's voters;
+// a learner or a witness opens it as a joiner, which repair adds by a membership change (strata's
+// placement-repair); any other node holds none of it.
+struct GroupInstall {
+	enum class Role { none, founder, joiner };
+	Role role = Role::none;
+	GroupId group = 0;
+	std::uint64_t incarnation = 0;
+	kronuz::consensus::FixedConfiguration configuration;  // founder: its voters; local is `self`
+	bool operator==(const GroupInstall&) const = default;
+};
+GroupInstall install_of(kronuz::consensus::Identity cluster, const strata::placement::shard& shard, NodeId self);
+
+// The groups `self` opens of an index's record, in shard order; none for a node holding no member.
+std::vector<GroupInstall> installs_of(kronuz::consensus::Identity cluster, const strata::placement::namespace_record& record,
+									  NodeId self);
+
+// How a node that does not lead the root reaches the one that does.
+struct RootLeaderPeer {
+	rpc::Client* client = nullptr;
+	std::function<NodeId()> leader;  // on the home loop: the root leader membership knows, 0 for none
+};
+
+// The shard map on any node (docs/mechanisms/shard-groups.md, "The shard map from any node"). At
+// the root leader it reads the root's records; elsewhere it asks the root leader by the placement
+// RPC and keeps the records it heard in an LRU, dropped whole when the root epoch moves and by path
+// on a redirect, an unknown group or an incarnation mismatch. Reads resume on the awaiting task's
+// scheduler; the cache and the calls below marked so are the home loop's.
+class ShardMap final : public ShardMapView, public IndexRecords {
+public:
+	using Remote = RootLeaderPeer;
+	// About 100 bytes a record at rf 3: 65,536 records hold under 8 MiB; a miss costs one RPC.
+	static constexpr std::size_t default_capacity = 65536;
+
+	// `root` is this node's root records, null on a node holding none; `home` runs their answers.
+	ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
+			 Remote remote = {}, std::size_t capacity = default_capacity);
+
+	NodeId self() const override { return self_; }
+	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
+	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
+	bool up(NodeId node) const override { return !up_ || up_(node); }
+
+	// An index's record, placed on the active nodes when it is first created: what a first write
+	// creates. nullopt when the root did not commit it (no leader, no active node).
+	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
+	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
+	// The record read at the root leader, never the cache: present or absent at a root index, or
+	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan).
+	task::task<membership::RootRead> read(std::string index) const;
+	// Deletes an index's record and forgets it here: true once none is left.
+	task::task<bool> drop(std::string index) const;
+
+	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
+	// recorded with one shard at rf 1 until the write path places its shards (B4).
+	static constexpr std::chrono::seconds wait{10};
+	std::optional<std::vector<Founding>> record_index(const std::string& index) override;
+	RecordRead read_index(const std::string& index) override;
+	bool drop_index(const std::string& index) override;
+	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override;
+
+	// Home loop: the root epoch moved, so every cached record may be stale.
+	void changed(std::uint64_t epoch);
+	// Home loop: a redirect, an unknown group or an incarnation mismatch named `index` stale.
+	void forget(const std::string& index) const;
+	// Home loop: the records cached.
+	std::size_t cached() const noexcept { return cache_.size(); }
+
+	// Serves the placement method from this node's root records; before the transport serves.
+	void serve(rpc::Service& service);
+
+private:
+	using Record = std::optional<strata::placement::namespace_record>;
+	using Answer = std::optional<rpc::PlacementAnswer>;
+	bool leads() const;
+	// From any thread: the operation at the root leader; `done` runs on the home loop.
+	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const;
+	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t generation) const;
+	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
+	Answer blocking(rpc::PlacementRequest request) const;
+
+	membership::RootRecords* root_;
+	NodeId self_;
+	std::function<bool(NodeId)> up_;
+	asio::any_io_executor home_;
+	Remote remote_;
+	std::size_t capacity_;
+	// The home loop's: most recently used first.
+	mutable std::list<std::pair<std::string, strata::placement::namespace_record>> lru_;
+	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
+	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
+};
+
+}  // namespace cluster

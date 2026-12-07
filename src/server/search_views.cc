@@ -42,6 +42,7 @@
 #include <lua.h>                              // for LUA_VERSION_MAJOR, LUA_VERSION_MINOR
 #endif
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
+#include "cluster/server.h"                 // for cluster::ServerMember
 #include "database/handler.h"               // for DatabaseHandler, DocIndexer
 #include "database/wide_search.h"           // for wide_search::resolve
 #include "engine/host_asio.h"               // for engine::AsioHost
@@ -76,7 +77,6 @@
 #include "aggregations/aggregations.h"      // for AggregationMatchSpy
 #include "node.h"                           // for Node::local_node
 #include "index_pattern.h"                   // for index_pattern::expand
-#include "walk_gate.h"                       // for index_pattern::WalkGate
 #include "opts.h"                           // for opts::*
 #include "package.h"                        // for Package::*
 #include "phf.hh"                           // for phf::*
@@ -798,6 +798,23 @@ node_obj()
 			} },
 		} },
 	});
+
+	// The node directory as the cluster side last applied it, and the root leader this node knows.
+	const auto manager = XapiandManager::manager();
+	if (const auto members = manager ? manager->cluster_nodes.load() : nullptr) {
+		auto nodes = MsgPack::ARRAY();
+		for (const auto& m : *members) {
+			MsgPack node({ { "id", m.node }, { "name", m.name }, { "leader", m.leader } });
+			if (!m.peer.empty()) {
+				node["cluster"] = m.peer;
+			}
+			if (!m.root.empty()) {
+				node["root"] = m.root;
+			}
+			nodes.push_back(std::move(node));
+		}
+		obj["nodes"] = std::move(nodes);
+	}
 
 	return obj;
 }
@@ -2370,8 +2387,9 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 }
 
 
-// The index names of the request's path. A search or a count may name patterns (`_all`, `test*`, `-test3`):
-// they are expanded against the indexes on the node's disk in a chore, so the reactor never reads the directory.
+// The index names of the request's path. A search or a count may name patterns (`_all`, `test*`, `-test3`): they are
+// matched in a chore over the root's records of each pattern's literal prefix (docs/mechanisms/distributed-search.md,
+// "Patterns from the root"), so the reactor never waits on the root.
 static task::task<std::vector<std::string>>
 expand_paths(Request& request, bool patterns)
 {
@@ -2400,10 +2418,14 @@ expand_paths(Request& request, bool patterns)
 	}
 
 	if (wildcards && patterns) {
-		std::vector<std::string> names;
 		auto& pool = *XapiandManager::manager(true)->database_pool;
+		auto* records = pool.records();
+		if (records == nullptr) {
+			throw engine::Error(engine::errc::invalid, "Index patterns read the root's records of the indexes, which a build without TLS has none of");
+		}
+		std::vector<std::string> names;
 		IndexChores chores(pool.work_pool());
-		// The walk looks at the request between entries, so a client that goes away stops it.
+		// The expansion looks at the request between names, so a client that goes away stops it.
 		const task::cancel_token token = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
 		const auto cap = static_cast<size_t>(opts.max_search_indexes);
 		const auto checkpoint = [&token] {
@@ -2411,24 +2433,15 @@ expand_paths(Request& request, bool patterns)
 				throw task::cancelled{};
 			}
 		};
-		// The names of the node's indexes answer once built; the first pattern starts the build, and until it ends
-		// the patterns walk the data directory (docs/design/name-index.md, D5).
-		auto& indexes = pool.names();
-		pool.build_names(Endpoint::cwd);
-		if (indexes.complete()) {
-			co_await chores.run(engine::ChoreClass::query, [&] {
-				names = indexes.expand(paths, {cap, cap}, checkpoint);
-			});
-			co_return names;
-		}
-		// One walk at a time on the node: the rest wait their turn holding no thread, so the walks hold one worker of the
-		// work pool whatever the clients send, and the writes' chores run beside them. The queue and the wait have bounds.
-		static index_pattern::WalkGate walks(
-			static_cast<std::size_t>(opts.search_walk_queue),
-			std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(opts.search_walk_wait)));
-		const auto turn = co_await walks.enter(token);
+		const auto source = [records](const std::string& prefix, std::size_t limit) {
+			auto found = records->index_paths(prefix, limit);
+			if (!found) {
+				throw engine::Error(engine::errc::not_available, "The root did not answer the index names of a pattern; try again shortly");
+			}
+			return std::move(*found);
+		};
 		co_await chores.run(engine::ChoreClass::query, [&] {
-			names = index_pattern::expand(Endpoint::cwd, paths, {cap, cap}, checkpoint);
+			names = index_pattern::expand(paths, {cap, cap}, source, checkpoint);
 		});
 		co_return names;
 	}
@@ -3490,11 +3503,6 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 		try {
 			co_await engine::counted(*host, request.decode_large_body());
 			co_await engine::counted(*host, request.view(request));
-		} catch (const index_pattern::WalkRefused& refused) {
-			if (request.response_status == static_cast<http_status>(0)) {
-				request.retry_after = refused.retry_after;
-				write_status_response(request, static_cast<http_status>(refused.status), refused.reason);
-			}
 		} catch (const task::cancelled&) {
 			Metrics::metrics().xapiand_http_requests_cancelled.Increment();
 			// The reads stopped at a checkpoint; say so to a client that is still there.

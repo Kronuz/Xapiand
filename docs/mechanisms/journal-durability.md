@@ -139,6 +139,57 @@ directory and index (strata's group-catalog, D169):
    its bundle covers what it committed, and the process keeps its closed record, so a reopen resumes its term
    with no election. The catalog's commit hook stays a plain strata commit.
 
+## The replica list
+
+`src/database/replica_list.{h,cc}` (docs/design/shard-group-host/start-store.md, L1-L8). Every group this node holds
+has one entry in `<journal>.replicas` (`.xapiand/groups.replicas`): its member incarnation, a state and the index
+path, in a `kronuz::journal::Journal` of its own on a `PosixIO` with the flush mode above. Batches carry `put` and
+`erase` records; a checkpoint carries the whole list, sorted by group. The marker stays the replica's truth: the list
+never misses one.
+
+| Step | Waits | Why |
+|---|---|---|
+| a found's `put pending`, before the directory chain and the marker | yes | the marker never exists unlisted |
+| a drop's `put dropping`, before the tombstone | yes | a tombstone never sits behind `live`, which start keeps unread |
+| `put live` once the group is stored; `erase` after the marker and the empty directories | no | a lost one leaves `pending` or `dropping`, which the start checks against the marker |
+
+Concurrent waited puts share a batch: the one that writes takes every record queued meanwhile. A start
+(`set_groups`, `start_replicas`) reads the list once: a `live` entry is stored in the transport (`Groups::keep`)
+unread; an entry in flight is checked against its marker (L4). The registration reads the list's live paths (L7),
+and a frame for a closed group finds its path in it off the loop (`DatabasePool::wake`, L5). A checkpoint is due
+once the changes past the last one reach 4,096 or 1/64 of the list (L6); it runs on the pool's executor, freezes
+the changes and encodes them with no lock held, then takes the writer's role, merges the changes made meanwhile into
+the encoded bytes (one pass over the slots, their paths appended), and publishes covering the journal's whole
+sequence, as the journal requires. The next checkpoint's full encode drops the paths a merge left unreferenced.
+The journal is single-owner (`journal.h`): a read of the checkpoint updates the journal's session as a batch does, so
+every call into the journal or the checkpoint's reader holds the list's one owner lock (`journal_mtx_`, taken before the
+list's own lock, never while holding it). A lookup that misses the changes waits for at most one batch's barrier, or one
+checkpoint's publish, verification and swap; a waited put's batch waits for a read in flight, an unwaited put or an
+erase for none.
+A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
+last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
+during its creation leaves none or a whole one.
+
+D5's replica side (docs/design/shard-group-host/join-leave.md) uses the same order. `join_replica` (G, m) puts
+`pending` (waited), makes the chain, writes the joiner's marker and stores the group closed (`Groups::keep`), so the
+leader's first frame wakes it and its open creates the row; a retry finds its own marker and answers `ok`. When the
+node holds G as another member m0, the join goes on only when the membership the caller read attests m0 gone
+(`member_gone`: `next_incarnation > m0` and no (m0, this node)), after m0's leave; else it refuses `member`.
+`leave_replica` (G, m) is keyed by the member: a stale m answers done with nothing changed. An installed replica
+leaves as a drop without the root's record (`drop_local`); one joined and never installed has no index to open, so
+its steps run directly (`drop_files`: `put dropping`, tombstone, the files) and the group is no longer stored
+(`Groups::unkeep`). `check_member` leaves on the same evidence from a scan or a `members` answer, and keeps
+otherwise.
+
+A data directory with no list (made before it) or a damaged one is listed again offline by `xapiand replicas
+rebuild -D DIR` (`rebuild_replica_list`, Q8 (b)): one walk of the data directory, skipping the journal's own
+directories and each replica's `strata`, reads every marker (a live one is listed `live`, a tombstone `dropping`),
+writes the fresh list in `<dir>.rebuild`, checkpoints it, moves the old list to `<dir>.old`, renames the fresh one
+into place, syncs the parent and removes `<dir>.old`. It takes the old list's owner lock first, so it refuses while a
+node holds the list (exit 75) and no node starts during the swap. A start that finds `<dir>.old` and no list stops
+naming the cut rebuild, never starting on an empty list; running the rebuild again makes it whole. A damaged marker,
+or a second path naming a group already listed, is left out and printed.
+
 ## Who writes the index
 
 The shard's turn (`ShardEndpoint::turn`) is the index's one writer: strata lets a thread read the index outside a

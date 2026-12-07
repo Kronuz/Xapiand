@@ -43,6 +43,7 @@
 #include <pthread_np.h>            // for pthread_getname_np
 #endif
 
+#include "cluster/groups.h"         // for cluster::Groups
 #include "completion/posix.h"      // for kronuz::journal::PosixIO
 #include "database/command.h"
 #include "database/data.h"
@@ -493,9 +494,9 @@ void test_state_bytes() {
 	}
 }
 
-// --full-flush-ordering reaches the journal's IO (D10, D177): the host's PosixIO takes posix_io_options(), a file it
-// opens syncs plain by default and full under the switch, and the barrier warning names it. Those options admit a
-// group-writable directory, which PosixIO's defaults refuse.
+// --full-flush-ordering reaches the journal's IO (D10, D177): the host built with posix_io_options(), as the manager
+// builds it, syncs a file it opens plain by default and full under the switch, and the barrier warning names it. Those
+// options admit a group-writable directory, which PosixIO's defaults refuse.
 void test_the_journal_io_takes_the_io_options() {
 	const auto dir = std::filesystem::current_path() / "shard_group_io_options";
 	std::filesystem::remove_all(dir);
@@ -506,15 +507,19 @@ void test_the_journal_io_takes_the_io_options() {
 		opts.full_flush_ordering = full;
 		bool opened = false;
 		try {
-			ShardGroups groups(dir.string(), 1);
+			cluster::Groups groups(dir, 1, engine::strata::posix_io_options());
+			groups.open();
 			const auto mode = full ? kronuz::journal::FlushMode::full : kronuz::journal::FlushMode::plain;
+			CHECK(groups.opened());
 			CHECK(groups.io_options().flush_mode == mode);
 			CHECK(groups.io_options().barrier_warning == &engine::strata::log_barrier_warning);
-			auto file = groups.journal_io().create_exclusive("flush-mode-probe");
+			kronuz::journal::PosixIO io(dir.string(), groups.io_options());
+			auto file = io.create_exclusive("flush-mode-probe");
 			const auto* posix = dynamic_cast<const kronuz::journal::detail::PosixFile*>(file.get());
 			CHECK(posix != nullptr && posix->flush_mode() == mode);
 			file.reset();
 			std::filesystem::remove(dir / "flush-mode-probe");
+			groups.stop();
 			opened = true;
 		} catch (const std::exception& e) {
 			std::fprintf(stderr, "  the journal host refused its directory: %s\n", e.what());
@@ -526,7 +531,7 @@ void test_the_journal_io_takes_the_io_options() {
 }
 
 // The journal's threads carry their own names (the census, harness/gate7c_rows.sh): the loop Xapiand:JL and each
-// chore Xapiand:JC<i>, not the name of the thread that built ShardGroups.
+// chore Xapiand:JC<i> (JC00 the root's), not the name of the thread that built the host.
 std::string os_thread_name(task::scheduler_ref scheduler) {
 	std::mutex mtx;
 	std::condition_variable cv;
@@ -549,14 +554,17 @@ void test_the_journal_threads_carry_their_names() {
 	const auto dir = std::filesystem::current_path() / "shard_group_thread_names";
 	std::filesystem::remove_all(dir);
 	{
-		ShardGroups groups(dir.string(), 2);
-		const auto loop = os_thread_name(groups.loop().scheduler());
-		const auto chore0 = os_thread_name(groups.chore(0));
-		const auto chore1 = os_thread_name(groups.chore(1));
-		std::fprintf(stderr, "  journal threads: %s, %s, %s\n", loop.c_str(), chore0.c_str(), chore1.c_str());
+		cluster::Groups groups(dir, 1, engine::strata::posix_io_options(), 2);
+		const auto loop = os_thread_name(task::scheduler_ref::of(groups.scheduler(0)));
+		const auto root = os_thread_name(groups.chore());
+		const auto chore1 = os_thread_name(groups.chore(cluster::Groups::GroupId(2)));
+		const auto chore2 = os_thread_name(groups.chore(cluster::Groups::GroupId(1)));
+		std::fprintf(stderr, "  journal threads: %s, %s, %s, %s\n", loop.c_str(), root.c_str(), chore1.c_str(), chore2.c_str());
 		CHECK(loop == "Xapiand:JL");
-		CHECK(chore0 == "Xapiand:JC00");
+		CHECK(root == "Xapiand:JC00");
 		CHECK(chore1 == "Xapiand:JC01");
+		CHECK(chore2 == "Xapiand:JC02");
+		groups.stop();
 	}
 	std::filesystem::remove_all(dir);
 }

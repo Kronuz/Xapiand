@@ -16,8 +16,9 @@ left to replay into it.
 ```
  drop(key):  pin ─▶ drops_[key] = group ─▶ hand the pin back (replace close) ─▶ pin again
  the close:  holders drain ─▶ commit ─▶ group closes (checkpoint, closed in the journal) ─▶ index closes
- the open:   resolve(key) finds drops_[key] ─▶ move <key>/strata to <journal>.deleted/<group>
-             ─▶ Host::delete_group ─▶ remove the moved files ─▶ rmdir <key> if empty ─▶ index_not_created
+ the open:   resolve(key) finds drops_[key] ─▶ put dropping (replica list) ─▶ tombstone <key>/group
+             ─▶ move <key>/strata to <journal>.deleted/<group> ─▶ Host::delete_group ─▶ remove the moved files
+             ─▶ remove the tombstone, rmdir <key> if empty ─▶ erase (replica list) ─▶ index_not_created
 ```
 
 The drop hands its pin back as a fenced holder does (`catalog::reopen`): new pins wait, the other
@@ -30,27 +31,49 @@ index meanwhile gets the open's outcome: not found, or a new index when it asked
 A pin that finds the index open again met no close (the slot was waking or replacing), so the drop
 hands it back once more; the drop's entry tells the two apart, since the open that deletes takes it.
 
-## The atomic step
+### The record at the root
 
-Moving the index's `strata` directory out of its path (one `rename`, then both directories synced)
-is the deletion's point of no return:
+Before its pin, the drop deletes the index's record at the cluster's root (`IndexRecords::drop_index`,
+in a `query` chore; `docs/mechanisms/distributed-search.md`, "Patterns from the root"), so a pattern
+stops listing the index before its files go. A root that does not answer fails the drop with
+`not_available` (`503`) and nothing deleted. A kill after the record went leaves the delete's intent,
+and the next start finishes the delete; that start's registration of the indexes on disk skips a path
+whose delete holds its gate (`IndexGates::deleting`), so the record is not made again behind the
+delete. The node's own indexes (`.xapiand/...`) have no record.
+
+## The decision and the atomic step
+
+The drop's `dropping` entry in the replica list (`<journal>.replicas`, docs/design/shard-group-host/start-store.md,
+L3 and L8) is durable first, so a start finds the drop without listing a directory. The tombstone (the marker's state `dropped`, D3 in `docs/design/shard-group-host.md`) decides the drop: from it
+on, the index never opens again, and a start finishes the drop. Moving the index's `strata` directory out of its
+path (one `rename`, then both directories synced) is the one atomic step on the files. A path on another volume
+than `<journal>.deleted` is refused before the entry.
 
 | Killed at | On disk | The next start |
 |---|---|---|
-| `begin`, `closed` | the index whole, its group closed | serves it; the client's retry deletes it |
-| `moved` | the files in `<journal>.deleted/<group>`, the group closed | deletes the group, removes the files |
-| `group deleted` | the files there, no group | removes the files |
-| `files removed`, `removed` | nothing of it | nothing |
+| `begin`, `closed` | the index whole, its group closed; maybe `dropping` | serves it; `dropping` with a live marker turns `live`; the client's retry deletes it |
+| `tombstoned` | `dropping`, the tombstone, the files at the path | moves the files, deletes the group and the files, the tombstone, then the entry |
+| `moved` | `dropping`, the tombstone, the files in `<journal>.deleted/<group>` | deletes the group and the files, the tombstone, then the entry |
+| `group deleted` | the files there, no group | removes the files, the tombstone, then the entry |
+| `files removed` | `dropping`, the tombstone | removes the tombstone, then the entry |
+| `removed` | `dropping` unless a later batch wrote its `erase` | `erase` (no marker) |
 
-`set_journal` finishes every entry of `<journal>.deleted` before the first open, so a crash past the
-move never leaves the group in the journal. The group goes before the files, so no start meets a
-closed group without its index directory's files in hand, and an index whose group is gone is never
-at its path (an index there whose journal lacks its group refuses to open, `refuse_without_journal`).
-A group still open in the journal (its close failed) keeps its files until a later start finds it
-closed.
+`set_groups` reads the list before the first open (`start_replicas`, L4): each `dropping` entry is checked
+against its marker. A tombstone naming its group is finished as the table says (`finish_tombstoned`); a live marker
+there means the tombstone never became durable: the index is whole and the entry turns `live`; no marker, or
+another group's, erases the entry. The erase goes after the marker and the empty directories, unwaited: a crash
+that loses it leaves `dropping` with no marker, which the next start erases. The group goes before the files, so no start meets a closed group without its index
+directory's files in hand, and an index whose group is gone is never at its path (an index there whose journal
+lacks its group refuses to open, `refuse_without_journal`). A group still open in the journal (its close failed)
+keeps its files, its tombstone and its `dropping` entry until a later start finds it closed.
+
+A client's retried drop after such a start finds no index (`not_found`), as after a drop that ended.
 
 The moved files are named by the group (`{:016x}`), which is the uuid's first 8 bytes: the next
 start needs nothing else to delete the group.
+
+This is the local half of the start reconcile's tombstone row (D8): the tombstone is removed with the files,
+without the root's scan, and no ack is sent; the scan, pending leaves and acks come with D7.
 
 ## Nested indexes and shards
 
@@ -162,8 +185,7 @@ One counter per cache, not per key: a delete is rare and a refused insert costs 
 ### The reserved segment
 
 `strata` past the first segment of an index path is the engine's own directory of the index above
-it. `index_path::reserved` answers it: the walk's `listable` (name_index.cc) does not list it, the
-view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
+it. `index_path::reserved` answers it: the view refuses a write to it (`400`, before its settings are saved), and the pool's `resolve` refuses
 to create it, for every other creator.
 
 ## Limits
@@ -171,10 +193,7 @@ to create it, for every other creator.
 - The index's directory must be on the journal's volume: `rename` across volumes (`EXDEV`) refuses
   the delete, with nothing changed.
 - A pool without a journal, or with another IO (`set_index_io`, tests), refuses a drop.
-- The index's name stays in the name index until the next start; a search that names it skips the
-  missing index, as it skips any.
 - A gate wait is not cancellable: a write waits for a delete of its index to end.
 - An entered write (a foreign schema's save into an index before the request's own) may join a
   delete that awaits its index, so a steady stream of them delays that delete.
 - A restore from the command line (`--restore`) takes no gate.
-- `index_pattern.cc`'s walk keeps its own copy of the `strata` rule (`src/index_pattern.cc:406`).

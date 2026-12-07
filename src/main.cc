@@ -35,6 +35,7 @@
 #include <limits.h>                               // for PATH_MAX
 #include <memory>                                 // for std::make_unique
 #include <pwd.h>                                  // for passwd, getpwnam, getpwuid
+#include <sys/stat.h>                             // for stat
 #include <signal.h>                               // for NSIG, sigaction, signal, SIG_IGN, SIGHUP
 #include <sys/resource.h>                         // for rlimit
 #include <sysexits.h>                             // for EX_NOUSER, EX_OK, EX_USAGE, EX_OSFILE
@@ -678,6 +679,14 @@ void usedir(std::string_view path, bool force) {
 		throw SystemExit(EX_DATAERR);
 	}
 
+	// No release wrote `.xapiand/journal` (one host per shard group, pre shard-group-host): refused before any group opens.
+	if (struct stat st; ::stat((xapiand_directory + "/journal").c_str(), &st) == 0) {
+		L_CRIT("Data directory holds {}, a journal layout no release wrote and this one does not read. "
+			"Export its indexes with the build that wrote it (DUMP, or --dump) and restore them into a new, empty data directory here (RESTORE, or --restore).",
+			repr(xapiand_directory + "/journal"));
+		throw SystemExit(EX_DATAERR);
+	}
+
 	if (force) {
 		if (!mkdirs(xapiand_directory)) {
 			L_ERR("Cannot create working directory: {}: {} ({}): {}", repr(directory), error::name(errno), errno, error::description(errno));
@@ -1125,7 +1134,6 @@ int main(int argc, char **argv) {
 			return traceback::traceback(nullptr, nullptr, 0);
 		};
 
-#ifdef XAPIAND_TLS
 		// HTTPS: the key is read and checked while the process can still read it, before
 		// demote() and before any service or discovery starts (transport-security D1.6).
 		if (!opts.tls_cert.empty()) {
@@ -1136,7 +1144,6 @@ int main(int argc, char **argv) {
 				throw SystemExit(EX_CONFIG);
 			}
 		}
-#endif
 
 		demote(opts.uid.c_str(), opts.gid.c_str());
 

@@ -1,0 +1,150 @@
+# The cluster's unit tests (src/cluster, whose CMakeLists.txt holds the libraries) and the RPC decoders'
+# fuzz target, in the top-level build under BUILD_TESTS (CMakeLists.txt adds this directory when TLS is
+# on: consensus's transport needs OpenSSL 3).
+
+# The cluster code builds against msgpack as the library ships it: its own exception seam and rapidjson flags.
+get_directory_property(cluster_definitions COMPILE_DEFINITIONS)
+set(server_definitions ${cluster_definitions})
+list(FILTER server_definitions INCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS|COMPRESSORS_EXCEPTION_HEADER)=")
+list(FILTER cluster_definitions EXCLUDE REGEX "^(MSGPACK_EXCEPTION_HEADER|RAPIDJSON_PARSE_DEFAULT_FLAGS|COMPRESSORS_EXCEPTION_HEADER)=")
+set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${cluster_definitions}")
+
+set(CLUSTER_SRC "${PROJECT_SOURCE_DIR}/src/cluster")
+# Imported targets' headers (OpenSSL's) as user includes: as -isystem they come after a compiler's
+# configured -I/usr/local/include, which on Homebrew may hold another OpenSSL's headers (consensus's
+# admission.h picks its calls by OPENSSL_VERSION_NUMBER).
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+
+foreach(t rpc rpc_methods)
+	add_executable(xapiand_cluster_test_${t} test_${t}.cc)
+	target_include_directories(xapiand_cluster_test_${t} PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+	target_link_libraries(xapiand_cluster_test_${t} PRIVATE xapiand_cluster_rpc)
+	add_dependencies(check xapiand_cluster_test_${t})
+endforeach()
+foreach(c unary streams statuses handler-throws versions deadline cancel lane-faults framing)
+	add_test(NAME cluster_rpc_${c} COMMAND xapiand_cluster_test_rpc ${c})
+	set_tests_properties(cluster_rpc_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+foreach(c codec malformed wire replicas)
+	add_test(NAME cluster_rpc_methods_${c} COMMAND xapiand_cluster_test_rpc_methods ${c})
+	set_tests_properties(cluster_rpc_methods_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# Write routing (src/cluster/write_route*): forward_write to the group's leader, over three hosts.
+add_executable(xapiand_cluster_test_route test_route.cc)
+target_include_directories(xapiand_cluster_test_route PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_route PRIVATE xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_route)
+foreach(c fresh stale election quorum unknown down bounds)
+	add_test(NAME cluster_route_${c} COMMAND xapiand_cluster_test_route ${c})
+	set_tests_properties(cluster_route_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# Membership's admission rule and keepalive table: no transport, no msgpack.
+add_executable(xapiand_cluster_test_membership test_membership.cc)
+target_include_directories(xapiand_cluster_test_membership PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_membership PRIVATE xapiand_cluster_membership)
+add_dependencies(check xapiand_cluster_test_membership)
+foreach(c admission histories cold liveness duplicate hello gate retry)
+	add_test(NAME cluster_membership_${c} COMMAND xapiand_cluster_test_membership ${c})
+	set_tests_properties(cluster_membership_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# D8's reconcile (src/cluster/reconcile*): what a replica does with one answer of the root's scan.
+add_executable(xapiand_cluster_test_reconcile test_reconcile.cc)
+target_include_directories(xapiand_cluster_test_reconcile PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_reconcile PRIVATE xapiand_cluster_membership)
+add_dependencies(check xapiand_cluster_test_reconcile)
+foreach(c table unknown evidence)
+	add_test(NAME cluster_reconcile_${c} COMMAND xapiand_cluster_test_reconcile ${c})
+	set_tests_properties(cluster_reconcile_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# Membership over the transport (src/cluster/membership_node*): seeds, keepalives, the directory.
+add_executable(xapiand_cluster_test_node test_node.cc)
+target_include_directories(xapiand_cluster_test_node PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_node PRIVATE xapiand_cluster_node)
+add_dependencies(check xapiand_cluster_test_node)
+foreach(c form refused retired down leader_none leaders_crossed restart_window)
+	add_test(NAME cluster_node_${c} COMMAND xapiand_cluster_test_node ${c})
+	set_tests_properties(cluster_node_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# The node as the server runs it (src/cluster/node*): multicast, forged announcements, the root, standing.
+add_executable(xapiand_cluster_test_server test_cluster_node.cc)
+target_include_directories(xapiand_cluster_test_server PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_server PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_server)
+foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave root_leave3 root_leave_early departure_voters standing placement join clusters resolve socket joincap root_id first_token stored_closed stored_set)
+	add_test(NAME cluster_server_${c} COMMAND xapiand_cluster_test_server ${c})
+	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+endforeach()
+
+# The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
+# drops, and index patterns over the records (src/index_pattern.cc).
+add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURCE_DIR}/src/index_pattern.cc")
+target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_shard_map)
+foreach(c place join leave restart install drop read patterns departure_size departure_race departure_concurrent departure_retire departure_remove)
+	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
+	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_FOUND)
+	foreach(c single tokens http_port_taken three multicast_two rejoin admission leave peers founder_emptied leader_restart cold_lagging journal_layout root_layout)
+		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
+			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
+	endforeach()
+endif ()
+
+# Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
+# shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
+# server's msgpack and rapidjson definitions back on.
+add_executable(xapiand_cluster_test_search test_search.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
+	"${CLUSTER_SRC}/search.cc" "${CLUSTER_SRC}/shard_map_view.cc")
+target_compile_definitions(xapiand_cluster_test_search PRIVATE ${server_definitions})
+target_include_directories(xapiand_cluster_test_search PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_search PRIVATE
+	XAPIAND_PACKAGE_OBJ
+	XAPIAND_OBJ
+	BOOLEAN_PARSER_OBJ
+	LZ4_OBJ
+	prometheus-cpp::core
+	YAML_OBJ
+	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
+	${CMAKE_THREAD_LIBS_INIT}
+	${UUID_LIBRARIES}
+	${M_LIBRARIES}
+	${DL_LIBRARIES}
+	${ZLIB_LIBRARIES}
+)
+add_dependencies(check xapiand_cluster_test_search)
+foreach(c equal aggregations expansions failover)
+	add_test(NAME cluster_search_${c} COMMAND xapiand_cluster_test_search ${c})
+	set_tests_properties(cluster_search_${c} PROPERTIES TIMEOUT 300)
+endforeach()
+
+# Under TSan, calls libcrypto makes into intercepted functions are not reported (B9): its lock-free
+# state is invisible to TSan. Our code, OpenSSL's callbacks into it included, still reports.
+foreach(t rpc rpc_methods route membership node server shard_map search)
+	target_sources(xapiand_cluster_test_${t} PRIVATE tsan_suppressions.cc)
+endforeach()
+
+# The seed corpus: one valid envelope per decoder (fuzz_rpc_seed DIR).
+add_executable(fuzz_rpc_seed fuzz_rpc_seed.cc)
+target_include_directories(fuzz_rpc_seed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(fuzz_rpc_seed PRIVATE xapiand_cluster_rpc)
+
+# libFuzzer target, built with -DFUZZ=ON like the others: it compiles the code it fuzzes itself.
+if (FUZZ)
+	add_executable(fuzz_rpc_methods fuzz_rpc_methods.cc "${CLUSTER_SRC}/rpc_methods.cc" "${CLUSTER_SRC}/rpc.cc")
+	target_include_directories(fuzz_rpc_methods PRIVATE "${PROJECT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}")
+	target_compile_features(fuzz_rpc_methods PRIVATE cxx_std_20)
+	target_link_libraries(fuzz_rpc_methods PRIVATE consensus::transport msgpack::msgpack)
+	target_compile_options(fuzz_rpc_methods PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+	target_link_options(fuzz_rpc_methods PRIVATE -fsanitize=fuzzer,address,undefined)
+endif ()

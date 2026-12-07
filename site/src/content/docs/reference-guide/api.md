@@ -196,8 +196,7 @@ the path does not accept answers `405 Method Not Allowed`.
 | `DUMP`, `RESTORE` | one index, document | [Dump or restore](/Xapiand/reference-guide/indexes/backups) its documents |
 | `FLUSH`, `QUIT` | `/` | [Administrative commands](#administrative-commands), only with `--admin-commands` |
 | `OPTIONS` | any | `200` with an `Allow` header |
-| `OPEN`, `CLOSE` | any | `429 Too Many Requests` | Too many searches wait to look up the index names of their patterns (`--search-walk-queue`); `Retry-After` says when to try again. |
-| `501 Not Implemented` |
+| `OPEN`, `CLOSE` | any | `501 Not Implemented` |
 | `LOCK`, `UNLOCK`, `COPY`, `MOVE`, `PURGE`, `LINK`, `UNLINK`, `TRACE`, `CONNECT` | any | `405` |
 
 Sources: the verb list and the route table, `src/server/search_views.cc:187-218` and
@@ -511,29 +510,29 @@ to exclude, for example `test*,-test3`:
   no hits.
 - A search over more than `--max-search-indexes` indexes (100,000 by default),
   counting the ones a glob expands to, answers `400`; so does one whose
-  patterns read more than that many directory entries to find them, in the
-  directories of an index too. The search goes only into the directories a
-  pattern can still match below: `logs/2026/*` reads `logs` and `logs/2026`,
-  and no other directory. Once the node's index names are built (its first
-  pattern starts that), a pattern reads index names instead: each name under
-  the pattern's prefix that it reads counts against the same number, never
-  more than the walk would read, so `logs-2026*` reads only the names that start with `logs-2026`,
-  however many indexes the node holds. A search names at most 32 patterns (globs and
+  patterns read more than that many index names to find them. A pattern reads
+  the names that start with its literal prefix, the part before its first
+  wildcard, so `logs-2026*` reads only the names that start with `logs-2026`,
+  however many indexes there are. A search names at most 32 patterns (globs and
   exclusions together), and an item repeated counts once. A wide search reads
   its indexes in batches; see
   [Searching many indexes](/Xapiand/options#searching-many-indexes).
 
 To reach the indexes below a name, give the segments: `test*/*`, or `test*/**`.
 
-Globs match the indexes that are on the node's disk. They are the way to reach
-a great many indexes: a URL holds 64 KiB, which is a few thousand index names.
+Globs match the indexes the cluster's root records: every index is recorded
+when it is created and forgotten when it is deleted, a node of its own
+included, and a node records the indexes already on its disk when it starts.
+When the root does not answer, a search with a glob answers `503`. A build
+without TLS has no root, and a glob there answers `400`. Globs are the way to
+reach a great many indexes: a URL holds 64 KiB, which is a few thousand index names.
 
 Indexes nest: `twitter` and `twitter/user` can both exist, the second inside the
 first. `twitter*` finds the first, `twitter/*` the second, and `twitter/**` or
 `_all` both. In a URL a `?` starts the query string; write it `%3F` in an index
 pattern.
 
-A wildcard or `_all` reads every index on the node, so a name that is not given
+A wildcard or `_all` reads every index the root records, so a name that is not given
 no longer keeps an index out of a search: a proxy that allows a request by the
 first segment of its path has to treat `,`, `*`, `_all` and a leading `-` as
 naming several indexes, and `:count` on a prefix tells whether names exist.
@@ -934,7 +933,7 @@ A failed request answers a JSON body with the `status`, its `type` and a `messag
 | `412 Precondition Failed` | A strict index refuses a field or setting that has no type. |
 | `413 Payload Too Large` | The body is past the limit of the request. |
 | `501 Not Implemented` | The verb is known and not implemented here (`OPEN`, `CLOSE`). |
-| `503 Service Unavailable` | The index is busy or the node holds too many requests; `Retry-After` says when to try again. |
+| `503 Service Unavailable` | The index is busy, the node holds too many requests, or the cluster's root did not answer an index create, an index delete or a glob; try again, after `Retry-After` when the answer has one. |
 
 Sources: `src/server/http_utils.h:48-135` (the mapping), `src/server/search_views.cc:3182`
 (`413`), `src/manager.cc:950,961` and the http library's `http_asio.h:1062-1066` (`503`).

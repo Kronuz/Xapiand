@@ -1,0 +1,130 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The server's one seam to the cluster side (docs/mechanisms/cluster-membership.md, "The server"):
+// std types alone, so no consensus, asio or msgpack header reaches the server's sources.
+
+#pragma once
+
+#include <array>       // for std::array
+#include <chrono>      // for std::chrono::milliseconds
+#include <cstdint>     // for std::uint16_t, std::uint64_t
+#include <functional>  // for std::function
+#include <memory>      // for std::unique_ptr
+#include <stdexcept>   // for std::runtime_error
+#include <string>      // for std::string
+#include <vector>      // for std::vector
+
+#include "cluster/shard_map_view.h"  // for IndexRecords
+
+namespace cluster {
+
+class ReplicaCalls;  // cluster/replica_calls.h
+
+class Groups;
+
+inline constexpr std::uint16_t default_cluster_port = 9880;
+
+// One node of the directory as this node applied it (`GET /`'s `nodes`).
+struct ServerMember {
+	std::uint64_t node = 0;
+	std::string name;     // its keepalive's name, as its record holds it
+	std::string peer;     // its cluster port, host:port; empty for a cluster of one with its port closed
+	bool leader = false;  // it leads the root group, as this node knows
+	std::string root;     // its role in the root as the applied directory records it: voter, learner, witness or empty
+};
+
+struct ServerOptions {
+	// The state directory: node.key, node.pem and ca.pem (ca.key on a founder), the `open` marker
+	// once a token was made, and the local socket `control.sock`; made 0700.
+	std::string state;
+	// --token or XAPIAND_TOKEN: an empty state directory joins its cluster with it; none founds one.
+	std::string token;
+	std::chrono::milliseconds join_limit = std::chrono::hours(24 * 365);  // a token join's wait
+	std::function<bool()> stopping;           // a token join's wait ends once it answers true
+	std::string bind;                         // the cluster port's address, as others dial it
+	std::uint16_t port = default_cluster_port;
+	std::vector<std::string> seeds;           // --seed HOST[:PORT], the port defaulting to 9880
+	bool multicast = true;                    // announcements, and the announced ports as seeds
+	std::string name, http;                   // as this node's keepalive reports them
+	std::string cluster;                      // the cluster's name, as a founding records it
+	std::string root;                         // the root group's directory, held by node 1
+	Groups* groups = nullptr;                 // the journal host every group runs on (D1): the manager's, outliving the server
+	std::uint64_t boot = 0;                   // this process start's random id
+	// M7: a boot refused after it ran (`duplicate`: another boot of this node was admitted while it
+	// was cut off), on a cluster loop: the server must stop and exit nonzero naming `line`.
+	std::function<void(const std::string& line)> on_refused;
+	// M6: this node left its cluster (its marker saved, the `node leave` caller answered), on a
+	// cluster loop: the server must stop, erase_retired(), and exit 0.
+	std::function<void()> on_retired;
+	enum class Level { notice, warning };
+	std::function<void(Level, const std::string&)> log;  // liveness, refusals, joins; never a secret
+	// The directory and its root leader each time either moves, on a cluster loop; a cluster of one
+	// with its port closed is this node alone, leading, given once from the constructor.
+	std::function<void(std::vector<ServerMember>)> on_members;
+};
+
+
+// M7: this boot was refused (`stale` or `duplicate`) before it served; nothing was opened, so
+// the process may exit at once. The message is the refusal's line.
+struct AdmissionRefused : std::runtime_error {
+	using std::runtime_error::runtime_error;
+};
+
+class Server {
+  public:
+	// Resolves the identity (founding, or joining with the token, waiting for a member) and binds
+	// the local socket, and the cluster port once open; throws std::runtime_error naming what failed.
+	explicit Server(ServerOptions options);
+	~Server();
+	Server(const Server&) = delete;
+	Server& operator=(const Server&) = delete;
+
+	// From a thread that is none of the cluster's loops (the server's main thread).
+	void start();
+	void stop();  // idempotent
+
+	std::uint64_t node() const noexcept;
+	std::array<char, 16> cluster() const noexcept;  // the cluster's id, as its markers name it
+	// The root's index records, from any thread that is no loop: unanswered (false, nullopt) before
+	// start() and after stop().
+	IndexRecords& records() noexcept;
+	// D5's calls to this node's replicas (found, replica_join, leave) go to `calls` from now on; null refuses them.
+	void set_replicas(ReplicaCalls* calls) noexcept;
+	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
+
+  private:
+	struct Impl;
+	std::unique_ptr<Impl> impl_;
+};
+
+// One `xapiand token ...` or `xapiand node ...` call (`POST /:cluster/tokens?ttl=D&uses=N`, `GET
+// /:cluster/tokens`, `DELETE /:cluster/tokens/ID`, `POST /:cluster/leave`, `DELETE
+// /:cluster/nodes/N?force`) to the node whose state directory is `state`: prints the answer,
+// stdout when it succeeded, and returns the exit code (0, or 1 when refused or unanswered).
+int control_command(const std::string& state, const std::string& method, const std::string& target);
+
+// M6: a retired node's data, everything under `data` but the marker in `state`, deleted once the
+// server stopped.
+void erase_retired(const std::string& data, const std::string& state);
+
+} // namespace cluster

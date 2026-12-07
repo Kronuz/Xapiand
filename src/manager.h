@@ -35,6 +35,7 @@
 #include <string_view>                        // for std::string_view
 #include <vector>                             // for std::vector
 
+#include "atomic_shared_ptr.h"                // for atomic_shared_ptr
 #include "base_x.hh"                          // for Base62
 #include "database/utils.h"                   // for UNKNOWN_REVISION
 #include "endpoint.h"                         // for Endpoint
@@ -51,6 +52,7 @@
 class MsgPack;
 
 namespace http { class HttpAsioService; }
+namespace cluster { class Groups; class ReplicaCalls; class Server; struct ServerMember; }
 namespace engine { class AsioHost; }
 class DatabasePool;
 class SchemasLRU;
@@ -117,6 +119,17 @@ public:
 	std::unique_ptr<http::HttpAsioService> http_service;
 	int http_port = 0;
 
+	// The journal host every consensus group runs on (docs/design/shard-group-host.md, D1): it outlives the
+	// cluster side, whose Node runs on its loops.
+	std::unique_ptr<cluster::Groups> cluster_groups;
+	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
+	std::unique_ptr<cluster::Server> cluster_server;
+	// D5's calls to this node's replicas, on the pool (docs/design/shard-group-host/join-leave.md).
+	std::unique_ptr<cluster::ReplicaCalls> replica_calls;
+	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped
+	// The directory as the cluster side last applied it, for `GET /`'s `nodes`; null with no cluster side.
+	atomic_shared_ptr<const std::vector<cluster::ServerMember>> cluster_nodes;
+
 	std::unique_ptr<SchemasLRU> schemas;
 	std::unique_ptr<DatabasePool> database_pool;
 	std::unique_ptr<IndexResolverLRU> index_settings_resolver;
@@ -142,6 +155,9 @@ private:
 	static std::shared_ptr<XapiandManager> _manager;
 
 	std::shared_ptr<Logging> log;
+
+	void start_cluster();
+	task::task<void> register_indexes();
 
 	// The HTTP service whose stop() did not return within the bound: its thread still uses it, so it is kept.
 	std::unique_ptr<http::HttpAsioService> abandoned_http_;

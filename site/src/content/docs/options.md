@@ -216,7 +216,8 @@ e2e:end -->
   with status 65 when that check fails.
 - `--name` sets the node name.
 - `--shards` sets the default number of shards per index (5).
-- `--port` sets the HTTP REST API port (8880).
+- `--port` sets the HTTP REST API port (8880). A port another process holds ends the start
+  naming it; without `--port`, the next of ten ports is tried.
 - `--bind-address` sets the address the node listens on (all addresses by default).
 - `-d`, `--detach` runs the process in the background. It writes the log to
   `<prefix>/var/log/xapiand.log` and the process ID to `<prefix>/var/run/xapiand.pid`
@@ -295,20 +296,13 @@ with more shards than the batch is a batch of its own.
 - `--concurrent-search-indexes` sets the batch size: the most shards one search holds open at once. By default it is a
   loop's share of the open indexes the database pool holds (`--database-pool-size` over the HTTP loops, at least 1), so
   one wide search on every loop at once holds about what the pool does.
-- `--search-walk-queue` (8, at least 0) and `--search-walk-wait` (10 seconds) bound the lookup of index names for
-  patterns: the node reads its data directory for one search at a time, a search that finds `--search-walk-queue` others
-  waiting answers `429`, and one that waits `--search-walk-wait` seconds for its turn answers `503`; both carry
-  `Retry-After: 1`. Searches by name, writes and everything else are not held by it.
 - `--max-search-indexes` (100,000, at least 1) is a cap on a runaway pattern. A search that names more indexes, counting
-  the ones a wildcard expands to, answers `400` with the limit in the message. So does one whose patterns read more
-  than that many directory entries to find their indexes, whether the entries match or not (`*,-*` matches nothing and
-  reads the whole tree, and the directories of nested indexes count as well): the same number bounds the names and the work. A pattern goes only into the directories it can still match below (`logs/2026/*` reads `logs` and `logs/2026`), a `**` goes everywhere. A data directory with more entries in one
-  directory than the cap cannot be walked by a wildcard until the node's index names are built. The first pattern starts
-  that build (one walk of the data directory, in the background), and from then on a pattern reads index names
-  instead of directory entries: each name it reads under its prefix counts against the cap, never more than the walk would read, so
-  `logs-2026*` is served on a node with millions of indexes. Matching the names has a budget too
-  (4,096 steps per entry the cap allows, so patterns that backtrack over long names answer `400` rather than hold a
-  thread). A search names at most 32 patterns (wildcards and `-` exclusions together).
+  the ones a wildcard expands to, answers `400` with the limit in the message. A pattern reads the cluster's index
+  names from the root, those under its literal prefix (`logs-2026*` reads the names that start with `logs-2026`, `**`
+  reads them all), and a search whose patterns read more names than the cap answers `400` too, whether they match or
+  not (`*,-*` matches nothing and reads every name): the same number bounds the names and the work. Matching the names
+  has a budget too (4,096 steps per name the cap allows, so patterns that backtrack over long names answer `400` rather
+  than hold a thread). A search names at most 32 patterns (wildcards and `-` exclusions together).
 
 Each index is read as its batch starts, so a search does not see all its indexes at one moment; each index is whole, and
 a write acknowledged before the search began is in it. A relevance weight is read against the statistics of the index
@@ -390,6 +384,55 @@ stop timeout above that (for example 120 s). A node that cannot set itself up (a
 
 HTTPS protects traffic between clients and the node. It does not authenticate clients:
 anyone who can reach the port can use the API.
+
+## Cluster
+
+Every node is a member of a cluster. Its identity (its key, its certificate and the cluster's
+certificate authority) lives in `.xapiand/cluster` of the data directory, mode `0700`, and no
+option names a key or a certificate.
+
+- Started on an empty data directory without a token, the node founds a cluster of one: it
+  binds only `--port` and sends nothing to other nodes until `xapiand token create`.
+- `--token TOKEN`, or the `XAPIAND_TOKEN` environment variable (preferred: other local users
+  can read a process's arguments), joins an empty data directory to the token's cluster
+  through `--seed`, retrying until a member answers; it never founds. A member ignores a token
+  of its own cluster; a member of another cluster, an expired, revoked, used or malformed token
+  ends the start with a message naming it.
+- `--cluster-port` sets the node-to-node port (9880). Every link on it is TLS, authenticated
+  by the cluster's certificate authority; there is no plain mode and no flag that turns
+  authentication off.
+- `--seed HOST[:PORT]` names a member to join through; repeat it for more.
+- `--no-multicast` stops announcing the cluster port on the local network and joining
+  through announced ones.
+
+Tokens are managed on the node's local socket (`.xapiand/cluster/control.sock`, mode `0600`,
+answering only its owner's user id), never over HTTP:
+
+- `xapiand token create [--ttl D|never] [--uses N] -D DIR` makes a token, 24 hours and
+  unlimited uses by default (`D` is digits and `s`, `m`, `h` or `d`), opens a cluster of one's
+  cluster port, and prints the token with the run command that uses it. The token is printed
+  once; the cluster keeps only its hash.
+- `xapiand token list -D DIR` lists the tokens by id, state (`live`, `expired`, `revoked` or
+  `used`), expiry and uses left.
+- `xapiand token revoke ID -D DIR` revokes one; rotation is a create, then a revoke.
+
+Nodes leave the same way:
+
+- `xapiand node leave -D DIR` drains the node, retires it and deletes its data directory but
+  for a `retired` marker, then the node exits 0; started again, with a token or not, it exits
+  naming `retired` until the directory is emptied by hand. It is refused, naming them, when
+  the nodes left (counting none leaving or down) cannot hold an index's
+  `number_of_replicas`, and on the node that holds the root group's only replica.
+- `xapiand node remove ID [--force] -D DIR` retires a dead node and revokes its pin on every
+  node; its replicas are lost with it. A node that is not down needs `--force`.
+
+A stopped node's replica list (`.xapiand/groups.replicas`, what a start reads instead of
+walking the data directory) is made again offline:
+
+- `xapiand replicas rebuild -D DIR` walks the data directory once, lists every index by its
+  marker, writes a fresh list and exits 0. It is the remedy when a start stops naming a
+  damaged list, and it lists a data directory made before the list. It exits 75 while a node
+  holds the list.
 
 ## Environment
 
