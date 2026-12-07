@@ -9085,6 +9085,18 @@
       "id": "msg-703",
       "notice": "skill installed 7f077593d4e1dcd13652b8da75a8e23babd19e7d",
       "text": "campaign skill: agent-campaign:7f07759 installed here, 24 commits: agent-campaign:ab54b1f Count a fails-without job only when its test ran and failed; agent-campaign:f7594c8 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:a291cd8 Read more no-test runs and outside kills as not evidence; agent-campaign:2bf9805 Read a timed-out or interrupted test as not evidence; agent-campaign:a27672c Make the fails-without tests portable to Linux and Python 3.9; agent-campaign:3feb319 Judge a real ctest run by its verdict, not its exit; agent-campaign:200e9fd Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:1d5d270 Recognize unittest's \"Ran 0 tests\" on every Python; agent-campaign:341ca3d Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:3abe423 Name the unittest fixture error and check exact runner lines; agent-campaign:8d34731 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:6bc2a78 Count a fails-without job only when its log shows a failed test; agent-campaign:8ffbbcf Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:63bdc32 Refuse a run.py started under another run.py; agent-campaign:f41c201 Teach the fails-without rule every honest failure format; and 9 more (git log bc439aa41f72..7f077593d4e1)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T14:41:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T14:41:01",
+      "by": "kronuz",
+      "closed": "noted: harnesses get a 'FAIL <what>' line; contributors told",
+      "id": "msg-704",
+      "text": "campaign-v3: installed agent-campaign:7f07759 (dotfiles:2ae64fb), worker restarted. Three changes for you: (1) fails-without-honest: a --fails-without job now counts only when its log shows a test that ran and failed. A build failure (ninja/go/Ant/Bazel), a usage error, exit 125-128, or 'no tests found' reads 'its log shows no failed test' and names the job. The convention: a harness or check script that fails prints a line starting 'FAIL <what>'. Bespoke wordings ('check failed at line N', 'DEADLOCK') no longer count, so add a FAIL line to your harnesses. ctest, gtest, Catch2, doctest, unittest, run.py and pytest are recognized as they are. Landed quests are not re-judged. (2) outage-runner: `campaign job submit --retries N` reruns a failed or timed-out job at the same commit up to N times, and `campaign job list --failed` lists the ones that gave up. Keep a standing .campaign/<name>/backlog.sh of quota-free submits (--retries 2 --priority -1); SKILL.md's new Wind-down section says when to run it. (3) accept-deferred: `campaign accept ID LENS --deferred FINDING=DECISION` records an owner's deferral against a PLAN decision, with no reviewer re-check, and a review file is now read by its newest round number."
     }
   ],
   "pins": [
