@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: waiting on jobs 261207-145556-283bc3 261207-145558-886b24 261207-145612-f920a9
+State: waiting on jobs 261207-154659-64fd73 261207-154707-aea17c 261207-154715-5f3d3d 261207-154720-afee81 261207-154725-21e505
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,13 +9,13 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-All rounds code-complete at compressors:8ff5b78 (pushed). Waiting on final A1/A2 jobs, suite,
-the round-2 fails-without (each pinned test run alone), and CI at 8ff5b78.
+All rounds code-complete at compressors:8ff5b78 (pushed); A1, A2, A3, A5 proven there, CI green.
+Waiting on the A4 rounds rerun at the head (the tool counts only head-code measurements).
 
 ## Next
 
-1. When 283bc3, 886b24, f920a9 pass and CI is green at 8ff5b78: paste `campaign brief`'s table,
-   add the CI run id to A3, set State ready for review. The lead launches the correctness review.
+1. When the five A4 rounds at 8ff5b78 finish: summarize them (test/bench_codecs_summary.py on
+   their logs) against docs/pins.md; if they differ materially, update docs/pins.md (docs only).
 
 ## Blocked on
 
@@ -36,11 +36,11 @@ Lead (outside the file set, recommendations):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261207-145556-283bc3 (A1+A2 at 8ff5b78, queued); fails-without 261207-145612-f920a9 at mutant 02968cba (refs/mutants/compressors-pins-a1-r2, fix reverted at the new pins; queued). Earlier at 2796cba: 261207-134503-eb22d5 passed; 261207-134507-991dd1 log: cache config "found system zstd (.../decoy/libzstd.a)", links 'lz4::lz4;zstd::libzstd'; both overrides miss the pin error; targets alone links 'lz4::lz4;zstd::libzstd' (the tool rejects it for the fixture's Not Run line, hence f920a9). Suite 261207-145558-886b24 (queued); 261207-134511-34f473 passed at 2796cba. |
-| A2 | 261207-145556-283bc3 (queued): compressors_frames (system zstd 1.5.7, lz4 1.11 decode test/frames) and compressors_pinned (new pins decode them, then golden); same passed at 2796cba (eb22d5) and on CI run 47926499699 (all platforms incl. Linux). |
-| A3 | CI run 47926499699 green at 2796cba: compressors_pinned and compressors_pinned_targets passed (golden.txt matched) on macos-arm64, macos-x86_64, linux-x86_64-gcc, linux-x86_64-clang, linux-arm64-gcc, freebsd-x86_64, asan-ubsan, tsan. Changed bytes: zstd none at any level; LZ4 6/14 (stream and block of records16k, records4k, text4k), list in docs/pins.md. CI at 8ff5b78 pending. |
-| A4 | Five interleaved strict A/B rounds (one job each, old and new back to back, order alternating): 261207-135712-1823dc, 135713-1dd0ee, 135715-8dfb3f, 135717-9e97b3, 135719-271bc6; table in docs/pins.md. Single runs examined: facc47 (old), 659ee0 (new), cdcdcf (old), 97970e (new). |
-| A5 | [artifact] LICENSE third-party notices name Zstandard v1.6.0 (916e8e70b333) and LZ4 v1.11.1 (aa4647fad575) with their licenses (compressors:6adb7f5). |
+| A1 | 261207-145556-283bc3, 261207-145558-886b24 passed at 8ff5b78; fails without: 261207-145612-f920a9 at mutant 02968cba (refs/mutants/compressors-pins-a1-r2): all four fail for the cause (cache: "found system zstd (.../decoy/libzstd.a)", links 'lz4::lz4;zstd::libzstd'; targets alone: links 'lz4::lz4;zstd::libzstd'; both overrides miss the pin error). |
+| A2 | 261207-145556-283bc3, 261207-145558-886b24 passed at 8ff5b78 (compressors_frames: system zstd 1.5.7 / lz4 1.11 decode test/frames; compressors_pinned: the new pins decode them); Linux and the rest on ci:47939244505. |
+| A3 | ci:47939244505 green at 8ff5b78 (and ci:47926499699 at 2796cba, where compressors_pinned and _targets passed, golden matched, on macos-arm64, macos-x86_64, linux-x86_64-gcc, linux-x86_64-clang, linux-arm64-gcc, freebsd-x86_64, asan-ubsan, tsan). Changed bytes: zstd none at any level; LZ4 6/14 (stream and block of records16k, records4k, text4k), listed in `docs/pins.md`. |
+| A4 | Rerun at 8ff5b78 with --inputs: 261207-154659-64fd73, 154707-aea17c, 154715-5f3d3d, 154720-afee81, 154725-21e505 (queued). Results in `docs/pins.md` are from the same five-round protocol at 2796cba: 261207-135712-1823dc, 135713-1dd0ee, 135715-8dfb3f, 135717-9e97b3, 135719-271bc6. Single runs examined: facc47, 659ee0, cdcdcf, 97970e. |
+| A5 | [artifact] `LICENSE`: third-party notices name Zstandard v1.6.0 (916e8e70b333) and LZ4 v1.11.1 (aa4647fad575) with their licenses. |
 
 Other jobs: 261207-124857-0015df and 261207-125832-63ca56 failed by design (bootstrap writers).
 Lead's A4 message (old against new single runs inconclusive): answered by the five rounds above.
