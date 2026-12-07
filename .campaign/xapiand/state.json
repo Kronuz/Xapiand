@@ -42262,6 +42262,8 @@
     "system-linux-swap": {
       "accepted": {},
       "after": [],
+      "base": "92a65954bb28c965ef1086f298bc918fba35700b",
+      "branch": "quest/xapiand/system-linux-swap",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -42275,6 +42277,7 @@
         "memory_stats.cc",
         "test/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/system-linux-swap",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -42282,9 +42285,10 @@
       "provides": [],
       "repo": "../system",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "system: Linux swap total honors mem_unit",
-      "updated": "2026-12-06T21:56:36"
+      "updated": "2026-12-06T21:56:41",
+      "worktree": "../system-wt/xapiand/system-linux-swap"
     },
     "system-memory-linux": {
       "accepted": {},
