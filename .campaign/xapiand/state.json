@@ -9208,12 +9208,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "landing the test_node and loop_yield increment (May land early); t10 still waits for clean-close",
+      "reason": "loop_yield landed (Xapiand:0583df9e1); test_node's fix moved to cluster (Xapiand:93d871e81); t10's A2 needs clean-close (the stop's per-shard commit)",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-07T09:10:41",
+      "until": [
+        "clean-close"
+      ],
+      "updated": "2026-12-07T09:12:25",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
