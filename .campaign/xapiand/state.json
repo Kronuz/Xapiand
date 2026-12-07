@@ -14257,6 +14257,8 @@
     "crc32c-fixes": {
       "accepted": {},
       "after": [],
+      "base": "a5f43d5cac686fc47166eefd22a35576443f198e",
+      "branch": "quest/xapiand/crc32c-fixes",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -14270,6 +14272,7 @@
         "include/crc32c/crc32c.hh",
         "test/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/crc32c-fixes",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -14277,9 +14280,10 @@
       "provides": [],
       "repo": "../crc32c",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "crc32c: FreeBSD arm64 hardware CRC, one draw per statement",
-      "updated": "2026-12-06T21:57:02"
+      "updated": "2026-12-06T21:57:09",
+      "worktree": "../crc32c-wt/xapiand/crc32c-fixes"
     },
     "cross-shard-followups": {
       "accepted": {},
