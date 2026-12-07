@@ -467,3 +467,6 @@ None: wire format and public behavior.
   entry, the marker and the directory chain ordered and flushed together, or riding the found's own sync), never fewer
   guarantees. A15 needs head within noise of master in all four C1 rows; crash proof (power cut between each pair of
   steps) shows recovery stays exact. Master needs no split (its totals are measured); the master split probes (4b305b730) are dropped.
+- Lead (2026-12-07): consensus-committed-membership landed (consensus:890b6e6, GroupState::committed_membership and
+  the Worker accessor). After round 52, cluster moves consensus to 890b6e6 (it includes 70de859) and builds `members`
+  on the committed read.
