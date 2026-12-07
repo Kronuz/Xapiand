@@ -10751,10 +10751,9 @@
         "xapiand:search-fanout",
         "xapiand:cluster-routes"
       ],
-      "reason": "waits for the 2026-12-07 quota reset (wind-down): B56 round, root scan and D7 then",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "tasks": {
         "group-host": {
           "base": "20a61c91470c4fbfdfa6d7608c51a43e7859a2b7",
@@ -10810,10 +10809,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "until": [
-        "owner"
-      ],
-      "updated": "2026-12-02T18:46:15",
+      "updated": "2026-12-06T22:03:45",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
