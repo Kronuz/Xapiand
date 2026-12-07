@@ -30,6 +30,7 @@
 #include <stdexcept>  // for std::logic_error
 #include <unordered_map>  // for std::unordered_map
 
+#include <asio/dispatch.hpp>
 #include <asio/executor_work_guard.hpp>
 #include <asio/post.hpp>
 
@@ -74,11 +75,18 @@ struct Groups::Chore {
 	task::blocking_scheduler scheduler;
 	std::atomic<bool> quit{false};
 	std::thread thread;
+	// Returns once the thread drives: until then the scheduler's runs_here() names the constructing
+	// thread, whose next blocking open of a group on this chore would refuse as waiting on itself.
 	explicit Chore(std::string name)
 		: thread([this, name = std::move(name)] {
 			  set_thread_name(name);
 			  scheduler.drive([this] { return quit.load(); }, [] { return true; });
-		  }) {}
+		  }) {
+		std::promise<void> driving;
+		auto driven = driving.get_future();
+		scheduler.post_call([](void* p) { static_cast<std::promise<void>*>(p)->set_value(); }, &driving);
+		driven.get();
+	}
 	~Chore() {
 		quit.store(true);
 		scheduler.post_call([](void*) {}, nullptr);
@@ -225,6 +233,9 @@ ct::GroupOpen Groups::shard_open(const cs::Identity& cluster, GroupId group) {
 }
 
 Groups::NodeId Groups::node_of(Loop& l, GroupId group, NodeId incarnation) const {
+	if (!l.io.get_executor().running_in_this_thread()) {
+		throw std::logic_error("cluster groups: a group's membership read off its loop");
+	}
 	if (const auto s = l.strata->driver().state(group)) {
 		for (const auto& m : s->membership.members) {
 			if (m.incarnation == incarnation) {
@@ -293,20 +304,23 @@ void Groups::wire(Loop& lr) {
 			ct::send_transfer(*l->transport, l->index, group, it->second.incarnation, node, s.peer, s.frame);
 		}
 	};
-	// The lane's fetch runs on the peer node's loop; strata's `done` takes any thread.
+	// strata fetches from the loop (the pin) or the chore (the stage): the peer's node is read on the
+	// group's loop, the lane's fetch runs on the peer node's loop; strata's `done` takes any thread.
 	l->strata->fetch = [this, l](GroupId group, NodeId peer, std::string name, sg::fetch_done done) {
-		const auto node = l->transport ? node_of(*l, group, peer) : 0;
-		if (!node) {
-			done(std::make_error_code(std::errc::not_connected), std::nullopt);
-			return;
-		}
-		auto* to = loops_[l->transport->loop_of_node(node)].get();
-		asio::post(to->io, [to, node, name = fetch_name(group, name), done = std::move(done)]() mutable {
-			if (!to->transport) {
+		asio::dispatch(l->io, [this, l, group, peer, name = std::move(name), done = std::move(done)]() mutable {
+			const auto node = l->transport ? node_of(*l, group, peer) : 0;
+			if (!node) {
 				done(std::make_error_code(std::errc::not_connected), std::nullopt);
 				return;
 			}
-			to->transport->fetch(node, std::move(name), std::move(done));
+			auto* to = loops_[l->transport->loop_of_node(node)].get();
+			asio::post(to->io, [to, node, name = fetch_name(group, name), done = std::move(done)]() mutable {
+				if (!to->transport) {
+					done(std::make_error_code(std::errc::not_connected), std::nullopt);
+					return;
+				}
+				to->transport->fetch(node, std::move(name), std::move(done));
+			});
 		});
 	};
 }
