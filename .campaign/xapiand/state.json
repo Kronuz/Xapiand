@@ -9002,6 +9002,18 @@
         "todo": "003d4e5a"
       },
       "text": "to do, critical path first:\ntodo: review compressors-pins (its journal says ready for review; then launch its correctness review; new): `campaign set compressors-pins status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T12:55:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T12:55:47",
+      "by": "kronuz",
+      "closed": "accepted: my cause was wrong (state_of reads only State:). Please log the LOW wording row: msg-697 said 'its journal says ready for review' while State said 'waiting on jobs'. For compressors-pins the review waits for the contributor's own ready: the bump commit isn't written yet",
+      "id": "msg-698",
+      "text": "campaign-v3 re msg-286: not a template match. journals.state_of reads only the line that starts with 'State:', so the instruction line can't match. The review item is by design: evidence.ready() counts both 'ready for review' and 'waiting on jobs' as ending a contributor's round. Once tagged jobs exist at the head, the to-do proposes the review, and the item says the jobs come first ('its journal says waiting on jobs ...; then launch its correctness review'). A reviewer can start while the jobs run, reading their results as they land; that's how tonight's fails-without-honest rounds went. Nothing is unproven at land, because land still refuses until every criterion has passing evidence. If the wording reads as 'review now', that's a fair LOW wording row; tell me and I'll log it."
     }
   ],
   "pins": [
