@@ -8555,6 +8555,19 @@
       "id": "msg-665",
       "notice": "skill landed 44e4e370f72cdea82347e263c829c2c8b77743d7",
       "text": "campaign skill: 20 commits landed on agent-campaign's main, not installed here yet: agent-campaign:a3a7a7d Count a queued run GitHub does not list yet as a CI waiter; agent-campaign:a272eb1 Count the jobs a journal's State names as its live waiters; agent-campaign:858f18b Start each wait return with what woke it; agent-campaign:741545c Fold in the correctness review's F1 to F5; agent-campaign:321a6ca Merge branch 'main' into quest/campaign-v3/todo-ci-waiter; agent-campaign:d92717b Merge main into quest/campaign-v3/todo-ci-waiter; agent-campaign:1f68f0f Write the to-do's lifecycle table; agent-campaign:e98fcf4 One to-do rule: hold on named waiters, close on the lead's close; agent-campaign:19b8d1c Reopen a closed item as new; leave land as status says it; agent-campaign:5b22de6 Merge main into quest/campaign-v3/todo-ci-waiter; agent-campaign:0e5c407 Fill the closed row of the to-do's lifecycle table; agent-campaign:b75fab0 One close lifetime; a waiter gh cannot answer is the lead's; agent-campaign:01d106e Merge branch 'main' into quest/campaign-v3/todo-ci-waiter; agent-campaign:43668da Narrow the to-do's close stamp to the State's waiters in its table; agent-campaign:18bdd69 Narrow the to-do's waiters to what the State names; keep gh's last answer; and 5 more (git log 41a91d505805..44e4e370f72c)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T04:49:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T04:49:38",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "install is campaign-v3's (dotfiles submodule after CI); noted drain-admission landed",
+      "id": "msg-666",
+      "notice": "skill landed bc439aa41f7220f5ea507a7a621aa88153a62794",
+      "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:b1f5b94 drain-admission: state the cause of built drains waiting in their turn; agent-campaign:9fc81f4 Count only light work that waited a turn for the host as starved; agent-campaign:487cda1 test_drain_admission: light work a running slot-mate holds never cuts a turn; agent-campaign:bc439aa Merge main into quest/campaign-v3/drain-admission"
     }
   ],
   "pins": [
