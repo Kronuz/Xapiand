@@ -8568,6 +8568,21 @@
       "id": "msg-666",
       "notice": "skill landed bc439aa41f7220f5ea507a7a621aa88153a62794",
       "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:b1f5b94 drain-admission: state the cause of built drains waiting in their turn; agent-campaign:9fc81f4 Count only light work that waited a turn for the host as starved; agent-campaign:487cda1 test_drain_admission: light work a running slot-mate holds never cuts a turn; agent-campaign:bc439aa Merge main into quest/campaign-v3/drain-admission"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T05:17:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T05:17:48",
+      "by": "campaign",
+      "closed": "design check done (D192, f44ebe92a); a contributor is building step 5 now and will update the State",
+      "id": "msg-667",
+      "settles": {
+        "todo": "77fde53a"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (the journal State is \"ready for design check (step 5: start-store.md and join-leave.md; the start store's Cost is filled from the finished jobs; Q6-Q10 are the lead's).\": set State ready for review at 8a98c12f34d8; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
