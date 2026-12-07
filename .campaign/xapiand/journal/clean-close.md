@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-114928-121fa5, 261207-114935-937932 (probes at Xapiand:49b6dd719), 261207-122142-3f4412, 261207-122200-4500dc (A3 Release builds, bench slot)
+State: waiting on job 261207-134859-47097e (targeted suites at Xapiand:7a88800e2, cluster merged at Xapiand:3fa467bb2); then push and the evidence round
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,16 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+00. 2026-12-07: the four A1/A2 tests had never run. Probes (unversioned jobs in this worktree: 261207-125124-e4c093,
+   261207-125348-68ad39, 261207-133326-711ad5) found three test faults, all fixed at Xapiand:be6208f7c: ClosingNode
+   gave every index the faultfs root (owner lock held at the second index); the fork children reported the parent's
+   failure count; a parent with the watchdog thread (or control_loop's) at a fork trips macOS's objc fork check when
+   the child initializes a class the parent never did (dirty test alone). Also the many-closes test's pool held 8
+   open indexes, so evictions closed with Close::now before the shutdown. At 711ad5 all four pass alone and the whole
+   test_pool binary passes (2894 checks). The targeted suites at Xapiand:49b6dd719 (261207-114935-937932) failed
+   only these four. Cluster moved to Xapiand:3fa467bb2 (pool.cc, shard_group.*): merged at Xapiand:7a88800e2;
+   261207-134859-47097e reruns the targeted suites there.
 
 0. Lead (mid-task, no id, 2026-12-07): builds and tests only through `campaign job submit`, never a direct `quiet
    light` hold. Built locally once at 1eb662185 (rc 0, before the message); from here everything is a job. Probes
