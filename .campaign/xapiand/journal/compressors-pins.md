@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: ready for review
+State: waiting on jobs 261207-155842-7de8cc 261207-155845-906392 261207-155849-b54008 261207-155852-e7a817 261207-155904-88897a 261207-155907-9ea169 261207-155911-eecb77 261207-155914-6e8ab4 261207-155918-8776dd
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,13 +9,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-All rounds code-complete at compressors:8ff5b78 (pushed); A1, A2, A3, A5 proven there, CI green.
-Waiting on the A4 rounds rerun at the head (the tool counts only head-code measurements).
+Correctness review CHANGES (F1 blocking, N1): fixed at compressors:edf675b (pushed).
+- F1 (class: a program links another copy of a pinned codec ahead of compressors; members zstd
+  and lz4): compressor_zstd.cc / compressor_lz4.cc check once at startup, under the pin, that
+  ZSTD_versionNumber() == ZSTD_VERSION_NUMBER (LZ4 the same) and abort naming both. Tests
+  compressors_pinned_linked_zstd and _linked_lz4 (test/pinned linked-* modes: the pinned sources
+  as a shared library, version function renamed away, other_version.c reports 10507 / 11000),
+  each expecting the startup error; test_frames prints `FAIL runs <codec> N, not the pinned M`
+  when nothing stops it. Job 261207-155842-7de8cc; fails-without 261207-155845-906392 at mutant
+  9755b494 (refs/mutants/compressors-pins-f1, checks removed).
+- N1: check_fixtures requires both named fixture files and a frame of every input per codec.
+- N3: docs/API.md says the consumer-side include rule and that no check covers it.
+- A1 fails-without at edf675b: 261207-155849-b54008 at mutant 0573c59a
+  (refs/mutants/compressors-pins-a1-r3). Suite 261207-155852-e7a817.
+- A4: five rounds at edf675b, chained after 7de8cc (155904-88897a .. 155918-8776dd), committed
+  driver, --inputs.
 
 ## Next
 
-1. When the five A4 rounds at 8ff5b78 finish: summarize them (test/bench_codecs_summary.py on
-   their logs) against docs/pins.md; if they differ materially, update docs/pins.md (docs only).
+1. When the jobs pass: re-summarize A4 from the edf675b rounds (test/bench_codecs_summary.py),
+   update docs/pins.md if the numbers moved (docs only), update the Evidence rows, set State ready
+   for review. msg: lead's F1 ruling and A4 "queue once" answered here.
 
 ## Blocked on
 
@@ -57,6 +71,10 @@ decompression -15.6% (A4). docs/pins.md, docs/API.md. Early-landing increment: -
 (A1 at the old pins; jobs 0c7131, fb2865, 0de483, CI 47916824887 green).
 
 ## Rulings I made
+
+- Lead's F1 ruling put compressor_zstd.cc and compressor_lz4.cc in scope (outside the listed
+  file set); only the startup checks were added there. The check is a static initializer, so it
+  runs once per program that links the codec's object file.
 
 - zstd v1.6.0 is an annotated tag: f51e6be603b4 (the quest's id) is the tag object; the commit it
   names is 916e8e70b33317d469a41ee837e47317807815c8 (`git ls-remote`: `v1.6.0^{}`; ZSTD_VERSION
