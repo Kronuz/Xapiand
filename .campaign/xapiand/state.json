@@ -28790,6 +28790,8 @@
     "one-draw-cartesian": {
       "accepted": {},
       "after": [],
+      "base": "3f58d8ce73cad72b661152104a56e1d51519d049",
+      "branch": "quest/xapiand/one-draw-cartesian",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
@@ -28805,6 +28807,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-cartesian",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28812,9 +28815,10 @@
       "provides": [],
       "repo": "../cartesian",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "cartesian: one random draw per statement",
-      "updated": "2026-12-06T22:00:16"
+      "updated": "2026-12-06T22:00:26",
+      "worktree": "../cartesian-wt/xapiand/one-draw-cartesian"
     },
     "one-draw-compressors": {
       "accepted": {},
