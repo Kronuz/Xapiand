@@ -12288,6 +12288,32 @@
       "updated": "2026-11-24T11:41:22",
       "worktree": "../completion-wt/xapiand/completion-flush-mode"
     },
+    "completion-iokit-docs": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../completion",
+      "risk": "low",
+      "status": "planned",
+      "title": "completion: Apple Silicon IOKit barrier classification measured",
+      "updated": "2026-12-06T21:57:21"
+    },
     "completion-task-pin": {
       "accepted": {},
       "after": [],
