@@ -28823,6 +28823,8 @@
     "one-draw-datetime": {
       "accepted": {},
       "after": [],
+      "base": "7f7ce8247fe207c0be2829739dc7af42ba2cdf64",
+      "branch": "quest/xapiand/one-draw-datetime",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -28838,6 +28840,7 @@
         "tools/**",
         "fuzz/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/one-draw-datetime",
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -28845,9 +28848,10 @@
       "provides": [],
       "repo": "../datetime",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "datetime: one random draw per statement",
-      "updated": "2026-12-06T21:59:31"
+      "updated": "2026-12-06T21:59:39",
+      "worktree": "../datetime-wt/xapiand/one-draw-datetime"
     },
     "one-draw-sortable": {
       "accepted": {},
