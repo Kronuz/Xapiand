@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-111936-d23945, 261207-112006-eff824 (probes: the four tests, the targeted suites at Xapiand:db645ead4), 261207-113108-999624 (A3 before, rerun)
+State: waiting on jobs 261207-114928-121fa5, 261207-114935-937932 (probe reruns at Xapiand:49b6dd719), 261207-113108-999624 (A3 before)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,11 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
    261207-093557-96eb5e timed out in its ASan build (30 min cap under load 123); rerun as 261207-113108-999624 at
    d44135cf6 in slot xapiand-clean-close-before (benches never share the mutants' slot). When the probes pass:
    push, then Next 4 (after-timing in slot xapiand-clean-close-bench).
+   Lead (mid-task, no id: the probe failed on the slot's restamp, rerun it): rerun as 261207-114928-121fa5 and
+   261207-114935-937932. The build failed in FetchContent's strata update: the slot's .deps/strata-src still held the
+   2026-12-01 diagnosis probe patch (close_probe.hh, catalog.hh, group.hh; never landed) and its stash, so the pin move
+   could not unstash. Cleaned it (checkout, rm, stash drop). That patch was in the original before job's build too,
+   so 261207-093557-96eb5e would not have measured master's code; the rerun's slot has none.
 
 1. Done (2cdb75ba3). Before each evidence round, merge origin/quest/xapiand/cluster again (lead's ruling).
 2. Build: `quiet light clean-close 90 ... -- sh -c 'cmake -G Ninja -S . -B build -DFETCHCONTENT_FULLY_DISCONNECTED=OFF
