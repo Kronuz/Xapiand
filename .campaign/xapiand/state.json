@@ -11431,9 +11431,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-07T09:35:24",
+      "updated": "2026-12-07T14:26:43",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
