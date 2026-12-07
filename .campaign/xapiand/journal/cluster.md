@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: step 4, round 45 ready for review (code Xapiand:937d3b528: CI run 47763007394's TSan race and ASan self-wait fixed).
+State: ready for review (step 4, round 45; code Xapiand:937d3b528: CI run 47763007394's TSan race and ASan self-wait fixed).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
