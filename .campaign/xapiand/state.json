@@ -8349,6 +8349,21 @@
       "id": "msg-650",
       "notice": "skill landed 41a91d50580570090fedec6c2aca4335f8717530",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:41a91d5 test_campaigns: the slow test's pid file appears only once written"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T01:29:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T01:29:02",
+      "by": "campaign",
+      "closed": "answered cluster with the step-5 ruling",
+      "id": "msg-651",
+      "settles": {
+        "todo": "e603b24e"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: step 4 has nothing buildable left (Blocked on, \"Step 4 after round 45\"); merged master (Xapiand:0442032b1), pushed for CI.; it asks: - Step 4 after round 45 (2026-12-07): nothing buildable is left without a ruling. Q5 is built (round 44) and CI is green (round 45). Each remaining step-4 piece waits on something this quest does not own: T9 (the scan's wiring) and T4's rf-3 half need the leave rows and Q2's `drop` membership (one\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "pins": [
