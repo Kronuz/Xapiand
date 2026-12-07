@@ -44552,18 +44552,51 @@
         "task/timing.hh",
         "test/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/task-zero-slice",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:59:55",
+          "ci": {
+            "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+            "runs": [
+              47759967688
+            ]
+          },
+          "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+          "criteria": {
+            "A1": "261206-215626-517f17",
+            "A2": "CI green at 53a6799aebdd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "53a6799aebdd303637fddeb7158138bf4a27a607",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215626-517f17",
+              "level": "light",
+              "seconds": 105.5,
+              "state": "done",
+              "what": "task-zero-slice check suite at 53a6799aebdd"
+            }
+          ],
+          "final": true,
+          "from": "477a7d3f15a8951f2047616b834753177d838a8b",
+          "reason": "",
+          "tested": "53a6799aebdd303637fddeb7158138bf4a27a607"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../task",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "task: tests that mean always spent use a zero slice",
-      "updated": "2026-12-06T21:56:21",
-      "worktree": "../task-wt/xapiand/task-zero-slice"
+      "updated": "2026-12-06T22:59:59",
+      "worktree": ""
     },
     "term-time-range": {
       "accepted": {},
