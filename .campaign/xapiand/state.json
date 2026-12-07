@@ -43945,15 +43945,12 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
-      "reason": "prefix landed (strata:73b803e1); answered as msg-3; a contributor resumes A1's plain power rows on journal a2f10bf once strata-close-mode lands (both hold group.hh)",
+      "reason": "strata-close-mode landed (strata:7c6f95e2)",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "until": [
-        "strata-close-mode"
-      ],
-      "updated": "2026-12-07T06:50:38",
+      "updated": "2026-12-07T09:28:50",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
