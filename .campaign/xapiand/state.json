@@ -28853,6 +28853,35 @@
       "updated": "2026-12-06T21:58:50",
       "worktree": "../strict-stox-wt/xapiand/one-draw-strict-stox"
     },
+    "one-draw-string-similarity": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/**",
+        "bench/**",
+        "tools/**",
+        "fuzz/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": "../string-similarity",
+      "risk": "low",
+      "status": "planned",
+      "title": "string-similarity: one random draw per statement",
+      "updated": "2026-12-06T21:58:57"
+    },
     "one-draw-termdict": {
       "accepted": {},
       "after": [],
