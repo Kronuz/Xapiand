@@ -25399,18 +25399,51 @@
       "files": [
         "logger.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/logger-clock-bracket",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T22:58:48",
+          "ci": {
+            "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+            "runs": [
+              47759985025
+            ]
+          },
+          "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+          "criteria": {
+            "A1": "261206-215636-279a6a",
+            "A2": "CI green at bb4876d80148"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215636-279a6a",
+              "level": "light",
+              "seconds": 142.3,
+              "state": "done",
+              "what": "logger-clock-bracket check suite at bb4876d80148"
+            }
+          ],
+          "final": true,
+          "from": "65994c94a0dac58827953e7bcfc364b24e868294",
+          "reason": "",
+          "tested": "bb4876d801487b4a7aaeb7572ab2d5cc0752166c"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../logger",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "logger: measure the clock offset again while its bracket is wide",
-      "updated": "2026-12-06T21:56:31",
-      "worktree": "../logger-wt/xapiand/logger-clock-bracket"
+      "updated": "2026-12-06T22:58:49",
+      "worktree": ""
     },
     "logger-drop-threadpool": {
       "accepted": {},
