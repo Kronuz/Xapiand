@@ -1,6 +1,7 @@
 # Clean close (design)
 
-Status: design for review (quest clean-close; lead's rulings msg-1 to msg-5). Nothing here is implemented yet.
+Status: design for review, fix round 2 (quest clean-close; lead's rulings msg-1 to msg-5). Consensus's and the
+journal's parts are landed (consensus:b2c59c5, journal:dbd0dc4); strata's and Xapiand's are not implemented.
 
 A shard's close should cost time and syncs only for what a recovery could not rebuild without it. Today
 Xapiand commits nothing for a clean shard: the catalog's shutdown runs the host commit only when
@@ -17,8 +18,9 @@ happen below Xapiand, in two places:
 The fix has three parts. Consensus defers a lone voter's election NoOp until the group needs one, and its close
 carries the closed hard state into the journal's table record, so a group that is only read closes into the table
 over its ballot (b); strata's close finds nothing to checkpoint (a); and the journal batches Stop 3's table records
-into one commit (c). Consensus's and the journal's parts are Detent's (lead's msg-489 and msg-490, relayed as
-msg-3 and msg-5).
+into one commit (c). Consensus's and the journal's parts are Detent's and landed (consensus:b2c59c5,
+journal:dbd0dc4); (b) names the two things they leave: the deferred close's mode does not reach the Store, and a
+group created and never written is still released.
 
 Measured at t10's scale (e): under load the close's checkpoint is about 80% of Stop 3, and a rebase over the
 NoOp tail would keep most of it (its publish), leaving the run that overran at 25-33 s of the 35 s bound. With no
@@ -69,105 +71,67 @@ and plays no part.
 The A2 mutants each drop one term or compare against the wrong position. With a kill -9 after the close, each
 mutant loses the state in its row.
 
-## (b) Consensus: no NoOp until the first write, and a close over the ballot
+## (b) Consensus and the journal: the lazy NoOp and the close over the ballot
 
-Today a group opened without a closed record (each first open in a process, and each group created in it) elects
-itself in two journal batches: `become_candidate` persists the ballot (`persist(StorageBatch{hard_, nullopt})`,
-core.h:1594), then `become_leader` appends a NoOp (core.h:1600-1602). Both follow the bundle's checkpoint record,
-and the bundle carries the hard state (checkpoint.h:97). Each batch alone keeps the group out of the table:
-`close_store` closes into the table only when no batch follows the checkpoint (worker.h:692, `frontier.sequence !=
-frontier.base_sequence`), the journal's `Store::close` requires a checkpoint covering every batch (journal.h:359),
-and a released group never parks, since park takes only a group whose one live record is a checkpoint
-(turn_log.h, `idle()`). consensus's own test shows it (driver_close_test.cc:676-725: "released, not closed into
-the table").
+Before the change a group opened without a closed record (each first open in a process, and each group created in
+it) elected itself in two journal batches, the ballot and the NoOp, both after the bundle's checkpoint record, and
+`close_store` closed into the table only when no batch followed the checkpoint, so a group that was only read was
+released and never parked (consensus driver_close_test.cc:676-725 at 901b677). Both parts are now landed:
 
-The design removes both obstacles and keeps persist-before-act:
+- consensus:b2c59c5 (quest detent:consensus-lazy-noop-close; consensus `docs/mechanisms/lazy-noop.md`). A lone
+  voter leads with its ballot alone when `defers_noop` holds (core.h:776): `lone_voter()`, durable commit == last,
+  and `retained.batch_entries >= 2`, so the NoOp rides in the first write's batch. Reads are admitted at the commit
+  index while deferred (`reads_at_commit`, core.h:1173-1176); `ChangeMembership` appends the NoOp and answers
+  NotReady until it commits (core.h:1020); `Driver::append_noop` (driver.h:429-437) appends it on the host's
+  request and rejects `Current` once the term has its entry (core.h:1184); a closed record naming a leader with no
+  entry of its term is refused at reopen unless `defers_noop` holds (core.h:346). Every other election appends
+  the NoOp as before: several voters, the D4/TimeoutNow target whose commit lags its log, commit < last after a
+  crash, one entry per batch. `close_store` (worker.h:777-789) closes into the table over batches that hold only hard state
+  (`closes_over_ballot`, worker.h:792-795: `closed_state()`, the log at its base, no log record after the
+  checkpoint), passing the durable hard state as RFTHARD1 (36 bytes); recovery merges it after the bundle
+  (`Recovery::supersede`, worker.h:217-218): the higher term, at equal terms the record's vote.
+- journal:dbd0dc4 (consensus's journal pin; the quest detent:journal-clean-close, journal
+  `docs/mechanisms/clean-close.md`). `Store::close(closed, mode)` (journal.h:374) closes over the batches `closed`
+  supersedes, the manifest carries it (`Frontier::closed`, KRNZJMC1/2), and every recovery path returns it, the
+  record a table reopen restages in the log included; `Close::deferred` (host.h:95) stages the record and
+  `Host::commit_closes()` (host.h:326) commits every staged one at once, under (c)'s staged-window rules.
 
-- The NoOp waits for the first proposal, under Detent's conditions (msg-489, below). A group that is only read
-  keeps base == applied == last, so `closed_state()` holds.
-- The ballot persists before the voter leads, as today: one sync per open without a closed record.
-- The close carries the closed hard state into the table record, so the ballot batches above the base need not
-  survive in the log (msg-490, below).
+The ballot still persists before the voter leads, one sync per open without a closed record. A deferred ballot was
+considered and is unsound at close (Detent's lead, msg-490, relayed as msg-5): `closed_state()` records
+`durable_`, T-1 while the ballot waits, and a reopen resumes as leader of that term, which in the D4 case it never
+won; a reused term also defeats the response tokens, which restart at 0 per Core (core.h:686-688 at 901b677). So
+the close supersedes the ballot instead of the open deferring it.
 
-### The NoOp: Detent's conditions (msg-489, read at consensus:901b677)
+### What the landed form leaves to this design
 
-The general rule "a lone voter reads at its durable commit" is unsound: in group {L leaving, A}, L appends {A} and
-commits w; A holds w but its commit lags a batch (core.h:1406); TimeoutNow needs only matched == last
-(core.h:1094); A wins alone (core.h:1594, 800), and with no NoOp A's read index sits below w, a stale read of an
-acknowledged write. So:
+1. The deferred close does not reach the Store. consensus's `close_store` calls `store_.close(closed)` with the
+   default `Close::now` (worker.h:786), and neither `Driver::close(id)` (driver.h:489) nor strata's `group::close()`
+   takes a mode. (c) needs it carried: `Driver::close(id, Close mode)` keeps the mode on the Worker until
+   `close_store` passes it, and strata's `group::close(mode)` and `close_blocking(mode)` pass it to the Driver. A
+   host-wide "stage every close" switch in the journal would avoid the plumbing but give the journal two ways to
+   ask for a staged close; rejected.
+2. A group created in this process and never written is released, not closed (consensus driver_close_test.cc:
+   1387-1400, `lazy_created_close`): its initialization record (the founding configuration) follows its bare v1
+   checkpoint, so `closes_over_ballot` fails on `log_sequence_`. The close itself writes nothing, so Stop 3 stays
+   cheap; but the group never parks, the host keeps its entry, retention forwards its records, and each new-process
+   open adds one ballot batch, until its first write's checkpoint: the class of the review's F1, for t10's shape
+   (most shards created and never written). Options:
+   1. consensus closes over the initialization record too when it is the options' own (no founding override:
+      `encode_initialization(configuration_, founding()) == encode_initialization(configuration_)`, worker.h:807-813):
+      recovery already rebuilds that record from the options for a bare checkpoint (worker.h:222-226); the bootstrap
+      branch then accepts a closed record (sequence > 0) and merges `frontier.closed` into `initial_state()`. No
+      cost at create or close. A founding override keeps the release.
+   2. Create founds the group with journal's `Store::found` (journal:59f8c95; consensus's `create_from_capture`
+      uses it, consensus:fd4dd95), so its first record is a publication: strata publishes an empty bundle at
+      create, a per-create cost (today's created-shard close, 2 index syncs and a bundle), paid once per group.
+   3. Accept the release: A1 states the per-restart ballot record and the resident entry.
 
-1. The NoOp is skipped only when `lone_voter()` and the durable `commit_index == last_index()` at
-   `become_leader` (core.h:756-759, 1596-1605). With commit == last the membership in force is committed and the
-   log holds every committed entry. Otherwise the NoOp stays: the D4/TimeoutNow path above, a crash that left
-   commit < last (recovery takes commit from the persisted hard state, core.h:124), and an uncommitted
-   configuration in the tail (it makes commit < last).
-2. `admit_read` (today it needs `log_term(commit) == term`, core.h:1139) admits a lazy lone voter only while no
-   earlier-term entry sits above commit. Follower reads go through `admit_read` too (core.h:1306), and a reopen
-   from a closed record, which already resumes without a NoOp (core.h:752), must satisfy the same clause.
-3. `ChangeMembership` needs a current-term commit (D3(a), core.h:302-304, 1003): on a lazy leader it appends the
-   deferred NoOp first, or it would answer NotReady forever.
-4. `leader_at_rest` needs `log_term(last) == term` (core.h:623): a lone voter with learners does not rest until
-   its first write. Accepted: learners are not a lone-voter shard's normal shape.
+   Recommended: 1 (Detent's to confirm), in the same consensus change as item 1. Tests: a created group, only
+   read, closes into the table and the next park takes it; a new process recovers its configuration from the
+   options and the hard state from the record and elects T+1; mutants: the bootstrap branch ignores
+   `frontier.closed` (re-elects T), and a founding override closes (loses its membership).
 
-### The ballot: the table record carries the closed hard state (msg-490, msg-5)
-
-A deferred ballot was considered and is unsound at close (Detent's lead, msg-490): `closed_state()` records
-`durable_` (core.h:332), which is T-1 while the ballot is deferred, and a reopen resumes as leader of that term
-(core.h:752). In the D4 case T-1 was L's term, one A never won. The reopen precedent does not transfer: a reopen
-requires `closed.hard == durable_` (core.h:340), and `term_record_` only re-carries an already durable hard state
-(core.h:720). A reused term also defeats the response tokens, which restart at 0 per Core (core.h:686-688, 1738)
-and which the term filter (core.h:1426) cannot tell apart across incarnations. So the ballot persists first, and
-the close supersedes it instead:
-
-- consensus's close. `close_store` (worker.h:690-693) closes into the table when every batch above the base
-  holds only hard state: the base is the last entry (`base_index_ == applied_ == last_index()`, which
-  `closed_state()` already requires of base and applied) and the batches after the checkpoint carried no log
-  mutation. The table record is the checkpoint's manifest plus `closed_state()`'s hard state (`durable_`, the
-  persisted ballot's term and vote). Any batch with a log mutation above the base keeps today's rule: the group is
-  released, its records durable in the log, and recovery replays them.
-- The journal's close. `Store::close` (journal.h:359) accepts batches above the base when its caller states that
-  the record supersedes them (they hold only hard state the record carries); the table entry's base becomes the
-  last record's sequence, so the log forgets the ballot batches with the rest. The table entry's manifest gains the
-  closed hard state: a journal format change, open until release.
-- Recovery. The closed hard state lives in the manifest, so it travels with every checkpoint record made from
-  it, and recovery from any checkpoint record that carries one takes the later of the bundle's hard state and the
-  record's (the higher term; at equal terms, the record's vote). The table is one such record. A reopen from the
-  table writes the table's manifest back into the log as the group's first checkpoint record (`turns_->stage(...
-  Checkpoint, entry->manifest ...)`, journal.h:609-610); a kill before the next ballot persists then recovers from
-  that log record (`restore_checkpoint(records.front().payload)`, journal.h:617-621), which carries the same hard
-  state and takes the same merge. A merge done only for the table would recover the bundle's older term there and
-  elect T again. `reopen()`'s check `closed.hard == durable_` (core.h:340) then holds for a closed record of the
-  same process, which resumes the term it won. A new process elects T+1 and persists its ballot.
-
-Learners are unaffected: they persist any higher term (core.h:1197-1209), nothing is sent while a persist is out
-(core.h:1178, 1515, 1129), and commit and read answers carry the durable commit (core.h:1134, 1660). The B28 path
-does not conflict (core.h:1539). Reads stay linearizable under the NoOp's conditions.
-
-### Consensus's and the journal's change, and tests
-
-The change: `become_leader` leads and emits RoleChanged with no NoOp when condition (1) holds, the `admit_read`
-clause (2), the deferred NoOp for `ChangeMembership` (3) and on a host's request (below), `close_store`'s close
-over hard-state-only batches with the closed hard state in the record, recovery's merge, and the journal's close
-and manifest field. Tests, Detent's list (msg-489) with the close's:
-
-- A lazy election persists only the ballot, serves reads, and `closed_state()` holds with base == applied.
-- A group opened in a new process and only read closes into the table (`status == closed`); its record holds
-  the ballot's hard state, and the log forgets the ballot batch.
-- Recovery from that record takes the later hard state; a mutant that takes the bundle's fails (it would elect
-  the ballot's term again).
-- A close with a log mutation above the base is still released, not closed.
-- The D4/TimeoutNow sequence still appends the NoOp; a mutant that drops `commit == last` fails it.
-- A crash that leaves commit < last takes the NoOp.
-- `ChangeMembership` on a lazy leader appends the deferred NoOp, then the change.
-- A learner's follower read on a lazy leader.
-- A reopen of a lazy group's closed record, in the same process and from the table in a new one.
-- A reopen from the table, then a kill before the next ballot persists: recovery from the log's checkpoint record
-  (journal.h:617-621) takes the record's hard state T and elects T+1; a mutant that merges only from the table
-  fails it (it recovers the bundle's term and elects T again).
-- Xapiand's: chunked-command retirement, below.
-
-Planning: a consensus quest with the journal's change, after consensus-timeoutnow-reservation (both touch
-admission and the core), pending Detent's owner's yes.
+Tests on Xapiand's side are in the files list; the consensus and journal ones are in their landed docs.
 
 ### Chunked-command staging files
 
@@ -180,61 +144,56 @@ command of a lower one: `effects` retires its staging file and upload volume (sh
 Stale is therefore "the term the group now leads at is above the command's term": the same comparison
 `chunked_term(id) < e.term` that the retiring entry makes, with e.term the elected term. It is not decidable at
 the open. After a kill -9 mid-upload at term T, the recovered hard term is T, equal to the command's, and the
-election to T+1 runs after Start (core.h:752-757); a check at the open would find nothing stale (the review's
+election to T+1 runs at a Tick after Start (core.h:761-767 at b2c59c5); a check at the open would find nothing stale (the review's
 F2). A live command is one whose term is the leader's: a reopen from a closed record in the same process resumes
-the closed term (core.h:342-345 and `Start`, core.h:752), so an upload in progress keeps its term and its
+the closed term (`reopen`, core.h:340-348, and `Start`, core.h:763), so an upload in progress keeps its term and its
 chunks still apply.
 
 Xapiand's check runs once the group leads. strata's loop receives consensus's RoleChanged and drops it (its Sink's
 empty handler, group.hh:83); strata forwards it to a host callback on the group, and `ShardGroup`'s callback sees
 Leader at term E, waits `caught_up` (so `state.open` holds every recovered command), and if any open command has
-`chunked_term(id) < E` while the group still leads at E, asks consensus for the deferred NoOp. That NoOp, at E,
-retires exactly those commands, and the group's close checkpoints, as its image changed. Groups with no stale
-command, nearly all of them, stay lazy. If consensus offers no such request, Xapiand proposes a Command entry with
-no operation instead: any entry at E retires them the same way.
+`chunked_term(id) < E` while the group still leads at E, calls `Driver::append_noop` (driver.h:431 at b2c59c5)
+on the group's loop, reaching the Driver as `next_chunked_id` does (`group.owner().driver()`). That NoOp, at E,
+retires exactly those commands, and the group's close checkpoints, as its image changed. A `Current` rejection
+means a write already placed the term's NoOp, which retires them the same way. Groups with no stale command,
+nearly all of them, stay lazy.
 
 Per-open cost:
 
 - With a closed record (same process): 0 syncs, as today.
-- Without one (a new process, or a group created in this one), lone voter, commit == last: the ballot, 1 journal
-  sync (today 2: the ballot and the NoOp).
-- Otherwise (commit < last, several voters, a stale chunked command): the ballot and the NoOp, as today.
+- Without one (a new process, or a group created in this one), lone voter, commit == last, two entries per
+  batch: the ballot, 1 journal sync (2 before consensus:b2c59c5: the ballot and the NoOp).
+- Otherwise (commit < last, several voters, one entry per batch, a stale chunked command): the ballot and the
+  NoOp.
 
 The close of a group that was only read: no checkpoint (a) and no log write; its table record, which (c) stages
-for Stop 3's one commit.
+for Stop 3's one commit. A group created in this process and never written writes nothing and is released, until
+(b)'s item 2 closes it into the table too.
 
 ## (c) Journal: Stop 3's table records in one commit
 
-Every close commits its own table record (`Host::close_group` → `close_into_table` → `commit`), one sync per group,
-and each close waits for it before the catalog posts the next. Under this design the shutdown's closes stage their
-records and Stop 3 commits them once. Sweep evictions keep the per-close commit: their closes are posted chores
-(catalog.hh:844-860), so a pass bounds no window in which the same key can reopen.
+Before journal:dbd0dc4 every close committed its own table record (`Host::close_group` → `close_into_table` →
+`commit`), one sync per group, and each close waited for it before the catalog posted the next. The shutdown's
+closes now stage their records and Stop 3 commits them once. Sweep evictions keep the per-close commit: their
+closes are posted chores (catalog.hh:844-860), so a pass bounds no window in which the same key can reopen.
 
-- `Store::close(deferred)`: `close_group`'s checks run as today (nothing staged or in flight, the sequence not
-  behind the group's last acknowledged record, host.h:545-553); the record goes to the host's staged list, the
-  group's entry stays open in memory and in the table, and the Store releases the group.
-- `Host::commit_closes()`: `close_into_table` over the records still staged, then the forgets (host.h:676-694).
-  The pool calls it once, at the end of Stop 3, after `finish()`.
+The journal's part is landed (journal `docs/mechanisms/clean-close.md`, Staged closes):
+`Store::close(closed, Close::deferred)` runs the close's checks and stages the record on the host (host.h:316),
+the entry still open in memory and in the table; `Host::commit_closes()` (host.h:326) closes every record still
+staged with one table commit, then forgets their logs. The staged window's five cases (the review's F3) are its
+rules, each with a host test: a reopen's hold withdraws the staged record (host.h:241); `park` skips a staged group
+(host.h:382); another commit of the slot writes the entry open; `commit_closes()` takes only records still staged,
+resident, open and not in doubt; a delete, a loss or a close made now withdraws it (host.h:167, 317, 355). A failed
+`commit_closes()` leaves each taken entry open and in doubt, its log not forgotten, so an open replays it.
 
-The staged window, case by case (the review's F3):
+What this design adds above the journal:
 
-1. A reopen of a group whose record is staged. Its entry is still open, so no `reopen_group` runs (that needs a
-   closed entry, host.h:532-534); the new Store's hold withdraws the staged record first, and the group continues as an
-   open group. After `finish()` the pool opens nothing, so in Stop 3 this does not arise; the rule keeps the Host
-   correct for any caller.
-2. `park` of a staged group. `park` skips a group with a staged close record, as it skips `turns.staged` and
-   `turns.sealed` groups (host.h:581-593). `commit_closes()` closes it instead.
-3. Another transition's commit of the same slot. `commit` writes every resident entry (host.h:726-740); the staged
-   group's entry is open, so it is written open, as it is today until its close commits. Nothing filed is erased
-   from memory before `commit_closes()`.
-4. `commit_closes()` after a reopen. It takes only records still staged; a reopen withdrew its record (case 1), so
-   no `forget` reaches a reopened group, no `durable()` waiter fails with `group_closed`, and `opened_` keeps it.
-5. An entry filed and erased before the batch commits. Under rule 3 a staged entry stays open and resident, so
-   `close_into_table`'s `.at()` finds it; a group deleted or lost in between is withdrawn from the staged list by
-   the operation that changes its state.
-
-A failed `commit_closes()` restores each entry open and in doubt, as a failed close does today (host.h:676-694);
-the log was not forgotten, so an open replays it.
+- The mode reaches the Store through consensus's and strata's close ((b), item 1).
+- `ShardEndpoint::close_group` closes deferred while the pool is finishing (after `finish()` the catalog opens
+  nothing), and with `Close::now` otherwise.
+- `ShardGroups` owns the Host and its one loop (shard_group.h:232); `ShardGroups::commit_closes()` runs the Host's
+  on that loop, as the journal requires of a thread that owns it. The pool calls it once at the end of Stop 3,
+  after the catalog's shutdown closes return and before `~ShardGroups` stops the loop.
 
 ## (d) Crash points and what an open finds
 
@@ -243,14 +202,15 @@ term, persisted at the open.
 
 | Crash point | Table | Log | What the open finds |
 |---|---|---|---|
-| Before the close, group only read | open | the bundle's checkpoint at P_b (or nothing, for a group created and never written), then the ballot batch (T) | recover P_b and hard state T from the log, nothing to replay, commit == last: a lazy election to T+1 (its ballot) |
+| Before the close, group only read | open | the bundle's checkpoint at P_b, then the ballot batch (T) | recover P_b and hard state T from the log, nothing to replay, commit == last: a lazy election to T+1 (its ballot) |
 | During the close's skip decision | open | same | same: nothing was written |
 | After the close returned, record staged, before `commit_closes()` | open | not forgotten | same as before the close |
 | During the table commit | open or closed (one commit, atomic) | not forgotten until durable | the row above, or the row below |
 | After the table record | closed: base == applied, the manifest and hard state T | forgotten, the ballot batch with it | recovery takes the later of the bundle's hard state and T, so T; in the same process the closed record resumes T; in a new process it elects T+1 |
 | After a reopen from the table, before the next ballot persists | open | the table's manifest restaged as the first checkpoint record (journal.h:609-610), hard state T | recovery from that log record (journal.h:617-621) takes the later of the bundle's and T, so T, and elects T+1 |
 | After a lazy leader's first proposal was persisted, before it committed | open | the ballot and an entry above commit | commit < last: the NoOp is appended at election, the entry commits or is superseded |
-| A stale chunked command, group only read | open | its chunks, in state.open at term T | elected at T+1 (or later), RoleChanged's check asks for the NoOp, which retires the files; the close checkpoints |
+| A stale chunked command, group only read | open | its chunks, in state.open at term T | elected at T+1 (or later), RoleChanged's check calls `append_noop`, which retires the files; the close checkpoints |
+| A group created in this process and never written, after its close | open: released today; closed with hard state T under (b) item 2, option 1 | the bare v1 checkpoint, the initialization record and the ballot (T); forgotten under option 1 | the configuration from the options (worker.h:222-226), hard state T from the log or the record, a lazy election to T+1 |
 | A dirty shard at any point | as today: the close checkpoints, crash points unchanged | | |
 
 ## (e) Cost: measured today, expected after
@@ -337,12 +297,14 @@ dropped (lead's msg-2).
 ### Expected after the fix
 
 Under the lazy NoOp, t10's shards (created in the process; most never written) hold only their ballot past the
-bundle at the stop, and the written ones are committed, so no close checkpoints: the skipped runs measure that
-close. Their journal close refused (the ballot batch above the base, (b)), so they wrote no table record; under
-(b) each close stages one, and (c) commits them once. Without (c), each close's table record adds the difference
-in driver_close between the runs with and without the checkpoint. The ballot is an open's cost, not Stop 3's.
+bundle at the stop (the never-written ones, their initialization record and ballot), and the written ones are
+committed, so no close checkpoints: the skipped runs measure that close. Their journal close refused, so they
+wrote no table record. That is consensus:b2c59c5's outcome for a created, never-written group (released, (b) item
+2); with item 2's option 1 each close stages a table record and (c) commits them once. Without (c), each close's
+table record adds the difference in driver_close between the runs with and without the checkpoint. The ballot is
+an open's cost, not Stop 3's.
 
-| Run | Today | Lazy NoOp, close over the ballot, (c) (skipped runs) | Without (c) |
+| Run | Today | Lazy NoOp, (b) item 2 option 1, (c) (skipped runs) | Without (c) |
 |---|---|---|---|
 | quiet | 1.5 / 1.7 s | 0.27 / 0.19 s, plus one table commit | about 0.27 / 0.27 s |
 | 8 busy loops, run 1 | 36.2 s (overran) | 2.1 s, plus one table commit | about 4.5 s |
@@ -354,25 +316,36 @@ a second or two under load; A3 gives the number at the head once the parts land.
 
 ## Files each repository changes
 
-- consensus (Detent's quest, after consensus-timeoutnow-reservation, pending Detent's owner's yes): the lazy NoOp
-  under (b)'s conditions, the `admit_read` clause (2), the deferred NoOp for `ChangeMembership` (3) and on the
-  host's request, `close_store`'s close over hard-state-only batches with the closed hard state in the record,
-  recovery's merge of the bundle's and the record's hard state, their tests (b), and the doc.
-- journal (with that quest): `include/journal/journal.h` (`Store::close` over superseded hard-state batches, and
-  `Store::close(deferred)`), the table entry's manifest with the closed hard state (format), `include/journal/
-  host.h` (the staged list, `commit_closes()`, (c)'s five rules in reopen, park, commit, delete and lose), and a
-  host test of each.
+- consensus. Landed at consensus:b2c59c5 (quest detent:consensus-lazy-noop-close): the lazy NoOp,
+  `Driver::append_noop`, the close over the ballot and `Recovery::supersede`. Still to change, for (b)'s items 1
+  and 2: `include/consensus/driver.h` (`Driver::close(id, Close mode)`), `include/consensus/worker.h` (the mode
+  kept until `close_store` passes it; `closes_over_ballot` over the options' own initialization record, and the
+  bootstrap branch's merge of `frontier.closed`), `test/driver_close_test.cc` (a deferred close leaves the table
+  open with `staged_close(g)` until `commit_closes()`; `lazy_created_close` closes and the next park takes it; a new
+  process elects T+1), `test/driver_mutants.py` (the bootstrap branch ignores `frontier.closed`; a founding
+  override closes), `docs/DRIVER.md`, `docs/mechanisms/lazy-noop.md` and `CHANGELOG.md`.
+- journal. Landed at journal:dbd0dc4, consensus's pin (quest detent:journal-clean-close): `Store::close(closed,
+  mode)`, the manifest's closed hard state, `Close::deferred`, `Host::commit_closes()` and the staged window's
+  rules, with host tests. Nothing more expected: `Journal::close` (journal.h:374) already accepts a closed hard
+  state over a bare v1 checkpoint, which item 2's option 1 relies on; Detent confirms it with that test.
 - strata: `include/strata/group/group.hh` (the close's fast path on the predicate before the capture, the debug
-  assertion of `!ix_->uncommitted()`, and RoleChanged forwarded from the Sink, group.hh:83, to a host callback on
-  the group: the election runs at a Tick after Start, core.h:752-757, so Xapiand reading `driver().state()` after
-  the open would race it and need a retry, while the forwarded event arrives once, at the term it names), `docs/mechanisms/group-catalog.md`, a group close test
-  (`test/group/`), and its consensus pin (`CMakeLists.txt:37`, now 6e1122cc6) moved to the consensus quest's
-  commit. That bump also brings in core.h's changes since 6e1122cc6 up to 901b677: proposal pipelining (c3648b2,
-  7e9b561, a91992c, 2245d5d), a follower's Read forwarded to its leader (d2126d0), recover's refusal of a log with
-  no accepted boundary (b6a604a), the removal deadline's gate (fcf7f66) and Tick deadline reporting (e42c01c).
-- Xapiand: `src/database/pool.cc` (`commit_closes()` at the end of Stop 3), `src/database/shard_group.cc` (the
-  RoleChanged check that asks for the deferred NoOp for a stale chunked command), the pins in `CMakeLists.txt`
-  (the lead's), the probes turned into A1/A2 tests in `tests/test_pool.cc`: A1 asserts the table state (closed,
-  holding the ballot's hard state) besides zero commits and syncs at the close; A2 includes a kill -9 mid-upload,
-  reopen, read only, close, with the staging file and upload volume gone; a deferred close, reopen, acknowledged
-  write, `commit_closes()`, kill -9, with the write recovered and no `group_closed`; and this note.
+  assertion of `!ix_->uncommitted()`; `close(Close mode)` and `close_blocking(mode)` passed to the Driver; and
+  RoleChanged forwarded from the Sink, group.hh:83, to a host callback on the group: the election runs at a Tick
+  after Start, so Xapiand reading `driver().state()` after the open would race it and need a retry, while the
+  forwarded event arrives once, at the term it names), `docs/mechanisms/group-catalog.md`, a group close test
+  (`test/group/`), and its pins in `CMakeLists.txt` (consensus at :37, now deb12f7, and journal at :33, now
+  9c7e31cd) moved to the consensus commit of items 1-2 and its journal pin. The consensus bump also brings in, since
+  deb12f7: `Driver::create_from_capture` over journal's `Store::found` (fd4dd95), a quorum-1 win reserved for a
+  received TimeoutNow (3a2904c), the boot tie-break checks (ecc1e8f, 67c118e), Bulk on its own loops (7731ae4,
+  d8bc4e6), `Driver::leave` (5106335, 83dd3ec, 901b677), proposal pipelining (c3648b2, 7e9b561, a91992c, 2245d5d)
+  and the join identity files synced in the journal's flush mode (83c8985).
+- Xapiand: `src/database/shard.cc` (`ShardEndpoint::close_group` closes deferred while the pool finishes),
+  `src/database/shard_group.cc` and `shard_group.h` (`ShardGroups::commit_closes()` on the loop; the RoleChanged
+  callback that calls `append_noop` for a stale chunked command), `src/database/pool.cc` (`commit_closes()` at the
+  end of Stop 3), the pins in `CMakeLists.txt` (the lead's: journal at :762 and strata at :763), the probes turned
+  into A1/A2 tests in `tests/test_pool.cc`: A1 asserts the table state (closed, holding the ballot's hard state,
+  for a shard written once and for one created and never written) besides zero commits and syncs at the close; A2
+  includes a kill -9 mid-upload, reopen, read only, close, with the staging file and upload volume gone; a deferred
+  close, reopen, acknowledged write, `commit_closes()`, kill -9, with the write recovered and no `group_closed`;
+  and this note. `src/database/shard.*`, `pool.*`, `shard_group.*` and `tests/test_pool.cc` are in `cluster`'s
+  file set until it lands (the quest's Decisions).
