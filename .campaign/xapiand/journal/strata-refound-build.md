@@ -74,6 +74,22 @@ Session 2026-12-07 (after the reset): main (close mode, strata:7c6f95e2) merged 
 group.hh auto-merged (open/close take `cs::Close`; the re-found's close keeps `Close::now`, so the
 host's table records the close before the marker). Now: the msg-684 Decision (the marker's
 device flushes), measured over seeds 1-41 of `crash plain power`, annotated per cut.
+- strata:fef3766d: `close-cut` (a plain close alone, no re-found, then a power cut) and the sweep's
+  `seed=N[-M]` with each failed restart naming the marker and both ids' host status.
+- close-cut 32 seeds x {two, one disk} (local, quiet light): the group is `lost` (status 3, damaged
+  shard) after 7/32 two-disk and 3/32 one-disk cuts at journal a2f10bf, the same at Detent's
+  416c509; 0/64 when both devices are flushed after the close; 0/128 with journal's close commit
+  ordered (scratch clone of 416c509, `close_into_table`'s `commit(groups, Order::ordered)`).
+- strata:7d5118b3: the 9 aborting seeds (msg-684 hunt row) were strata's: `write_marker` synced
+  `rf.tmp` and renamed it with no ordering point, so a plain cut kept a torn `rf` and the boot's
+  `read_marker` threw `corrupt_refound_marker` uncaught (seed 7, two power distinct, index cut 17).
+  Now an ordering point (`order_files_and_directory`) before the rename; `marker-cut` (64 seeds,
+  576 cuts) none torn; mutant `marker-unordered` killed locally.
+- With the close ordered, the remaining marker-0 failures read "strata's durable head P_H below the
+  recovered log's base ... the index is older than the journal": the close's table record (log
+  forgotten through P_b) durable while strata's commit at P_b sat in the index device's cache.
+  Fix in progress: the close's checkpoints flush the index device after strata's commit too
+  (`flush_around_commits`), so the close record never forgets a log the index lacks.
 
 Earlier:
 
