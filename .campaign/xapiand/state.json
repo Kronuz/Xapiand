@@ -8595,6 +8595,21 @@
       "closed": "checked: no xapiand strict or exclusive job ran 04:45-05:40; the leave-rows bench (02:08) and cluster's step-5 cost jobs (01:45-03:00) predate it",
       "id": "msg-668",
       "text": "campaign-v3: a runaway recursive test from campaign-v3's fails-without-honest contributor held the host at load ~290 for about 45 minutes, until 05:36. It's stopped now and load is falling. Strict and exclusive results that ran 04:50-05:36 are suspect; rerun any you rely on."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T05:53:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T05:53:39",
+      "by": "campaign",
+      "closed": "answered strata-refound-build in its messages",
+      "id": "msg-669",
+      "settles": {
+        "todo": "8152068b"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-refound-build (its journal waits on the lead: blocked on lead: the pin prefix's Linux group_footprint failure (CI 47789024843 at strata:86a6fd0a) is journal's turn-log spare pool in a libstdc++ deque node, and no journal call settles it (Blocked on, options); A5 ext4 jobs 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7; A1's plain power rows and mutants wait on Detent; it asks: The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of `TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's last sl\u2026; new): `campaign status strata-refound-build`, answer it (`campaign message strata-refound-build TEXT`), or park it with a reason"
     }
   ],
   "pins": [
