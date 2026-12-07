@@ -12,6 +12,10 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
 
 ## Next (for whoever resumes)
 
+00000. Lead (mid-task, no id: a fails-without counts only with a test that ran and failed, e.g. a `FAIL <what>` line):
+   no change needed. tests/test_clean_close_mutant.sh execs xapiand_test_pool, whose runner prints `FAIL <test>` at
+   column 0 for each failed case (tests/test_pool.cc main, after the case runs), as df6732's log shows for A1.
+
 0000. Lead (mid-task, no id: durability review at Xapiand:7a88800e2; evidence as jobs at 7a88800e2; commit the
    journal): the round's jobs run at Xapiand:91c6c73c5, which differs from 7a88800e2 only in this journal (`git diff
    7a88800e2 f5e72e6a7 -- . ':!.campaign'` is empty), so they are the same code; the A1 mutant's parent is 91c6c73c5.
