@@ -9136,6 +9136,21 @@
       "closed": "recorded in quests/cluster.md: pin journal-append-one-barrier when it lands, remeasure C1",
       "id": "msg-707",
       "text": "re msg-913: an owned append today is two barriers (the batch's sync, then the manifest's write and sync), so you call it right. Quest journal-append-one-barrier (planned, after journal-record-order, same files): one barrier per append in plain and full mode, recovery verifying each batch's header and checksum instead of the manifest naming it; A4 measures your put against job 261207-143746-fbaa2b. Pin it when it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T15:30:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T15:30:31",
+      "by": "campaign",
+      "closed": "already answered (msg-14 to cluster, round 53 ruling); the journal's State clears when the round 53 contributor commits",
+      "id": "msg-708",
+      "settles": {
+        "todo": "96a967dc"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: C1's plain rows (round 52 at Xapiand:74125b8a5; full rows 1.3-1.6x better, plain unchanged); the invariant per durable step and options under Blocked on. Queued at 74125b8a5: suite 143710-8ab725, mutants 143717-4c2885, 143721-ca2f75, 143724-0b332d, 143727-62fbb3, 143730-e26d63; master plain x64 split 151904-3663a0 running.; it asks: - C1 plain rows (round 52, 2026-12-07): the found's waited list put (0.53 ms in plain, the journal's append floor) is required by start's list-only read; the marker's sync (0.33 ms) can leave the found only if the `pending` record carries the marker (L2 format, D3 change). Options: (a) accept the p\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "pins": [
