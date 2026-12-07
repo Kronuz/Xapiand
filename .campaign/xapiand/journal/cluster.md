@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 52 (C1, one durability point per found): design written below; building. Round 51's jobs (111553..111648) still queued at Xapiand:568c2a474.
+State: round 52 (C1): code at Xapiand:e65cda014, iterating (job 261207-120058-c5bc96); then mutants, the four C1 rows and the split. Round 51's jobs (111553..111648) still queued at Xapiand:568c2a474.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -37,6 +37,16 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   before a cut survives it; tests for an unlisted live marker of another group, an unlisted torn marker (replaced),
   a listed torn one (corrupt). Mutants: leftover-kept (the lookup skipped: an unlisted marker passes as listed),
   put-unwaited, marker-unsynced, chain-unsynced. Then the four C1 rows at the new head and its split.
+- Built (Xapiand:c0cbfaa34, e65cda014): pool.cc make_index_directory (no syncs) + sync_parent + staged_io_options
+  (plain); place_replica: chain to the index's directory, marker, plain syncs, macOS-full flush_device only when the
+  index is off the list's device (list_device_, read at set_groups) or there is no list, waited put, then `strata`
+  and its parent's sync. `strata` last makes "an open that finds `strata` never founds" exact: a leftover never has
+  one. held_marker: listed by lookup (decodable) or one list pass (torn). An unlisted marker beside `strata` (a
+  pre-list data directory) refuses `path`, never replaced. found()'s resume and found_replica's retry read through it.
+  Docs: start-store.md L3, lifecycle and crash rows, L-T1; journal-durability.md's table and the found's cuts.
+  Mutants: c1-leftover-kept, c1-leftover-engine (marker_no_entry), c1-put-unwaited, c1-marker-unsynced,
+  c1-chain-unsynced, c1-engine-dir-first (power_cut); lt1-marker-first retired (its claim is the design now).
+  Iteration job 261207-120058-c5bc96 (test_index_delete, test_replica_list, async_check --strict --owed).
 
 2026-12-07 (51, implementation): B51's pin move, test_group_chunk_group, D5's founding voters, C1's split.
 - Pin (Xapiand:0448a8d49, 281c7bd7f, 5db141bd1; pushed; the lead told at 5db141bd1): refs/probes/r41-pin
