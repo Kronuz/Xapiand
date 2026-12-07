@@ -447,3 +447,6 @@ None: wire format and public behavior.
 - Lead (2026-12-07), from clean-close's third design re-check (N6): consensus's RFTHARD2 records a group's fixed
   configuration; cluster's membership changes (D5's join and leave) must respect it. Read RFTHARD2 at consensus
   f6bc278 before the binding's table.
+- Lead (2026-12-07), campaign-v3 msg-690: until the worker orders a slot's jobs by build, every bench at master runs on
+  its own slot (`--slot xapiand-cluster-bench`), so it never restamps the slot the branch's mutants share (six round-49
+  mutants exited 125 'slot moved' and were rerun).
