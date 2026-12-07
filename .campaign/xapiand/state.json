@@ -8155,6 +8155,21 @@
         "todo": "1ad6cf18"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (the journal State is 'ready for design review (docs/mechanisms/clean-close.md at Xapiand:16cec668f: fix round 2 on the landed consensus:b2c59c5 and journal:dbd0dc4)': set State ready for review at 16cec668f0b4; new): `campaign status clean-close`, or park it with a reason\ntodo: resume one-draw-prospect (nothing moved it for 72 min: working; listed 5 min): `campaign status one-draw-prospect`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T23:20:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T23:20:16",
+      "by": "campaign",
+      "closed": "evidence complete (A1 220901-098e9b, A2 220950-4d59ec); lands after CI and the pin bump's suite",
+      "id": "msg-638",
+      "settles": {
+        "todo": "6c1e2ee5"
+      },
+      "text": "to do, critical path first:\ntodo: resume term-time-range (nothing moved it for 72 min: working; new): `campaign status term-time-range`, or park it with a reason"
     }
   ],
   "quests": {
