@@ -450,3 +450,8 @@ None: wire format and public behavior.
 - Lead (2026-12-07), campaign-v3 msg-690: until the worker orders a slot's jobs by build, every bench at master runs on
   its own slot (`--slot xapiand-cluster-bench`), so it never restamps the slot the branch's mutants share (six round-49
   mutants exited 125 'slot moved' and were rerun).
+- Lead (2026-12-07), on B51's pin head (Xapiand:5db141bd1, 188 of 189): test_group_chunk_group joins the set. Under
+  consensus's lazy NoOp (eca5008) a reopened lone voter appends nothing until its first write, so the stale-chunk
+  cleanup moves to that write (clean-close's named gap). The test writes one entry after the reopen and then asserts
+  both checks as before: the reopened group applied that entry and no open chunked command outlived it. It must still
+  fail with the cleanup removed (a mutant).
