@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on job 261207-150407-b69974 (A3 parse probe, one light pair at Xapiand:739f632ed); then A3's strict pairs
+State: ready for review: A3's script at Xapiand:739f632ed (phase parse proved by 261207-150407-b69974); code unchanged since Xapiand:7a88800e2
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -25,7 +25,10 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
      indicative only). Each run now prints that span ("s after the in-flight PUT answered").
    - The light GET p99 limit (67.0 against 58.9 ms) failed in after run 1 only; both before runs and after run 2
      passed it. One sample beside the flood under a speed-limited host: t10's own latency check, not A3's.
-   - Next: three strict jobs (A3 needs 6), one pair each at ~4 min, FIRST alternating before/after, --for A3.
+   - Probe 261207-150407-b69974 (light, one pair) parses: before stop3 1.710 s (to the last line, no Stop 4);
+     after stop3 0.133 s + Stop 4 (commit_closes and the loops' end) 0.662 s; PUT answer to exit 3.64 vs 2.86 s.
+     The before run failed t10's light-GET p99 (134.9 against 132.4 ms), the after run passed.
+   - Next: six strict jobs, one pair each, FIRST alternating, --for A3.
 
 00000. Lead (mid-task, no id: a fails-without counts only with a test that ran and failed, e.g. a `FAIL <what>` line):
    no change needed. tests/test_clean_close_mutant.sh execs xapiand_test_pool, whose runner prints `FAIL <test>` at
