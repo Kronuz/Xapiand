@@ -444,3 +444,6 @@ None: wire format and public behavior.
      lands through this quest, since cluster holds that file: port it onto cluster's version of the test.
 - Lead (2026-12-07), msg-682: consensus-seeds-rate-flake-2 landed at consensus:0951180 (journal a2f10bf); it rides the
   same next strata pin move as completion 718aa37, measured there.
+- Lead (2026-12-07), from clean-close's third design re-check (N6): consensus's RFTHARD2 records a group's fixed
+  configuration; cluster's membership changes (D5's join and leave) must respect it. Read RFTHARD2 at consensus
+  f6bc278 before the binding's table.
