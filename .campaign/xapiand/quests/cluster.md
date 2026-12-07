@@ -459,3 +459,5 @@ None: wire format and public behavior.
   marker carries the founding voters (1942f38b0). `members` waits on Detent's committed-membership read in consensus
   (asked by message), and is never served from the latest configuration meanwhile. C1's master rows are complete
   (full ×64: 12.7–13.7/s at master against 6.18–6.77/s at head, 2.0×); the cost split decides the fix.
+- Lead (2026-12-07): consensus:70de859 (a lazy leader's change_membership waits for its NoOp, not NotReady) rides the
+  next pin move, with consensus-committed-membership for `members`.
