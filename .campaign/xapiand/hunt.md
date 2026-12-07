@@ -661,3 +661,6 @@ quest fixes them (2 of 5 on 11-20).
   only after other cases ran in the same process; each case in its own process, main and the fix differ only by the
   delete's 650 refusals. Run each case in its own process, or find the state that leaks between cases (jobs
   261207-085745-def655, 261207-085752-dd5aa2). (lead, 2026-12-07)
+- strata test harness, non-blocking (strata-close-mode follow-up review F5-F7): `on_loop` drops the exception's type
+  when it rethrows (group_close_mode_test.cc:236); lifetime_test reads `error` before loading `done` on failing runs
+  (lifetime_test.cc:212/232/238/283); an exception thrown by `run` itself is lost. (lead, 2026-12-07)
