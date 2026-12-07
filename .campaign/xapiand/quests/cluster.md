@@ -397,3 +397,16 @@ None: wire format and public behavior.
   lifecycle table (R76) with its cost per index measured on the many-indexes workload, then D5's join and leave,
   stopping for the lead's design check before code. S3, S5 and T10 follow the start store; T9 and T4's rf-3 half
   follow strata-leave-rows' pin.
+
+- Lead (2026-12-07), design check of step 5 (start-store.md and join-leave.md at Xapiand:8a98c12f3): D192, accepted with
+  two conditions. Q6 (a): `src/database/replica_list.{h,cc}` and `tests/test_replica_list.cc` join the file set. Q7 waits
+  for the owner's yes (a gate change); build L7 without the check's extension until then. Q8 (b): start stops naming the
+  list; an offline `xapiand replicas rebuild` walks once, writes a fresh list and exits. Q9 (a): event-driven passes,
+  their triggers derived from durable root state (nodes down or draining, pending rf changes) plus leaders' reports,
+  so a root leader change loses nothing; no full pass for shard groups. The records-by-node read is a strata quest
+  after strata-leave-rows lands, not a change to its scope. Q10 (a), with the count of joined-but-uncommitted replicas
+  exported as a metric. C1: the found's added cost (one waited append, 63 ms alone at `full`) is measured at the
+  build as founds per second, one at a time and 64 concurrent, both flush modes, before and after. C2: a start whose
+  `live` entry has no directory (removed by hand) keeps going and fails that index's open naming the path; a test
+  shows it. Next: build the start store (L1-L8, the tests in start-store.md) and D5's calls; the leave-row steps wait
+  for strata-leave-rows' pin.
