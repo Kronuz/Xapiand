@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-114928-121fa5, 261207-114935-937932 (probe reruns at Xapiand:49b6dd719), 261207-113108-999624 (A3 before)
+State: waiting on jobs 261207-114928-121fa5, 261207-114935-937932 (probes at Xapiand:49b6dd719), 261207-122142-3f4412, 261207-122200-4500dc (A3 Release builds, bench slot)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -241,7 +241,7 @@ Nothing.
 |---|---|
 | A1 | none yet (tests at Xapiand:cf44692fd, not built) |
 | A2 | none yet (tests and mutant script at Xapiand:cf44692fd) |
-| A3 | before: job 261207-113108-999624 at Xapiand:d44135cf6 (master's src; 261207-093557-96eb5e's build timed out), queued; after: at the head, not submitted |
+| A3 | before and after in one strict A/B job (Release; base Xapiand:d44135cf6, master's src), after the builds 261207-122142-3f4412 and 261207-122200-4500dc; not submitted |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
@@ -249,6 +249,14 @@ Nothing.
 Not ready: diagnosis only.
 
 ## Rulings I made
+
+- A3 (lead, mid-task, no id: Release, not ASan; light build, then strict runs on the bench slot): the t10 script
+  (Xapiand:7dd56690e) builds Release with LTO off (the stop's cost is closes and syncs, not code generation; LTO's link
+  would eat the build job), BUILD_ONLY=1 for the light build, and BASE=<checkout> interleaves a run of the before
+  commit ahead of each head run in one strict job (measurement.md's A/B in one row; `--ref base=d44135cf6`, the base
+  built in the slot's ref checkout). Before and after share the bench slot and the strict hold, so one host state
+  covers both. The ASan before jobs 261207-093557-96eb5e and 261207-113108-999624 timed out in their builds; neither
+  measured anything.
 
 - The probes stay in tests/test_pool.cc: they reproduce the diagnosis and become A1's test once the fix exists.
 - (a) drops last_effective_: under the lazy election NoOp a clean group has an empty tail, and strata's
