@@ -19140,18 +19140,51 @@
         "README.md",
         "ARCHITECTURE.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/fst-neon-label",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:01:11",
+          "ci": {
+            "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+            "runs": [
+              47760030093
+            ]
+          },
+          "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+          "criteria": {
+            "A1": "261206-215701-2efc9c",
+            "A2": "CI green at 3592679c586d"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "3592679c586d669271665ce5adaaf4358936b84f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215701-2efc9c",
+              "level": "light",
+              "seconds": 107.4,
+              "state": "done",
+              "what": "fst-neon-label check suite at 3592679c586d"
+            }
+          ],
+          "final": true,
+          "from": "21a85f7bbe24d909fee9d3ba55943e4e60d96525",
+          "reason": "",
+          "tested": "3592679c586d669271665ce5adaaf4358936b84f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../fst",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "fst: NEON label search on arm64",
-      "updated": "2026-12-06T21:56:54",
-      "worktree": "../fst-wt/xapiand/fst-neon-label"
+      "updated": "2026-12-06T23:01:14",
+      "worktree": ""
     },
     "fuzz-cpu-hour": {
       "accepted": {},
