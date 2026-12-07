@@ -29185,18 +29185,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-cartesian",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:10:51",
+          "ci": {
+            "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+            "runs": [
+              47760457553
+            ]
+          },
+          "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+          "criteria": {
+            "A1": "261206-220036-72c283",
+            "A2": "CI green at c23ef65e778f"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "c23ef65e778fbcc737eba507c2aaf34adbb293f8",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-220036-72c283",
+              "level": "light",
+              "seconds": 16.7,
+              "state": "done",
+              "what": "one-draw-cartesian check suite at c23ef65e778f"
+            }
+          ],
+          "final": true,
+          "from": "08fa277d92787af99d9897c040aeba509b112966",
+          "reason": "",
+          "tested": "c23ef65e778fbcc737eba507c2aaf34adbb293f8"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../cartesian",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "cartesian: one random draw per statement",
-      "updated": "2026-12-06T22:00:26",
-      "worktree": "../cartesian-wt/xapiand/one-draw-cartesian"
+      "updated": "2026-12-06T23:11:03",
+      "worktree": ""
     },
     "one-draw-compressors": {
       "accepted": {},
