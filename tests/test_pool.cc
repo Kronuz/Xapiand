@@ -47,6 +47,7 @@
 #include <iterator>
 #include <set>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
 #include <vector>
@@ -3508,11 +3509,17 @@ struct ClosingNode {
 	std::optional<DatabasePool> pool;
 
 	ClosingNode(kronuz::faultlab::filesystem& fs_, const std::string& journal_) : fs(fs_), journal(journal_), host(journal_, 1, engine::strata::posix_io_options()) {
-		pool.emplace(control_loop(), 8);
+		pool.emplace(control_loop(), 64);   // above every test's index count: no close before the shutdown's
 		pool->set_groups(host);
 		pool->set_index_io([this](const std::string& path) -> std::unique_ptr<kronuz::journal::IO> {
 			std::filesystem::create_directories(path);
-			return std::make_unique<kronuz::faultlab::io>(fs);
+			// One faultfs directory per index: each index holds its own owner lock there.
+			const auto name = std::filesystem::path(path).lexically_normal().filename().string();
+			try {
+				fs.make_directory(name);
+			} catch (const std::system_error&) {   // EEXIST: an earlier open made it
+			}
+			return std::make_unique<kronuz::faultlab::io>(fs, name);
 		});
 	}
 	~ClosingNode() {
@@ -3632,12 +3639,11 @@ const char* pending_name(Pending kind) {
 	return "?";
 }
 
-// In a child: seeds two committed documents, writes `kind` without a commit, closes (Stop 3), then, with
-// `stop_host`, stops the host (its staged records committed), and is killed. Writes "<published> <failures>" to
-// `result`: whether the close published a bundle into the journal, and the child's failed checks.
-[[noreturn]] void dirty_close_then_kill(const std::string& journal, const std::string& path, Pending kind, bool stop_host, const std::string& result) {
-	::alarm(60);
-	cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+// In a child: dirty_close, then killed. Writes "<published> <failures>" to `result`: whether the close published a
+// bundle into the journal, and the child's failed checks.
+// Seeds two committed documents, writes `kind` without a commit, closes (Stop 3), then, with `stop_host`, stops the
+// host (its staged records committed). Returns whether the close published a bundle into the journal.
+bool dirty_close(cluster::Groups& host, const std::string& journal, const std::string& path, Pending kind, bool stop_host) {
 	auto pool = std::make_unique<DatabasePool>(control_loop(), 8);
 	pool->set_groups(host);
 	{
@@ -3673,9 +3679,17 @@ const char* pending_name(Pending kind) {
 		pool.reset();
 		host.stop();
 	}
+	return published;
+}
+
+[[noreturn]] void dirty_close_then_kill(const std::string& journal, const std::string& path, Pending kind, bool stop_host, const std::string& result) {
+	::alarm(60);
+	const int inherited = testh::failures;   // the parent's, at the fork
+	cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+	const bool published = dirty_close(host, journal, path, kind, stop_host);
 	{
 		std::ofstream out(result);
-		out << int(published) << ' ' << testh::failures << '\n';
+		out << int(published) << ' ' << testh::failures - inherited << '\n';
 	}
 	std::fflush(nullptr);
 	::raise(SIGKILL);   // right after the close (and the stop) returned: nothing else runs
@@ -3684,8 +3698,19 @@ const char* pending_name(Pending kind) {
 
 // A2: every kind of uncommitted state makes the close commit (it publishes a bundle), and a kill -9 right after the
 // close returns, before or after the host's stop commits the staged table record, reopens with that state.
+// No Watchdog, and one dirty_close in the parent first: a child that initializes an objc class its multi-threaded
+// parent never did trips macOS's fork check. The child's alarm bounds it.
 void test_a_dirty_close_keeps_its_state_through_a_kill() {
-	Watchdog watchdog("a dirty close keeps its state", 300s);
+	{
+		const auto journal = fresh("dirty_warm_journal");
+		const auto path = fresh("dirty_warm_index");
+		{
+			cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+			CHECK_TRUE(dirty_close(host, journal, path, Pending::add, true));
+		}
+		std::filesystem::remove_all(journal);
+		std::filesystem::remove_all(path);
+	}
 	for (const auto kind : {Pending::add, Pending::replace, Pending::erase, Pending::metadata, Pending::ack_none}) {
 		for (const bool stop_host : {false, true}) {
 			const auto journal = fresh("dirty_journal");
@@ -3741,8 +3766,7 @@ void test_a_dirty_close_keeps_its_state_through_a_kill() {
 // A2, the staged window (review F3): a shard closed by a finishing pool and reopened on the same host by another pool
 // before the host stopped withdraws its staged record; a write acknowledged after the reopen survives a kill -9,
 // with no close after it, and with that pool's close and the host's stop.
-void test_a_reopen_after_a_staged_close_keeps_its_write() {
-	Watchdog watchdog("a reopen after a staged close", 120s);
+void test_a_reopen_after_a_staged_close_keeps_its_write() {   // no Watchdog, as above
 	for (const bool closed_again : {false, true}) {
 		const auto journal = fresh("staged_journal");
 		const auto path = fresh("staged_index");
@@ -3750,6 +3774,7 @@ void test_a_reopen_after_a_staged_close_keeps_its_write() {
 		const pid_t pid = ::fork();
 		if (pid == 0) {
 			::alarm(60);
+			const int inherited = testh::failures;   // the parent's, at the fork
 			cluster::Groups host(journal, 1, engine::strata::posix_io_options());
 			{
 				DatabasePool pool(control_loop(), 8);
@@ -3775,7 +3800,7 @@ void test_a_reopen_after_a_staged_close_keeps_its_write() {
 				host.stop();
 			}
 			std::fflush(nullptr);
-			if (testh::failures != 0) {
+			if (testh::failures != inherited) {
 				std::_Exit(1);
 			}
 			::raise(SIGKILL);
