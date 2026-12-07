@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for design check (step 5: start-store.md and join-leave.md; the start store's Cost is filled from the finished jobs; Q6-Q10 are the lead's).
+State: ready for review (step 5 round 47: the replica list L1-L8, L-T1..L-T4, C2, C1 at Xapiand:92d26ee1b; D5's calls are the next contributor's).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
