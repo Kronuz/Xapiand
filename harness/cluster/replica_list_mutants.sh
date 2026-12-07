@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The replica list's mutants (docs/design/shard-group-host/start-store.md, Tests; D192's C2): each breaks one claim,
+# rebuilds the test that proves it and runs it, which must fail. Run from the checkout's root after a build of the
+# tests in build-ninja (a job's --build); the source is restored on exit.
+#
+#   harness/cluster/replica_list_mutants.sh NAME
+set -u
+name=${1:?mutant name}
+root=$PWD
+build=${BUILD_DIR:-build-ninja}
+
+mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT (may span lines)
+	file=$1
+	mkdir -p "$root/.scratch/mutant"
+	cp "$file" "$root/.scratch/mutant/original"
+	trap 'cp "$root/.scratch/mutant/original" "$root/$file"' EXIT
+	perl -0pi -e "$2" "$file"
+	if GONE=$3 perl -0ne 'exit(index($_, $ENV{GONE}) >= 0 ? 0 : 1)' "$file"; then
+		echo "mutant $name not applied"
+		exit 126
+	fi
+}
+
+run() {   # TARGET CASE
+	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	mkdir -p .scratch/mutant && cd .scratch/mutant && "../../$build/bin/xapiand_$1" "$2"
+}
+
+case $name in
+	lt1-marker-first)      # L-T1: a found writes its marker before its `pending` entry
+		mutate src/database/pool.cc 's/\tif \(replicas_\) \{\n\t\treplicas_->put\(\{marker\.group, marker\.member, ReplicaList::State::pending, path\}, true\);\n\t\}\n(\ttry \{)/$1/; s/(\twrite_marker\(\*io, marker\);\n)(\treturn marker;)/$1\tif (replicas_) { replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true); }\n$2/' $'\tif (replicas_) {\n\t\treplicas_->put({marker.group, marker.member, ReplicaList::State::pending, path}, true);'
+		run test_index_delete power_cut
+		;;
+	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry
+		mutate src/database/pool.cc 's/(\tif \(replicas_\) \{\n\t\tstd::uint64_t member = 0;.*?\n\t\}\n)(\t\/\/ The marker turns into a tombstone.*?\n\t\}\n)/$2$1/s' $'\t}\n\t// The marker turns into a tombstone'
+		run test_index_delete power_cut
+		;;
+	lt1-erase-first)       # L-T1: a drop's entry is erased before its marker is removed
+		mutate src/database/pool.cc 's/(\tif \(drop_step\) \{\n\t\tdrop_step\("files removed"\);\n\t\})/\treplicas_->erase(group);\n$1/; s/\tif \(replicas_\) \{\n\t\treplicas_->erase\(group\);   \/\/ unwaited[^\n]*\n\t\}\n//' 'unwaited: a crash that loses it'
+		run test_index_delete killed_at_each_step
+		;;
+	lt2-reads-markers)     # L-T2: the start reads every entry's marker, `live` ones too
+		mutate src/database/pool.cc 's/\t\tif \(e\.state == ReplicaList::State::live\) \{\n\t\t\tstored\.emplace_back/\t\tif (false) {\n\t\t\tstored.emplace_back/' $'\t\tif (e.state == ReplicaList::State::live) {\n\t\t\tstored.emplace_back'
+		run test_replica_list million
+		;;
+	lt2-walks)             # L-T2: the registration walks the data directory instead of reading the list
+		mutate src/database/pool.cc 's/\treplicas_->for_each\(\[&\]\(const ReplicaList::Entry& e\) \{\n\t\tconst auto index = std::string\(unsharded_path\(e\.path\)\.first\);\n\t\tif \(e\.state == ReplicaList::State::live && !node_local\(index\)\) \{\n\t\t\tdisk\.push_back\(index\);\n\t\t\}\n\t\}\);/\tfor (auto it = std::filesystem::recursive_directory_iterator("."); it != std::filesystem::recursive_directory_iterator(); ++it) {\n\t\tif (it->is_directory() && std::filesystem::is_directory(it->path() \/ "strata")) {\n\t\t\tdisk.push_back(std::filesystem::relative(it->path(), ".").string());\n\t\t}\n\t}/' 'disk.push_back(index);'
+		run test_replica_list million
+		;;
+	lt3-corruption-skipped)   # L-T3: a damaged list opens as an empty one
+		mutate src/database/replica_list.cc 's/\t\} catch \(const jl::Corruption& exc\) \{\n\t\tthrow Damaged\([^\n]*\n/\t} catch (const jl::Corruption&) {\n\t\tchanges_.clear();\n/' 'catch (const jl::Corruption& exc)'
+		run test_replica_list torn
+		;;
+	lt4-skips-merge)       # L-T4: a checkpoint publishes without the changes made while it encoded
+		mutate src/database/replica_list.cc 's/\t\t\tif \(!delta\.empty\(\)\) \{/\t\t\tif (false) {/' 'if (!delta.empty()) {'
+		run test_replica_list checkpoint_during
+		;;
+	lt4-drops-tail)        # L-T4: a checkpoint forgets the changes queued while it published
+		mutate src/database/replica_list.cc 's/(\t\t\t\/\/ What the checkpoint holds leaves the changes[^\n]*\n)\t\t\tfor \(const auto& \[group, value\] : now\) \{\n.*?\n\t\t\t\}\n/$1\t\t\tchanges_.clear();\n/s' 'it->second == value'
+		run test_replica_list checkpoint_during
+		;;
+	c2-start-stops)        # C2: a start stops at a `live` entry whose directory is gone
+		mutate src/database/pool.cc 's/(\t\tif \(e\.state == ReplicaList::State::live\) \{\n)(\t\t\tstored\.emplace_back)/$1\t\t\tif (!marker_io(e.path)) {\n\t\t\t\tthrow std::runtime_error("no directory at " + e.path);\n\t\t\t}\n$2/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		grep -qF 'no directory at' src/database/pool.cc || { echo "mutant $name not applied"; exit 126; }
+		run test_index_delete removed_by_hand
+		;;
+	*)
+		echo "unknown mutant $name"
+		exit 127
+		;;
+esac
