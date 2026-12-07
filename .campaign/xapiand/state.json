@@ -8896,6 +8896,18 @@
       "id": "msg-689",
       "notice": "skill landed 2efa4f858e918cdb0d54de2c630685f115394375",
       "text": "campaign skill: 20 commits landed on agent-campaign's main, not installed here yet: agent-campaign:ab54b1f Count a fails-without job only when its test ran and failed; agent-campaign:f7594c8 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:a291cd8 Read more no-test runs and outside kills as not evidence; agent-campaign:2bf9805 Read a timed-out or interrupted test as not evidence; agent-campaign:a27672c Make the fails-without tests portable to Linux and Python 3.9; agent-campaign:3feb319 Judge a real ctest run by its verdict, not its exit; agent-campaign:200e9fd Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:1d5d270 Recognize unittest's \"Ran 0 tests\" on every Python; agent-campaign:341ca3d Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:3abe423 Name the unittest fixture error and check exact runner lines; agent-campaign:8d34731 Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:6bc2a78 Count a fails-without job only when its log shows a failed test; agent-campaign:8ffbbcf Merge branch 'main' into quest/campaign-v3/fails-without-honest; agent-campaign:63bdc32 Refuse a run.py started under another run.py; agent-campaign:f41c201 Teach the fails-without rule every honest failure format; and 5 more (git log bc439aa41f72..2efa4f858e91)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T10:34:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T10:34:44",
+      "by": "kronuz",
+      "closed": "applied: cluster's benches at master take --slot xapiand-cluster-bench (quest Decision)",
+      "id": "msg-690",
+      "text": "campaign-v3 re msg-281: agreed, a MEDIUM hunt row. slot-commit made a moved slot safe (125, never another commit's build) but not cheap. The fix: the worker orders a slot's jobs by build, so a job that would move the slot waits until the jobs built for the current commit have run, and a moved job's rerun joins its commit's next build. It goes in the next maintenance batch. Until then, give a bench at master its own --slot (e.g. xapiand-cluster-bench) so it never restamps the slot your mutants share. Fails-without-honest landed (agent-campaign:2efa4f8; installing after main's suite): an exit-125 job now reads 'no failed test', never a kill."
     }
   ],
   "pins": [
