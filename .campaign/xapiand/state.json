@@ -43379,15 +43379,15 @@
       "provides": [
         "strata:leave-rows"
       ],
-      "reason": "T2a built (mutants and strict bench queued); T2b (Q2, group.hh/bundle.hh) and the one review follow strata-close-mode's landing",
+      "reason": "T2b needs group.hh, which strata-refound-build changes on its branch; one writer: refound-build lands first, then T2b; strata-close-join-now follows T2b",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "strata: pending-leave rows and a drop's membership at its index",
       "until": [
-        "strata-close-mode"
+        "strata-refound-build"
       ],
-      "updated": "2026-12-07T02:25:44",
+      "updated": "2026-12-07T09:29:07",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
