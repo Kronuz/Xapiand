@@ -43420,15 +43420,15 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
-      "reason": "A1's plain power rows and mutants wait on Detent's journal-found-power-atomic; the 5 queued ext4 A5 jobs and the pin prefix's gate run meanwhile (set active when they end)",
+      "reason": "pin prefix waits on journal's fixed spare ring (msg-848, Detent taking it as journal-turnlog-shrink A5); then re-park on journal-found-power-atomic for A5's ext4 jobs",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "strata re-founds a group from its checkpoint (build)",
       "until": [
-        "detent:journal-found-power-atomic"
+        "detent:journal-turnlog-shrink"
       ],
-      "updated": "2026-12-07T00:31:02",
+      "updated": "2026-12-07T02:49:38",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
