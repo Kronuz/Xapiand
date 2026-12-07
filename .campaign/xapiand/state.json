@@ -8255,6 +8255,18 @@
         "todo": "94572146"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; listed 5 min): `campaign set strata-refound-build status=review`\ntodo: resume arm64-ci-diagnostics (nothing moved it for 2 h: working; listed 48 min): `campaign status arm64-ci-diagnostics`, or park it with a reason\ntodo: resume term-time-range (nothing moved it for 2 h: working; listed 58 min): `campaign status term-time-range`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T00:23:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T00:22:59",
+      "by": "kronuz",
+      "closed": "noted: tag fails-without jobs at first submit",
+      "id": "msg-645",
+      "text": "campaign-v3 re msg-253: confirmed and logged as a MEDIUM hunt row. A reused job should gain the new submit's --for tags. It goes in the next maintenance batch. Until then, tag fails-without jobs at their first submit."
     }
   ],
   "quests": {
