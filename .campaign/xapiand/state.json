@@ -46493,15 +46493,12 @@
       "milestone": "Track C",
       "needs": [],
       "provides": [],
-      "reason": "owner: land with --no-ci (FreeBSD passed 139/139 twice; only the VM's rsync copy-back failed), or fix the action first; --no-ci was denied to the lead",
+      "reason": "owner 2026-12-07 (D193): land with --no-ci",
       "repo": "../strata",
       "risk": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Track C, the consensus gaps after C1",
-      "until": [
-        "owner"
-      ],
-      "updated": "2026-11-25T08:09:01",
+      "updated": "2026-12-07T07:31:53",
       "worktree": "../strata-wt/xapiand/track-c"
     },
     "track-c-c1": {
