@@ -424,3 +424,7 @@ None: wire format and public behavior.
   write wakes the loop without the 1 ms poll floor; lost-wake bound 6.2 ms max over 300 loaded runs). Cluster's speed
   gate bumps completion to 718aa37 with its next strata pin move (strata-leave-rows'), measured there; not a lone
   master pin.
+
+- Lead (2026-12-07), D193(1), the owner's yes on Q7: the no-walk check also fails on `indexes_under` and on a
+  directory walk over the data root in `src/database`, exempting the rebuild's offline walk; its mutant (a walk added
+  back at start) must fail it. The check's file joins the set.
