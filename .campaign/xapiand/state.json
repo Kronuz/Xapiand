@@ -29119,18 +29119,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-base-x",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:09:41",
+          "ci": {
+            "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+            "runs": [
+              47760312928
+            ]
+          },
+          "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+          "criteria": {
+            "A1": "261206-215930-8d7da1",
+            "A2": "CI green at b45a2d431f65"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "b45a2d431f65d78d09befdaf0ecf877026909d05",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215930-8d7da1",
+              "level": "light",
+              "seconds": 75.6,
+              "state": "done",
+              "what": "one-draw-base-x check suite at b45a2d431f65"
+            }
+          ],
+          "final": true,
+          "from": "0cf9dca55f6f1ee00824e146a1ac12a3d0faf53e",
+          "reason": "",
+          "tested": "b45a2d431f65d78d09befdaf0ecf877026909d05"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../base-x",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "base-x: one random draw per statement",
-      "updated": "2026-12-06T21:59:20",
-      "worktree": "../base-x-wt/xapiand/one-draw-base-x"
+      "updated": "2026-12-06T23:09:44",
+      "worktree": ""
     },
     "one-draw-cartesian": {
       "accepted": {},
