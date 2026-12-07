@@ -41953,6 +41953,8 @@
     "strata-close-mode": {
       "accepted": {},
       "after": [],
+      "base": "1d7265f614c3690a3714495028c168484809941e",
+      "branch": "quest/xapiand/strata-close-mode",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -41972,6 +41974,7 @@
         "CMakeLists.txt",
         "docs/mechanisms/group-close.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-close-mode",
       "landed": [],
       "lenses": [
         "correctness"
@@ -41979,11 +41982,13 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "started by force: overlaps strata-refound-build's group.hh, CMakeLists.txt and test/**: this quest changes only the close path and the pins (quest Decisions)",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata closes a group in the mode its caller names",
-      "updated": "2026-12-07T00:50:38"
+      "updated": "2026-12-07T00:51:11",
+      "worktree": "../strata-wt/xapiand/strata-close-mode"
     },
     "strata-engine-callbacks": {
       "accepted": {},
