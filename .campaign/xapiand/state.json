@@ -29170,18 +29170,51 @@
         "tools/**",
         "fuzz/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/one-draw-compressors",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-06T23:06:01",
+          "ci": {
+            "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+            "runs": [
+              47760224786
+            ]
+          },
+          "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+          "criteria": {
+            "A1": "261206-215844-3ba023",
+            "A2": "CI green at 53a5d46f986e"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261206-215844-3ba023",
+              "level": "light",
+              "seconds": 120.5,
+              "state": "done",
+              "what": "one-draw-compressors check suite at 53a5d46f986e"
+            }
+          ],
+          "final": true,
+          "from": "54dd2f0b2f99f800a9f91db4900d30581a4d9069",
+          "reason": "",
+          "tested": "53a5d46f986eae3c13f9b093a56f15e241a2eed9"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": "../compressors",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "compressors: one random draw per statement",
-      "updated": "2026-12-06T21:58:37",
-      "worktree": "../compressors-wt/xapiand/one-draw-compressors"
+      "updated": "2026-12-06T23:06:42",
+      "worktree": ""
     },
     "one-draw-datetime": {
       "accepted": {},
