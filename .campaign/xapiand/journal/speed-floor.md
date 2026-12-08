@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: ready for review (dry run done; no criterion is proved by it)
+State: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
