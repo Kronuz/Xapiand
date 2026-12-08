@@ -1,9 +1,30 @@
 # cluster: journal
 
-State: waiting on jobs: round 55c at Xapiand:7896ce977 (code 6de5a5dd4), one rerun call: iteration 261208-025636-64a3e4 (was 002957-2ef122), tests 261208-025636-467194 (was 003404-d8146f) and mutant create-resume-no-strata 261208-025636-61f11f (was 003408-705db3), both after the iteration. S1+S7 at Xapiand:62fc4fde7: 261208-024949-9f6ec2, 024950-6cb91a, 024950-e0c680, 024951-b2a520, 024956-090d00, 025002-f1ee7f. Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: CI fixes (code Xapiand:de592ca97); round 55c jobs at Xapiand:7896ce977 (025636-64a3e4, -467194, -61f11f); S1+S7 jobs at Xapiand:62fc4fde7 unchanged. Next: the placement defect (coordinator, 2026-12-08). Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (55d, contributor 57: the coordinator's CI failures, runs 47870120699..48020858483).
+- cluster_rpc_methods_replicas (TSan, tests/cluster/test_rpc_methods.cc:373 at the CI commits): the race is in the
+  test. Calls::found (the mock) reads `next` under its mutex on the served thread; test_replicas wrote `calls.next`
+  bare between calls. The reply that orders the two crosses the TLS socket, which carries no edge TSan sees (as the
+  journal's B9 note says of the TLS link); src/cluster/replica_calls.cc only hands the call to the mock and touches
+  no shared state. Every TSan CI run since 5b7c7d39d (the test's commit) failed it: 47870120699, 47892355604,
+  47936143035, 47947381272, 47999580757, 48020858483 (job 147321512215) are the runs at the unfixed test.
+  Fix (Xapiand:de592ca97): Calls::answer sets `next` under the mutex. TSan proof: CI's "Unit tests under TSan" at
+  the pushed head (no local TSan build, as ruled earlier).
+- cluster_server_clusters (tests/cluster/test_cluster_node.cc:1418-1419 at the CI commits; first failing at
+  5db141bd1/0448a8d49, the pin move): the check is wrong against the design. `members()` is the founder's applied
+  directory; a founder applies it on a Membership::tick after its own root record commits
+  (src/cluster/membership_node.cc:452-460, record() at :829-842), and mint_token goes to the root through Joins
+  without waiting for that. The test checked the size right after the refusals, before any wait: B (minted second)
+  failed in every run, A in most; the pin move's full-sync state IO and bulk-loop calls made the record slower.
+  Fix (Xapiand:de592ca97): the test prints the sizes the refusals left, waits up to 5 s for each founder alone in
+  its directory, then checks directory size 1 and the root's records 1 node each (a refused joiner is never
+  recorded). Not loosened: the root-records check is stricter than the old one.
+- test_node kill_during_create: passed at round 55's CI (48020858483, TSan and ASan "ok"); clean-close's edddd2b45
+  lacks d88d491d1, so it gets the fix by merging cluster again. The step test failure there is 55c's.
 
 2026-12-08 (55c, contributor 57: round 55's iteration 261208-002957-2ef122 failed at d88d491d1).
 - Cause, in the test: create_step_name named each index after its step, so the `strata` case created
