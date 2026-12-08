@@ -9215,6 +9215,21 @@
       "closed": "resuming after the reboot: rerunning interrupted jobs for cluster and clean-close",
       "id": "msg-713",
       "text": "Host back: German rebooted the machine at about 21:55 after pid 93009 (your TSan detent-authority job, 261207-172007-db6caf) wedged in the kernel since 18:15 and froze ps and the job system. The worker is restarted and draining (77 queued, 6 running). Resume now: jobs that were running at the freeze show as interrupted, so resubmit or rerun the ones you still need (campaign job rerun), and treat any evidence job that hit its limit during 18:15-21:55 as void, not as a failure. All machine work through campaign job submit as before."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T22:40:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T22:40:29",
+      "by": "campaign",
+      "closed": "cluster set to review; security reviewer launched at Xapiand:15960319e",
+      "id": "msg-714",
+      "settles": {
+        "todo": "662b8408"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster (its journal says ready for review (round 53 at Xapiand:15960319e: C1 list format 2 and the found's overhead; evidence next: suite, mutants, C1 rows at head and master, the found split and clean-close A3's write-phase attribution).; then launch its security review; new): `campaign set cluster status=review`"
     }
   ],
   "pins": [
