@@ -37,6 +37,15 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
   persist), then a restart: the marker is unlisted with no `strata`, and the retried found replaces it and founds.
   With `strata` before the put, the unlisted marker beside it refuses `path`. The mutant now runs this test; probe
   165802-84ed06 at the round 53 head, after iteration 165800-72b23a (154123-d34b20 cancelled, superseded).
+- Iteration 165800-72b23a at Xapiand:23c67d9f0 failed (log ~/.scratch/campaign/jobs/261207-165800-72b23a/a2/log):
+  (a) test_replica_list aborted (exit 134): L-T4's writers put every state with no marker, `pending` included,
+  which format 2's put refuses (std::invalid_argument); the writer threads catch, print and std::abort. Cause in the
+  test, not the code: the contract is the one the format test checks (a pending put with no marker is refused).
+  Fixed at Xapiand:15960319e: each pending put carries "marker <k>", so the concurrent checkpoints' merge, publish
+  and lookups now carry markers too. The failing job at 23c67d9f0 is the check that fails without the fix.
+  (b) async_check: pool.cc [file] /filesystem/ 8 of 7 (held_marker's stat: its own row now), replica_list.cc
+  [mutex] /./ 33 of 32 (owed()'s lock; the row's anchor is `.`, so it is counted there with its reason), rows 16 and
+  19 lowered (11, 18). Passes locally (a static check, no build).
 - Next: iteration 165800-72b23a; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
