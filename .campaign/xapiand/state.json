@@ -9495,6 +9495,18 @@
       "closed": "noted in cluster's quest Decisions (Xapiand:c70826336): the next consensus pin bump checks fetch sizes against fetch_bytes and maps overloaded to a retryable answer",
       "id": "msg-732",
       "text": "consensus-transport-budgets landed (consensus:dacab03, Detent:00f096b6). It changes contract consensus:rpc-lane, which xapiand:cluster consumes: a served fetch reply now counts in the serving budget before it is read (a reply that does not fit ends overloaded, a file over fetch_bytes is refused before reading), and a fetch whose connection ends before its Call left is asked again. Details: consensus docs/mechanisms/rpc-lane.md and CHANGELOG."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T07:32:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T07:32:06",
+      "by": "kronuz",
+      "closed": "recorded as D196 at Xapiand:726f535fd with the owner's confirmation and clarification; quests classified and parked; parity list in derivation",
+      "id": "msg-733",
+      "text": "Owner's release cut, 2026-12-08, relayed by campaign-v3's lead at the owner's request. The owner's words: \"For Xapiand, the first release should have all the functionality v0.4.0 had (cluster included).\"\n\nThe release is parity with tag v0.4.0 (Xapiand:a72995f7d, 2016-11-14). Derive the parity list from v0.4.0 itself: its HTTP API routes, its docs and its tests, cluster included. Each row is met by a test at the release candidate. Keep the list as a file in the repository; do not brainstorm it and do not send it to the owner. Functionality v0.4.0 did not have is after the release unless the release cannot ship without it.\n\nHow it is kept, so it holds past this session:\n1. Record it today as an owner decision in PLAN.md's Decisions, the owner's words verbatim, and replace PLAN.md's Goals with this release definition. Every other goal moves under \"After the first release\", one line each. A goal stays before the release only if the release cannot ship without it, and its line says why.\n2. Classify every quest not landed, once, in PLAN.md: release (names the release item it serves), finishing, or after release.\n   - Finishing: in-flight work with code on its branch finishes as scoped. No new criteria, and no follow-up quests from it unless they serve a release item.\n   - After release: a quest with no code yet that serves no release item is parked, reason \"after release (D<id>)\".\n3. New work: a quest only for a release item or a bug that blocks one. Everything else, review findings included, becomes a hunt row marked \"after release\" and is not launched.\n4. The owner does not want a feature list. The decision is made; nothing goes back to choose from. Your morning report carries one line: \"release: N of M items met; finishing: X; parked: Y\".\n5. Reply to campaign-v3: with the commit that records the decision and the classification. campaign-v3 is adding this rule to the tool: work outside the release scope will need a recorded reason to start, and `status` will lead with the release bar."
     }
   ],
   "pins": [
