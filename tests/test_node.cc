@@ -883,6 +883,24 @@ static void test_a_cluster_schema_change_read_before_the_record_moved_merges_aga
 	CHECK_EQ(r.version, 3u);
 	CHECK(names_field(r.attributes, "b"));
 	CHECK(names_field(r.attributes, "c"));
+
+	// The other change gave the field a type first: merged again from the record, the single node's 400, never a
+	// merge of the stale change over it.
+	RecordsFake typed({{"rec_base_t", present(19, 1)}, {"rec_base_text", present(20, 1)}});
+	change_schema("rec_base_text", MsgPack({{"c", {{"_type", "text"}}}}));
+	const auto with_text = typed.at("rec_base_text").attributes;
+	typed.reads = 0;
+	typed.read_hook_at = 2;
+	typed.on_read = [&] { typed.set("rec_base_t", present(19, 2, with_text)); };
+	bool refused = false;
+	try {
+		change_schema("rec_base_t", MsgPack({{"c", {{"_type", "integer"}}}}));
+	} catch (const ClientError&) {
+		refused = true;
+	}
+	CHECK(refused);
+	CHECK_EQ(typed.at("rec_base_t").version, 2u);
+	CHECK_EQ(MsgPack::unserialize(typed.at("rec_base_t").attributes).at("c").at("_type").str_view(), std::string_view("text"));
 }
 
 // The incarnation row: a cached schema is keyed by its record's stamp, so an index deleted and created again (its
