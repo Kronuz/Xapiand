@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:7da64f19a (round 65: round 64 plus the lead's placed_ ruling, the drop metric and the test fixes).
+State: waiting on jobs at Xapiand:f379d72c4 (round 65): build 261208-084842-ad5313; routing 261208-084847-68c6d4 (A2), placement 261208-084853-7ded08 (A6), S7 261208-084858-cb8c76 (A12), ready_term 261208-084904-f8e6e4 (A15); mutants (--fails-without): 261208-084909-5f9a56 (ready-point-once), 261208-084913-578c33 (record-founds), 261208-084918-c0787a (owed-forgotten), 261208-084922-8c3eb8 (paths-dropped-whole-y), 261208-084927-c55f3a (epoch-back-kept), 261208-084932-7aefa0 (ring-no-floor), 261208-084937-0ab993 (ring-no-paths-bound).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -61,8 +61,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
      by y's own create, no whole drop); placed waits for the third found answer (a place answers at a quorum).
   Mutants: record-founds (placed) and owed-forgotten (process placement's retried create) replace
   paths-dropped-whole, which placed can no longer see (a whole drop now reads the record, no found).
-- Next (in order): if the build fails, fix the compile first (the C++ of a9b61289c was never compiled). Then
-  (4) R-P2b: the schema in the root's index record via SchemasLRU, keyed (path, version, first group id): the four
+- Next (in order): read round 65's jobs (a failure first, by its log). Then (4) R-P2b: the schema in the root's index record via SchemasLRU, keyed (path, version, first group id): the four
   rows plus the incarnation row; (5) the stale-count rewrite and the single shard-map read's value tests; (6) the two
   skipped cluster mutants: lt4-drops-tail (round 47, 261207-060308-d4dbae) and c2-start-stops, plus T5
   261202-001146-544d3b and T6 261202-001152-525a9d (timed out): rerun each or record why not.
