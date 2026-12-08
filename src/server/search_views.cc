@@ -190,7 +190,7 @@ static task::task<void> search_view(Request& request);
 static task::task<void> count_view(Request& request);
 static task::task<void> flush_view(Request& request);
 static task::task<void> quit_view(Request& request);
-static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded);
+static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, bool whole_index = false);
 
 
 
@@ -943,11 +943,13 @@ delete_document_view(Request& request)
 // its shard's group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
 // answered. A relayed request is served here, never relayed again. Only a single-shard index routes: a multi-shard
 // index's document shard needs its schema, which the root's record does not hold yet (P3), so it is served here.
+// `whole_index`: a view of the index itself (its schema and settings), which its first shard's holders serve.
 static task::task<bool>
-routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded)
+routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, bool whole_index)
 {
 	auto* hreq = request.http_req;
-	if (hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr || request.endpoints.size() != 1 || recorded.size() != 1) {
+	const bool one_shard = request.endpoints.size() == 1 && recorded.size() == 1;
+	if (hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr || recorded.empty() || !(one_shard || whole_index)) {
 		co_return false;
 	}
 	auto* server = XapiandManager::manager(true)->cluster_server.get();
@@ -1537,8 +1539,12 @@ retrieve_database_view(Request& request)
 		co_return;
 	}
 
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request, recorded, true)) {
+		co_return;   // a node holding none of its shards reads it at a holder
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
@@ -1575,8 +1581,12 @@ write_database_view(Request& request)
 	auto& decoded_body = request.decoded_body();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE);
-	if (co_await resolve_index_endpoints(request, query_field, &decoded_body, true) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, &decoded_body, true, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request, recorded, true)) {
+		co_return;   // its first shard's leader serves it, as a document write's
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;

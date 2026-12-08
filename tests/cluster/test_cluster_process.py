@@ -2191,10 +2191,12 @@ def test_schema_record(binary: str, root: Path) -> None:
             check(post(p, '{"a": "warm"}'), f"a write at {p.name} lands")
         time.sleep(1.5)  # past a keepalive: no path named since
         before = root_asks(nodes)
+        each = [root_asks([p]) for p in nodes]
         for p in nodes:
             check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
         after = root_asks(nodes)
-        check(before >= 0 and after == before, f"writes adding no field ask the root nothing ({before} -> {after})")
+        moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
+        check(before >= 0 and after == before, f"writes adding no field ask the root nothing ({before} -> {after}; {moved})")
     finally:
         for p in nodes:
             p.stop()

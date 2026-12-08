@@ -192,6 +192,9 @@ The document views (PUT, POST, PATCH/UPDATE/UPSERT, DELETE and GET of one docume
 node serves it in place. In place means this node is the shard's lone voter or, for a read, holds any replica
 of it (a prefix read). A write at the leader as last heard goes through `route_write` too, served in process, so
 a lead it lost is redirected instead of refused. Every hop and refusal: docs/design/shard-group-host/routed-write.md.
+The index views (GET and PUT/UPDATE of the index itself: its schema and settings) route the same way by the index's
+first shard, whatever its shard count: a node holding none of its shards has no `.xapiand/indexes` entry and no
+replica to open, so a holder serves them.
 
 | Request at a node that | Served |
 |---|---|
