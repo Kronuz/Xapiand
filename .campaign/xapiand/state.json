@@ -45191,9 +45191,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-08T04:24:10",
+      "updated": "2026-12-08T06:43:13",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
