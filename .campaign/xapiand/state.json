@@ -9640,6 +9640,21 @@
       "id": "msg-743",
       "notice": "skill landed 2db5482218e4969d7f3c835852d91cdee1b10e5c",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:2db5482 ci: give the test jobs 45 minutes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T10:44:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T10:44:35",
+      "by": "campaign",
+      "closed": "read: round 65 green except ready_term (schema save at non-leaders, R-P2b); six mutants killed; a fresh contributor is on R-P2b with these ids",
+      "id": "msg-744",
+      "settles": {
+        "todo": "f8686c20"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261208-084842-ad5313, 261208-084847-68c6d4, 261208-084853-7ded08, 261208-084858-cb8c76, 261208-084904-f8e6e4, 261208-084909-5f9a56, 261208-084913-578c33, 261208-084918-c0787a, 261208-084922-8c3eb8, 261208-084927-c55f3a, 261208-084932-7aefa0 and 261208-084937-0ab993, which ended (done, failed) 3 min ago; new): `campaign status cluster`, read them, or park it with a reason"
     }
   ],
   "pins": [
