@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:8f20aec7d (round 67b; the chain waits on iteration 261208-131704-b71eae).
+State: waiting on jobs (round 67b chain at Xapiand:8f20aec7d, after iteration 261208-131704-b71eae): build 261208-131729-c851b5; routing 261208-131733-04d132; placement 261208-131737-b35b40; S7 261208-131741-37e996; ready_term 261208-131745-842b7b; schema 261208-131748-9d8175; mutant record-bypassed 261208-131751-2a18b9; mutant conflict-as-applied 261208-131754-fc0584; mutant stale-base-kept 261208-131757-ac0d4c; mutant key-without-group 261208-131800-fb740f; mutant schemas-unmoved 261208-131803-019739; mutant default-link-moved 261208-131806-4e6c43; mutant count-only-warned 261208-131810-bad731; mutant shards-read-twice 261208-131813-566ad1; mutant put-replaces-record 261208-131817-5f5ac1; mutant ready-point-once 261208-131821-db7d2b; mutant lt4-drops-tail 261208-131825-967d9e; mutant c2-start-stops 261208-131828-f0c43e; mutant t5-root-at-1 261208-131832-f264c2; mutant t6-node-owned-host 261208-131835-bd0bbd; measure 261208-131839-ac3fc5.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -37,6 +37,10 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   merge, the stale-base check is load-bearing for a type given first (fields alone merge anyway), so
   `test_a_cluster_schema_change_read_before_the_record_moved_merges_again` races that: 400, the record keeps text.
   Iteration 261208-131704-b71eae (test_node, schema_record) at it.
+- Next: the chain above (build after the iteration; routing A2 verbose: record the failover line; placement A6; S7 A12;
+  ready_term A15; schema_record + grown_schema + test_index_delete_node A2; 14 mutants --fails-without (each counts
+  only with a failed test in its log); measure_schema_commit, no --for). If routing fails again (node crash or the
+  node5 read timeout), rerun the probe with CLUSTER_PROCESS_KEEP=1 CLUSTER_PROCESS_ARGS=-vvv and read the node log.
 - Rulings I made (67b): a cluster schema change is saved as the single node's default schema document is (merged);
   the type-conflict row uses UPDATE, whose 400 is the single node's; the index views route by the first shard.
 
