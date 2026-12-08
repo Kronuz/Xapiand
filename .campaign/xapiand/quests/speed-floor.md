@@ -5,32 +5,29 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+The release candidate (Xapiand on strata, S) beats the final Xapian-only release (X, v1.0.0-alpha.11, Xapiand:cfc2a5b80) on Xapiand's own workload by a clear margin, measured once under `quiet exclusive` with the closing harness's S and X arms (equal cores, memory and disk, result caches off): owner, 2026-12-08, D198. Elasticsearch, Quickwit and publication stay in `closing-benchmark`, after the release.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Indexing: S's documents per second to searchable is at least 1.25x X's (D198), on the closing harness's indexing workload, five rounds, median with spread: a job tagged `--for A1` at the release candidate.
+- A2 Queries: S's p50 and p99 latency on the harness's query mix are each at most 0.8x X's (D198): a job tagged `--for A2`.
+- A3 Memory and disk: S's peak RSS and index bytes are no worse than X's: a job tagged `--for A3`.
+- A4 Platforms: A1-A3 on macOS (APFS) and a local Linux VM; a miss on either is a miss.
+- A5 [artifact] `docs/perf/speed-floor.md`: the table, the commits of S and X, the hosts, and losses stated as losses.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+D198 (owner): the release must not just match X but improve on it by a reasonable amount. The 1.25x indexing and 0.8x latency margins are the lead's reading of "reasonable", the owner may change them. A miss is performance work before the release, never a waived row.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Harness fixes and a dry run on current master.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+One contributor: performance, strong tier, high effort. A dry run on master may start before cluster lands; the gate run is at the release candidate. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
