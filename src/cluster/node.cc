@@ -39,15 +39,25 @@ Node::Node(Groups& groups, NodeOptions options) : groups_(groups), options_(std:
 	if (!options_.node || !options_.tls) {
 		throw std::invalid_argument("cluster node: no node id or no TLS context");
 	}
+	if (!options_.state.empty()) {
+		const auto removed = load_removed(options_.state);
+		removed_.insert(removed.begin(), removed.end());
+		saved_peers_ = load_peers(options_.state);
+		admission_ = load_admission(options_.state);
+	}
 	if (options_.closed) {
 		return;
 	}
-	const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), options_.port);
-	acceptor_.open(at.protocol());
-	acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
-	acceptor_.bind(at);
-	acceptor_.listen();
-	port_ = acceptor_.local_endpoint().port();
+	try {
+		const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), options_.port);
+		acceptor_.open(at.protocol());
+		acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+		acceptor_.bind(at);
+		acceptor_.listen();
+		port_ = acceptor_.local_endpoint().port();
+	} catch (const std::exception& e) {
+		throw std::runtime_error("cluster: the cluster port " + options_.bind + ":" + std::to_string(options_.port) + ": " + e.what());
+	}
 }
 
 Node::~Node() {
@@ -77,8 +87,7 @@ void Node::start() {
 	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
 							 options_.tls->native_handle());
 	// The retired nodes the last directory named are refused before the transport serves (M5).
-	const auto removed = options_.state.empty() ? std::vector<NodeId>{} : load_removed(options_.state);
-	for (const NodeId node : removed) {
+	for (const NodeId node : removed_) {
 		if (node != options_.node)
 			pins.remove(node);
 	}
@@ -112,7 +121,7 @@ void Node::start() {
 	m.seeds = options_.seeds;
 	if (!options_.state.empty()) {
 		// The members the last applied directory named (A10): found again with any seed gone.
-		for (const auto& line : load_peers(options_.state)) {
+		for (const auto& line : saved_peers_) {
 			const auto a = membership::parse_peer(line);
 			if (a && line != m.peer &&
 				std::none_of(m.seeds.begin(), m.seeds.end(), [&](const PeerAddress& s) { return s.host == a->host && s.port == a->port; }))
@@ -123,8 +132,7 @@ void Node::start() {
 	m.dial = options_.dial;
 	m.boot = options_.boot;
 	m.admit = !options_.state.empty();
-	m.admission = m.admit ? load_admission(options_.state) : 0;
-	removed_.insert(removed.begin(), removed.end());
+	m.admission = admission_;
 	if (root_ && m.admit) {
 		root_->gate();  // M7: a root peer's frames pass once its boot is accepted cold or admitted
 	}

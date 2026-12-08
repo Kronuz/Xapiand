@@ -35,7 +35,7 @@ certificate and its key before they are recorded.
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
 | root leader | a root version above the applied one | the root's members and retired nodes applied, as any node applies a fetched directory |
-| any with a state directory | start | the saved retired nodes are removed from its own pins before the transport serves, not served on; a damaged `removed` or `admission` stops the start naming the file |
+| any with a state directory | start | the saved retired nodes are removed from its own pins before the transport serves, not served on; a damaged `removed` or `admission` stops the start (exit 78) naming the file, read when the Node is built: before it binds, admits or serves |
 | root leader | tick, its own entry missing or at another cluster port | records itself, as it records a node it hears |
 | any | a multicast seed announced | `dial()` as for a `--seed`; the node found becomes the contact when there is none |
 

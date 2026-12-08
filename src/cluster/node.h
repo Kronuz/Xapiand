@@ -105,9 +105,10 @@ struct NodeOptions {
 
 class Node {
   public:
-	// Binds the cluster port unless closed; nothing runs until start(). It runs on `groups`' loops
-	// and binds its transport to them; `groups` outlives it and keeps every group it hosts open
-	// when this Node stops (D1).
+	// Reads the state directory's files, then binds the cluster port unless closed; a damaged file
+	// throws before the bind (R96). Nothing runs until start(). It runs on `groups`' loops and binds
+	// its transport to them; `groups` outlives it and keeps every group it hosts open when this Node
+	// stops (D1).
 	Node(Groups& groups, NodeOptions options);
 	~Node();
 	Node(const Node&) = delete;
@@ -188,6 +189,8 @@ class Node {
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved
+	std::vector<std::string> saved_peers_;  // the state's `peers` as read at construction
+	std::uint64_t admission_ = 0;            // the state's `admission` as read at construction
 	std::set<NodeId> removed_;        // home loop: the retired nodes saved, or to save (M5)
 	bool removed_saved_ = true;       // home loop: removed_ is the file's (as loaded, or its last save went through)
 	std::unique_ptr<membership::RootRecords> root_;

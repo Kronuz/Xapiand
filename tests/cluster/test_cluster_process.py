@@ -1470,8 +1470,10 @@ def test_saved_removed(binary: str, root: Path) -> None:
         for p in (one, two):
             check(not refused(ports[p.name]), f"{p.name} keeps node3 linked: node3's identity gets a hello ({r})")
 
-        # A damaged `removed` stops node2's start, naming the file.
+        # A damaged `removed` stops node2's start, naming the file (as the node names it, from its data
+        # directory), before it admits, binds or serves anything (R96).
         check(two.stop() == 0, "node2 stops on SIGTERM")
+        named = f"{saved2.relative_to(two.data)} is damaged"
         for what, text in (
             ("a line that is not an id", sealed(f"{id3}x\n")),
             ("a wrong seal", f"{id3}\ncrc32c 00000000\n"),
@@ -1481,10 +1483,9 @@ def test_saved_removed(binary: str, root: Path) -> None:
             two = start("node2", None, [ports["node1"]])
             code = two.exited(30.0)
             said = two.text()[mark:]
-            check(
-                code == 78 and str(saved2) in said and "is damaged" in said,
-                f"{what} in `removed` stops node2's start (exit {code}) naming the file",
-            )
+            check(code == 78 and named in said, f"{what} in `removed` stops node2's start (exit {code}) naming the file")
+            early = [w for w in ("admitting", "listening on", "Ready") if w in said]
+            check(not early, f"{what}: the start stops before it admits or serves ({early})")
     finally:
         for p in nodes:
             p.stop()

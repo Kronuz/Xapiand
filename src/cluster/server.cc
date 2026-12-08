@@ -161,11 +161,7 @@ struct Server::Impl {
 		n.boot = options.boot;
 		n.state = state;
 		n.replicas = [this] { return replicas.load(); };
-		try {
-			cluster = std::make_unique<Node>(*options.groups, std::move(n));
-		} catch (const std::exception& e) {
-			throw std::runtime_error(std::string("cluster: the cluster port ") + options.bind + ":" + std::to_string(options.port) + ": " + e.what());
-		}
+		cluster = std::make_unique<Node>(*options.groups, std::move(n));
 		auto& c = *cluster;
 		auto out = options.log;
 		const auto self = identity.node;
