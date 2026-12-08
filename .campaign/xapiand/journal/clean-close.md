@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-153436-9d0660, 261207-153440-a02061, 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 (A3 strict pairs at Xapiand:627c3066b, odd before-first, even after-first)
+State: waiting on jobs 261207-162010-af31d6, 261207-162012-8045c8 (pairs 1-2, exclusive reruns), 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 (pairs 3-6, strict) at Xapiand:627c3066b
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,15 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+0000000. Lead (mid-task, no id: pairs 1-2 invalid by the speed limit; rerun exclusive; t10's own check is
+   pre-existing): pairs 1 and 2 rerun at exclusive as 261207-162010-af31d6 (before first) and 261207-162012-8045c8
+   (after first), same commit, slot and env; pairs 3-6 left queued, and any that ends invalid reruns at exclusive.
+   t10's light-GET p99 beside the flood fails at both commits (before: 3 of 3 runs in b69974, 9d0660, a02061; after:
+   1 of 3), so it is pre-existing and not A3's. The A3 jobs still exit 1 when the head's t10 row fails that check;
+   if a valid pair fails only on it, its A3 lines stand and the lead rules (option: an A3-only exit, the node's exit
+   0 inside D16's bound with phases found, in tests/test_clean_close_t10.sh; not done, to keep the queued jobs'
+   code).
 
 000000. Lead (mid-task, no id: A3 part 1 timed out; phases not found; what the 24 s is; one pair per strict job,
    alternating; does the light-GET p99 failure hit before too):
@@ -289,7 +298,7 @@ Nothing.
 |---|---|
 | A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
 | A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | strict pairs 261207-153436-9d0660, 261207-153440-a02061, 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 at Xapiand:627c3066b (before Xapiand:d44135cf6, Release): queued; probe 261207-150407-b69974 (light): before stop3 1.710 s; after stop3 0.133 + stop4 0.662 s |
+| A3 | pairs at Xapiand:627c3066b (before Xapiand:d44135cf6, Release): 1-2 exclusive reruns 261207-162010-af31d6, 261207-162012-8045c8; 3-6 strict 261207-153444-c082b3, -153447-4ec72f, -153451-644355, -153454-eca0b6. Invalid (speed limit), indicative: 9d0660, a02061 stop3 1.092/1.041 s before vs 0.045/0.049 s after, Stop 4 0.135/0.143 s; PUT answer to exit 2.95/2.89 vs 1.99/2.02 s. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
