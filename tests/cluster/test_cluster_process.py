@@ -1936,22 +1936,39 @@ def test_ready_term(binary: str, root: Path) -> None:
 
         ids: list[int] = []
         answers: list[str] = []  # every answer, in order: a 409 is a reused id
+        # Each POST carries its own marker `n`: its outcome as answered, and its document read back by value at the end.
+        # A 503 with Retry-After was refused before it was proposed; a 504 `aborted` (the forward's connection ended)
+        # and a client timeout have an unknown outcome (routed-write.md, "What R knows of an aborted forward").
+        landed: dict[int, int] = {}  # marker -> the id its 201 named
+        refused: set[int] = set()
+        unknown: set[int] = set()
 
         def post(targets: list[Process]) -> bool:
             for p in targets:
+                n = len(answers) + 1
                 try:
-                    status, retry, location, body = http_post(p.http, "/ids/", '{"x": 1}', timeout=10.0)
+                    status, retry, location, body = http_post(p.http, "/ids/", f'{{"x": 1, "n": {n}}}', timeout=10.0)
                 except TimeoutError:
-                    answers.append(f"{p.name} timeout")
+                    answers.append(f"{p.name} n{n} timeout")
+                    unknown.add(n)
+                    continue
+                except (urllib.error.URLError, ConnectionError) as e:
+                    # A node that refuses connections has ended: an answer no case allows, checked below.
+                    answers.append(f"{p.name} n{n} unreachable {e}")
+                    time.sleep(0.25)
                     continue
                 answers.append(
-                    f"{p.name} {status}{'+retry' if retry else ''} {location if status < 300 else body[:80]}"
+                    f"{p.name} n{n} {status}{'+retry' if retry else ''} {location if status < 300 else body[:80]}"
                 )
                 if status in (200, 201) and location.rsplit("/", 1)[-1].isdigit():
                     ids.append(int(location.rsplit("/", 1)[-1]))
+                    landed[n] = ids[-1]
                     return True
                 if status == 503 and retry:
+                    refused.add(n)
                     time.sleep(float(retry))
+                elif status == 504 and '"shard rpc: aborted"' in body:
+                    unknown.add(n)
             return False
 
         def write(targets: list[Process], seconds: float, n: int = 3) -> bool:
@@ -1995,13 +2012,41 @@ def test_ready_term(binary: str, root: Path) -> None:
                 break
             time.sleep(3.0)  # the resumed node's links come back before the next stop
         check(back is not None, f"a node leads again after another led, its process running throughout ({leaders})")
+        ended = [f"{p.name} ({p.process.poll()})" for p in nodes if p.process.poll() is not None]
+        check(not ended, f"every node is still running after the rounds ({ended})")
         check(
-            all(a.split()[1] in ("200", "201", "503+retry", "timeout") for a in answers),
-            f"no write is refused but 503 with Retry-After: no id was issued twice ({answers})",
+            all(n in landed or n in refused or n in unknown for n in range(1, len(answers) + 1)),
+            f"every answer is a 201, a 503 with Retry-After, a 504 aborted or a client timeout: no id reused ({answers})",
         )
         check(
             len(ids) >= 9 and len(set(ids)) == len(ids) and ids == sorted(ids),
             f"the ids issued across {len(leaders)} terms are unique and increasing ({ids})",
+        )
+        # By value: the documents as stored. The lead's node reads them once it reads the last 201's document, so every
+        # entry committed before it is applied there.
+        reader = by_name[leaders[-1][0]] if leaders else one
+        stored: dict[int, int] = {}  # id -> marker
+        if ids:
+            check(
+                reads_back(reader, f"/ids/{ids[-1]}")[0], f"{reader.name} reads the last 201's document /ids/{ids[-1]}"
+            )
+        for i in range(1, (max(ids) if ids else 0) + len(unknown) + 1):
+            status, body = http_get(reader.http, f"/ids/{i}", timeout=10.0)
+            if status == 200:
+                found = re.search(r'"n":\s*(\d+)', body)
+                stored[i] = int(found.group(1)) if found else 0
+        markers = list(stored.values())
+        check(
+            len(markers) == len(set(markers)) and 0 not in markers,
+            f"no write is applied twice: each stored document holds its own marker ({stored})",
+        )
+        check(
+            all(stored.get(i) == n for n, i in landed.items()),
+            f"each 201's id holds that write's document, one id per 201 ({landed}; stored {stored})",
+        )
+        check(
+            all(n in landed or n in unknown for n in markers),
+            f"only a 201's or an unknown outcome's write is stored, never a 503's ({stored}; refused {sorted(refused)})",
         )
         # The shard map's whole drops, by reason, on every node's /:metrics (the counts are cluster_server_paths').
         for p in nodes:
