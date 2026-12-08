@@ -9719,6 +9719,34 @@
         "todo": "4360a003"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-140514-853da0, 261208-140517-8ad9e7, 261208-140520-7c9acd, 261208-140523-dde687, 261208-140526-e9d382, 261208-140529-9cfbc6, 261208-140533-00593d, 261208-140535-14e236, 261208-140538-35ef41, 261208-140541-2fde53, 261208-140948-58613f, 261208-140950-c97d4a and 261208-140953-33b651, which passed 1 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T09:26:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T09:26:00",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-685",
+      "items": {
+        "clean-close": "clean-close (until strata-close-mode met: `campaign set clean-close status=active`)",
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "strata-leave-rows": "strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`)",
+        "strata-refound-build": "strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`)"
+      },
+      "settles": {
+        "start": [
+          "clean-close",
+          "drop-open-verify",
+          "format-freeze",
+          "strata-leave-rows",
+          "strata-refound-build"
+        ]
+      },
+      "text": "strata-close-mode landed: unlocks clean-close (until strata-close-mode met: `campaign set clean-close status=active`); strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
     }
   ],
   "pins": [
@@ -36906,8 +36934,6 @@
       ],
       "consumes": [],
       "files": [
-        "src/engine/strata/search.cc",
-        "src/engine/strata/search.h",
         "src/multivalue/range.cc",
         "src/multivalue/range.h",
         "tests/test_query_floor*.cc",
@@ -36922,7 +36948,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:21:13"
+      "updated": "2026-12-08T15:21:28"
     },
     "queryparser-restructure": {
       "accepted": {},
