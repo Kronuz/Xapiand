@@ -117,6 +117,7 @@ class Process:
             "-D",
             str(self.data),
             *args,
+            *os.environ.get("CLUSTER_PROCESS_ARGS", "").split(),  # a probe's extra flags (-vvv)
         ]
         env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
         if token is not None:
