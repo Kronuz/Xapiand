@@ -9,7 +9,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 at strata:ec3e5584, pushed. Evidence jobs queued; nothing else to build.
+Round 1b at strata:e39d4223 (msg: lead ruling on R5): `create_namespace` takes optional
+attributes. Codec (records.hh) unchanged since ec3e5584, so the A2 and mutant jobs at ec3e5584
+stand; A1/A3 and the build-test gate rerun at e39d4223.
 
 ## Next
 
@@ -55,8 +57,9 @@ create) for the cluster quest to ask for if needed.
 - R4 `replace_namespace` keeps the current record's attributes whatever it is given (signature
   now takes the record by value): repair never overwrites the application's bytes; the
   conditional replace is the one way to change them. Tested in root_group_test's attributes case.
-- R5 `create_namespace` takes no attributes: the quest names only the replace. A creator that
-  needs them sets them at version 1 with replace_attributes; adding them to create is a
-  follow-up for the cluster quest to ask for if a window with empty attributes matters.
+- R5 (lead ruling, 2026-12-08, replaces mine): `create_namespace(..., placed, attributes = {})`
+  writes them in the creating commit; last argument so no existing caller changes. A create
+  without them stores format 1 byte for byte; with them, format 2 at version 1. Tested in
+  root_group_test's attributes case.
 - R6 The A3 mutant is applied by the job command itself (test/placement/root_mutants.py is outside
   this quest's file set): `if (!cur || cur->version != read_version)` becomes `if (!cur)`.
