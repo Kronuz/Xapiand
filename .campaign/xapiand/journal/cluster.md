@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: S7 test fix at Xapiand:3e16516ae. Also waiting: round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6); CI fixes 261208-032817-1eea67 (untagged per the lead; not A4 evidence). Next: routing (B38 steps 3-4, Next).
+State: waiting on jobs: S7 tests 261208-041221-bcd143 (rerun of 090d00 at Xapiand:bd4ef6306, code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6); CI fixes 261208-032817-1eea67 (untagged per the lead; not A4 evidence). Next: routing (B38 steps 3-4, Next).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -14,7 +14,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   read. Only the bind's failure gets the "the cluster port" label (moved into the constructor from server.cc's catch,
   which also wrapped the loads). The test checks the name the node logs and that no "admitting", "listening on" or
   "Ready" line precedes the stop. docs/mechanisms/cluster-membership.md's start row says when the files are read.
-- The S7 mutant 261208-025002-f1ee7f already ran (exit 8, killed): not rerun.
+- The S7 mutant 261208-025002-f1ee7f already ran (exit 8, killed): not rerun. Tests: 261208-041221-bcd143.
 
 2026-12-08 (56, contributor 57: the create's coordinator, built at Xapiand:c2e847091).
 - Lead, on P1: R-P1 (the lead's ruling): (a). Until routing lands, a write at a node that holds no voter of its
