@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 60 (Xapiand:100655f26, Xapiand:ee090ec19): the lead's design-check fixes and round 56's two defects. Blocked on: nothing new. Next: path invalidation (lead's ruling (b)), then R-P2b once the strata pin moves.
+State: waiting on jobs at Xapiand:94e175a66 (code Xapiand:ee090ec19): build 261208-045001-0585ac; after it routing 261208-045003-98ed11 (A2), round 56 set 261208-045005-36d556 (A6), S7 261208-045007-eaf14b (A12), routing fails-without 261208-045010-498cb1 (A2, at Xapiand:3ee5d8072). The f1236ddf4 chain (82a0bb, c4f3dd, a8bb1b, ff01cc, d2a86f) was cancelled unstarted. Next: path invalidation (lifecycle table first), tests for fixes 3-4, then R-P2b once the strata pin moves.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
