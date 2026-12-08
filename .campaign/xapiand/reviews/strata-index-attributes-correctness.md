@@ -94,3 +94,75 @@ Answers to the lead's questions:
   opaque stored values; P4 covers journal replay and restart only.
 - Other platforms, TSan, and the full suite: CI's and the build-test gate's.
 - I did not check Xapiand's consumer side (the cluster quest), only what it would rely on here.
+
+## Probe result at strata:e39d4223
+
+Job 261208-044928-012aaf finished (exit 0: the head tests passed, P4 passed, M2 was killed). P1
+failed as predicted, which demonstrates F1: "old version 1 group 1 attributes schema-old; new
+version 1 group 2 attributes schema-new", and the replace at the deleted index's version
+"applied; twitter's attributes now schema-old+field". The head's root_records_test and
+root_group_test `0` passed under ASan+UBSan. P4 ran 12 minority-loss schedules (3 and 5 voters,
+seeds 1-6, 624 acknowledged) whose creates carry format-2 attributes, and no survivor or replay
+check failed. M2 (the apply-time expected version dropped) was killed by "the second is refused
+at apply".
+
+## Re-check (Commit: strata:85c64fba)
+
+Verdict: APPROVE
+
+Scope: `git diff e39d4223..85c64fba` (root.hh, root_group_test.cc, the mechanism doc, the corpus
+seed), checked against F1-F5. I accepted these jobs, all at 85c64fba:
+- 261208-050834-fd7eb4 (records, corpus replay, root_group_test): passed.
+- 261208-050901-2e6b81 (build-test, 150 of 150): passed.
+- Mutants 261208-050851-c62082 (version check dropped) and 261208-050853-3f9dfe (incarnation
+  check dropped): each failed its named check.
+- 261208-044219-a89263 (A2 under ASan at ec3e5584): passed, and records.hh is unchanged since.
+
+I did not rerun P1: its sequence is now the attributes case's delete-and-create block, which
+3f9dfe proves fails without the group check.
+
+| ID | Status | Note |
+|---|---|---|
+| F1 | fixed | `replace_attributes` conditions on `namespace_stamp{first shard's group, version}`, refuses naming the current stamp (`{0, 0}` when absent), and the doc tells caches to key by `(path, stamp)`. Tested with values, and the mutant 3f9dfe kills it. |
+| F2 | open, nit | Unchanged: the refusal's stamp may come from a pending command. The new `current` out-parameter makes the retry loop explicit. Acceptable. |
+| F3 | fixed | A repair prepared before a replace applies after it: it conflicts, is prepared again, and both the rf and "between" survive (`placements == 2`, version + 2). |
+| F4 | fixed | `root_corpus/namespace-attributes`: decoder byte 4, then a format-2 record with 8 attribute bytes; the corpus replay ran 14 inputs. |
+| F5 | fixed | `detail::proposal` refuses any root command over `command::max_bytes` as `invalid` at prepare. Tested for replace and create at the ceiling. |
+
+The lead's questions:
+
+1. **Is the stamp checked at apply?** No, only the version is; the group is checked at prepare
+   (`root.hh:337`, put expecting `cur->version` at `:344`). This is sound as long as the prepare
+   view holds every command ordered before this one: the ready point covers earlier terms, and
+   the pending overlay covers this leader's term. The view can miss an intervening write only if
+   the writer placed commands out of prepare order. Then a delete and a create prepared before
+   the replace but placed after it could let a replace at `{new group, 1}` apply to the old
+   incarnation at version 1. The existing burst test ("concurrent creations each take one
+   placement: the pending ones are in the view") is a run showing that placement follows prepare
+   order through the writer, since an out-of-order create would conflict on `G` and take two
+   placements. A raw `group.propose` of a command prepared elsewhere bypasses this, as it does for
+   every root command. Non-blocking note F6: the doc states the assumption. If the owner wants
+   the check at apply, it needs a version that is monotonic across a delete, which is option (c)
+   of F1.
+2. **Can a repair that re-founds shard 1 with a new group loop or lose attributes?** Neither.
+   In-tree repair never changes a group id: `record_shard` matches shards by group
+   (`repair.hh:75`), and `set_rf` keeps the shards. If a group did change, the replace would be
+   refused once, naming the new stamp in `current`, and its retry would apply. That loops only
+   while repairs keep landing, the same as any version bump. `replace_namespace` still copies the
+   current attributes (`root.hh:319`), so nothing is lost. Nit F7: `replace_namespace` does not
+   refuse a changed group id, and the doc's uniqueness argument ("repair changes a shard's
+   members, never its group") relies on that. Refusing a group change there would make the
+   argument hold by construction, not by its callers' discipline.
+3. **Does F5 change anything beyond the oversized case?** No. `proposal` returns the same
+   `{bytes, leader_chose, nullopt}` as before for every command at or under the ceiling, and no
+   in-tree root command other than an attributes-bearing one can approach 64 MiB. The
+   out-parameters (`assigned`, `placed`) are set exactly as before when nothing is refused. Over
+   the ceiling, the caller now hears `invalid` at prepare instead of a placement that strata or
+   consensus would refuse.
+
+New notes (non-blocking):
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| F6 | no | nit | The stamp's group is checked at prepare only. It is safe under the writer's prepare-order placement (burst test), but a raw `propose` out of prepare order could apply a replace to an older incarnation at the same version. | `root.hh:337`, `:344`; `root_group_test.cc` burst case | Keep, as the doc states it; or monotonic versions across a delete, if ever wanted. |
+| F7 | no | nit | `replace_namespace` accepts a record whose shards carry other group ids, which the stamp's uniqueness argument assumes never happens. | `root.hh:306-326` | Refuse `invalid` when `next`'s group ids differ from `cur`'s, with a test. |
