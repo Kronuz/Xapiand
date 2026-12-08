@@ -67,10 +67,24 @@ R: the answer, or the failure's row below
 | R | refused | `not_leader` with no hint | the hint forgotten; T heard; next: the next untried replica up and reachable, else 503 | sent or done |
 | R | refused | never ran (expired, not connected, not processed, overloaded) | the hint forgotten; next untried replica up and reachable | sent or done |
 | R | refused | `unknown_group` or `unavailable` | the hint forgotten; 503 with Retry-After | done |
-| R | refused | another definite failure | its HTTP status; unknown outcome when it may have run | done |
+| R | refused | `aborted`: the connection to T ended with the call queued on it (T may have read it and proposed) | 504, unknown outcome; never sent again | done |
+| R | refused | `timed_out` or `cancelled` after T accepted the call | 504, unknown outcome; never sent again | done |
+| R | refused | another definite failure | its HTTP status | done |
 | R | sent | `max_attempts` reached | 503 with Retry-After | done |
 
 `max_attempts` is 2 (D8: one forward with a fresh hint, at most two with a stale one).
+
+**What R knows of an aborted forward.** A write is applied only once its entry commits in T's group. R learns that
+it never will from T's refusal (`not_leader`, `unavailable`, `unknown_group`: T did not propose) or from a call
+that never reached T (`expired`, `not_connected`, `not_processed`, `overloaded`): those answer 503 with Retry-After
+or try the next replica. An `aborted` call reached the connection and T stopped answering; nothing T sent can say
+it did not propose (a "not proposed" message lost with the connection looks the same), so R answers 504. In
+`cluster_process_ready_term` (job 261208-131745-842b7b) all four 504s are this row: each went to the SIGSTOPped
+leader, which held it unread until the transport's node-pair detector ended the connection. None applied: the ids
+issued are 1 to 9, one per 201, so no 504 took one. Answering those 503
+needs the outcome from the group, not from T: a routed write's id kept with its entry, and the next leader, after
+its ready point, answering whether that id applied (an entry absent from its log then never commits). That is a
+new mechanism, open for the lead (the journal, round 68).
 
 ## The founded replica, the election and the ready point
 
