@@ -25,6 +25,9 @@ leader_restart three rounds each killing the root leader's host, which restarts 
                is admitted again (A10, A11)
 removed        a removed node's certificate is refused by every member (M5): the ones up at the removal, one
                down then that restarts and applies the directory, and one restarted alone from its state
+saved_removed  a member's saved `removed` naming a live member is never served on (S7): a node fetching from
+               it keeps that member linked; the file is rewritten without the member; a damaged file stops
+               the start naming it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -1282,6 +1285,20 @@ def dial_as(port: int, state: Path, node: int, cluster: bytes) -> str:
         return f"error {type(e).__name__}: {e}"
 
 
+def crc32c(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 & -(crc & 1))
+    return crc ^ 0xFFFFFFFF
+
+
+def sealed(body: str) -> str:
+    """A state file's text as the node seals it (identity.cc): `body`, then `crc32c` and its CRC-32C."""
+    return body + f"crc32c {crc32c(body.encode()):08x}\n"
+
+
 def test_removed(binary: str, root: Path) -> None:
     """M5 (security review S1): `node remove` of a down node is refused by every member, whatever added the
     peer: running members drop it (their directory held it), node4, down at the removal, refuses it once it
@@ -1363,7 +1380,7 @@ def test_removed(binary: str, root: Path) -> None:
         )
         saved = four.data / ".xapiand" / "cluster" / "removed"
         check(
-            until(lambda: saved.exists() and saved.read_text() == f"{id5}\n", 5.0),
+            until(lambda: saved.exists() and saved.read_text() == sealed(f"{id5}\n"), 5.0),
             f"node4's state saves the retired node {id5} ({saved.read_text() if saved.exists() else 'absent'!r})",
         )
 
@@ -1380,6 +1397,93 @@ def test_removed(binary: str, root: Path) -> None:
         check(r == "hello", f"control: a member's identity (node3's) gets a hello from node4 alone ({r})")
         r = dial_as(ports["node4"], state5, id5, cluster)
         check(r != "hello", f"the removed node5 dials node4 restarted alone: refused before any directory ({r})")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
+def test_saved_removed(binary: str, root: Path) -> None:
+    """S7: the saved `removed` file drops only its own node's pins and is never served on. node2 restarts with a
+    sealed `removed` naming the live node3 (a damaged id its seal cannot catch); node1 restarts with node2 as its only
+    seed, so its first directory comes from node2, and keeps node3 linked; node2 rewrites the file without node3, a
+    member. A line that is not an id, or a wrong seal, stops node2's start (EX_CONFIG) naming the file."""
+    ports = {f"node{i}": free_port() for i in range(1, 4)}
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None, seeds: list[int]) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"]
+        for port in seeds:
+            args += ["--seed", f"127.0.0.1:{port}"]
+        p = Process(binary, root, name, args, token=token)
+        nodes.append(p)
+        return p
+
+    def members(p: Process, n: int, since: int = 0) -> bool:
+        return until(lambda: re.search(rf"directory version \d+, {n} members", p.text()[since:]) is not None, 15.0)
+
+    r = ""
+
+    def refused(port: int) -> bool:  # node3's dial gets no hello within 3 s
+        def dial() -> bool:
+            nonlocal r
+            r = dial_as(port, state3, id3, cluster)
+            return r != "hello"
+
+        return until(dial, 3.0, 0.25)
+
+    try:
+        one = start("node1", None, [])
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else bytes(16)
+        token = one.create()
+        two, three = (start(f"node{i}", token, [ports["node1"]]) for i in (2, 3))
+        for p in (two, three):
+            check(p.ready(), f"{p.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root grows to three voters")
+        found = re.search(r"joined cluster [0-9a-f]{32} as node (\d+)", three.text())
+        id3 = int(found.group(1)) if found else 0
+        state3 = three.data / ".xapiand" / "cluster"
+        check(not refused(ports["node1"]), f"control: node3's identity gets a hello from node1 ({r})")
+
+        # node2 restarts with `removed` naming node3, sealed: only a damaged id the seal cannot catch.
+        check(two.stop() == 0, "node2 stops on SIGTERM")
+        saved2 = two.data / ".xapiand" / "cluster" / "removed"
+        saved2.write_text(sealed(f"{id3}\n"))
+        mark = len(two.text())
+        two = start("node2", None, [ports["node1"]])
+        check(two.ready(), "node2 restarts from its state")
+        check(members(two, 3, mark), "node2 applies a directory of three")
+        check(
+            until(lambda: saved2.read_text() == sealed(""), 5.0),
+            f"node2 saves `removed` again without node3, a member ({saved2.read_text()!r})",
+        )
+
+        # node1 restarts knowing only node2: its first directory is node2's answer.
+        check(one.stop() == 0, "node1 stops on SIGTERM")
+        (one.data / ".xapiand" / "cluster" / "peers").unlink(missing_ok=True)
+        mark = len(one.text())
+        one = start("node1", None, [ports["node2"]])
+        check(one.ready(), "node1 restarts with node2 as its only seed")
+        check(members(one, 3, mark), "node1 applies a directory of three")
+        for p in (one, two):
+            check(not refused(ports[p.name]), f"{p.name} keeps node3 linked: node3's identity gets a hello ({r})")
+
+        # A damaged `removed` stops node2's start, naming the file.
+        check(two.stop() == 0, "node2 stops on SIGTERM")
+        for what, text in (
+            ("a line that is not an id", sealed(f"{id3}x\n")),
+            ("a wrong seal", f"{id3}\ncrc32c 00000000\n"),
+        ):
+            saved2.write_text(text)
+            mark = len(two.text())
+            two = start("node2", None, [ports["node1"]])
+            code = two.exited(30.0)
+            said = two.text()[mark:]
+            check(
+                code == 78 and str(saved2) in said and "is damaged" in said,
+                f"{what} in `removed` stops node2's start (exit {code}) naming the file",
+            )
     finally:
         for p in nodes:
             p.stop()
@@ -1501,6 +1605,7 @@ def main() -> int:
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
         "removed": test_removed,
+        "saved_removed": test_saved_removed,
         "cold_lagging": test_cold_lagging,
         "journal_layout": test_journal_layout,
         "root_layout": test_root_layout,

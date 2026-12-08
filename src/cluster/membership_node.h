@@ -112,7 +112,6 @@ struct Options {
 	// `duplicate` answer before admission is retried for `duplicate_retry` from the first.
 	bool admit = false;
 	std::uint64_t admission = 0;
-	std::vector<NodeId> retired;  // the retired nodes its directory saved, already removed from the transport
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 	std::chrono::milliseconds duplicate_retry{2500};
 };
@@ -235,7 +234,7 @@ class Membership {
 	std::uint64_t version_ = 0, root_epoch_ = 0;
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::vector<rpc::RootMember> root_members_;                // applied with it
-	std::set<NodeId> retired_;                                 // removed from the transport: the saved ones, then each applied
+	std::set<NodeId> retired_;                                 // the applied directories' retired lists, served on (M5, S7)
 	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port

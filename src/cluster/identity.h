@@ -71,8 +71,9 @@ CertificateNames certificate_names(const X509* cert, const std::string& what);
 // wrong with the files.
 std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir);
 
-// M7: the admission number this directory last saved (`admission`, decimal), 0 for none; saved
-// by replacing the file, synced, before the number is presented.
+// M7: the admission number this directory last saved (`admission`, decimal, then a crc32c seal),
+// 0 for none; saved by replacing the file, synced, before the number is presented. A damaged file
+// throws naming it.
 std::uint64_t load_admission(const std::filesystem::path& dir);
 void save_admission(const std::filesystem::path& dir, std::uint64_t number);
 
@@ -81,8 +82,9 @@ void save_admission(const std::filesystem::path& dir, std::uint64_t number);
 // --seed, so members find each other with any seed gone. None when absent.
 std::vector<std::string> load_peers(const std::filesystem::path& dir);
 void save_peers(const std::filesystem::path& dir, const std::vector<std::string>& peers);
-// M5: the retired nodes the last applied directory named (`removed`, one id a line), saved as `peers`; a start
-// removes them from its pins before it serves, so a restart never trusts one on first use. None when absent.
+// M5: the retired nodes the applied directories named (`removed`, one id a line, ascending, then a crc32c seal), saved
+// as `peers`; a start removes them from its own pins before it serves, so a restart never trusts one on first use, and
+// never serves them on (S7). None when absent; a damaged file throws naming it.
 std::vector<NodeId> load_removed(const std::filesystem::path& dir);
 void save_removed(const std::filesystem::path& dir, const std::vector<NodeId>& nodes);
 
@@ -105,7 +107,8 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name);
 // synced); from then the key is in the root's records alone.
 void erase_ca_key(const std::filesystem::path& dir);
 // The cluster record a founder's ca.key and ca.pem make, for a root that holds none yet (a crash
-// between founding and the root's first write); nullopt without ca.key.
+// between founding and the root's first write); nullopt without ca.key. Throws naming the file when
+// ca.pem is not self-signed or ca.key is not its key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
 
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root

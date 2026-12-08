@@ -18,15 +18,24 @@ retired ids, every node removes them from its pins when it applies a directory (
 not) and saves them in its state directory (`removed`), and a start removes the saved ones before
 the transport serves. So a node retired while a member was down is refused once that member
 applies a directory, and one retired before a member's last directory is refused from its start.
+A `directory` answer carries only the retired lists the node applied (the root's, at the leader):
+the saved file drops this node's own pins and is never served on, so a damaged file cannot cut a
+member off at the others (S7). The file holds the saved ids and every applied one, less the applied
+directory's members (retired is final, so a member was never retired), ascending, then a CRC-32C
+seal line; `admission` carries the same seal. A start refuses a file whose seal or lines do not
+check, naming it: the node stops (EX_CONFIG) rather than trust a retired node until its first
+directory; removing the file is the remedy, and the next directory saves it again. A founder's
+`ca.pem` and `ca.key`, which the root records for every member, are checked as a self-signed
+certificate and its key before they are recorded.
 
 | State of a node | Event | What changes |
 |---|---|---|
 | any not leading the root | tick, every 500 ms | a `keepalive` to the node "Whom a node asks" names; the answer names the leader and the directory's version |
-| any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`), and so is each retired node not removed yet; the retired set is saved |
+| any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`), and so is each retired node not removed yet; the retired set is saved, and served from then on |
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
 | root leader | a root version above the applied one | the root's members and retired nodes applied, as any node applies a fetched directory |
-| any with a state directory | start | the saved retired nodes are removed from its pins before the transport serves |
+| any with a state directory | start | the saved retired nodes are removed from its own pins before the transport serves, not served on; a damaged `removed` or `admission` stops the start naming the file |
 | root leader | tick, its own entry missing or at another cluster port | records itself, as it records a node it hears |
 | any | a multicast seed announced | `dial()` as for a `--seed`; the node found becomes the contact when there is none |
 

@@ -23,7 +23,8 @@
 #include "cluster/identity.h"
 
 #include <algorithm>  // for std::all_of, std::min
-#include <charconv>   // for std::from_chars
+#include <charconv>   // for std::from_chars, std::to_chars
+#include <cstdio>     // for std::snprintf
 #include <fstream>    // for std::ifstream
 #include <iterator>   // for std::istreambuf_iterator
 #include <stdexcept>  // for std::runtime_error
@@ -35,6 +36,7 @@
 #include <openssl/x509v3.h>
 
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
+#include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "reactor_tls.h"         // for reactor::tls::configure
 #include "task_asio.hh"          // for task::asio_scheduler
 
@@ -76,21 +78,50 @@ std::size_t asn1_length(const ASN1_STRING* s) {
 
 std::string read_file(const std::filesystem::path& path);
 
-} // namespace
+// A state file another node acts on ends in a seal: "crc32c " and the CRC-32C of the bytes before it, 8 hex digits.
+constexpr std::string_view seal_prefix = "crc32c ";
+constexpr std::size_t seal_size = seal_prefix.size() + 8 + 1;
 
-std::uint64_t load_admission(const std::filesystem::path& dir) {
-	if (!std::filesystem::exists(dir / "admission"))
-		return 0;
-	const auto text = read_file(dir / "admission");
+std::string sealed(std::string body) {
+	char seal[seal_size + 1];
+	std::snprintf(seal, sizeof(seal), "crc32c %08x\n", static_cast<unsigned>(kronuz::crc32c::crc32c(body)));
+	return body + seal;
+}
+
+// The body of the sealed file at `path`, nullopt when it is absent; a missing or wrong seal throws naming the file.
+std::optional<std::string> unsealed(const std::filesystem::path& path) {
+	if (!std::filesystem::exists(path))
+		return std::nullopt;
+	const auto text = read_file(path);
+	const auto body = text.size() < seal_size ? std::string() : text.substr(0, text.size() - seal_size);
+	if (text.size() < seal_size || text != sealed(body) || (!body.empty() && body.back() != '\n'))
+		throw std::runtime_error("cluster: " + path.string() + " is damaged: its crc32c seal does not match its contents");
+	return body;
+}
+
+// `text`, a whole decimal u64 with nothing around it; nullopt otherwise.
+std::optional<std::uint64_t> whole_number(std::string_view text) {
 	std::uint64_t n = 0;
 	const auto [p, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
-	if (ec != std::errc{} || (p != text.data() + text.size() && *p != '\n'))
-		throw std::runtime_error("cluster: " + (dir / "admission").string() + " is not a number");
+	if (text.empty() || ec != std::errc{} || p != text.data() + text.size())
+		return std::nullopt;
 	return n;
 }
 
+} // namespace
+
+std::uint64_t load_admission(const std::filesystem::path& dir) {
+	const auto body = unsealed(dir / "admission");
+	if (!body)
+		return 0;
+	const auto n = body->empty() ? std::nullopt : whole_number(std::string_view(*body).substr(0, body->size() - 1));
+	if (!n)
+		throw std::runtime_error("cluster: " + (dir / "admission").string() + " is damaged: its line is not a number");
+	return *n;
+}
+
 void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
-	publish(dir, "admission", std::to_string(number) + "\n");
+	publish(dir, "admission", sealed(std::to_string(number) + "\n"));
 }
 
 namespace {
@@ -122,9 +153,18 @@ void save_peers(const std::filesystem::path& dir, const std::vector<std::string>
 }
 
 std::vector<NodeId> load_removed(const std::filesystem::path& dir) {
+	const auto path = dir / "removed";
+	const auto body = unsealed(path);
 	std::vector<NodeId> out;
-	for (const auto& line : load_lines(dir / "removed")) {
-		out.push_back(std::stoull(line));
+	for (std::size_t at = 0; body && at < body->size();) {
+		const auto end = body->find('\n', at);
+		const auto line = std::string_view(*body).substr(at, end - at);
+		const auto node = whole_number(line);
+		if (!node || *node == 0 || (!out.empty() && *node <= out.back()))
+			throw std::runtime_error("cluster: " + path.string() + " is damaged: line " + std::to_string(out.size() + 1) + " (\"" +
+									 std::string(line) + "\") is not a node id above the one before it");
+		out.push_back(*node);
+		at = end + 1;
 	}
 	return out;
 }
@@ -133,7 +173,7 @@ void save_removed(const std::filesystem::path& dir, const std::vector<NodeId>& n
 	std::string text;
 	for (const auto node : nodes)
 		text += std::to_string(node) + "\n";
-	publish(dir, "removed", text);
+	publish(dir, "removed", sealed(std::move(text)));
 }
 
 void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster) {
@@ -360,6 +400,14 @@ std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, st
 	r.name = std::move(name);
 	r.ca = read_file(dir / "ca.pem");
 	r.ca_key = read_file(dir / "ca.key");
+	// The root records both for every member: a damaged one is refused here, never recorded (S7).
+	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(r.ca.data(), int(r.ca.size())), BIO_free);
+	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
+	const auto key = jd::key_of(r.ca_key);
+	if (!ca || X509_verify(ca.get(), X509_get0_pubkey(ca.get())) != 1)
+		throw std::runtime_error("cluster: " + (dir / "ca.pem").string() + " is damaged: it is not a certificate its own key signed");
+	if (!key || X509_check_private_key(ca.get(), key.get()) != 1)
+		throw std::runtime_error("cluster: " + (dir / "ca.key").string() + " is damaged: it is not the key of " + (dir / "ca.pem").string());
 	return r;
 }
 

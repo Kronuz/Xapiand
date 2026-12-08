@@ -124,8 +124,7 @@ void Node::start() {
 	m.boot = options_.boot;
 	m.admit = !options_.state.empty();
 	m.admission = m.admit ? load_admission(options_.state) : 0;
-	m.retired = removed;
-	removed_ = removed;
+	removed_.insert(removed.begin(), removed.end());
 	if (root_ && m.admit) {
 		root_->gate();  // M7: a root peer's frames pass once its boot is accepted cold or admitted
 	}
@@ -277,19 +276,24 @@ void Node::save_peers() {
 	});
 }
 
-// On the home loop: the retired nodes the applied directories named, saved on the writer thread when changed (M5).
+// On the home loop: the saved retired nodes and the applied directories' ones, less the applied members (retired is
+// terminal, so a member was never retired), saved on the writer thread when changed (M5, S7).
 void Node::save_removed() {
 	if (options_.state.empty())
 		return;
-	std::vector<NodeId> removed(membership_->retired().begin(), membership_->retired().end());
-	if (removed == removed_)
+	auto removed = removed_;
+	removed.insert(membership_->retired().begin(), membership_->retired().end());
+	for (const auto& [node, member] : membership_->directory())
+		removed.erase(node);
+	if (removed == removed_ && removed_saved_)
 		return;
 	removed_ = removed;
-	asio::post(writer_.io, [this, state = options_.state, removed = std::move(removed)] {
+	removed_saved_ = true;
+	asio::post(writer_.io, [this, state = options_.state, removed = std::vector<NodeId>(removed.begin(), removed.end())] {
 		try {
 			cluster::save_removed(state, removed);
 		} catch (const std::exception&) {
-			asio::post(groups_.io(0), [this] { removed_.clear(); });  // saved again at the next directory
+			asio::post(groups_.io(0), [this] { removed_saved_ = false; });  // saved again at the next directory
 		}
 	});
 }

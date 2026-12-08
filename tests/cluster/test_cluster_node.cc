@@ -47,6 +47,7 @@
 
 #include "cluster/control.h"
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
+#include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "cluster/identity.h"
 #include "cluster/node.h"
 #include "cluster/stored_groups.h"
@@ -64,7 +65,9 @@
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit
 #include <cstring>    // for std::strcmp
+#include <fstream>    // for std::ifstream, std::ofstream
 #include <future>     // for std::promise
+#include <iterator>   // for std::istreambuf_iterator
 #include <map>        // for std::map
 #include <mutex>      // for std::mutex
 #include <random>     // for std::random_device
@@ -1424,6 +1427,84 @@ void test_clusters() {
 }
 
 // The state directory's table (resolve_identity): each refusal by name, none holding the secret.
+// S7: the state files a node acts on and peers see are sealed. `removed` and `admission` round-trip; a line that is not a
+// whole id above the one before (`3x`, 0, a repeat, a sign, a space), a wrong or missing seal, or a flipped digit is
+// refused naming the file; a founder's ca.key that is not ca.pem's key is refused naming ca.key.
+void test_state_files() {
+	const auto dir = std::filesystem::current_path() / ("test_state_files." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	const auto write = [&](const char* name, const std::string& text) {
+		std::filesystem::create_directories(dir);
+		std::ofstream(dir / name, std::ios::binary | std::ios::trunc) << text;
+	};
+	const auto read_text = [](const std::filesystem::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	};
+	const auto sealed = [](const std::string& body) {
+		char seal[32];
+		std::snprintf(seal, sizeof(seal), "crc32c %08x\n", static_cast<unsigned>(kronuz::crc32c::crc32c(body)));
+		return body + seal;
+	};
+	const auto refusal = [&](auto load) -> std::string {
+		try {
+			load(dir);
+		} catch (const std::exception& e) {
+			return e.what();
+		}
+		return "loaded";
+	};
+	const auto names = [&](const std::string& message, const char* file) {
+		return message.find((dir / file).string()) != std::string::npos && message.find("damaged") != std::string::npos;
+	};
+	// Absent: none. Saved: read back, sealed.
+	CHECK(cluster::load_removed(dir).empty());
+	CHECK_EQ(cluster::load_admission(dir), 0u);
+	cluster::save_removed(dir, {2, 5, 18446744073709551615ull});
+	CHECK((cluster::load_removed(dir) == std::vector<cluster::NodeId>{2, 5, 18446744073709551615ull}));
+	CHECK_EQ(read_text(dir / "removed"), sealed("2\n5\n18446744073709551615\n"));
+	cluster::save_removed(dir, {});
+	CHECK(cluster::load_removed(dir).empty());
+	cluster::save_admission(dir, 7);
+	CHECK_EQ(cluster::load_admission(dir), 7u);
+	// Each damaged `removed`, sealed or not, is refused naming it.
+	for (const std::string body : {"3x\n", "3\n3\n", "5\n3\n", "0\n", "-1\n", " 3\n", "3 \n", "+3\n", "\n", "3\n\n", "18446744073709551616\n"}) {
+		write("removed", sealed(body));
+		const auto why = refusal([](const auto& d) { return cluster::load_removed(d); });
+		CHECK(names(why, "removed"));
+		if (!names(why, "removed"))
+			std::printf("  removed %s: %s\n", body.c_str(), why.c_str());
+	}
+	const auto good = sealed("3\n");
+	auto flipped = good;
+	flipped[0] = '4';  // a flipped digit: the seal no longer matches
+	for (const std::string text : {std::string("3\n"), good.substr(0, good.size() - 1), flipped, good + "3\n", std::string("crc32c 00000001\n")}) {
+		write("removed", text);
+		CHECK(names(refusal([](const auto& d) { return cluster::load_removed(d); }), "removed"));
+	}
+	for (const std::string text : {std::string("7\n"), sealed("7x\n"), sealed("7\n8\n"), sealed(""), sealed("7\n").replace(0, 1, "9")}) {
+		write("admission", text);
+		CHECK(names(refusal([](const auto& d) { return cluster::load_admission(d); }), "admission"));
+	}
+	// A founder's ca.key that is not its ca.pem's key, and a damaged ca.pem, are refused naming the file.
+	std::filesystem::remove_all(dir);
+	const auto founded = cluster::resolve_identity(dir, "", {}, "n", "c", 1s);
+	CHECK(founded.founded);
+	CHECK(cluster::founder_record(dir, "c").has_value());
+	const auto other = dir / "other";
+	(void)cluster::resolve_identity(other, "", {}, "n", "c", 1s);
+	std::filesystem::copy_file(other / "ca.key", dir / "ca.key", std::filesystem::copy_options::overwrite_existing);
+	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.key"));
+	std::filesystem::copy_file(other / "ca.pem", dir / "ca.pem", std::filesystem::copy_options::overwrite_existing);
+	CHECK(cluster::founder_record(dir, "c").has_value());  // a matching pair loads
+	auto damaged = read_text(other / "ca.pem");  // ca.key's own certificate, one character changed
+	damaged[damaged.size() / 2] = damaged[damaged.size() / 2] == 'A' ? 'B' : 'A';
+	write("ca.pem", damaged);
+	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.pem"));
+	std::printf("state_files: removed and admission round-trip sealed; damaged lines, seals and flips refused naming the file; a foreign ca.key refused\n");
+	std::filesystem::remove_all(dir);
+}
+
 void test_resolve() {
 	namespace ct = kronuz::consensus::transport;
 	const auto dir = std::filesystem::current_path() / ("test_resolve." + std::to_string(::getpid()));
@@ -1540,7 +1621,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

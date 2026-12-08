@@ -97,7 +97,6 @@ Membership::Membership(transport::HostTransport& transport, rpc::Client& client,
 	if (!parse_peer(options_.peer)) {
 		throw std::invalid_argument("membership: this node's cluster port is not host:port");
 	}
-	retired_.insert(options_.retired.begin(), options_.retired.end());
 }
 
 void Membership::post(std::function<void()> f) {

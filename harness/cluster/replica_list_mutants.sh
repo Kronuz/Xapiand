@@ -10,13 +10,21 @@ name=${1:?mutant name}
 root=$PWD
 build=${BUILD_DIR:-build-ninja}
 
-mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT (may span lines)
+mutated=()
+restore() {   # every mutated file back, on exit
+	for f in ${mutated[@]+"${mutated[@]}"}; do
+		cp "$root/.scratch/mutant/original.${f//\//_}" "$root/$f"
+	done
+}
+trap restore EXIT
+
+mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT (may span lines); a mutant may mutate several files
 	file=$1
 	mkdir -p "$root/.scratch/mutant"
-	cp "$file" "$root/.scratch/mutant/original"
-	trap 'cp "$root/.scratch/mutant/original" "$root/$file"' EXIT
+	cp "$file" "$root/.scratch/mutant/original.${file//\//_}"
+	mutated+=("$file")
 	perl -0pi -e "$2" "$file"
-	if GONE=$3 perl -0ne 'exit(index($_, $ENV{GONE}) >= 0 ? 0 : 1)' "$file"; then
+	if cmp -s "$file" "$root/.scratch/mutant/original.${file//\//_}" || GONE=$3 perl -0ne 'exit(index($_, $ENV{GONE}) >= 0 ? 0 : 1)' "$file"; then
 		echo "mutant $name not applied"
 		exit 126
 	fi
@@ -175,6 +183,12 @@ case $name in
 	s1-apply-known-only)        # M5 (S1): a directory apply removes only the nodes the last directory held
 		mutate src/cluster/membership_node.cc 's/for \(const NodeId node : retired\) \{/for (const NodeId node : std::vector<NodeId>{}) {/' 'for (const NodeId node : retired) {'
 		run_process removed
+		;;
+	s7-serves-saved)            # S7: the saved `removed` file seeds the retired set a directory answer serves
+		mutate src/cluster/membership_node.h 's/(\tstd::uint64_t admission = 0;\n)/$1\tstd::vector<NodeId> retired;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		mutate src/cluster/membership_node.cc 's/(is not host:port"\);\n\t\}\n)\}/$1\tretired_.insert(options_.retired.begin(), options_.retired.end());\n}/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		mutate src/cluster/node.cc 's/(\tremoved_\.insert\(removed\.begin\(\), removed\.end\(\)\);\n)/$1\tm.retired = removed;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		run_process saved_removed
 		;;
 	*)
 		echo "unknown mutant $name"

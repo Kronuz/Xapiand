@@ -33,6 +33,7 @@
 #include <future>      // for std::packaged_task
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
+#include <set>         // for std::set
 #include <string>      // for std::string
 #include <thread>      // for std::thread
 #include <vector>      // for std::vector
@@ -187,7 +188,8 @@ class Node {
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved
-	std::vector<NodeId> removed_;     // home loop: the retired nodes last saved
+	std::set<NodeId> removed_;        // home loop: the retired nodes saved, or to save (M5)
+	bool removed_saved_ = true;       // home loop: removed_ is the file's (as loaded, or its last save went through)
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
 	std::unique_ptr<rpc::Client> client_;
