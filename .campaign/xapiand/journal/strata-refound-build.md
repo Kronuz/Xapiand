@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-084138-c02201 261208-084145-bf72d9 261208-084152-99e636 261208-084159-ae0369, mutants 261208-084209-eceb7b to 261208-084317-ce1ba3, build-test 261208-084326-ec54b1, A5 261208-084410-80ab51 to 261208-084415-dd6f7d (fix round 2 at strata:941e2e7a)
+State: ready for review (fix round 2 at strata:418c8bb6: build-test rerun after the commit_closes bound; the chain at 941e2e7a)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -79,6 +79,20 @@ journal's drive), runs the four plain mutants on the whole `crash plain` and `un
 `crash plain kill`, and moves found-unflushed's journal.h edit to journal's `TurnOrder`; 941e2e7a
 merges strata main (placement root records, disjoint). group.hh is untouched: the found-path flush
 stays dropped, `group::close` and `flush_around_commits` unchanged. Pushed.
+
+build-test 261208-084326-ec54b1 failed 1 of 153: `group_close_mode_modes`, "in one table commit:
+host 9 syncs, 33 mutations ... one close made now: host 4 syncs". The expectation, not a gap: the
+check held one `commit_closes` to records + 1 syncs, journal a2f10bf's table commit (`sync_files`
+of the shards, one `sync_directory`). Journal c49ac00 ("Order every table commit") and 3a2b81c
+("Sync the directory after every commit's ordering points") make `Host::commit` order the shards
+and directory, order the directory after the renames, then sync it: three directory syncs per
+commit, so a clean close made now costs 4 (1 shard + 3) and the batch of 6 records 9 (6 shards + 3),
+still one table commit, fewer syncs than 6 closes (24). A close syncs more than before, not less.
+Fixed at strata:418c8bb6 (test/group/group_close_mode_test.cc, in the file set via test/**): the
+bound is a clean close made now's syncs plus one per further shard, and fewer than a close per
+record, true at both journals (a2f10bf: 2 + 5 = 7 = records + 1). Detent's lead flagged the same
+failure at journal 10168c3; the cause is journal's ordered table commit, no change to
+`group::close` or `flush_around_commits`.
 
 Chain (all at 941e2e7a, slot xapiand-strata-refound-build): build 261208-084138-c02201; `crash
 seed=1-41 full` 261208-084145-bf72d9 (A1); `crash seed=1-41 plain` 261208-084152-99e636 (A1: split
