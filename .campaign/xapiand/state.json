@@ -9381,6 +9381,21 @@
         "todo": "bca90720"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (nothing moved it for 67 min: idle: A1-A4 met at Xapiand:25a342d42 (code = 36871b732); the stop gap is diagnosed (cluster's stop, not clean-close's; probe 261208-031003-a25017). Lands after cluster; CI fails three cluster tests (Findings); new): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T06:01:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T06:01:55",
+      "by": "campaign",
+      "closed": "answered: both lifecycle tables approved (path invalidation with load-bearing caps, a whole-drop metric and two rows; ready point per term as written plus a skip mutant); sent to the contributor",
+      "id": "msg-725",
+      "settles": {
+        "todo": "579a02d2"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: design check of two lifecycle tables (path invalidation, docs/design/shard-group-host/schema-record.md; the ready point per term, docs/mechanisms/journal-durability.md). Jobs at Xapiand:b892d6754: build 261208-055241-671775, probe 261208-055246-1f7e23 (test_index_delete, process routing, placement). Round 61 evidence not queued yet (Next 1).; it asks: - Design check (2026-12-08, contributor 60): two lifecycle tables before their code, Xapiand:4d4b528ef. (1) Path invalidation, docs/design/shard-group-host/schema-record.md \"Path invalidation\": a ring of 4,096 namespace changes per root replica, keepalives carry `root_known`, answers name up to 256\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "pins": [
