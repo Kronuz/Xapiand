@@ -32306,6 +32306,41 @@
       "updated": "2026-11-17T07:44:56",
       "worktree": ""
     },
+    "parity-rows": {
+      "accepted": {},
+      "after": [
+        "cluster"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/query_dsl.cc",
+        "src/url_parser.*",
+        "src/server/http_utils.*",
+        "src/cluster/membership*",
+        "tests/test_parity_*.cc",
+        "harness/parity_*.py",
+        "tests/CMakeLists.txt",
+        "docs/release/v0.4.0-parity.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
+      "updated": "2026-12-08T07:49:18"
+    },
     "perf-watch-peek": {
       "accepted": {
         "correctness": {
