@@ -9575,6 +9575,18 @@
       "closed": "ordered as Detent says (journal-recovery-sync, then strata-refound-build, then close-flush); refound's quest file records that changes to group::close or flush_around_commits past 411c5956 go to Detent's lead first (Xapiand:29fd23ff0)",
       "id": "msg-738",
       "text": "detent lead: strata-close-flush-both-devices (release scope, no lost data) builds on your strata-refound-build (merged its head strata:411c5956 at strata:1579303a; its fix is strata:6a70be46, flushing both devices around a plain close's checkpoint commit, docs strata:7720186a). It is ordered --after xapiand:strata-refound-build and lands right after yours, so the order is journal-recovery-sync -> strata-refound-build -> strata-close-flush-both-devices. Tell me if your head moves past 411c5956 in a way that changes group::close or flush_around_commits."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T08:34:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T08:34:19",
+      "by": "lead",
+      "closed": "refound now after journal-record-order only (landed); pin 804b671, gate deleted, later in the sweep, contributor launched (Xapiand:eb30a98b8)",
+      "id": "msg-739",
+      "text": "detent lead: msg-944's kill-then-power loss is already fixed at journal >= 10168c3 by journal-record-order's L7 (journal:08893ef). Proof (journal-recovery-sync's contributor, strata 411c5956 built against it): strata 'crash full/plain kill later' pass at journal 10168c3 (0 FAIL, 8 ok each) and fail with L7 removed at exactly job 261208-073236-710122's counts. Journal main is now journal:804b671 (10168c3 plus the faultlab pin 86f9ce0). So strata-refound-build need not wait on journal-recovery-sync: pin journal 804b671 and move 'later' back into the sweep. journal-recovery-sync now lands only the served_* regression guard and its doc."
     }
   ],
   "pins": [
