@@ -72,7 +72,7 @@ LeaderHints::size() const
 void
 LeaderHints::gone(NodeId node)
 {
-	std::lock_guard hold(mutex_);
+	std::lock_guard gone_insert(mutex_);
 	gone_.insert(node);
 }
 
@@ -80,7 +80,7 @@ LeaderHints::gone(NodeId node)
 void
 LeaderHints::heard(NodeId node)
 {
-	std::lock_guard hold(mutex_);
+	std::lock_guard gone_erase(mutex_);
 	gone_.erase(node);
 }
 
@@ -88,7 +88,7 @@ LeaderHints::heard(NodeId node)
 bool
 LeaderHints::reachable(NodeId node) const
 {
-	std::lock_guard hold(mutex_);
+	std::lock_guard gone_lookup(mutex_);
 	return !gone_.contains(node);
 }
 
