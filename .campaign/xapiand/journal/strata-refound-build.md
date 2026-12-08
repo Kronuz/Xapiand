@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-073714-2e43e4 261208-073716-020929 261208-073718-bb9c4f 261208-073719-da5b50 261208-073721-01b3ba 261208-073723-416d10 261208-073729-e5106b (fix round 1 at strata:411c5956)
+State: waiting on jobs 261208-073714-2e43e4 261208-073716-020929 261208-073718-bb9c4f 261208-073719-da5b50 261208-073721-01b3ba 261208-073723-416d10 261208-073729-e5106b, cases 261208-073827-1b0c3d, mutants 261208-073839-96b31a to 261208-073921-705e69 (fix round 1 at strata:411c5956)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -300,7 +300,11 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
    split index cuts bb9c4f; `crash seed=1-16 after` da5b50; found-unflushed 01b3ba and the
    narrowed gate's close-unbarriered on split journal cuts 416d10 (both must fail; 416d10's log
    must show journal cuts 23 and 27 as FAIL, not BLOCKED); build-test e5106b (verify has no
-   `--after`, so it is queued beside the chain in the same slot). Then the correctness re-review.
+   `--after`, so it is queued beside the chain in the same slot). refound_mutants.py changed, so
+   the cases (rerun 1b0c3d) and the ten other mutants run again at 411c5956: marker-unordered
+   96b31a, close-index-unflushed 3c854f, marker-after-delete a1e3b6, unlink-before-found fa44f2,
+   id-only b1dcec (A1); identity-kept 2cd2eb (A2); found-empty 81d0cb, marker-on-released 7f32ef
+   (A3); voters-unchecked 41a4ed, target-unchecked 705e69 (A4). Then the correctness re-review.
 2. Once journal-record-order lands on journal main (Blocked on): bump journal to it (check
    consensus's own journal pin first), delete the gate (ca78f4b1's test and ctest lines), run
    `crash seed=1-41 plain` as A1's plain evidence, then the four plain mutants (close-unbarriered,
@@ -530,7 +534,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (fix round 1, at strata:411c5956, pending) | build 261208-073714-2e43e4; full sweep with the cuts once the target serves 261208-073716-020929; split index cuts plain seed 1 261208-073718-bb9c4f; cuts once the target serves, full and plain, seeds 1-16, 261208-073719-da5b50; build-test 261208-073729-e5106b. Fails without: found-unflushed 261208-073721-01b3ba (the after-run cut sees journal's found flushes go); close-unbarriered on `crash seed=1 plain two power distinct none split journal` 261208-073723-416d10 (the narrowed gate lets its torn-artifact cuts fail). The marker-unordered, close-index-unflushed, marker-after-delete, unlink-before-found and id-only rows below hold (the code they revert is unchanged). |
+| A1 (fix round 1, at strata:411c5956, pending) | build 261208-073714-2e43e4; full sweep with the cuts once the target serves 261208-073716-020929; split index cuts plain seed 1 261208-073718-bb9c4f; cuts once the target serves, full and plain, seeds 1-16, 261208-073719-da5b50; build-test 261208-073729-e5106b. Fails without: found-unflushed 261208-073721-01b3ba (the after-run cut sees journal's found flushes go); close-unbarriered on `crash seed=1 plain two power distinct none split journal` 261208-073723-416d10 (the narrowed gate lets its torn-artifact cuts fail). Rerun at 411c5956 (the mutants script changed): marker-unordered 261208-073839-96b31a, close-index-unflushed 261208-073843-3c854f, marker-after-delete 261208-073848-a1e3b6, unlink-before-found 261208-073853-fa44f2, id-only 261208-073858-b1dcec. A2: cases 261208-073827-1b0c3d; identity-kept 261208-073903-2cd2eb. A3: 1b0c3d; found-empty 261208-073908-81d0cb, marker-on-released 261208-073912-7f32ef. A4: 1b0c3d; voters-unchecked 261208-073916-41a4ed, target-unchecked 261208-073921-705e69. |
 | A1 (round 0) | at strata:ca78f4b1, all passed: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033, build-test 261208-042057-c646c3 (crash_plain skipped: 56 BLOCKED, gate probe 261208-042137-03b0c0, exit 77, 0 FAIL). Fails without (each exit 1, a FAIL line from the test, 0 build errors): marker-unordered 261208-042232-e069d7 (30 FAIL, torn marker), close-index-unflushed 261208-042232-c3017d (16 FAIL, index older than the journal on split index cuts), marker-after-delete 261208-042233-0ab47c (30 FAIL, full two kill: holds no group), unlink-before-found 261208-042233-6dd0cc (30 FAIL, the uncut run does not serve the target; crash full kill), id-only 261208-042234-9aacf9 (4 FAIL, chained ids). Plain power rows: Blocked on (journal-record-order); at journal 8ffd0ea the head passes them all, 261208-052351-120e20 (seeds 1-41: 820 ok, 0 FAIL, 0 BLOCKED). The four plain mutants wait on the pin |
 | A2 | 261208-042114-d45190 (cases, passed); fails without: identity-kept 261208-042235-29bf91 (exit 1, 6 FAIL: (a) the old copy's journal is not refused) |
 | A3 | 261208-042114-d45190 (cases, passed); fails without: found-empty 261208-042235-4abd81 (exit 1, 2 FAIL: the target reopens on a truncated bundle), marker-on-released 261208-042236-c0f8c5 (exit 1, 10 FAIL: the marker's bundle misses the placed write) |
