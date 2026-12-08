@@ -593,10 +593,22 @@ ShardMap::shards(std::string_view index) const
 task::task<std::vector<std::string>>
 ShardMap::indexes(std::string_view prefix) const
 {
+	co_return (co_await paths(std::string(prefix), 0)).value_or(std::vector<std::string>{});
+}
+
+
+task::task<std::optional<std::vector<std::string>>>
+ShardMap::paths(std::string prefix, std::size_t limit) const
+{
 	const auto* self = this;
-	co_return co_await task::await_asio<void(std::vector<std::string>)>([&, prefix = std::string(prefix)](auto done) mutable {
-		self->lookup({rpc::PlacementRequest::Op::paths, std::move(prefix), 0, 0},
-					 [done = std::move(done)](Answer a) mutable { done(a ? std::move(a->paths) : std::vector<std::string>{}); });
+	co_return co_await task::await_asio<void(std::optional<std::vector<std::string>>)>([&](auto done) {
+		self->lookup({rpc::PlacementRequest::Op::paths, std::move(prefix), 0, 0, limit}, [done = std::move(done)](Answer a) mutable {
+			std::optional<std::vector<std::string>> out;
+			if (a) {
+				out = std::move(a->paths);
+			}
+			done(std::move(out));
+		});
 	});
 }
 

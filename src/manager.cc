@@ -28,7 +28,6 @@
 #include <cassert>                               // for assert
 #include <cctype>                                // for isspace
 #include <chrono>                                // for std::chrono, std::chrono::steady_clock
-#include <future>                                // for std::promise
 #include <thread>                                // for std::this_thread
 #include <cstdlib>                               // for size_t, exit
 #include <errno.h>                               // for errno
@@ -87,6 +86,7 @@
 #include "tls.h"                                 // for tls_context
 #include "reactor.h"                             // Kronuz/reactor: reactor::Reactor (the control-plane loop)
 #include "reactor_lag.h"                         // Kronuz/reactor: reactor::LagProbe, LagSnapshot
+#include "task.hh"                                // for task::cancel_source, task::sleep_until
 #include "task_asio.hh"                           // for task::await_asio
 #include "reactor_events.h"                      // Kronuz/reactor: Signal (ev::async replacement)
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
@@ -150,7 +150,7 @@ public:
 		if (writable) {
 			// Counted before the mode is read again: hold() sees this save, or this save sees the hold.
 			saving_.fetch_add(1);
-			out.saving = std::shared_ptr<void>(nullptr, [this](void*) { saving_.fetch_sub(1); });
+			out.saving = std::shared_ptr<void>(nullptr, [this](void*) { saved(); });
 			if (mode_.load() != Mode::closed) {
 				out.saving.reset();
 				out.state = Record::State::unknown;
@@ -172,44 +172,71 @@ public:
 		co_return out;
 	}
 
-	bool hold() override {
-		mode_.store(Mode::holding);
+	void run(task::task<void> move, std::function<void(std::exception_ptr)> done) override {
+		pool_.run_detached(ended(std::move(move), std::move(done)));
+	}
+
+	task::task<bool> hold() override {
 		// A save in flight waits at most its index's turn (DB_TIMEOUT) and then saves.
-		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(DB_TIMEOUT * 1000)) +
-			std::chrono::seconds(5);
-		while (saving_.load() != 0) {
-			if (std::chrono::steady_clock::now() >= until) {
-				return false;
+		const auto until = task::current().now() +
+			std::uint64_t(std::chrono::nanoseconds(std::chrono::milliseconds(static_cast<long long>(DB_TIMEOUT * 1000)) + std::chrono::seconds(5)).count());
+		for (;;) {
+			// Published before the mode: the last save to end while holding sees it (Dekker on the count and the mode).
+			auto drained = std::make_unique<task::cancel_source>();
+			const auto token = drained->token();
+			delete drained_.exchange(drained.release());
+			mode_.store(Mode::holding);
+			if (saving_.load() == 0) {
+				delete drained_.exchange(nullptr);
+				co_return true;
 			}
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			if (co_await task::sleep_until(until, token)) {
+				delete drained_.exchange(nullptr);
+				co_return saving_.load() == 0;
+			}
 		}
-		return true;
 	}
 
 	void release(bool opened) override {
 		mode_.store(opened ? Mode::grown : Mode::closed);
 	}
 
-	std::optional<std::string> attributes(const std::string& index) override {
-		std::promise<std::optional<std::string>> read;
-		auto answer = read.get_future();
-		pool_.run_detached(attributes_of(schemas_, index, read));
-		return answer.get();
+	task::task<std::optional<std::string>> attributes(std::string index) override {
+		try {
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
+			DatabaseHandler handler(endpoints, DB_OPEN);
+			co_return co_await schemas_.metadata_attributes(&handler);
+		} catch (const std::exception& exc) {
+			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), exc.what());
+		}
+		co_return std::nullopt;
+	}
+
+	~ClusterSchemas() override {
+		delete drained_.exchange(nullptr);
 	}
 
 private:
 	enum class Mode : std::uint8_t { closed, holding, grown };
 
-	static task::task<void> attributes_of(SchemasLRU& schemas, std::string index, std::promise<std::optional<std::string>>& read) {
-		std::optional<std::string> out;
+	static task::task<void> ended(task::task<void> move, std::function<void(std::exception_ptr)> done) {
+		std::exception_ptr failed;
 		try {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
-			DatabaseHandler handler(endpoints, DB_OPEN);
-			out = co_await schemas.metadata_attributes(&handler);
-		} catch (const std::exception& exc) {
-			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), exc.what());
+			co_await std::move(move);
+		} catch (...) {
+			failed = std::current_exception();
 		}
-		read.set_value(std::move(out));
+		done(failed);
+	}
+
+	// A metadata save ended: the last one while a hold waits wakes it.
+	void saved() {
+		if (saving_.fetch_sub(1) == 1 && mode_.load() == Mode::holding) {
+			if (auto* drained = drained_.exchange(nullptr)) {
+				drained->request();
+				delete drained;
+			}
+		}
 	}
 
 	static Record of(const cluster::membership::RootRead& r) {
@@ -230,6 +257,7 @@ private:
 	std::atomic<bool> served_{false};
 	std::atomic<Mode> mode_{Mode::closed};
 	std::atomic<std::size_t> saving_{0};
+	std::atomic<task::cancel_source*> drained_{nullptr};  // hold()'s wake, owned by whoever exchanges it out
 };
 
 

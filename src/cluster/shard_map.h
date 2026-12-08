@@ -99,6 +99,8 @@ public:
 	NodeId self() const override { return self_; }
 	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
+	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
+	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit) const;
 	bool up(NodeId node) const override { return !up_ || up_(node); }
 
 	// An index's record, placed on the active nodes when it is first created: what a first write

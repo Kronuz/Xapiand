@@ -28,6 +28,7 @@
 #include <array>       // for std::array
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint64_t
+#include <exception>   // for std::exception_ptr
 #include <functional>  // for std::function
 #include <memory>      // for std::unique_ptr
 #include <optional>    // for std::optional
@@ -47,19 +48,22 @@ class ReplicaCalls;  // cluster/replica_calls.h
 class Groups;
 
 // A cluster of one keeps its indexes' schemas in their shards' metadata; its first token moves them into the root's
-// index records before the port opens (docs/design/shard-group-host/schema-record.md, "Growing from one"). Called
-// from the control socket's thread, which these block; none runs on a cluster loop.
+// index records before the port opens (docs/design/shard-group-host/schema-record.md, "Growing from one"). The move
+// is one task run(); its steps await, none blocks.
 class SchemaMoves {
 public:
 	virtual ~SchemaMoves() = default;
-	// Holds schema writes off the metadata (answered 503 with Retry-After) and returns once none is in flight: false
-	// when one is still in flight past its bound.
-	virtual bool hold() = 0;
+	// Runs `move` where the schemas are read (a task the shutdown drains before the indexes close); `done` once it
+	// ends, with its error.
+	virtual void run(task::task<void> move, std::function<void(std::exception_ptr)> done) = 0;
+	// Holds schema writes off the metadata (answered 503 with Retry-After) and ends once none is in flight: false
+	// when one still is past its bound.
+	virtual task::task<bool> hold() = 0;
 	// Ends the hold: `opened`, every index reads its record from now on; else the metadata as before.
 	virtual void release(bool opened) = 0;
 	// `index`'s schema as its shards' metadata holds it, as a record's attributes (empty: the initial schema);
 	// nullopt when it could not be read.
-	virtual std::optional<std::string> attributes(const std::string& index) = 0;
+	virtual task::task<std::optional<std::string>> attributes(std::string index) = 0;
 };
 
 inline constexpr std::uint16_t default_cluster_port = 9880;

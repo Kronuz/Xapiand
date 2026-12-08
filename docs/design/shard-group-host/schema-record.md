@@ -122,12 +122,15 @@ record-bypassed, conflict-as-applied, stale-base-kept, key-without-group.
 
 A cluster of one (its port closed until the first token) keeps each index's schema in its shards' metadata, and its
 records' attributes stay empty. The first token (`xapiand token create`, `Server`'s `grow`) moves them once, before the
-port opens, on the control socket's thread (`cluster::SchemaMoves`, the manager's `ClusterSchemas`):
+port opens (`cluster::SchemaMoves`, the manager's `ClusterSchemas`). Steps 1 and 2 are one task on the pool's loop
+(`run`, a detached task the shutdown drains before the indexes close); none blocks a thread. Step 3 runs on the control
+socket's thread once the task ends; a token create while it runs waits for the same move's answer.
 
 1. `hold`: a schema write that would save metadata answers 503 with Retry-After; the saves already in flight end
-   (each counted from its record read, so a save either is waited for or sees the hold). A save still in flight past
-   its turn's bound refuses the token (503), and the node stays closed.
-2. Every recorded index (the root's `paths`): its schema as the metadata holds it (`SchemasLRU::metadata_attributes`:
+   (each counted from its record read, so a save either is waited for or sees the hold). The hold awaits the count's
+   drain: the last save to end while holding requests the hold's sleep token. A save still in flight past its
+   turn's bound (DB_TIMEOUT + 5 s) refuses the token (503), and the node stays closed.
+2. Every recorded index (the root's `paths`, `ShardMap::paths`): its schema as the metadata holds it (`SchemasLRU::metadata_attributes`:
    the default link to `.xapiand/indexes` resolved inline, an explicit foreign link as the link, the initial schema
    as empty attributes) replaces the record's attributes at the stamp read. A record already holding them is left.
 3. The port opens; `release(true)`: from then on every write reads the record, and a metadata save of a cluster index

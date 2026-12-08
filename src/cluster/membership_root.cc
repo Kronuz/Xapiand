@@ -38,7 +38,6 @@
 #include "strata/group/submit.hh"     // for strata::group::writer
 #include "strata/placement/repair.hh" // for strata::placement::drain
 #include "strata/placement/root.hh"   // for strata::placement::root, view
-#include "cluster/blocking.h"         // for blocking
 #include "task.hh"                    // for task::blocking_scheduler
 
 namespace cluster::membership {
@@ -51,6 +50,20 @@ namespace sp = strata::placement;
 namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
+
+// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
+template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
+	std::promise<T> p;
+	auto f = p.get_future();
+	if constexpr (std::is_void_v<T>) {
+		task::spawn(on, std::move(work), [&p](std::exception_ptr e) { e ? p.set_exception(e) : p.set_value(); });
+	} else {
+		task::spawn(on, std::move(work), [&p](std::exception_ptr e, std::optional<T> v) {
+			e ? p.set_exception(e) : p.set_value(std::move(*v));
+		});
+	}
+	return f.get();
+}
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 

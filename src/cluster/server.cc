@@ -33,14 +33,14 @@
 #include <fstream>      // for std::ofstream
 #include <stdexcept>    // for std::runtime_error
 #include <string_view>  // for std::string_view
-#include <utility>      // for std::move
+#include <utility>      // for std::exchange, std::move
+#include <vector>       // for std::vector
 
 #include <unistd.h>  // for geteuid, chdir
 
 #include <asio/post.hpp>
 #include <openssl/ssl.h>
 
-#include "cluster/blocking.h"  // for blocking
 #include "cluster/control.h"   // for ControlSocket
 #include "cluster/identity.h"  // for resolve_identity
 #include "cluster/node.h"      // for Node
@@ -346,12 +346,14 @@ struct Server::Impl {
 				}
 			}
 			if (!running.load()) {
-				try {
-					grow();
-				} catch (const std::exception& e) {
-					done({503, std::string("refused: ") + e.what() + "\n"});
-					return;
-				}
+				grow([this, ttl, uses, until, done = std::move(done)](const std::string& refused) mutable {
+					if (!refused.empty()) {
+						done({503, "refused: " + refused + "\n"});
+						return;
+					}
+					mint(ttl, uses, until, std::move(done));
+				});
+				return;
 			}
 			mint(ttl, uses, until, std::move(done));
 			return;
@@ -473,45 +475,69 @@ struct Server::Impl {
 		});
 	}
 
-	// A founder's first token: its schemas move into the root's records with schema writes held, then the port opens.
-	void grow() {
-		std::lock_guard moving(moves_mutex);
-		auto* moves = schema_moves;
-		if (moves == nullptr) {
-			open_port();
+	// A founder's first token, on the socket's thread: its schemas move into the root's records with schema writes
+	// held (SchemaMoves::run, a task), then the port opens here. A token create while the move runs joins it; `then`
+	// answers each, with why it was refused (empty: grown).
+	void grow(std::function<void(const std::string&)> then) {
+		growing.push_back(std::move(then));
+		if (growing.size() > 1) {
 			return;
 		}
-		if (!moves->hold()) {
-			moves->release(false);
-			throw std::runtime_error("a schema write in flight did not end; try again");
+		auto* moves = schema_moves.load();
+		if (moves == nullptr) {
+			grown(nullptr, nullptr);
+			return;
 		}
-		try {
-			move_schemas(*moves);
-			open_port();
-		} catch (...) {
-			moves->release(false);
-			throw;
-		}
-		moves->release(true);
+		moves->run(move_schemas(*moves, cluster->shard_map()), [this, moves](std::exception_ptr failed) {
+			control->post([this, moves, failed] { grown(moves, failed); });
+		});
 	}
 
-	// On the closed node, which leads the root alone: each recorded index's record takes the schema its shards'
-	// metadata holds, at the stamp read; a step that fails leaves the port closed and the token refused.
-	void move_schemas(SchemaMoves& moves) {
-		auto& map = cluster->shard_map();
-		const auto paths = map.index_paths("", 0);
+	// On the socket's thread, the move ended: the port opens unless it failed; the hold ends either way.
+	void grown(SchemaMoves* moves, std::exception_ptr failed) {
+		if (!failed) {
+			try {
+				open_port();
+			} catch (...) {
+				failed = std::current_exception();
+			}
+		}
+		std::string refused;
+		if (failed) {
+			try {
+				std::rethrow_exception(failed);
+			} catch (const std::exception& e) {
+				refused = e.what();
+			} catch (...) {
+				refused = "the schemas did not move";
+			}
+		}
+		if (moves != nullptr) {
+			moves->release(!failed);
+		}
+		for (auto& then : std::exchange(growing, {})) {
+			then(refused);
+		}
+	}
+
+	// The closed node leads the root alone: with schema writes held, each recorded index's record takes the schema
+	// its shards' metadata holds, at the stamp read; a step that fails throws, and the port stays closed.
+	static task::task<void> move_schemas(SchemaMoves& moves, const ShardMap& map) {
+		if (!co_await moves.hold())
+			throw std::runtime_error("a schema write in flight did not end; try again");
+		const auto paths = co_await map.paths("", 0);
 		if (!paths)
 			throw std::runtime_error("the root did not list its indexes to move their schemas");
 		for (const auto& path : *paths) {
-			auto attributes = moves.attributes(path);
+			auto attributes = co_await moves.attributes(path);
 			if (!attributes)
 				throw std::runtime_error("the schema of " + path + " could not be read to move it");
-			const auto stamped = blocking(options.groups->chore(), map.stamped(path));
+			const auto stamped = co_await map.stamped(path);
 			if (!stamped)
 				throw std::runtime_error("the root did not answer the record of " + path);
 			if (stamped->record.attributes == *attributes)
 				continue;
-			const auto a = blocking(options.groups->chore(), map.replace_attributes(path, stamped->stamp(), std::move(*attributes)));
+			const auto a = co_await map.replace_attributes(path, stamped->stamp(), std::move(*attributes));
 			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
 				throw std::runtime_error("the root did not take the schema of " + path);
 		}
@@ -582,8 +608,8 @@ struct Server::Impl {
 	std::atomic<ReplicaCalls*> replicas{nullptr};
 	std::atomic<LocalWrites*> writes{nullptr};
 	std::atomic<std::uint64_t> shard_reads{0};  // Server::shards' reads of the shard map
-	std::mutex moves_mutex;  // held by a first token's grow(); guards schema_moves
-	SchemaMoves* schema_moves = nullptr;
+	std::atomic<SchemaMoves*> schema_moves{nullptr};
+	std::vector<std::function<void(const std::string&)>> growing;  // the socket's thread: the token creates a move answers
 
 	// The running node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
 	// cluster of one's first token) answers null and the request is served here.
@@ -663,10 +689,7 @@ std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.c
 IndexRecords& Server::records() noexcept { return impl_->records; }
 void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
 void Server::set_writes(LocalWrites* writes) noexcept { impl_->writes.store(writes); }
-void Server::set_schema_moves(SchemaMoves* moves) noexcept {
-	std::lock_guard moving(impl_->moves_mutex);
-	impl_->schema_moves = moves;
-}
+void Server::set_schema_moves(SchemaMoves* moves) noexcept { impl_->schema_moves.store(moves); }
 
 task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {
 	Node* node = impl_->serving();

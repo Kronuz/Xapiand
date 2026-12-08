@@ -362,7 +362,7 @@ SchemasLRU::recorded(std::string_view index, const SchemaRecords::Record& record
 {
 	const auto key = record_key(index, record);
 	{
-		std::lock_guard<std::mutex> lk(schemas_mtx);
+		std::lock_guard<std::mutex> record_lk(schemas_mtx);
 		const auto it = schemas.find(key);
 		if (it != schemas.end() && it->second) {
 			return it->second;
@@ -377,7 +377,7 @@ SchemasLRU::recorded(std::string_view index, const SchemaRecords::Record& record
 	}
 	schema_ptr->set_flags(record.version);
 	std::shared_ptr<const MsgPack> unseen;
-	std::lock_guard<std::mutex> lk(schemas_mtx);
+	std::lock_guard<std::mutex> record_lk(schemas_mtx);
 	auto& schema = slot(key, epoch, unseen);
 	if (!schema) {
 		schema = schema_ptr;
@@ -446,7 +446,7 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 	next->set_flags(replaced.current.version);
 	{
 		std::shared_ptr<const MsgPack> unseen;
-		std::lock_guard<std::mutex> lk(schemas_mtx);
+		std::lock_guard<std::mutex> record_lk(schemas_mtx);
 		auto& schema = slot(record_key(index, replaced.current), epoch, unseen);
 		if (!schema) {
 			schema = next;

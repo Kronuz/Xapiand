@@ -261,7 +261,7 @@ case $name in
 		run_ctest cluster_test_server cluster_server_first_token
 		;;
 	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
-		mutate src/cluster/server.cc 's/\t\t\tmove_schemas\(\*moves\);\n//' $'\t\t\tmove_schemas(*moves);\n'
+		mutate src/cluster/server.cc 's/if \(stamped->record\.attributes == \*attributes\)/if (true)/' 'if (stamped->record.attributes == *attributes)'
 		run_process grown_schema
 		;;
 	put-replaces-record)        # a PUT's schema replaces the record whole: the fields it does not name are lost
