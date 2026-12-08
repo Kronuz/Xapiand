@@ -16334,15 +16334,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "journal-replaces-wal deletes wal.cc and rewrites handler.cc, shard.cc and pool.cc, so coverage written now is thrown away; D127 parked the coverage follow-ups; resumes after cluster lands (replan-2026-11-20 section 4)",
+      "reason": "after release (D196)",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Database coverage reaches T13's target",
       "until": [
-        "cluster"
+        "release"
       ],
-      "updated": "2026-11-20T05:28:07"
+      "updated": "2026-12-08T07:36:20"
     },
     "coverage-multivalue": {
       "accepted": {},
