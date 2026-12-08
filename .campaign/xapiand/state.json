@@ -44435,7 +44435,9 @@
     },
     "strata-leave-rows": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "strata-index-attributes"
+      ],
       "base": "1d7265f614c3690a3714495028c168484809941e",
       "branch": "quest/xapiand/strata-leave-rows",
       "checks": [
@@ -44472,7 +44474,7 @@
       "until": [
         "strata-refound-build"
       ],
-      "updated": "2026-12-07T09:29:07",
+      "updated": "2026-12-08T04:29:29",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
