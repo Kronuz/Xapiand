@@ -12337,7 +12337,8 @@
         "tests/test_group_chunk_group.cc",
         "src/server/http_utils.h",
         "src/server/http_*.h",
-        "src/server/http_*.cc"
+        "src/server/http_*.cc",
+        "src/database/schemas_lru.*"
       ],
       "history": [
         {
@@ -12765,7 +12766,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T04:28:40",
+      "updated": "2026-12-08T04:42:22",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
