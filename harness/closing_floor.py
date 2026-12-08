@@ -165,7 +165,7 @@ def run(args: argparse.Namespace) -> int:
             log(f"round {k} {corpus} {arm}")
             t0 = time.monotonic()
             prof = None
-            if args.profile:
+            if args.profile or args.probe:
                 datadir = str(out / "work" / f"{corpus}-{arm}" / "data")
                 prof = threading.Thread(target=profile, args=(datadir, args, dest / f"r{k}.sample.txt"), daemon=True)
                 prof.start()
@@ -182,22 +182,39 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def profile(datadir: str, args: argparse.Namespace, dest: Path) -> None:
-    """macOS `sample` of the server (the process whose command line names `datadir`) for `--profile` seconds, from
-    `--profile-delay` seconds after it starts."""
-    end = time.monotonic() + 120
-    pid = ""
-    while not pid and time.monotonic() < end:
-        found = subprocess.run(["pgrep", "-f", f"-D {datadir}"], capture_output=True, text=True, check=False)
-        pid = found.stdout.split()[0] if found.stdout.split() else ""
+def server_pid(datadir: str, wait: float = 120.0) -> str:
+    """The pid of the server whose command line names `datadir` (`-D DATADIR`), or "" after `wait` seconds."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        found = subprocess.run(["pgrep", "-f", f"[-]D {datadir}"], capture_output=True, text=True, check=False)
+        if found.stdout.split():
+            return found.stdout.split()[0]
         time.sleep(0.05)
+    return ""
+
+
+def profile(datadir: str, args: argparse.Namespace, dest: Path) -> None:
+    """macOS `sample` of the server for `--profile` seconds from `--profile-delay` seconds after it starts; and
+    `--probe CMD` ({pid} replaced) every `--probe-every` seconds while it runs, appended to DEST.probe.txt."""
+    pid = server_pid(datadir)
     if not pid:
         log(f"profile: no server on {datadir}")
         return
+    t0 = time.monotonic()
     time.sleep(args.profile_delay)
-    argv = ["sample", pid, str(args.profile), "1", "-mayDie", "-file", str(dest)]
-    rc = subprocess.run(argv, capture_output=True, check=False).returncode
-    log(f"profile: sample {pid} for {args.profile} s: exit {rc}, {dest}")
+    if args.profile:
+        argv = ["sample", pid, str(args.profile), "1", "-mayDie", "-file", str(dest)]
+        rc = subprocess.run(argv, capture_output=True, check=False).returncode
+        log(f"profile: sample {pid} for {args.profile} s: exit {rc}, {dest}")
+    if args.probe:
+        with open(dest.with_suffix(".probe.txt"), "w") as fh:
+            while subprocess.run(["kill", "-0", pid], capture_output=True, check=False).returncode == 0:
+                res = subprocess.run(
+                    args.probe.replace("{pid}", pid), shell=True, capture_output=True, text=True, check=False
+                )
+                fh.write(f"=== t={time.monotonic() - t0:.2f} s\n{res.stdout}{res.stderr}\n")
+                fh.flush()
+                time.sleep(args.probe_every)
 
 
 def adapt(harness: Path) -> Any:
@@ -367,6 +384,8 @@ def main() -> int:
     rn.add_argument("--keep", action="store_true", help="no load: the latency pass on the data a run left")
     rn.add_argument("--profile", type=int, default=0, help="seconds of macOS `sample` on the server (0: none)")
     rn.add_argument("--profile-delay", type=float, default=0.0, help="seconds after the server starts")
+    rn.add_argument("--probe", default="", help="a shell command run on the server's {pid} while it runs")
+    rn.add_argument("--probe-every", type=float, default=2.0)
     rp = sub.add_parser("report")
     rp.add_argument("--out", required=True)
     rp.add_argument("--rounds", default="")
