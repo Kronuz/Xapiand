@@ -11337,7 +11337,7 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "Phase 7b",
+      "milestone": "first-release",
       "needs": [
         "cluster"
       ],
@@ -11346,7 +11346,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-08T04:21:27"
+      "updated": "2026-12-08T10:59:43"
     },
     "cheap-reopen": {
       "accepted": {
