@@ -48,6 +48,21 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
   19 lowered (11, 18). Passes locally (a static check, no build).
 - Reruns at Xapiand:aebd0fe75 (code 15960319e): iteration 220656-8414dd, c1-engine-dir-first probe 220657-e8184c.
 - Next: the reruns; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
+- Contributor 54 (took over at Xapiand:4f0f07d86, the evidence step). Probe results:
+  - Iteration 220656-8414dd at aebd0fe75 passed. c1-engine-dir-first 220657-e8184c failed as required (its log:
+    `FAIL test_a_cut_before_the_put_leaves_no_engine_directory`, test_index_delete.cc:799 `strata` exists, :810
+    the entry not `pending`): the mutant is killed now.
+  - Overhead split 153138-5250e1 (round 52 code, plain x1, ms per found): found_marker_io 0.017, found's holds loop
+    0.14-0.28, place_replica's marker_io 0.017 and holds 0.014, staging_io 0.012. The holds loop was the overhead;
+    round 53 removed it (and the marker read before place_replica).
+  - leader_none and departure_voters x10 each alone at round 52 (153206-e2f4ce): 20 of 20 passed. Their round 51
+    suite failures were load, not cause.
+  - test_node alone x3 (binary run from .scratch/tn, not ctest): round 52 (155052-49bdc2) failed run 1
+    kill_during_create and run 3 autocommit_during_the_shutdown_drain; round 51 (155057-f72cee) failed
+    kill_during_create in 3 of 3. abandon and registry passed in all six runs (stops 2.0-2.5 s after Stop 1). The
+    same binary's kill_during_create passed in round 52's ctest suite, so the direct run's directory or ports
+    differ; the round 53 suite is the evidence, and a ctest failure there gets its own probe.
+- msg-15 (consensus read-lease frame sizes): closed by the lead, no impact on Xapiand; nothing changed.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
 - Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
