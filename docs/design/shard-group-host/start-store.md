@@ -143,6 +143,7 @@ a path's reuse by another group is two entries, the old one `dropping` until its
 
 | Crash after | Start finds | Start does |
 |---|---|---|
+| the root's record (D5: it precedes the found) | no entry, no files; the root holds the record | nothing: nothing on disk creates or erases a record (D8), and start founds nothing from one (D5); the index is listed, a read answers 404, and the create's retry founds it |
 | the chain or the marker, before `put pending` returns | part of the chain, the marker or its bytes; no entry | nothing (it reads the list); the retried found, or the next found or join at the path, replaces the unlisted marker |
 | `put pending`, before the directories' syncs or the marker's file sync | `pending`; any part of the chain and the marker, torn or whole | writes the marker and chain again from the entry when lost or torn; `put live`; the open makes `strata` again (the found's resume) and `create`s |
 | `put pending` | `pending`, the marker, no `strata` | `put live`; the open makes `strata` again (the found's resume) and `create`s |
@@ -250,6 +251,7 @@ Each runs the pool's real steps with step hooks (N3), under faultlab's faultfs w
 |---|---|---|
 | L-T1: a crash at every list step of a found, a join, a drop and a leave, under faultfs dropping unsynced entries | each crash row; a drop's marker is listed after the start, a found's after its retry, and a write committed before the cut survives it | the found's `put` unwaited, its chain unsynced, `live` before the marker's file sync (C1); tombstone before `put dropping`; `erase` before the marker's removal |
 | C1's lost marker (`test_a_start_writes_a_lost_marker_again_from_its_entry`): a found's batch, then its marker lost with its chain, or torn | the marker exists and `strata` does not when the entry's batch is written; start writes the marker again from the entry and lists it `live`; a found after it is a retry | `strata` before the entry; start erasing the entry |
+| A kill at each create step (`test_a_kill_at_each_create_step_is_resumed_by_its_retry`, test_node; through HTTP, a plain index and a sharded one at its second shard): the record, the marker, `put pending`, `strata`, the row | the crash rows above: the root records every index on disk, a plain index is on disk from `strata` on, no document is written; the create's retry answers, the document reads back, both shards exist, and the records equal the disk | the retry over a listed marker not making `strata` (`create-resume-no-strata`) |
 | The leftover (`test_a_marker_no_entry_names_is_replaced`) | an unlisted marker with no `strata` is replaced, beside `strata` refuses `path` | an unlisted marker kept, or replaced beside `strata` |
 | Format 2 (`test_a_pending_entry_carries_its_marker_and_format_1_is_refused`) | a batch's bytes are the fixture's; a checkpoint keeps the marker; format 1 is refused naming the rebuild | a `pending` record without its marker; another format decoded |
 | L-T2: 1,000,000 replicas, a clean stop, a start (T12 extended) | every replica stored, none opened, no marker read, no directory listed | start reads every marker; `register_indexes` walks |

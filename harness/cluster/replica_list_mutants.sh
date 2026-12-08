@@ -33,6 +33,10 @@ run_process() {   # CASE: test_cluster_process.py's case through ctest, so a fai
 }
 
 case $name in
+	create-resume-no-strata)   # a create's retry over a listed marker (killed past its `put pending`) never makes `strata`
+		mutate src/database/pool.cc 's/\t\t\tcreate_index_directory\(\(std::filesystem::path\(path\) \/ "strata"\)\.string\(\), path, directory_ops\);\n(\t\t\tmarker = m;)/$1/' $'directory_ops);\n\t\t\tmarker = m;'
+		run test_node kill_at_each_create_step
+		;;
 	c1-leftover-kept)      # C1: a marker no entry names counts as listed (the found's leftover is kept, not replaced)
 		mutate src/database/pool.cc 's/\tif \(!replicas_ \|\| \(!held\.marker && !held\.torn\)\) \{/\tif (true) {/' 'if (!replicas_ || (!held.marker && !held.torn)) {'
 		run test_index_delete marker_no_entry

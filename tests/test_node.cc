@@ -1394,6 +1394,14 @@ static std::vector<std::string> indexes_on_disk(const std::string& dir) {
 static const test_utils::ReservedPort names_crash_port;
 static const char* const names_crash_dir = "node_names_crash_data";
 
+// The create of `name` over HTTP: every third name (ending in `/s`) is an index of two shards, whose directory holds
+// `.__1` and `.__2`, not `strata`; the others are made by their first document, {"n":1} at id 1.
+static std::string create_request(int port, const std::string& name) {
+	return name.ends_with("/s")
+		? http_call(port, "PUT", "/" + name + "/", R"({"_settings":{"number_of_shards":2,"number_of_replicas":0}})")
+		: http_call(port, "PUT", "/" + name + "/1", R"({"n":1})");
+}
+
 // The child: creates indexes one after another, nested and sharded ones among them, until it is killed. The name of
 // each whose PUT answered is appended to `done_path` once it has.
 [[noreturn]] static void names_crash_child(const char* log_path, const char* done_path, int round) {
@@ -1406,10 +1414,7 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	}
 	for (int i = 0;; ++i) {
 		const auto name = "crash/r" + std::to_string(round) + "/t" + std::to_string(i / 3) + (i % 3 == 1 ? "/u" : i % 3 == 2 ? "/s" : "");
-		// Every third one has two shards: its directory holds `.__1` and `.__2`, not `strata`.
-		const auto response = i % 3 == 2
-			? http_call(names_crash_port.port(), "PUT", "/" + name + "/", R"({"_settings":{"number_of_shards":2,"number_of_replicas":0}})")
-			: http_call(names_crash_port.port(), "PUT", "/" + name + "/1", R"({"n":1})");
+		const auto response = create_request(names_crash_port.port(), name);
 		if (response.rfind("HTTP/1.1 2", 0) == 0) {
 			if (FILE* file = std::fopen(done.c_str(), "a")) {
 				std::fprintf(file, "%s\n", name.c_str());
@@ -1419,9 +1424,11 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	}
 }
 
-// The restart: the root records exactly the indexes the kills left on disk, every index whose create answered among
-// them, and the patterns list them.
-[[noreturn]] static void names_crash_restart_child(const char* log_path, const char* done_path) {
+// The restart: the root records every index the kills left on disk, every index whose create answered among them. A
+// record with nothing on disk is a create killed past its record and before its replica (D5: the record comes first),
+// which never answered, at most one per killed round; start leaves it (D8: nothing on disk creates or erases a
+// record), and its retried create founds it, after which the records are the disk's.
+[[noreturn]] static void names_crash_restart_child(const char* log_path, const char* done_path, int rounds) {
 	std::freopen(log_path, "w", stderr);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	const auto done = read_file(done_path);
@@ -1436,8 +1443,14 @@ static const char* const names_crash_dir = "node_names_crash_data";
 		std::_Exit(3);
 	}
 	const auto walked = indexes_on_disk(data);
-	if (*recorded != walked) {
-		std::fprintf(stderr, "THE RECORDS DIFFER: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
+	if (!std::includes(recorded->begin(), recorded->end(), walked.begin(), walked.end())) {
+		std::fprintf(stderr, "AN INDEX ON DISK IS NOT RECORDED: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
+		std::_Exit(4);
+	}
+	std::vector<std::string> unplaced;
+	std::set_difference(recorded->begin(), recorded->end(), walked.begin(), walked.end(), std::back_inserter(unplaced));
+	if (unplaced.size() > static_cast<std::size_t>(rounds)) {
+		std::fprintf(stderr, "%zu RECORDS WITH NOTHING ON DISK, past one per killed round (%d)\n", unplaced.size(), rounds);
 		std::_Exit(4);
 	}
 	std::size_t created = 0;
@@ -1457,13 +1470,32 @@ static const char* const names_crash_dir = "node_names_crash_data";
 		std::fprintf(stderr, "PATTERN crash/** answered %s\n", listed.substr(0, listed.find('\n')).c_str());
 		std::_Exit(6);
 	}
-	std::fprintf(stderr, "NAMES %zu, created %zu\n", walked.size(), created);
+	for (const auto& name : unplaced) {
+		const auto response = create_request(names_crash_port.port(), name);
+		if (response.rfind("HTTP/1.1 2", 0) != 0) {
+			std::fprintf(stderr, "THE RETRIED CREATE OF %s answered %s\n", name.c_str(), response.substr(0, response.find('\n')).c_str());
+			std::_Exit(8);
+		}
+		if (!name.ends_with("/s")) {
+			const auto got = http_call(names_crash_port.port(), "GET", "/" + name + "/1");
+			if (got.rfind("HTTP/1.1 200", 0) != 0 || got.find("\"n\"") == std::string::npos) {
+				std::fprintf(stderr, "THE RETRIED CREATE OF %s does not read back: %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+				std::_Exit(10);
+			}
+		}
+	}
+	const auto after = records->index_paths("", 0);
+	if (!after || *after != indexes_on_disk(data)) {
+		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
+		std::_Exit(9);
+	}
+	std::fprintf(stderr, "NAMES %zu, created %zu, resumed %zu\n", walked.size(), created, unplaced.size());
 	std::_Exit(created == 0 ? 7 : 0);
 }
 
 // B35 (a), (d): a kill during create leaves the root's records consistent with the data directory after the restart.
-// Three rounds of creates are each killed while they run; then a node restarts on what they left, and its start
-// registers what a kill left between an index's directory and its record.
+// Three rounds of creates are each killed while they run; then a node restarts on what they left: every index on disk
+// is recorded, and a record a kill left before its replica is founded by the create's retry.
 static void test_a_kill_during_create_leaves_the_records_consistent() {
 	const char* log_path = "node_names_crash.log";
 	const char* done_path = "node_names_crash.done";
@@ -1471,7 +1503,8 @@ static void test_a_kill_during_create_leaves_the_records_consistent() {
 	std::filesystem::remove(log_path);
 	std::filesystem::remove(done_path);
 	std::mt19937 rng(20261117);
-	for (int round = 0; round < 3; ++round) {
+	constexpr int rounds = 3;
+	for (int round = 0; round < rounds; ++round) {
 		std::fflush(nullptr);
 		const pid_t pid = ::fork();
 		if (pid == 0) {
@@ -1491,11 +1524,139 @@ static void test_a_kill_during_create_leaves_the_records_consistent() {
 		::waitpid(pid, &status, 0);
 		CHECK(WIFSIGNALED(status));
 	}
-	const auto restart = run_child([&] { names_crash_restart_child("node_names_crash_restart.log", done_path); }, 90s);
+	const auto restart = run_child([&] { names_crash_restart_child("node_names_crash_restart.log", done_path, rounds); }, 90s);
 	CHECK(restart.exited);
 	CHECK_EQ(restart.code, 0);
 	if (restart.code != 0) {
 		std::fprintf(stderr, "%s\n", read_file("node_names_crash_restart.log").c_str());
+	}
+}
+
+// ---- a kill at each step of a create (docs/design/shard-group-host/start-store.md, crash points) ----
+
+static const char* const create_steps_dir = "node_create_steps_data";
+static constexpr std::string_view create_steps[] = {"recorded", "marker", "pending", "strata", "row"};
+
+// The index each case creates: `steps/plain/<step>` (made by its first document) or `steps/sharded/<step>/s` (two
+// shards, killed at the second's step, the first whole).
+static std::string create_step_name(std::string_view step, bool sharded) {
+	return std::string(sharded ? "steps/sharded/" : "steps/plain/") + std::string(step) + (sharded ? "/s" : "");
+}
+
+// The child: creates the case's index and is killed at `step` of its replica (of its shard `.__2` when sharded).
+[[noreturn]] static void create_step_child(const char* log_path, std::string_view step, bool sharded) {
+	std::freopen(log_path, "a", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	const auto name = create_step_name(step, sharded);
+	const auto target = sharded ? name + "/.__2" : name;
+	DatabasePool::create_step = [&](std::string_view at, std::string_view path) {
+		if (at == step && path.ends_with(target)) {
+			std::_Exit(9);
+		}
+	};
+	RunningNode node(create_steps_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto response = create_request(names_crash_port.port(), name);
+	std::fprintf(stderr, "NOT KILLED at %s of %s: %s\n", std::string(step).c_str(), name.c_str(), response.substr(0, response.find('\n')).c_str());
+	std::_Exit(3);
+}
+
+// The restart, for every case: the root records each index (its record precedes every step) and every index on disk;
+// a plain index is on disk from `strata` on (an earlier kill leaves no engine directory, its entry, when listed, turns
+// `live`), a sharded one by its first shard; no document was written. The retried create of each answers, after which
+// the records are the disk's, both shards are made and the document reads back.
+[[noreturn]] static void create_steps_restart_child(const char* log_path) {
+	std::freopen(log_path, "w", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	const auto data = std::filesystem::absolute(create_steps_dir).string();   // the node runs inside it
+	RunningNode node(create_steps_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto port = names_crash_port.port();
+	auto* records = manager()->database_pool->records();
+	const auto recorded = records != nullptr ? records->index_paths("", 0) : std::nullopt;
+	if (!recorded) {
+		std::_Exit(3);
+	}
+	const auto walked = indexes_on_disk(data);
+	if (!std::includes(recorded->begin(), recorded->end(), walked.begin(), walked.end())) {
+		std::fprintf(stderr, "AN INDEX ON DISK IS NOT RECORDED: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
+		std::_Exit(4);
+	}
+	int failed = 0;
+	for (const bool sharded : {false, true}) {
+		for (const auto step : create_steps) {
+			const auto name = create_step_name(step, sharded);
+			const bool on_disk = sharded || step == "strata" || step == "row";
+			if (!std::binary_search(recorded->begin(), recorded->end(), name)) {
+				std::fprintf(stderr, "%s: NOT RECORDED\n", name.c_str());
+				++failed;
+			}
+			if (std::binary_search(walked.begin(), walked.end(), name) != on_disk) {
+				std::fprintf(stderr, "%s: on disk %d, expected %d\n", name.c_str(), !on_disk, on_disk);
+				++failed;
+			}
+			if (!sharded) {
+				const auto got = http_call(port, "GET", "/" + name + "/1");
+				if (got.rfind("HTTP/1.1 404", 0) != 0) {
+					std::fprintf(stderr, "%s: a document the killed create never wrote answered %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+					++failed;
+				}
+			}
+			const auto response = create_request(port, name);
+			if (response.rfind("HTTP/1.1 2", 0) != 0) {
+				std::fprintf(stderr, "%s: THE RETRIED CREATE answered %s\n", name.c_str(), response.substr(0, response.find('\n')).c_str());
+				++failed;
+				continue;
+			}
+			if (sharded) {
+				for (const char* shard : {"/.__1/strata", "/.__2/strata"}) {
+					if (!std::filesystem::is_directory(data + "/" + name + shard)) {
+						std::fprintf(stderr, "%s: no %s after the retried create\n", name.c_str(), shard);
+						++failed;
+					}
+				}
+			} else {
+				const auto got = http_call(port, "GET", "/" + name + "/1");
+				if (got.rfind("HTTP/1.1 200", 0) != 0 || got.find("\"n\"") == std::string::npos) {
+					std::fprintf(stderr, "%s: the retried create does not read back: %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+					++failed;
+				}
+			}
+		}
+	}
+	const auto after = records->index_paths("", 0);
+	if (!after || *after != indexes_on_disk(data)) {
+		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
+		++failed;
+	}
+	std::_Exit(failed == 0 ? 0 : 10 + std::min(failed, 50));
+}
+
+// Every step of a create, killed there: the restart finds what the crash table names, and the create's retry resumes
+// it (the found's resume: a record founds, a listed marker is kept, an unlisted one replaced).
+static void test_a_kill_at_each_create_step_is_resumed_by_its_retry() {
+	std::filesystem::remove_all(create_steps_dir);
+	const char* log_path = "node_create_steps.log";
+	std::filesystem::remove(log_path);
+	for (const bool sharded : {false, true}) {
+		for (const auto step : create_steps) {
+			const auto killed = run_child([&] { create_step_child(log_path, step, sharded); }, 90s);
+			CHECK(killed.exited);
+			CHECK_EQ(killed.code, 9);
+			if (killed.code != 9) {
+				std::fprintf(stderr, "%s (%s)\n%s\n", std::string(step).c_str(), sharded ? "sharded" : "plain", read_file(log_path).c_str());
+			}
+		}
+	}
+	const auto restart = run_child([&] { create_steps_restart_child("node_create_steps_restart.log"); }, 90s);
+	CHECK(restart.exited);
+	CHECK_EQ(restart.code, 0);
+	if (restart.code != 0) {
+		std::fprintf(stderr, "%s\n", read_file("node_create_steps_restart.log").c_str());
 	}
 }
 
@@ -4146,6 +4307,7 @@ int main(int argc, char** argv) {
 		{"test_a_put_whose_client_half_closes_completes_durably", test_a_put_whose_client_half_closes_completes_durably},
 		{"test_a_half_closed_commit_of_a_list_commits_durably", test_a_half_closed_commit_of_a_list_commits_durably},
 		{"test_a_kill_during_create_leaves_the_records_consistent", test_a_kill_during_create_leaves_the_records_consistent},
+		{"test_a_kill_at_each_create_step_is_resumed_by_its_retry", test_a_kill_at_each_create_step_is_resumed_by_its_retry},
 		{"test_a_kill_during_registration_registers_every_index_after_the_restart", test_a_kill_during_registration_registers_every_index_after_the_restart},
 	};
 	for (const auto& f : forked) {

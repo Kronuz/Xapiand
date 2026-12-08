@@ -62,7 +62,7 @@ committed yet. The replica keeps (the pending-join row below).
 
 | From | Event | The founder, durable steps first | To |
 |---|---|---|---|
-| absent | `found` call; no marker at the path, no row for G | reads the root (`record`, three outcomes, R1): present naming G and this node a voter at or past the index; then `put pending` (L3), directory chain, marker (founder, member = node id), `create` with the record's voters, store; answers `ok` | open |
+| absent | `found` call; no marker at the path, no row for G | reads the root (`record`, three outcomes, R1): present naming G and this node a voter at or past the index; then directory chain and marker (founder, member = node id), unsynced; `put pending` with the marker (L3, C1); `strata`; `create` with the record's voters, store; answers `ok` | open |
 | absent | `found`; the root answers absent or without this node | refuses `record`; writes nothing | absent |
 | absent | `found`; the root unknown | refuses `unknown`; writes nothing | absent |
 | pending, open, closed (G, m) | `found` again (a retry) | answers `ok` | unchanged |
@@ -132,7 +132,7 @@ longer names this node. It leaves at the next answered scan (D8's `ask` row, or 
 
 | Crash after | The node finds at start | Does |
 |---|---|---|
-| a found's or a join's `put pending` | `pending`, no marker | `erase` (L4); the caller's retry or the next pass calls again |
+| a found's or a join's `put pending` | `pending`, the marker lost or torn | writes it again from the entry, then `live` (L4, C1); the caller's retry or the next pass calls again |
 | a joiner's marker, before `create` | `pending`, the marker, no row | `create` as a joiner: an empty learner the leader installs |
 | a joiner's `create`, before the change commits | `pending` or `live`, a row | keeps; leaves only on positive evidence (1) |
 | a leave's `put dropping` | `dropping`, a live marker | `put live`: nothing decided; the call's retry or the scan leaves again |

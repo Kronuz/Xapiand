@@ -584,6 +584,9 @@ public:
 	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
 	// the node starts.
 	static inline std::function<void(std::string_view path)> register_step;
+	// Test seam: called at each durable step of a create, with the step's name and the replica's path (`recorded`,
+	// `marker`, `pending`, `strata`, `row`); a crash test kills the process there. Set before the node starts.
+	static inline std::function<void(std::string_view step, std::string_view path)> create_step;
 
 	// The open indexes the sweep keeps (soft_open): the pool size, at most what the descriptors' soft cap holds (D11).
 	std::size_t soft_open() const noexcept {

@@ -87,7 +87,8 @@ loops, implemented by `ShardMap` and served by `cluster::Server::records()`:
 
 | Event | Where | What the root does | What a pattern sees after |
 |---|---|---|---|
-| Index created | the pool's open with the create intent, once its directory is made | `create`: records the path (placed with one shard at rf 1 until the write path places shards, B4); a recorded path answers its record | listed |
+| Index created | the pool's open with the create intent (`DatabasePool::found`), before the replica's chain, marker and entry (D5: a found reads its record) | `create`: records the path (placed with one shard at rf 1 until the write path places shards, B4); a recorded path answers its record | listed |
+| A create killed past its record, before its replica | a start | nothing: start neither founds from a record nor erases one (D8) | listed; a read answers 404 until the create's retry founds the replica |
 | Root does not answer a create | same | nothing | the directory made for it is removed; the request answers 503 |
 | Index deleted | `DatabasePool::drop`, before the index's files go | `drop`: deletes the record; none there is done | not listed; a nested index's own record stays |
 | Root does not answer a delete | same | nothing | the delete answers 503; its intent runs again at the next start |
@@ -103,7 +104,8 @@ and a pattern answers 400.
 Evidence: `tests/cluster/test_shard_map.cc` `patterns` (master's walk fixture, nested paths, against
 the walk's answers in `tests/cluster/nested_patterns.h`; `tests/test_index_pattern.cc` reads the same
 table over memory) and `drop`; `tests/test_node.cc` `test_a_node_over_the_cap_answers_a_wildcard`
-(an index made over HTTP is listed), `test_a_kill_during_create_leaves_the_records_consistent` and
+(an index made over HTTP is listed), `test_a_kill_during_create_leaves_the_records_consistent`,
+`test_a_kill_at_each_create_step_is_resumed_by_its_retry` and
 `test_a_kill_during_registration_registers_every_index_after_the_restart`.
 
 ## Serving a part

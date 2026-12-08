@@ -1026,6 +1026,9 @@ DatabasePool::found(const std::string& path)
 		if (!foundings) {
 			throw engine::Error(engine::errc::not_available, "The root did not record index " + repr(index) + ": it is not created");
 		}
+		if (create_step) {
+			create_step("recorded", path);
+		}
 		const auto shard = shard_of(path);
 		if (shard < foundings->size() && (*foundings)[shard].group != 0) {
 			const auto& f = (*foundings)[shard];
@@ -1174,8 +1177,14 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 			at += file->write_at(at, std::string_view(bytes).substr(at));
 		}
 	}
+	if (create_step) {
+		create_step("marker", path);
+	}
 	replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path, std::move(bytes)}, true);
 	// The engine's directory last: one existing means its entry is listed, so an open that finds it never founds.
+	if (create_step) {
+		create_step("pending", path);
+	}
 	make_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
 	const auto options = staged_io_options();
 	for (const auto& parent : parents) {
@@ -1185,6 +1194,9 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 		directory_ops.sync(path);
 	} else {
 		io->sync_directory();
+	}
+	if (create_step) {
+		create_step("strata", path);
 	}
 	return Placed::written;
 }
