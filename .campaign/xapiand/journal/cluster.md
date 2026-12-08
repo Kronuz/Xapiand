@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: P3 (ruled: strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
+State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: design check of R-P2b's lifecycle table (docs/design/shard-group-host/schema-record.md), its epoch question and a schemas_lru widening; P3 ruled (strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   261208-043958-ff01cc (S7 set, A12; replaces the queued 261208-041221-bcd143, cancelled), 261208-044002-d2a86f
   (fails-without at Xapiand:3ee5d8072, A2). The round 56 set at the new head was not queued: `submit` kept
   261208-034408-69067c, running, since 261208-034414-7a099d waits on it; resubmit at the head once both finish.
+- R-P2b: lifecycle table only (docs/design/shard-group-host/schema-record.md); code waits for its design check
+  (Blocked on).
 - Cost to measure later: a routed document request now reads the shard map twice (here and in `Node::route`), two
   hops to the cluster's home loop each; R-P2b's row 2 (no root call in steady state) measures the request path.
 
@@ -2204,6 +2206,16 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- R-P2b lifecycle table (2026-12-08, contributor 59): docs/design/shard-group-host/schema-record.md, for the
+  `design` lens before any code. Written against strata's API on its quest branch (strata:ec3e5584:
+  `namespace_record::attributes`, `replace_attributes(view, path, read_version, bytes)`). Two asks:
+  (1) the root epoch: every root command moves it and every node drops its whole placement cache (R31), so each
+      field-adding write anywhere costs every node one root RPC per index it touches next. Options (a) accept and
+      measure, (b) invalidate by path (answers and keepalives carry the paths changed since an epoch, bounded),
+      (c) attributes-only changes outside the epoch, refreshed on a version mismatch. Recommendation: (b).
+  (2) widen the file set by `src/database/schemas_lru.*` (the schema read and save in a cluster).
+  No wiring commit was made: the skill's rule puts code after the table's design check, and the pin waits.
 
 - P3 (2026-12-08, contributor 58): R-P2b's schema needs a place in the root's index record, and strata's
   `namespace_record` has none (rf, settings_version, shards); the root accepts only strata's record kinds. Options:
