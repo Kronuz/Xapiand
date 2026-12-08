@@ -195,6 +195,26 @@ case $name in
 		perl -0ne 'exit(/lead\.term, ready_term_\);\n\t\}\n\tif \(ready_term_ != 0\) \{\n\t\tco_return;/ ? 0 : 1)' src/database/shard.cc || { echo "mutant $name not applied"; exit 126; }
 		run_process ready_term
 		;;
+	paths-dropped-whole)        # path invalidation: every root epoch move drops the whole cache and every placement
+		mutate src/cluster/shard_map.cc 's/\tif \(whole == Whole::no\) \{\n\t\tif \(change\.paths\.empty\(\)\) \{/\tif (false) {\n\t\tif (change.paths.empty()) {/' $'if (whole == Whole::no) {\n\t\tif (change.paths.empty())'
+		run cluster_test_server placed
+		;;
+	paths-dropped-whole-y)      # the same mutant, against the cached-y row
+		mutate src/cluster/shard_map.cc 's/\tif \(whole == Whole::no\) \{\n\t\tif \(change\.paths\.empty\(\)\) \{/\tif (false) {\n\t\tif (change.paths.empty()) {/' $'if (whole == Whole::no) {\n\t\tif (change.paths.empty())'
+		run cluster_test_server paths
+		;;
+	epoch-back-kept)            # path invalidation: a lower epoch's answer naming no path keeps the cache
+		mutate src/cluster/shard_map.cc 's/\} else if \(whole != Whole::lead && epoch < epoch_\) \{/} else if (false) {/' 'whole != Whole::lead && epoch < epoch_'
+		run cluster_test_server paths
+		;;
+	ring-no-floor)              # path invalidation: the ring answers paths for an epoch behind its floor
+		mutate src/cluster/membership_root.cc 's/if \(last_ == 0 \|\| known < floor_\) \{/if (last_ == 0) {/' 'last_ == 0 || known < floor_'
+		run cluster_test_shard_map changes
+		;;
+	ring-no-paths-bound)        # path invalidation: an answer names every changed path, past PATHS
+		mutate src/cluster/membership_root.cc 's/\t\tif \(change\.paths\.size\(\) == PATHS\) \{\n\t\t\treturn \{rpc::RootChange::Whole::paths, \{\}\};\n\t\t\}\n//' 'change.paths.size() == PATHS'
+		run cluster_test_shard_map changes
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127
