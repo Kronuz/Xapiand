@@ -36924,6 +36924,8 @@
     "query-floor": {
       "accepted": {},
       "after": [],
+      "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
+      "branch": "quest/xapiand/query-floor",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -36946,9 +36948,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:21:28"
+      "updated": "2026-12-08T15:21:36",
+      "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
       "accepted": {},
