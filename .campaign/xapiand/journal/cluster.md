@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: routing round 59 (Xapiand:f1236ddf4, the record's shard count). Blocked on lead: P3 (ruled: strata-index-attributes, cluster lands after it). Next: Next's first item.
+State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: P3 (ruled: strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -16,6 +16,10 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   try-lock is `Server::Impl::serving`, shared by route and shards (async allowlist row: same count, 2).
 - Test row: `cluster_process_routing` adds node5, joined after the create: its PUT doc3 lands, it reads doc1 and
   doc3 back, holds no group marker, and the other four read doc3.
+- Jobs, one chain after the build: 261208-043935-82a0bb (build), 261208-043949-c4f3dd (routing set, A2),
+  261208-043958-ff01cc (S7 set, A12; replaces the queued 261208-041221-bcd143, cancelled), 261208-044002-d2a86f
+  (fails-without at Xapiand:3ee5d8072, A2). The round 56 set at the new head was not queued: `submit` kept
+  261208-034408-69067c, running, since 261208-034414-7a099d waits on it; resubmit at the head once both finish.
 - Cost to measure later: a routed document request now reads the shard map twice (here and in `Node::route`), two
   hops to the cluster's home loop each; R-P2b's row 2 (no root call in steady state) measures the request path.
 
