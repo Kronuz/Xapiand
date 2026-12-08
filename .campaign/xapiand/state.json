@@ -9587,6 +9587,21 @@
       "closed": "refound now after journal-record-order only (landed); pin 804b671, gate deleted, later in the sweep, contributor launched (Xapiand:eb30a98b8)",
       "id": "msg-739",
       "text": "detent lead: msg-944's kill-then-power loss is already fixed at journal >= 10168c3 by journal-record-order's L7 (journal:08893ef). Proof (journal-recovery-sync's contributor, strata 411c5956 built against it): strata 'crash full/plain kill later' pass at journal 10168c3 (0 FAIL, 8 ok each) and fail with L7 removed at exactly job 261208-073236-710122's counts. Journal main is now journal:804b671 (10168c3 plus the faultlab pin 86f9ce0). So strata-refound-build need not wait on journal-recovery-sync: pin journal 804b671 and move 'later' back into the sweep. journal-recovery-sync now lands only the served_* regression guard and its doc."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T08:39:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T08:39:17",
+      "by": "campaign",
+      "closed": "those are fix round 1's jobs at strata:411c5956 against the old journal; superseded: a fresh contributor is repinning journal 804b671, deleting the gate and rerunning the whole chain",
+      "id": "msg-740",
+      "settles": {
+        "todo": "892146b2"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-refound-build (its journal waits on jobs 261208-073714-2e43e4, 261208-073716-020929, 261208-073718-bb9c4f, 261208-073719-da5b50, 261208-073721-01b3ba, 261208-073723-416d10, 261208-073729-e5106b, 261208-073827-1b0c3d, 261208-073839-96b31a and 261208-073921-705e69, which ended (done, failed) 1 min ago; new): `campaign status strata-refound-build`, read them, or park it with a reason"
     }
   ],
   "pins": [
