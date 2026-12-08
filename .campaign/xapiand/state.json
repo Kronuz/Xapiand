@@ -18458,13 +18458,12 @@
       "reason": "after release (D196)",
       "repo": ".",
       "risk": "normal",
-      "scope": "finishing",
       "status": "blocked",
       "title": "Xapiand drops its open-time field check; strata checks at map",
       "until": [
         "release"
       ],
-      "updated": "2026-12-08T07:36:18",
+      "updated": "2026-12-08T11:00:26",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
