@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review: A3's driver runs t10_lua_asan (VARIANT=asan) at HEAD; code unchanged since Xapiand:7a88800e2
+State: waiting on jobs at Xapiand:36871b732: A1/A2 plain 261207-174418-8040c9; A2 fails-without 261207-174442-5c2795; t10 asan builds 261207-174256-74808e, 261207-174304-52fc2f; t10_lua_asan at head x6 (strict, --for A3) 261207-174318-739f28, 261207-174327-75ae1f, 261207-174336-341d56, 261207-174343-e4a266, 261207-174349-33415d, 261207-174357-88dbea; t10_lua_asan at d44135cf6 (strict) 261207-174404-9ff65f; stop pairs rerun (strict) 261207-174511-9fe7fd, 261207-174512-c7c813, 261207-174513-9afe01, 261207-174513-744a9b, 261207-174514-4c0753
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,8 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
    CI at f5e72e6a7 failed cluster_server_clusters (test_cluster_node.cc:1418-1419, members()) in all three unit
    jobs and cluster_rpc_methods_replicas under TSan (a data race); cluster's own CI at 0011827ab (after the merged
    3fa467bb2) fails the same two: pre-existing, cluster's.
+   Jobs at Xapiand:36871b732 (the driver change moved tests/test_clean_close*, so A1/A2 and the stop pairs rerun):
+   A1/A2 plain 261207-174418-8040c9; A2 fails-without 261207-174442-5c2795; t10 asan builds 261207-174256-74808e, 261207-174304-52fc2f; t10_lua_asan at head x6 (strict, --for A3) 261207-174318-739f28, 261207-174327-75ae1f, 261207-174336-341d56, 261207-174343-e4a266, 261207-174349-33415d, 261207-174357-88dbea; t10_lua_asan at d44135cf6 (strict) 261207-174404-9ff65f; stop pairs rerun (strict) 261207-174511-9fe7fd, 261207-174512-c7c813, 261207-174513-9afe01, 261207-174513-744a9b, 261207-174514-4c0753. A1's mutant 261207-142529-df6732 still counts.
 
 00000000. Lead (mid-task, no id: pairs 3-4 throttled too, 4 of 4; t10's flood heats the host; time a short scenario,
    5 alternating strict pairs, medians and spread; the throttled pairs are context): cancelled pairs 5-6 and the
