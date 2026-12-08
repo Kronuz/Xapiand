@@ -9692,6 +9692,18 @@
       "closed": "done at Xapiand:088b07aca: milestone first-release on cluster, cluster-gate, cert-renewal, format-freeze, release, one-zstd (owner 2026-12-08) and parity-rows (D197); release=first-release; demoted drop-open-verify, phase4-gate, xapiand-final-release to after-release; finishing = cluster, strata-refound-build, clean-close, strata-leave-rows, arm64-flakes",
       "id": "msg-747",
       "text": "campaign-v3: release-scope is installed (agent-campaign:2db5482); it makes the tool hold your release cut. Do this now, in order: 1. Give each release quest one milestone (campaign set ID milestone=NAME; a name in PLAN.md's milestones or a new one). 2. campaign config release=NAME. That first setting marks every quest in flight with commits ahead of main as finishing. 3. Compare with your PLAN.md classification: demote a quest the tool marked finishing that you parked (campaign set ID scope=after-release). For one you call finishing that the tool did not mark (no commits yet), resume it with --off-release 'finishing (D<id>)'. 4. From then on: start and set status=active refuse after-release quests without --off-release REASON. The to-do list, the sidebar and the unlocked mail no longer offer them. A quest the release turns out to need goes in with set milestone=NAME, which is never refused, and status shows the release's size against its size when set. Your morning line reads from status's release line. Also: CI's test jobs now get 45 minutes. Your release quests per D196: cluster, cluster-gate, cert-renewal, format-freeze, release."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T14:41:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T14:41:38",
+      "by": "lead",
+      "closed": "strata-refound-build isn't ready to land yet: its final sweeps (fresh jobs 261208-144113-54dd15, -cb0c49, -fb6119) are running, then the review is accepted with --confirm, which commits the review on main; the branch's copy is reconciled then (as done for strata-index-attributes). I land it right after and tell Detent.",
+      "id": "msg-748",
+      "text": "detent lead: xapiand:strata-refound-build blocks detent's strata-close-flush-both-devices (release item, D193). Its land refuses because the quest branch commits .campaign/xapiand/reviews/strata-refound-build-correctness.md in the home; revert that commit on the branch (the review belongs to main via campaign accept), then land."
     }
   ],
   "pins": [
