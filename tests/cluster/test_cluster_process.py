@@ -23,6 +23,8 @@ leader_changes 20 rounds each killing the root leader's host: a hot copy started
                red, not registered: B29)
 leader_restart three rounds each killing the root leader's host, which restarts from its state and
                is admitted again (A10, A11)
+removed        a removed node's certificate is refused by every member (M5): the ones up at the removal, one
+               down then that restarts and applies the directory, and one restarted alone from its state
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -35,10 +37,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
+import ssl
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -973,7 +978,7 @@ def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: b
                 f"round {r + 1}: the hot copy exits {code} naming `duplicate` {took[-1]:.2f} s after it began admitting",
             )
             check(not admitted(copy), f"round {r + 1}: the copy is never admitted")
-            groups = copy.data / ".xapiand" / "groups"   # the pool's empty directory; the host's open fills it
+            groups = copy.data / ".xapiand" / "groups"  # the pool's empty directory; the host's open fills it
             check(not groups.exists() or not any(groups.iterdir()), f"round {r + 1}: the copy opens no group")
             check(original.process.poll() is None, f"round {r + 1}: the original runs on")
             before = len(admitted(leader))
@@ -1246,6 +1251,138 @@ def test_leave(binary: str, root: Path) -> None:
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
 
 
+def peer_hello(node: int, cluster: bytes) -> bytes:
+    """A DTHL0003 node hello (consensus types.h) from `node` of `cluster`, with the default limits."""
+    limits = [7, 1 << 20, 64 << 20, 65536, 16, 2 << 20, 256, 64, 1024, 64]
+    b = b"DTHL0003" + struct.pack("<QII", node, 1, 0) + cluster + secrets.token_bytes(16) + secrets.token_bytes(16)
+    b += struct.pack("<QIIIII", 0, 0, 1, 9999, 1, 1)
+    b += b"".join(struct.pack("<Q", v) for v in limits)
+    return b
+
+
+def dial_as(port: int, state: Path, node: int, cluster: bytes) -> str:
+    """Dials the cluster port with the identity in `state` (ca.pem, node.pem, node.key) and sends its hello:
+    `hello` when a DTHL0003 hello comes back (the peer authenticated it), else how the link ended."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.load_verify_locations(str(state / "ca.pem"))
+    ctx.load_cert_chain(str(state / "node.pem"), str(state / "node.key"))
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw, ctx.wrap_socket(raw) as s:
+            s.settimeout(5)
+            s.sendall(peer_hello(node, cluster))
+            got = b""
+            while len(got) < 180:
+                chunk = s.recv(180 - len(got))
+                if not chunk:
+                    break
+                got += chunk
+            return "hello" if got.startswith(b"DTHL0003") and len(got) == 180 else f"closed after {len(got)} bytes"
+    except (ssl.SSLError, OSError) as e:
+        return f"error {type(e).__name__}: {e}"
+
+
+def test_removed(binary: str, root: Path) -> None:
+    """M5 (security review S1): `node remove` of a down node is refused by every member, whatever added the
+    peer: running members drop it (their directory held it), node4, down at the removal, refuses it once it
+    applies the directory (the directory's retired list), and node4 restarted alone with no root to ask
+    refuses it from its saved state before it serves. Each dial uses node5's own certificate and key."""
+    ports = {f"node{i}": free_port() for i in range(1, 6)}
+    seed1 = f"127.0.0.1:{ports['node1']}"
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None, http: int | None = None) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"] + (["--seed", seed1] if name != "node1" else [])
+        p = Process(binary, root, name, args, token=token, http=http)
+        nodes.append(p)
+        return p
+
+    def members(p: Process, n: int, since: int = 0) -> bool:
+        return until(lambda: re.search(rf"directory version \d+, {n} members", p.text()[since:]) is not None, 15.0)
+
+    r = ""
+
+    def refused(port: int) -> bool:  # node5's dial gets no hello within 3 s of the directory applied
+        def dial() -> bool:
+            nonlocal r
+            r = dial_as(port, state5, id5, cluster)
+            return r != "hello"
+
+        return until(dial, 3.0, 0.25)
+
+    try:
+        one = start("node1", None)
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else bytes(16)
+        token = one.create()
+        two, three, four, five = (start(f"node{i}", token) for i in range(2, 6))
+        for p in (two, three, four, five):
+            check(p.ready(), f"{p.name} joins")
+        check(root_grown(nodes, 5, 120.0), "the root grows to five voters")
+        found = re.search(r"joined cluster [0-9a-f]{32} as node (\d+)", five.text())
+        id5 = int(found.group(1)) if found else 0
+        found = re.search(r"joined cluster [0-9a-f]{32} as node (\d+)", three.text())
+        id3 = int(found.group(1)) if found else 0
+        state5 = five.data / ".xapiand" / "cluster"
+        state3 = three.data / ".xapiand" / "cluster"
+        r = dial_as(ports["node2"], state5, id5, cluster)
+        check(r == "hello", f"control: node5's identity gets a hello from node2 while it is a member ({r})")
+
+        # node5 dies and node4 stops; the root keeps three of five voters and removes node5.
+        at = len(one.text())
+        five.process.kill()
+        five.process.wait()
+        check(until(lambda: f"node {id5} suspect -> down" in one.text()[at:], 15.0), f"node1 logs node {id5} down")
+        check(four.stop() == 0, "node4 stops on SIGTERM")
+        at = [len(p.text()) for p in (one, two, three)]
+        r = one.call("node", "remove", str(id5))
+        for _ in range(50):
+            if r.returncode == 0:
+                break
+            time.sleep(0.2)
+            r = one.call("node", "remove", str(id5))
+        check(
+            r.returncode == 0 and f"node {id5} retired" in r.stdout,
+            f"node remove {id5} retires it: {(r.stdout + r.stderr).strip()}",
+        )
+        for p, mark in zip((one, two, three), at):
+            check(members(p, 4, mark), f"{p.name} applies a directory of four")
+            check(
+                refused(ports[p.name]), f"the removed node5 dials {p.name}, up at the removal: refused, no hello ({r})"
+            )
+
+        # node4 restarts: its saved state predates the removal; the applied directory's retired list refuses it.
+        mark = len(four.text())
+        four = start("node4", None, four.http)
+        check(four.ready(), "node4 restarts from its state")
+        check(members(four, 4, mark), "the restarted node4 applies a directory of four")
+        check(
+            refused(ports["node4"]),
+            f"the removed node5 dials node4, down at the removal and restarted after: refused ({r})",
+        )
+        saved = four.data / ".xapiand" / "cluster" / "removed"
+        check(
+            until(lambda: saved.exists() and saved.read_text() == f"{id5}\n", 5.0),
+            f"node4's state saves the retired node {id5} ({saved.read_text() if saved.exists() else 'absent'!r})",
+        )
+
+        # node4 restarts alone: no root answers, so only its saved state can refuse node5.
+        for p in (one, two, three, four):
+            check(p.stop() == 0, f"{p.name} stops on SIGTERM")
+        mark = len(four.text())
+        four = start("node4", None, four.http)
+        listening = f"listening on TCP 127.0.0.1:{ports['node4']} (TLS)"
+        check(until(lambda: listening in four.text()[mark:], 30.0), "node4 alone listens on its cluster port")
+        r = dial_as(ports["node4"], state3, id3, cluster)
+        check(r == "hello", f"control: a member's identity (node3's) gets a hello from node4 alone ({r})")
+        r = dial_as(ports["node4"], state5, id5, cluster)
+        check(r != "hello", f"the removed node5 dials node4 restarted alone: refused before any directory ({r})")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_cold_lagging(binary: str, root: Path) -> None:
     """A10, A11 (M7, B15): root voters check each other by their own copies while the root has no
     leader. Three nodes, the root on all three. node2 stops, so its copy misses what follows; node3
@@ -1361,6 +1498,7 @@ def main() -> int:
         "leader_changes": test_leader_changes,
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
+        "removed": test_removed,
         "cold_lagging": test_cold_lagging,
         "journal_layout": test_journal_layout,
         "root_layout": test_root_layout,

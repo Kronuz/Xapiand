@@ -81,6 +81,10 @@ void save_admission(const std::filesystem::path& dir, std::uint64_t number);
 // --seed, so members find each other with any seed gone. None when absent.
 std::vector<std::string> load_peers(const std::filesystem::path& dir);
 void save_peers(const std::filesystem::path& dir, const std::vector<std::string>& peers);
+// M5: the retired nodes the last applied directory named (`removed`, one id a line), saved as `peers`; a start
+// removes them from its pins before it serves, so a restart never trusts one on first use. None when absent.
+std::vector<NodeId> load_removed(const std::filesystem::path& dir);
+void save_removed(const std::filesystem::path& dir, const std::vector<NodeId>& nodes);
 
 // M6: the marker a node that left saves in its state directory (`retired`, replaced by rename,
 // synced) before it asks to be retired; a directory holding it never runs (resolve_identity).

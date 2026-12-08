@@ -64,6 +64,7 @@ struct RootSnapshot {
 	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
 	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
+	std::vector<NodeId> retired;                        // retired nodes, by id: every member refuses them (M5)
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
@@ -132,6 +133,7 @@ class RootRecords final : public Root {
 	std::uint64_t version() const override { return snapshot_.version; }
 	std::uint64_t epoch() const override { return snapshot_.epoch; }
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
+	std::vector<NodeId> retired() const override { return snapshot_.retired; }
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;

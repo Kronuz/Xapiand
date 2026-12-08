@@ -178,6 +178,7 @@ class Node {
 	// The transport's check of a peer's hello (M7), on any loop: the membership answers at home.
 	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
 	void save_peers();
+	void save_removed();
 
 	Groups& groups_;
 	NodeOptions options_;
@@ -186,6 +187,7 @@ class Node {
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved
+	std::vector<NodeId> removed_;     // home loop: the retired nodes last saved
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
 	std::unique_ptr<rpc::Client> client_;

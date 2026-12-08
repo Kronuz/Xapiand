@@ -27,6 +27,11 @@ run() {   # TARGET CASE
 	mkdir -p .scratch/mutant && cd .scratch/mutant && "../../$build/bin/xapiand_$1" "$2"
 }
 
+run_process() {   # CASE: test_cluster_process.py's case through ctest, so a failure is ctest's failed test
+	cmake --build "$build" -j4 --target xapiand >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	ctest --test-dir "$build" -R "^cluster_process_$1\$" --output-on-failure
+}
+
 case $name in
 	c1-leftover-kept)      # C1: a marker no entry names counts as listed (the found's leftover is kept, not replaced)
 		mutate src/database/pool.cc 's/\tif \(!replicas_ \|\| \(!held\.marker && !held\.torn\)\) \{/\tif (true) {/' 'if (!replicas_ || (!held.marker && !held.torn)) {'
@@ -158,6 +163,14 @@ case $name in
 	chunk-open-outlives-term)   # a reopened group's first write leaves the commands a crash left open (shard_group.cc)
 		mutate src/database/shard_group.cc 's/\tstd::erase_if\(s\.open, \[&\]\(const auto& open\) \{ return chunked_term\(open\.first\) < e\.term; \}\);\n//' 'std::erase_if(s.open, [&](const auto& open) { return chunked_term(open.first) < e.term; });'
 		run test_group_chunk_group kill_at_each_crash_point
+		;;
+	s1-start-unremoved)         # M5 (S1): a start trusts the saved retired nodes on first use until a directory applies
+		mutate src/cluster/node.cc 's/\t\tif \(node != options_\.node\)\n\t\t\tpins\.remove\(node\);\n//' 'pins.remove(node);'
+		run_process removed
+		;;
+	s1-apply-known-only)        # M5 (S1): a directory apply removes only the nodes the last directory held
+		mutate src/cluster/membership_node.cc 's/for \(const NodeId node : retired\) \{/for (const NodeId node : std::vector<NodeId>{}) {/' 'for (const NodeId node : retired) {'
+		run_process removed
 		;;
 	*)
 		echo "unknown mutant $name"

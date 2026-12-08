@@ -176,6 +176,7 @@ struct DirectoryAnswer {
 	std::uint64_t version = 0;
 	std::vector<Member> members;  // by node, each once, never node 0
 	std::vector<RootMember> root;  // by incarnation, each once
+	std::vector<std::uint64_t> retired;  // retired nodes, ascending: every member refuses them (M5)
 	std::string encode() const;
 	static DirectoryAnswer decode(std::string_view bytes);
 	bool operator==(const DirectoryAnswer&) const = default;

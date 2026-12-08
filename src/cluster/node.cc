@@ -24,7 +24,7 @@
 
 #include "cluster/server.h"  // for default_cluster_port
 
-#include "cluster/identity.h"  // for load_admission, save_admission, save_retired, load_peers, save_peers
+#include "cluster/identity.h"  // for load_admission, save_admission, save_retired, load_peers, save_peers, load_removed, save_removed
 
 #include <algorithm>  // for std::none_of, std::sort
 #include <limits>     // for std::numeric_limits
@@ -76,6 +76,12 @@ void Node::start() {
 	// Only the node's own pin: the cluster CA admits the rest, and the directory pins them (M5).
 	transport::NodePins pins(options_.node, {{options_.node, transport::key_pin(SSL_CTX_get0_certificate(options_.tls->native_handle()))}},
 							 options_.tls->native_handle());
+	// The retired nodes the last directory named are refused before the transport serves (M5).
+	const auto removed = options_.state.empty() ? std::vector<NodeId>{} : load_removed(options_.state);
+	for (const NodeId node : removed) {
+		if (node != options_.node)
+			pins.remove(node);
+	}
 	transport::HostTransportOptions t;
 	groups_.options(t);
 	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
@@ -118,6 +124,8 @@ void Node::start() {
 	m.boot = options_.boot;
 	m.admit = !options_.state.empty();
 	m.admission = m.admit ? load_admission(options_.state) : 0;
+	m.retired = removed;
+	removed_ = removed;
 	if (root_ && m.admit) {
 		root_->gate();  // M7: a root peer's frames pass once its boot is accepted cold or admitted
 	}
@@ -161,6 +169,7 @@ void Node::start() {
 		if (root_)
 			root_->named(membership_->root_members());
 		save_peers();
+		save_removed();
 		if (on_directory)
 			on_directory(version, members);
 		if (on_members)
@@ -264,6 +273,23 @@ void Node::save_peers() {
 			cluster::save_peers(state, peers);
 		} catch (const std::exception&) {
 			asio::post(groups_.io(0), [this] { peers_.clear(); });  // saved again at the next directory
+		}
+	});
+}
+
+// On the home loop: the retired nodes the applied directories named, saved on the writer thread when changed (M5).
+void Node::save_removed() {
+	if (options_.state.empty())
+		return;
+	std::vector<NodeId> removed(membership_->retired().begin(), membership_->retired().end());
+	if (removed == removed_)
+		return;
+	removed_ = removed;
+	asio::post(writer_.io, [this, state = options_.state, removed = std::move(removed)] {
+		try {
+			cluster::save_removed(state, removed);
+		} catch (const std::exception&) {
+			asio::post(groups_.io(0), [this] { removed_.clear(); });  // saved again at the next directory
 		}
 	});
 }

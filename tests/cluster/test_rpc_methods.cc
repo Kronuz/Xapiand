@@ -98,8 +98,9 @@ void test_codec() {
 	for (const auto o : {Outcome::ok, Outcome::done, Outcome::path, Outcome::held, Outcome::record, Outcome::unknown, Outcome::member})
 		CHECK(rpc::ReplicaAnswer::decode(rpc::ReplicaAnswer{o}.encode()) == rpc::ReplicaAnswer{o});
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
-	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
+	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}, {}, {2, max64 - 1}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
+	CHECK((rpc::DirectoryAnswer::decode(d.encode()).retired == std::vector<std::uint64_t>{2, max64 - 1}));  // M5's retired nodes
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[1].boot == max64);  // the admitted boot (M7)
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[0].name == "node1");  // its record's name (`GET /`)
 	CHECK(rpc::DirectoryAnswer::decode(rpc::DirectoryAnswer{3, {}}.encode()).members.empty());
@@ -159,6 +160,10 @@ void test_malformed() {
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{3, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(31, 'p')}}}.encode()));
+	// Retired nodes: node 0, a repeated node and descending order are malformed.
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {0}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {3, 3}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {3, 2}}.encode()));
 	// A newer sender's extra key is ignored.
 	auto newer = MsgPack::unserialize(good);
 	newer["zz"] = "later";

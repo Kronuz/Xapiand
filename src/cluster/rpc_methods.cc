@@ -391,6 +391,11 @@ std::string DirectoryAnswer::encode() const {
 		r.push_back(std::move(e));
 	}
 	m["r"] = std::move(r);
+	MsgPack x = MsgPack::ARRAY();
+	for (const auto node : retired) {
+		x.push_back(node);
+	}
+	m["x"] = std::move(x);
 	return m.serialize();
 }
 DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
@@ -411,6 +416,12 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 			if (!x.incarnation || !x.node || (!r.root.empty() && x.incarnation <= r.root.back().incarnation))
 				throw Malformed("shard rpc: root members not in ascending incarnation order");
 			r.root.push_back(x);
+		}
+		for (const auto& e : array(at(m, "x"))) {
+			const auto node = u64(e);
+			if (!node || (!r.retired.empty() && node <= r.retired.back()))
+				throw Malformed("shard rpc: retired nodes not in ascending node order");
+			r.retired.push_back(node);
 		}
 		return r;
 	});

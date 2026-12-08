@@ -93,11 +93,13 @@ void save_admission(const std::filesystem::path& dir, std::uint64_t number) {
 	publish(dir, "admission", std::to_string(number) + "\n");
 }
 
-std::vector<std::string> load_peers(const std::filesystem::path& dir) {
+namespace {
+// `path`'s nonempty lines; none when it is absent.
+std::vector<std::string> load_lines(const std::filesystem::path& path) {
 	std::vector<std::string> out;
-	if (!std::filesystem::exists(dir / "peers"))
+	if (!std::filesystem::exists(path))
 		return out;
-	const auto text = read_file(dir / "peers");
+	const auto text = read_file(path);
 	for (std::size_t at = 0; at < text.size();) {
 		const auto end = std::min(text.find('\n', at), text.size());
 		if (end > at)
@@ -106,12 +108,32 @@ std::vector<std::string> load_peers(const std::filesystem::path& dir) {
 	}
 	return out;
 }
+}  // namespace
+
+std::vector<std::string> load_peers(const std::filesystem::path& dir) {
+	return load_lines(dir / "peers");
+}
 
 void save_peers(const std::filesystem::path& dir, const std::vector<std::string>& peers) {
 	std::string text;
 	for (const auto& p : peers)
 		text += p + "\n";
 	publish(dir, "peers", text);
+}
+
+std::vector<NodeId> load_removed(const std::filesystem::path& dir) {
+	std::vector<NodeId> out;
+	for (const auto& line : load_lines(dir / "removed")) {
+		out.push_back(std::stoull(line));
+	}
+	return out;
+}
+
+void save_removed(const std::filesystem::path& dir, const std::vector<NodeId>& nodes) {
+	std::string text;
+	for (const auto node : nodes)
+		text += std::to_string(node) + "\n";
+	publish(dir, "removed", text);
 }
 
 void save_retired(const std::filesystem::path& dir, NodeId node, const Identity& cluster) {

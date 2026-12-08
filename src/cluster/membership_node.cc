@@ -97,6 +97,7 @@ Membership::Membership(transport::HostTransport& transport, rpc::Client& client,
 	if (!parse_peer(options_.peer)) {
 		throw std::invalid_argument("membership: this node's cluster port is not host:port");
 	}
+	retired_.insert(options_.retired.begin(), options_.retired.end());
 }
 
 void Membership::post(std::function<void()> f) {
@@ -173,7 +174,7 @@ void Membership::serve() {
 			return;
 		}
 		post([this, call] {
-			rpc::DirectoryAnswer answer{version_, {}, root_members_};
+			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}};
 			for (const auto& [node, member] : directory_) {
 				answer.members.push_back(member);
 			}
@@ -449,7 +450,7 @@ void Membership::tick() {
 			});
 		}
 		if (root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
 		}
 		root_moved(root_->epoch());
 		// The leader records itself as it records every node it hears.
@@ -718,7 +719,7 @@ void Membership::fetch(NodeId from, std::uint64_t known) {
 					  post([this, answer = std::move(answer)] {
 						  fetching_ = false;
 						  if (answer && answer->version > version_) {
-							  apply(answer->version, answer->members, answer->root);
+							  apply(answer->version, answer->members, answer->root, answer->retired);
 						  }
 					  });
 				  });
@@ -746,7 +747,8 @@ void Membership::route(const rpc::DirectoryAnswer::Member& m) {
 	});
 }
 
-void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root) {
+void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
+					   const std::vector<NodeId>& retired) {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> next;
 	for (const auto& m : members) {
 		next.emplace(m.node, m);
@@ -763,6 +765,16 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	for (const auto& [node, m] : directory_) {
 		if (node != self_ && !next.count(node)) {
 			asio::post(loops_[transport_.loop_of_node(node)], [this, node = node] { transport_.remove_node(node); });
+			if (liveness_) {
+				liveness_->forget(node);
+			}
+		}
+	}
+	// Every retired node, known here or not: the cluster CA admits any node no pin names, so one retired while this
+	// process was down is refused from here on, not only the ones the last directory held (M5).
+	for (const NodeId node : retired) {
+		if (node != self_ && retired_.insert(node).second) {
+			asio::post(loops_[transport_.loop_of_node(node)], [this, node] { transport_.remove_node(node); });
 			if (liveness_) {
 				liveness_->forget(node);
 			}
@@ -830,7 +842,7 @@ void Membership::record(NodeId node, Root::Record r) {
 		}
 		recording_.erase(node);
 		if (version && running_ && leading() && root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
 		}
 	});
 }

@@ -96,6 +96,7 @@ RootSnapshot collect(const sp::view& v) {
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 		const auto n = sp::decode_node(value);
 		if (n.state == sp::node_state::retired) {
+			s.retired.push_back(*sp::node_of(key));
 			return;
 		}
 		s.members.push_back({*sp::node_of(key), n.addresses.empty() ? std::string() : n.addresses[0], n.pin, 0, n.name});
