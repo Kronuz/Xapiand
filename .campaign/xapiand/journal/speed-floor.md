@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261208-130549-06e894 261208-130551-f9771e 261208-130600-1a134e 261208-130605-c7949f 261208-130607-a5a9f5 261208-130609-a46bd7 261208-130611-8730e1 261208-130612-4ca24e 261208-130614-092576
+State: waiting on jobs 261208-135912-4582dc 261208-135914-563d91 261208-135916-f18140 261208-135919-dd151c 261208-135921-8fe0c6 261208-135923-9201b8 261208-135925-a0d1bf 261208-135928-069681 261208-135931-a5b3d5 261208-135933-c354b7 261208-135936-73ac5d
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -10,10 +10,18 @@ commits) against X = v1.0.0-alpha.11 (Xapiand:cfc2a5b80), through the closing ha
 Xapiand:ec4e6d937 (`--ref CH`), driven by `harness/closing_floor.py`. Scratch:
 `~/code/Kronuz/Xapiand/.scratch/xapiand/speed-floor/` (build-S, build-X, data, smoke, dry).
 
-Jobs: X build 261208-130549-06e894 (fresh, keep); S build 261208-130551-f9771e (quest slot);
-prepare 261208-130552-edc7fa (done: C-wiki 50,000 docs / 160 queries, C-logs 200,000 / 230);
-smoke 261208-130600-1a134e (light, runs 2, D8 check); strict rounds: logs 1-2 c7949f, 3-4 a5a9f5,
-5 a46bd7; wiki 1-2 8730e1, 3-4 4ca24e, 5 092576.
+Jobs: X build 261208-130549-06e894 (done, 1.0.0-alpha.11); S build 261208-130551-f9771e (done);
+prepare 261208-130552-edc7fa (done: C-wiki 50,000 docs / 160 queries, C-logs 200,000 / 230).
+Smoke 1 261208-130600-1a134e failed: every sort query answered 500 on X ("STR is not iterable":
+alpha.11 takes only `{"field": {"_order": "desc"}}`), so D8 stopped; its strict rounds were skipped.
+Fixed in the driver (Xapiand:7aee6b6ba). Smoke 2 261208-135912-4582dc (light, runs 1, D8 check);
+strict rounds, one per job (a logs round is ~7 min at runs 3): logs r1-r5 563d91 f18140 dd151c
+8fe0c6 9201b8; wiki r1-r5 a0d1bf 069681 a5b3d5 c354b7 73ac5d.
+
+Smoke 1's logs numbers (light, shared host, runs 2; not a result): S 4,053 docs/s vs X 1,560;
+peak RSS S 425 MiB vs X 334; disk S 212 MiB vs X 277; S slower on most query classes, and S's
+per-class p99 sits near 125-135 ms even where p50 is 5 ms (client floor p99 5.8 ms vs X 0.7):
+a periodic stall to look at under strict.
 
 ## Next
 
