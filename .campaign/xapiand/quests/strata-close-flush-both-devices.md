@@ -5,32 +5,28 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A plain `group::close` that checkpoints a new artifact leaves the index device and the journal device at the same checkpoint across a power cut of either or both. Today it flushes neither, so a two-disk cut leaves them a checkpoint apart (Detent's finding: `close-cut 16` at journal 8ffd0ea, 7 FAIL, job 261207-181256-760a42; 30 FAIL at strata main 518a209, job 261207-233339-dc5dd0). Release classification (D196): a durability bug in what the release writes, so release.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 `close-cut` over both devices passes with zero failures at the landed code, seeds 1-16, plain and full: a job tagged `--for A1`.
+- A2 The fix fails without it: the same `close-cut` job at the fix reverted shows failed cases in its log.
+- A3 A mutant that drops either device's flush is killed by A1's test.
+- A4 The close's cost: device flushes per close before and after, on APFS and ext4, in docs/mechanisms/group-close.md, labelled as in strata-refound-build's A5.
+- A5 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+No API or format change. Consumes the journal's flush contract (sync-mode.md).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+Lead (2026-12-08): one flush per device per checkpointing close, ordered so the index never names a journal checkpoint the journal device lost. Starts after strata-refound-build lands (it shares group.hh).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The `close-cut` test alone.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor: implementation, strong tier, high effort.
