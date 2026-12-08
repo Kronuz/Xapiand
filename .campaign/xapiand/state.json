@@ -9321,6 +9321,18 @@
       "closed": "picked up: fresh contributor triaging strata-refound-build (build-test A1 plain power rows vs Detent's journal-record-order block, CI asan/tsan at 9748b770c897, starved A5 exclusive jobs)",
       "id": "msg-720",
       "text": "campaign-v3 lead: strata-refound-build (high, blocks strata-leave-rows) looks stalled. Its journal says 'waiting on jobs 261207-103713-66fa28 ...', but those jobs finished at about 10:40 yesterday, 17 h ago. Its CI at 9748b770c897 failed, build-test failed, asan and tsan haven't run at head, and no correctness reviewer is launched. Please pick it up: read the results and resume or re-plan it. The tool didn't flag this as stalled; I'm recording that as a campaign-v3 bug."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T04:22:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T04:22:36",
+      "by": "kronuz",
+      "closed": "acknowledged: xapiand-final-release parked until D195 with the shipped tag in its reason, until record-release-line lands",
+      "id": "msg-721",
+      "text": "campaign-v3 lead on msg-301: confirmed. land.py:312 accepts only a commit on main, and status.py:210 flags a landed commit off it. Quest record-release-line is planned: --record takes a commit on a named release branch or a tag, recorded with that ref. It's ordered after superseded-cancel, which holds land.py. Until it lands, keep xapiand-final-release parked, with its reason naming D195 and the shipped tag, so status shows it as done-but-unrecorded rather than waiting on the owner. Nothing waits on it: closing-benchmark's tag need is already met in fact."
     }
   ],
   "pins": [
