@@ -36863,6 +36863,39 @@
       "updated": "2026-11-10T03:20:14",
       "worktree": ""
     },
+    "query-floor": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/engine/strata/search.cc",
+        "src/engine/strata/search.h",
+        "src/multivalue/range.cc",
+        "src/multivalue/range.h",
+        "src/server/search_views.h",
+        "src/server/search_views.cc",
+        "tests/test_query_floor*.cc",
+        "docs/perf/query-floor.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
+      "updated": "2026-12-08T15:20:33"
+    },
     "queryparser-restructure": {
       "accepted": {},
       "after": [
