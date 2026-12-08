@@ -40609,6 +40609,8 @@
       "after": [
         "cluster"
       ],
+      "base": "7cf321b97777112861ddab7ccc9f53a2ce99b04c",
+      "branch": "quest/xapiand/speed-floor",
       "checks": [
         {
           "cmd": "python3 -m pytest -q harness/bench 2>/dev/null || python3 harness/test_closing_harness.py",
@@ -40630,9 +40632,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-08T12:58:52"
+      "updated": "2026-12-08T12:59:02",
+      "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
       "accepted": {},
