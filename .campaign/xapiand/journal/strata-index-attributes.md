@@ -1,6 +1,6 @@
 # strata-index-attributes: journal
 
-State: ready for review
+State: working
 Quest: .campaign/xapiand/quests/strata-index-attributes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
