@@ -1,6 +1,6 @@
 # compressors-pins: journal
 
-State: waiting on jobs 261207-155842-7de8cc 261207-155845-906392 261207-155849-b54008 261207-155852-e7a817 261207-155904-88897a 261207-155907-9ea169 261207-155911-eecb77 261207-155914-6e8ab4 261207-155918-8776dd
+State: ready for review
 Quest: .campaign/xapiand/quests/compressors-pins.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,27 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Correctness review CHANGES (F1 blocking, N1): fixed at compressors:edf675b (pushed).
-- F1 (class: a program links another copy of a pinned codec ahead of compressors; members zstd
-  and lz4): compressor_zstd.cc / compressor_lz4.cc check once at startup, under the pin, that
-  ZSTD_versionNumber() == ZSTD_VERSION_NUMBER (LZ4 the same) and abort naming both. Tests
-  compressors_pinned_linked_zstd and _linked_lz4 (test/pinned linked-* modes: the pinned sources
-  as a shared library, version function renamed away, other_version.c reports 10507 / 11000),
-  each expecting the startup error; test_frames prints `FAIL runs <codec> N, not the pinned M`
-  when nothing stops it. Job 261207-155842-7de8cc; fails-without 261207-155845-906392 at mutant
-  9755b494 (refs/mutants/compressors-pins-f1, checks removed).
-- N1: check_fixtures requires both named fixture files and a frame of every input per codec.
-- N3: docs/API.md says the consumer-side include rule and that no check covers it.
-- A1 fails-without at edf675b: 261207-155849-b54008 at mutant 0573c59a
-  (refs/mutants/compressors-pins-a1-r3). Suite 261207-155852-e7a817.
-- A4: five rounds at edf675b, chained after 7de8cc (155904-88897a .. 155918-8776dd), committed
-  driver, --inputs.
+Nothing: ready for review. Lead confirms F1 by the jobs and lands.
 
 ## Next
 
-1. When the jobs pass: re-summarize A4 from the edf675b rounds (test/bench_codecs_summary.py),
-   update docs/pins.md if the numbers moved (docs only), update the Evidence rows, set State ready
-   for review. msg: lead's F1 ruling and A4 "queue once" answered here.
+1. Lead: `campaign accept compressors-pins correctness --confirm F1=...`, land.
 
 ## Blocked on
 
@@ -48,27 +32,35 @@ Lead (outside the file set, recommendations):
 
 ## Evidence
 
+At compressors:edf675b (head f753731 adds only docs/pins.md):
+
 | Criterion | Evidence |
 |---|---|
-| A1 | 261207-145556-283bc3, 261207-145558-886b24 passed at 8ff5b78; fails without: 261207-145612-f920a9 at mutant 02968cba (refs/mutants/compressors-pins-a1-r2): all four fail for the cause (cache: "found system zstd (.../decoy/libzstd.a)", links 'lz4::lz4;zstd::libzstd'; targets alone: links 'lz4::lz4;zstd::libzstd'; both overrides miss the pin error). |
-| A2 | 261207-145556-283bc3, 261207-145558-886b24 passed at 8ff5b78 (compressors_frames: system zstd 1.5.7 / lz4 1.11 decode test/frames; compressors_pinned: the new pins decode them); Linux on `ci:linux-x86_64-gcc`, `ci:linux-arm64-gcc`. |
-| A3 | `ci:macos-arm64`, `ci:macos-x86_64`, `ci:linux-x86_64-gcc`, `ci:linux-x86_64-clang`, `ci:linux-arm64-gcc`, `ci:freebsd-x86_64`, `ci:linux-asan-ubsan`, `ci:linux-tsan` (run 47939244505 at 8ff5b78; at 2796cba, run 47926499699, their logs show compressors_pinned and _targets passed, golden matched). Changed bytes: zstd none at any level; LZ4 6/14 (stream and block of records16k, records4k, text4k), listed in `docs/pins.md`. |
-| A4 | Rerun at 8ff5b78 with --inputs: 261207-154659-64fd73, 154707-aea17c, 154715-5f3d3d, 154720-afee81, 154725-21e505 (queued). Results in `docs/pins.md` are from the same five-round protocol at 2796cba: 261207-135712-1823dc, 135713-1dd0ee, 135715-8dfb3f, 135717-9e97b3, 135719-271bc6. Single runs examined: facc47, 659ee0, cdcdcf, 97970e. |
+| A1 | 261207-155852-e7a817 (suite), 261207-155842-7de8cc (linked-copy tests); fails without: 261207-155845-906392 (startup checks removed, mutant 9755b494: `FAIL runs zstd 10507` / `FAIL runs lz4 11000`), 261207-155849-b54008 (CMake fix reverted, mutant 0573c59a: all four pinned tests fail for the cause) |
+| A2 | 261207-155852-e7a817 (compressors_frames and compressors_pinned decode test/frames) |
+| A3 | `ci:macos-arm64`, `ci:macos-x86_64`, `ci:linux-x86_64-gcc`, `ci:linux-x86_64-clang`, `ci:linux-arm64-gcc`, `ci:freebsd-x86_64`, `ci:linux-asan-ubsan`, `ci:linux-tsan` (run 47949491539 at edf675b, green; golden matched on every job). Changed bytes: zstd none at any level; LZ4 6/14 (stream and block of records16k, records4k, text4k), listed in `docs/pins.md`. |
+| A4 | 261207-155904-88897a, 261207-155907-9ea169, 261207-155911-eecb77, 261207-155914-6e8ab4, 261207-155918-8776dd (five interleaved strict rounds at edf675b); table in `docs/pins.md` |
 | A5 | [artifact] `LICENSE`: third-party notices name Zstandard v1.6.0 (916e8e70b333) and LZ4 v1.11.1 (aa4647fad575) with their licenses. |
 
-Other jobs: 261207-124857-0015df and 261207-125832-63ca56 failed by design (bootstrap writers). 261207-154610-382b46 .. 154636-9e1560 cancelled by me: their command passed $JOB_REF_OLD unexpanded; resubmitted under sh -c.
-Lead's A4 message (old against new single runs inconclusive): answered by the five rounds above.
+Fixes: F1 → 261207-155842-7de8cc (test), 261207-155845-906392 (fails without). N1 in test_frames.cc
+(same jobs); N3 documented in docs/API.md; N2: the edf675b rounds run the committed driver.
+
+Other jobs: bootstrap writers 261207-124857-0015df, 261207-125832-63ca56 failed by design. Earlier
+rounds at 2796cba (135712-1823dc .. 135719-271bc6) and single runs (facc47, 659ee0, cdcdcf,
+97970e) superseded by the edf675b rounds. Cancelled by me: 154610..154636 ($JOB_REF_OLD
+unexpanded) and 154659..154725 (before the F1 code change). Earlier fails-withouts 125419-fb2865,
+134507-991dd1 superseded (fixture Not Run). Early-landing increment `--upto 6dd92b4`: 0c7131,
+fb2865, 0de483, CI 47916824887.
 
 ## Result
 
-compressors:8ff5b78. The pins hold against a consumer's cache entries, found package, own
-targets, include path and FetchContent overrides (A1); old frames decode (A2); zstd 1.6.0 writes
-the same bytes as 1.5.7 at every level, LZ4 1.11.1 changes 6 of 14 fixed-input frames (A3);
-on strata's shapes (8 MiB corpus, 5 interleaved rounds) LZ4 4 KiB block decompression is 19.5%
-faster (outside noise), compression +15.8% (inside noise; the single-run 30% loss did not
-reproduce), ratio +0.2%; zstd ratios identical, speeds within noise except level 20
-decompression -15.6% (A4). docs/pins.md, docs/API.md. Early-landing increment: --upto 6dd92b4
-(A1 at the old pins; jobs 0c7131, fb2865, 0de483, CI 47916824887 green).
+compressors:f753731. The pins hold against a consumer's cache entries, found package, own targets,
+include path and FetchContent overrides, and a program that links another copy ahead of them
+stops at startup naming both versions (A1, F1); old frames decode (A2); zstd 1.6.0 writes the
+same bytes as 1.5.7 at every level, LZ4 1.11.1 changes 6 of 14 fixed-input frames (A3); ratio:
+zstd identical, LZ4 +0.2% on 4 KiB corpus blocks; speed: no row outside this host's spread in five
+interleaved rounds, and the single-run 30% LZ4 block compression loss does not reproduce (A4).
+docs/pins.md, docs/API.md.
 
 ## Rulings I made
 
