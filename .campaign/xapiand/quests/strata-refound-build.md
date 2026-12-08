@@ -119,3 +119,5 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   ordered ahead of its rename, 7d5118b3); msg-684's 'marker 0' refusals are journal's plain close (Order::none table
   record) and unordered checkpoint artifacts, asked of Detent. A1's plain rows wait on both; A5's APFS rows rerun at the
   head (the extra index flush changes them).
+
+- Lead (2026-12-08, fix round 1, kill then power): option (a). A kill's restart that serves the target, then a power cut, loses it in both modes with or without strata's flush (probe 261208-073236-710122): the journal's recovery serves bytes it never synced, which every journal consumer meets. The fix is the journal's (recovery syncs the log segments and table it read before a recovered group serves); asked of Detent's lead. Strata keeps no found-path flush; this quest lands after that journal change, with `crash ... later` in the sweep and `unlink-unbarriered` killed on it. Option (b) is not taken: a second flush in strata hides the journal's gap for one consumer only and still fails cuts 72, 75, 91 and 94.
