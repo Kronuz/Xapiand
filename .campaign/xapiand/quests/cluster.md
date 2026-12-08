@@ -484,3 +484,5 @@ None: wire format and public behavior.
 - Lead (2026-12-07): Detent plans journal-append-one-barrier (after journal-record-order): one barrier per append in
   plain and full mode, with recovery checking each batch's header and checksum. Its A4 measures cluster's put
   against job 261207-143746-fbaa2b. Cluster pins it when it lands, and the C1 rows are remeasured then.
+
+- Security review (CHANGES at Xapiand:15960319e): S1 (a member restarted after `node remove` trusts the removed node's certificate) is fixed in this quest with a test, a fails-without mutant, and the review's probe rerun. S2: node certificates expire after 365 days and nothing renews them (design M8 is in no quest). That is an owner decision, posted 2026-12-07; default: M8 becomes its own quest, cert-renewal, after cluster, required before the first release (accepted here as `--deferred S2`), so cluster lands without it.
