@@ -781,7 +781,7 @@ read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGrou
 			const auto state = group.owner().driver().state(group.id());
 			throw NotLeader(state ? std::uint64_t(state->leader) : 0, "The shard's group has no leader here yet");
 		}
-		throw engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the read: ") + reject_reason(rejected.reason));
+		throw;
 	}
 }
 
