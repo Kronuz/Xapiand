@@ -402,8 +402,10 @@ Nothing.
 T1 done, built ahead on cluster (merged at Xapiand:7a88800e2, cluster Xapiand:3fa467bb2). Code: src/database/shard.cc,
 src/database/pool.h, src/cluster/groups.{h,cc}, src/manager.cc, CMakeLists.txt (pins). Tests: tests/test_pool.cc (A1,
 A2), tests/test_clean_close_mutant.sh, tests/test_clean_close_stop.py, tests/test_clean_close_t10.sh. Note:
-docs/mechanisms/clean-close.md. Measured: the clean closes are 5.5× faster (Stop 3 median 0.224 -> 0.041 s), the
-stop's wall time unchanged (about 2 s after the PUT, 1.75 s of it outside the logged phases).
+docs/mechanisms/clean-close.md. Measured (pairs at 25a342d42): the clean closes are 5.5× faster (Stop 3 median
+0.213 -> 0.039 s); t10's Stop 3 1.387 s -> 0.067-0.131 s. The short scenario's wall time does not move (about 2 s
+after the PUT): a 0.93 s tick wait and a log finish that ends 1 s after Stop 1, both master's, and the head's extra
+0.11 s is cluster's `Server::stop()` (probe 261208-031003-a25017; the note's cost model).
 
 ## Rulings I made
 
