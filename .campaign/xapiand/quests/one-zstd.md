@@ -35,3 +35,7 @@ None.
 ## Tasks
 
 - T1 the whole quest (implementation, economical, medium).
+- Lead (2026-12-07): from compressors-pins: Xapiand declares its own lz4 (v1.8.1) FetchContent, which collides with
+  compressors' pinned LZ4 1.11.1 once the pin is on. one-zstd drops it along with the zstd find, so Xapiand gets both
+  codecs only through compressors. compressors' startup version check (compressors:edf675b) turns any leftover second
+  copy into a loud failure.
