@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:1e428d7ff (round 66, R-P2b): build 261208-105723-0188b3; routing 261208-105735-ad8f0e (A2), placement 261208-105739-d9e5c9 (A6, test_node with the R-P2b rows), S7 261208-105743-109e53 (A12), ready_term 261208-105748-05121c (A15), schema_record 261208-105752-42d151 (A2); mutants (--fails-without): ready-point-once 261208-105808-ee7f5f (A15), record-bypassed 261208-105813-d2da0d, conflict-as-applied 261208-105818-15268f, stale-base-kept 261208-105823-99b2f7, key-without-group 261208-105829-3c0d43 (A2); routing fails-without at Xapiand:296f1e092 --fresh (msg-745) 261208-105836-2aacb9 (A2).
+State: round 66 (R-P2b): build 261208-105723-0188b3 at Xapiand:1e428d7ff failed to compile (schemas_lru.cc:772, `outermost` out of scope); lead's fix at Xapiand:d34f33400; the round's jobs are rerun there (ids below). The fresh routing fails-without 261208-105836-2aacb9 at 296f1e092 failed as it must (20 FAIL lines).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
