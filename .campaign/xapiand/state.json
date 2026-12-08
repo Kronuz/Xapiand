@@ -52460,7 +52460,7 @@
       "milestone": "Xapian-only release",
       "needs": [],
       "provides": [],
-      "reason": "owner: tag v1.0.0-alpha.11 at Xapiand:cfc2a5b80 (A6), and the release line's base and file set",
+      "reason": "released by hand as v1.0.0-alpha.11 (Xapiand:cfc2a5b80, xapiand branch; owner confirmed, D195); waits on campaign-v3 (msg-301): land --record refuses a commit that is on a release branch, not master",
       "repo": ".",
       "risk": "normal",
       "status": "blocked",
@@ -52468,7 +52468,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-11-21T21:27:32",
+      "updated": "2026-12-08T04:22:16",
       "worktree": "../Xapiand-wt/xapiand/xapiand-final-release"
     },
     "xapiand-on-strata": {
