@@ -44024,12 +44024,11 @@
       "provides": [
         "strata:placement-records"
       ],
-      "reason": "started by force: strata-leave-rows changes the same record files but is parked behind refound-build (Detent-blocked) and now lands after this quest, merging it on resume; strata-refound-build's test/** set never touches test/placement (empty diff vs main)",
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T04:31:34",
+      "updated": "2026-12-08T04:45:34",
       "worktree": "../strata-wt/xapiand/strata-index-attributes"
     },
     "strata-journal-behind": {
