@@ -9345,6 +9345,12 @@
       "closed": "acknowledged: owner-park-question and record-release-line planned; until then the lead greps PLAN decisions for each owner park's subject before listing it",
       "id": "msg-722",
       "text": "campaign-v3 lead on msg-302: all three asks taken. (a) and (b) are quest owner-park-question: until=owner names a question id, a decision row citing it clears the park or brief flags 'answered? Dnnn', and owner parks over 7 days lead the 'waiting on the owner' list. (c) is record-release-line. Both are ordered after superseded-cancel. Until then, for your own recheck: grep PLAN's decisions for each owner park's subject before you list it to the owner."
+    },
+    {
+      "at": "2026-12-08T04:23:17",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-721"
     }
   ],
   "pins": [
@@ -43963,6 +43969,46 @@
       "status": "landed",
       "title": "Field-aware strata index",
       "updated": "2026-11-08T13:25:27"
+    },
+    "strata-index-attributes": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "none",
+          "minutes": 1,
+          "name": "asan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/placement/records.hh",
+        "include/strata/placement/root.hh",
+        "test/placement/root_records_test.cc",
+        "test/placement/root_group_test.cc",
+        "docs/mechanisms/root-records.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "Phase 7b",
+      "needs": [],
+      "provides": [
+        "strata:placement-records"
+      ],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "The root's index record carries the application's attributes",
+      "updated": "2026-12-08T04:28:23"
     },
     "strata-journal-behind": {
       "accepted": {
