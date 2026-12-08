@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: in review (correctness reviewer launched) at strata:ca78f4b1; A1's plain power rows still blocked on Detent's journal-record-order (Blocked on)
+State: ready for review at strata:411c5956 (fix round 1: F1, F2, F3, N1, N3)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,6 +69,64 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
   Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
 
 ## Doing
+
+Fix round 1, 2026-12-08 (correctness review Xapiand:af1680774, CHANGES; lead's rulings in the
+assignment). Commits (strata): 3a560844 the cuts once the target serves, the found-path flush
+dropped, the narrowed gate, the mutants script; ad1d76f9 docs (mechanism note, design D3, bench);
+adf86947 the kill-then-power cut behind `later`; 411c5956 refound_mutants.py takes a case.
+
+Review findings, by id:
+- F1 (blocking): fixed. Each power row without `split` now also cuts the power once the target
+  serves (crash_run at k = after_run, cut_serving): the journal's drive loses every unsynced byte
+  with the index's kept, the reverse, and both by the coin (one disk: that disk, and the coin);
+  the restart must serve the target again. Flush ruling: journal documents a found durable on
+  return (8ffd0ea and a2f10bf docs/mechanisms/sync-mode.md: "Store::found flushes the device
+  itself ... a found is absent or whole after a power cut and durable on return"; group-lifetime.md
+  item 4; consensus f6bc278 DRIVER.md: create_from_capture returns once the record is durable), so
+  strata's flush before the unlink is gone on the found path (rule 3). It stays on the stored path
+  (rule 4, a marker and the target stored): that found may be one a kill cut before it returned,
+  its record recovered from the drive's cache, which no "durable on return" covers. Probe
+  261208-071907-94ff33 at 3a560844: `crash full after` and `crash plain after` pass (0 FAIL);
+  `found-unflushed` (journal's four found flushes removed from the build's journal source: the two
+  founding table commits' and the publication turn's) is killed, 12 FAIL, all "cut once the target
+  serves" (journal's drive loses its cache: "a power cut once the target serves keeps the target";
+  both by the coin: "storage fenced outside worker"). P3's edit alone (host.h's two founding
+  flushes, strata's found-path flush gone) passes `crash plain after`: the publication turn's
+  flushes (journal.h `stage(..., founding_)`, turn_driver.h's flush after the barrier) still make
+  the found durable on return, so P3's journal copy was not a found without flushes.
+- F2 (blocking): `refound_mutants.py` reads exit 77 as "skipped by the gate, 0 failures
+  (survives)" and returns 0 (3a560844). The gate now matches only journal-record-order's two
+  signatures (restart_refused): the close's table commit torn under the marker (marker 1, both ids
+  `lost`, "the journal holds no group under strata's durable head"), and no marker with the old
+  group stored and "artifact metadata read made invalid progress". "unsupported artifact format"
+  and "the turn log lost this group" (P1's close-unbarriered, split journal cuts 23 and 27) now
+  fail. Probe 261208-073236-710122 at adf86947: `crash plain` exits 77 with 0 FAIL and the same
+  56 gated cuts as ca78f4b1 (52 torn close, 4 empty artifact); `crash full` 0 FAIL.
+  The plain half (gate deleted, `crash seed=1-41 plain`, the plain mutants) stays Blocked on.
+- F3 (non-blocking): done in docs/mechanisms/refound.md (bench paragraph) and the A5 row below:
+  drive flushes per platform (APFS: F_FULLFSYNC; ext4: fsync + fdatasync + syncfs), and the
+  batched arm shares the journal's turns, not strata's flushes. A5 reruns at the landing head.
+- N1: the design's Marking row no longer promises a sweep of `rf.tmp` (the next marker write
+  truncates it); no code change.
+- N2: not fixed. A flush error after the marker's rename needs a faultfs flush-error case and a
+  fence or a removal; recorded as open in Next.
+- N3: noted in docs/mechanisms/refound.md beside close-cut (strata-close-flush-both-devices).
+
+New finding (adf86947): kill then power. A kill's restart that serves the target, then a power
+cut of the journal's drive (cut_serving end 1), fails in both modes at journal a2f10bf (probe
+94ff33, seed 1): full two disks journal cuts 72 and 75, one disk index cuts 91 and 94; plain also
+24 and 36; the restart refuses with "the journal holds no group under strata's durable head" and
+the target `lost` or `none`. A kill keeps bytes no sync reached; faultfs's `flush_device` settles
+only synced (staged or pushed) bytes, and journal's recovery reads the kill's unsynced record as
+durable and builds on it. The re-found is only where the sweep sees it. Moved behind the word
+`later` (out of ctest). Attribution, probe 261208-073236-710122: with ca78f4b1's group.hh (the
+flush before every unlink) `later` fails too: full mode the same 16 cuts (72, 75; 91, 94), plain
+12 FAIL + 4 BLOCKED at 72, 75, 91, 94. At the head plain fails at 24, 72 (two disks) and 36, 91,
+94 (one disk): cuts 24 and 36 fail only without the found-path flush, 75 only with it. Read: in
+cut 24 a kill before the marker, then the Serving-old second re-found completes in the restarted
+process and the later cut loses its unflushed tail (the target's turns after the found); the
+journal then reads the target `lost`, damage where a torn tail should be. The found-path flush
+masks that in this class; it does not fix the class (72/75/91/94 fail with it). Open, Blocked on.
 
 Session 2026-12-08 (fresh contributor, triage of the strata:9748b770 round). Commits (strata):
 32885ebf the bench's Linux sync seam, ca78f4b1 the plain sweep's gate (test, ctest, mechanism note).
