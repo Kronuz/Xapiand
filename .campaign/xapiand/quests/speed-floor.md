@@ -31,3 +31,5 @@ Harness fixes and a dry run on current master.
 
 One contributor: performance, strong tier, high effort. A dry run on master may start before cluster lands; the gate run is at the release candidate. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+- Lead (2026-12-08, dry run): A3's memory is the physical footprint on macOS (`phys_footprint`, as `footprint` reports it) and cgroup `memory.peak` on Linux, both arms measured the same way; RSS counts freed pages macOS still holds. Dry run (Xapiand:37f4fec42): indexing 2.75-3.79x and index bytes 0.51-0.75 meet; queries cross the margin on C-logs ranges and counts and C-wiki `and` and phrase; memory misses (footprint at load 149.5 MB vs 79.9 MB). The misses are fixed in quests `query-floor` and `memory-floor`; this quest stays the measurement.

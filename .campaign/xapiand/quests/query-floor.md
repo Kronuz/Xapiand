@@ -5,32 +5,28 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Every query class of speed-floor's harness meets D198 against v1.0.0-alpha.11 (p50 and p99 at most 0.8x), starting with the dry run's misses (speed-floor, Xapiand:37f4fec42): C-logs exact counts over ranges (1.11-1.59x slower), C-logs term_range searches (p50 1.63x), C-wiki `and` (p50 0.93-1.06) and phrase (p99 1.05). Release item (D198).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Counts compute no scores: a count's path never scores a match (suspect `src/engine/strata/search.cc:714-715`, 28% of count-scan samples); identical counts on every harness query, and a test that fails if a count scores.
+- A2 Range counts and range searches decode only what the range needs (suspect `src/multivalue/range.cc:397-418`, 52% of count-scan samples); identical results.
+- A3 The per-request unpacker buffer is reused, not freed per request (`src/server/search_views.h:166`; 32% `madvise`, 20% free on sub-millisecond queries), if the profile still shows it after A1-A2.
+- A4 Before and after per class, on speed-floor's driver under `strict` (one `exclusive` run for the final table), five rounds, in `docs/perf/query-floor.md`, losses stated: every class at most 0.8x X at p50 and p99 on macOS.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+No format, wire or API change; results stay identical.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+D198. Profile first, one change at a time, an A/A beside each A/B; stop at the margin or the third loser in a row and report.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Each change with its identity test once it is measured.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+One contributor: performance, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
