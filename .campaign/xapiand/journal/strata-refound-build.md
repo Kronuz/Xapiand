@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261207-103713-66fa28 261207-103719-6940c3 261207-103725-c4732b 261207-103750-fd982e 261207-103756-cc5824 261207-103802-10c179 261207-103808-6dec5b 261207-103813-371363 261207-103820-112fb5 261207-103828-e4cd14 261207-103839-9ff587 261207-103847-0c7491 261207-103855-926c47 261207-103904-83bb73 (round at strata:9748b770); A1 plain power rows blocked on Detent (Blocked on, 2026-12-07)
+State: ready for review (round at strata:ca78f4b1: Linux bench fix, plain-sweep gate); A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,6 +69,55 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
   Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
 
 ## Doing
+
+Session 2026-12-08 (fresh contributor, triage of the strata:9748b770 round). Commits (strata):
+32885ebf the bench's Linux sync seam, ca78f4b1 the plain sweep's gate (test, ctest, mechanism note).
+
+Triage at strata:9748b770:
+1. build-test 261207-103904-83bb73 (exit 8): one test, `group_refound_crash_plain` (crash plain,
+   seed 1, 20 configurations). CI 47892324730's macOS arm64, macOS x86_64 and FreeBSD rows fail
+   the same test with the same 30 FAIL lines (deterministic; the local log is a tail of them).
+   Two classes, both the journal's, neither this quest's:
+   - 26 "the journal holds no group under strata's durable head P_H = 7", all `[marker 1, old id
+     status 3 incarnation 0, target status 3]`, all equal ids: two power equal (none, quorum)
+     journal cuts 47-50 and index cut 19; two power equal split journal cuts 34, 35, 40, 46, 48,
+     52; one power equal none index cuts 55-58. Status 3 is `GroupStatus::lost` with incarnation 0:
+     the slot's table shard torn, the same id deleted and founded in it. Mechanism: journal's
+     table commits (close, delete, found) rename `.pending` with no ordering point in plain mode,
+     so the drive keeps the rename over lost bytes (journal:c49ac00's message: "a power cut after a
+     close ... tore the shard and lost every group of its slot").
+   - 4 "artifact metadata read made invalid progress", `[marker 0, old id status 1 incarnation 1]`:
+     the split rows (only the journal's drive loses its cache), journal cut 25 of 77, both ids and
+     ack levels. The marker is not yet written; the old group is stored and its reopen reads a
+     checkpoint artifact whose header returns 0 bytes (journal artifact.h:415, `count == 0`): the
+     record naming the artifact reached the platter, the artifact's bytes did not. strata writes no
+     journal artifact (consensus's checkpoint stages them through journal's TurnDriver); the
+     ordering is journal's (journal:08d2242 "Order a checkpoint publication's artifacts ahead of
+     its record ... strata's sweep: 748").
+   Proof that both are the journal's: Detent's job 261207-181251-321206 ran this exact strata
+   commit (9748b770) with only journal moved to 8ffd0ea (`--ref`), `crash seed=1-41 plain`: "820
+   cases: ok", 0 FAIL lines, 0 "holds no group" (read from its log). Same strata code, journal
+   alone changed, every plain row passes, including the 30 above.
+2. CI 47892324730: linux-asan-ubsan, linux-tsan, linux-x86_64-gcc, linux-x86_64-clang and
+   linux-arm64-gcc never reached a test: `bench/refound/refound_cost.cc:81` called completion's
+   Linux `replace_sync_calls` with two arguments (it takes fsync, fdatasync, writeback, syncfs).
+   No sanitizer finding. This quest's (the bench is C6's, strata:c7bf2221); fixed at
+   strata:32885ebf (fdatasync a sync, syncfs the device flush, the writeback hint uncounted).
+   It also explains the ext4 build's hidden failure (Findings, "ext4 jobs"): the VM is Linux.
+   No fails-without job can show it on this macOS host (the call compiles here); CI's five Linux
+   rows at the new head and the ext4 VM build are its evidence.
+3. A5: the queued ext4 jobs (261206-234008-804588 build, -234011-81fc3e, -234023-ca342b,
+   -234025-685835, -234027-d120e7 runs) are at strata:7ab89b68, whose bench does not compile on
+   Linux: invalid, so rerun at the head (the rerun cancels them). They sat queued ~1.5 days,
+   exclusive and starved. The APFS four (261202-071937-4f5002, -071942-4fdb74, -071947-07a404,
+   -071953-06310f) ran strata:7a820055, before strata:9748b770's extra index flush: rerun.
+4. The gate (strata:ca78f4b1): a plain power cut whose restart meets the journal's own torn
+   records (an id `lost` in the host table, or "artifact" in the open's error) prints `BLOCKED on
+   journal-record-order [...]` with the same detail the FAIL line had and counts apart; the run
+   exits 77 (ctest SKIP_RETURN_CODE: "skipped") only when those are its only failures, and 1 on
+   any other. Narrow on purpose: "faultfs open: No such file" (the missing artifact, 704 of the
+   41-seed sweep at a2f10bf, none at seed 1) still FAILs, since it cannot tell the journal's
+   directory from the index's. The gate goes at the pin bump (Next 2).
 
 Session 2026-12-07 (after the reset). Commits (strata): 56346aa7 main merged (close mode; group.hh
 auto-merged, the re-found's close keeps `Close::now`; 31 group ctests pass locally), fef3766d
@@ -175,13 +224,15 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read the round's jobs (State); a mutant counts only if it built. Record verdicts in Evidence.
-2. Once Detent's journal orders the close's commit and the checkpoint artifact's publication
-   (Blocked on), bump journal, run `crash seed=1-41 plain power` (and `split`) locally, then the
-   four plain mutants (close-unbarriered, close-flush-early, unlink-unbarriered, marker-unsynced)
-   on a passing plain row; register `close-cut` in ctest then.
-3. A5: the APFS numbers predate strata:9748b770's extra index flush per close checkpoint; rerun the
-   four exclusive APFS jobs at the round's head with the ext4 ones (lead: the ext4 jobs stand).
+1. Read the round's jobs (State): CI at the head (the Linux rows must build and pass), build-test,
+   the gate probe (30 BLOCKED, 0 FAIL, exit 77), the reruns. Record verdicts in Evidence.
+2. Once journal-record-order lands on journal main (Blocked on): bump journal to it (check
+   consensus's own journal pin first), delete the gate (ca78f4b1's test and ctest lines), run
+   `crash seed=1-41 plain` as A1's plain evidence, then the four plain mutants (close-unbarriered,
+   close-flush-early, unlink-unbarriered, marker-unsynced) on a passing plain row.
+3. `close-cut` stays out of ctest: at journal 8ffd0ea it still fails 7 of 128 ("close cut, two
+   disk, a write", index older or journal older), a plain `group::close` that flushes neither
+   device; Detent proposes it as strata-close-flush-both-devices (Blocked on).
 4. Hunt row "process-history dependence" (msg-684 (1)) not examined.
 
 ## Findings
@@ -258,7 +309,23 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Blocked on
 
-Detent (2026-12-07, msg-684's measurements, Doing): A1's plain power rows need two journal
+A1 (2026-12-08): its plain power rows cannot pass at journal a2f10bf, and no strata change
+reaches them (Doing 2026-12-08, 1). Blocked on Detent's quest journal-record-order (repository
+Kronuz/journal, branch quest/detent/journal-record-order, code at journal:8ffd0ea, docs head
+journal:10168c3; its journal says "ready to land but A3", waiting on campaign-v3 crediting strata
+job 261207-181251-321206). What unblocks: it lands on journal main; then strata pins that journal
+(Next 2), removes the gate, and A1's plain sweep and four plain mutants run. Lead: set `after` on
+journal-record-order. Until then build-test and CI pass with `group_refound_crash_plain` reported
+skipped (30 BLOCKED cuts at seed 1), not A1.
+
+Lead's to create (Detent's proposal, its journal "Proposed follow-up quest"):
+strata-close-flush-both-devices. A plain `group::close` that checkpoints a new artifact flushes
+neither device, so a two-disk power cut leaves index and journal a checkpoint apart (`close-cut
+16` at journal 8ffd0ea: 7 FAIL, job 261207-181256-760a42; 30 FAIL at main 518a209, job
+261207-233339-dc5dd0). Not the re-found (its close flushes around the commits); outside this
+quest's file set (group.hh's close is shared, docs/mechanisms/group-close.md).
+
+Earlier (2026-12-07, msg-684's measurements, Doing): A1's plain power rows need two journal
 changes; strata cannot order another library's writes.
 1. The close's table commit kept whole under a plain power cut: `close_into_table` commits with
    `Order::none`, so a cut keeps `.pending`'s rename over bytes the drive lost and the slot's
@@ -416,6 +483,14 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   marker (strata:7d5118b3).
 
 ## Rulings I made
+
+- The plain sweep's gate (strata:ca78f4b1) is a ctest skip, not a removed row: every cut still
+  runs and prints, and the gate classifies only the journal's own evidence (an id `lost`, an
+  "artifact" error) under plain power cuts. A1 is not credited by it; the gate goes at the pin.
+- The bench counts Linux's fdatasync as a file sync and syncfs as the device flush; the writeback
+  hint (sync_file_range WRITE) is not a sync and keeps completion's default.
+- build-test at the head is verified without `--for A1`: with the plain rows skipped it proves
+  the suite, not A1.
 
 - The index's flush after the close's strata commit (D3's new row) is inside the quest's "full
   device flushes in every mode"; design D3 and the mechanism note say it. No journal flush is
