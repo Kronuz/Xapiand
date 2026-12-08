@@ -25,9 +25,14 @@
 #include <algorithm>  // for std::max
 #include <chrono>     // for std::chrono::seconds
 #include <future>     // for std::promise
+#include <memory>     // for std::make_shared
+#include <tuple>      // for std::tuple
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
+
+#include "cluster/replica_calls.h"  // for ReplicaCalls
 
 #include "task_asio.hh"  // for task::await_asio
 
@@ -125,12 +130,14 @@ ShardMap::changed(std::uint64_t)
 	++generation_;
 	cache_.clear();
 	lru_.clear();
+	placed_.clear();
 }
 
 
 void
 ShardMap::forget(const std::string& index) const
 {
+	placed_.erase(index);
 	if (const auto it = cache_.find(index); it != cache_.end()) {
 		++generation_;
 		lru_.erase(it->second);
@@ -308,7 +315,7 @@ read_of(const std::optional<rpc::PlacementAnswer>& a)
 	return {Outcome::present, a->root_index, std::move(r)};
 }
 
-// Per shard of `record`, what `self` founds of it: group 0 where the record names it no voter.
+// Per shard of `record`, what `self` founds of it, and the shard's voters: group 0 where the record names it no voter.
 std::vector<Founding>
 foundings_of(const sp::namespace_record& record, NodeId self)
 {
@@ -324,9 +331,6 @@ foundings_of(const sp::namespace_record& record, NodeId self)
 			if (m.role == sp::role::voter) {
 				f.voters.push_back(m.node);
 			}
-		}
-		if (!f.group) {
-			f.voters.clear();
 		}
 		out.push_back(std::move(f));
 	}
@@ -487,6 +491,188 @@ ShardMap::indexes(std::string_view prefix) const
 		self->lookup({rpc::PlacementRequest::Op::paths, std::move(prefix), 0, 0},
 					 [done = std::move(done)](Answer a) mutable { done(a ? std::move(a->paths) : std::vector<std::string>{}); });
 	});
+}
+
+
+void
+ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::size_t nodes, ReplicaCalls* local,
+				rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
+{
+	asio::post(home_, [this, index = std::move(index), shards, rf, nodes, local, deadline, done = std::move(done)]() mutable {
+		if (placed_.contains(index)) {
+			done({Placement::Outcome::placed, {}});
+			return;
+		}
+		// Step 1: the record, read first so an existing one answers itself whatever the settings.
+		lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+			   [this, index, shards, rf, nodes, local, deadline, done = std::move(done)](Answer a) mutable {
+				   const auto read = read_of(a);
+				   if (read.outcome == membership::RootRead::Outcome::present) {
+					   found_all(std::move(index), *read.record, read.index, local, deadline, std::move(done));
+					   return;
+				   }
+				   if (read.outcome == membership::RootRead::Outcome::unknown) {
+					   done({Placement::Outcome::unknown, "the root did not answer for index " + index});
+					   return;
+				   }
+				   // Placement puts each shard's copies on distinct nodes: more copies than nodes is refused, not shorted.
+				   if (rf > nodes) {
+					   done({Placement::Outcome::refused, "number_of_replicas: index " + index + " asks " + std::to_string(rf) +
+															  " copies, more than the cluster's " + std::to_string(nodes) + " nodes"});
+					   return;
+				   }
+				   lookup({rpc::PlacementRequest::Op::create, index, shards, rf},
+						  [this, index, local, deadline, done = std::move(done)](Answer created) mutable {
+							  if (!decoded(created)) {
+								  done({Placement::Outcome::unknown, "the root did not record index " + index});
+								  return;
+							  }
+							  // Read back for the root index a founder reads at or past (R1).
+							  lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+									 [this, index, local, deadline, done = std::move(done)](Answer a) mutable {
+										 const auto read = read_of(a);
+										 if (read.outcome != membership::RootRead::Outcome::present) {
+											 done({Placement::Outcome::unknown, "the root did not answer for index " + index});
+											 return;
+										 }
+										 found_all(std::move(index), *read.record, read.index, local, deadline, std::move(done));
+									 });
+						  });
+			   });
+	});
+}
+
+
+void
+ShardMap::found_all(std::string index, const sp::namespace_record& record, std::uint64_t root_index, ReplicaCalls* local,
+					rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
+{
+	struct Founds {
+		std::string index;
+		std::function<void(Placement)> done;
+		std::vector<std::size_t> oks, voters;  // per shard
+		std::size_t pending = 0;
+		bool all = true;
+	};
+	auto state = std::make_shared<Founds>();
+	state->index = std::move(index);
+	state->done = std::move(done);
+	const auto n = record.shards.size();
+	state->oks.assign(n, 0);
+	state->voters.assign(n, 0);
+	std::vector<std::tuple<std::size_t, NodeId, rpc::FoundRequest>> calls;
+	for (std::size_t s = 0; s != n; ++s) {
+		const auto& shard = record.shards[s];
+		// A one-shard index is its plain path; shard s of more is `.__<s+1>`.
+		auto path = n == 1 ? state->index : state->index + "/.__" + std::to_string(s + 1);
+		for (const auto& m : shard.members) {
+			if (m.role == sp::role::voter) {
+				++state->voters[s];
+				calls.emplace_back(s, m.node, rpc::FoundRequest{path, shard.group, shard.incarnation, root_index});
+			}
+		}
+	}
+	const auto finish = [this, state] {
+		bool quorum = true;
+		for (std::size_t s = 0; s != state->oks.size(); ++s) {
+			quorum = quorum && state->oks[s] * 2 > state->voters[s];
+		}
+		if (quorum && state->all) {
+			if (placed_.size() >= capacity_) {
+				placed_.clear();  // a miss calls the founders again, each answering ok at once
+			}
+			placed_.insert(state->index);
+		}
+		state->done(quorum ? Placement{Placement::Outcome::placed, {}}
+						   : Placement{Placement::Outcome::unfounded, "index " + state->index + ": a shard's founders did not answer in time; the record stays and a retry founds the rest"});
+	};
+	state->pending = calls.size();
+	if (calls.empty()) {
+		finish();
+		return;
+	}
+	const std::function<void(std::size_t, bool)> answered = [state, finish](std::size_t s, bool ok) {
+		if (ok) {
+			++state->oks[s];
+		} else {
+			state->all = false;
+		}
+		if (--state->pending == 0) {
+			finish();
+		}
+	};
+	auto locals = std::make_shared<std::vector<std::pair<std::size_t, rpc::FoundRequest>>>();
+	for (auto& [s, node, request] : calls) {
+		if (node == self_) {
+			locals->emplace_back(s, std::move(request));
+			continue;
+		}
+		found_at(node, std::move(request), local, deadline, std::chrono::milliseconds(100), [answered, s = s](bool ok) { answered(s, ok); });
+	}
+	found_here(std::move(locals), 0, local, deadline, answered);
+}
+
+
+void
+ShardMap::found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::FoundRequest>>> calls, std::size_t i,
+					 ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(std::size_t, bool)> answered) const
+{
+	if (i == calls->size()) {
+		return;
+	}
+	auto [s, request] = (*calls)[i];
+	found_at(self_, std::move(request), local, deadline, std::chrono::milliseconds(100),
+			 [this, calls, i, local, deadline, answered, s = s](bool ok) {
+				 answered(s, ok);
+				 found_here(calls, i + 1, local, deadline, answered);
+			 });
+}
+
+
+void
+ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, rpc::Clock::time_point deadline,
+				   std::chrono::milliseconds backoff, std::function<void(bool)> answered) const
+{
+	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the deadline.
+	auto heard = [this, node, request, local, deadline, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		asio::post(home_, [this, node, request, local, deadline, backoff, answered, outcome]() mutable {
+			if (outcome == rpc::ReplicaAnswer::Outcome::ok) {
+				answered(true);
+				return;
+			}
+			if (rpc::Clock::now() + backoff >= deadline) {
+				answered(false);
+				return;
+			}
+			auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
+			timer->async_wait([this, timer, node, request = std::move(request), local, deadline, backoff, answered = std::move(answered)](const std::error_code&) mutable {
+				found_at(node, std::move(request), local, deadline, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(answered));
+			});
+		});
+	};
+	if (node == self_) {
+		if (local == nullptr) {
+			heard(std::nullopt);
+			return;
+		}
+		local->found(std::move(request), std::move(heard));
+		return;
+	}
+	if (remote_.client == nullptr) {
+		heard(std::nullopt);
+		return;
+	}
+	remote_.client->unary(node, rpc::Method::found, request.encode(), {}, deadline,
+						  [heard = std::move(heard)](std::optional<rpc::Failure> failure, rpc::Reply reply) {
+							  std::optional<rpc::ReplicaAnswer::Outcome> outcome;
+							  if (!failure) {
+								  try {
+									  outcome = rpc::ReplicaAnswer::decode(reply.envelope).outcome;
+								  } catch (const rpc::Malformed&) {
+								  }
+							  }
+							  heard(outcome);
+						  });
 }
 
 }  // namespace cluster

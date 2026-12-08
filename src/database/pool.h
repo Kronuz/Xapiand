@@ -85,6 +85,10 @@ struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
 class ReplicaList;
+
+// Whether an index is the node's own: a segment starts with `.`. The root holds no record of it, and no pattern lists it.
+bool node_local(std::string_view index);
+
 class ChunkedUpload;
 struct CommandWrite;
 

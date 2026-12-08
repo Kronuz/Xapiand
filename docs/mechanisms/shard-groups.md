@@ -108,6 +108,23 @@ root group reopens, and the installs. `tests/cluster/test_cluster_node.cc placem
 (`cluster_server_placement`): four `cluster::Node`s over TLS read what the root leader reads after a create
 from a non-root node, a record replaced at the root, a join, a leave and the root's restart.
 
+### The create's coordinator
+
+Every writable endpoint resolve of a cluster index (`XapiandManager::resolve_index_endpoints_impl`)
+runs `ShardMap::place` with the index's resolved settings: the root's record is read, created with
+`number_of_shards` and `number_of_replicas + 1` when absent (more copies than nodes is a 400), and
+`found` is called at each voter of each shard, this node's through its own `found_replica`, shard by
+shard, the others' by RPC in parallel, each retried until a 10 s deadline. Every shard needs a quorum
+of `ok`, else 503 and the record stays: the next write calls the founders again, and each that founded
+answers `ok` at once. An index whose every voter answered is remembered on the home loop, so later
+writes make no root call. The open's found then takes shard N from the record's shard N-1 and refuses
+(503) a shard placed on other nodes until writes route there. The table:
+[join-leave.md](../design/shard-group-host/join-leave.md), "Where the coordinator runs".
+
+Tests: `cluster_process_placement` (tests/cluster/test_cluster_process.py): three nodes, explicit
+5 shards at 1 replica and implicit defaults placed, 4 copies on 3 nodes refused, two concurrent
+creates, and a founder down past the deadline.
+
 ## Write routing
 
 `cluster::route_write` runs on the node that received the write (D8). It asks one node, then at most one more:

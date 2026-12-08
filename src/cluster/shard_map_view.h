@@ -32,6 +32,7 @@
 #include <array>        // for std::array
 #include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint64_t
+#include <functional>   // for std::function
 #include <map>          // for std::map
 #include <optional>     // for std::optional
 #include <set>          // for std::set
@@ -99,9 +100,23 @@ struct RecordRead {
 	bool operator==(const RecordRead&) const = default;
 };
 
+// The create's coordinator's answer (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): every
+// shard has a quorum of founders; the replica count is more than the cluster's nodes (nothing recorded); the root did
+// not answer (nothing recorded); or a shard's founders did not answer by the deadline (the record stays).
+struct Placement {
+	enum class Outcome : std::uint8_t { placed = 0, refused, unknown, unfounded };
+	Outcome outcome = Outcome::unknown;
+	std::string reason;
+};
+
 class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
+	// The create's coordinator: records `index` with `shards` at `rf` unless it is recorded (a record answers itself),
+	// then calls `found` at each voter of each shard; `done` runs on another thread. Without a cluster, nothing is placed.
+	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, std::function<void(Placement)> done) {
+		done({Placement::Outcome::placed, {}});
+	}
 	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node
 	// founds of it.
 	virtual std::optional<std::vector<Founding>> record_index(const std::string& index) = 0;

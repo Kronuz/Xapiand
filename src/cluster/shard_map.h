@@ -33,9 +33,12 @@
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
 #include <list>        // for std::list
+#include <memory>      // for std::shared_ptr
 #include <optional>    // for std::optional
 #include <string>      // for std::string
 #include <unordered_map>  // for std::unordered_map
+#include <unordered_set>  // for std::unordered_set
+#include <utility>     // for std::pair
 #include <vector>      // for std::vector
 
 #include <asio/any_io_executor.hpp>
@@ -47,6 +50,8 @@
 #include "strata/placement/records.hh"   // for strata::placement::namespace_record, shard
 
 namespace cluster {
+
+class ReplicaCalls;
 
 // A namespace record's shards as search and routing read them: the data members, witnesses left
 // out, the preferred leader first.
@@ -115,6 +120,13 @@ public:
 
 	// Home loop: the root epoch moved, so every cached record may be stale.
 	void changed(std::uint64_t epoch);
+	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
+	// thread: an index placed here before answers at once; else the root's record is read, created with `shards` at
+	// `rf` when absent (refused when `rf` exceeds `nodes`), and `found` called at each voter of each shard (`local`
+	// for this node), retried until `deadline`. `done` runs on the home loop.
+	void place(std::string index, std::size_t shards, std::uint32_t rf, std::size_t nodes, ReplicaCalls* local,
+			   rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
+
 	// Home loop: a redirect, an unknown group or an incarnation mismatch named `index` stale.
 	void forget(const std::string& index) const;
 	// Home loop: the records cached.
@@ -134,6 +146,16 @@ private:
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
 	Answer blocking(rpc::PlacementRequest request) const;
+	// Home loop, the coordinator's step 2: `found` at every voter of `record`'s shards, read at `root_index`.
+	void found_all(std::string index, const strata::placement::namespace_record& record, std::uint64_t root_index,
+				   ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
+	// Home loop: this node's founds of `calls` from `i` on, one after another in shard order, so a crash leaves the
+	// shards before it whole; `answered(shard, ok)` for each.
+	void found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::FoundRequest>>> calls, std::size_t i,
+					ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(std::size_t, bool)> answered) const;
+	// Home loop: one voter's `found`, retried with backoff until `deadline`; `answered(ok)` on the home loop.
+	void found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, rpc::Clock::time_point deadline,
+				  std::chrono::milliseconds backoff, std::function<void(bool)> answered) const;
 
 	membership::RootRecords* root_;
 	NodeId self_;
@@ -145,6 +167,7 @@ private:
 	mutable std::list<std::pair<std::string, strata::placement::namespace_record>> lru_;
 	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
 	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
+	mutable std::unordered_set<std::string> placed_;  // the home loop's: indexes whose every voter founded here
 };
 
 }  // namespace cluster

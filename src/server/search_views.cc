@@ -3538,6 +3538,9 @@ SearchService::on_error(std::exception_ptr error, const http::Request& hreq, htt
 		current_version = exc.current_version;
 	} catch (...) { }
 	if (request.response_status == static_cast<http_status>(0)) {
+		if (http_errors.error_code == HTTP_STATUS_SERVICE_UNAVAILABLE && request.retry_after == 0) {
+			request.retry_after = 1;   // every 503 is a try-again: no root answer, no quorum, an unplaced shard
+		}
 		write_status_response(request, http_errors.error_code, http_errors.error, current_version);
 	} else {
 		// A response was already emitted before the error; the writer is one-shot,

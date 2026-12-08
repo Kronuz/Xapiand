@@ -37,6 +37,7 @@
 
 #include <unistd.h>  // for geteuid, chdir
 
+#include <asio/post.hpp>
 #include <openssl/ssl.h>
 
 #include "cluster/control.h"   // for ControlSocket
@@ -513,6 +514,23 @@ struct Server::Impl {
 		}
 		bool drop_index(const std::string& index) override {
 			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
+		}
+		void place_index(std::string index, std::size_t shards, std::uint32_t rf, std::function<void(Placement)> done) override {
+			// Called on a request's path, maybe a loop: a node being replaced answers unknown (503) at once.
+			std::shared_lock hold(i.swap, std::try_to_lock);
+			Node* node = hold.owns_lock() && i.cluster && i.cluster->running() ? i.cluster.get() : nullptr;
+			if (node == nullptr) {
+				if (hold.owns_lock()) {
+					hold.unlock();
+				}
+				done({Placement::Outcome::unknown, "the cluster's node is starting or being replaced"});
+				return;
+			}
+			// The directory is the home loop's; a node counts itself before its first directory applies.
+			asio::post(node->groups()->io(0), [node, local = i.replicas.load(), index = std::move(index), shards, rf, done = std::move(done)]() mutable {
+				const auto nodes = std::max<std::size_t>(node->membership().directory().size(), 1);
+				node->shard_map().place(std::move(index), shards, rf, nodes, local, rpc::Clock::now() + ShardMap::wait, std::move(done));
+			});
 		}
 		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
 			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit); });

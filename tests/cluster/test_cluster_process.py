@@ -50,6 +50,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -1589,6 +1590,184 @@ def test_root_layout(binary: str, root: Path) -> None:
     refused_layout(binary, root, "old", "the root at group 1")
 
 
+def http_put(port: int, path: str, body: str, timeout: float = 30.0) -> tuple[int, str, str]:
+    """PUT `body` as JSON: the status, the Retry-After header ("" for none) and the body."""
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", data=body.encode(), method="PUT", headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as r:
+            return r.status, r.headers.get("Retry-After") or "", r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Retry-After") or "", e.read().decode(errors="replace")
+
+
+# A group marker (src/database/shard_group.cc encode_marker): magic, version, state, role, cluster id, group,
+# incarnation, member, the founders' voters, crc32c.
+Marker = tuple[bytes, int, int, int, tuple[int, ...]]  # cluster, group, incarnation, member, voters
+
+
+def read_marker(path: Path) -> Marker | None:
+    try:
+        b = path.read_bytes()
+    except OSError:
+        return None
+    if len(b) < 52 or b[:4] != b"XGRP":
+        return None
+    cluster = b[7:23]
+    group, incarnation, member = struct.unpack(">QQQ", b[23:47])
+    n = b[47]
+    voters = struct.unpack(f">{n}Q", b[48 : 48 + 8 * n])
+    return cluster, group, incarnation, member, tuple(sorted(voters))
+
+
+def shard_markers(nodes: list[Process], index: str) -> dict[str, dict[str, Marker]]:
+    """Per shard directory of `index` on any node (`.__N`), each node's marker there."""
+    out: dict[str, dict[str, Marker]] = {}
+    for p in nodes:
+        base = p.data / index
+        for d in sorted(base.glob(".__*")) if base.is_dir() else []:
+            m = read_marker(d / "group")
+            if m is not None:
+                out.setdefault(d.name, {})[p.name] = m
+    return out
+
+
+def placed_as(markers: dict[str, dict[str, Marker]], shards: int, copies: int, cluster: bytes) -> str:
+    """Empty when every shard `.__1`..`.__<shards>` is one root group (no LOCAL bit, the cluster's id) founded on
+    exactly `copies` nodes, each naming the same voters, which are those nodes; else what differs."""
+    wanted = {f".__{k}" for k in range(1, shards + 1)}
+    if set(markers) != wanted:
+        return f"shards {sorted(markers)} (wanted {sorted(wanted)})"
+    groups: set[int] = set()
+    for shard, held in sorted(markers.items()):
+        views = {(c, g, i, v) for c, g, i, _, v in held.values()}
+        members = tuple(sorted(m for _, _, _, m, _ in held.values()))
+        if len(held) != copies or len(views) != 1:
+            return f"{shard}: {len(held)} copies, {len(views)} groups ({held})"
+        c, g, _, v = next(iter(views))
+        if c != cluster or g >> 63 or v != members:
+            return f"{shard}: cluster {c.hex()}, group {g:016x}, voters {v}, holders {members}"
+        groups.add(g)
+    return "" if len(groups) == shards else f"{len(groups)} groups for {shards} shards"
+
+
+def test_placement(binary: str, root: Path) -> None:
+    """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
+    root group founded on its voters; concurrent creates and one whose founder is down record it once."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+
+    def joiner(name: str, token: str | None, http: int | None = None) -> Process:
+        return Process(
+            binary,
+            root,
+            name,
+            ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+            token=token,
+            http=http,
+        )
+
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else b""
+        token = one.create("--uses", "2")
+        nodes += [joiner("node2", token), joiner("node3", token)]
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        def settled(index: str, shards: int, copies: int) -> str:
+            why = [""]
+
+            def done() -> bool:
+                why[0] = placed_as(shard_markers(nodes, index), shards, copies, cluster)
+                return why[0] == ""
+
+            until(done, 15.0, 0.25)
+            return why[0]
+
+        # Explicit settings: 5 shards at 1 replica, each a group on 2 of the 3 nodes. A shard none of node1's is
+        # refused there with 503 until writes route (R-P1), so either answer is the create's.
+        explicit = '{"_settings":{"number_of_shards":5,"number_of_replicas":1}}'
+        status, retry, body = http_put(one.http, "/explicit/", explicit)
+        check(
+            status in (200, 201, 204) or (status == 503 and retry != ""),
+            f"PUT /explicit/ answers {status} ({body[:200]})",
+        )
+        why = settled("explicit", 5, 2)
+        check(why == "", f"explicit: every shard of 5 a root group on 2 nodes, the cluster's id: {why}")
+        status, retry, body = http_put(one.http, "/explicit/doc", '{"x": 1}')
+        check(
+            status in (200, 201, 204) or (status == 503 and retry != ""),
+            f"PUT /explicit/doc answers {status} ({body[:200]})",
+        )
+        check(settled("explicit", 5, 2) == "", "explicit: a write keeps the settings' placement, not the defaults")
+
+        # Implicit: the first write's defaults, 5 shards at 0 replicas: each shard on one node.
+        status, retry, body = http_put(one.http, "/implicit/doc", '{"x": 1}')
+        check(
+            status in (200, 201, 204) or (status == 503 and retry != ""),
+            f"PUT /implicit/doc answers {status} ({body[:200]})",
+        )
+        why = settled("implicit", 5, 1)
+        check(why == "", f"implicit: the defaults placed, every shard a root group on 1 node: {why}")
+
+        # More copies than nodes: refused, nothing recorded or founded.
+        status, _, body = http_put(one.http, "/toomany/", '{"_settings":{"number_of_shards":2,"number_of_replicas":3}}')
+        check(
+            status == 400 and "number_of_replicas" in body,
+            f"4 copies on 3 nodes answer 400 naming number_of_replicas ({status}: {body[:200]})",
+        )
+        check(shard_markers(nodes, "toomany") == {}, "the refused create founded nothing")
+
+        # Two first writes at once, at two nodes: one record, one group per shard, founded once per voter.
+        answers: list[int] = []
+
+        def put(port: int) -> None:
+            answers.append(http_put(port, "/together/", explicit)[0])
+
+        threads = [threading.Thread(target=put, args=(p.http,)) for p in nodes[:2]]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        why = settled("together", 5, 2)
+        check(why == "", f"concurrent creates: one group per shard on its 2 voters ({answers}): {why}")
+
+        # A founder down past the deadline: 503 with Retry-After, the record stays; the next write founds the rest
+        # with the same groups, and the founders already done keep their markers as they were.
+        down = nodes[2]
+        check(down.stop() == 0, f"{down.name} stops")
+        status, retry, body = http_put(one.http, "/partial/", explicit, timeout=60.0)
+        before = shard_markers(nodes, "partial")
+        if status == 503:
+            check(retry != "", "the unfounded create's 503 carries Retry-After")
+        else:
+            check(
+                all(down.name not in held for held in before.values()),
+                f"a create placed nowhere on {down.name} answers {status}",
+            )
+        nodes[2] = joiner(down.name, None, http=down.http)
+        check(nodes[2].ready(), f"{down.name} restarts")
+
+        def retried() -> bool:
+            http_put(one.http, "/partial/", explicit)  # each write's step 2 founds what is missing
+            return placed_as(shard_markers(nodes, "partial"), 5, 2, cluster) == ""
+
+        check(until(retried, 60.0, 1.0), f"a retried create founded the rest: {settled('partial', 5, 2)}")
+        after = shard_markers(nodes, "partial")
+        kept = all(
+            after.get(shard, {}).get(name) == marker for shard, held in before.items() for name, marker in held.items()
+        )
+        check(kept, "the founders done before the deadline keep their markers: no second record, no second found")
+    finally:
+        for node in nodes:
+            node.stop()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -1609,6 +1788,7 @@ def main() -> int:
         "cold_lagging": test_cold_lagging,
         "journal_layout": test_journal_layout,
         "root_layout": test_root_layout,
+        "placement": test_placement,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

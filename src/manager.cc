@@ -1474,7 +1474,28 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
-	return index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	const auto index = std::string(unsharded_path(endpoint.path).first);
+	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	auto* records = database_pool ? database_pool->records() : nullptr;
+	if (writable && records != nullptr && !node_local(index)) {
+		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
+		// root records the index with the settings just resolved, unless recorded, and each shard's voters found it.
+		const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
+			records->place_index(index, resolved.num_shards, static_cast<std::uint32_t>(resolved.num_replicas_plus_master),
+								 [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
+		});
+		switch (placed.outcome) {
+			case cluster::Placement::Outcome::placed:
+				break;
+			case cluster::Placement::Outcome::refused:
+				THROW(ClientError, "{}", placed.reason);
+			case cluster::Placement::Outcome::unknown:
+			case cluster::Placement::Outcome::unfounded:
+				throw engine::Error(engine::errc::not_available, placed.reason);
+		}
+	}
+	co_return endpoints;
 }
 
 

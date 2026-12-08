@@ -621,6 +621,9 @@ shard_of(std::string_view path)
 	return n;
 }
 
+}  // namespace
+
+
 // Whether an index is the node's own: a segment starts with `.`. The root holds no record of it, and no pattern lists it.
 bool
 node_local(std::string_view index)
@@ -634,6 +637,9 @@ node_local(std::string_view index)
 	}
 	return false;
 }
+
+
+namespace {
 
 // The path lexically normal, absolute when `like` is, without a trailing separator.
 std::filesystem::path
@@ -1029,14 +1035,19 @@ DatabasePool::found(const std::string& path)
 		if (create_step) {
 			create_step("recorded", path);
 		}
+		// `.__N` is the record's shard N-1; a plain index its shard 0.
 		const auto shard = shard_of(path);
-		if (shard < foundings->size() && (*foundings)[shard].group != 0) {
-			const auto& f = (*foundings)[shard];
+		const auto at = shard == 0 ? 0 : shard - 1;
+		if (at < foundings->size() && (*foundings)[at].group != 0) {
+			const auto& f = (*foundings)[at];
 			marker.cluster = f.cluster;
 			marker.group = f.group;
 			marker.incarnation = f.incarnation;
 			marker.member = f.member;
 			marker.voters = f.voters;
+		} else if (at < foundings->size() && !(*foundings)[at].voters.empty()) {
+			// Placed on other nodes: a LOCAL group here would be data no other node knows (R-P1).
+			throw engine::Error(engine::errc::not_available, "The root placed " + repr(path) + " on other nodes, and writes are not routed to them yet: it is not created here");
 		}
 	}
 	// A group no record names is this node's alone: an id placement never gives, drawn again while the host holds it
@@ -1227,12 +1238,16 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 			return;
 		}
 		const auto shard = shard_of(path);
-		if (read.outcome == cluster::RecordRead::Outcome::absent || shard >= read.shards.size() || read.shards[shard].group != group ||
-			read.shards[shard].incarnation != incarnation) {
+		const auto at = shard == 0 ? 0 : shard - 1;   // `.__N` is the record's shard N-1
+		if (read.outcome == cluster::RecordRead::Outcome::absent || at >= read.shards.size() || read.shards[at].group != group ||
+			read.shards[at].incarnation != incarnation) {
 			answer = FoundAnswer::record;
 			return;
 		}
-		const auto& f = read.shards[shard];
+		if (create_step) {
+			create_step("recorded", path);   // the coordinator's record precedes every step, as the open's found's does
+		}
+		const auto& f = read.shards[at];
 		GroupMarker marker;
 		marker.cluster = f.cluster;
 		marker.group = f.group;
