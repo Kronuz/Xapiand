@@ -9366,6 +9366,21 @@
         "todo": "0f300132"
       },
       "text": "to do, critical path first:\ntodo: review strata-index-attributes (its journal says ready for review; then launch its correctness review; new): `campaign set strata-index-attributes status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T05:04:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T05:04:32",
+      "by": "campaign",
+      "closed": "clean-close is done and idle by design: A1-A4 met, reviewed; it lands after cluster, whose CI fixes and placement/routing rounds are in flight. Nothing to resume until cluster lands.",
+      "id": "msg-724",
+      "settles": {
+        "todo": "bca90720"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (nothing moved it for 67 min: idle: A1-A4 met at Xapiand:25a342d42 (code = 36871b732); the stop gap is diagnosed (cluster's stop, not clean-close's; probe 261208-031003-a25017). Lands after cluster; CI fails three cluster tests (Findings); new): `campaign status clean-close`, or park it with a reason"
     }
   ],
   "pins": [
