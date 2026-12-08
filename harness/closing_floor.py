@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""closing_floor.py -- the speed floor (D198): the closing harness's S and X arms on one host, rounds interleaved.
+
+  closing_floor.py prepare --harness H --data D --wiki-limit N --logs-limit M
+      C-wiki and C-logs samples and their neutral query sets, through the closing harness's own fetch and query tools.
+  closing_floor.py run --harness H --data D --out O --s BIN --x BIN --corpus wiki|logs --rounds 1,2 [--check]
+      Per round, `loadtest.py` closing mode once per arm (T1/T2 load to searchable, T3 bytes, T4 latency at
+      concurrency 1); odd rounds start with S, even with X. --check then starts both arms on the data the round left
+      and runs the harness's D8 check (counts, S-against-X order, aggregation buckets).
+  closing_floor.py report --out O [--rounds 1,2,3]
+      The table of D198's margins: per metric the median and range over rounds of each arm and of the per-round S/X.
+
+H is the closing harness's `harness/` directory (Xapiand:ec4e6d937 or later); X runs with `--solo` (single node, no
+discovery or replication ports), as S is single-node. Layout: O/<corpus>/<arm>/r<k>.json, its log beside it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import platform
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+ARMS = ("S", "X")
+# D198: S/X at least 1.25 on documents a second; at most 0.8 on p50 and p99; at most 1.0 on peak RSS and index bytes.
+MARGINS: dict[str, tuple[str, float]] = {
+    "docs_per_sec": ("min", 1.25),
+    "p50": ("max", 0.8),
+    "p99": ("max", 0.8),
+    "peak_rss": ("max", 1.0),
+    "disk_bytes": ("max", 1.0),
+}
+
+
+def log(msg: str) -> None:
+    print(f"[floor {time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
+
+
+def sample(data: Path, corpus: str, limit: int) -> Path:
+    return data / "corpora" / f"sample-{limit}" / f"{corpus}.ndjson"
+
+
+def queries(data: Path, corpus: str) -> Path:
+    return data / "queries" / f"{corpus}.jsonl"
+
+
+def prepare(args: argparse.Namespace) -> int:
+    harness, data = Path(args.harness).resolve(), Path(args.data).resolve()
+    env = dict(os.environ, CLOSING_DATA=str(data))
+    fetch = ["bash", str(harness / "closing" / "fetch_corpus.sh")]
+    steps = [
+        [*fetch, "wiki", "--limit", str(args.wiki_limit)],
+        [*fetch, "wiki-queries"],
+        [*fetch, "logs", "--limit", str(args.logs_limit)],
+    ]
+    for argv in steps:
+        log(" ".join(argv[1:]))
+        subprocess.run(argv, env=env, check=True)
+    (data / "queries").mkdir(parents=True, exist_ok=True)
+    gen = [sys.executable, str(harness / "closing_queries.py")]
+    source = data / "corpora" / "queries.txt"
+    subprocess.run([*gen, "wiki", "--source", str(source), "--out", str(queries(data, "wiki"))], check=True)
+    logs = sample(data, "logs", args.logs_limit)
+    subprocess.run([*gen, "logs", "--corpus", str(logs), "--out", str(queries(data, "logs"))], check=True)
+    for corpus, limit in (("wiki", args.wiki_limit), ("logs", args.logs_limit)):
+        with open(sample(data, corpus, limit), "rb") as fh:
+            docs = sum(1 for _ in fh)
+        with open(queries(data, corpus)) as fh:
+            nq = sum(1 for _ in fh)
+        log(f"{corpus}: {docs} documents, {nq} queries")
+    return 0
+
+
+def binary(path: str) -> dict[str, Any]:
+    real = os.path.realpath(path)
+    h = hashlib.sha256()
+    with open(real, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    kind = subprocess.run(["file", "-b", real], capture_output=True, text=True, check=False).stdout.strip()
+    version = subprocess.run([real, "--version"], capture_output=True, text=True, check=False).stdout.strip()
+    return {"path": real, "sha256": h.hexdigest(), "file": kind, "version": version.splitlines()[:3]}
+
+
+def host() -> dict[str, Any]:
+    def sysctl(name: str) -> str:
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True, check=False).stdout.strip()
+
+    info: dict[str, Any] = {"uname": platform.uname()._asdict(), "python": platform.python_version()}
+    if sys.platform == "darwin":
+        info["cpu"] = sysctl("machdep.cpu.brand_string")
+        info["ncpu"] = sysctl("hw.ncpu")
+        info["memsize"] = sysctl("hw.memsize")
+        info["macos"] = platform.mac_ver()[0]
+    load = subprocess.run(["uptime"], capture_output=True, text=True, check=False).stdout.strip()
+    info["uptime"] = load
+    return info
+
+
+def arm_bin(args: argparse.Namespace, out: Path, arm: str) -> str:
+    if arm == "S":
+        return os.path.abspath(args.s)
+    wrapper = out / "x-solo.sh"
+    wrapper.write_text(f'#!/bin/sh\nexec {os.path.abspath(args.x)} --solo "$@"\n')
+    wrapper.chmod(0o755)
+    return str(wrapper)
+
+
+def rounds_of(text: str) -> list[int]:
+    return [int(r) for r in text.split(",") if r]
+
+
+def run(args: argparse.Namespace) -> int:
+    harness, data, out = Path(args.harness).resolve(), Path(args.data).resolve(), Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    corpus = args.corpus
+    doc_path, q_path = sample(data, corpus, args.limit), queries(data, corpus)
+    for p in (doc_path, q_path):
+        if not p.exists():
+            raise SystemExit(f"{p} is missing: run prepare first")
+    (out / "binaries.json").write_text(json.dumps({"S": binary(args.s), "X": binary(args.x)}, indent=2) + "\n")
+    bins = {arm: arm_bin(args, out, arm) for arm in ARMS}
+    for k in rounds_of(args.rounds):
+        (out / f"host-{corpus}-r{k}.json").write_text(json.dumps(host(), indent=2) + "\n")
+        order = ARMS if k % 2 else ARMS[::-1]
+        for arm in order:
+            dest = out / corpus / arm
+            dest.mkdir(parents=True, exist_ok=True)
+            argv = [
+                sys.executable,
+                str(harness / "loadtest.py"),
+                "--system", "xapiand",
+                "--target", f"127.0.0.1:{args.port}",
+                "--index", corpus,
+                "--label", arm,
+                "--out", str(dest / f"r{k}.json"),
+                "--corpus", str(doc_path),
+                "--schema", corpus,
+                "--limit", str(args.limit),
+                "--clients", str(args.clients),
+                "--batch-docs", str(args.batch_docs),
+                "--queries", str(q_path),
+                "--latency",
+                "--runs", str(args.runs),
+                "--duration", "0",
+                "--bin", bins[arm],
+                "--workdir", str(out / "work" / f"{corpus}-{arm}"),
+                "--cpus", str(args.cpus),
+                "--shards", "1",
+            ]  # fmt: skip
+            log(f"round {k} {corpus} {arm}")
+            t0 = time.monotonic()
+            with open(dest / f"r{k}.log", "w") as fh:
+                rc = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, check=False).returncode
+            log(f"round {k} {corpus} {arm}: exit {rc} in {time.monotonic() - t0:.1f} s")
+            if rc != 0:
+                print((dest / f"r{k}.log").read_text()[-3000:], file=sys.stderr)
+                return rc
+        if args.check:
+            rc = check(harness, out, corpus, q_path, bins, args.port, k)
+            if rc != 0:
+                return rc
+    return 0
+
+
+def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int) -> int:
+    """D8 between S and X on the indexes the round left (each arm restarted on its own data)."""
+    sys.path.insert(0, str(harness))
+    import systems as sy  # pyrefly: ignore[missing-import]  # the closing harness, from --harness
+
+    schema = sy.Schema.load(corpus)
+    members: list[Any] = []
+    try:
+        for n, arm in enumerate(ARMS):
+            target = f"127.0.0.1:{port + n}"
+            system = sy.make("xapiand", target)
+            workdir = str(out / "work" / f"{corpus}-{arm}")
+            system.start(sy.Launch(bins[arm], workdir, port + n, cpus=4, keep=True))
+            members.append(sy.Member(arm, system, sy.Client(target), corpus))
+        result = sy.check_systems(members, schema, sy.load_queries(str(q_path)))
+    finally:
+        for m in members:
+            m.system.stop()
+    path = out / corpus / f"check-r{k}.json"
+    path.write_text(json.dumps(result, indent=2) + "\n")
+    log(
+        f"check r{k} {corpus}: kept {len(result['kept'])}, dropped {len(result['dropped'])}, "
+        f"S/X order diffs {len(result['order_diffs'])}, aggregation diffs {len(result['agg_diffs'])}, "
+        f"stop {result['stop']}"
+    )
+    return 1 if result["stop"] else 0
+
+
+# ---------------------------------------------------------------------------------------------
+# report
+
+
+def metrics(doc: dict[str, Any]) -> dict[str, float]:
+    ip = doc.get("index_phase", {})
+    m: dict[str, float] = {
+        "docs_per_sec": float(ip["docs_per_sec"]),
+        "peak_rss": float(ip["peak_memory_bytes"]),
+        "disk_bytes": float(ip["disk_bytes"]),
+    }
+    for cls, v in doc.get("latency", {}).get("classes", {}).items():
+        for p in ("p50", "p99"):
+            if v.get(f"{p}_ms") is not None:
+                m[f"{p}:{cls}"] = float(v[f"{p}_ms"])
+    return m
+
+
+def geomean(values: list[float]) -> float:
+    return math.exp(sum(math.log(v) for v in values) / len(values))
+
+
+def spread(values: list[float]) -> str:
+    return f"{min(values):.3g}-{max(values):.3g}" if len(values) > 1 else "-"
+
+
+def verdict(metric: str, ratios: list[float]) -> str:
+    kind, bound = MARGINS[metric.split(":")[0]]
+    lo, mid, hi = min(ratios), statistics.median(ratios), max(ratios)
+
+    def good(r: float) -> bool:
+        return r >= bound if kind == "min" else r <= bound
+
+    if good(lo) and good(hi):
+        return "meets"
+    if not good(lo) and not good(hi):
+        return "**misses**"
+    return "meets (range straddles)" if good(mid) else "**misses** (range straddles)"
+
+
+def report(args: argparse.Namespace) -> int:
+    out = Path(args.out).resolve()
+    wanted = set(rounds_of(args.rounds)) if args.rounds else None
+    for corpus in ("wiki", "logs"):
+        per: dict[str, dict[int, dict[str, float]]] = {arm: {} for arm in ARMS}
+        for arm in ARMS:
+            for f in sorted((out / corpus / arm).glob("r*.json")):
+                k = int(f.stem[1:])
+                if wanted is None or k in wanted:
+                    per[arm][k] = metrics(json.loads(f.read_text()))
+        common = sorted(set(per["S"]) & set(per["X"]))
+        if not common:
+            continue
+        names = sorted(set.intersection(*(set(per[a][k]) for a in ARMS for k in common)))
+        ratios: dict[str, list[float]] = {n: [per["S"][k][n] / per["X"][k][n] for k in common] for n in names}
+        for p in ("p50", "p99"):
+            cls = [n for n in names if n.startswith(f"{p}:")]
+            if cls:
+                ratios[f"{p}:mix (geomean of classes)"] = [
+                    geomean([ratios[n][i] for n in cls]) for i in range(len(common))
+                ]
+        print(f"\n### {corpus}: rounds {','.join(map(str, common))}\n")
+        print("| Metric | S median (range) | X median (range) | S/X median (range) | D198 | Verdict |")
+        print("|---|---|---|---|---|---|")
+        for n in [*names, *(r for r in ratios if "mix" in r)]:
+            r = ratios[n]
+            kind, bound = MARGINS[n.split(":")[0]]
+            margin = f"{'>=' if kind == 'min' else '<='} {bound}"
+            if n in names:
+                s = [per["S"][k][n] for k in common]
+                x = [per["X"][k][n] for k in common]
+                sx = f"{statistics.median(s):.4g} ({spread(s)}) | {statistics.median(x):.4g} ({spread(x)})"
+            else:
+                sx = "- | -"
+            print(f"| {n} | {sx} | {statistics.median(r):.3f} ({spread(r)}) | {margin} | {verdict(n, r)} |")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    pr = sub.add_parser("prepare")
+    pr.add_argument("--harness", required=True)
+    pr.add_argument("--data", required=True)
+    pr.add_argument("--wiki-limit", type=int, default=50_000)
+    pr.add_argument("--logs-limit", type=int, default=200_000)
+    rn = sub.add_parser("run")
+    rn.add_argument("--harness", required=True)
+    rn.add_argument("--data", required=True)
+    rn.add_argument("--out", required=True)
+    rn.add_argument("--s", required=True, help="Xapiand on strata")
+    rn.add_argument("--x", required=True, help="the final Xapian-only release")
+    rn.add_argument("--corpus", choices=("wiki", "logs"), required=True)
+    rn.add_argument("--limit", type=int, required=True, help="the sample's size, as prepared")
+    rn.add_argument("--rounds", default="1")
+    rn.add_argument("--runs", type=int, default=10)
+    rn.add_argument("--cpus", type=int, default=4)
+    rn.add_argument("--clients", type=int, default=4)
+    rn.add_argument("--batch-docs", type=int, default=1000)
+    rn.add_argument("--port", type=int, default=18990)
+    rn.add_argument("--check", action="store_true")
+    rp = sub.add_parser("report")
+    rp.add_argument("--out", required=True)
+    rp.add_argument("--rounds", default="")
+    args = ap.parse_args()
+    return {"prepare": prepare, "run": run, "report": report}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
