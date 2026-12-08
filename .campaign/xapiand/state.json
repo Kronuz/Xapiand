@@ -29507,6 +29507,8 @@
     "memory-floor": {
       "accepted": {},
       "after": [],
+      "base": "7fe538d8d769a81aef70338a0369821c0fec916a",
+      "branch": "quest/xapiand/memory-floor",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -29527,9 +29529,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T15:20:39"
+      "updated": "2026-12-08T15:21:06",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
       "accepted": {},
