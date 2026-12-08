@@ -12550,7 +12550,9 @@
         "src/server/http_utils.h",
         "src/server/http_*.h",
         "src/server/http_*.cc",
-        "src/database/schemas_lru.*"
+        "src/database/schemas_lru.*",
+        "src/metrics.h",
+        "src/metrics.cc"
       ],
       "history": [
         {
@@ -12978,7 +12980,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T04:42:22",
+      "updated": "2026-12-08T08:18:42",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
