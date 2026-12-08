@@ -82,8 +82,8 @@ struct RootLeaderPeer {
 
 // The shard map on any node (docs/mechanisms/shard-groups.md, "The shard map from any node"). At
 // the root leader it reads the root's records; elsewhere it asks the root leader by the placement
-// RPC and keeps the records it heard in an LRU, dropped whole when the root epoch moves and by path
-// on a redirect, an unknown group or an incarnation mismatch. Reads resume on the awaiting task's
+// RPC and keeps the records it heard in an LRU, forgotten by path as the root's keepalive answers
+// name them (or whole past their bound), and on a redirect, an unknown group or an incarnation mismatch. Reads resume on the awaiting task's
 // scheduler; the cache and the calls below marked so are the home loop's.
 class ShardMap final : public ShardMapView, public IndexRecords {
 public:
@@ -131,8 +131,15 @@ public:
 	bool drop_index(const std::string& index) override;
 	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override;
 
-	// Home loop: the root epoch moved, so every cached record may be stale.
-	void changed(std::uint64_t epoch);
+	// Home loop: the root epoch moved from `known` to `epoch` (docs/design/shard-group-host/schema-record.md, "Path
+	// invalidation"): the paths `change` names are forgotten, cached and placed, or every record when it is a whole
+	// drop, when `known` is not the epoch this cache is at, or when the epoch went back.
+	void changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChange& change);
+	// Home loop: the whole drops so far, by RootChange::Whole (`no` unused); the placement RPCs and the `found` calls
+	// this node made (a test's counts).
+	std::array<std::uint64_t, rpc::RootChange::reasons> drops() const noexcept { return drops_; }
+	std::uint64_t asked() const noexcept { return asked_; }
+	std::uint64_t founds() const noexcept { return founds_; }
 	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
 	// thread: an index placed here before answers at once; else the root's record is read, created with `shards` at
 	// `rf` when absent (refused when `rf` exceeds `nodes`), and `found` called at each voter of each shard (`local`
@@ -184,6 +191,9 @@ private:
 	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
 	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
 	mutable std::unordered_set<std::string> placed_;  // the home loop's: indexes whose every voter founded here
+	std::uint64_t epoch_ = 0;  // the home loop's: the root epoch the cache and placed_ are at
+	std::array<std::uint64_t, rpc::RootChange::reasons> drops_{};
+	mutable std::uint64_t asked_ = 0, founds_ = 0;
 };
 
 }  // namespace cluster

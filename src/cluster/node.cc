@@ -232,8 +232,8 @@ void Node::start() {
 			}
 		});
 	};
-	membership_->on_root = [this](std::uint64_t epoch) {
-		shard_map_->changed(epoch);
+	membership_->on_root = [this](std::uint64_t known, std::uint64_t epoch, const rpc::RootChange& change) {
+		shard_map_->changed(known, epoch, change);
 		joins_->found();
 	};
 	departures_ = std::make_unique<Departures>(root_.get(), *membership_, options_.node, home, *client_,

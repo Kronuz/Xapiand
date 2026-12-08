@@ -417,6 +417,70 @@ void test_attributes() {
 	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
 }
 
+// Path invalidation's ring (docs/design/shard-group-host/schema-record.md): at a real root, the paths its commands
+// wrote since an epoch, none for a command that writes no namespace; then the ring's own bounds, fed entries by hand:
+// the floor (none applied, the first applied, a gap past an installed checkpoint, CHANGES overflow) and PATHS.
+void test_changes() {
+	using Whole = cluster::rpc::RootChange::Whole;
+	using cluster::rpc::RootChange;
+	Root root;
+	CHECK(root.add(1));
+	const auto changes = [&](std::uint64_t known, std::uint64_t at) {
+		return root.call<RootChange>([&](auto done) { done(root.records->changes(known, at)); });
+	};
+	// The epochs as the leader reads them (it refreshes every 250 ms): before the creates, then once y's applied.
+	const auto eb = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return e != 0 && changes(e, e).whole == Whole::no; });
+	REQUIRE(root.create("x", 1, 1));
+	REQUIRE(root.create("y", 1, 1));
+	const auto has = [](const RootChange& c, const std::string& path) {
+		return std::find(c.paths.begin(), c.paths.end(), path) != c.paths.end();
+	};
+	const auto e0 = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return has(changes(eb, e), "y"); });
+	CHECK(changes(eb, e0) == (RootChange{Whole::no, {"x", "y"}}));
+	REQUIRE(root.create("twitter/user", 1, 1));
+	CHECK(root.add(2));  // a node record: no namespace path among the changes
+	const auto e1 = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return e > e0 + 1; });
+	CHECK_GT(e1, e0 + 1);
+	CHECK(changes(e0, e1) == (RootChange{Whole::no, {"twitter/user"}}));
+	CHECK(changes(e1, e1) == (RootChange{Whole::no, {}}));
+
+	membership::RootChanges ring;
+	const auto erase = [](std::vector<std::string> paths) {
+		sp::command c;
+		for (auto& p : paths)
+			c.writes.push_back(sp::write{sp::write::erase, sp::namespace_key(p), std::nullopt, {}});
+		return sp::encode(c);
+	};
+	CHECK(ring.since(0, 10).whole == Whole::floor);  // none applied here yet
+	ring.applied(5, true, erase({"a"}));
+	CHECK(ring.since(3, 5).whole == Whole::floor);
+	CHECK(ring.since(4, 5) == (RootChange{Whole::no, {"a"}}));
+	ring.applied(6, false, {});
+	ring.applied(7, true, erase({"b", "a/c"}));
+	ring.applied(8, true, erase({"a"}));
+	CHECK(ring.since(4, 8) == (RootChange{Whole::no, {"a", "b", "a/c"}}));  // each path once
+	CHECK(ring.since(6, 7) == (RootChange{Whole::no, {"b", "a/c"}}));       // up to the epoch asked
+	ring.applied(20, true, erase({"d"}));  // a gap: an installed checkpoint, the ring starts over
+	CHECK(ring.since(8, 20).whole == Whole::floor);
+	CHECK(ring.since(19, 20) == (RootChange{Whole::no, {"d"}}));
+
+	// PATHS distinct paths answer them; one more is a whole drop.
+	std::uint64_t at = 20;
+	for (std::size_t i = 1; i != membership::RootChanges::PATHS; ++i)
+		ring.applied(++at, true, erase({"p" + std::to_string(i)}));
+	CHECK_EQ(ring.since(19, at).paths.size(), membership::RootChanges::PATHS);
+	ring.applied(++at, true, erase({"q"}));
+	CHECK(ring.since(19, at).whole == Whole::paths);
+	CHECK(ring.since(20, at).whole == Whole::no);
+
+	// Past CHANGES entries the oldest go and the floor follows them.
+	for (std::size_t i = 0; i != membership::RootChanges::CHANGES; ++i)
+		ring.applied(++at, true, erase({"r"}));
+	CHECK(ring.since(at - membership::RootChanges::CHANGES - 1, at).whole == Whole::floor);
+	CHECK(ring.since(at - membership::RootChanges::CHANGES, at) == (RootChange{Whole::no, {"r"}}));
+	std::printf("changes: the paths since an epoch, the floor and PATHS\n");
+}
+
 void test_drop() {
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
@@ -661,7 +725,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};

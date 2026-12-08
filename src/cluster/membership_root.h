@@ -32,13 +32,17 @@
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint64_t, std::uint32_t
+#include <deque>       // for std::deque
 #include <filesystem>  // for std::filesystem::path
 #include <functional>  // for std::function
 #include <map>         // for std::map
 #include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <mutex>       // for std::mutex
 #include <optional>    // for std::optional
 #include <set>         // for std::set
 #include <string>      // for std::string
+#include <string_view> // for std::string_view
+#include <utility>     // for std::pair
 #include <vector>      // for std::vector
 
 #include <asio/steady_timer.hpp>
@@ -96,6 +100,33 @@ struct AttributesAnswer {
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
 
+// The namespace paths the root's commands changed, by the applied index that changed them (docs/design/shard-group-host/
+// schema-record.md, "Path invalidation"). Every root replica keeps the last CHANGES as it applies, so whichever leads
+// answers a keepalive's root_known with the paths changed since, or a whole drop. Fed on the group's chore, read on the
+// home loop.
+class RootChanges {
+  public:
+	// The root log's entry bound (RootRecords' log_entries, 4,096): a namespace command changes one path, so the ring
+	// reaches back as far as the log does; a node further behind than the log is behind a checkpoint.
+	static constexpr std::size_t CHANGES = 4096;
+	// One keepalive answer's paths: each costs the node a forget now and a placement RPC at its next use of the path,
+	// so past 256 a whole drop costs no more, and the answer every node gets each interval stays a small frame.
+	static constexpr std::size_t PATHS = 256;
+
+	// The entry at `index` applied here: a command's namespace keys are appended. An index that does not follow the
+	// last one (the first applied here, or past an installed checkpoint) starts the ring over: its floor is the one
+	// before it.
+	void applied(std::uint64_t index, bool command, std::string_view bytes);
+	// The paths changed in (known, epoch]; `floor` when `known` is behind what the ring holds (or none applied here
+	// yet), `paths` past PATHS of them.
+	rpc::RootChange since(std::uint64_t known, std::uint64_t epoch) const;
+
+  private:
+	mutable std::mutex mtx_;
+	std::deque<std::pair<std::uint64_t, std::string>> ring_;  // oldest first, by applied index
+	std::uint64_t floor_ = 0, last_ = 0;                      // last_ 0: none applied here yet
+};
+
 // strata::placement's view as Root's answer: retired nodes are no members.
 class RootRecords final : public Root {
   public:
@@ -143,6 +174,7 @@ class RootRecords final : public Root {
 	NodeId leader() const override { return snapshot_.leader; }
 	std::uint64_t version() const override { return snapshot_.version; }
 	std::uint64_t epoch() const override { return snapshot_.epoch; }
+	rpc::RootChange changes(std::uint64_t known, std::uint64_t epoch) const override;
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	std::vector<NodeId> retired() const override { return snapshot_.retired; }
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }

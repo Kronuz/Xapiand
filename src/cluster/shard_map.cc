@@ -125,8 +125,31 @@ ShardMap::leads() const
 
 
 void
-ShardMap::changed(std::uint64_t)
+ShardMap::changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChange& change)
 {
+	using Whole = rpc::RootChange::Whole;
+	auto whole = change.whole;
+	if (whole == Whole::no && known != epoch_) {
+		whole = Whole::floor;  // the paths answer another epoch than the one this cache is at
+	} else if (whole != Whole::lead && epoch < epoch_) {
+		whole = Whole::back;
+	}
+	epoch_ = epoch;
+	if (whole == Whole::no) {
+		if (change.paths.empty()) {
+			return;  // no namespace command applied: records, placements and answers in flight all stand
+		}
+		++generation_;  // an answer in flight may predate a change: used, not kept
+		for (const auto& path : change.paths) {
+			placed_.erase(path);
+			if (const auto it = cache_.find(path); it != cache_.end()) {
+				lru_.erase(it->second);
+				cache_.erase(it);
+			}
+		}
+		return;
+	}
+	++drops_[std::size_t(whole)];
 	++generation_;
 	cache_.clear();
 	lru_.clear();
@@ -252,6 +275,7 @@ void
 ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const
 {
 	auto bytes = request.encode();
+	++asked_;
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, rpc::Clock::now() + std::chrono::seconds(2),
 		[this, request = std::move(request), to, redirected, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
@@ -736,6 +760,7 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 {
 	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the
 	// deadline or until the write settled.
+	++founds_;
 	auto heard = [this, node, request, local, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
 		asio::post(home_, [this, node, request, local, deadline, settled, backoff, answered, outcome]() mutable {
 			if (outcome == rpc::ReplicaAnswer::Outcome::ok) {

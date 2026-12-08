@@ -130,6 +130,9 @@ void Membership::serve() {
 			// A root replica's leader is fresher than the one this node keepalives to.
 			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_;
 			rpc::KeepaliveAnswer answer{known, version_, leading() ? root_->epoch() : root_epoch_};
+			if (leading()) {
+				answer.change = root_->changes(k.root_known, answer.root_epoch);
+			}
 			auto reply = [call](rpc::KeepaliveAnswer a) { call->post([call, a] { call->reply(a.encode()); }); };
 			if (!leading()) {
 				reply(answer);
@@ -451,7 +454,9 @@ void Membership::tick() {
 		if (root_->version() > version_) {
 			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
 		}
-		root_moved(root_->epoch());
+		if (const auto epoch = root_->epoch(); epoch != root_epoch_) {
+			root_moved(epoch, root_->changes(root_epoch_, epoch));
+		}
 		// The leader records itself as it records every node it hears.
 		const auto mine = directory_.find(self_);
 		if (mine == directory_.end() || mine->second.peer != options_.peer) {
@@ -460,7 +465,15 @@ void Membership::tick() {
 			}
 		}
 	} else {
-		liveness_.reset();
+		if (liveness_) {
+			// The lead lost: the placement cache was kept by this replica's own ring, which now answers nothing.
+			liveness_.reset();
+			const auto known = root_epoch_;
+			root_epoch_ = 0;
+			if (on_root) {
+				on_root(known, 0, rpc::RootChange{rpc::RootChange::Whole::lead, {}});
+			}
+		}
 		if (leader_ == self_) {
 			set_leader(0);
 		}
@@ -587,8 +600,9 @@ void Membership::keepalive(NodeId to) {
 	rpc::Keepalive k{options_.name, options_.http, options_.peer, options_.boot, 0};
 	k.admitting = presenting();
 	k.number = number_;
+	k.root_known = root_epoch_;
 	client_.unary(to, rpc::Method::keepalive, k.encode(), {}, rpc::Clock::now() + options_.timing.interval,
-				  [this, to](std::optional<rpc::Failure> failure, rpc::Reply reply) {
+				  [this, to, known = k.root_known](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 					  std::optional<rpc::KeepaliveAnswer> answer;
 					  if (!failure) {
 						  try {
@@ -596,10 +610,10 @@ void Membership::keepalive(NodeId to) {
 						  } catch (const rpc::Malformed&) {
 						  }
 					  }
-					  post([this, to, answer] {
+					  post([this, to, answer, known] {
 						  inflight_ = false;
 						  if (answer) {
-							  answered(to, *answer);
+							  answered(to, *answer, known);
 						  } else {
 							  missed(to);
 						  }
@@ -607,10 +621,14 @@ void Membership::keepalive(NodeId to) {
 				  });
 }
 
-void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
+void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer, std::uint64_t known) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
-		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
+		// Only the root leader's own epoch (another member's may be older); its paths answer the epoch asked at. A
+		// node that leads the root now follows its own ring.
+		if (!leading()) {
+			root_moved(answer.root_epoch, known == root_epoch_ ? answer.change : rpc::RootChange{});
+		}
 		admission_step(answer.admission, answer.number, from);
 		if (refused_) {
 			return;
@@ -636,11 +654,12 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	}
 }
 
-void Membership::root_moved(std::uint64_t epoch) {
+void Membership::root_moved(std::uint64_t epoch, rpc::RootChange change) {
 	if (epoch != root_epoch_) {
+		const auto known = root_epoch_;
 		root_epoch_ = epoch;
 		if (on_root) {
-			on_root(epoch);
+			on_root(known, epoch, change);
 		}
 	}
 }

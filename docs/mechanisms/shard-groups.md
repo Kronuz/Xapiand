@@ -82,12 +82,23 @@ The root epoch is the root group's applied index as the leader's records were la
 command moves it, a leader's election too. The root leader answers each keepalive with it, and a node
 takes it only from the root leader's own answer, since another member's may be older.
 
+Path invalidation (docs/design/shard-group-host/schema-record.md has the lifecycle table): every root replica
+keeps a ring (`RootChanges`, src/cluster/membership_root.h) of the last 4,096 namespace paths its applied commands
+wrote, by applied index. A keepalive carries `root_known`, the epoch the node's cache is at; the root leader answers
+the paths changed in `(root_known, root_epoch]`, or a whole drop: `floor` when `root_known` is behind the ring (a new
+leader's empty ring too), `paths` past 256 of them. The node forgets the named paths (record and placement), or
+drops every record when the answer is whole, when the new epoch is lower (`back`), or when it stops leading the
+root (`lead`); `ShardMap::drops()` counts the whole drops by reason. A member's stop, a liveness record or a token
+moves the epoch with no path: every cached record and placed index stays.
+
 | Cache event | What it does | What a lookup answers after |
 |---|---|---|
 | miss | asks the root leader; keeps the answer if no drop came since the ask | the record, or none (not kept) |
 | hit | moves the record to the front | the kept record |
 | full | drops the least recently used | a miss for it |
-| the root epoch moves | drops every record, moves the generation | a miss for all |
+| the root epoch moves, its paths named | drops those records and their placements, moves the generation | a miss for them |
+| the root epoch moves, no path named | nothing | the kept records |
+| the root epoch moves, a whole drop (floor, paths, back, lead) | drops every record and placement, moves the generation | a miss for all |
 | `forget(index)`: a redirect, an unknown group or an incarnation mismatch | drops that record, moves the generation | a miss for it |
 | no root leader known, or the ask fails | nothing kept | none |
 

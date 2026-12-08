@@ -1,7 +1,8 @@
 # A multi-shard index's schema in the root's record (R-P2b)
 
 Status: the schema record's table was approved (2026-12-08) with path invalidation, option (b); the path
-invalidation table below waits for its design check. strata's `namespace_record::attributes`,
+invalidation table below was approved at Xapiand:4d4b528ef and is built (`RootChanges` in
+src/cluster/membership_root.h, `ShardMap::changed`). strata's `namespace_record::attributes`,
 `create_namespace(..., attributes)` and `replace_attributes(view, path, namespace_stamp, attrs, current)` are
 pinned (strata:85c64fba). A cached record is keyed by its stamp, (path, version, first shard's group id): a
 delete and re-create restarts the version at 1 under a new group id, so (path, version) alone is not unique.
@@ -32,7 +33,7 @@ States of one index's schema at one node: **none** (no cached record), **cached 
 | `attributes` applied at v' | - | - | keep the answer's record at v' (cached v'); the write routes by A' |
 | Refused: version_conflict, current c | - | - | forget, read (cached c), merge again: no change left -> route by A_c; a type conflict -> 400 as a single node; else propose at c; at most CONFLICT_RETRIES, then 503 |
 | Refused: unknown (no root leader, no answer) | - | - | 503 with Retry-After; the document is not written |
-| Root epoch moves (R31) | - | drop -> none | the answer still settles it; the cache drops |
+| Root epoch moves, the path named or a whole drop (path invalidation below) | - | drop -> none | the answer still settles it; the cache drops |
 | Redirect, unknown group, incarnation mismatch | - | forget -> none | as left |
 | Repair replaces members (`replace_namespace` keeps attributes, bumps the version) | - | stale until the epoch drops it | refused version_conflict -> re-read, merge, retry |
 | Index dropped | - | the epoch drops it -> none | refused (version 0): the write resolves again and its create records the index anew, as a single node's write creates it |
@@ -88,11 +89,19 @@ States of a node's cache: **at e** (consistent with the root's epoch e), with ea
 | Keepalive answer, e' < e (a new root leader that applied less) | drop every record; at e' |
 | Placement answer for path X at root index r | keep X with its stamp unless `generation_` moved since the ask; the epoch is unchanged |
 | Redirect, unknown group, incarnation mismatch, a stamp refused by `replace_attributes` | forget X |
-| This node leads the root | reads its own records, no cache; on losing the lead, drop every record, at 0 |
+| This node leads the root | reads its own records; its own ring's paths forget its placements as its epoch moves; on losing the lead, drop every record, at 0 |
 
 What a lookup answers: a cached record of X answers at once and no root call is made (R-P2b row 2), until a
 keepalive names X, a whole drop, or a refusal forgets it. The staleness bound is one keepalive (500 ms), as with
 today's whole drop; a write by a stale stamp is refused at the root, never applied.
 
-Test row (the lead's): a field-adding write to index X at node A leaves node B's cached record of index Y in place:
-B's placement RPC count for Y does not move on its next request to Y.
+The whole drops are counted by reason (`ShardMap::drops()`: floor, paths, back, lead). A placed index stays placed
+across every epoch move that names another path: only a command on its own record (repair, a drop) re-runs its
+founds.
+
+Test rows: `cluster_server_paths` (tests/cluster/test_cluster_node.cc), a field-adding write to index X at node 3
+leaves node 2's cached record of index Y in place (node 2's placement RPC count does not move on its next read of
+Y) and X is read again with the new attributes; then a whole drop past PATHS and a lower-epoch new leader's answer,
+each counted under its reason. `cluster_shard_map_changes` (tests/cluster/test_shard_map.cc) holds the ring's
+rows: paths since an epoch, the floor (empty ring, a gap, CHANGES overflow) and past PATHS. `cluster_server_placed`:
+an index placed before a member's stop and another index's create makes no `found` call on its later writes.

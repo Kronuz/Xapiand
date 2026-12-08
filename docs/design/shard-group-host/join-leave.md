@@ -96,7 +96,7 @@ just resolved (`num_shards`, `number_of_replicas + 1`):
 
 | Event | Does | Answers |
 |---|---|---|
-| every voter founded here before (the home loop's `placed_`) | nothing: no root call per write | the endpoints |
+| every voter founded here before (the home loop's `placed_`, kept across root epoch moves that name other paths) | nothing: no root call per write | the endpoints |
 | the root reads a record | step 2 with it: an existing record answers itself, whatever the settings | (step 2) |
 | the root reads none, rf above the directory's nodes | nothing written | 400 naming `number_of_replicas` and the node count |
 | the root reads none | step 1 with the settings, then the record read back for its root index | (step 2) |

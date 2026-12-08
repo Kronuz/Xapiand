@@ -1068,6 +1068,126 @@ void test_placement() {
 }
 
 
+// Path invalidation (docs/design/shard-group-host/schema-record.md): a field-adding write's attributes replace on index
+// x, through node 3, leaves node 2's cached record of y in place: node 2's next read of y makes no placement RPC, and
+// x is read again with the new attributes. Then the cache's whole drops, each counted by its reason: an answer past
+// PATHS (the ring's own row is cluster_shard_map_changes) and a lower epoch, as a new root leader that applied less.
+void test_paths() {
+	using Whole = rpc::RootChange::Whole;
+	Loop loop;
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, 5s));
+	auto& two = c[2];
+	auto& map = two.node->shard_map();
+	const auto read = [&](const std::string& index) { return await(loop, map.record(index)); };
+	const auto home = [&](auto f) { return two.node->at_home(f); };
+	const auto asked = [&] { return home([&] { return map.asked(); }); };
+	const auto cached = [&] { return home([&] { return map.cached(); }); };
+	const auto drops = [&] { return home([&] { return map.drops(); }); };
+	const auto epoch = [&](Member& m) { return m.node->at_home([&] { return m.node->membership().root_epoch(); }); };
+
+	REQUIRE(await(loop, c[3].node->shard_map().create("x", 1, 1)));
+	REQUIRE(await(loop, c[3].node->shard_map().create("y", 1, 1)));
+	CHECK(until([&] { return epoch(two) == epoch(c[1]); }, 3s));
+	REQUIRE(read("x"));
+	REQUIRE(read("y"));
+	CHECK_EQ(cached(), 2u);
+	const auto before = drops();
+
+	const auto e = epoch(two);
+	const auto stamp = await(loop, c[3].node->shard_map().stamped("x"));
+	REQUIRE(stamp);
+	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp->stamp(), "A")).outcome ==
+		  membership::AttributesAnswer::Outcome::applied);
+	CHECK(until([&] { return epoch(two) > e && cached() == 1u; }, 3s));  // x forgotten, y kept
+	const auto kept = asked();
+	CHECK(read("y").has_value());
+	CHECK_EQ(asked(), kept);  // y from the cache: no root call
+	const auto x = read("x");
+	CHECK(x && x->attributes == "A");
+	CHECK_EQ(asked(), kept + 1);
+	CHECK(drops() == before);  // no whole drop in steady state
+
+	// An answer past PATHS: every record goes, counted under `paths`.
+	// (Fed on the home loop at the cache's own epoch, as a keepalive answer that names none of its paths would be.)
+	CHECK_EQ(cached(), 2u);
+	home([&] {
+		const auto at = two.node->membership().root_epoch();
+		map.changed(at, at, rpc::RootChange{Whole::paths, {}});
+	});
+	CHECK_EQ(cached(), 0u);
+	CHECK_EQ(drops()[std::size_t(Whole::paths)], before[std::size_t(Whole::paths)] + 1);
+	// A lower epoch than the cache's (a new root leader that applied less), even naming no path: every record goes.
+	REQUIRE(read("x"));
+	REQUIRE(read("y"));
+	CHECK_EQ(cached(), 2u);
+	home([&] {
+		const auto at = two.node->membership().root_epoch();
+		map.changed(at, at - 1, rpc::RootChange{Whole::no, {}});
+	});
+	CHECK_EQ(cached(), 0u);
+	CHECK_EQ(drops()[std::size_t(Whole::back)], before[std::size_t(Whole::back)] + 1);
+	std::printf("paths: a change to x keeps y cached; past PATHS and a lower epoch drop whole\n");
+}
+
+// A placed index stays placed (the lead's failover round): only a command on its own record re-runs its founds. An
+// index placed at rf 3 from node 2 and from node 1 (the root leader), then a member's stop and another index's create,
+// which move the root epoch: later places of it at either node make no `found` call.
+struct CountedCalls final : cluster::ReplicaCalls {
+	std::atomic<int> founds{0};
+	void found(rpc::FoundRequest, Done done) override {
+		++founds;
+		done(rpc::ReplicaAnswer::Outcome::ok);
+	}
+	void join(rpc::ReplicaJoinRequest, Done done) override { done(rpc::ReplicaAnswer::Outcome::ok); }
+	void leave(rpc::LeaveRequest, Done done) override { done(rpc::ReplicaAnswer::Outcome::ok); }
+};
+
+void test_placed() {
+	Loop loop;
+	loop.start();
+	CountedCalls calls[3];  // outlives the nodes, which answer `found` through it
+	Cluster c(false, false);
+	for (NodeId n = 1; n <= 3; ++n) {
+		auto o = c.options(n);
+		o.replicas = [&calls, n] { return static_cast<cluster::ReplicaCalls*>(&calls[n - 1]); };
+		c[n].begin(std::move(o), c.journal(n));
+		if (n == 1)
+			c.port1 = c[1].node->port();
+	}
+	CHECK(until([&] { return c.formed(); }, 5s));
+	const auto place = [&](NodeId at, const std::string& index) {
+		std::promise<cluster::Placement::Outcome> p;
+		auto f = p.get_future();
+		c[at].node->shard_map().place(index, 1, 3, 3, &calls[at - 1], rpc::Clock::now() + 10s,
+									  [&p](cluster::Placement r) { p.set_value(r.outcome); });
+		return f.get();
+	};
+	const auto founds = [&](NodeId at) { return c[at].node->at_home([&] { return c[at].node->shard_map().founds(); }); };
+	const auto epoch = [&](NodeId at) { return c[at].node->at_home([&] { return c[at].node->membership().root_epoch(); }); };
+
+	CHECK(place(2, "p") == cluster::Placement::Outcome::placed);
+	CHECK_EQ(founds(2), 3u);
+	CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
+	CHECK_EQ(founds(1), 3u);
+	CHECK_EQ(calls[0].founds + calls[1].founds + calls[2].founds, 6);
+
+	const auto e1 = epoch(1), e2 = epoch(2);
+	c.stop(3);
+	REQUIRE(await(loop, c[1].node->shard_map().create("q", 1, 1)));
+	CHECK(until([&] { return epoch(1) > e1 && epoch(2) > e2; }, 5s));
+	for (int i = 0; i != 3; ++i) {
+		CHECK(place(2, "p") == cluster::Placement::Outcome::placed);
+		CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
+	}
+	CHECK_EQ(founds(2), 3u);  // none after the first
+	CHECK_EQ(founds(1), 3u);
+	std::printf("placed: p stays placed across node 3's stop and q's create: %llu and %llu founds\n",
+				static_cast<unsigned long long>(founds(1)), static_cast<unsigned long long>(founds(2)));
+}
+
+
 // The token join (M4): a founder's token joins an empty directory as node 2, which restarts from
 // its saved identity; a wrong secret, an expired token and a used one-use token are refused by
 // name, as is a revoked one, while a retry with a joined key gets its node again and spends no use.
@@ -1634,7 +1754,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

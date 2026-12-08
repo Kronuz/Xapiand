@@ -61,6 +61,15 @@ void test_codec() {
 	const rpc::Keepalive k{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12};
 	CHECK(rpc::Keepalive::decode(k.encode()) == k);
 	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99, max64}.encode()) == rpc::KeepaliveAnswer{3, 99, max64}));
+	// Path invalidation's fields: the cache's epoch, the paths changed or a whole drop's reason.
+	auto known = k;
+	known.root_known = max64;
+	CHECK(rpc::Keepalive::decode(known.encode()) == known);
+	rpc::KeepaliveAnswer paths{3, 99, max64};
+	paths.change = rpc::RootChange{rpc::RootChange::Whole::no, {"twitter", "twitter/user"}};
+	CHECK(rpc::KeepaliveAnswer::decode(paths.encode()) == paths);
+	paths.change = rpc::RootChange{rpc::RootChange::Whole::lead, {}};
+	CHECK(rpc::KeepaliveAnswer::decode(paths.encode()) == paths);
 	using Op = rpc::PlacementRequest::Op;
 	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0, max64},
 						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::drop, "twitter/user", 0, 0}})

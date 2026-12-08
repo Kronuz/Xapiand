@@ -334,8 +334,65 @@ sg::prepared prepare_remove(const sp::view& v, NodeId node, bool up, bool force,
 
 }  // namespace
 
+void RootChanges::applied(std::uint64_t index, bool command, std::string_view bytes) {
+	std::optional<sp::command> c;
+	if (command) {
+		try {
+			c = sp::decode_command(bytes);
+		} catch (const sp::corrupt_record&) {
+			// strata refuses it at apply: it changed nothing
+		}
+	}
+	std::lock_guard<std::mutex> hold(mtx_);
+	if (last_ == 0 || index != last_ + 1) {
+		ring_.clear();
+		floor_ = index - 1;
+	}
+	last_ = index;
+	if (c) {
+		for (const auto& w : c->writes) {
+			if (auto path = sp::path_of(w.key)) {
+				ring_.emplace_back(index, std::move(*path));
+			}
+		}
+	}
+	while (ring_.size() > CHANGES) {
+		floor_ = ring_.front().first;
+		ring_.pop_front();
+	}
+}
+
+rpc::RootChange RootChanges::since(std::uint64_t known, std::uint64_t epoch) const {
+	std::lock_guard<std::mutex> hold(mtx_);
+	if (last_ == 0 || known < floor_) {
+		return {rpc::RootChange::Whole::floor, {}};
+	}
+	rpc::RootChange change{rpc::RootChange::Whole::no, {}};
+	auto it = std::upper_bound(ring_.begin(), ring_.end(), known, [](std::uint64_t k, const auto& e) { return k < e.first; });
+	for (; it != ring_.end() && it->first <= epoch; ++it) {
+		if (std::find(change.paths.begin(), change.paths.end(), it->second) != change.paths.end()) {
+			continue;
+		}
+		if (change.paths.size() == PATHS) {
+			return {rpc::RootChange::Whole::paths, {}};
+		}
+		change.paths.push_back(it->second);
+	}
+	return change;
+}
+
+// The root's application, its change ring fed as every entry applies (strata's `advance`, at every replica).
+struct RootApp : sp::root {
+	RootChanges* changes = nullptr;
+	void advance(state& s, const sg::entry& e) const {
+		sp::root::advance(s, e);
+		changes->applied(e.index, e.kind == cs::EntryKind::Command, e.command);
+	}
+};
+static_assert(sg::application<RootApp>);
+
 struct RootRecords::Group {
-	using group_type = sg::group<sp::root>;
+	using group_type = sg::group<RootApp>;
 	using index_type = group_type::index_type;
 
 	Groups& groups;
@@ -344,7 +401,8 @@ struct RootRecords::Group {
 	strata::byte_budget storage{std::uint64_t(1) << 30};
 	std::unique_ptr<jn::IO> directory;
 	std::optional<index_type> index;
-	sp::root app;
+	RootChanges changes;
+	RootApp app{{}, &changes};
 	std::unique_ptr<group_type> group;
 	std::unique_ptr<sg::writer<group_type>> writer;
 	std::atomic<bool> closed{false};
@@ -991,6 +1049,13 @@ std::optional<RootRecords::Replica> RootRecords::replica() {
 		});
 	});
 	return f.get();
+}
+
+rpc::RootChange RootRecords::changes(std::uint64_t known, std::uint64_t epoch) const {
+	if (!group_ || group_->closed.load()) {
+		return {};
+	}
+	return group_->changes.since(known, epoch);
 }
 
 void RootRecords::named(std::vector<rpc::RootMember> root) {

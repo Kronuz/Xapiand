@@ -311,6 +311,7 @@ std::string Keepalive::encode() const {
 	m["g"] = groups;
 	m["a"] = std::uint64_t(admitting);
 	m["x"] = number;
+	m["k"] = root_known;
 	return m.serialize();
 }
 Keepalive Keepalive::decode(std::string_view bytes) {
@@ -324,6 +325,8 @@ Keepalive Keepalive::decode(std::string_view bytes) {
 		k.groups = u64(at(m, "g"));
 		k.admitting = u64(at(m, "a")) != 0;
 		k.number = u64(at(m, "x"));
+		if (m.find("k") != m.end())
+			k.root_known = u64(at(m, "k"));
 		return k;
 	});
 }
@@ -335,6 +338,11 @@ std::string KeepaliveAnswer::encode() const {
 	m["r"] = root_epoch;
 	m["a"] = std::uint64_t(admission);
 	m["x"] = number;
+	m["w"] = std::uint64_t(change.whole);
+	MsgPack c = MsgPack::ARRAY();
+	for (const auto& p : change.paths)
+		c.push_back(p);
+	m["c"] = std::move(c);
 	return m.serialize();
 }
 KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
@@ -350,6 +358,15 @@ KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
 		}
 		r.admission = Admission(a);
 		r.number = u64(at(m, "x"));
+		if (m.find("w") != m.end()) {
+			const auto w = u64(at(m, "w"));
+			if (w >= RootChange::reasons) {
+				throw Malformed("keepalive answer: root change");
+			}
+			r.change.whole = RootChange::Whole(w);
+			for (const auto& p : array(at(m, "c")))
+				r.change.paths.push_back(str(p));
+		}
 		return r;
 	});
 }
