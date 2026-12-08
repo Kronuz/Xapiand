@@ -14232,10 +14232,49 @@
         "compressor_lz4.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/compressors-pins",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-07T17:46:37",
+          "ci": {
+            "commit": "f753731e762e61f1a38fe798a46f4ba9b2429fdd",
+            "runs": [
+              47961901001
+            ]
+          },
+          "commit": "f753731e762e61f1a38fe798a46f4ba9b2429fdd",
+          "criteria": {
+            "A1": "261207-155852-e7a817 (passed at edf675bf8efe; ignores docs-only docs/pins.md), 261207-155842-7de8cc (passed at edf675bf8efe; ignores docs-only docs/pins.md); fails without: 261207-155845-906392, 261207-155849-b54008",
+            "A2": "261207-155852-e7a817 (passed at edf675bf8efe; ignores docs-only docs/pins.md)",
+            "A3": "`ci:macos-arm64`, `ci:macos-x86_64`, `ci:linux-x86_64-gcc`, `ci:linux-x86_64-clang`, `ci:linux-arm64-gcc`, `ci:freebsd-x86_64`, `ci:linux-asan-ubsan`, `ci:linux-tsan` (run 47949491539 at edf675b, green; golden matched on every job). Changed bytes: zstd none at any level; LZ4 6/14 (stream and block of records16k, records4k, text4k), listed in `docs/pins.md`.",
+            "A4": "261207-155918-8776dd, 261207-155914-6e8ab4",
+            "A5": "[artifact] `LICENSE`: third-party notices name Zstandard v1.6.0 (916e8e70b333) and LZ4 v1.11.1 (aa4647fad575) with their licenses."
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "edf675bf8efe110aa9da1731710cdc3a3866275b",
+              "docs": [
+                "docs/pins.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261207-155852-e7a817",
+              "level": "light",
+              "seconds": 42.1,
+              "state": "done",
+              "what": "compressors-pins check suite at edf675bf8efe"
+            }
+          ],
+          "final": true,
+          "from": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+          "reason": "",
+          "tested": "f753731e762e61f1a38fe798a46f4ba9b2429fdd"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [
@@ -14243,9 +14282,9 @@
       ],
       "repo": "../compressors",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
-      "updated": "2026-12-07T17:45:36",
+      "updated": "2026-12-07T17:46:39",
       "worktree": "../compressors-wt/xapiand/compressors-pins"
     },
     "consensus-c3-rows": {
