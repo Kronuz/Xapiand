@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (fix round 2 at strata:941e2e7a: journal 804b671 pinned, gate deleted, `later` in the sweep)
+State: waiting on jobs 261208-084138-c02201 261208-084145-bf72d9 261208-084152-99e636 261208-084159-ae0369, mutants 261208-084209-eceb7b to 261208-084317-ce1ba3, build-test 261208-084326-ec54b1, A5 261208-084410-80ab51 to 261208-084415-dd6f7d (fix round 2 at strata:941e2e7a)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,6 +69,59 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
   Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
 
 ## Doing
+
+Fix round 2, 2026-12-08 (msg-739: journal-record-order landed on journal main 804b671; its L7,
+journal:08893ef, orders a killed process's last turn ahead of the open record). Commits (strata):
+219acadb pins journal 804b671, deletes the gate (refound_test.cc's BLOCKED path and exit 77,
+ctest's SKIP_RETURN_CODE, refound_mutants.py's skip, the docs), puts the kill-then-power cut in
+every kill row (no `later` word: each kill restart that serves the target takes a power cut of the
+journal's drive), runs the four plain mutants on the whole `crash plain` and `unlink-unbarriered` on
+`crash plain kill`, and moves found-unflushed's journal.h edit to journal's `TurnOrder`; 941e2e7a
+merges strata main (placement root records, disjoint). group.hh is untouched: the found-path flush
+stays dropped, `group::close` and `flush_around_commits` unchanged. Pushed.
+
+Chain (all at 941e2e7a, slot xapiand-strata-refound-build): build 261208-084138-c02201; `crash
+seed=1-41 full` 261208-084145-bf72d9 (A1); `crash seed=1-41 plain` 261208-084152-99e636 (A1: split
+journal and index cuts, the cuts once the target serves, the kill rows' later cut, no gate); cases
+261208-084159-ae0369 (A2-A4); fifteen mutants after it, each `--fails-without`: close-unbarriered
+eceb7b, close-index-unflushed 3e5d3d, close-flush-early 13afda, unlink-unbarriered b97983,
+found-unflushed 070a43, marker-unsynced 8d4e7c, marker-unordered 0301c3, marker-after-delete
+a1f976, unlink-before-found 570d65, id-only e4a95f (A1, all 261208-0842xx/0843xx); identity-kept
+261208-084256-20353e (A2); found-empty 261208-084301-fc3736, marker-on-released
+261208-084306-e0f369 (A3); voters-unchecked 261208-084312-8b0909, target-unchecked
+261208-084317-ce1ba3 (A4). build-test 261208-084326-ec54b1 (verify, no `--after`: same slot).
+A5 reruns at 941e2e7a (exclusive): ext4 build 261208-084410-80ab51, runs -084410-422398,
+-084411-b3ed09, -084411-af542a, -084412-13a305; APFS -084413-900323, -084414-a12a75,
+-084414-b39b18, -084415-dd6f7d.
+
+Review findings (Xapiand:af1680774), answered by id; the confirming jobs are this round's:
+- F1 (blocking): fixed. The cuts once the target serves (round 1) plus, now, the kill rows' later
+  power cut reach the window the stored path's flush guards. Confirming: `crash seed=1-41 full`
+  261208-084145-bf72d9 and `crash seed=1-41 plain` 261208-084152-99e636 pass with them;
+  unlink-unbarriered on `crash plain kill` 261208-084221-b97983 and found-unflushed on `crash
+  plain after` 261208-084226-070a43 must fail with a FAIL line.
+- F2 (blocking): fixed. The gate is gone (no exit 77 anywhere, no SKIP_RETURN_CODE, no skip in
+  refound_mutants.py): ctest's `group_refound_crash_plain` passes or fails. Confirming: build-test
+  261208-084326-ec54b1 (the plain sweep runs, not skipped), `crash seed=1-41 plain`
+  261208-084152-99e636, and the four plain mutants on the whole `crash plain`: close-unbarriered
+  261208-084209-eceb7b, close-flush-early 261208-084217-13afda, marker-unsynced
+  261208-084231-8d4e7c, unlink-unbarriered 261208-084221-b97983.
+- F3 (non-blocking): done in round 1 (docs/mechanisms/refound.md's bench paragraph, A5 row: what
+  each counter counts per platform, batched shares turns not strata's flushes); A5 measured again
+  at the landing head: 261208-084410-80ab51 to 261208-084415-dd6f7d.
+
+Earlier, fix round 1:
+
+Its Evidence rows and round 0's (superseded by round 2's, kept for their numbers; A5's counters
+are what each platform's row counts):
+
+* A1 (fix round 1, at strata:411c5956, pending): build 261208-073714-2e43e4; full sweep with the cuts once the target serves 261208-073716-020929; split index cuts plain seed 1 261208-073718-bb9c4f; cuts once the target serves, full and plain, seeds 1-16, 261208-073719-da5b50; build-test 261208-073729-e5106b. Fails without: found-unflushed 261208-073721-01b3ba (the after-run cut sees journal's found flushes go); close-unbarriered on `crash seed=1 plain two power distinct none split journal` 261208-073723-416d10 (the narrowed gate lets its torn-artifact cuts fail). Rerun at 411c5956 (the mutants script changed): marker-unordered 261208-073839-96b31a, close-index-unflushed 261208-073843-3c854f, marker-after-delete 261208-073848-a1e3b6, unlink-before-found 261208-073853-fa44f2, id-only 261208-073858-b1dcec. A2: cases 261208-073827-1b0c3d; identity-kept 261208-073903-2cd2eb. A3: 1b0c3d; found-empty 261208-073908-81d0cb, marker-on-released 261208-073912-7f32ef. A4: 1b0c3d; voters-unchecked 261208-073916-41a4ed, target-unchecked 261208-073921-705e69.
+* A1 (round 0): at strata:ca78f4b1, all passed: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033, build-test 261208-042057-c646c3 (crash_plain skipped: 56 BLOCKED, gate probe 261208-042137-03b0c0, exit 77, 0 FAIL). Fails without (each exit 1, a FAIL line from the test, 0 build errors): marker-unordered 261208-042232-e069d7 (30 FAIL, torn marker), close-index-unflushed 261208-042232-c3017d (16 FAIL, index older than the journal on split index cuts), marker-after-delete 261208-042233-0ab47c (30 FAIL, full two kill: holds no group), unlink-before-found 261208-042233-6dd0cc (30 FAIL, the uncut run does not serve the target; crash full kill), id-only 261208-042234-9aacf9 (4 FAIL, chained ids). Plain power rows: Blocked on (journal-record-order); at journal 8ffd0ea the head passes them all, 261208-052351-120e20 (seeds 1-41: 820 ok, 0 FAIL, 0 BLOCKED). The four plain mutants wait on the pin
+* A2: 261208-042114-d45190 (cases, passed); fails without: identity-kept 261208-042235-29bf91 (exit 1, 6 FAIL: (a) the old copy's journal is not refused)
+* A3: 261208-042114-d45190 (cases, passed); fails without: found-empty 261208-042235-4abd81 (exit 1, 2 FAIL: the target reopens on a truncated bundle), marker-on-released 261208-042236-c0f8c5 (exit 1, 10 FAIL: the marker's bundle misses the placed write)
+* A4: 261208-042114-d45190 (cases incl. open-rules 2 and 3, passed); fails without: voters-unchecked 261208-042237-d27ec2 (exit 1, 8 FAIL: two voters, no refusal before IO), target-unchecked 261208-042237-2e1153 (exit 1, 8 FAIL: held target id, no refusal before IO)
+* A5: Drive flushes per group, comparable across platforms (APFS: F_FULLFSYNC; ext4: fsync + fdatasync + syncfs, since each ext4 fsync and fdatasync flushes the drive's cache too): APFS re-found 27.35 serial, 26.08 batched, open 17.11 and 13.15; ext4 re-found 30.35 and 29.08, open 17.11 and 13.15. The batched arm runs each phase's groups at once and shares the journal's turns, not the re-found's flushes: each `refound` and each found flushes its own devices. At ca78f4b1 the open still flushed the journal before every unlink (dropped on the found path at 3a560844); A5 is measured again at the landing head (journal pin). Raw counters: strata:ca78f4b1, exclusive, full mode, 4 runs x 250 groups per arm (1,000 per arm), per group mean (range, sd). APFS (macOS host; syncs = fsync and barrier calls, flushes = F_FULLFSYNC) 261208-042119-7c7630, -042119-6f70d6, -042120-7aed37, -042120-2ebe88: re-found serial 463.2 ms (456.6-477.5, 9.7), 24.35 syncs, 27.35 flushes; batched 467.7 ms (415.2-550.7, 59.2), 24.06 syncs, 26.08 flushes; open serial 238.8 ms (201.4-279.8, 42.0), 10.11 syncs, 17.11 flushes; batched 158.5 ms (156.6-163.9, 3.6), 10.07 syncs, 13.15 flushes. ext4 (Linux VM, 8 vCPU, virtio cache=none; fsync 4 KiB median 1.02-1.18 ms; syncs = fsync and fdatasync, flushes = syncfs, so full-mode fsync's own cache flush is in syncs) build 261208-042116-b6a851, runs -042116-1a1fdc, -042117-c17358, -042117-949c1e, -042118-9ae318: re-found serial 27.8 ms (27.3-28.0, 0.3), 27.35 syncs, 3.00 flushes; batched 26.2 ms (25.8-26.6, 0.3), 26.08 syncs, 3.00 flushes; open serial 16.5 ms (15.8-17.8, 0.9), 12.11 syncs, 5.00 flushes; batched 11.9 ms (11.5-12.1, 0.3), 10.11 syncs, 3.04 flushes. Batching on APFS saves nothing on the re-found (one batched run at 550.7 ms) and 34% on the open; on ext4 6% and 28%. Counts are identical across the four runs of each filesystem
+* A6: docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221)
 
 Fix round 1, 2026-12-08 (correctness review Xapiand:af1680774, CHANGES; lead's rulings in the
 assignment). Commits (strata): 3a560844 the cuts once the target serves, the found-path flush
@@ -296,23 +349,13 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read fix round 1's chain at strata:411c5956 (State's ids): build 2e43e4; `crash full` 020929;
-   split index cuts bb9c4f; `crash seed=1-16 after` da5b50; found-unflushed 01b3ba and the
-   narrowed gate's close-unbarriered on split journal cuts 416d10 (both must fail; 416d10's log
-   must show journal cuts 23 and 27 as FAIL, not BLOCKED); build-test e5106b (verify has no
-   `--after`, so it is queued beside the chain in the same slot). refound_mutants.py changed, so
-   the cases (rerun 1b0c3d) and the ten other mutants run again at 411c5956: marker-unordered
-   96b31a, close-index-unflushed 3c854f, marker-after-delete a1e3b6, unlink-before-found fa44f2,
-   id-only b1dcec (A1); identity-kept 2cd2eb (A2); found-empty 81d0cb, marker-on-released 7f32ef
-   (A3); voters-unchecked 41a4ed, target-unchecked 705e69 (A4). Then the correctness re-review.
-2. Once journal-record-order lands on journal main (Blocked on): bump journal to it (check
-   consensus's own journal pin first), delete the gate (ca78f4b1's test and ctest lines), run
-   `crash seed=1-41 plain` as A1's plain evidence, then the four plain mutants (close-unbarriered,
-   close-flush-early, unlink-unbarriered, marker-unsynced) on a passing plain row.
-3. `close-cut` stays out of ctest: at journal 8ffd0ea it still fails 7 of 128 ("close cut, two
-   disk, a write", index older or journal older), a plain `group::close` that flushes neither
-   device; Detent proposes it as strata-close-flush-both-devices (Blocked on).
-4. Hunt row "process-history dependence" (msg-684 (1)) not examined.
+1. Read fix round 2's jobs at strata:941e2e7a (State): each mutant's log must show FAIL lines from
+   the test, not a build error (exit 127); the sweeps 0 FAIL; build-test with
+   `group_refound_crash_plain` passed, not skipped. Fill the Evidence table's round 2 rows with
+   the results, then the correctness re-review (`--confirm` F1, F2, F3).
+2. `close-cut` stays out of ctest: a plain `group::close` flushes neither device; Detent's
+   strata-close-flush-both-devices (built on strata:411c5956) lands after this quest.
+3. Hunt row "process-history dependence" (msg-684 (1)) not examined.
 
 ## Findings
 
@@ -388,140 +431,10 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Blocked on
 
-Lead (fix round 1): kill then power (Doing, "New finding"). A kill's restart that serves the
-target, then a power cut, loses the target in both modes at journal a2f10bf with or without
-strata's flush (probe 261208-073236-710122), so `crash ... later` is out of ctest and the
-`unlink-unbarriered` mutant (the stored path's flush, case `crash plain kill later`) has no case
-that passes without it. Cuts 24 and 36 fail only without the found-path flush. Options:
-(a) Detent's journal syncs what its recovery reads (log segments and table) before a recovered
-    group serves, as a database fsyncs its files after a crash; then `later` joins the sweep, the
-    found path stays without strata's flush, and unlink-unbarriered runs on `later`. Recommended:
-    the cause is the journal's, and every journal consumer meets it, not only the re-found.
-(b) Restore strata's flush before every unlink until (a): passes cuts 24 and 36, costs one
-    device flush per re-found (A5's open row), and does not fix 72, 75, 91, 94.
-The code follows the lead's ruling (found-path flush dropped) until told otherwise.
-
-A1 (2026-12-08): its plain power rows cannot pass at journal a2f10bf, and no strata change
-reaches them (Doing 2026-12-08, 1). Blocked on Detent's quest journal-record-order (repository
-Kronuz/journal, branch quest/detent/journal-record-order, code at journal:8ffd0ea, docs head
-journal:10168c3; its journal says "ready to land but A3", waiting on campaign-v3 crediting strata
-job 261207-181251-321206). What unblocks: it lands on journal main; then strata pins that journal
-(Next 2), removes the gate, and A1's plain sweep and four plain mutants run. Lead: set `after` on
-journal-record-order. Until then build-test and CI pass with `group_refound_crash_plain` reported
-skipped (30 BLOCKED cuts at seed 1), not A1.
-
-Lead's to create (Detent's proposal, its journal "Proposed follow-up quest"):
-strata-close-flush-both-devices. A plain `group::close` that checkpoints a new artifact flushes
-neither device, so a two-disk power cut leaves index and journal a checkpoint apart (`close-cut
-16` at journal 8ffd0ea: 7 FAIL, job 261207-181256-760a42; 30 FAIL at main 518a209, job
-261207-233339-dc5dd0). Not the re-found (its close flushes around the commits); outside this
-quest's file set (group.hh's close is shared, docs/mechanisms/group-close.md).
-
-Earlier (2026-12-07, msg-684's measurements, Doing): A1's plain power rows need two journal
-changes; strata cannot order another library's writes.
-1. The close's table commit kept whole under a plain power cut: `close_into_table` commits with
-   `Order::none`, so a cut keeps `.pending`'s rename over bytes the drive lost and the slot's
-   groups read `lost`. One line at 416c509 (`commit(groups, Order::ordered)`) takes the sweep's
-   "holds no group" refusals from 464 to 0 and `close-cut` from 10/64 lost to 0/128. Every
-   `Order::none` commit (bounds, mark_lost) shares the shape; journal's to sweep.
-2. The checkpoint artifact ordered ahead of the record that names it: with (1), 748 failures stay,
-   each the old group's reopen meeting a missing or torn journal artifact (Doing, 5); `close-cut`
-   with a write shows it with no re-found.
-Recommend: both asked of Detent with these numbers; strata pins the journal that carries them,
-then A1's plain rows and the four plain mutants run. Until then `group_refound_crash_plain` fails.
-
-The pin prefix (2026-12-07): group_footprint's Linux churn cycle, Pin prefix above. The quiescent
-point the ruling asks for does not exist outside journal: the 512 B is a libstdc++ deque node of
-`TurnLog::spares_` (journal turn_log.h:473), held whenever the pool's one spare sits in a node's
-last slot, once every 64 segment rotations; no TurnLog call rotates or settles it. The missing
-piece is journal's, not a drain call: a spare pool with no node granularity. Options:
-(a) Detent's journal keeps `spares_` in a `std::vector<std::unique_ptr<File>>` reserved to
-    `spare_segments + 1` at construction (begin_segment takes the front with `erase(begin())`, at
-    most two elements), so the pool holds one fixed block on every standard library; it also drops
-    the deque's 512 B (libstdc++) or 4 KiB block plus map (libc++) per loop. Strata bumps journal;
-    the test is unchanged and "0 B per checked cycle" holds on Linux. Could ride Detent's
-    journal-turnlog-shrink. Recommended: it fixes the cause, but the prefix waits on Detent.
-(b) The footprint host runs `spare_segments = 0`: the pool is empty at rest, so the deque holds
-    one node on every library. Lands the prefix today, but measures a configuration other than
-    journal's default (1) and moves preallocation onto each rotation's open and write timings.
-(c) A journal accessor for the spare count, and the test subtracts the straddling node: models
-    libstdc++'s layout in the test, a bound in disguise. Not recommended.
-
-Ruled by the lead at Xapiand:329e6a870 (option (a), msg-641 closed); kept below for the record.
-
-Was: the churn's bound and the destroyed bound's form (ruling c6fd29806 asks for the bound once
-the owner is known; Findings, "Fresh ids" and "window split"). Built at strata:a851295b as
-recommended below; it passes locally. Options:
-(a) The churn: past journal's slot index (16 B per table slot first written, `Host::nodes_` and
-    `Host::orphans_`, at most 4096 slots = 64 KiB per host), 0 B per id in each of 8 checked
-    cycles after 8 settling cycles; the destroyed bound: 0 B over the settled measured run (all of
-    it, rows and groups), the window split printed. Strata-side, no journal change. Recommended.
-(b) As (a), and Detent's journal shrinks `orphans_[slot]` on `clear()` (8 B x touched slots) and
-    frees the view-table range and turn-log node eagerly at close, so the window split reads 0 B
-    and is checked again; a journal change for about 240 B per closed group of lag.
-(c) Per-id growth 0 B strictly: needs the journal to drop a slot's root once it holds no resident
-    entry, though its shard file stays on disk (it holds closed entries by design).
-The test depends on `j::host_detail::slot` to count first-written slots; a journal change to the
-slot index shows as a churn failure with its numbers.
-
-Lead: the found under a plain-mode power cut (C1, the consumed `consensus:create-from-capture`
-contract). `group_refound_test crash plain two power distinct` fails at journal cuts 53-74 of 75
-(both ack levels; equal ids, one disk, kill and full mode all pass): a power cut while the
-target's `create_from_capture` runs leaves the target id `lost` in the host's table (cuts 53-55;
-the open then falls to D4, "the journal holds no group under strata's durable head P_H = 7") or
-a journal store that fences on recover ("storage fenced outside worker", cuts 56-74), with the
-marker durable and the old group left. The contract says a cut found leaves the host without the
-group or with it whole; under plain mode's barriers it does neither. Options:
-(a) Detent's lane makes `create_from_capture` all-or-nothing under plain-mode power cuts (its C5
-    asks only for cuts at each write; add a plain power cut row); strata unchanged.
-(b) strata's rule 3 drops a remnant under the marker (the target `lost` or refused at recover
-    while the marker names it: `Driver::leave` of the target, then found again); a design change
-    to rule 3 and the Lifecycle's Left row.
-Recommend (a): the found's atomicity is the journal's promise, and (b) would hide a torn store
-the journal should not produce. Until then `group_refound_crash_plain` fails on main's contract,
-and the plain mutants run against `crash plain two power equal`, which passes.
-
-Resolved by ruling 2 (the warm-up, strata:daa10de8): Lead: group_footprint's leftover (Findings) is journal's TurnLog pools and two hash tables'
-capacity, kept past the groups. Options: (a) Detent's journal releases or bounds the TurnLog
-node pool and stage vectors as groups leave (the bound stays zero); (b) the test warms the host
-first with 2x COUNT rows opened, closed and destroyed, as it warms the schedulers, so the windows
-compare like with like. Recommend (a) for the 8192 B node pool (it grows with live groups, a
-many-indexes cost), (b) for the two rehashes. No change made; the build-test fails on it until
-then.
-
-Resolved by the lead (2026-12-02: strata's own QEMU Linux VM, BENCHMARKS.md item 4): A5's ext4
-half. bench/refound/vm.sh (strata:4ef693d0) drives document-gate's Linux VM (port 18782, never
-Detent's 18762/18763): 8 vCPU, 16 GiB, HVF `-cpu host`, virtio disk `cache=none,discard=unmap,
-detect-zeroes=unmap`; each run prints uname, the root mount's file system and options, and a 4
-KiB fsync latency (median, p90, p99 of 200) before both arms. Jobs, all exclusive: the first
-in-VM build 261202-072859-ca173f (`--long`, 30 min: strata's first build in that VM may pass 10),
-then runs 261202-072905-d96711, 261202-072910-dbf9b9, 261202-072916-c8b3bf, 261202-072922-ee3e71
-(250 groups per arm, full mode, after the build).
-
-Detent: every plain-mode power configuration of `group_refound_crash_plain` waits on two Detent
-quests, then one journal pin bump with the hashes Detent sends (lead, 2026-12-02):
-1. The found's power cut (journal:1f719b0, in review): `crash plain one power distinct` (index
-   cuts 72, 79-92; job 261202-065217-22393c) and `crash plain two power distinct` (journal cuts
-   53-74).
-2. journal-delete-power-atomic: `Host::delete_group` tears its table shard in plain mode, which
-   fails the equal-id rows: `crash plain one power equal none, seed 1` at index cuts 53-67 and
-   72-86 (job 261202-084446-7d3ddf at strata:f629edf5; it passed at strata:c43ae091 only because
-   strata ends each cut one way), journal cuts 47-50 and index cut 17.
-A1 mutants not yet killed: `close-unbarriered`, `close-flush-early`, `unlink-unbarriered`,
-`marker-unsynced`. Each drops or moves a device flush, which shows only under a plain-mode power
-cut (full mode's syncs are full barriers, a kill loses nothing), so no kill or full row can kill
-any of them. On `crash plain one power equal`: marker-unsynced survived (261202-084526-1df151,
-exit 0); the other three "killed" (261202-084509-27ff0f, -084518-3112fc, -084522-f2db78) on a
-row that fails without them (the delete_group defect), which proves nothing. They stay on that
-row (strata:b5bd40ab) and rerun once Detent's two fixes land. The determinism probes
-261202-094150-6507a9 and 261202-094201-3e30db are moot (no bisect).
-
-Superseded by ruling 3 (A5 runs as exclusive jobs under the cap): Lead: A5's jobs. `campaign job submit --level exclusive` caps a job at 10 minutes, and `--long`
-defers it and proves no criterion before landing. 1,000 groups per arm (an 8-group smoke on the
-loaded host: 720 ms per group re-found plus 400 ms open, serial, full mode) may exceed 10
-minutes. Options: (a) `--long` and accept A5 after landing; (b) run it myself under `quiet
-exclusive` (30 minutes) and record the numbers; (c) 10-minute rows of fewer groups. Recommend (b),
-as the assignment said; not started this session (budget). ext4 is still owed.
+Nothing. Resolved 2026-12-08 (full text at Xapiand:1785926d9): the kill-then-power loss and A1's
+plain rows by journal-record-order on journal main 804b671 (pinned at strata:219acadb, gate
+deleted); the found's plain power cut and journal-delete-power-atomic by the same journal; the pin
+prefix by the lead's ruling Xapiand:329e6a870; strata-close-flush-both-devices is Detent's quest.
 
 ## Evidence
 
@@ -534,13 +447,17 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (fix round 1, at strata:411c5956, pending) | build 261208-073714-2e43e4; full sweep with the cuts once the target serves 261208-073716-020929; split index cuts plain seed 1 261208-073718-bb9c4f; cuts once the target serves, full and plain, seeds 1-16, 261208-073719-da5b50; build-test 261208-073729-e5106b. Fails without: found-unflushed 261208-073721-01b3ba (the after-run cut sees journal's found flushes go); close-unbarriered on `crash seed=1 plain two power distinct none split journal` 261208-073723-416d10 (the narrowed gate lets its torn-artifact cuts fail). Rerun at 411c5956 (the mutants script changed): marker-unordered 261208-073839-96b31a, close-index-unflushed 261208-073843-3c854f, marker-after-delete 261208-073848-a1e3b6, unlink-before-found 261208-073853-fa44f2, id-only 261208-073858-b1dcec. A2: cases 261208-073827-1b0c3d; identity-kept 261208-073903-2cd2eb. A3: 1b0c3d; found-empty 261208-073908-81d0cb, marker-on-released 261208-073912-7f32ef. A4: 1b0c3d; voters-unchecked 261208-073916-41a4ed, target-unchecked 261208-073921-705e69. |
-| A1 (round 0) | at strata:ca78f4b1, all passed: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033, build-test 261208-042057-c646c3 (crash_plain skipped: 56 BLOCKED, gate probe 261208-042137-03b0c0, exit 77, 0 FAIL). Fails without (each exit 1, a FAIL line from the test, 0 build errors): marker-unordered 261208-042232-e069d7 (30 FAIL, torn marker), close-index-unflushed 261208-042232-c3017d (16 FAIL, index older than the journal on split index cuts), marker-after-delete 261208-042233-0ab47c (30 FAIL, full two kill: holds no group), unlink-before-found 261208-042233-6dd0cc (30 FAIL, the uncut run does not serve the target; crash full kill), id-only 261208-042234-9aacf9 (4 FAIL, chained ids). Plain power rows: Blocked on (journal-record-order); at journal 8ffd0ea the head passes them all, 261208-052351-120e20 (seeds 1-41: 820 ok, 0 FAIL, 0 BLOCKED). The four plain mutants wait on the pin |
-| A2 | 261208-042114-d45190 (cases, passed); fails without: identity-kept 261208-042235-29bf91 (exit 1, 6 FAIL: (a) the old copy's journal is not refused) |
-| A3 | 261208-042114-d45190 (cases, passed); fails without: found-empty 261208-042235-4abd81 (exit 1, 2 FAIL: the target reopens on a truncated bundle), marker-on-released 261208-042236-c0f8c5 (exit 1, 10 FAIL: the marker's bundle misses the placed write) |
-| A4 | 261208-042114-d45190 (cases incl. open-rules 2 and 3, passed); fails without: voters-unchecked 261208-042237-d27ec2 (exit 1, 8 FAIL: two voters, no refusal before IO), target-unchecked 261208-042237-2e1153 (exit 1, 8 FAIL: held target id, no refusal before IO) |
-| A5 | Drive flushes per group, comparable across platforms (APFS: F_FULLFSYNC; ext4: fsync + fdatasync + syncfs, since each ext4 fsync and fdatasync flushes the drive's cache too): APFS re-found 27.35 serial, 26.08 batched, open 17.11 and 13.15; ext4 re-found 30.35 and 29.08, open 17.11 and 13.15. The batched arm runs each phase's groups at once and shares the journal's turns, not the re-found's flushes: each `refound` and each found flushes its own devices. At ca78f4b1 the open still flushed the journal before every unlink (dropped on the found path at 3a560844); A5 is measured again at the landing head (journal pin). Raw counters: strata:ca78f4b1, exclusive, full mode, 4 runs x 250 groups per arm (1,000 per arm), per group mean (range, sd). APFS (macOS host; syncs = fsync and barrier calls, flushes = F_FULLFSYNC) 261208-042119-7c7630, -042119-6f70d6, -042120-7aed37, -042120-2ebe88: re-found serial 463.2 ms (456.6-477.5, 9.7), 24.35 syncs, 27.35 flushes; batched 467.7 ms (415.2-550.7, 59.2), 24.06 syncs, 26.08 flushes; open serial 238.8 ms (201.4-279.8, 42.0), 10.11 syncs, 17.11 flushes; batched 158.5 ms (156.6-163.9, 3.6), 10.07 syncs, 13.15 flushes. ext4 (Linux VM, 8 vCPU, virtio cache=none; fsync 4 KiB median 1.02-1.18 ms; syncs = fsync and fdatasync, flushes = syncfs, so full-mode fsync's own cache flush is in syncs) build 261208-042116-b6a851, runs -042116-1a1fdc, -042117-c17358, -042117-949c1e, -042118-9ae318: re-found serial 27.8 ms (27.3-28.0, 0.3), 27.35 syncs, 3.00 flushes; batched 26.2 ms (25.8-26.6, 0.3), 26.08 syncs, 3.00 flushes; open serial 16.5 ms (15.8-17.8, 0.9), 12.11 syncs, 5.00 flushes; batched 11.9 ms (11.5-12.1, 0.3), 10.11 syncs, 3.04 flushes. Batching on APFS saves nothing on the re-found (one batched run at 550.7 ms) and 34% on the open; on ext4 6% and 28%. Counts are identical across the four runs of each filesystem |
-| A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
+| A1 (fix round 2, at strata:941e2e7a, pending) | build 261208-084138-c02201; `crash seed=1-41 full` 261208-084145-bf72d9; `crash seed=1-41 plain` 261208-084152-99e636 (split, after-run and the kill rows' later cuts, no gate); build-test 261208-084326-ec54b1. Fails without (`--fails-without`): close-unbarriered 261208-084209-eceb7b, close-index-unflushed 261208-084212-3e5d3d, close-flush-early 261208-084217-13afda, unlink-unbarriered 261208-084221-b97983, found-unflushed 261208-084226-070a43, marker-unsynced 261208-084231-8d4e7c, marker-unordered 261208-084236-0301c3, marker-after-delete 261208-084241-a1f976, unlink-before-found 261208-084246-570d65, id-only 261208-084252-e4a95f |
+| A2 (round 2, pending) | cases 261208-084159-ae0369; fails without: identity-kept 261208-084256-20353e |
+| A3 (round 2, pending) | cases 261208-084159-ae0369; fails without: found-empty 261208-084301-fc3736, marker-on-released 261208-084306-e0f369 |
+| A4 (round 2, pending) | cases 261208-084159-ae0369; fails without: voters-unchecked 261208-084312-8b0909, target-unchecked 261208-084317-ce1ba3 |
+| A5 (round 2, pending) | at strata:941e2e7a, exclusive, 4 x 250 groups per arm per platform: ext4 build 261208-084410-80ab51, runs 261208-084410-422398, -084411-b3ed09, -084411-af542a, -084412-13a305; APFS 261208-084413-900323, -084414-a12a75, -084414-b39b18, -084415-dd6f7d. Counters as in round 0's A5 row (Doing, fix round 1) |
+| A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221, strata:219acadb) |
+
+Examined (fix round 2): round 1's chain 261208-073714-2e43e4, -073716-020929, -073718-bb9c4f,
+-073719-da5b50, -073721-01b3ba, -073723-416d10 never ran strata: each failed 127 in the Xapiand
+repo, its flags passed as one quoted word (`'--quest strata-refound-build' ...`, zsh's unsplit
+variable). Superseded by round 2's chain.
 
 Examined (fix round 1): the review's probes failed as the review reports, each answered by its
 finding: P1 261208-064846-2f70e3 (F2: unlink-unbarriered exit 77 under the old gate), P2
@@ -663,6 +580,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - C6's bench (`bench/refound/refound_cost.cc`) has two arms: `serial` (one group's phase at a
   time) and `batched` (each phase for all groups at once, the turns and flushes shared); it
   counts file syncs and device flushes (F_FULLFSYNC) apart.
+- Fix round 2: strata's faultlab pin stays 0d1d33d; journal 804b671 moves its own faultlab pin
+  to 86f9ce0, test-only in journal (its fixture generator's fetch filed under test), and strata
+  declares journal first. The four plain mutants run the whole `crash plain` (ctest's case) instead
+  of one row; `later` is no longer a word: every kill row takes the later cut. Main merged with
+  git (941e2e7a) so the evidence runs at the head that lands. A5 reruns queued with the chain (its
+  inputs, include/** and the build files, changed: the pin and round 1's group.hh).
 <Decisions inside the quest's scope, so the reviewer can check them.>
 
 ## Jobs that never started (tool)
