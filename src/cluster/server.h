@@ -30,6 +30,7 @@
 #include <cstdint>     // for std::uint16_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::unique_ptr
+#include <optional>    // for std::optional
 #include <stdexcept>   // for std::runtime_error
 #include <string>      // for std::string
 #include <vector>      // for std::vector
@@ -44,6 +45,22 @@ namespace cluster {
 class ReplicaCalls;  // cluster/replica_calls.h
 
 class Groups;
+
+// A cluster of one keeps its indexes' schemas in their shards' metadata; its first token moves them into the root's
+// index records before the port opens (docs/design/shard-group-host/schema-record.md, "Growing from one"). Called
+// from the control socket's thread, which these block; none runs on a cluster loop.
+class SchemaMoves {
+public:
+	virtual ~SchemaMoves() = default;
+	// Holds schema writes off the metadata (answered 503 with Retry-After) and returns once none is in flight: false
+	// when one is still in flight past its bound.
+	virtual bool hold() = 0;
+	// Ends the hold: `opened`, every index reads its record from now on; else the metadata as before.
+	virtual void release(bool opened) = 0;
+	// `index`'s schema as its shards' metadata holds it, as a record's attributes (empty: the initial schema);
+	// nullopt when it could not be read.
+	virtual std::optional<std::string> attributes(const std::string& index) = 0;
+};
 
 inline constexpr std::uint16_t default_cluster_port = 9880;
 
@@ -115,6 +132,9 @@ class Server {
 	void set_replicas(ReplicaCalls* calls) noexcept;
 	// D8's writes this node serves (forward_write) go to `writes` from now on; null refuses them.
 	void set_writes(LocalWrites* writes) noexcept;
+	// A cluster of one's schemas move into the root's records through `moves` at its first token; null moves none,
+	// set once a move in flight ended.
+	void set_schema_moves(SchemaMoves* moves) noexcept;
 	// From any thread once started (D8): `request` routed to the leader of `shard` (the record's), the
 	// caller resuming wherever the answer arrives; nullopt when it is served here (Node::route), or on a node with
 	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of

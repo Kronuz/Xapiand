@@ -60,6 +60,7 @@ public:
 		std::uint64_t group = 0;
 		std::uint64_t version = 0;
 		std::string attributes;  // present's; empty: the initial schema
+		std::shared_ptr<void> saving;  // local, writable: held while a metadata save may run (cluster::SchemaMoves)
 	};
 	struct Replaced {
 		enum class Outcome : std::uint8_t { unknown, applied, conflict };
@@ -67,7 +68,8 @@ public:
 		Record current;  // applied, conflict: the record as read after it
 	};
 	virtual ~SchemaRecords() = default;
-	virtual task::task<Record> read(std::string index) = 0;
+	// `writable`: the caller may save a changed schema while it keeps the answer.
+	virtual task::task<Record> read(std::string index, bool writable) = 0;
 	virtual task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) = 0;
 };
 
@@ -141,6 +143,10 @@ public:
 	void records(SchemaRecords* records) noexcept { records_.store(records, std::memory_order_release); }
 
 	task::task<std::tuple<std::shared_ptr<const MsgPack>, std::unique_ptr<MsgPack>, std::string>> get(DatabaseHandler* db_handler, const MsgPack* obj);
+
+	// The schema `db_handler`'s index keeps in its metadata, as a root record's attributes (empty: the initial schema):
+	// the default link to `.xapiand/indexes` is held resolved, any other foreign link as the link.
+	task::task<std::string> metadata_attributes(DatabaseHandler* db_handler);
 
 	task::task<bool> set(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack>& old_schema, const std::shared_ptr<const MsgPack>& new_schema);
 

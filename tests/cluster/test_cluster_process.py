@@ -31,6 +31,8 @@ saved_removed  a member's saved `removed` naming a live member is never served o
 routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
                reads back from every node, a node joined after the create included; with the leader stopped, a write lands after 503s with Retry-After
                (D8, R-P1)
+grown_schema   an index created and its schema changed on a cluster of one, then two nodes join: every node reads
+               the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
@@ -2182,6 +2184,95 @@ def test_schema_record(binary: str, root: Path) -> None:
             p.stop()
 
 
+def test_grown_schema(binary: str, root: Path) -> None:
+    """Growing from one (docs/design/shard-group-host/schema-record.md): a cluster of one keeps an index's schema in
+    its shards' metadata; its first token moves it into the root's record, so nodes that join read the changed
+    schema, and a field one of them adds lands beside it."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])
+    nodes = [one]
+    ok = (200, 201, 204)
+
+    def put(p: Process, path: str, body: str, seconds: float = 30.0) -> tuple[int, list[str]]:
+        """PUT at `p`, a 503 with Retry-After retried: the last status and every answer."""
+        answers: list[str] = []
+        last = [0]
+
+        def once() -> bool:
+            status, retry, text = http_put(p.http, path, body)
+            last[0] = status
+            answers.append(f"{status}{'+retry' if retry else ''} {text[:160]}")
+            if status == 503 and retry:
+                time.sleep(float(retry))
+                return False
+            return True
+
+        until(once, seconds, 0.0)
+        return last[0], answers
+
+    def schema_at(p: Process) -> dict | None:
+        status, text = http_get(p.http, "/g/")
+        if status != 200:
+            return None
+        try:
+            return json.loads(text)
+        except ValueError:
+            return None
+
+    def reads(p: Process, fields: dict[str, str], seconds: float) -> tuple[bool, dict | None]:
+        got: list[dict | None] = [None]
+
+        def has() -> bool:
+            o = got[0] = schema_at(p)
+            return o is not None and all(field_type(o, f) == t for f, t in fields.items())
+
+        return until(has, seconds, 0.25), got[0]
+
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        status, answers = put(
+            one, "/g/", '{"_settings":{"number_of_shards":1},"_schema":{"_type":"object","a":{"_type":"keyword"}}}'
+        )
+        check(status in ok, f"PUT /g/ on a cluster of one creates the index with a schema ({answers[-3:]})")
+        status, answers = put(one, "/g/", '{"_schema":{"b":{"_type":"integer"}}}')
+        check(status in ok, f"a schema change on the cluster of one lands ({answers[-3:]})")
+        status, answers = put(one, "/g/doc1", '{"a":"x","b":1}')
+        check(status in ok, f"a document lands ({answers[-3:]})")
+        changed = {"a": "keyword", "b": "integer"}
+        seen, got = reads(one, changed, 10.0)
+        check(seen, f"node1 reads the changed schema before it grows ({got})")
+
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        # The row: every node reads the schema changed on the cluster of one.
+        for p in nodes:
+            seen, got = reads(p, changed, 15.0)
+            check(seen, f"{p.name} reads the schema changed before the cluster grew ({got})")
+
+        # A field added at a joined node lands in the record beside the moved ones.
+        status, answers = put(nodes[1], "/g/", '{"_schema":{"c":{"_type":"integer"}}}')
+        check(status in ok, f"a schema change at node2 lands ({answers[-3:]})")
+        for p in nodes:
+            seen, got = reads(p, {**changed, "c": "integer"}, 15.0)
+            check(seen, f"{p.name} reads the moved fields and node2's ({got})")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -2322,6 +2413,7 @@ def main() -> int:
         "routing": test_routing,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
+        "grown_schema": test_grown_schema,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

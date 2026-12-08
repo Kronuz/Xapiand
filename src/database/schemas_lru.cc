@@ -204,6 +204,14 @@ save_shared(std::string_view id, const MsgPack& schema, engine::rev version, con
 }
 
 
+// The foreign link a single server's index starts with: its schema in the reserved indexes database.
+static std::string
+default_foreign(std::string_view path)
+{
+	return strings::format(".xapiand/indexes/{}", strings::replace(path, "/", "%2F"));
+}
+
+
 // The schema document of an index as stored in its metadata; empty when the index or the metadata is missing.
 static task::task<std::string>
 read_metadata(Endpoints endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget)
@@ -236,7 +244,7 @@ schema_of_metadata([[maybe_unused]] const char* prefix, const std::string& schem
 			// Implement foreign schemas in the reserved indexes database by default:
 			schema_ptr = std::make_shared<MsgPack>(MsgPack({
 				{ RESERVED_TYPE, "foreign/object" },
-				{ RESERVED_FOREIGN, strings::format(".xapiand/indexes/{}", strings::replace(endpoints_path, "/", "%2F")) },
+				{ RESERVED_FOREIGN, default_foreign(endpoints_path) },
 			}));
 			schema_ptr->lock();
 			L_SCHEMA("{}" + LIGHT_CORAL + "Local Schema [{}] couldn't be loaded from metadata, create a new default foreign link (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
@@ -475,7 +483,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 	// other, in its shards' metadata.
 	SchemaRecords::Record record;
 	if (auto* records = records_.load(std::memory_order_acquire)) {
-		record = co_await records->read(own_path);
+		record = co_await records->read(own_path, writable);
 	}
 	const bool outermost = !context || context->empty();
 	if (record.state != SchemaRecords::Record::State::local) {
@@ -1049,6 +1057,28 @@ SchemasLRU::get(DatabaseHandler* db_handler, const MsgPack* obj)
 }
 
 
+task::task<std::string>
+SchemasLRU::metadata_attributes(DatabaseHandler* db_handler)
+{
+	assert(db_handler);
+	assert(!db_handler->endpoints.empty());
+
+	auto [schema_ptr, mut_schema, foreign_uri] = co_await get(db_handler, nullptr);
+	const auto path = unsharded_path(db_handler->endpoints[0].path).first;
+	if (!foreign_uri.empty() && foreign_uri != default_foreign(path)) {
+		MsgPack link({
+			{ RESERVED_TYPE, "foreign/object" },
+			{ RESERVED_FOREIGN, foreign_uri },
+		});
+		co_return link.serialize();
+	}
+	if (compare_schema(*schema_ptr, *Schema::get_initial_schema())) {
+		co_return std::string();
+	}
+	co_return schema_ptr->serialize();
+}
+
+
 task::task<bool>
 SchemasLRU::set(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack>& old_schema, const std::shared_ptr<const MsgPack>& new_schema)
 {
@@ -1112,7 +1142,7 @@ SchemasLRU::forget(std::string_view path)
 
 	const std::string keys[] = {
 		std::string(path) + "/",
-		strings::format(".xapiand/indexes/{}", strings::replace(path, "/", "%2F")),
+		default_foreign(path),
 	};
 	{
 		std::lock_guard<std::mutex> lk(schemas_mtx);

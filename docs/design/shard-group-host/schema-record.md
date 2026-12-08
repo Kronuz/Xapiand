@@ -79,9 +79,24 @@ the new schema. The change at a node that does not lead: `test_a_cluster_schema_
 (the record replaced once, no shard holds `_schema`). Mutants (harness/cluster/replica_list_mutants.sh):
 record-bypassed, conflict-as-applied, stale-base-kept, key-without-group.
 
-Open: an index a cluster of one (or a single server) created keeps its schema in its shards' metadata, and its
-record's attributes are empty; once the cluster grows, nodes read the initial schema for it. It needs a migration
-of those schemas into the records (the lead's call).
+## Growing from one
+
+A cluster of one (its port closed until the first token) keeps each index's schema in its shards' metadata, and its
+records' attributes stay empty. The first token (`xapiand token create`, `Server`'s `grow`) moves them once, before the
+port opens, on the control socket's thread (`cluster::SchemaMoves`, the manager's `ClusterSchemas`):
+
+1. `hold`: a schema write that would save metadata answers 503 with Retry-After; the saves already in flight end
+   (each counted from its record read, so a save either is waited for or sees the hold). A save still in flight past
+   its turn's bound refuses the token (503), and the node stays closed.
+2. Every recorded index (the root's `paths`): its schema as the metadata holds it (`SchemasLRU::metadata_attributes`:
+   the default link to `.xapiand/indexes` resolved inline, an explicit foreign link as the link, the initial schema
+   as empty attributes) replaces the record's attributes at the stamp read. A record already holding them is left.
+3. The port opens; `release(true)`: from then on every write reads the record, and a metadata save of a cluster index
+   is never made again. A step that fails releases the hold with the port closed and refuses the token: the next
+   token moves again, the metadata still the schema's source.
+
+Row: `cluster_process_grown_schema` (an index created and its schema changed alone, then two nodes join: every node
+reads the changed schema; a field added at a joined node lands beside it). Mutant: schemas-unmoved.
 
 ## Open for the lead
 

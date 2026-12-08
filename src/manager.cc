@@ -28,6 +28,7 @@
 #include <cassert>                               // for assert
 #include <cctype>                                // for isspace
 #include <chrono>                                // for std::chrono, std::chrono::steady_clock
+#include <future>                                // for std::promise
 #include <thread>                                // for std::this_thread
 #include <cstdlib>                               // for size_t, exit
 #include <errno.h>                               // for errno
@@ -122,23 +123,40 @@ namespace {
 
 // A cluster's schemas in the root's index records (docs/design/shard-group-host/schema-record.md). A node-local index,
 // or a cluster of one (no cluster port), keeps its schema in its shards' metadata; once a node served its cluster port,
-// a node that no longer serves it (stopping) answers unknown, never the shards' metadata.
-class ClusterSchemas final : public SchemaRecords {
+// a node that no longer serves it (stopping) answers unknown, never the shards' metadata. A cluster of one's first token
+// holds its metadata saves, moves its schemas into the records (cluster::SchemaMoves) and reads the records after.
+class ClusterSchemas final : public SchemaRecords, public cluster::SchemaMoves {
 public:
-	explicit ClusterSchemas(cluster::Server& server) : server_(server) { }
+	ClusterSchemas(cluster::Server& server, SchemasLRU& schemas, DatabasePool& pool) : server_(server), schemas_(schemas), pool_(pool) { }
 
-	task::task<Record> read(std::string index) override {
+	task::task<Record> read(std::string index, bool writable) override {
 		Record out;
 		if (node_local(index)) {
 			co_return out;
 		}
-		auto r = co_await server_.record(std::move(index));
-		if (!r) {
-			out.state = served_.load(std::memory_order_acquire) ? Record::State::unknown : Record::State::local;
+		if (mode_.load() == Mode::holding) {
+			out.state = writable ? Record::State::unknown : Record::State::local;
 			co_return out;
 		}
-		served_.store(true, std::memory_order_release);
-		co_return of(*r);
+		auto r = co_await server_.record(std::move(index));
+		if (r) {
+			served_.store(true, std::memory_order_release);
+			co_return of(*r);
+		}
+		if (served_.load(std::memory_order_acquire) || mode_.load() == Mode::grown) {
+			out.state = Record::State::unknown;
+			co_return out;
+		}
+		if (writable) {
+			// Counted before the mode is read again: hold() sees this save, or this save sees the hold.
+			saving_.fetch_add(1);
+			out.saving = std::shared_ptr<void>(nullptr, [this](void*) { saving_.fetch_sub(1); });
+			if (mode_.load() != Mode::closed) {
+				out.saving.reset();
+				out.state = Record::State::unknown;
+			}
+		}
+		co_return out;
 	}
 
 	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
@@ -154,7 +172,46 @@ public:
 		co_return out;
 	}
 
+	bool hold() override {
+		mode_.store(Mode::holding);
+		// A save in flight waits at most its index's turn (DB_TIMEOUT) and then saves.
+		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(DB_TIMEOUT * 1000)) +
+			std::chrono::seconds(5);
+		while (saving_.load() != 0) {
+			if (std::chrono::steady_clock::now() >= until) {
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return true;
+	}
+
+	void release(bool opened) override {
+		mode_.store(opened ? Mode::grown : Mode::closed);
+	}
+
+	std::optional<std::string> attributes(const std::string& index) override {
+		std::promise<std::optional<std::string>> read;
+		auto answer = read.get_future();
+		pool_.run_detached(attributes_of(schemas_, index, read));
+		return answer.get();
+	}
+
 private:
+	enum class Mode : std::uint8_t { closed, holding, grown };
+
+	static task::task<void> attributes_of(SchemasLRU& schemas, std::string index, std::promise<std::optional<std::string>>& read) {
+		std::optional<std::string> out;
+		try {
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
+			DatabaseHandler handler(endpoints, DB_OPEN);
+			out = co_await schemas.metadata_attributes(&handler);
+		} catch (const std::exception& exc) {
+			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), exc.what());
+		}
+		read.set_value(std::move(out));
+	}
+
 	static Record of(const cluster::membership::RootRead& r) {
 		Record out;
 		out.state = Record::State::unknown;
@@ -168,7 +225,11 @@ private:
 	}
 
 	cluster::Server& server_;
+	SchemasLRU& schemas_;
+	DatabasePool& pool_;
 	std::atomic<bool> served_{false};
+	std::atomic<Mode> mode_{Mode::closed};
+	std::atomic<std::size_t> saving_{0};
 };
 
 
@@ -1056,8 +1117,10 @@ XapiandManager::start_cluster()
 		database_pool->set_records(&cluster_server->records());
 		replica_calls = std::make_unique<PoolReplicas>(*database_pool, cluster_server->node(), cluster_server->cluster());
 		cluster_server->set_replicas(replica_calls.get());
-		schema_records = std::make_unique<ClusterSchemas>(*cluster_server);
-		schemas->records(schema_records.get());
+		auto cluster_schemas = std::make_unique<ClusterSchemas>(*cluster_server, *schemas, *database_pool);
+		schemas->records(cluster_schemas.get());
+		cluster_server->set_schema_moves(cluster_schemas.get());
+		schema_records = std::move(cluster_schemas);
 	} catch (const cluster::LayoutRefused& exc) {
 		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
 		L_CRIT("{}", exc.what());
@@ -1474,6 +1537,10 @@ XapiandManager::join()
 	http_hosts.clear();
 	http_service.reset();
 
+	// A first token's schema move reads through the pool: it ends, and none starts, before the pool goes.
+	if (cluster_server) {
+		cluster_server->set_schema_moves(nullptr);
+	}
 	database_pool.reset();
 
 	// The cluster's Node runs on the groups' loops: it goes first, the schemas' reads of it before it.

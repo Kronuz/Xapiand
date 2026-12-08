@@ -235,6 +235,10 @@ case $name in
 		mutate src/database/schemas_lru.cc 's/key \+= strings::format\("\{\}:\{\}", record\.group, record\.version\);/key += strings::format("{}", record.version);/' 'record.group, record.version);'
 		run test_node recreated_index
 		;;
+	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
+		mutate src/cluster/server.cc 's/\t\t\tmove_schemas\(\*moves\);\n//' $'\t\t\tmove_schemas(*moves);\n'
+		run_process grown_schema
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127
