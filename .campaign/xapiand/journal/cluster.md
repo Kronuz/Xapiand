@@ -1,9 +1,28 @@
 # cluster: journal
 
-State: building routing (B38 steps 3-4) for single-shard indexes; blocked on lead: P3 (strata's namespace record holds no application bytes for R-P2b's schema). Waiting on jobs: S7 tests 261208-041221-bcd143 (code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6).
+State: ready for review: routing round (code Xapiand:63644b79e). Blocked on lead: P3. Waiting on jobs: S7 tests 261208-041221-bcd143; round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (58, contributor 58: routing for single-shard indexes, Xapiand:63644b79e; not compiled before the job).
+- Built (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): `routed_elsewhere` in the document views
+  (write, update, delete, retrieve) after the endpoints resolve -> `Server::route` -> `Node::route` (record's
+  shards, `route_write` unless this node leads as last heard, is the lone voter, or holds a replica for a read).
+  `HttpRelay` (src/server/http_relay.*) is LocalWrites: a synthetic http::Request marked relayed in `user_data`,
+  run by SearchService::handle on an HTTP reactor into a capturing writer; a relayed request is never routed again.
+  The node serves forward_write through it (Server::set_writes, set by the manager once the reactors exist).
+  `NotLeader` (shard_group.h) carries the driver's leader from a NotLeader refusal; the relay answers not_leader with
+  it, an ordinary request still answers 503. xapiand_cluster_server links xapiand_cluster_route.
+- Test `cluster_process_routing`: 4 nodes, a 1-shard index at 3 copies; a PUT at the fourth lands and reads back from
+  all four; the first voter's host stops and a PUT at the fourth lands after 503s with Retry-After.
+- Known gap, likely to fail the test: the endpoints' shard count comes from `.xapiand/indexes`, which is node-local
+  (index_resolver_lru.cc load_settings, :305; defaults 5 shards when absent, :451). The fourth node never saw the
+  create, so it resolves 5 endpoints and `routed_elsewhere` (endpoints.size() == 1) does not route. Fix: in a
+  cluster the record's shard count is the truth: `resolve_index_endpoints_impl` (manager.cc) builds the endpoints
+  from the record (plain path for 1, `.__k` for k), for writes from the placement's record and for reads from the
+  shard map's cached record (async: not `read_index`, which blocks a reactor). Next contributor's first step.
+- Job: 261208-PENDING (below).
 
 2026-12-08 (57c, contributor 58: R-P2b, the lead's ruling on P2).
 - Lead R-P2b: P2 (a). The schema lives in the root's index record, beside `_settings`. Test rows: (1) concurrent
