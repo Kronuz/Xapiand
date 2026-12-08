@@ -105,13 +105,18 @@ tries one as an untried replica; a redirect naming it is still followed (its lea
 to a stopped leader waits for the attempt's deadline.
 
 A node linked to N on no Control lane (in no group with it) hears no such report: membership reports it instead.
+A keepalive miss is the report, not R's own standing: the miss already forgot L and asked the next member, which
+names the new root leader within a keepalive or two, so R's standing may never leave up (and, when it does, names no
+leader). Job 261208-131733-04d132 shows it: node5, in no group with the stopped node1, logged no standing change
+for 23 s while the root elected again, and both its reads of doc2 ended at the forward's 30 s deadline ("Request
+took too long! ~30002ms"). Row: `cluster_server_reachable`.
 
 | Event at R | Reachable set |
 |---|---|
 | the transport reports node N gone | N unreachable |
 | R leads the root and its liveness table moves N to suspect or down | N unreachable |
-| R's own standing leaves up (the root leader L stopped answering its keepalives) | L unreachable |
-| an answer or a refusal from N, or R's liveness table moves N to up | N reachable |
+| R's keepalive to the root leader L misses (its deadline, one interval, passed with no answer) | L unreachable |
+| an answer or a refusal from N, R's liveness table moves N to up, or N answers R's keepalive as the root leader | N reachable |
 | N never reported gone | reachable |
 
 ## Class sweep (round 62)

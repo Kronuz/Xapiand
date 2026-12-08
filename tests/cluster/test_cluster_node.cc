@@ -971,6 +971,22 @@ void test_standing() {
 	CHECK(!c[1].became(Liveness::suspect, restarted));
 }
 
+// Reachability (routed-write.md): a node in no group with the root leader hears no Control link end when it stops;
+// its first missed keepalive makes the leader unreachable to its router (its standing, which leaves up later, names no
+// leader by then: the miss forgot it), and the leader's next answer makes it reachable again.
+void test_reachable() {
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, 5s));
+	for (NodeId n = 2; n <= 3; ++n)
+		CHECK(c[n].node->reachable(1));
+	c.stop(1);
+	for (NodeId n = 2; n <= 3; ++n)
+		CHECK(until([&] { return !c[n].node->reachable(1); }, 3s));
+	c.start(1);
+	for (NodeId n = 2; n <= 3; ++n)
+		CHECK(until([&] { return c[n].node->reachable(1); }, 5s));
+}
+
 // Runs `work` on a loop of the test's own and waits for its value.
 template <class T> T await(Loop& loop, task::task<T> work) {
 	std::promise<T> p;
@@ -1772,7 +1788,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

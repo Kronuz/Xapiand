@@ -155,6 +155,8 @@ class Node {
 	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// Whether the router may pick `node` by itself (routed-write.md, "Reachability"); from any thread.
+	bool reachable(NodeId node) const { return hints_.reachable(node); }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
 	// founding. `ttl` none never expires; `uses` 0 is unlimited.
 	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);

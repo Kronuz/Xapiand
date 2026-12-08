@@ -140,9 +140,9 @@ void Node::start() {
 	m.refresh = options_.refresh;
 	membership_ = std::make_unique<membership::Membership>(*transport_, *client_, *service_, task::scheduler_ref::of(groups_.scheduler(0)),
 														   executors(), pins, options_.tls, root_.get(), m);
-	// Reachability (routed-write.md): the root leader's liveness table, and on any other node the root leader that
-	// stopped answering its keepalives, reach the router as the transport's gone reports do (a node never linked
-	// to a stopped one hears no Control link end).
+	// Reachability (routed-write.md): the root leader's liveness table, and on any other node the root leader's
+	// keepalive answer or miss, reach the router as the transport's reports do (a node never linked to a stopped one
+	// hears no Control link end).
 	membership_->on_transition = [this](const membership::Transition& x) {
 		if (x.to == membership::Liveness::up) {
 			hints_.heard(x.node);
@@ -152,12 +152,14 @@ void Node::start() {
 		if (on_transition)
 			on_transition(x);
 	};
-	membership_->on_standing = [this](const membership::Transition& x) {
-		if (x.to != membership::Liveness::up) {
-			if (const auto leader = membership_->leader(); leader != 0 && leader != options_.node) {
-				hints_.gone(leader);
-			}
+	membership_->on_leader_asked = [this](NodeId leader, bool answered) {
+		if (answered) {
+			hints_.heard(leader);
+		} else {
+			hints_.gone(leader);
 		}
+	};
+	membership_->on_standing = [this](const membership::Transition& x) {
 		if (on_standing)
 			on_standing(x);
 	};

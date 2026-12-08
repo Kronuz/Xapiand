@@ -624,6 +624,9 @@ void Membership::keepalive(NodeId to) {
 void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer, std::uint64_t known) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
+		if (on_leader_asked) {
+			on_leader_asked(from, true);
+		}
 		// Only the root leader's own epoch (another member's may be older); its paths answer the epoch asked at. A
 		// node that leads the root now follows its own ring.
 		if (!leading()) {
@@ -698,6 +701,9 @@ void Membership::missed(NodeId to) {
 	// Another member names the leader it knows, asked at once; with none left, the seeds again.
 	if (to == leader_) {
 		set_leader(0);
+		if (on_leader_asked) {
+			on_leader_asked(to, false);
+		}
 	}
 	contact_ = next_member(to).value_or(0);
 	if (contact_) {
