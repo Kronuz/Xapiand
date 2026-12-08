@@ -47,6 +47,7 @@ Every quest not landed, classified once. Release: serves a release item (the par
 something the release cannot ship without. Finishing: code on its branch, finishes as scoped, no new
 criteria. After release: no code, serves no release item; parked "after release (D196)".
 
+- Release, in Detent's campaign: `detent:strata-close-flush-both-devices`, `detent:journal-recovery-sync`.
 - Release: `parity-rows` (the parity list's unmet rows), `cluster` (the parity list's cluster rows: shards, replicas, failover, distributed search),
   `cluster-gate` (their proof), `cert-renewal` (D195), `format-freeze` (D30), `release` (shipping).
 - Finishing: `clean-close` (reviewed, lands after cluster), `strata-refound-build` (in its review's
