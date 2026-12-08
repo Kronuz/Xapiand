@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
+State: waiting on jobs 261208-052351-120e20 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -118,6 +118,20 @@ Triage at strata:9748b770:
    any other. Narrow on purpose: "faultfs open: No such file" (the missing artifact, 704 of the
    41-seed sweep at a2f10bf, none at seed 1) still FAILs, since it cannot tell the journal's
    directory from the index's. The gate goes at the pin bump (Next 2).
+5. Lead's question (gate probe 261208-042137-03b0c0: exit 77, 0 FAIL, but 56 BLOCKED, not 30).
+   Cause: the 30 at strata:9748b770 were a print cap, not the failure count. world.hh's `check`
+   prints only the first `failures_shown = 30` failures (a `seed=` sweep raises it); the BLOCKED
+   lines print each. The run is the same: every configuration has the same writes and cuts at
+   both commits (two disks 77 journal + 22 index, 101 cuts; one disk 99 index, 100 cuts), and
+   ca78f4b1 changes only the test's reporting and the bench. In configuration order the first 30
+   of the 56 are exactly the 30 FAIL lines CI printed at 9748b770 (two-disk 26, then one power
+   equal none index 55-58); the other 26 (one power equal none index 59-69, one power equal quorum
+   index 55-69) are the same signature (`marker 1`, id `lost`, incarnation 0) and were cut off by
+   the cap at 9748b770 too. Detent's 261207-181251-321206 (strata:9748b770 + journal 8ffd0ea,
+   seeds 1-41, cap raised) printed 0 FAIL, so they passed there.
+   Probe at the head, as asked: 261208-052351-120e20, `crash seed=1-41 plain` at strata:ca78f4b1
+   with journal 8ffd0ea (`--ref`): expect 820 cases ok, 0 FAIL, 0 BLOCKED, exit 0. Any FAIL or
+   BLOCKED there is this quest's.
 
 Session 2026-12-07 (after the reset). Commits (strata): 56346aa7 main merged (close mode; group.hh
 auto-merged, the re-found's close keeps `Close::now`; 31 group ctests pass locally), fef3766d
