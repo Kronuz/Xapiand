@@ -28,6 +28,15 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   back (0: timeout)" after node1's SIGTERM, and node5 then hung at shutdown ("HTTP is busy"): a routed read at a
   non-holder that never ends. Round 65's routing passed that row (261208-084847-68c6d4). The node logs had no -v:
   Xapiand:652f7520a adds CLUSTER_PROCESS_ARGS; iteration 261208-123946-71069d runs routing three times at -vvv.
+- Iteration 261208-123946-71069d at Xapiand:652f7520a: test_node passed; schema_record OK (every row, the root-asks
+  row included); grown_schema OK; routing OK three times at -vvv (failover 2.00, 1.14, 0.92 s; node5 reads doc2 each
+  time). Neither the crash of 261208-113921-51fe9e (node2, routing run beside schema_record under ctest -j2) nor the
+  node5 read timeout of 261208-122424-c195fa reproduced in these three runs: not root-caused, no fix claimed; the
+  chain's routing job is the next look (logs kept on failure only).
+- Xapiand:5daf81598: the root-asks row names each node's asks and whole drops by reason. Xapiand:8f20aec7d: with the
+  merge, the stale-base check is load-bearing for a type given first (fields alone merge anyway), so
+  `test_a_cluster_schema_change_read_before_the_record_moved_merges_again` races that: 400, the record keeps text.
+  Iteration 261208-131704-b71eae (test_node, schema_record) at it.
 - Rulings I made (67b): a cluster schema change is saved as the single node's default schema document is (merged);
   the type-conflict row uses UPDATE, whose 400 is the single node's; the index views route by the first shard.
 
