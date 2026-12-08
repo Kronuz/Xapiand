@@ -434,17 +434,27 @@ std::string PlacementRequest::encode() const {
 	m["s"] = shards;
 	m["r"] = std::uint64_t(rf);
 	m["m"] = limit;
+	if (op == Op::attributes) {
+		m["v"] = version;
+		m["g"] = group;
+		m["a"] = attributes;
+	}
 	return m.serialize();
 }
 PlacementRequest PlacementRequest::decode(std::string_view bytes) {
 	return strictly([&] {
 		const auto m = root(bytes);
 		PlacementRequest r;
-		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::drop)));
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::attributes)));
 		r.path = str(at(m, "p"));
 		r.shards = u64(at(m, "s"));
 		r.rf = std::uint32_t(u64(at(m, "r"), std::numeric_limits<std::uint32_t>::max()));
 		r.limit = u64(at(m, "m"));
+		if (r.op == Op::attributes) {
+			r.version = u64(at(m, "v"));
+			r.group = u64(at(m, "g"));
+			r.attributes = str(at(m, "a"));
+		}
 		return r;
 	});
 }
@@ -460,6 +470,10 @@ std::string PlacementAnswer::encode() const {
 	m["l"] = std::move(a);
 	m["d"] = std::uint64_t(done);
 	m["i"] = root_index;
+	if (record)
+		m["v"] = version;
+	if (conflict)
+		m["c"] = std::uint64_t(1);
 	return m.serialize();
 }
 PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
@@ -473,6 +487,10 @@ PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
 			r.paths.push_back(str(p));
 		r.done = u64(at(m, "d"), 1) != 0;
 		r.root_index = u64(at(m, "i"));
+		if (r.record)
+			r.version = u64(at(m, "v"));
+		if (m.find("c") != m.end())
+			r.conflict = u64(at(m, "c"), 1) != 0;
 		return r;
 	});
 }

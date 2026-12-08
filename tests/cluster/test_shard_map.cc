@@ -372,6 +372,51 @@ void test_read() {
 	CHECK_FALSE(root.await(away.record("a")).has_value());
 }
 
+// R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
+// shard's group). A stale version is refused naming the current record; a delete and re-create restarts the version,
+// and the old stamp is refused by its group even where the version matches.
+void test_attributes() {
+	using Outcome = membership::AttributesAnswer::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("s", 2, 1));
+	const auto first = root.await(map.stamped("s"));
+	REQUIRE(first);
+	CHECK_GT(first->version, 0u);
+	CHECK(first->record.attributes.empty());
+	const auto applied = root.await(map.replace_attributes("s", first->stamp(), "A"));
+	CHECK(applied.outcome == Outcome::applied);
+	REQUIRE(applied.current.record);
+	CHECK_EQ(applied.current.record->attributes, std::string("A"));
+	CHECK_GT(applied.current.version, first->version);
+	CHECK(applied.current.record->shards == first->record.shards);  // only the attributes change
+	const auto stale = root.await(map.replace_attributes("s", first->stamp(), "B"));
+	CHECK(stale.outcome == Outcome::conflict);
+	REQUIRE(stale.current.record);
+	CHECK_EQ(stale.current.record->attributes, std::string("A"));
+	CHECK_EQ(stale.current.version, applied.current.version);
+	const auto now = root.await(map.stamped("s"));
+	REQUIRE(now);
+	CHECK_EQ(now->version, applied.current.version);
+	CHECK_EQ(now->record.attributes, std::string("A"));
+
+	// Another incarnation: dropped and created again, with no attributes and another group.
+	CHECK(root.await(map.drop("s")));
+	REQUIRE(root.create("s", 2, 1));
+	const auto again = root.await(map.stamped("s"));
+	REQUIRE(again);
+	CHECK(again->record.attributes.empty());
+	CHECK_NE(again->stamp().group, first->stamp().group);
+	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first->stamp().group, again->version}, "C"));
+	CHECK(old.outcome == Outcome::conflict);
+	REQUIRE(old.current.record);
+	CHECK(old.current.record->attributes.empty());
+	CHECK(root.await(map.replace_attributes("s", again->stamp(), "C")).outcome == Outcome::applied);
+	CHECK(root.await(map.replace_attributes("missing", again->stamp(), "C")).outcome == Outcome::conflict);
+	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
+}
+
 void test_drop() {
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
@@ -616,7 +661,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};

@@ -72,6 +72,12 @@ the `placement` method (record, paths, create); a node that does not lead answer
 leader it knows, and the asker follows that once. Records heard this way are kept in an LRU of at most
 65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
 
+Each kept record carries its version, so `stamped` answers its stamp (version, first shard's group) from the cache;
+a record kept from a create carries no version and is read again there. The `attributes` op replaces a record's
+application attributes (R-P2b's schema, docs/design/shard-group-host/schema-record.md) only at the stamp the
+caller read: the root answers the record as read after it, applied or `conflict`, and the asker keeps it. A
+delete and re-create restarts the version under another group id, so the old stamp is refused.
+
 The root epoch is the root group's applied index as the leader's records were last read: every root
 command moves it, a leader's election too. The root leader answers each keepalive with it, and a node
 takes it only from the root leader's own answer, since another member's may be older.

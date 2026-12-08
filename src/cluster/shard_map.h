@@ -104,6 +104,19 @@ public:
 	// creates. nullopt when the root did not commit it (no leader, no active node).
 	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
 	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
+	// A record with its version: the stamp an attributes replace is conditioned on (R-P2b). The cache answers when it
+	// holds the record with a known version; a record kept from a create (version unknown) is read again.
+	struct Stamped {
+		strata::placement::namespace_record record;
+		std::uint64_t version = 0;
+		strata::placement::namespace_stamp stamp() const { return {record.shards.empty() ? 0 : record.shards.front().group, version}; }
+		bool operator==(const Stamped&) const = default;
+	};
+	task::task<std::optional<Stamped>> stamped(std::string index) const;
+	// Replaces `index`'s attributes at `read` (strata::placement::replace_attributes): the answer names the record as
+	// read after it, which is kept here; unknown forgets the index.
+	task::task<membership::AttributesAnswer> replace_attributes(std::string index, strata::placement::namespace_stamp read,
+																std::string attributes) const;
 	// The record read at the root leader, never the cache: present or absent at a root index, or
 	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan).
 	task::task<membership::RootRead> read(std::string index) const;
@@ -142,7 +155,7 @@ private:
 	// From any thread: the operation at the root leader; `done` runs on the home loop.
 	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const;
-	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t generation) const;
+	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t version, std::uint64_t generation) const;
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
 	Answer blocking(rpc::PlacementRequest request) const;
@@ -164,7 +177,7 @@ private:
 	Remote remote_;
 	std::size_t capacity_;
 	// The home loop's: most recently used first.
-	mutable std::list<std::pair<std::string, strata::placement::namespace_record>> lru_;
+	mutable std::list<std::pair<std::string, Stamped>> lru_;  // version 0: kept from a create, version unknown
 	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
 	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
 	mutable std::unordered_set<std::string> placed_;  // the home loop's: indexes whose every voter founded here

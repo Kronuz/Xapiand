@@ -186,12 +186,17 @@ struct DirectoryAnswer {
 // (docs/mechanisms/shard-groups.md, "The shard map from any node"). A node that does not lead
 // answers not_leader naming the leader it knows.
 struct PlacementRequest {
-	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3 };
+	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3, attributes = 4 };
 	Op op = Op::record;
-	std::string path;              // record, create and drop: the index; paths: the prefix
+	std::string path;              // record, create, drop and attributes: the index; paths: the prefix
 	std::uint64_t shards = 0;      // create's
 	std::uint32_t rf = 0;          // create's
 	std::uint64_t limit = 0;       // paths': at most this many, 0 for all
+	// attributes': the record's stamp the caller read (version, first shard's group) and the new attributes; the
+	// root replaces them only at that stamp (strata::placement::replace_attributes).
+	std::uint64_t version = 0;
+	std::uint64_t group = 0;
+	std::string attributes;
 	std::string encode() const;
 	static PlacementRequest decode(std::string_view bytes);
 	bool operator==(const PlacementRequest&) const = default;
@@ -202,6 +207,8 @@ struct PlacementAnswer {
 	std::vector<std::string> paths;     // paths': sorted as strings
 	bool done = false;                  // drop's: no record is left at the path
 	std::uint64_t root_index = 0;       // record's: the root index the record was read at, present or absent
+	std::uint64_t version = 0;          // the record's version, with `record`
+	bool conflict = false;              // attributes': refused at the caller's stamp; `record` is the current one
 	std::string encode() const;
 	static PlacementAnswer decode(std::string_view bytes);
 	bool operator==(const PlacementAnswer&) const = default;

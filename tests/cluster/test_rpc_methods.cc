@@ -65,6 +65,15 @@ void test_codec() {
 	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0, max64},
 						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::drop, "twitter/user", 0, 0}})
 		CHECK(rpc::PlacementRequest::decode(r.encode()) == r);
+	rpc::PlacementRequest replace{Op::attributes, "twitter", 0, 0};
+	replace.version = max64;
+	replace.group = 0x4a33;
+	replace.attributes = std::string("\x81\xa1x\x01", 4);
+	CHECK(rpc::PlacementRequest::decode(replace.encode()) == replace);
+	rpc::PlacementAnswer conflict{9, std::string("\x01\x03\x00", 3), {}, false, 9};
+	conflict.version = 3;
+	conflict.conflict = true;
+	CHECK(rpc::PlacementAnswer::decode(conflict.encode()) == conflict);
 	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}, false, max64}, listed{7, std::nullopt, {"a", "a/b"}},
 		dropped{8, std::nullopt, {}, true}, absent{9, std::nullopt, {}, false, 12};
 	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
@@ -132,6 +141,8 @@ void test_malformed() {
 		CHECK(malformed<rpc::Relayed>(std::string_view(good).substr(0, n)));
 	CHECK(malformed<rpc::Relayed>(good + "x"));                                   // trailing bytes
 	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 3}, {"p", "a"}, {"s", 1}, {"r", 1}}).serialize()));  // no such operation
+	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 5}, {"p", "a"}, {"s", 1}, {"r", 1}, {"m", 0}}).serialize()));  // no such operation
+	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 4}, {"p", "a"}, {"s", 0}, {"r", 0}, {"m", 0}}).serialize()));  // attributes' stamp missing
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 4}, {"n", 0}, {"f", 0}}).serialize()));             // no such operation
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 3}, {"n", 2}, {"f", 2}}).serialize()));             // force not 0 or 1
 	CHECK(malformed<rpc::DepartureAnswer>(MsgPack({{"s", 5}, {"g", 0}, {"r", ""}}).serialize()));             // no such state

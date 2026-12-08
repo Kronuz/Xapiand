@@ -147,7 +147,7 @@ ShardMap::forget(const std::string& index) const
 
 
 void
-ShardMap::keep(const std::string& index, const sp::namespace_record& r, std::uint64_t generation) const
+ShardMap::keep(const std::string& index, const sp::namespace_record& r, std::uint64_t version, std::uint64_t generation) const
 {
 	if (generation != generation_) {
 		return;  // asked before a drop: what it heard may be what the drop was for
@@ -156,7 +156,7 @@ ShardMap::keep(const std::string& index, const sp::namespace_record& r, std::uin
 		lru_.erase(it->second);
 		cache_.erase(it);
 	}
-	lru_.emplace_front(index, r);
+	lru_.emplace_front(index, Stamped{r, version});
 	cache_[index] = lru_.begin();
 	if (cache_.size() > capacity_) {
 		cache_.erase(lru_.back().first);
@@ -191,9 +191,27 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 				a.root_index = r.index;
 				if (r.record) {
 					a.record = sp::encode(*r.record);
+					a.version = r.version;
 				}
 				done(std::move(a));
 			});
+			break;
+		case rpc::PlacementRequest::Op::attributes:
+			root->replace_attributes(std::move(request.path), sp::namespace_stamp{request.group, request.version}, std::move(request.attributes),
+				[root, done = std::move(done)](membership::AttributesAnswer r) {
+					if (r.outcome == membership::AttributesAnswer::Outcome::unknown) {
+						done(std::nullopt);
+						return;
+					}
+					rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
+					a.root_index = r.current.index;
+					if (r.current.record) {
+						a.record = sp::encode(*r.current.record);
+						a.version = r.current.version;
+					}
+					a.conflict = r.outcome == membership::AttributesAnswer::Outcome::conflict;
+					done(std::move(a));
+				});
 			break;
 		case rpc::PlacementRequest::Op::create:
 			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf, reply(std::move(done)));
@@ -312,7 +330,7 @@ read_of(const std::optional<rpc::PlacementAnswer>& a)
 	if (!r) {
 		return {};
 	}
-	return {Outcome::present, a->root_index, std::move(r)};
+	return {Outcome::present, a->root_index, std::move(r), a->version};
 }
 
 // Per shard of `record`, what `self` founds of it, and the shard's voters: group 0 where the record names it no voter.
@@ -349,7 +367,7 @@ ShardMap::record(std::string index) const
 			if (!self->leads()) {
 				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
 					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
-					done(std::optional(it->second->second));
+					done(std::optional(it->second->second.record));
 					return;
 				}
 			}
@@ -358,10 +376,75 @@ ShardMap::record(std::string index) const
 						 [self, index, generation, done = std::move(done)](Answer a) mutable {
 							 auto r = decoded(a);
 							 if (r && !self->leads()) {
-								 self->keep(index, *r, generation);
+								 self->keep(index, *r, a->version, generation);
 							 }
 							 done(std::move(r));
 						 });
+		});
+	});
+}
+
+
+task::task<std::optional<ShardMap::Stamped>>
+ShardMap::stamped(std::string index) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(std::optional<Stamped>)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
+			if (!self->leads()) {
+				if (const auto it = self->cache_.find(index); it != self->cache_.end() && it->second->second.version != 0) {
+					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
+					done(std::optional(it->second->second));
+					return;
+				}
+			}
+			const auto generation = self->generation_;
+			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+						 [self, index, generation, done = std::move(done)](Answer a) mutable {
+							 auto r = decoded(a);
+							 if (!r) {
+								 done(std::nullopt);
+								 return;
+							 }
+							 if (!self->leads()) {
+								 self->keep(index, *r, a->version, generation);
+							 }
+							 done(std::optional(Stamped{std::move(*r), a->version}));
+						 });
+		});
+	});
+}
+
+
+task::task<membership::AttributesAnswer>
+ShardMap::replace_attributes(std::string index, sp::namespace_stamp read, std::string attributes) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(membership::AttributesAnswer)>([&](auto done) {
+		asio::post(home_, [self, index = std::move(index), read, attributes = std::move(attributes), done = std::move(done)]() mutable {
+			rpc::PlacementRequest request{rpc::PlacementRequest::Op::attributes, index, 0, 0};
+			request.version = read.version;
+			request.group = read.group;
+			request.attributes = std::move(attributes);
+			const auto generation = self->generation_;
+			self->lookup(std::move(request), [self, index, generation, done = std::move(done)](Answer a) mutable {
+				using Outcome = membership::AttributesAnswer::Outcome;
+				membership::AttributesAnswer out;
+				const auto current = read_of(a);
+				if (current.outcome == membership::RootRead::Outcome::unknown) {
+					self->forget(index);
+					done(std::move(out));
+					return;
+				}
+				out.outcome = a->conflict ? Outcome::conflict : Outcome::applied;
+				out.current = current;
+				if (current.record && !self->leads()) {
+					self->keep(index, *current.record, current.version, generation);
+				} else if (!current.record) {
+					self->forget(index);
+				}
+				done(std::move(out));
+			});
 		});
 	});
 }
@@ -390,7 +473,7 @@ ShardMap::create(std::string index, std::size_t shards, std::uint32_t rf) const
 						 [self, index, generation, done = std::move(done)](Answer a) mutable {
 							 auto r = decoded(a);
 							 if (r && !self->leads()) {
-								 self->keep(index, *r, generation);
+								 self->keep(index, *r, 0, generation);  // a create answers no version
 							 }
 							 done(std::move(r));
 						 });

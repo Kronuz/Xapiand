@@ -550,7 +550,7 @@ struct RootRecords::Group {
 		if (!r->first) {
 			co_return RootRead{RootRead::Outcome::absent, r->second, std::nullopt};
 		}
-		co_return RootRead{RootRead::Outcome::present, r->second, std::move(r->first->record)};
+		co_return RootRead{RootRead::Outcome::present, r->second, std::move(r->first->record), r->first->version};
 	}
 
 	// An index placed when first created; an existing one answers its record.
@@ -612,6 +612,28 @@ struct RootRecords::Group {
 
 	task::task<bool> replace_index(std::string path, sp::namespace_record next) {
 		co_return co_await submit([&](const sp::view& v) { return sp::replace_namespace(v, path, next); }) == Outcome::applied;
+	}
+
+	task::task<AttributesAnswer> replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes) {
+		if (!sp::valid_path(path)) {
+			co_return AttributesAnswer{};
+		}
+		// Refused at prepare, or at apply (the caller's condition, `proposal(c, false)`): either is a conflict once the
+		// record is read at another stamp. Still at the caller's stamp, nothing was decided.
+		const auto o = co_await submit([&](const sp::view& v) { return sp::replace_attributes(v, path, read, attributes); });
+		auto current = co_await index_at(std::move(path));
+		if (current.outcome == RootRead::Outcome::unknown) {
+			co_return AttributesAnswer{};
+		}
+		if (o == Outcome::applied || o == Outcome::skipped) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
+		}
+		const bool moved = !current.record || current.version != read.version || current.record->shards.empty() ||
+						   current.record->shards.front().group != read.group;
+		if (!moved) {
+			co_return AttributesAnswer{};
+		}
+		co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
@@ -1101,6 +1123,18 @@ void RootRecords::replace_index(std::string path, sp::namespace_record next, std
 		[this, done = std::move(done)](bool ok) {
 			refresh();
 			done(ok);
+		});
+}
+
+void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes,
+									 std::function<void(AttributesAnswer)> done) {
+	run(AttributesAnswer{},
+		[path = std::move(path), read, attributes = std::move(attributes)](Group& g) mutable {
+			return g.replace_attributes(std::move(path), read, std::move(attributes));
+		},
+		[this, done = std::move(done)](AttributesAnswer a) {
+			refresh();
+			done(std::move(a));
 		});
 }
 

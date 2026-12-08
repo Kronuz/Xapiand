@@ -48,6 +48,7 @@
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
 #include "strata/placement/repair.hh"  // for strata::placement::liveness
+#include "strata/placement/root.hh"    // for strata::placement::namespace_stamp
 
 namespace cluster {
 class Groups;
@@ -79,7 +80,17 @@ struct RootRead {
 	Outcome outcome = Outcome::unknown;
 	std::uint64_t index = 0;                                // present, absent: the root index read at
 	std::optional<strata::placement::namespace_record> record;  // present's
+	std::uint64_t version = 0;                              // present's: the record's version
 	bool operator==(const RootRead&) const = default;
+};
+
+// An attributes replace at the caller's stamp (R-P2b): applied, or a conflict (the stamp is not the record's), each
+// naming the record as read after it; unknown when nothing was decided (no leader, no answer).
+struct AttributesAnswer {
+	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict };
+	Outcome outcome = Outcome::unknown;
+	RootRead current;
+	bool operator==(const AttributesAnswer&) const = default;
 };
 
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
@@ -159,6 +170,10 @@ class RootRecords final : public Root {
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
 	// false when it did not commit.
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
+	// Replaces the application's attributes of the record at `path` (the index's schema, R-P2b) only at the stamp
+	// `read` (version and first shard's group), so a delete and re-create at the same version is refused.
+	void replace_attributes(std::string path, strata::placement::namespace_stamp read, std::string attributes,
+							std::function<void(AttributesAnswer)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);
 
