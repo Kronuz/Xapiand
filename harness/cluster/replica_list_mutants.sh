@@ -235,6 +235,18 @@ case $name in
 		mutate src/database/schemas_lru.cc 's/key \+= strings::format\("\{\}:\{\}", record\.group, record\.version\);/key += strings::format("{}", record.version);/' 'record.group, record.version);'
 		run test_node recreated_index
 		;;
+	default-link-moved)         # growing from one: the default `.xapiand/indexes` link moves as the link, not the schema
+		mutate src/database/schemas_lru.cc 's/if \(!foreign_uri\.empty\(\) && foreign_uri != default_foreign\(path\)\) \{/if (!foreign_uri.empty()) {/' 'foreign_uri != default_foreign(path)) {'
+		run test_node metadata_attributes
+		;;
+	count-only-warned)          # a stale shard count is noticed and its entries removed, the record's count never saved
+		mutate src/manager.cc 's/\tco_await index_settings_resolver->resolve_index_settings\(index, true, &follow, false, false, false\);\n//' 'resolve_index_settings(index, true, &follow'
+		run test_node stale_shard_count
+		;;
+	shards-read-twice)          # a routed request reads the shard map again after its resolve
+		mutate src/manager.cc 's/(\t\trecorded = co_await cluster_server->shards\(index\);\n)(\t\}\n\tif \(writable && !recorded\.empty\(\)\))/$1$1$2/' $'cluster_server) {\n\t\trecorded = co_await cluster_server->shards(index);\n\t}'
+		run_process routing
+		;;
 	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
 		mutate src/cluster/server.cc 's/\t\t\tmove_schemas\(\*moves\);\n//' $'\t\t\tmove_schemas(*moves);\n'
 		run_process grown_schema

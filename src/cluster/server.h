@@ -155,6 +155,9 @@ class Server {
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'
 	// `xapiand_cluster_root_asks_total`), 0 while no node runs.
 	std::uint64_t root_asks() const noexcept;
+	// From any thread: the shard map reads shards() made (/:metrics' `xapiand_cluster_shard_reads_total`): a routed
+	// request makes one.
+	std::uint64_t shard_reads() const noexcept;
 	// From any thread: the shard map's whole drops by reason (rpc::RootChange::Whole), all 0 while no node runs.
 	std::array<std::uint64_t, rpc::RootChange::reasons> cache_drops() const noexcept;
 

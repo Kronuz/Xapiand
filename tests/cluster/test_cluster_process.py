@@ -1794,6 +1794,14 @@ def test_routing(binary: str, root: Path) -> None:
             ok, said = reads_back(late, path)
             check(ok, f"node5 reads {path} back ({said})")
         check(not group_holders([late], "routed"), "node5 holds no replica of the shard")
+        # A routed request reads the shard map once where it is received (the route takes the resolve's shards).
+        before = shard_reads(late)
+        status, retry, body = http_put(late.http, "/routed/doc4", '{"x": 4}')
+        after = shard_reads(late)
+        check(
+            status in (200, 201, 204) and before >= 0 and after - before == 1,
+            f"a routed write at node5 reads the shard map once ({before} -> {after}; {status} {retry}: {body[:120]})",
+        )
         for p in nodes[:-1]:
             ok, said = reads_back(p, "/routed/doc3")
             check(ok, f"{p.name} reads doc3 back ({said})")
@@ -2024,6 +2032,13 @@ def field_type(obj: object, name: str) -> str | None:
             if found is not None:
                 return found
     return None
+
+
+def shard_reads(p: Process) -> int:
+    """The shard map reads `p`'s Server::shards made (`xapiand_cluster_shard_reads_total`); -1 when not exported."""
+    _, text = http_text(p.http, "/:metrics")
+    m = re.search(r"^xapiand_cluster_shard_reads_total(?:\{[^}]*\})? ([0-9.e+]+)$", text, re.MULTILINE)
+    return int(float(m.group(1))) if m else -1
 
 
 def root_asks(nodes: list[Process]) -> int:

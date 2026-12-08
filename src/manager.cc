@@ -1626,7 +1626,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 // The node's metadata follows the root's record (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): a
 // count saved for an index the root has since replaced is removed first, so the record's count is saved in its place.
 task::task<void>
-XapiandManager::follow_record(const std::string& index, std::size_t shards, std::size_t copies)
+XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies)
 {
 	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
 	if (local.num_shards == shards && local.saved) {
@@ -1674,7 +1674,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		recorded = co_await cluster_server->shards(index);
 	}
 	if (writable && !recorded.empty()) {
-		co_await follow_record(index, recorded.size(), recorded.front().replicas.size());
+		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
@@ -1704,7 +1704,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			// Another node's create may have recorded it first, with its own settings: the record answers.
 			recorded = co_await cluster_server->shards(index);
 			if (!recorded.empty()) {
-				co_await follow_record(index, recorded.size(), recorded.front().replicas.size());
+				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
 			}
 		}
 	}
@@ -1752,6 +1752,7 @@ XapiandManager::server_metrics_impl()
 			metrics.cluster_cache_drops(cluster::rpc::RootChange::names[reason], drops[reason]);
 		}
 		metrics.cluster_root_asks(cluster_server->root_asks());
+		metrics.cluster_shard_reads(cluster_server->shard_reads());
 	}
 
 	// committers: autocommits are tasks on the control loop, not threads; the queue is the keys waiting.

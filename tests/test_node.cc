@@ -2453,6 +2453,37 @@ static void create_index(const std::string& name, int shards, const std::string&
 	CHECK_EQ(static_cast<int>(endpoints_of(name).size()), shards);
 }
 
+// A stale shard count (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): the settings a node saved for an
+// index the root records with another count are rewritten to the record's, never only warned about.
+static void test_a_stale_shard_count_is_rewritten_from_the_record() {
+	Watchdog watchdog("stale shard count");
+	create_index("stale_count", 3);
+	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1));
+	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
+	CHECK_EQ(settings.num_shards, 2u);
+	CHECK_EQ(settings.num_replicas_plus_master, 1u);
+	CHECK(settings.saved);
+	CHECK_EQ(endpoints_of("stale_count").size(), 2u);
+	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", false, nullptr, true));
+	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
+}
+
+// Growing from one (docs/design/shard-group-host/schema-record.md): the attributes a cluster of one's index moves into
+// its record are the schema its metadata holds after a change, its default `.xapiand/indexes` link resolved inline.
+static void test_metadata_attributes_hold_the_changed_schema() {
+	Watchdog watchdog("metadata attributes");
+	create_index("moved_schema", 1, R"({"_type":"object","a":{"_type":"keyword"}})");
+	change_schema("moved_schema", MsgPack({{"b", {{"_type", "integer"}}}}));
+	DatabaseHandler handler(Endpoints{Endpoint("moved_schema")}, DB_OPEN);
+	const auto attributes = engine::sync_wait(manager()->schemas->metadata_attributes(&handler));
+	CHECK(names_field(attributes, "a"));
+	CHECK(names_field(attributes, "b"));
+	CHECK(MsgPack::unserialize(attributes).to_string().find(".xapiand/indexes") == std::string::npos);
+	create_index("unchanged_schema", 1);
+	DatabaseHandler initial(Endpoints{Endpoint("unchanged_schema")}, DB_OPEN);
+	CHECK(engine::sync_wait(manager()->schemas->metadata_attributes(&initial)).empty());
+}
+
 // Holds the turn of every shard of an index from threads of their own until released.
 class HoldEveryShard {
 public:
@@ -4536,6 +4567,8 @@ int main(int argc, char** argv) {
 		{"test_a_recreated_index_reads_its_new_schema", test_a_recreated_index_reads_its_new_schema},
 		{"test_a_cluster_schema_change_read_before_the_record_moved_merges_again", test_a_cluster_schema_change_read_before_the_record_moved_merges_again},
 		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
+		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
+		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},
 		{"test_the_control_loop_is_free_during_a_schema_load", test_the_control_loop_is_free_during_a_schema_load},

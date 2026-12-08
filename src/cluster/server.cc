@@ -581,6 +581,7 @@ struct Server::Impl {
 	Records records{*this};
 	std::atomic<ReplicaCalls*> replicas{nullptr};
 	std::atomic<LocalWrites*> writes{nullptr};
+	std::atomic<std::uint64_t> shard_reads{0};  // Server::shards' reads of the shard map
 	std::mutex moves_mutex;  // held by a first token's grow(); guards schema_moves
 	SchemaMoves* schema_moves = nullptr;
 
@@ -671,8 +672,11 @@ task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {
 	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::vector<ShardReplicas>{};
+	impl_->shard_reads.fetch_add(1, std::memory_order_relaxed);
 	co_return co_await node->shards(std::move(index));
 }
+
+std::uint64_t Server::shard_reads() const noexcept { return impl_->shard_reads.load(std::memory_order_relaxed); }
 
 task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body) {
 	Node* node = impl_->serving();

@@ -290,6 +290,13 @@ Metrics::Metrics(const std::map<std::string, std::string>& constant_labels_) :
 			constant_labels)
 		.Add({})
 	),
+	xapiand_cluster_shard_reads_total(
+		AddCounter(registry,
+			"xapiand_cluster_shard_reads_total",
+			"Reads of an index's shards from the cluster's shard map, one per routed request",
+			constant_labels)
+		.Add({})
+	),
 	xapiand_endpoints(
 		AddGauge(registry,
 			"xapiand_endpoints",
@@ -354,6 +361,13 @@ void
 Metrics::cluster_root_asks(std::uint64_t total)
 {
 	raise_to(xapiand_cluster_root_asks_total, total);
+}
+
+
+void
+Metrics::cluster_shard_reads(std::uint64_t total)
+{
+	raise_to(xapiand_cluster_shard_reads_total, total);
 }
 
 

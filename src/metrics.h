@@ -114,6 +114,8 @@ public:
 	// record is cached), raised to the shard map's total.
 	prometheus::Counter& xapiand_cluster_root_asks_total;
 	void cluster_root_asks(std::uint64_t total);
+	prometheus::Counter& xapiand_cluster_shard_reads_total;
+	void cluster_shard_reads(std::uint64_t total);
 
 	// databases:
 	prometheus::Gauge& xapiand_endpoints;

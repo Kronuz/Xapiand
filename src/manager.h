@@ -212,7 +212,7 @@ private:
 
 	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
 	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
-	task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies);
+	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies);
 	void invalidate_settings_impl(const std::string& uri);
 
 	std::string server_metrics_impl();
@@ -281,6 +281,11 @@ public:
 	// `recorded`, when given: the root record's shards the endpoints came from (empty with no record, or no cluster).
 	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr) {
 		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings, creates, recorded);
+	}
+
+	// This node's saved settings of `index` follow the root's record of it: `shards` shards of `copies` copies.
+	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies) {
+		return manager(true)->follow_record_impl(index, shards, copies);
 	}
 
 	// Schedules the debounced commit of a shard endpoint's pending writes on the control loop. False when the node
