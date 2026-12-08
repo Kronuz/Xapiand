@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: blocked on lead: P2 (where a multi-shard index's schema lives in a cluster; Blocked on), which routing (B38 steps 3-4) needs. Waiting on jobs: S7 tests 261208-041221-bcd143 (code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6). CI fixes 261208-032817-1eea67 done exit 0 (untagged per the lead; not A4 evidence).
+State: building routing (B38 steps 3-4) for single-shard indexes; blocked on lead: P3 (strata's namespace record holds no application bytes for R-P2b's schema). Waiting on jobs: S7 tests 261208-041221-bcd143 (code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (57c, contributor 58: R-P2b, the lead's ruling on P2).
+- Lead R-P2b: P2 (a). The schema lives in the root's index record, beside `_settings`. Test rows: (1) concurrent
+  field-adding writes to one index: the losing conditional proposal re-reads, merges and retries; neither write
+  fails, both fields land; a conflicting type answers the single node's 400. (2) A write adding no field reads the
+  cached record: a counter or log shows no root proposal; one job measures a field-adding write's root commit.
+  (3) After a schema change through node A, a write at node B using the new field routes by the new schema with no
+  extra hop. (4) Single node: no root, per-shard metadata as today, existing schema tests untouched. Then routing:
+  the LocalWrites seam, forward_write, `route_write`, the three tests and the fails-without. Stop near 300k.
+- Found building it: strata's `namespace_record` (strata/placement/records.hh:172, at the slot's strata) holds rf,
+  settings_version and shards, and no application bytes; the directory and node records have `attributes`. The root
+  applies only strata's record kinds (`valid_record`, records.hh:383; `decode_command` refuses any other key), so
+  Xapiand cannot add a record of its own. P3 (Blocked on). Routing does not wait: a single-shard index's write needs
+  no schema to name its shard, so this round builds the seam and routing for it; multi-shard follows the record.
 
 2026-12-08 (57b, contributor 58: routing, B38 steps 3-4, read before building; stopped at P2).
 - Read: `route_write`/`serve_forward_write`/`LeaderHints` (src/cluster/write_route.*) are whole-request relays: the
@@ -2141,6 +2155,16 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- P3 (2026-12-08, contributor 58): R-P2b's schema needs a place in the root's index record, and strata's
+  `namespace_record` has none (rf, settings_version, shards); the root accepts only strata's record kinds. Options:
+  (a) strata adds `std::string attributes` (the application's) to `namespace_record`, as directory and node records
+      have, carried through create/replace/repair unchanged; a strata task and a pin move here (recommended: one
+      field, the existing pattern, formats are open until release);
+  (b) the schemas in the directory record's attributes: one record for every index, so every schema change contends
+      on it and it grows with the index count (the many-indexes workload): no;
+  (c) a Xapiand record kind in the root: refused by strata's command check, so (a) under another name.
+  Until then routing covers single-shard indexes; a multi-shard write at a non-voter keeps R-P1's 503.
 
 - P2 (2026-12-08, contributor 58): where a multi-shard index's schema lives in a cluster. Routing (B38 steps 3-4,
   R-P1) needs the document's shard at the receiving node (its key is serialized by the schema's `_id` type) and a
