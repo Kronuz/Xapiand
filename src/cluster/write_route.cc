@@ -69,6 +69,30 @@ LeaderHints::size() const
 }
 
 
+void
+LeaderHints::gone(NodeId node)
+{
+	std::lock_guard hold(mutex_);
+	gone_.insert(node);
+}
+
+
+void
+LeaderHints::heard(NodeId node)
+{
+	std::lock_guard hold(mutex_);
+	gone_.erase(node);
+}
+
+
+bool
+LeaderHints::reachable(NodeId node) const
+{
+	std::lock_guard hold(mutex_);
+	return !gone_.contains(node);
+}
+
+
 namespace {
 
 // The peer never started the call: sending it to another replica cannot apply it twice.
@@ -88,16 +112,24 @@ is(const rpc::Failure& f, rpc::Status status) noexcept
 }
 
 
-// Where a write goes first: the hinted leader, else the record's preferred leader if up, else the
-// first replica up, else the preferred leader.
+// A node a write may pick by itself: up in the map and not reported gone (a redirect is followed regardless).
+bool
+pickable(const ShardMapView& map, const LeaderHints& hints, NodeId node)
+{
+	return map.up(node) && hints.reachable(node);
+}
+
+
+// Where a write goes first: the hinted leader if reachable, else the record's preferred leader if up,
+// else the first replica up, else the preferred leader.
 NodeId
 first_target(const ShardMapView& map, const LeaderHints& hints, const ShardReplicas& shard)
 {
-	if (const auto hinted = hints.leader(shard.group, shard.incarnation)) {
+	if (const auto hinted = hints.leader(shard.group, shard.incarnation); hinted && pickable(map, hints, hinted)) {
 		return hinted;
 	}
 	for (const auto node : shard.replicas) {
-		if (map.up(node)) {
+		if (pickable(map, hints, node)) {
 			return node;
 		}
 	}
@@ -105,12 +137,12 @@ first_target(const ShardMapView& map, const LeaderHints& hints, const ShardRepli
 }
 
 
-// The next replica up that the write has not tried, in the record's order.
+// The next replica up and reachable that the write has not tried, in the record's order.
 NodeId
-untried(const ShardMapView& map, const ShardReplicas& shard, const std::vector<NodeId>& tried)
+untried(const ShardMapView& map, const LeaderHints& hints, const ShardReplicas& shard, const std::vector<NodeId>& tried)
 {
 	for (const auto node : shard.replicas) {
-		if (map.up(node) && std::find(tried.begin(), tried.end(), node) == tried.end()) {
+		if (pickable(map, hints, node) && std::find(tried.begin(), tried.end(), node) == tried.end()) {
 			return node;
 		}
 	}
@@ -147,6 +179,9 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 			served = co_await peers.forward(target, request, body);
 		}
 		tried.push_back(target);
+		if (!served.failure || !never_ran(*served.failure)) {
+			hints.heard(target);   // it answered
+		}
 		if (!served.failure) {
 			hints.learn(shard.group, shard.incarnation, target);
 			routed.status = served.answer.status;
@@ -157,11 +192,12 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 		routed.served = std::move(served);
 		NodeId next = 0;
 		if (is(failure, rpc::Status::not_leader)) {
-			next = failure.leader;
-			hints.learn(shard.group, shard.incarnation, next);
+			// A leader named is followed; none named (an election, or a replica that has not heard) tries another.
+			next = failure.leader ? failure.leader : untried(map, hints, shard, tried);
+			hints.learn(shard.group, shard.incarnation, failure.leader);
 		} else if (never_ran(failure)) {
 			hints.forget(shard.group, shard.incarnation);
-			next = untried(map, shard, tried);
+			next = untried(map, hints, shard, tried);
 		} else if (is(failure, rpc::Status::unknown_group) || is(failure, rpc::Status::unavailable)) {
 			hints.forget(shard.group, shard.incarnation);
 			co_return unavailable(std::move(routed));

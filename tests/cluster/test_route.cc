@@ -244,15 +244,24 @@ void test_election() {
 	CHECK(r.served.failure && r.served.failure->status == rpc::Status::not_leader);
 	CHECK_EQ(c.applies(), 0u);
 	CHECK_EQ(c.world.served[1], 0);
-	// A redirect with no hint: an election with no leader known.
+	// A redirect with no hint (a replica that has not heard a leader): the next untried replica, which leads.
 	c.set(2, {{1, 0}, {3, 0}});
 	c.hints[0]->learn(group, incarnation, 3);
 	r = c.write(1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK_EQ(c.hinted(1), NodeId(2));
+	CHECK_EQ(c.applies(), 1u);
+	// An election with no leader anywhere: two misses with no hint end it.
+	c.set(0, {{1, 0}, {2, 0}, {3, 0}});
+	c.hints[0]->learn(group, incarnation, 3);
+	r = c.write(1, 1);
 	CHECK_EQ(r.status, 503);
-	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(r.forwards, 2u);
 	CHECK(r.retry_after == cluster::retry_after);
 	CHECK_EQ(c.hinted(1), NodeId(0));
-	CHECK_EQ(c.applies(), 0u);
+	CHECK_EQ(c.applies(), 1u);
 }
 
 void test_quorum() {
@@ -317,6 +326,35 @@ void test_down() {
 	CHECK_EQ(r.forwards, 1u);
 }
 
+// routed-write.md, "Reachability": a node the transport reported gone is never picked first, even as the hinted
+// leader; a redirect naming it is followed, and its answer makes it reachable again.
+void test_gone() {
+	Cluster c;
+	c.set(2, {{1, 2}, {3, 2}});
+	c.hints[0]->learn(group, incarnation, 2);
+	c.hints[0]->gone(2);
+	auto r = c.write(1);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK_EQ(c.world.served[3], 1);
+	CHECK(c.hints[0]->reachable(2));
+	// Heard again: the hint goes first.
+	r = c.write(1, 1);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(c.world.served[3], 1);
+	// Both other replicas gone and no hint: the receiving node asks itself, then follows its redirect.
+	c.hints[0]->forget(group, incarnation);
+	c.hints[0]->gone(2);
+	c.hints[0]->gone(3);
+	r = c.write(1, 2);
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK_EQ(c.world.served[1], 1);
+	CHECK_EQ(c.world.served[3], 1);
+	CHECK(!c.hints[0]->reachable(3));
+}
+
 void test_bounds() {
 	Cluster c(1024);
 	c.set(2, {{1, 2}, {3, 2}});
@@ -364,7 +402,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"fresh", test_fresh},       {"stale", test_stale}, {"election", test_election},
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
-	                      {"bounds", test_bounds}};
+	                      {"bounds", test_bounds}, {"gone", test_gone}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

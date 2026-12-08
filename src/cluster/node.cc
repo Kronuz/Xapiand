@@ -109,6 +109,7 @@ void Node::start() {
 		(k < groups_.loops() ? at : bulk).push_back({groups_.io(k).get_executor(), task::scheduler_ref::of(groups_.scheduler(k))});
 	transport_ = std::make_unique<transport::HostTransport>(at, bulk, options_.tls, pins, options_.cluster,
 															std::map<NodeId, PeerAddress>{}, t);
+	groups_.on_gone([this](NodeId node) { hints_.gone(node); });
 	groups_.bind(*transport_, options_.cluster);
 	client_ = std::make_unique<rpc::Client>(*transport_, executors());
 	service_ = std::make_unique<rpc::Service>(*transport_, executors());
@@ -446,9 +447,10 @@ task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::R
 	if (local == nullptr || !shard_map_ || !write_peers_) {
 		co_return std::nullopt;
 	}
-	const NodeId hinted = hints_.leader(s.group, s.incarnation);
+	// In place: a read at a holder, or the shard's lone voter. A write this node led as last heard goes through
+	// route_write too, served in process: a lead it lost is redirected there, never answered 503 forever.
 	const bool holds = std::find(s.replicas.begin(), s.replicas.end(), options_.node) != s.replicas.end();
-	if ((read && holds) || hinted == options_.node || (hinted == 0 && s.replicas == std::vector<NodeId>{options_.node})) {
+	if ((read && holds) || s.replicas == std::vector<NodeId>{options_.node}) {
 		co_return std::nullopt;
 	}
 	co_return co_await route_write(*shard_map_, hints_, *local, *write_peers_, s, std::move(request), std::move(body));

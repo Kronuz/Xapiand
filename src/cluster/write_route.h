@@ -37,6 +37,7 @@
 #include <map>            // for std::map
 #include <mutex>          // for std::mutex
 #include <optional>       // for std::optional
+#include <set>            // for std::set
 #include <string>         // for std::string
 #include <utility>        // for std::pair
 
@@ -77,7 +78,8 @@ public:
 
 // The leader each group had when this node last heard, by group and incarnation. Never written to
 // the root (D5): learned from answers and redirects. Thread-safe. A full table drops its lowest
-// group, whose next write costs one redirect.
+// group, whose next write costs one redirect. It also keeps the nodes the transport reported gone
+// (routed-write.md, "Reachability"): never a first or untried target until one answers again.
 class LeaderHints {
 public:
 	explicit LeaderHints(std::size_t capacity = leader_hints_capacity) : capacity_(capacity) { }
@@ -87,10 +89,16 @@ public:
 	void forget(GroupId group, std::uint64_t incarnation);
 	std::size_t size() const;
 
+	// The transport's node-pair detector reported `node` gone; an answer or a refusal from it is `heard`.
+	void gone(NodeId node);
+	void heard(NodeId node);
+	bool reachable(NodeId node) const;
+
 private:
 	std::size_t capacity_;
 	mutable std::mutex mutex_;
 	std::map<std::pair<GroupId, std::uint64_t>, NodeId> hints_;
+	std::set<NodeId> gone_;   // at most the directory's nodes
 };
 
 // A routed write's end at the receiving node.

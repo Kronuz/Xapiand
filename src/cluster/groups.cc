@@ -367,6 +367,16 @@ void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 				}
 				return true;
 			});
+			// The node-pair detector (quiescence.md): a follower at rest under a leader on a gone node elects, and the
+			// router stops picking that node (loop 0's report, once per node).
+			t.on_node_gone(l->index, [this, l](NodeId node) {
+				if (l->strata) {
+					l->strata->driver().leader_gone(node);
+				}
+				if (l->index == 0 && gone_) {
+					gone_(node);
+				}
+			});
 			l->stored.each([&t](GroupId group, NodeId incarnation) {
 				t.store(group, incarnation);  // the groups stored through the last transport, open or closed
 			});

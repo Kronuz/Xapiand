@@ -178,14 +178,15 @@ no connection, and the bounds.
 The document views (PUT, POST, PATCH/UPDATE/UPSERT, DELETE and GET of one document) call `routed_elsewhere`
 (src/server/search_views.cc) once the index's endpoints are resolved (a write's placement included). It asks
 `Server::route`, which runs `Node::route`: the record's shards from the shard map, and `route_write` unless the
-node serves it in place. In place means this node leads the shard's group as last heard, is its lone voter,
-or, for a read, holds any replica of it (a prefix read).
+node serves it in place. In place means this node is the shard's lone voter or, for a read, holds any replica
+of it (a prefix read). A write at the leader as last heard goes through `route_write` too, served in process, so
+a lead it lost is redirected instead of refused. Every hop and refusal: docs/design/shard-group-host/routed-write.md.
 
 | Request at a node that | Served |
 |---|---|
-| leads the shard as last heard, or is its lone voter | in place, no forward |
+| is the shard's lone voter | in place, no forward |
 | holds a replica, a read | in place, no forward |
-| holds a replica, a write, no hint or another node hinted | `route_write`: the hinted or first replica, itself asked in process |
+| holds a replica, a write | `route_write`: the hinted (reachable) or first replica, itself asked in process |
 | holds no replica | `route_write` |
 | received it relayed | in place, never relayed again |
 

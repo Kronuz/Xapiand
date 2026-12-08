@@ -152,6 +152,8 @@ class Groups {
 	std::size_t stored_count();
 	// Before bind: called on a loop with a closed stored group a frame came for; it must not block.
 	void on_wake(std::function<void(GroupId)> wake) { wake_ = std::move(wake); }
+	// Before bind: called on loop 0 when the transport reports a peer node gone; it must not block.
+	void on_gone(std::function<void(NodeId)> gone) { gone_ = std::move(gone); }
 	// The open a stored shard group exchanges: the cluster and the group's id (D6).
 	static kronuz::consensus::transport::GroupOpen shard_open(const kronuz::consensus::Identity& cluster, GroupId group);
 	// On the group's loop, right after it closed: its journal rows and artifacts go, so another
@@ -197,6 +199,7 @@ class Groups {
 	std::unique_ptr<Chore> chore_;
 	std::vector<std::unique_ptr<Chore>> chores_;
 	std::function<void(GroupId)> wake_;
+	std::function<void(NodeId)> gone_;
 	kronuz::consensus::Identity cluster_{};  // the bound transport's, read on the loops
 	std::mutex serves_mutex_;  // the fetch reader runs on any loop
 	std::map<GroupId, Serve> serves_;
