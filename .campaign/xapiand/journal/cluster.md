@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: blocked on lead: design check of two lifecycle tables (path invalidation, docs/design/shard-group-host/schema-record.md; the ready point per term, docs/mechanisms/journal-durability.md). Jobs at Xapiand:b892d6754: build 261208-055241-671775, probe 261208-055246-1f7e23 (test_index_delete, process routing, placement). Round 61 evidence not queued yet (Next 1).
+State: ready for review (round 61 at Xapiand:dd6837c0b; the routing fix Xapiand:b892d6754, the strata pin, R-P2b's attributes op). Both lifecycle tables approved by the lead (2026-12-08); their code is Next 3.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -2148,7 +2148,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
      against the binary at Xapiand:3ee5d8072, and the wake test's fails-without (test_index_delete at the head's
      test file against Xapiand:296f1e092's pool.cc).
   2. If the first build fails, it is dd6837c0b's (the attributes slice was not compiled) or the pin's.
-  3. After the lead's design check: path invalidation (its row: a field add to X leaves B's cached Y; needs a
+  3. Approved (Blocked on, the lead's three conditions): path invalidation (its row: a field add to X leaves B's cached Y; needs a
      placement-request counter, e.g. `ShardMap::asked()` exposed in a metric or GET /) and the ready point per term
      (test: leadership away and back, then ids unique and increasing).
   4. R-P2b wiring: SchemasLRU (src/database/schemas_lru.*) reads and saves a clustered multi-shard index's schema
@@ -2277,7 +2277,15 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Design check (2026-12-08, contributor 60): two lifecycle tables before their code, Xapiand:4d4b528ef.
+- Answered 2026-12-08 (lead): both tables approved. Path invalidation with three conditions, owed with its code:
+  (1) CHANGES=4,096 and PATHS=256 each named by its mechanism in the doc (the keepalive frame's size, the ring's
+      memory per root replica, the 500 ms keepalive rate), and whole drops counted as a metric with a reason label
+      (floor, over PATHS, new leader, epoch behind); (2) rows: more than PATHS changes between keepalives gives a
+      whole drop and every node then reads correct records; a new root leader at e' < e drops everything and no stale
+      record is served; (3) the placement-answer race (generation_ moved) gets a row if a test can force it, else
+      the journal says why not. Ready point per term approved as written; its test (leadership away and back, ids
+      unique and increasing) plus a mutant skipping the rerun as a fails-without.
+- Was: design check (2026-12-08, contributor 60): two lifecycle tables before their code, Xapiand:4d4b528ef.
   (1) Path invalidation, docs/design/shard-group-host/schema-record.md "Path invalidation": a ring of 4,096
       namespace changes per root replica, keepalives carry `root_known`, answers name up to 256 paths else `whole`;
       a non-empty list moves `generation_` so an answer in flight is used, not kept.
