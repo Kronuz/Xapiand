@@ -9,15 +9,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+A1 only: attribute the load's footprint peak. Tooling in the home's `.scratch/xapiand/memory-floor/`
+(`capture.py` wraps each arm: 20 Hz phys_footprint, and on the harness's stop a memgraph with
+`--fullStackHistory` under `MallocStackLogging=1`; `run.sh` drives speed-floor's `closing_floor.py`
+at Xapiand:37f4fec42, then `malloc_history -highWaterMark`). Jobs: -g builds of X (261208-152512-a1d465)
+and S (261208-152516-51c24f); smoke 261208-152649-b2860a (S, C-logs, msl, speed-floor's Release binary).
 
 ## Next
 
-1. <step>
+1. Strict rows per corpus with the -g binaries: plain (true footprint peak) and msl (high-water mark by site).
+2. Write docs/perf/memory-floor.md: top sites at file:line with bytes, mechanism, fix, files to widen.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
