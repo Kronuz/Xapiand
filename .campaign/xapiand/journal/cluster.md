@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 67 iterating at Xapiand:652f7520a, red until iteration 261208-123946-71069d passes (no criterion queued). Contributor 66; Doing (67b) below.
+State: ready for review at Xapiand:8f20aec7d (round 67b; the chain waits on iteration 261208-131704-b71eae).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
