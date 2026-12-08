@@ -1,0 +1,94 @@
+# A routed write: its lifecycle from the receiving node to the answer
+
+> Status: routing's third fix round (2026-12-08), written before its fixes. Lines cite Xapiand:f73f21cb2. How
+> routing works: docs/mechanisms/shard-groups.md, "Where the HTTP side routes"; the ready point per term:
+> docs/mechanisms/journal-durability.md; the replica list's entry states: [start-store.md](start-store.md).
+
+## What went wrong (jobs 261208-060545-20c590 and its probes)
+
+Probe 261208-062727-4800e6 (diagnostics on a scratch commit, every node's log kept) shows two causes:
+
+1. **The coordinator's founder never campaigned.** Node1 opened its replica at the create; the group had no leader,
+   so its open owed the ready point. Each relayed write refused there marked the endpoint stale (`refuse_unready`),
+   and the catalog closed and reopened the group for the next one: 15 opens in 12 s, each in term 0 with no leader.
+   A reopen restarts the election timer (1-2 s) and the writes came about 1 s apart (Retry-After 1), so node1 never
+   sent a frame for the group, and its voters' wakes never ran. The group elected only once reads opened node2
+   and node3 (the wake works: each wake line is followed by that node's votes).
+2. **The elected leader refused its own writes.** Node2 led at term 1 but had opened as a follower: its ready point
+   was owed, and every write refused `not_leader` naming node2 itself (`role 2 term 1 leader 2`). `route_write`
+   stops at a hint it already tried, so every write at node4 and node5 answered 503.
+
+The leader-stop phase showed a third: a forward to a stopped node waits for the forward's 30 s deadline (node4:
+"Request took too long ~50008ms"), since `ShardMap::up` answers every node up. A fourth sits behind it: shard
+groups rest (`quiesce`) but no node-gone detector is wired, so a follower at rest under a stopped leader never
+elects (quiescence.md: "a host enables quiesce only with a detector").
+
+## The hops
+
+```
+client -> R (receiving node): view -> resolve -> routed_elsewhere -> Node::route
+   in place: R serves it (leads as last heard, lone voter, or a read at a holder)
+   else route_write: target T = hint (if reachable), else first replica up and reachable
+      T == R: LocalWrites::serve in process      T != R: forward_write (RpcWritePeers)
+T: serve_forward_write -> HttpRelay::serve -> the view (relayed: never routed again)
+   -> pin (a founded replica's first open creates it) -> ensure_ready -> propose -> answer
+R: the answer, or the failure's row below
+```
+
+## Lifecycle of one write
+
+| Hop | State | Event | Does | Next |
+|---|---|---|---|---|
+| R | received | the view resolves | endpoints from the record (shard map, cached), or the coordinator's create | resolved |
+| R | resolved | more than one shard, a stream body, node-local, or relayed | serves it here (R-P1's 503 for a multi-shard write at a non-voter) | answered |
+| R | resolved | R leads as last heard, is the lone voter, or a read at a holder | serves it here, as T does below | answered |
+| R | resolved | otherwise | `route_write`: target = hint when reachable, else the first replica up and reachable | sent |
+| R | sent | T is R | `LocalWrites::serve` in process | at T |
+| R | sent | T is another node | `forward_write`, hops + 1, the attempt's deadline | at T |
+| T | at T | hops past `max_attempts` | refuses `bad_request` | answered |
+| T | at T | the relay runs the view | pin: a live or founded-pending replica opens (a founded one is created by its first open); a joiner's pending one does not | pinned |
+| T | pinned | the write, this replica leading at T' = ready term | proposes | served |
+| T | pinned | the write, leading at T' != ready term (or none ran) | the ready point under the turn (barrier, aborts, the id counter raised to the log's), ready at T'; proposes | served |
+| T | pinned | the write, not leading | `NotLeader` naming the leader it knows (0: none); the endpoint stays open (no reopen: its election timer keeps running) | refused |
+| T | pinned | the group refuses the proposal NotLeader (lost the lead after the check) | `NotLeader` naming the leader it knows | refused |
+| T | pinned | no quorum, busy, log full | 503 with Retry-After as an answer (not a failure) | served |
+| T | served | | the answer's status, headers, body | answered at R |
+| R | answered at R | an answer from T | the client gets it; the hint learns T; T heard | done |
+| R | refused | `not_leader` with hint L, L untried | the hint learns L; T heard; next target L | sent (at most `max_attempts`) |
+| R | refused | `not_leader` with hint L already tried | 503 with Retry-After (an election in progress) | done |
+| R | refused | `not_leader` with no hint | the hint forgotten; T heard; next: the next untried replica up and reachable, else 503 | sent or done |
+| R | refused | never ran (expired, not connected, not processed, overloaded) | the hint forgotten; next untried replica up and reachable | sent or done |
+| R | refused | `unknown_group` or `unavailable` | the hint forgotten; 503 with Retry-After | done |
+| R | refused | another definite failure | its HTTP status; unknown outcome when it may have run | done |
+| R | sent | `max_attempts` reached | 503 with Retry-After | done |
+
+`max_attempts` is 2 (D8: one forward with a fresh hint, at most two with a stale one).
+
+## The founded replica, the election and the ready point
+
+| State at T | Event | Does |
+|---|---|---|
+| pending (found), no index | a voter's frame (wake), a read or a relayed write opens it | creates the index, opens the group with the founding voters; `put live` |
+| pending (join), no index | a frame, a read or a write | not opened: its index is its leader's install |
+| open, no leader | the election timer fires | pre-vote, then vote, to the founding voters; a stored closed voter wakes on the frame |
+| open, follower or candidate | a write | refused `not_leader` (hint or none); nothing reopens |
+| open, leader at T' | the first write in T' | the ready point (journal-durability.md's table); then every write in T' proposes |
+| open, follower at rest | its leader's node gone (the transport's node-pair detector) | `LeaderGone`: elects within its timeout |
+
+## Reachability
+
+A node the transport reports gone (its Control connection ended) is unreachable to R's router until R hears from
+it again (any answer from it, including a refusal). `route_write` never picks an unreachable node first and never
+tries one as an untried replica; a redirect naming it is still followed (its leader said so). Without it a forward
+to a stopped leader waits for the attempt's deadline.
+
+| Event at R | Reachable set |
+|---|---|
+| the transport reports node N gone | N unreachable |
+| an answer or a refusal from N | N reachable |
+| N never reported gone | reachable |
+
+## Class sweep (round 62)
+
+Every place that decides whether a replica opens, and every place that turns `not_leader` into a client answer,
+checked against the tables above. The journal (round 62) records the verdicts.
