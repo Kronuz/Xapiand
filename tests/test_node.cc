@@ -910,6 +910,31 @@ static void test_a_cluster_write_adding_no_field_replaces_nothing() {
 	CHECK_EQ(records.at("rec_same").version, 2u);
 }
 
+// A PUT's schema (DatabaseHandler::write_schema) merges into the record as a single node's schema document does: the
+// fields it does not name stay, and a field it retypes takes its type (a single node's PUT answers 204 there).
+static void test_a_cluster_schema_put_keeps_the_records_other_fields() {
+	Watchdog watchdog("schema put merges");
+	RecordsFake records({{"rec_put", present(18, 1)}});
+	const auto put = [](const MsgPack& fields) {
+		DatabaseHandler handler(Endpoints{Endpoint("rec_put")}, DB_CREATE_OR_OPEN | DB_WRITABLE);
+		engine::sync_wait(handler.write_schema(fields));
+	};
+	const auto type_of = [&](const char* field) {
+		const auto o = MsgPack::unserialize(records.at("rec_put").attributes);
+		return o.find(field) == o.end() ? std::string() : std::string(o.at(field).at("_type").str_view());
+	};
+	put(MsgPack({{"a", {{"_type", "keyword"}}}}));
+	put(MsgPack({{"f", {{"_type", "integer"}}}}));
+	CHECK_EQ(records.at("rec_put").version, 3u);
+	CHECK_EQ(type_of("a"), std::string("keyword"));
+	CHECK_EQ(type_of("f"), std::string("integer"));
+	put(MsgPack({{"f", {{"_type", "text"}}}}));
+	CHECK_EQ(records.at("rec_put").version, 4u);
+	CHECK_EQ(type_of("a"), std::string("keyword"));
+	CHECK_EQ(type_of("f"), std::string("text"));
+	CHECK_EQ(read_schema("rec_put")->at("f").at("_type").str_view(), std::string_view("text"));
+}
+
 
 // The idle housekeeping is a task of the control loop that ticks on its period (100 ms here, a minute in a node).
 static void test_the_housekeeping_ticks_on_the_control_loop() {
@@ -4569,6 +4594,7 @@ int main(int argc, char** argv) {
 		{"test_a_recreated_index_reads_its_new_schema", test_a_recreated_index_reads_its_new_schema},
 		{"test_a_cluster_schema_change_read_before_the_record_moved_merges_again", test_a_cluster_schema_change_read_before_the_record_moved_merges_again},
 		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
+		{"test_a_cluster_schema_put_keeps_the_records_other_fields", test_a_cluster_schema_put_keeps_the_records_other_fields},
 		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
 		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},

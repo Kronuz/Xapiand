@@ -670,7 +670,7 @@ struct RootRecords::Group {
 		if (current.outcome == RootRead::Outcome::unknown) {
 			co_return AttributesAnswer{};
 		}
-		if (o == Outcome::applied || o == Outcome::skipped) {
+		if (o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
 		}
 		const bool moved = !current.record || current.version != read.version || current.record->shards.empty() ||

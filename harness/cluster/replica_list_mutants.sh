@@ -264,6 +264,10 @@ case $name in
 		mutate src/cluster/server.cc 's/\t\t\tmove_schemas\(\*moves\);\n//' $'\t\t\tmove_schemas(*moves);\n'
 		run_process grown_schema
 		;;
+	put-replaces-record)        # a PUT's schema replaces the record whole: the fields it does not name are lost
+		mutate src/database/schemas_lru.cc 's/merged->update\(\*wanted\);/*merged = *wanted;/' 'merged->update(*wanted);'
+		run test_node schema_put_keeps
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127

@@ -1600,10 +1600,10 @@ def test_root_layout(binary: str, root: Path) -> None:
     refused_layout(binary, root, "old", "the root at group 1")
 
 
-def http_put(port: int, path: str, body: str, timeout: float = 30.0) -> tuple[int, str, str]:
-    """PUT `body` as JSON: the status, the Retry-After header ("" for none) and the body."""
+def http_put(port: int, path: str, body: str, timeout: float = 30.0, method: str = "PUT") -> tuple[int, str, str]:
+    """PUT (or `method`) `body` as JSON: the status, the Retry-After header ("" for none) and the body."""
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}", data=body.encode(), method="PUT", headers={"Content-Type": "application/json"}
+        f"http://127.0.0.1:{port}{path}", data=body.encode(), method=method, headers={"Content-Type": "application/json"}
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as r:
@@ -2053,9 +2053,9 @@ def root_asks(nodes: list[Process]) -> int:
 
 def test_schema_record(binary: str, root: Path) -> None:
     """R-P2b (docs/design/shard-group-host/schema-record.md): an index's schema is the root's record, so a schema
-    change lands at any node (none writes its own shard), every node reads the one schema, concurrent field adds
-    both land, a conflicting type loses with the single node's 400, and a write adding no field asks the root
-    nothing."""
+    change lands at any node (none writes its own shard), every node reads the one schema, a PUT keeps the fields
+    it does not name, concurrent field adds both land, a conflicting type's UPDATE loses with the single node's 400,
+    and a write adding no field asks the root nothing."""
     port1 = free_port()
     one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])
     nodes = [one]
@@ -2077,13 +2077,13 @@ def test_schema_record(binary: str, root: Path) -> None:
             check(node.ready(), f"{node.name} joins")
         check(root_grown(nodes, 3, 60.0), "the root has three voters")
 
-        def put(p: Process, body: str, seconds: float = 30.0) -> tuple[int, list[str]]:
-            """PUT /s/ at `p`, a 503 with Retry-After retried: the last status and every answer."""
+        def put(p: Process, body: str, seconds: float = 30.0, method: str = "PUT") -> tuple[int, list[str]]:
+            """PUT (or `method`) /s/ at `p`, a 503 with Retry-After retried: the last status and every answer."""
             answers: list[str] = []
             last = [0]
 
             def once() -> bool:
-                status, retry, text = http_put(p.http, "/s/", body)
+                status, retry, text = http_put(p.http, "/s/", body, method=method)
                 last[0] = status
                 answers.append(f"{status}{'+retry' if retry else ''} {text[:160]}")
                 if status == 503 and retry:
@@ -2146,11 +2146,11 @@ def test_schema_record(binary: str, root: Path) -> None:
 
         # Row 1: concurrent field adds at two nodes both land; a conflicting type for one field: exactly one lands,
         # the other answers the single node's 400.
-        def race(bodies: list[tuple[Process, str]]) -> list[int]:
+        def race(bodies: list[tuple[Process, str]], method: str = "PUT") -> list[int]:
             out = [0] * len(bodies)
 
             def run(i: int) -> None:
-                out[i] = put(bodies[i][0], bodies[i][1])[0]
+                out[i] = put(bodies[i][0], bodies[i][1], method=method)[0]
 
             threads = [threading.Thread(target=run, args=(i,)) for i in range(len(bodies))]
             for t in threads:
@@ -2169,7 +2169,8 @@ def test_schema_record(binary: str, root: Path) -> None:
 
         check(until(both_added, 10.0, 0.25), "node1 reads both added fields")
         types = ["integer", "text"]
-        raced = race([(p, f'{{"_schema":{{"c":{{"_type":"{t}"}}}}}}') for p, t in zip(pair, types)])
+        # UPDATE merges as a document write does, so a type given first answers 400 (a PUT retypes: 204 on one node).
+        raced = race([(p, f'{{"_schema":{{"c":{{"_type":"{t}"}}}}}}') for p, t in zip(pair, types)], "UPDATE")
         won = [t for s, t in zip(raced, types) if s in ok]
         check(
             sorted(raced) == [200, 400] or sorted(raced) == [201, 400] or sorted(raced) == [204, 400],

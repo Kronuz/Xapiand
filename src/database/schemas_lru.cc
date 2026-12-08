@@ -419,11 +419,23 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 		L_SCHEMA("{}" + DARK_RED + "Record Schema [{}] changed since it was read (version {})", prefix, repr(index), current->get_flags());
 		co_return std::make_pair(true, std::move(current));
 	}
+	// The record stands where a single node's default schema document is, so a change merges into it as that
+	// document's save does (save_shared's update): a PUT naming some fields keeps the others. A link replaces it.
+	std::shared_ptr<const MsgPack> next = wanted;
+	if (uri.empty()) {
+		auto merged = std::make_shared<MsgPack>(*current);
+		merged->update(*wanted);
+		if (compare_schema(*merged, *current)) {
+			co_return std::make_pair(false, std::move(current));
+		}
+		merged->lock();
+		next = std::move(merged);
+	}
 	auto* records = records_.load(std::memory_order_acquire);
 	if (records == nullptr) {
 		throw unavailable();
 	}
-	auto replaced = co_await records->replace(std::string(index), record.group, record.version, wanted->serialize());
+	auto replaced = co_await records->replace(std::string(index), record.group, record.version, next->serialize());
 	if (replaced.outcome == Outcome::unknown || replaced.current.state != State::present) {
 		throw unavailable();
 	}
@@ -431,17 +443,17 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 		L_SCHEMA("{}" + DARK_RED + "Record Schema [{}] was replaced at version {} first: read again", prefix, repr(index), replaced.current.version);
 		co_return std::make_pair(true, recorded(index, replaced.current, epoch));
 	}
-	wanted->set_flags(replaced.current.version);
+	next->set_flags(replaced.current.version);
 	{
 		std::shared_ptr<const MsgPack> unseen;
 		std::lock_guard<std::mutex> lk(schemas_mtx);
 		auto& schema = slot(record_key(index, replaced.current), epoch, unseen);
 		if (!schema) {
-			schema = wanted;
+			schema = next;
 		}
 	}
-	L_SCHEMA("{}" + YELLOW_GREEN + "Record Schema [{}] was saved in the root's record (version {}): " + DIM_GREY + "{}", prefix, repr(index), wanted->get_flags(), repr(wanted->to_string()));
-	co_return std::make_pair(false, wanted);
+	L_SCHEMA("{}" + YELLOW_GREEN + "Record Schema [{}] was saved in the root's record (version {}): " + DIM_GREY + "{}", prefix, repr(index), next->get_flags(), repr(next->to_string()));
+	co_return std::make_pair(false, next);
 }
 
 

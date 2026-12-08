@@ -60,6 +60,45 @@ older record sees the fields as new, proposes at its stale version, is refused, 
 to add: one extra root round trip, no new version. The document's command names the record version it was
 indexed by (D3's schema version), so a replay never indexes by a schema older than the one it was written with.
 
+### What a change writes
+
+The record stands where a single node's default schema document (`.xapiand/indexes/<path>`) stands, so a change is
+saved as that document is: merged into it (`save_shared`'s document update, `MsgPack::update`). A PUT's schema
+(`Schema::write`) names only its fields, and the merge keeps the record's others; a field it names takes its spec, so
+a PUT that retypes a field answers 204 as on a single node, and UPDATE's merge (`Schema::update`) refuses the same
+retype with its 400. A merge that changes nothing replaces nothing. A foreign link replaces the record's schema whole,
+as it replaces a single node's metadata.
+
+### The stamp
+
+The stamp is `(first shard's group id, version)` of the root's namespace record (strata's `namespace_stamp`); the
+version is the record key's version in the root's index, so every write of the record moves it.
+
+| Event at the root | absent | present (g, v) |
+|---|---|---|
+| `create_namespace` (a create's coordinator) | present (g', 1), attributes empty: the initial schema; g' is the groups counter's next, never an earlier index's | refused: version_conflict (the create's coordinator reads the record) |
+| `replace_attributes` at (g, v) | refused: version_conflict, current (0, 0) | applied: present (g, v + 1), the attributes the caller sent |
+| `replace_attributes` at any other stamp | refused: version_conflict, current (0, 0) | refused: version_conflict, current (g, v); nothing written |
+| `replace_namespace` (repair) | refused | present (g, v + 1), attributes kept |
+| `delete_namespace` | refused | absent |
+| Re-create after a delete | present (g'', 1), g'' > g | - |
+
+Who reads and writes it, each against this table:
+
+1. `ShardMap::stamped` (a node's read): the cached record with its version, or the root leader's answer. A create's
+   answer carries no version and is cached at version 0, which `stamped` never answers: it asks the root.
+2. `SchemasLRU::record_schema` (a change): reads the stamp, merges the change into the schema at that stamp, and
+   replaces at it. Applied: the merged schema is cached under (g, v + 1). Refused: the answer's current record is
+   cached under its own stamp and the call fails, so `DatabaseHandler`'s schema loop reads it, merges again and
+   replaces at the new stamp; of two changes read at one stamp exactly one applies. Unknown: 503.
+3. The root's `replace_attributes` (membership_root.cc): applied only when the command committed with `accepted`; a
+   command refused at prepare or at apply answers conflict when the record's stamp is not the caller's, unknown
+   when it still is (nothing was decided).
+4. `Server::move_schemas` (growing from one): replaces at the stamp read, on the closed node that leads the root
+   alone; anything but applied refuses the token.
+5. The schema cache's key is the whole stamp, so a re-created index (version 1 again under g'') never reads the
+   schema cached for g.
+
 ## Rows (the lead's R-P2b)
 
 1. Concurrent field-adding writes to one index at two nodes: both land, both fields are in the record; a
