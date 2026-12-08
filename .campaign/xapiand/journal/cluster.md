@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:7b4bb9e8b (round 64: the ready point per term, path invalidation, placements kept across stops).
+State: waiting on jobs 261208-081732-f72285 (build at Xapiand:72973f164), 261208-081742-e21099 (routing, A2), 261208-081744-ad3cd2 (placement, A6), 261208-081746-e45678 (S7, A12), 261208-081749-39273c (ready_term, A15); mutants (--fails-without): 261208-081751-3a7dcf (ready-point-once), 261208-081754-7bb46f (paths-dropped-whole), 261208-081756-5e43c6 (paths-dropped-whole-y), 261208-081758-2dbac3 (epoch-back-kept), 261208-081800-9a2885 (ring-no-floor), 261208-081803-2dd6b4 (ring-no-paths-bound).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -37,6 +37,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Not compiled before this round's build: every C++ change above is the build's first compile.
 - The whole-drop metric: counters in ShardMap (`drops()`); exporting them on /:metrics needs src/metrics.* (outside
   the file set): Blocked on.
+- Next (in order): if the build fails, fix the compile first (the C++ of a9b61289c was never compiled). Then
+  (4) R-P2b: the schema in the root's index record via SchemasLRU, keyed (path, version, first group id): the four
+  rows plus the incarnation row; (5) the stale-count rewrite and the single shard-map read's value tests; (6) the two
+  skipped cluster mutants: lt4-drops-tail (round 47, 261207-060308-d4dbae) and c2-start-stops, plus T5
+  261202-001146-544d3b and T6 261202-001152-525a9d (timed out): rerun each or record why not.
+- Rulings I made (64): placed_ still needs every voter's ok, so a coordinator restarted while a voter is down founds
+  again per write until the voter answers (the founds are idempotent; out of this round's scope). The ready point's
+  leader is read from a NOTICE log line (no HTTP surface names a shard's leader).
+- Blocked on (64): the whole-drop metric's export. ShardMap counts drops by reason; a Prometheus counter needs
+  src/metrics.h/.cc, outside the file set. Options: widen the file set to src/metrics.* (recommended: one counter
+  family `xapiand_cluster_cache_drops_total{reason}`), or export through /:info's cluster section.
 
 2026-12-08 (63, contributor 62: routing's failover row, from job 261208-063552-06f73d).
 - Reproduced at Xapiand:1d2f7d0d1 (probe 261208-065623-a6efaa, logs ~/.scratch/xapiand/cluster-routing/run-065728),
