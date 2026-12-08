@@ -1537,10 +1537,10 @@ static void test_a_kill_during_create_leaves_the_records_consistent() {
 static const char* const create_steps_dir = "node_create_steps_data";
 static constexpr std::string_view create_steps[] = {"recorded", "marker", "pending", "strata", "row"};
 
-// The index each case creates: `steps/plain/<step>` (made by its first document) or `steps/sharded/<step>/s` (two
-// shards, killed at the second's step, the first whole).
+// The index each case creates: `steps/plain/at_<step>` (made by its first document) or `steps/sharded/at_<step>/s`
+// (two shards, killed at the second's step, the first whole). The prefix keeps `strata`, a reserved segment, out.
 static std::string create_step_name(std::string_view step, bool sharded) {
-	return std::string(sharded ? "steps/sharded/" : "steps/plain/") + std::string(step) + (sharded ? "/s" : "");
+	return std::string(sharded ? "steps/sharded/at_" : "steps/plain/at_") + std::string(step) + (sharded ? "/s" : "");
 }
 
 // The child: creates the case's index and is killed at `step` of its replica (of its shard `.__2` when sharded).
