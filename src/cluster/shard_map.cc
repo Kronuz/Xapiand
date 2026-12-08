@@ -636,6 +636,15 @@ ShardMap::found_all(std::string index, const sp::namespace_record& record, std::
 		std::vector<std::size_t> oks, voters;  // per shard
 		std::size_t pending = 0;
 		bool all = true;
+		std::shared_ptr<bool> settled = std::make_shared<bool>(false);  // `done` ran
+		bool quorum() const {
+			for (std::size_t s = 0; s != oks.size(); ++s) {
+				if (oks[s] * 2 <= voters[s]) {
+					return false;
+				}
+			}
+			return true;
+		}
 	};
 	auto state = std::make_shared<Founds>();
 	state->index = std::move(index);
@@ -655,19 +664,27 @@ ShardMap::found_all(std::string index, const sp::namespace_record& record, std::
 			}
 		}
 	}
-	const auto finish = [this, state] {
-		bool quorum = true;
-		for (std::size_t s = 0; s != state->oks.size(); ++s) {
-			quorum = quorum && state->oks[s] * 2 > state->voters[s];
+	// Step 3: placed once every shard has a quorum of `ok`; the voters still owed are the next write's to call again.
+	const auto settle = [state] {
+		if (*state->settled) {
+			return;
 		}
-		if (quorum && state->all) {
+		const bool quorum = state->quorum();
+		if (!quorum && state->pending != 0) {
+			return;
+		}
+		*state->settled = true;
+		state->done(quorum ? Placement{Placement::Outcome::placed, {}}
+						   : Placement{Placement::Outcome::unfounded, "index " + state->index + ": a shard's founders did not answer in time; the record stays and a retry founds the rest"});
+	};
+	const auto finish = [this, state, settle] {
+		if (state->pending == 0 && state->all && state->quorum()) {
 			if (placed_.size() >= capacity_) {
 				placed_.clear();  // a miss calls the founders again, each answering ok at once
 			}
 			placed_.insert(state->index);
 		}
-		state->done(quorum ? Placement{Placement::Outcome::placed, {}}
-						   : Placement{Placement::Outcome::unfounded, "index " + state->index + ": a shard's founders did not answer in time; the record stays and a retry founds the rest"});
+		settle();
 	};
 	state->pending = calls.size();
 	if (calls.empty()) {
@@ -680,9 +697,8 @@ ShardMap::found_all(std::string index, const sp::namespace_record& record, std::
 		} else {
 			state->all = false;
 		}
-		if (--state->pending == 0) {
-			finish();
-		}
+		--state->pending;
+		finish();
 	};
 	auto locals = std::make_shared<std::vector<std::pair<std::size_t, rpc::FoundRequest>>>();
 	for (auto& [s, node, request] : calls) {
@@ -690,46 +706,53 @@ ShardMap::found_all(std::string index, const sp::namespace_record& record, std::
 			locals->emplace_back(s, std::move(request));
 			continue;
 		}
-		found_at(node, std::move(request), local, deadline, std::chrono::milliseconds(100), [answered, s = s](bool ok) { answered(s, ok); });
+		found_at(node, std::move(request), local, deadline, state->settled, std::chrono::milliseconds(100),
+				 [answered, s = s](bool ok) { answered(s, ok); });
 	}
-	found_here(std::move(locals), 0, local, deadline, answered);
+	found_here(std::move(locals), 0, local, deadline, state->settled, answered);
 }
 
 
 void
 ShardMap::found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::FoundRequest>>> calls, std::size_t i,
-					 ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(std::size_t, bool)> answered) const
+					 ReplicaCalls* local, rpc::Clock::time_point deadline, std::shared_ptr<const bool> settled,
+					 std::function<void(std::size_t, bool)> answered) const
 {
 	if (i == calls->size()) {
 		return;
 	}
 	auto [s, request] = (*calls)[i];
-	found_at(self_, std::move(request), local, deadline, std::chrono::milliseconds(100),
-			 [this, calls, i, local, deadline, answered, s = s](bool ok) {
+	found_at(self_, std::move(request), local, deadline, settled, std::chrono::milliseconds(100),
+			 [this, calls, i, local, deadline, settled, answered, s = s](bool ok) {
 				 answered(s, ok);
-				 found_here(calls, i + 1, local, deadline, answered);
+				 found_here(calls, i + 1, local, deadline, settled, answered);
 			 });
 }
 
 
 void
 ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, rpc::Clock::time_point deadline,
-				   std::chrono::milliseconds backoff, std::function<void(bool)> answered) const
+				   std::shared_ptr<const bool> settled, std::chrono::milliseconds backoff, std::function<void(bool)> answered) const
 {
-	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the deadline.
-	auto heard = [this, node, request, local, deadline, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
-		asio::post(home_, [this, node, request, local, deadline, backoff, answered, outcome]() mutable {
+	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the
+	// deadline or until the write settled.
+	auto heard = [this, node, request, local, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		asio::post(home_, [this, node, request, local, deadline, settled, backoff, answered, outcome]() mutable {
 			if (outcome == rpc::ReplicaAnswer::Outcome::ok) {
 				answered(true);
 				return;
 			}
-			if (rpc::Clock::now() + backoff >= deadline) {
+			if (*settled || rpc::Clock::now() + backoff >= deadline) {
 				answered(false);
 				return;
 			}
 			auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
-			timer->async_wait([this, timer, node, request = std::move(request), local, deadline, backoff, answered = std::move(answered)](const std::error_code&) mutable {
-				found_at(node, std::move(request), local, deadline, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(answered));
+			timer->async_wait([this, timer, node, request = std::move(request), local, deadline, settled, backoff, answered = std::move(answered)](const std::error_code&) mutable {
+				if (*settled) {
+					answered(false);
+					return;
+				}
+				found_at(node, std::move(request), local, deadline, settled, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(answered));
 			});
 		});
 	};

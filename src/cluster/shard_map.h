@@ -159,16 +159,19 @@ private:
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
 	Answer blocking(rpc::PlacementRequest request) const;
-	// Home loop, the coordinator's step 2: `found` at every voter of `record`'s shards, read at `root_index`.
+	// Home loop, the coordinator's steps 2-3: `found` at every voter of `record`'s shards, read at `root_index`; `done`
+	// once every shard has a quorum of `ok` (a gone voter never holds the write for the deadline), else at the deadline.
 	void found_all(std::string index, const strata::placement::namespace_record& record, std::uint64_t root_index,
 				   ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
 	// Home loop: this node's founds of `calls` from `i` on, one after another in shard order, so a crash leaves the
 	// shards before it whole; `answered(shard, ok)` for each.
 	void found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::FoundRequest>>> calls, std::size_t i,
-					ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(std::size_t, bool)> answered) const;
-	// Home loop: one voter's `found`, retried with backoff until `deadline`; `answered(ok)` on the home loop.
+					ReplicaCalls* local, rpc::Clock::time_point deadline, std::shared_ptr<const bool> settled,
+					std::function<void(std::size_t, bool)> answered) const;
+	// Home loop: one voter's `found`, retried with backoff until `deadline` or until `settled` (the write answered: the
+	// next one calls it again); `answered(ok)` on the home loop.
 	void found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, rpc::Clock::time_point deadline,
-				  std::chrono::milliseconds backoff, std::function<void(bool)> answered) const;
+				  std::shared_ptr<const bool> settled, std::chrono::milliseconds backoff, std::function<void(bool)> answered) const;
 
 	membership::RootRecords* root_;
 	NodeId self_;

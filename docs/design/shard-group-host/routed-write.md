@@ -18,6 +18,12 @@ Probe 261208-062727-4800e6 (diagnostics on a scratch commit, every node's log ke
    was owed, and every write refused `not_leader` naming node2 itself (`role 2 term 1 leader 2`). `route_write`
    stops at a hint it already tried, so every write at node4 and node5 answered 503.
 
+Round 63 (probe 261208-070000-78d118, diagnostics on a scratch commit) found what held the leader-stop phase's
+writes past the client's 10 s: every creating write runs the create's coordinator at R and again at T, and the
+coordinator waited for every founder, retrying the stopped one until its 10 s deadline (R 10.8 s, then T 10.0 s).
+A node in no group with the stopped one (node5) never heard it gone and forwarded a read to it for the forward's
+30 s deadline. The tables below carry both fixes.
+
 The leader-stop phase showed a third: a forward to a stopped node waits for the forward's 30 s deadline (node4:
 "Request took too long ~50008ms"), since `ShardMap::up` answers every node up. A fourth sits behind it: shard
 groups rest (`quiesce`) but no node-gone detector is wired, so a follower at rest under a stopped leader never
@@ -40,6 +46,7 @@ R: the answer, or the failure's row below
 | Hop | State | Event | Does | Next |
 |---|---|---|---|---|
 | R | received | the view resolves | endpoints from the record (shard map, cached), or the coordinator's create | resolved |
+| R, T | resolving a creating write | the index not in `placed_` (a root epoch move clears it) | the coordinator's founds; it goes on once every shard has a quorum of `ok`, so a gone voter never holds it for the found's 10 s deadline (join-leave.md, step 3) | resolved |
 | R | resolved | more than one shard, a stream body, node-local, or relayed | serves it here (R-P1's 503 for a multi-shard write at a non-voter) | answered |
 | R | resolved | R leads as last heard, is the lone voter, or a read at a holder | serves it here, as T does below | answered |
 | R | resolved | otherwise | `route_write`: target = hint when reachable, else the first replica up and reachable | sent |
@@ -82,10 +89,14 @@ it again (any answer from it, including a refusal). `route_write` never picks an
 tries one as an untried replica; a redirect naming it is still followed (its leader said so). Without it a forward
 to a stopped leader waits for the attempt's deadline.
 
+A node linked to N on no Control lane (in no group with it) hears no such report: membership reports it instead.
+
 | Event at R | Reachable set |
 |---|---|
 | the transport reports node N gone | N unreachable |
-| an answer or a refusal from N | N reachable |
+| R leads the root and its liveness table moves N to suspect or down | N unreachable |
+| R's own standing leaves up (the root leader L stopped answering its keepalives) | L unreachable |
+| an answer or a refusal from N, or R's liveness table moves N to up | N reachable |
 | N never reported gone | reachable |
 
 ## Class sweep (round 62)

@@ -103,8 +103,9 @@ just resolved (`num_shards`, `number_of_replicas + 1`):
 | no root answer | nothing written | 503 with `Retry-After` |
 | step 2, this node a voter | `found_replica` through the node's ReplicaCalls, shard after shard in order (a crash leaves the shards before it whole) | (step 3) |
 | step 2, another voter | the `found` RPC with the record's root index, in parallel | (step 3) |
-| a voter refuses or does not answer | called again after 100 ms, doubling to 1 s, until the 10 s deadline | (step 3) |
-| step 3 | every shard has a quorum of `ok`: placed (and `placed_` once every voter answered `ok`) | the endpoints; else 503, the record stays |
+| a voter refuses or does not answer | called again after 100 ms, doubling to 1 s, until the 10 s deadline or step 3 | (step 3) |
+| step 3 | every shard has a quorum of `ok`, at the answer that makes it: placed, the voters still owed called no more (the next write calls them again); `placed_` once every voter answered `ok` | the endpoints |
+| the deadline, a shard short of its quorum | nothing more | 503, the record stays |
 
 The pool's found at an open reads the record (`record_index`, which answers an existing record) and
 founds shard N from founding N-1 (a plain index from founding 0); `found_replica` reads the same way.

@@ -1685,11 +1685,19 @@ def reads_back(p: Process, path: str) -> tuple[bool, str]:
 
     def read() -> bool:
         nonlocal got
-        got = http_get(p.http, path)
+        try:
+            got = http_get(p.http, path, timeout=10.0)
+        except TimeoutError:
+            got = (0, "timeout")
+            return False
         return got[0] == 200 and '"x"' in got[1]
 
     ok = until(read, 10.0, 0.25)
     return ok, f"{got[0]}: {got[1][:200]}"
+
+
+# A write after the shard leader's host stops lands within this many seconds of its SIGTERM (test_routing).
+failover_bound = 10.0
 
 
 def test_routing(binary: str, root: Path) -> None:
@@ -1792,23 +1800,30 @@ def test_routing(binary: str, root: Path) -> None:
         if first is None:
             check(False, f"the first voter {voters[0]} is a holder ({held})")
             return
+        stopped = time.monotonic()
         check(first.stop() == 0, f"{first.name}, the first voter, stops on SIGTERM")
         answers: list[str] = []
 
         def lands() -> bool:
+            asked = time.monotonic()
             try:
                 status, retry, _ = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
             except TimeoutError:
                 answers.append("timeout")
                 return False
-            answers.append(f"{status}{'+retry' if retry else ''}")
+            answers.append(f"{status}{'+retry' if retry else ''} {time.monotonic() - asked:.2f}s")
             if status == 503 and retry:
                 time.sleep(float(retry))
             return status in (200, 201, 204)
 
-        check(until(lands, 30.0, 0.0), f"a write at {other.name} lands once the group elects ({answers})")
+        # The failover bound: the stop's own teardown (its Control links end with it, which is the detection), the
+        # followers' election within consensus's 2 s maximum, and a 1 s Retry-After per refused try, with margin for
+        # a loaded host. No answer may take the client's 10 s: a write with no leader answers 503 at once.
+        check(until(lands, failover_bound, 0.0), f"a write at {other.name} lands once the group elects ({answers})")
+        took = time.monotonic() - stopped
+        check(took <= failover_bound, f"it lands {took:.2f}s after the SIGTERM, within {failover_bound:.0f}s")
         check(
-            all(a in ("200", "201", "204", "503+retry") for a in answers),
+            all(a.split()[0] in ("200", "201", "204", "503+retry") for a in answers),
             f"every answer before it is a 503 with Retry-After ({answers})",
         )
         for p in nodes:
