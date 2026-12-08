@@ -11,38 +11,50 @@ section 6. The owner confirms Goals, Non-goals and Reserved decisions.
 
 ## Goals
 
-- The first Xapian-free release of Xapiand works in a cluster, as the Xapian-era releases did:
-  shards across nodes, replicas, failover and distributed search, on strata's groups (Phase 3R, the
-  part of Tracks C and D it needs, 7b), before the format freeze (owner, 2026-11-16, D91; supersedes
-  D9's single-node release).
-- Phase 7c's gate passes on master: rows T1 to T13 of `docs/design/phase7c.md` section 4, reported
-  in `docs/gates/phase7c.md`, with the Linux and FreeBSD runs owed since 7a (C5) (road-to-release, X7).
-- Before the release (D39, D40): the rows of Phases 3 to 5 that guard what users get back
-  (`release-rows`), Phase 6's latency rows inside 7c's gate (T4, T5), the freeze-readiness review of
-  every format the release writes (D30, `format-freeze`), and `?nearest`, `?fuzzy` and `INFO`'s
-  terms back (`more-like-this`).
-- Phase 8's gate: a clean build without Xapian, every suite green, a license audit of every
-  dependency, and an MIT source and binary release (strata `docs/PLAN.md` Phase 8;
-  `docs/status/license-audit.md`, three blockers).
-- The closing benchmark, run once and published, losses as losses: Xapiand on strata against the
-  final Xapian-only release, Elasticsearch and Quickwit end to end, and strata against Xapian 2.1.0
-  (strata `docs/PLAN.md` Phase 8, owner 2026-10-18; owner rulings 2026-11-03).
-- The rename (the owner picks the name after a trademark search), changelog, tag, Homebrew formula
-  and docs site; the old name redirects and the HTTP API keeps its routes (road-to-release 8c;
-  strata `docs/PLAN.md` Phase 8).
-- The strata lane beside it: the cold tier's step 2 finished, then the hybrid-search go/no-go run
-  (owner, 2026-10-28): C1 rerun with strata at 1,000-vector tenants plus optimization experiments,
-  deciding hybrid steps 1 to 4 or dropping "best at AI retrieval" (road-to-release, "The strata
-  lane"; strata `docs/status/cold-tier.md` on `design/cold-tier`).
-- The engine's goals, every phase's gate measuring them (strata `docs/PLAN.md`, "Goals"): beat
-  Lucene, Tantivy, Xapian, Elasticsearch and Quickwit on query speed, indexing speed, memory and disk
-  by the Ratchets' margins (by Phase 6: queries at most 0.7x, indexing at least 1.3x, memory at most
-  0.7x, disk at most 0.8x), correct at every gate; every applicable technique evaluated and kept
-  only if it wins (Track P); distributed-first at hundreds of thousands of nodes (Tracks C and D,
-  Phases 3R and 7b); test parity with the Lucene, Tantivy and Xapian suites; memory tracked and
-  minimized with no garbage collector.
-- Pace, as the lead estimated it on 2026-11-01: about four to five weeks to the release, the weekly
-  quota the binding limit (road-to-release, "Estimate"). An estimate, not a commitment.
+- The first release (owner, D196, 2026-12-08, verbatim): "For Xapiand, the first release should have
+  all the functionality v0.4.0 had (cluster included)." And: "the release can contain more if it's
+  already in or if it's in the works; and it doesn't have to contain small features we know are not a
+  good fit to the new engine (strata and prospect)". The release items are the rows of
+  `docs/release/v0.4.0-parity.md`, derived from tag v0.4.0 (Xapiand:a72995f7d) itself; each is met by
+  a test at the release candidate.
+- Before the release because it cannot ship without them:
+  - The cluster's proof (`cluster-gate`): the cluster rows of the parity list, on several nodes.
+  - Node certificate renewal (`cert-renewal`, D195): a shipped cluster stops trusting its own nodes
+    after 365 days.
+  - The format freeze review (`format-freeze`, D30): the release writes the formats its users' data
+    lives in.
+  - Shipping itself (`release`): a clean build without Xapian, the license audit of every dependency
+    (MIT source and binary release), the rename, changelog, tag, Homebrew formula and docs site.
+
+## After the first release
+
+One line each; none starts before the release without a recorded reason (D196).
+
+- Phase 7c's gate rows T1 to T13 and the Linux and FreeBSD runs owed since 7a (C5).
+- The rows of Phases 3 to 5 that guard result quality (`release-rows`) and Phase 6's latency rows.
+- `?nearest`, `?fuzzy` and `INFO`'s terms (`more-like-this`), unless the parity list shows v0.4.0 had them.
+- The closing benchmark against the final Xapian-only release, Elasticsearch and Quickwit.
+- The strata lane: the cold tier's step 2 and the hybrid-search go/no-go run.
+- The engine's ratchets against Lucene, Tantivy, Xapian, Elasticsearch and Quickwit; Track P;
+  distribution past local VMs (Track D); test parity with the Lucene, Tantivy and Xapian suites.
+- Phases 4, 5 and 6 (D39), the recovery tooling (D28), the architecture book and the library
+  performance issues.
+
+## Release classification (D196, 2026-12-08)
+
+Every quest not landed, classified once. Release: serves a release item (the parity list's rows) or
+something the release cannot ship without. Finishing: code on its branch, finishes as scoped, no new
+criteria. After release: no code, serves no release item; parked "after release (D196)".
+
+- Release: `cluster` (the parity list's cluster rows: shards, replicas, failover, distributed search),
+  `cluster-gate` (their proof), `cert-renewal` (D195), `format-freeze` (D30), `release` (shipping).
+- Finishing: `clean-close` (reviewed, lands after cluster), `strata-refound-build` (in its review's
+  fix round), `strata-leave-rows` (1,635 lines on its branch), `arm64-flakes` (142 lines on its
+  branch; master's CI must be green to ship).
+- After release: `one-zstd`, `split-xapiand-core`, `strata-close-join-now`, `drop-open-verify`,
+  `coverage-database-t13`, `closing-benchmark`, `phase4-gate`, `phase5`, `phase6`, `track-d`,
+  `recovery-tooling`, `architecture-book`, `library-issues`.
+- Done, recording pending: `xapiand-final-release` (v1.0.0-alpha.11 shipped; D195).
 
 ## Non-goals
 
@@ -378,6 +390,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D193 | 2026-12-07 | Owner, on the lead's recommendations: (1) Q7 yes: the no-walk check also fails on `indexes_under` and on a directory walk over the data root in `src/database`, exempting `xapiand replicas rebuild`'s offline walk (cluster builds it). (2) track-c lands with `--no-ci` (FreeBSD 139/139 twice; only the VM's rsync copy-back failed); the copy-back fix is a hunt row. (3) xapiand-final-release: tag v1.0.0-alpha.11 at Xapiand:cfc2a5b80 on the `xapiand` branch, A2 and A3 as wanted; its four fails-without jobs are rebuilt before the landing is recorded. (4) closing-benchmark's host waits for cluster-gate, then a bare-metal Linux machine the owner owns. (5) The product name's trademark search when convenient. (6) architecture-book and recovery-tooling stay parked. | owner |
 | D194 | 2026-12-07 | Owner: the Intel bottle builds natively on macos-15-intel (Xapiand:58a039614; alpha.11's tap carries `sequoia`). No self-contained (statically linked) macOS bottle: openssl@3 and zstd stay runtime dependencies, compiled from source on Intel while Homebrew has no Intel bottles. | owner |
 | D195 | 2026-12-08 | Owner: (1) node certificate renewal (cluster-membership.md M8: renew at two thirds of the lifetime, CA reissue) is its own quest, cert-renewal, built after cluster lands and required before the first release; this closes cluster's security finding S2 as deferred to that quest. (2) v1.0.0-alpha.11 (Xapiand:cfc2a5b80, on the `xapiand` branch, released with bottles) is the tag xapiand-final-release's A6 asked for; the owner confirms it. |
+| D196 | 2026-12-08 | Owner (relayed by campaign-v3 as msg-733, confirmed to the lead in its session): "For Xapiand, the first release should have all the functionality v0.4.0 had (cluster included)." Clarified: "the release can contain more if it's already in or if it's in the works; and it doesn't have to contain small features we know are not a good fit to the new engine (strata and prospect)". Goals replaced by this definition; every unlanded quest classified once (section "Release classification"); new work is a quest only for a release item or a bug that blocks one, everything else a hunt row marked "after release". |
 
 ## Pending owner
 
