@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:f1a4c6811 (round 63, code at Xapiand:10987639d): build 261208-071018-cae5a9; then in one chain routing 261208-071022-35ddfb (A2), round 56 placement 261208-071027-f05cec (A6), S7 261208-071032-a5d9fc (A12), the routing fails-without at Xapiand:296f1e092 261208-071045-29e038 (A2) and this round's at Xapiand:1d2f7d0d1 261208-071049-8ec178 (A2: the failover rows must fail there).
+State: ready for review at Xapiand:152295583 (round 63b: async_check rows for the gone set); jobs next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
