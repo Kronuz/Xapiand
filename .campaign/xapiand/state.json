@@ -14171,7 +14171,9 @@
         "LICENSE",
         "NOTICE",
         "THIRD-PARTY-NOTICES",
-        ".github/**"
+        ".github/**",
+        "compressor_zstd.cc",
+        "compressor_lz4.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/compressors-pins",
       "landed": [],
@@ -14187,7 +14189,7 @@
       "risk": "high",
       "status": "review",
       "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
-      "updated": "2026-12-07T14:56:37",
+      "updated": "2026-12-07T17:22:43",
       "worktree": "../compressors-wt/xapiand/compressors-pins"
     },
     "consensus-c3-rows": {
