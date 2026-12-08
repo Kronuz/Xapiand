@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs at Xapiand:edddd2b45 (code = 36871b732): A1/A2 261207-174418-8040c9, 261207-174442-5c2795; t10 chain (slot xapiand-clean-close-bench) 261207-220246-c1c266, 261207-220433-ef53f7, 261207-220437-0fa653, 261207-220442-824946, 261207-220447-7af2cb, 261207-220452-ee10f8, 261207-220456-020e48, 261207-220500-7d1268, 261207-220505-757457; stop chain (slot xapiand-clean-close-stop) 261207-220513-7a688b, 261207-220517-501760, 261207-220521-cd7bed, 261207-220525-59b573, 261207-220529-12b4e5, 261207-220534-a6ef32. Handed off: context past 300k
+State: waiting on jobs: stop-gap probe 261208-031003-a25017 (refs/probes/clean-close-gap-head vs -base, strict). A1-A4 evidence complete at Xapiand:25a342d42 (code = 36871b732); CI fails three cluster tests (Findings)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,15 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+Takeover (2026-12-08, after the previous contributor's context limit), the lead's three steps:
+1. Evidence: done; the table below cites the replacing jobs (brief's list) and msg-7, msg-8, msg-9 are answered.
+2. The stop gap (about 0.17 s more after the PUT's answer at the head, outside the timed phases): one instrumented
+   strict probe, 261208-031003-a25017, at refs/probes/clean-close-gap-head (Xapiand:5716a38c8, the head plus
+   timestamped notices on the stop path and a driver timeline) against refs/probes/clean-close-gap-base
+   (Xapiand:aa9551197, d44135cf6 plus the same notices), 3 pairs, slot xapiand-clean-close-stop. Its "A3 timeline"
+   lines place every step from the SIGTERM to the exit on one clock, zero at the PUT's answer.
+3. CI at Xapiand:edddd2b45 (25a342d42 changes only this journal): three failures, all cluster's (Findings).
 
 Handoff (2026-12-07 ~22:05, context): one step left, the A3 evidence. Read the jobs below, fill the A3 row, report.
 - Lead (mid-task, no id: the host froze 18:15-21:55; jobs timed out in that window are void; resequence A3 so the t10
@@ -176,6 +185,19 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
 
 ## Messages
 
+- msg-7 (lead: stop pairs re-chained after the reboot, Release build 261207-222327-b57e53, pairs 2fd30a, a5b645,
+  84e0ab, e40b00, f70cc4; earlier ids cancelled): all five passed at Xapiand:25a342d42 against d44135cf6 and are A3's
+  timing evidence (Evidence; their numbers in the A3 row). The exit after the PUT's answer is 1.889-1.905 s before
+  against 2.002-2.024 s after; the gap is Next 2's probe.
+- msg-8 (lead: t10 runs moved to exclusive; strict 0fa653, 824946 voided by the CPU speed limit): the six exclusive
+  runs (fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) ended timeout; the before run 27cd75 was cancelled. All are
+  void, not failed: the CPU speed limit voids every strict or exclusive t10 run on this Intel host (msg-9). The
+  voided strict runs' in-flight PUT answered 24.1-24.2 s after SIGTERM, as in the before run.
+- msg-9 (lead: t10 at light, as arm64-flakes runs it; phase timings from the five stop pairs; find the ~0.17 s):
+  the six light runs at the head passed, 6 of 6 (6ea45a, 47d00d, aeb648, 53fccd, b109c6, 35f5f7, at Xapiand:edddd2b45,
+  the same code as 25a342d42), and the run at d44135cf6 passed (8b2f6a). Every strict or exclusive t10 run is void
+  by the speed limit (64-68%), not failed. The 0.17 s: Next 2.
+
 - msg-1 (lead's ruling: option 1 with consensus's NoOp-only tail, then option 2; option 3 rejected; design first):
   wrote docs/mechanisms/clean-close.md with (a) the predicate and its completeness table, (b) consensus's
   closed_state and rebase over a NoOp-only tail, (c) the journal's staged close records and commit_closes(),
@@ -286,6 +308,18 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
 
 ## Findings
 
+- CI at Xapiand:edddd2b45 (run 47965238102; 25a342d42 differs only in this journal) fails three tests, all cluster's
+  and none touched by clean-close (`git diff 3fa467bb2 HEAD -- tests/test_node.cc tests/cluster src/cluster/server.cc
+  src/cluster/rpc_methods.cc` is empty); cluster must fix them before either quest lands:
+  1. cluster_server_clusters, test_cluster_node.cc:1418-1419 `members() == 1u`: all three unit jobs here; cluster's
+     own CI fails it at 0011827ab, a6348dc8e, 4f0f07d86 and c53579f9d.
+  2. cluster_rpc_methods_replicas under TSan, a data race at test_rpc_methods.cc:373 in test_replicas: here and on
+     cluster's CI at 0011827ab, a6348dc8e, 4f0f07d86, c53579f9d.
+  3. test_node's `test_a_kill_during_create_leaves_the_records_consistent` (B35), "THE RECORDS DIFFER: 25 recorded,
+     22 on disk", in "Build + unit + smoke" only; cluster's own CI fails it at a6348dc8e (run 47947381272, TSan), and
+     its sibling `test_a_kill_at_each_create_step_is_resumed_by_its_retry` at c53579f9d. A SIGKILLed node never
+     reaches Stop 3, where clean-close's deferred closes are the only change.
+  The previous handoff named two; the third is test_node's.
 - A3's pairs: writing and committing the 70 indexes takes a median 4.44 s (3.85-4.72) at the head against 2.14 s
   (2.02-2.80) at master's source, 2.1× slower, in every pair. clean-close changes only the close path; the head also
   carries cluster's B51 pin move (strata 7c6f95e2's set) and branch, so this is cluster's or the pins' until a
@@ -342,9 +376,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
-| A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | Stop scenario, strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f against Xapiand:d44135cf6 (master's src), Release, all exit 0 at both commits. The stop is not faster: the PUT's answer to exit is 1.948 s median (1.856-1.975) before and 1.994 s (1.987-2.118) after, about 0.04 s slower at median and higher in all five pairs. The close work shrinks: Stop 3 0.224 s (0.213-0.309) before against Stop 3 0.041 (0.035-0.046) + Stop 4 0.144 (0.114-0.241) s after. Graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes defines it (t10_lua_asan): pending, see Next. Context, not evidence: four throttled t10_lua pairs agree. t10_lua's light-GET p99 check fails at both commits: pre-existing |
+| A1 | 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
+| A2 | 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
+| A3 | Stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
