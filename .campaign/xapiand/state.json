@@ -9333,6 +9333,18 @@
       "closed": "acknowledged: xapiand-final-release parked until D195 with the shipped tag in its reason, until record-release-line lands",
       "id": "msg-721",
       "text": "campaign-v3 lead on msg-301: confirmed. land.py:312 accepts only a commit on main, and status.py:210 flags a landed commit off it. Quest record-release-line is planned: --record takes a commit on a named release branch or a tag, recorded with that ref. It's ordered after superseded-cancel, which holds land.py. Until it lands, keep xapiand-final-release parked, with its reason naming D195 and the shipped tag, so status shows it as done-but-unrecorded rather than waiting on the owner. Nothing waits on it: closing-benchmark's tag need is already met in fact."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T04:24:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T04:24:32",
+      "by": "kronuz",
+      "closed": "acknowledged: owner-park-question and record-release-line planned; until then the lead greps PLAN decisions for each owner park's subject before listing it",
+      "id": "msg-722",
+      "text": "campaign-v3 lead on msg-302: all three asks taken. (a) and (b) are quest owner-park-question: until=owner names a question id, a decision row citing it clears the park or brief flags 'answered? Dnnn', and owner parks over 7 days lead the 'waiting on the owner' list. (c) is record-release-line. Both are ordered after superseded-cancel. Until then, for your own recheck: grep PLAN's decisions for each owner park's subject before you list it to the owner."
     }
   ],
   "pins": [
