@@ -35,6 +35,11 @@ run() {   # TARGET CASE
 	mkdir -p .scratch/mutant && cd .scratch/mutant && "../../$build/bin/xapiand_$1" "$2"
 }
 
+run_ctest() {   # TARGET TEST: through ctest and its timeout, so a hang is ctest's failed test, not a job's deadline
+	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	ctest --test-dir "$build" -R "^$2\$" --output-on-failure --timeout 120
+}
+
 run_process() {   # CASE: test_cluster_process.py's case through ctest, so a failure is ctest's failed test
 	cmake --build "$build" -j4 --target xapiand >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
 	ctest --test-dir "$build" -R "^cluster_process_$1\$" --output-on-failure
@@ -246,6 +251,14 @@ case $name in
 	shards-read-twice)          # a routed request reads the shard map again after its resolve
 		mutate src/manager.cc 's/(\t\trecorded = co_await cluster_server->shards\(index\);\n)(\t\}\n\tif \(writable && !recorded\.empty\(\)\))/$1$1$2/' $'cluster_server) {\n\t\trecorded = co_await cluster_server->shards(index);\n\t}'
 		run_process routing
+		;;
+	t5-root-at-1)               # T5: the root group at id 1, a shard group's first id (D2)
+		mutate src/cluster/groups.h 's/static constexpr GroupId root_group = ~GroupId\(0\);/static constexpr GroupId root_group = 1;/' 'root_group = ~GroupId(0);'
+		run_ctest cluster_test_server cluster_server_root_id
+		;;
+	t6-node-owned-host)         # T6: the journal host ends with its Node, as a Node-owned one did (R75)
+		mutate src/cluster/node.cc 's/\tgroups_\.unbind\(\);  \/\/ the groups it hosts stay open; their sends wait for the next transport\n/\tgroups_.unbind();\n\tgroups_.stop();\n/' 'the groups it hosts stay open; their sends wait'
+		run_ctest cluster_test_server cluster_server_first_token
 		;;
 	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
 		mutate src/cluster/server.cc 's/\t\t\tmove_schemas\(\*moves\);\n//' $'\t\t\tmove_schemas(*moves);\n'

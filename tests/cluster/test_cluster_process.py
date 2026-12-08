@@ -2288,6 +2288,68 @@ def test_grown_schema(binary: str, root: Path) -> None:
             p.stop()
 
 
+def measure_schema_commit(binary: str, root: Path, rounds: int = 40) -> None:
+    """A measurement, not a test (R-P2b row 2's): document writes at each of 3 nodes to a 1-shard index at rf 3, each
+    adding a new field (one root replace of the record's attributes) or adding none, timed one at a time; prints each
+    node's median and p90 in ms and the root asks each kind made."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+        settings = '{"_settings":{"number_of_shards":1,"number_of_replicas":2},"_schema":{"a":{"_type":"keyword"}}}'
+        check(until(lambda: http_put(one.http, "/m/", settings)[0] in (200, 201, 204), 30.0, 0.5), "PUT /m/ lands")
+
+        def timed(p: Process, body: str) -> float | None:
+            start = time.perf_counter()
+            status = http_post(p.http, "/m/", body, timeout=10.0)[0]
+            took = time.perf_counter() - start
+            return took * 1000 if status in (200, 201, 204) else None
+
+        for p in nodes:
+            check(until(lambda p=p: timed(p, '{"a": "warm"}') is not None, 30.0, 0.5), f"a write at {p.name} lands")
+        time.sleep(1.5)
+        for p in nodes:
+            for kind in ("adds a field", "adds none"):
+                before = root_asks(nodes)
+                took: list[float] = []
+                failed = 0
+                for i in range(rounds):
+                    body = f'{{"a": "x", "{p.name}_{i}": {i}}}' if kind == "adds a field" else '{"a": "y"}'
+                    ms = timed(p, body)
+                    if ms is None:
+                        failed += 1
+                    else:
+                        took.append(ms)
+                asks = root_asks(nodes) - before
+                took.sort()
+                median = took[len(took) // 2] if took else float("nan")
+                p90 = took[int(len(took) * 0.9)] if took else float("nan")
+                print(
+                    f"MEASURE {p.name} {kind}: n={len(took)} failed={failed} median={median:.2f}ms p90={p90:.2f}ms "
+                    f"root_asks={asks}",
+                    flush=True,
+                )
+                check(failed == 0, f"every write at {p.name} that {kind} lands")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -2429,6 +2491,7 @@ def main() -> int:
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,
+        "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)
