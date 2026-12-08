@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261208-140512-f4f34e 261208-140514-853da0 261208-140517-8ad9e7 261208-140520-7c9acd 261208-140523-dde687 261208-140526-e9d382 261208-140529-9cfbc6 261208-140533-00593d 261208-140535-14e236 261208-140538-35ef41 261208-140541-2fde53
+State: waiting on jobs 261208-140514-853da0 261208-140517-8ad9e7 261208-140520-7c9acd 261208-140523-dde687 261208-140526-e9d382 261208-140529-9cfbc6 261208-140533-00593d 261208-140535-14e236 261208-140538-35ef41 261208-140541-2fde53 261208-140948-58613f 261208-140950-c97d4a 261208-140953-33b651
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -19,7 +19,8 @@ phrase queries count more on X than on S (S 1 vs X 12 for "interest only"; grep 
 document; "bmw engines" S 0, X 2, grep 0; "binghamton new york" S 5, X 7, grep 5), so S is the
 literal phrase and X over-matches. The check now writes the agreed set (`<corpus>.kept.jsonl`) and
 the rounds time it (Xapiand:bef4e246d); its strict rounds were skipped. Smoke 3
-261208-140512-f4f34e (light, runs 1, both corpora, writes the kept sets); strict rounds, one per
+261208-140512-f4f34e passed (kept: C-wiki 146 of 160, C-logs 230 of 230; logs order diffs are
+meaningless, its ids are generated per system); strict rounds, one per
 job: logs r1-r5 853da0 8ad9e7 7c9acd dde687 e9d382; wiki r1-r5 9cfbc6 00593d 14e236 35ef41 2fde53.
 
 Smoke 2's wiki numbers (light, runs 1; not a result): S 3,483 docs/s vs X 230 (15x); peak RSS S
@@ -29,6 +30,10 @@ Smoke 1's logs numbers (light, shared host, runs 2; not a result): S 4,053 docs/
 peak RSS S 425 MiB vs X 334; disk S 212 MiB vs X 277; S slower on most query classes, and S's
 per-class p99 sits near 125-135 ms even where p50 is 5 ms (client floor p99 5.8 ms vs X 0.7):
 a periodic stall to look at under strict.
+
+Profiles queued after the rounds: RSS composition (vmmap every 2 s, both arms, C-logs)
+261208-140948-58613f; S `sample` on C-logs term/range queries 261208-140950-c97d4a; S `sample` on
+C-wiki phrase/and queries 261208-140953-33b651 (out: `<scratch>/profile`).
 
 ## Next
 
