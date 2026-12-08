@@ -9424,6 +9424,21 @@
         "todo": "8fd1f543"
       },
       "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261208-052351-120e20 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on); then launch its correctness review; new): `campaign set strata-refound-build status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T06:48:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T06:48:03",
+      "by": "campaign",
+      "closed": "read: all round jobs passed; contributor recording verdicts and A5 numbers in Evidence; quest in review with a correctness reviewer",
+      "id": "msg-728",
+      "settles": {
+        "todo": "38cd044a"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-refound-build (its journal waits on jobs 261208-052351-120e20, 261208-042057-c646c3, 261208-042137-03b0c0, 261208-042114-d45190, 261208-042114-570f29, 261208-042115-815033, 261208-042232-e069d7, 261208-042232-c3017d, 261208-042233-0ab47c, 261208-042233-6dd0cc, 261208-042234-9aacf9, 261208-042235-29bf91, 261208-042235-4abd81, 261208-042236-c0f8c5, 261208-042237-d27ec2, 261208-042237-2e1153, 261208-042116-b6a851, 261208-042116-1a1fdc, 261208-042117-c17358, 261208-042117-949c1e, 261208-042118-9ae318, 261208-042119-7c7630, 261208-042119-6f70d6, 261208-042120-7aed37 and 261208-042120-2ebe88, which passed 8 min ago; new): `campaign status strata-refound-build`, read them, or park it with a reason"
     }
   ],
   "pins": [
