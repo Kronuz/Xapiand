@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-052351-120e20 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
+State: in review (correctness reviewer launched) at strata:ca78f4b1; A1's plain power rows still blocked on Detent's journal-record-order (Blocked on)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -238,8 +238,8 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read the round's jobs (State): CI at the head (the Linux rows must build and pass), build-test,
-   the gate probe (30 BLOCKED, 0 FAIL, exit 77), the reruns. Record verdicts in Evidence.
+1. Round at strata:ca78f4b1 read (Evidence): every job passed or failed as it should, CI green.
+   Fold in the correctness review's findings by id.
 2. Once journal-record-order lands on journal main (Blocked on): bump journal to it (check
    consensus's own journal pin first), delete the gate (ca78f4b1's test and ctest lines), run
    `crash seed=1-41 plain` as A1's plain evidence, then the four plain mutants (close-unbarriered,
@@ -456,11 +456,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | at strata:ca78f4b1: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033; mutants (fails-without) marker-unordered 261208-042232-e069d7, close-index-unflushed 261208-042232-c3017d, marker-after-delete 261208-042233-0ab47c, unlink-before-found 261208-042233-6dd0cc, id-only 261208-042234-9aacf9; plain power rows Blocked on (journal-record-order); the four plain mutants wait on the pin |
-| A2 | 261208-042114-d45190 (cases); fails without: identity-kept 261208-042235-29bf91 |
-| A3 | 261208-042114-d45190 (cases); fails without: found-empty 261208-042235-4abd81, marker-on-released 261208-042236-c0f8c5 |
-| A4 | 261208-042114-d45190 (cases incl. open-rules 2 and 3); fails without: voters-unchecked 261208-042237-d27ec2, target-unchecked 261208-042237-2e1153 |
-| A5 | rerunning at strata:ca78f4b1 (the head's extra index flush; the Linux bench fix): APFS 261208-042119-7c7630, -042119-6f70d6, -042120-7aed37, -042120-2ebe88; ext4 build 261208-042116-b6a851, runs -042116-1a1fdc, -042117-c17358, -042117-949c1e, -042118-9ae318. Earlier APFS, measured (exclusive, strata:7a820055, 250 groups per arm, full mode, 4 jobs = 1,000 per arm): 261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Per group, mean (range, sd): re-found serial 508.1 ms (463.5-557.3, 43.8), 22.44 syncs, 26.44 device flushes; batched 445.4 ms (428.2-466.8, 17.6), 22.09 syncs, 25.11 flushes; open after it serial 295.2 ms (267.0-330.6, 28.7), 10.77 syncs, 15.77 flushes; batched 164.6 ms (162.6-167.9, 2.4), 10.12 syncs, 11.19 flushes. ext4 at strata:7ab89b68 (261206-234008-804588 and its four runs) cancelled unrun: that bench does not compile on Linux (Doing 2026-12-08, 2) |
+| A1 | at strata:ca78f4b1, all passed: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033, build-test 261208-042057-c646c3 (crash_plain skipped: 56 BLOCKED, gate probe 261208-042137-03b0c0, exit 77, 0 FAIL). Fails without (each exit 1, a FAIL line from the test, 0 build errors): marker-unordered 261208-042232-e069d7 (30 FAIL, torn marker), close-index-unflushed 261208-042232-c3017d (16 FAIL, index older than the journal on split index cuts), marker-after-delete 261208-042233-0ab47c (30 FAIL, full two kill: holds no group), unlink-before-found 261208-042233-6dd0cc (30 FAIL, the uncut run does not serve the target; crash full kill), id-only 261208-042234-9aacf9 (4 FAIL, chained ids). Plain power rows: Blocked on (journal-record-order); at journal 8ffd0ea the head passes them all, 261208-052351-120e20 (seeds 1-41: 820 ok, 0 FAIL, 0 BLOCKED). The four plain mutants wait on the pin |
+| A2 | 261208-042114-d45190 (cases, passed); fails without: identity-kept 261208-042235-29bf91 (exit 1, 6 FAIL: (a) the old copy's journal is not refused) |
+| A3 | 261208-042114-d45190 (cases, passed); fails without: found-empty 261208-042235-4abd81 (exit 1, 2 FAIL: the target reopens on a truncated bundle), marker-on-released 261208-042236-c0f8c5 (exit 1, 10 FAIL: the marker's bundle misses the placed write) |
+| A4 | 261208-042114-d45190 (cases incl. open-rules 2 and 3, passed); fails without: voters-unchecked 261208-042237-d27ec2 (exit 1, 8 FAIL: two voters, no refusal before IO), target-unchecked 261208-042237-2e1153 (exit 1, 8 FAIL: held target id, no refusal before IO) |
+| A5 | strata:ca78f4b1, exclusive, full mode, 4 runs x 250 groups per arm (1,000 per arm), per group mean (range, sd). APFS (macOS host; syncs = fsync and barrier calls, flushes = F_FULLFSYNC) 261208-042119-7c7630, -042119-6f70d6, -042120-7aed37, -042120-2ebe88: re-found serial 463.2 ms (456.6-477.5, 9.7), 24.35 syncs, 27.35 flushes; batched 467.7 ms (415.2-550.7, 59.2), 24.06 syncs, 26.08 flushes; open serial 238.8 ms (201.4-279.8, 42.0), 10.11 syncs, 17.11 flushes; batched 158.5 ms (156.6-163.9, 3.6), 10.07 syncs, 13.15 flushes. ext4 (Linux VM, 8 vCPU, virtio cache=none; fsync 4 KiB median 1.02-1.18 ms; syncs = fsync and fdatasync, flushes = syncfs, so full-mode fsync's own cache flush is in syncs) build 261208-042116-b6a851, runs -042116-1a1fdc, -042117-c17358, -042117-949c1e, -042118-9ae318: re-found serial 27.8 ms (27.3-28.0, 0.3), 27.35 syncs, 3.00 flushes; batched 26.2 ms (25.8-26.6, 0.3), 26.08 syncs, 3.00 flushes; open serial 16.5 ms (15.8-17.8, 0.9), 12.11 syncs, 5.00 flushes; batched 11.9 ms (11.5-12.1, 0.3), 10.11 syncs, 3.04 flushes. Batching on APFS saves nothing on the re-found (one batched run at 550.7 ms) and 34% on the open; on ext4 6% and 28%. Counts are identical across the four runs of each filesystem |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
 
 Examined: 261202-065217-22393c (plain sweep at strata:c43ae091) failed, `crash plain one power
