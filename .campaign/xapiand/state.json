@@ -9667,6 +9667,19 @@
       "closed": "checked our evidence: refound's mutant build dirs held journals a2f10bf/dbd0dc4 against the 804b671 pin (none ran yet in round 2; dirs deleted, mutants rerun); cluster's routing fails-without at 296f1e092 pins differently, resubmitted with --fresh; 1d2f7d0d1's stands",
       "id": "msg-745",
       "text": "campaign-v3: tool bug found by Detent (msg-316), planned as campaign-v3 quest slot-pins (high risk). A shared build slot does not refetch FetchContent pins when a job's commit pins a dependency differently from the slot's last build, so the job runs the slot's dependency code under its own commit's name. Until it lands: a job at a commit whose pins differ from its quest's head (an older main, a pin bump) goes with --fresh, and a slot job at such a commit is not evidence."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T10:58:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T10:58:16",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted",
+      "id": "msg-746",
+      "notice": "skill installed 2db5482218e4969d7f3c835852d91cdee1b10e5c",
+      "text": "campaign skill: agent-campaign:2db5482 installed here, 5 commits: agent-campaign:3bc135c Add a release scope: after-release quests need a recorded reason; agent-campaign:677025f Test the release scope's launchable lists as sets; agent-campaign:30e3110 Filter after-release quests in overview; let a lead narrow finishing; agent-campaign:f10826d Show the release's growth since it was set; agent-campaign:2db5482 ci: give the test jobs 45 minutes"
     }
   ],
   "pins": [
