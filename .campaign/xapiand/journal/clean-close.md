@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-163717-0dad01 (light probe of the short scenario), then the strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f
+State: ready for review: A1-A3 evidence passed (Evidence table); the lead's to review and land after cluster
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -254,6 +254,13 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
 
 ## Findings
 
+- A3's pairs: writing and committing the 70 indexes takes a median 4.44 s (3.85-4.72) at the head against 2.14 s
+  (2.02-2.80) at master's source, 2.1× slower, in every pair. clean-close changes only the close path; the head also
+  carries cluster's B51 pin move (strata 7c6f95e2's set) and branch, so this is cluster's or the pins' until a
+  cluster-only build says otherwise. Not attributed; for the lead.
+- About 1.75 s of the stop, PUT answer to exit, is outside the logged phases in both builds: a candidate for the
+  next stop cost, not clean-close's.
+
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
 CPU speed limit): Stop 3's span = Σclose / 8 within 1 s. Under 8 busy loops the close's checkpoint loop is 79-81%
 of Σclose; capture + encode + sync_commit + unlink (what a rebase drops) are at most 28% / 23% of it (process-wide
@@ -305,12 +312,16 @@ Nothing.
 |---|---|
 | A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
 | A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | short-scenario strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f (before Xapiand:d44135cf6, Release): queued. Context, not evidence (t10 pairs 9d0660, a02061, c082b3, 4ec72f, all throttled by the speed limit): exit after the PUT answers 2.89-2.95 s before, 1.99-2.05 s after; stop3 1.04-1.09 s before, 0.045-0.056 s after; Stop 4 0.134-0.153 s. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
-| A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
+| A3 | strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f against Xapiand:d44135cf6 (master's src), Release, all exit 0, 5 of 5 at each commit. Medians (range): Stop 3 0.224 (0.213-0.309) -> 0.041 (0.035-0.046) s; Stop 3 to the last line 0.224 -> 0.183 (0.157-0.282) s; PUT answer to exit 1.948 (1.856-1.975) -> 1.994 (1.987-2.118) s; graceful stop 26.0-26.2 s both (24 s is the PUT's body). Probe 261207-163717-0dad01 (light, loaded): Stop 3 14.06 s before, 0.45 s + Stop 4 4.78 s after. Context, not evidence: four throttled t10 pairs agree. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
+| A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
 
-Not ready: diagnosis only.
+T1 done, built ahead on cluster (merged at Xapiand:7a88800e2, cluster Xapiand:3fa467bb2). Code: src/database/shard.cc,
+src/database/pool.h, src/cluster/groups.{h,cc}, src/manager.cc, CMakeLists.txt (pins). Tests: tests/test_pool.cc (A1,
+A2), tests/test_clean_close_mutant.sh, tests/test_clean_close_stop.py, tests/test_clean_close_t10.sh. Note:
+docs/mechanisms/clean-close.md. Measured: the clean closes are 5.5× faster (Stop 3 median 0.224 -> 0.041 s), the
+stop's wall time unchanged (about 2 s after the PUT, 1.75 s of it outside the logged phases).
 
 ## Rulings I made
 
