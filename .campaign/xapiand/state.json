@@ -43877,11 +43877,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "duplicate: Detent runs it as detent:strata-close-flush-both-devices (msg-737)",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "dropped",
       "title": "strata: a plain close that checkpoints flushes both devices",
-      "updated": "2026-12-08T07:40:31"
+      "updated": "2026-12-08T08:07:05"
     },
     "strata-close-join-now": {
       "accepted": {},
