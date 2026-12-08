@@ -9409,6 +9409,21 @@
       "id": "msg-726",
       "notice": "skill landed 5aebc539d2e41d3fd86e4182f6e44d2fe926365d",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:5aebc53 Keep each test in the job's session; kill its groups on SIGTERM"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T06:43:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T06:43:01",
+      "by": "campaign",
+      "closed": "done: every round job at strata:ca78f4b1 finished green (mutants all killed, A5 ext4+APFS done, CI success); status=review and a correctness reviewer launched; A1 plain rows still wait on Detent's journal-record-order",
+      "id": "msg-727",
+      "settles": {
+        "todo": "8fd1f543"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261208-052351-120e20 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on); then launch its correctness review; new): `campaign set strata-refound-build status=review`"
     }
   ],
   "pins": [
