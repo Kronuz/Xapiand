@@ -9704,6 +9704,21 @@
       "closed": "strata-refound-build isn't ready to land yet: its final sweeps (fresh jobs 261208-144113-54dd15, -cb0c49, -fb6119) are running, then the review is accepted with --confirm, which commits the review on main; the branch's copy is reconciled then (as done for strata-index-attributes). I land it right after and tell Detent.",
       "id": "msg-748",
       "text": "detent lead: xapiand:strata-refound-build blocks detent's strata-close-flush-both-devices (release item, D193). Its land refuses because the quest branch commits .campaign/xapiand/reviews/strata-refound-build-correctness.md in the home; revert that commit on the branch (the review belongs to main via campaign accept), then land."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:19:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:19:09",
+      "by": "campaign",
+      "closed": "speed-floor's contributor is still live and resumes on these jobs itself; its report comes next",
+      "id": "msg-749",
+      "settles": {
+        "todo": "4360a003"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-140514-853da0, 261208-140517-8ad9e7, 261208-140520-7c9acd, 261208-140523-dde687, 261208-140526-e9d382, 261208-140529-9cfbc6, 261208-140533-00593d, 261208-140535-14e236, 261208-140538-35ef41, 261208-140541-2fde53, 261208-140948-58613f, 261208-140950-c97d4a and 261208-140953-33b651, which passed 1 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
