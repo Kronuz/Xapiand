@@ -43974,6 +43974,8 @@
     "strata-index-attributes": {
       "accepted": {},
       "after": [],
+      "base": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
+      "branch": "quest/xapiand/strata-index-attributes",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -43996,6 +43998,7 @@
         "test/placement/root_group_test.cc",
         "docs/mechanisms/root-records.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-index-attributes",
       "landed": [],
       "lenses": [
         "correctness"
@@ -44005,11 +44008,13 @@
       "provides": [
         "strata:placement-records"
       ],
+      "reason": "started by force: strata-leave-rows changes the same record files but is parked behind refound-build (Detent-blocked) and now lands after this quest, merging it on resume; strata-refound-build's test/** set never touches test/placement (empty diff vs main)",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T04:28:23"
+      "updated": "2026-12-08T04:31:34",
+      "worktree": "../strata-wt/xapiand/strata-index-attributes"
     },
     "strata-journal-behind": {
       "accepted": {
