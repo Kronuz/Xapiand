@@ -95,13 +95,17 @@ What a lookup answers: a cached record of X answers at once and no root call is 
 keepalive names X, a whole drop, or a refusal forgets it. The staleness bound is one keepalive (500 ms), as with
 today's whole drop; a write by a stale stamp is refused at the root, never applied.
 
-The whole drops are counted by reason (`ShardMap::drops()`: floor, paths, back, lead). A placed index stays placed
-across every epoch move that names another path: only a command on its own record (repair, a drop) re-runs its
-founds.
+The whole drops are counted by reason (`ShardMap::drops()`: floor, paths, back, lead), exported on `/:metrics` as
+`xapiand_cluster_cache_drops_total{reason}`. `placed_` caches the root's record, never a second source: a placed
+index stays placed across every epoch move that names another path, and a miss (another node's create, a whole
+drop, a restart) reads the record and founds nothing; only the create's coordinator founds, again at its next write
+while a voter it called is still owed (join-leave.md, the coordinator's table).
 
 Test rows: `cluster_server_paths` (tests/cluster/test_cluster_node.cc), a field-adding write to index X at node 3
 leaves node 2's cached record of index Y in place (node 2's placement RPC count does not move on its next read of
 Y) and X is read again with the new attributes; then a whole drop past PATHS and a lower-epoch new leader's answer,
 each counted under its reason. `cluster_shard_map_changes` (tests/cluster/test_shard_map.cc) holds the ring's
 rows: paths since an epoch, the floor (empty ring, a gap, CHANGES overflow) and past PATHS. `cluster_server_placed`:
-an index placed before a member's stop and another index's create makes no `found` call on its later writes.
+the create's coordinator makes 3 `found` calls, another node's place none; across a member's stop, another index's
+create and the coordinator's restart with that member still down, no write makes a `found` call.
+`cluster_process_ready_term` reads the counter family from every node's `/:metrics`.

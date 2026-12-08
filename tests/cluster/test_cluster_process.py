@@ -1852,6 +1852,15 @@ def http_post(port: int, path: str, body: str, timeout: float = 30.0) -> tuple[i
         return e.code, e.headers.get("Retry-After") or "", "", e.read().decode(errors="replace")
 
 
+def http_text(port: int, path: str, timeout: float = 30.0) -> tuple[int, str]:
+    """GET as text (`/:metrics`): the status and the body."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=timeout) as r:
+            return r.status, r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
 def led_terms(nodes: list[Process], index: str) -> dict[str, int]:
     """Each node's highest term its log names it leading `index`'s group in (src/database/shard.cc, the ready point's
     notice at the open and at a write's new term)."""
@@ -1891,10 +1900,23 @@ def test_ready_term(binary: str, root: Path) -> None:
             check(node.ready(), f"{node.name} joins")
         check(root_grown(nodes, 3, 60.0), "the root has three voters")
 
-        status, retry, body = http_put(one.http, "/ids/", '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}')
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""), f"PUT /ids/ answers {status} ({body[:200]})"
-        )
+        # Numeric ids (the shard's counter issues them; a UUID id never reaches it): the schema's `_id` is positive.
+        # A 503 (the group not yet led) is retried until the schema is saved.
+        created: list[str] = []
+
+        def create() -> bool:
+            status, retry, body = http_put(
+                one.http,
+                "/ids/",
+                '{"_settings":{"number_of_shards":1,"number_of_replicas":2},'
+                '"_schema":{"_type":"object","_id":{"_type":"positive"}}}',
+            )
+            created.append(f"{status}{'+retry' if retry else ''} {body[:120]}")
+            if status == 503 and retry:
+                time.sleep(float(retry))
+            return status in (200, 201, 204)
+
+        check(until(create, 30.0, 0.0), f"PUT /ids/ with a positive _id answers 2xx ({created})")
         check(until(lambda: len(group_holders(nodes, "ids")) == 3, 15.0, 0.25), "the shard is a group on all 3 nodes")
         by_name = {p.name: p for p in nodes}
 
@@ -1908,7 +1930,9 @@ def test_ready_term(binary: str, root: Path) -> None:
                 except TimeoutError:
                     answers.append(f"{p.name} timeout")
                     continue
-                answers.append(f"{p.name} {status}{'+retry' if retry else ''}{'' if status < 300 else ' ' + body[:80]}")
+                answers.append(
+                    f"{p.name} {status}{'+retry' if retry else ''} {location if status < 300 else body[:80]}"
+                )
                 if status in (200, 201) and location.rsplit("/", 1)[-1].isdigit():
                     ids.append(int(location.rsplit("/", 1)[-1]))
                     return True
@@ -1962,9 +1986,19 @@ def test_ready_term(binary: str, root: Path) -> None:
             f"no write is refused but 503 with Retry-After: no id was issued twice ({answers})",
         )
         check(
-            len(set(ids)) == len(ids) and ids == sorted(ids),
+            len(ids) >= 9 and len(set(ids)) == len(ids) and ids == sorted(ids),
             f"the ids issued across {len(leaders)} terms are unique and increasing ({ids})",
         )
+        # The shard map's whole drops, by reason, on every node's /:metrics (the counts are cluster_server_paths').
+        for p in nodes:
+            status, text = http_text(p.http, "/:metrics")
+            reasons = set(
+                re.findall(r'^xapiand_cluster_cache_drops_total\{[^}]*reason="(\w+)"[^}]*\} \d', text, re.MULTILINE)
+            )
+            check(
+                status == 200 and reasons == {"floor", "paths", "back", "lead"},
+                f"{p.name}'s /:metrics counts the cache's whole drops by reason ({status}, {sorted(reasons)})",
+            )
     finally:
         for p in nodes:
             if p.process.poll() is None:

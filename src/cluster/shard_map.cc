@@ -149,7 +149,7 @@ ShardMap::changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChang
 		}
 		return;
 	}
-	++drops_[std::size_t(whole)];
+	drops_[std::size_t(whole)].fetch_add(1, std::memory_order_relaxed);
 	++generation_;
 	cache_.clear();
 	lru_.clear();
@@ -615,7 +615,16 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 			   [this, index, shards, rf, nodes, local, deadline, done = std::move(done)](Answer a) mutable {
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
-					   found_all(std::move(index), *read.record, read.index, local, deadline, std::move(done));
+					   if (owed_.contains(index)) {
+						   found_all(std::move(index), *read.record, read.index, local, deadline, std::move(done));
+						   return;
+					   }
+					   // The record is the placement: placed_ caches it, and no write founds again (repair moves voters).
+					   if (placed_.size() >= capacity_) {
+						   placed_.clear();  // a miss reads the record again, one placement RPC
+					   }
+					   placed_.insert(index);
+					   done({Placement::Outcome::placed, {}});
 					   return;
 				   }
 				   if (read.outcome == membership::RootRead::Outcome::unknown) {
@@ -702,11 +711,16 @@ ShardMap::found_all(std::string index, const sp::namespace_record& record, std::
 						   : Placement{Placement::Outcome::unfounded, "index " + state->index + ": a shard's founders did not answer in time; the record stays and a retry founds the rest"});
 	};
 	const auto finish = [this, state, settle] {
-		if (state->pending == 0 && state->all && state->quorum()) {
-			if (placed_.size() >= capacity_) {
-				placed_.clear();  // a miss calls the founders again, each answering ok at once
+		if (state->pending == 0) {
+			if (state->all && state->quorum()) {
+				owed_.erase(state->index);
+				if (placed_.size() >= capacity_) {
+					placed_.clear();  // a miss reads the record again, one placement RPC
+				}
+				placed_.insert(state->index);
+			} else {
+				owed_.insert(state->index);  // its next write here founds the voters still missing
 			}
-			placed_.insert(state->index);
 		}
 		settle();
 	};

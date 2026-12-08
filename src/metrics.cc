@@ -277,6 +277,12 @@ Metrics::Metrics(const std::map<std::string, std::string>& constant_labels_) :
 			constant_labels)
 		.Add({})
 	),
+	xapiand_cluster_cache_drops_total(
+		AddCounter(registry,
+			"xapiand_cluster_cache_drops_total",
+			"Whole drops of the cluster's shard map cache, by reason",
+			constant_labels)
+	),
 	xapiand_endpoints(
 		AddGauge(registry,
 			"xapiand_endpoints",
@@ -316,6 +322,17 @@ Metrics::raise_peak(std::atomic<std::size_t>& peak, std::size_t now) noexcept
 {
 	auto most = peak.load(std::memory_order_relaxed);
 	while (most < now && !peak.compare_exchange_weak(most, now, std::memory_order_relaxed)) { }
+}
+
+
+void
+Metrics::cluster_cache_drops(const std::string& reason, std::uint64_t total)
+{
+	auto& counter = xapiand_cluster_cache_drops_total.Add({{"reason", reason}});
+	const auto now = static_cast<double>(total);
+	if (now > counter.Value()) {
+		counter.Increment(now - counter.Value());
+	}
 }
 
 

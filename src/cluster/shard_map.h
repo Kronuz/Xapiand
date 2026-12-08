@@ -28,6 +28,7 @@
 #pragma once
 
 #include <array>       // for std::array
+#include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::seconds
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint32_t, std::uint64_t
@@ -135,15 +136,23 @@ public:
 	// invalidation"): the paths `change` names are forgotten, cached and placed, or every record when it is a whole
 	// drop, when `known` is not the epoch this cache is at, or when the epoch went back.
 	void changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChange& change);
-	// Home loop: the whole drops so far, by RootChange::Whole (`no` unused); the placement RPCs and the `found` calls
-	// this node made (a test's counts).
-	std::array<std::uint64_t, rpc::RootChange::reasons> drops() const noexcept { return drops_; }
+	// From any thread: the whole drops so far, by RootChange::Whole (`no` unused; /:metrics'
+	// `xapiand_cluster_cache_drops_total`). Home loop: the placement RPCs and the `found` calls this node made (a test's
+	// counts).
+	std::array<std::uint64_t, rpc::RootChange::reasons> drops() const noexcept {
+		std::array<std::uint64_t, rpc::RootChange::reasons> out{};
+		for (std::size_t i = 0; i != out.size(); ++i) {
+			out[i] = drops_[i].load(std::memory_order_relaxed);
+		}
+		return out;
+	}
 	std::uint64_t asked() const noexcept { return asked_; }
 	std::uint64_t founds() const noexcept { return founds_; }
 	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
-	// thread: an index placed here before answers at once; else the root's record is read, created with `shards` at
-	// `rf` when absent (refused when `rf` exceeds `nodes`), and `found` called at each voter of each shard (`local`
-	// for this node), retried until `deadline`. `done` runs on the home loop.
+	// thread: an index placed here before answers at once; else the root's record is read. A record present is
+	// placed (placed_ caches it), unless this node's own create of it left a voter unfounded; an absent one is created
+	// with `shards` at `rf` (refused when `rf` exceeds `nodes`). Each create calls `found` at each voter of each shard
+	// (`local` for this node), retried until `deadline`. `done` runs on the home loop.
 	void place(std::string index, std::size_t shards, std::uint32_t rf, std::size_t nodes, ReplicaCalls* local,
 			   rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
 
@@ -190,9 +199,12 @@ private:
 	mutable std::list<std::pair<std::string, Stamped>> lru_;  // version 0: kept from a create, version unknown
 	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
 	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept
-	mutable std::unordered_set<std::string> placed_;  // the home loop's: indexes whose every voter founded here
+	mutable std::unordered_set<std::string> placed_;  // the home loop's: a cache of the root's records read placed
+	// The home loop's: indexes this node created whose founds missed a voter, founded again at their next write until
+	// every voter answers; one per such create, so bounded by the creates made here.
+	mutable std::unordered_set<std::string> owed_;
 	std::uint64_t epoch_ = 0;  // the home loop's: the root epoch the cache and placed_ are at
-	std::array<std::uint64_t, rpc::RootChange::reasons> drops_{};
+	std::array<std::atomic<std::uint64_t>, rpc::RootChange::reasons> drops_{};
 	mutable std::uint64_t asked_ = 0, founds_ = 0;
 };
 

@@ -96,15 +96,16 @@ just resolved (`num_shards`, `number_of_replicas + 1`):
 
 | Event | Does | Answers |
 |---|---|---|
-| every voter founded here before (the home loop's `placed_`, kept across root epoch moves that name other paths) | nothing: no root call per write | the endpoints |
-| the root reads a record | step 2 with it: an existing record answers itself, whatever the settings | (step 2) |
+| the index in `placed_` (the home loop's cache of the root's record read placed, kept across root epoch moves that name other paths) | nothing: no root call per write | the endpoints |
+| the root reads a record, this node's own create of it left a voter unfounded (`owed_`) | step 2 with it, whatever the settings | (step 2) |
+| the root reads a record, none owed here (another node's create, or this node's after a restart) | `placed_` takes it: no `found` call (only repair moves voters) | the endpoints |
 | the root reads none, rf above the directory's nodes | nothing written | 400 naming `number_of_replicas` and the node count |
 | the root reads none | step 1 with the settings, then the record read back for its root index | (step 2) |
 | no root answer | nothing written | 503 with `Retry-After` |
 | step 2, this node a voter | `found_replica` through the node's ReplicaCalls, shard after shard in order (a crash leaves the shards before it whole) | (step 3) |
 | step 2, another voter | the `found` RPC with the record's root index, in parallel | (step 3) |
 | a voter refuses or does not answer | called again after 100 ms, doubling to 1 s, until the 10 s deadline or step 3 | (step 3) |
-| step 3 | every shard has a quorum of `ok`, at the answer that makes it: placed, the voters still owed called no more (the next write calls them again); `placed_` once every voter answered `ok` | the endpoints |
+| step 3 | every shard has a quorum of `ok`, at the answer that makes it: placed, the voters still owed called no more (this node's next write calls them again: `owed_`); `placed_` once every voter answered `ok` | the endpoints |
 | the deadline, a shard short of its quorum | nothing more | 503, the record stays |
 
 The pool's found at an open reads the record (`record_index`, which answers an existing record) and

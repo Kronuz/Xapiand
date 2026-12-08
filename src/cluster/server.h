@@ -34,6 +34,7 @@
 #include <string>      // for std::string
 #include <vector>      // for std::vector
 
+#include "cluster/rpc_methods.h"     // for rpc::RootChange
 #include "cluster/shard_map_view.h"  // for IndexRecords
 #include "cluster/write_route.h"     // for LocalWrites, Routed, rpc::Relayed
 
@@ -122,6 +123,8 @@ class Server {
 	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
 	task::task<std::vector<ShardReplicas>> shards(std::string index);
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
+	// From any thread: the shard map's whole drops by reason (rpc::RootChange::Whole), all 0 while no node runs.
+	std::array<std::uint64_t, rpc::RootChange::reasons> cache_drops() const noexcept;
 
   private:
 	struct Impl;

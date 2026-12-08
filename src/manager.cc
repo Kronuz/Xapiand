@@ -1621,6 +1621,13 @@ XapiandManager::server_metrics_impl()
 		metrics.xapiand_servers_capacity.Set(reactors);
 	}
 
+	if (cluster_server) {
+		const auto drops = cluster_server->cache_drops();
+		for (std::size_t reason = 1; reason != drops.size(); ++reason) {
+			metrics.cluster_cache_drops(cluster::rpc::RootChange::names[reason], drops[reason]);
+		}
+	}
+
 	// committers: autocommits are tasks on the control loop, not threads; the queue is the keys waiting.
 	metrics.xapiand_committers_running.Set(static_cast<double>(_rx->autocommits->tasks().running()));
 	metrics.xapiand_committers_queue_size.Set(static_cast<double>(_rx->autocommits->pending()));

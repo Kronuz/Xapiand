@@ -635,6 +635,11 @@ std::uint16_t Server::port() const noexcept {
 	return node ? node->port() : 0;
 }
 
+std::array<std::uint64_t, rpc::RootChange::reasons> Server::cache_drops() const noexcept {
+	auto* node = impl_->running.load();
+	return node ? node->shard_map().drops() : std::array<std::uint64_t, rpc::RootChange::reasons>{};
+}
+
 int control_command(const std::string& state, const std::string& method, const std::string& target) {
 	// The socket's path, relative to the state directory, fits sun_path wherever the data lives.
 	if (::chdir(state.c_str()) != 0) {

@@ -46,7 +46,7 @@ R: the answer, or the failure's row below
 | Hop | State | Event | Does | Next |
 |---|---|---|---|---|
 | R | received | the view resolves | endpoints from the record (shard map, cached), or the coordinator's create | resolved |
-| R, T | resolving a creating write | the index not in `placed_` (a root command on its own record, or a whole drop, forgets it: path invalidation, schema-record.md) | the coordinator's founds; it goes on once every shard has a quorum of `ok`, so a gone voter never holds it for the found's 10 s deadline (join-leave.md, step 3) | resolved |
+| R, T | resolving a creating write | the index not in `placed_` (a root command on its own record, or a whole drop, forgets it: path invalidation, schema-record.md) | the record read; founds only by the create's coordinator (join-leave.md, the coordinator's table); it goes on once every shard has a quorum of `ok`, so a gone voter never holds it for the found's 10 s deadline (join-leave.md, step 3) | resolved |
 | R | resolved | more than one shard, a stream body, node-local, or relayed | serves it here (R-P1's 503 for a multi-shard write at a non-voter) | answered |
 | R | resolved | R leads as last heard, is the lone voter, or a read at a holder | serves it here, as T does below | answered |
 | R | resolved | otherwise | `route_write`: target = hint when reachable, else the first replica up and reachable | sent |

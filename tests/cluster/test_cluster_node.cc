@@ -1131,9 +1131,10 @@ void test_paths() {
 	std::printf("paths: a change to x keeps y cached; past PATHS and a lower epoch drop whole\n");
 }
 
-// A placed index stays placed (the lead's failover round): only a command on its own record re-runs its founds. An
-// index placed at rf 3 from node 2 and from node 1 (the root leader), then a member's stop and another index's create,
-// which move the root epoch: later places of it at either node make no `found` call.
+// A placed index stays placed (the lead's rulings, round 64: placed_ caches the root's record, never a second source):
+// the create's coordinator founds; any other node reads the record and founds nothing. Across a member's stop and
+// another index's create (root epoch moves that name other paths), and after the coordinator's restart with a
+// voter down, later places of it make no `found` call.
 struct CountedCalls final : cluster::ReplicaCalls {
 	std::atomic<int> founds{0};
 	void found(rpc::FoundRequest, Done done) override {
@@ -1149,13 +1150,15 @@ void test_placed() {
 	loop.start();
 	CountedCalls calls[3];  // outlives the nodes, which answer `found` through it
 	Cluster c(false, false);
-	for (NodeId n = 1; n <= 3; ++n) {
+	const auto begin = [&](NodeId n) {
 		auto o = c.options(n);
 		o.replicas = [&calls, n] { return static_cast<cluster::ReplicaCalls*>(&calls[n - 1]); };
 		c[n].begin(std::move(o), c.journal(n));
 		if (n == 1)
 			c.port1 = c[1].node->port();
-	}
+	};
+	for (NodeId n = 1; n <= 3; ++n)
+		begin(n);
 	CHECK(until([&] { return c.formed(); }, 5s));
 	const auto place = [&](NodeId at, const std::string& index) {
 		std::promise<cluster::Placement::Outcome> p;
@@ -1166,12 +1169,13 @@ void test_placed() {
 	};
 	const auto founds = [&](NodeId at) { return c[at].node->at_home([&] { return c[at].node->shard_map().founds(); }); };
 	const auto epoch = [&](NodeId at) { return c[at].node->at_home([&] { return c[at].node->membership().root_epoch(); }); };
+	const auto answered = [&] { return calls[0].founds + calls[1].founds + calls[2].founds; };
 
-	CHECK(place(2, "p") == cluster::Placement::Outcome::placed);
-	CHECK_EQ(founds(2), 3u);
-	CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
+	CHECK(place(1, "p") == cluster::Placement::Outcome::placed);  // the create: node 1 founds every voter
 	CHECK_EQ(founds(1), 3u);
-	CHECK_EQ(calls[0].founds + calls[1].founds + calls[2].founds, 6);
+	CHECK_EQ(answered(), 3);
+	CHECK(place(2, "p") == cluster::Placement::Outcome::placed);  // the record read: no found
+	CHECK_EQ(founds(2), 0u);
 
 	const auto e1 = epoch(1), e2 = epoch(2);
 	c.stop(3);
@@ -1181,10 +1185,21 @@ void test_placed() {
 		CHECK(place(2, "p") == cluster::Placement::Outcome::placed);
 		CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
 	}
-	CHECK_EQ(founds(2), 3u);  // none after the first
-	CHECK_EQ(founds(1), 3u);
-	std::printf("placed: p stays placed across node 3's stop and q's create: %llu and %llu founds\n",
-				static_cast<unsigned long long>(founds(1)), static_cast<unsigned long long>(founds(2)));
+	CHECK_EQ(founds(1), 3u);  // none after the first
+	CHECK_EQ(founds(2), 0u);
+
+	// Node 1, the coordinator (and the root), restarts with node 3 still down: its writes read the record, and
+	// found nothing.
+	c.stop(1);
+	begin(1);
+	CHECK(until([&] { return epoch(1) != 0; }, 10s));
+	for (int i = 0; i != 3; ++i) {
+		CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
+	}
+	CHECK_EQ(founds(1), 0u);
+	CHECK_EQ(answered(), 3);
+	std::printf("placed: p stays placed across node 3's stop, q's create and node 1's restart: %d found calls answered\n",
+				int(answered()));
 }
 
 

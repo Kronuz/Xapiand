@@ -150,6 +150,7 @@ struct Keepalive {
 struct RootChange {
 	enum class Whole : std::uint8_t { no = 0, floor, paths, back, lead };
 	static constexpr std::size_t reasons = 5;
+	static constexpr const char* names[reasons] = {"no", "floor", "paths", "back", "lead"};  // the metric's labels
 	Whole whole = Whole::floor;
 	std::vector<std::string> paths;  // with `no`
 	bool operator==(const RootChange&) const = default;

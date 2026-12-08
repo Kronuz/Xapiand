@@ -195,9 +195,13 @@ case $name in
 		perl -0ne 'exit(/lead\.term, ready_term_\);\n\t\}\n\tif \(ready_term_ != 0\) \{\n\t\tco_return;/ ? 0 : 1)' src/database/shard.cc || { echo "mutant $name not applied"; exit 126; }
 		run_process ready_term
 		;;
-	paths-dropped-whole)        # path invalidation: every root epoch move drops the whole cache and every placement
-		mutate src/cluster/shard_map.cc 's/\tif \(whole == Whole::no\) \{\n\t\tif \(change\.paths\.empty\(\)\) \{/\tif (false) {\n\t\tif (change.paths.empty()) {/' $'if (whole == Whole::no) {\n\t\tif (change.paths.empty())'
+	record-founds)              # placed_ as a second source: a write that reads a record founds its voters again
+		mutate src/cluster/shard_map.cc 's/if \(owed_\.contains\(index\)\) \{\n\t\t\t\t\t\t   found_all/if (true) {\n\t\t\t\t\t\t   found_all/' 'owed_.contains(index)) {'
 		run cluster_test_server placed
+		;;
+	owed-forgotten)             # a create that left a voter unfounded is placed by its next read, never founded
+		mutate src/cluster/shard_map.cc 's/\t\t\t\towed_\.insert\(state->index\);/\t\t\t\t;/' 'owed_.insert(state->index);'
+		run_process placement
 		;;
 	paths-dropped-whole-y)      # the same mutant, against the cached-y row
 		mutate src/cluster/shard_map.cc 's/\tif \(whole == Whole::no\) \{\n\t\tif \(change\.paths\.empty\(\)\) \{/\tif (false) {\n\t\tif (change.paths.empty()) {/' $'if (whole == Whole::no) {\n\t\tif (change.paths.empty())'
