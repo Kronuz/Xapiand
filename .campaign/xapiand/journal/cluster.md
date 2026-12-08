@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 55c (test fix Xapiand:6de5a5dd4); S1+S7 jobs at Xapiand:62fc4fde7 unchanged (261208-024949-9f6ec2, 024950-6cb91a, 024950-e0c680, 024951-b2a520, 024956-090d00, 025002-f1ee7f). Step 4 (consensus pin) waits on the C1 rows.
+State: waiting on jobs: round 55c at Xapiand:7896ce977 (code 6de5a5dd4), one rerun call: iteration 261208-025636-64a3e4 (was 002957-2ef122), tests 261208-025636-467194 (was 003404-d8146f) and mutant create-resume-no-strata 261208-025636-61f11f (was 003408-705db3), both after the iteration. S1+S7 at Xapiand:62fc4fde7: 261208-024949-9f6ec2, 024950-6cb91a, 024950-e0c680, 024951-b2a520, 024956-090d00, 025002-f1ee7f. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -17,6 +17,9 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - async_check at d88d491d1 flagged identity.cc 36/33 and identity.h 15/13: the S7 commit (Xapiand:91e05a409) added
   their rows (allowlist lines 85-89). At 6de5a5dd4, `harness/async_check.sh --strict --owed` exits 0 (static check,
   run locally with the home checkout's .deps/strata-src): 520 hits, owed 0, unclassified 0.
+- Jobs at Xapiand:7896ce977 (one `campaign job rerun --commit` call; without --commit rerun refuses a fails-without
+  job at the head, and the mutant script mutates the head itself): iteration 261208-025636-64a3e4, tests
+  261208-025636-467194, mutant 261208-025636-61f11f; the last two keep their after on the iteration.
 
 2026-12-08 (56, security re-check at d4cc5cb14: S1 closes, S7 blocks; .campaign/xapiand/reviews/cluster-security.md "Re-check").
 - S7 cause: Membership seeded `retired_` from the saved `removed` file (membership_node.cc:100 at d4cc5cb14) and served
