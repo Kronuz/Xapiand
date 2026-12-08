@@ -331,6 +331,11 @@ struct Calls final : cluster::ReplicaCalls {
 	std::vector<rpc::ReplicaJoinRequest> joins;
 	std::vector<rpc::LeaveRequest> leaves;
 	std::optional<rpc::ReplicaAnswer::Outcome> next = rpc::ReplicaAnswer::Outcome::ok;
+	// Set under the mutex the served thread reads it under: the reply that orders the two crosses a socket, unseen by TSan.
+	void answer(std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		std::lock_guard hold(mutex);
+		next = outcome;
+	}
 	void found(rpc::FoundRequest r, Done done) override {
 		std::lock_guard hold(mutex);
 		founds.push_back(std::move(r));
@@ -375,13 +380,13 @@ void test_replicas() {
 	Calls calls;
 	current = &calls;
 	CHECK(outcome(rpc::Method::found, found.encode()) == O::ok);
-	calls.next = O::record;
+	calls.answer(O::record);
 	CHECK(outcome(rpc::Method::found, found.encode()) == O::record);
-	calls.next = O::member;
+	calls.answer(O::member);
 	CHECK(outcome(rpc::Method::replica_join, join.encode()) == O::member);
-	calls.next = O::done;
+	calls.answer(O::done);
 	CHECK(outcome(rpc::Method::leave, leave.encode()) == O::done);
-	calls.next = std::nullopt;  // the step threw
+	calls.answer(std::nullopt);  // the step threw
 	auto failed = p.unary(rpc::Method::leave, leave.encode());
 	REQUIRE(failed->wait());
 	CHECK(failed->failure && failed->failure->status == rpc::Status::internal);

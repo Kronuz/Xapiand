@@ -1418,8 +1418,21 @@ void test_clusters() {
 	auto stolen = ct::decode_join_token(tb);
 	stolen.secret = ct::decode_join_token(ta).secret;
 	CHECK_EQ(refusal(ct::encode_join_token(stolen), "stolen"), std::string("token:token"));
-	CHECK_EQ(one.members(), 1u);
-	CHECK_EQ(two.members(), 1u);
+	// Each founder applies its directory at a tick after the root records it, which a mint does not wait for: the
+	// directories as the refusals left them, then each holds its founder alone, as do the root's records.
+	std::printf("clusters: directories after the refusals: a %zu, b %zu\n", one.members(), two.members());
+	CHECK(until([&] { return one.members() == 1u && two.members() == 1u; }, 5s));
+	for (Member* m : {&one, &two}) {
+		const auto [listed, recorded] = m->node->at_home([&] {
+			auto* root = m->node->root();
+			return std::pair{m->node->membership().directory().size(), root != nullptr ? root->members().size() : 0};
+		});
+		CHECK_EQ(listed, 1u);
+		CHECK_EQ(recorded, 1u);
+		if (listed != 1u || recorded != 1u) {
+			std::printf("clusters: directory %zu, root records %zu\n", listed, recorded);
+		}
+	}
 	std::printf("clusters: two foundings, two ids and CAs; another CA, cluster and secret refused\n");
 	two.node.reset();
 	one.node.reset();
