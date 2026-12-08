@@ -5,32 +5,40 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A cluster keeps trusting its own nodes past the certificates' one-year lifetime with no operator
+step. Each node renews its certificate at two thirds of its lifetime from the cluster CA, through
+the root, and peers accept the new certificate while the old one is still valid; the CA itself can
+be reissued (cluster-membership.md M8, and the CA's replacement after every root replica is lost).
+Source: the owner's D195 (2026-12-08), closing cluster's security finding S2 (Node certificates
+expire after 365 days and nothing renews them: `identity.cc:311`, `joins.cc:112`).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A node renews at two thirds of its lifetime and stays linked: a cluster test with a short
+  lifetime (seconds, a test-only setting) runs past three lifetimes with writes and searches
+  between nodes never refused; a fails-without job at the unrenewed code shows the links refused.
+- A2 Overlap: during the renewal window, peers accept both the old and the new certificate, and a
+  node restarted mid-renewal comes back with a valid one (kill at each renewal step).
+- A3 A removed node cannot renew: `node remove` then its renewal is refused, and S1's probe still
+  closes it after 0 bytes.
+- A4 CA reissue: replacing the CA re-signs every live node without a cluster-wide outage; a node
+  down during the reissue rejoins with the token flow.
+- A5 [artifact] `docs/mechanisms/cert-renewal.md`: how renewal works, its lifecycle and its
+  failure rows.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes cluster's identity and join paths (`src/cluster/identity.*`, `joins.*`) and the root's
+records. Changes the certificate's lifetime handling; no HTTP API change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- D195 (owner, 2026-12-08): its own quest, after cluster, required before the first release.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor: design check of M8 against cluster's landed code first, then build.
