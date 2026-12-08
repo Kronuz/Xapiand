@@ -1,9 +1,40 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:94e175a66 (code Xapiand:ee090ec19): build 261208-045001-0585ac; after it routing 261208-045003-98ed11 (A2), round 56 set 261208-045005-36d556 (A6), S7 261208-045007-eaf14b (A12), routing fails-without 261208-045010-498cb1 (A2, at Xapiand:3ee5d8072). The f1236ddf4 chain (82a0bb, c4f3dd, a8bb1b, ff01cc, d2a86f) was cancelled unstarted. Next: path invalidation (lifecycle table first), tests for fixes 3-4, then R-P2b once the strata pin moves.
+State: blocked on lead: design check of two lifecycle tables (path invalidation, docs/design/shard-group-host/schema-record.md; the ready point per term, docs/mechanisms/journal-durability.md). Jobs at Xapiand:b892d6754: build 261208-055241-671775, probe 261208-055246-1f7e23 (test_index_delete, process routing, placement). Round 61 evidence not queued yet (Next 1).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (61, contributor 60: routing root cause, the strata pin, R-P2b's first slice).
+- Routing cause (job 261208-045003-98ed11 at Xapiand:94e175a66): the followers never opened the group. The create's
+  coordinator founds node2 and node3 by `found_replica`, which leaves the replica list entry `pending` and the
+  engine directory empty until the replica's first open. (1) `DatabasePool::wake` opened only `live` entries, so
+  node1's vote requests woke nothing (node2/node3 logs: no wake line, no error); (2) a non-creating open (the
+  wake's, a read's) of the empty directory threw index_not_created: node2/node3 reads "No such database: routed".
+  With one of three voters open, no election: node1's open owed its ready point (round 60's fix 2), every write
+  there refused "does not lead its group" (node1 log 054335, 054417), node4 and node5 got not_leader with leader 0,
+  which route_write ends on (503). Not a hint defect: there was no leader to name.
+- Fix Xapiand:b892d6754: the wake opens a pending entry (not a dropping one), and an open of a path holding a live
+  group marker creates its index (`DatabasePool::placed_here`). Test `test_index_delete
+  test_a_founded_replica_opens_for_a_frame_or_a_read` (a founded replica turns live after a wake; a read's
+  non-creating pin opens it with the record's voters): both fail without the fix (pending forever; not_found).
+  start-store.md's entry table has the two rows. cluster_process_routing: the first write after the create retries
+  503 + Retry-After while the new group elects (R-P1's answer), then the next write must land at once; a client
+  timeout in the leader-stop phase is recorded as an answer, not a traceback.
+- Round 56 placement 261208-045005-36d556 at Xapiand:94e175a66 passed (exit 0). S7 261208-045007-eaf14b and the
+  routing fails-without 261208-045010-498cb1 (old test file) were queued at old code; my cancel was refused by the
+  permission system: they run, and count as other code.
+- Pin: strata at 85c64fba, Xapiand:b1081eb71 (additive API; strata's own pins unchanged). Built by the next build.
+- Lifecycle tables, Xapiand:4d4b528ef, for the design lens before code: path invalidation (ring of 4,096
+  namespace changes per root replica, keepalive `root_known`, answer paths up to 256 else `whole`) and the ready
+  point per leadership term (`ready_term_`; a write in a new term reruns it under the turn) for the lead's blocking
+  hazard.
+- R-P2b slice, Xapiand:dd6837c0b: placement op `attributes` (stamp version + group, bytes); `RootRecords::
+  replace_attributes` answers applied or conflict with the record read after it (a refusal at apply is a conflict
+  once the record moved); `RootRead.version`, `PlacementAnswer.version/conflict`; ShardMap caches (record, version)
+  and answers `stamped()`, a create's record (version unknown) read again. Test cluster_shard_map_attributes
+  (stale version refused; drop + re-create, the old group's stamp refused at the new version), rpc_methods codec
+  rows. Not compiled yet: the next build is its first.
 
 2026-12-08 (60, contributor 59: msg from the lead's design check and round 56's failure 261208-034408-69067c).
 - Lead (design check): schema-record.md approved; epoch ruling (b), invalidate by path for every root command; set
@@ -2110,6 +2141,24 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Round 61 (contributor 60 stopped at its context budget):
+  1. Read probe 261208-055246-1f7e23 (at Xapiand:b892d6754). If routing passes, queue round 61 evidence at the head:
+     one build, then in ONE chain: unit (test_index_delete, cluster_shard_map_.*, cluster_rpc_methods_.*), routing
+     set (A2), round 56 placement set (A6), S7 set (A12); then the routing fails-without with `--ref fix=<head>`
+     against the binary at Xapiand:3ee5d8072, and the wake test's fails-without (test_index_delete at the head's
+     test file against Xapiand:296f1e092's pool.cc).
+  2. If the first build fails, it is dd6837c0b's (the attributes slice was not compiled) or the pin's.
+  3. After the lead's design check: path invalidation (its row: a field add to X leaves B's cached Y; needs a
+     placement-request counter, e.g. `ShardMap::asked()` exposed in a metric or GET /) and the ready point per term
+     (test: leadership away and back, then ids unique and increasing).
+  4. R-P2b wiring: SchemasLRU (src/database/schemas_lru.*) reads and saves a clustered multi-shard index's schema
+     through `ShardMap::stamped` / `replace_attributes` (merge, retry on conflict at most CONFLICT_RETRIES, type
+     conflict 400); the document's shard from the record's `_id` type; R-P1's 503 for multi-shard goes. Rows: the
+     four R-P2b rows, the incarnation row (delete and re-create with another schema at another node; a node with
+     the old cached record writes by the new one: the stamp refuses, it re-reads).
+  5. Owed value tests: the stale-count rewrite (`follow_record`) and the single shard-map read (route_write calls
+     no `shards()`: a counting ShardMapView in test_route).
+
 - Routing, continued (contributor 58 stopped at its context budget, 2026-12-08):
   1. Read job 261208-042603-22107a first: compile errors in the round 58 code are the first fix.
   2. The shard count from the record in a cluster (Doing 58's gap): `resolve_index_endpoints_impl` builds the
@@ -2227,6 +2276,14 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- Design check (2026-12-08, contributor 60): two lifecycle tables before their code, Xapiand:4d4b528ef.
+  (1) Path invalidation, docs/design/shard-group-host/schema-record.md "Path invalidation": a ring of 4,096
+      namespace changes per root replica, keepalives carry `root_known`, answers name up to 256 paths else `whole`;
+      a non-empty list moves `generation_` so an answer in flight is used, not kept.
+  (2) The ready point per term, docs/mechanisms/journal-durability.md "The ready point per term": `ready_term_`; a
+      write at a replica leading in another term reruns the ready point under the index's turn before any id.
+  The R-P2b table and P3 are answered (approved; strata pinned at 85c64fba).
 
 - R-P2b lifecycle table (2026-12-08, contributor 59): docs/design/shard-group-host/schema-record.md, for the
   `design` lens before any code. Written against strata's API on its quest branch (strata:ec3e5584:
