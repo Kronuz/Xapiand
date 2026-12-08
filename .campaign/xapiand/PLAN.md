@@ -23,6 +23,7 @@ section 6. The owner confirms Goals, Non-goals and Reserved decisions.
     after 365 days.
   - The format freeze review (`format-freeze`, D30): the release writes the formats its users' data
     lives in.
+  - One zstd (`one-zstd`, owner 2026-12-08): every build links compressors' pinned zstd.
   - Shipping itself (`release`): a clean build without Xapian, the license audit of every dependency
     (MIT source and binary release), the rename, changelog, tag, Homebrew formula and docs site.
 
@@ -51,7 +52,8 @@ criteria. After release: no code, serves no release item; parked "after release 
 - Finishing: `clean-close` (reviewed, lands after cluster), `strata-refound-build` (in its review's
   fix round), `strata-leave-rows` (1,635 lines on its branch), `arm64-flakes` (142 lines on its
   branch; master's CI must be green to ship).
-- After release: `one-zstd`, `split-xapiand-core`, `strata-close-join-now`, `drop-open-verify`,
+- Release by the owner's ask (2026-12-08): `one-zstd`, every build links compressors' pinned zstd, no system zstd.
+- After release: `split-xapiand-core`, `strata-close-join-now`, `drop-open-verify`,
   `coverage-database-t13`, `closing-benchmark`, `phase4-gate`, `phase5`, `phase6`, `track-d`,
   `recovery-tooling`, `architecture-book`, `library-issues`.
 - Done, recording pending: `xapiand-final-release` (v1.0.0-alpha.11 shipped; D195).
