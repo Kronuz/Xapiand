@@ -159,6 +159,8 @@ ShardEndpoint::~ShardEndpoint()
 void
 ShardEndpoint::ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high)
 {
+	left_open.clear();
+	high.clear();
 	for (const auto& chunked : state.open) {
 		left_open.push_back(chunked.first);
 	}
@@ -205,8 +207,6 @@ ShardEndpoint::ensure_ready()
 	auto high = std::make_shared<std::string>();
 	const auto term = co_await ready_point(*group_,
 		[this, left_open, high](const ShardGroupState& state, prospect::index& applied) {
-			left_open->clear();
-			high->clear();
 			ready_at(state, applied, *left_open, *high);
 		},
 		[left_open] { return *left_open; });

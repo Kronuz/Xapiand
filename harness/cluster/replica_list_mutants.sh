@@ -260,6 +260,11 @@ case $name in
 		mutate src/cluster/node.cc 's/\tgroups_\.unbind\(\);  \/\/ the groups it hosts stay open; their sends wait for the next transport\n/\tgroups_.unbind();\n\tgroups_.stop();\n/' 'the groups it hosts stay open; their sends wait'
 		run_ctest cluster_test_server cluster_server_first_token
 		;;
+	ready-read-once)            # the open's ready point reads once: a lone voter elected during the read skips it
+		mutate src/database/shard_group.cc 's/if \(after\.term == 0 \|\| read == reads\)/if (true)/' 'if (after.term == 0 || read == reads)'
+		cmake --build "$build" -j4 --target xapiand_test_pool >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+		harness/cluster/loaded.sh test_pool id_counter 10 4
+		;;
 	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
 		mutate src/cluster/server.cc 's/if \(stamped->record\.attributes == \*attributes\)/if (true)/' 'if (stamped->record.attributes == *attributes)'
 		run_process grown_schema

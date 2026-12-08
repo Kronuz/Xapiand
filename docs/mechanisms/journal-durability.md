@@ -407,6 +407,7 @@ led, lost the lead and won it back must run the ready point again before it issu
 | Event | ready at T (this replica led at T) | owed (opened as a follower, or `ready_term_` = 0) |
 |---|---|---|
 | The open, this replica leading at term T | ready point runs; ready at T | - |
+| The open, this replica's lead coming or moving during the ready point's read (a lone voter's election finishing under it) | the read runs again in the term it leads now (at most 3 reads); ready at that term | owed when it still moves |
 | The open, another replica leading or none | - | owed; reads serve what it applied |
 | A write, this replica leading at T | proposes | - |
 | A write, this replica leading at T' != T | the ready point runs again, under the turn, before the write's id or proposal; ready at T' | the ready point runs; ready at T' |
@@ -418,3 +419,7 @@ run it once. Each run logs a notice naming the index and the term it leads in. T
 the leader's host is stopped (SIGSTOP) and resumed after the next leader wrote, until a node leads again with its
 process running throughout; every write answers 2xx (a reused id answers 409) and the ids stay unique and
 increasing. Its mutant `ready-point-once` (harness/cluster/replica_list_mutants.sh) skips the rerun once a term ran.
+`test_pool`'s `test_the_id_counter_is_in_the_log` reopens a lone voter after `kill -9` and reads its id counter
+before any write: under load the voter's election finishes during the open's read, which the read once counted as
+a moved lead, leaving the counter at 0. Its mutant `ready-read-once` reads once again; `harness/cluster/loaded.sh`
+runs the case in four lanes at once, where the mutant fails most runs.

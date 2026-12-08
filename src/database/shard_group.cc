@@ -780,33 +780,39 @@ leadership_here(ShardGroup& shard_group)
 
 
 // On the group's loop: the ready point's read (the leader's barrier, `at` on the chore), answering the term this
-// replica led in through it. A replica that does not lead, or whose lead moved during it, raises NotLeader.
+// replica led in through it. A lead that came or moved during the read (a lone voter's election finishing under it)
+// reads again in the term it leads now, at most `reads` times; a replica that does not lead raises NotLeader.
 task::task<std::uint64_t>
 read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGroupState&, prospect::index&)>& at)
 {
 	namespace cs = kronuz::consensus;
+	constexpr int reads = 3;
 	auto& group = shard_group.group;
-	const auto before = leadership_here(shard_group);
-	try {
-		co_await group.read_applied([&](prospect::index& index) {
-			if (at) {
-				at(group.state(), index);   // on the chore, between two entries
+	for (int read = 1;; ++read) {
+		const auto before = leadership_here(shard_group);
+		try {
+			co_await group.read_applied([&](prospect::index& index) {
+				if (at) {
+					at(group.state(), index);   // on the chore, between two entries
+				}
+				return true;
+			});
+		} catch (const cs::rejected& rejected) {
+			// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
+			if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
+				throw NotLeader(leadership_here(shard_group).leader, "The shard's group has no leader here yet");
 			}
-			return true;
-		});
-	} catch (const cs::rejected& rejected) {
-		// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
-		if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
-			throw NotLeader(leadership_here(shard_group).leader, "The shard's group has no leader here yet");
+			throw;
 		}
-		throw;
+		co_await task::schedule_on{group.owner().scheduler()};
+		const auto after = leadership_here(shard_group);
+		if (after.term != 0 && after.term == before.term) {
+			co_return after.term;
+		}
+		if (after.term == 0 || read == reads) {
+			throw NotLeader(after.leader, "The shard's leadership moved during its ready point");
+		}
 	}
-	co_await task::schedule_on{group.owner().scheduler()};
-	const auto after = leadership_here(shard_group);
-	if (before.term == 0 || after.term != before.term) {
-		throw NotLeader(after.leader, "The shard's leadership moved during its ready point");
-	}
-	co_return after.term;
 }
 
 task::task<void>
