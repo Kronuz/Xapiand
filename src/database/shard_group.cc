@@ -766,13 +766,23 @@ run_blocking(task::scheduler_ref scheduler, task::task<void> work)
 task::task<void>
 read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGroupState&, prospect::index&)>& at)
 {
+	namespace cs = kronuz::consensus;
 	auto& group = shard_group.group;
-	co_await group.read_applied([&](prospect::index& index) {
-		if (at) {
-			at(group.state(), index);   // on the chore, between two entries
+	try {
+		co_await group.read_applied([&](prospect::index& index) {
+			if (at) {
+				at(group.state(), index);   // on the chore, between two entries
+			}
+			return true;
+		});
+	} catch (const cs::rejected& rejected) {
+		// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
+		if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
+			const auto state = group.owner().driver().state(group.id());
+			throw NotLeader(state ? std::uint64_t(state->leader) : 0, "The shard's group has no leader here yet");
 		}
-		return true;
-	});
+		throw engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the read: ") + reject_reason(rejected.reason));
+	}
 }
 
 task::task<void>

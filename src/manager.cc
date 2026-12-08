@@ -1498,8 +1498,44 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 }
 
 
+// The node's metadata follows the root's record (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): a
+// count saved for an index the root has since replaced is removed first, so the record's count is saved in its place.
+task::task<void>
+XapiandManager::follow_record(const std::string& index, std::size_t shards, std::size_t copies)
+{
+	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+	if (local.num_shards == shards && local.saved) {
+		co_return;
+	}
+	if (local.loaded && local.num_shards != shards) {
+		std::vector<std::string> ids{index};
+		for (std::size_t n = 1; local.num_shards > 1 && n <= local.num_shards; ++n) {
+			ids.push_back(strings::format("{}/.__{}", index, n));
+		}
+		DatabaseHandler db_handler(co_await resolve_index_endpoints_impl(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
+		for (const auto& id : ids) {
+			try {
+				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
+			} catch (const engine::Error& error) {
+				if (error.kind != engine::errc::not_found && error.kind != engine::errc::doc_not_found) { throw; }
+			}
+		}
+		schemas->forget(index);
+		index_settings_resolver->invalidate_settings(index);
+		L_NOTICE("{} had {} shards here and {} at the root: the root's are saved", repr(index), local.num_shards, shards);
+	}
+	const MsgPack follow({
+		{ RESERVED_SETTINGS, {
+			{ "number_of_shards", shards },
+			{ "number_of_replicas", copies > 0 ? copies - 1 : 0 },
+		} },
+	});
+	co_await index_settings_resolver->resolve_index_settings(index, true, &follow, false, false, false);
+}
+
+
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
@@ -1507,35 +1543,19 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	auto* records = database_pool ? database_pool->records() : nullptr;
 	const bool clustered = records != nullptr && !node_local(index);
 	// In a cluster the root's record names the shards (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"):
-	// a node that never saw the create resolves what every node does. The node's own metadata follows the record.
+	// a node that never saw the create resolves what every node does.
 	std::vector<cluster::ShardReplicas> recorded;
 	if (clustered && cluster_server) {
 		recorded = co_await cluster_server->shards(index);
 	}
-	bool follows = true;
 	if (writable && !recorded.empty()) {
-		const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
-		if (local.num_shards != recorded.size()) {
-			if (local.loaded) {
-				// Saved for an index the root has since replaced: the record's endpoints serve, the metadata stays.
-				follows = false;
-				L_WARNING("{} has {} shards here and {} at the root: the root's serve", repr(index), local.num_shards, recorded.size());
-			} else {
-				const auto copies = recorded.front().replicas.size();
-				const MsgPack follow({
-					{ RESERVED_SETTINGS, {
-						{ "number_of_shards", recorded.size() },
-						{ "number_of_replicas", copies > 0 ? copies - 1 : 0 },
-					} },
-				});
-				co_await index_settings_resolver->resolve_index_settings(index, true, &follow, false, false, false);
-			}
-		}
+		co_await follow_record(index, recorded.size(), recorded.front().replicas.size());
 	}
-	auto endpoints = follows ? co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings) : Endpoints{};
-	if (writable && clustered) {
+	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	if (creates && clustered) {
 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
 		// root records the index with the settings just resolved, unless recorded, and each shard's voters found it.
+		// Only a request that creates its index places it: a read or a not-found answer touches nothing.
 		std::size_t shards = recorded.size();
 		auto rf = static_cast<std::uint32_t>(recorded.empty() ? 0 : recorded.front().replicas.size());
 		if (recorded.empty()) {
@@ -1558,10 +1578,16 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		if (recorded.empty() && cluster_server) {
 			// Another node's create may have recorded it first, with its own settings: the record answers.
 			recorded = co_await cluster_server->shards(index);
+			if (!recorded.empty()) {
+				co_await follow_record(index, recorded.size(), recorded.front().replicas.size());
+			}
 		}
 	}
 	if (!recorded.empty()) {
 		endpoints = recorded_endpoints(endpoint, index, recorded.size());
+	}
+	if (recorded_out != nullptr) {
+		*recorded_out = std::move(recorded);
 	}
 	co_return endpoints;
 }

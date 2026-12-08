@@ -113,11 +113,11 @@ class Server {
 	void set_replicas(ReplicaCalls* calls) noexcept;
 	// D8's writes this node serves (forward_write) go to `writes` from now on; null refuses them.
 	void set_writes(LocalWrites* writes) noexcept;
-	// From any thread once started (D8): `request` routed to the leader of `index`'s shard `shard` (0-based), the
+	// From any thread once started (D8): `request` routed to the leader of `shard` (the record's), the
 	// caller resuming wherever the answer arrives; nullopt when it is served here (Node::route), or on a node with
 	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
 	// one's first token, which routes nothing.
-	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
+	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
 	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
 	task::task<std::vector<ShardReplicas>> shards(std::string index);

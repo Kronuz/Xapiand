@@ -151,7 +151,7 @@ static int write_levels(Request& request, const query_field_t& query_field);
 static MsgPack node_obj();
 static task::task<MsgPack> retrieve_database(Request& request, const query_field_t& query_field, std::string_view selector);
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
-static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false);
+static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
 // response is formatted from `request` state (content negotiation, serialization) and
@@ -190,7 +190,7 @@ static task::task<void> search_view(Request& request);
 static task::task<void> count_view(Request& request);
 static task::task<void> flush_view(Request& request);
 static task::task<void> quit_view(Request& request);
-static task::task<bool> routed_elsewhere(Request& request);
+static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded);
 
 
 
@@ -907,10 +907,11 @@ delete_document_view(Request& request)
 	L_CALL("delete_document_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, true, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
-	if (co_await routed_elsewhere(request)) {
+	if (co_await routed_elsewhere(request, recorded)) {
 		co_return;
 	}
 
@@ -943,10 +944,10 @@ delete_document_view(Request& request)
 // answered. A relayed request is served here, never relayed again. Only a single-shard index routes: a multi-shard
 // index's document shard needs its schema, which the root's record does not hold yet (P3), so it is served here.
 static task::task<bool>
-routed_elsewhere(Request& request)
+routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded)
 {
 	auto* hreq = request.http_req;
-	if (hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr || request.endpoints.size() != 1) {
+	if (hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr || request.endpoints.size() != 1 || recorded.size() != 1) {
 		co_return false;
 	}
 	auto* server = XapiandManager::manager(true)->cluster_server.get();
@@ -961,7 +962,7 @@ routed_elsewhere(Request& request)
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
 	const auto home = task::current();
-	auto routed = co_await server->route(index, 0, request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	auto routed = co_await server->route(recorded.front(), request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
 	co_await task::schedule_on{home};
 	if (!routed) {
 		co_return false;
@@ -1039,10 +1040,11 @@ write_document_view(Request& request)
 	auto& decoded_body = streamed ? streamed_body : request.decoded_body();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT);
-	if (co_await resolve_index_endpoints(request, query_field, &decoded_body) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, &decoded_body, true, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
-	if (co_await routed_elsewhere(request)) {
+	if (co_await routed_elsewhere(request, recorded)) {
 		co_return;
 	}
 
@@ -1141,10 +1143,11 @@ update_document_view(Request& request)
 	auto& decoded_body = request.decoded_body();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT);
-	if (co_await resolve_index_endpoints(request, query_field, &decoded_body) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, &decoded_body, true, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
-	if (co_await routed_elsewhere(request)) {
+	if (co_await routed_elsewhere(request, recorded)) {
 		co_return;
 	}
 
@@ -1572,7 +1575,7 @@ write_database_view(Request& request)
 	auto& decoded_body = request.decoded_body();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE);
-	if (co_await resolve_index_endpoints(request, query_field, &decoded_body) > 1) {
+	if (co_await resolve_index_endpoints(request, query_field, &decoded_body, true) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
 
@@ -1832,7 +1835,7 @@ restore_database_view(Request& request)
 	try {
 		auto open_indexer = [&](MsgPack& obj) -> task::task<void> {
 			auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT | QUERY_FIELD_OFFSET);
-			if (co_await resolve_index_endpoints(request, query_field, &obj) > 1) {
+			if (co_await resolve_index_endpoints(request, query_field, &obj, true) > 1) {
 				THROW(ClientError, "Method can only be used with single indexes");
 			}
 
@@ -1974,10 +1977,11 @@ retrieve_document_view(Request& request)
 	auto id = request.path_parser.get_id();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_ID);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
-	if (co_await routed_elsewhere(request)) {
+	if (co_await routed_elsewhere(request, recorded)) {
 		co_return;
 	}
 
@@ -2440,7 +2444,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 
 
 static task::task<size_t>
-resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings, bool creates)
+resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded)
 {
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
@@ -2448,7 +2452,24 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 	co_await pass_gates(request, paths, query_field.writable || creates);
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
 	auto* const budget = query_field.patterns ? &*request.budget : nullptr;
-	static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget);
+	if (creates || recorded != nullptr) {
+		// A request that creates its index places it at the root (the create's coordinator); nothing else does, so a
+		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
+		std::vector<Endpoint> resolved;
+		for (const auto& path : paths) {
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), query_field.writable || creates, settings, creates,
+																		   paths.size() == 1 ? recorded : nullptr);
+			if (endpoints.empty()) {
+				throw engine::Error(engine::errc::network, "Endpoint node not available");
+			}
+			resolved.insert(resolved.end(), endpoints.begin(), endpoints.end());
+		}
+		std::sort(resolved.begin(), resolved.end());
+		resolved.erase(std::unique(resolved.begin(), resolved.end()), resolved.end());
+		static_cast<std::vector<Endpoint>&>(request.endpoints) = std::move(resolved);
+	} else {
+		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget);
+	}
 	L_HTTP("Endpoint: -> {}", request.endpoints.to_string());
 
 	co_return paths.size();

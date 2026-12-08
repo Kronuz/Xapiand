@@ -155,6 +155,25 @@ ShardEndpoint::~ShardEndpoint()
 }
 
 
+// A write at an endpoint opened as a follower: refused not_leader (a 503, or a relay's redirect), the endpoint stale so
+// its replacement's open runs the ready point, which succeeds once this replica leads.
+void
+ShardEndpoint::refuse_unready()
+{
+	if (!ready_owed_.load(std::memory_order_acquire)) {
+		return;
+	}
+	stale_.store(true, std::memory_order_release);
+	std::uint64_t leader = 0;
+	if (group_) {
+		if (const auto state = group_->group.owner().driver().state(group_->group.id())) {
+			leader = std::uint64_t(state->leader);
+		}
+	}
+	throw NotLeader(leader, "The shard's replica here does not lead its group");
+}
+
+
 void
 ShardEndpoint::note_failure(const engine::Error& error) noexcept
 {
@@ -330,14 +349,20 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			// counter is the log's.
 			std::vector<std::uint64_t> left_open;
 			std::string high;
-			group_->catch_up([&](const ShardGroupState& state, prospect::index& applied) {
-				for (const auto& chunked : state.open) {
-					left_open.push_back(chunked.first);
-				}
-				if (const auto it = applied.metadata().find(std::string(ID_HIGH_METADATA)); it != applied.metadata().end()) {
-					high = it->second;
-				}
-			});
+			try {
+				group_->catch_up([&](const ShardGroupState& state, prospect::index& applied) {
+					for (const auto& chunked : state.open) {
+						left_open.push_back(chunked.first);
+					}
+					if (const auto it = applied.metadata().find(std::string(ID_HIGH_METADATA)); it != applied.metadata().end()) {
+						high = it->second;
+					}
+				});
+			} catch (const NotLeader&) {
+				// A replica that does not lead keeps its group open and serves what it applied; its ready point is owed.
+				ready_owed_.store(true, std::memory_order_release);
+				return;
+			}
 			// The ready point (A9): the chunked commands this term's earlier proposers left open are aborted.
 			group_->abort_open(left_open);
 			if (!high.empty()) {
@@ -749,6 +774,7 @@ stage_blobs(engine::Document& doc, const ChunkedUpload* upload, std::string& uns
 task::task<engine::WriteResult>
 ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload, CommandWrite* batched, bool at_placement)
 {
+	refuse_unready();
 	if (group_ == nullptr) {
 		if (upload != nullptr || batched != nullptr || (doc != nullptr && names_stored(*doc))) {
 			throw engine::Error(engine::errc::invalid, "A stored blob, a chunked upload or a batch needs the index's group");
@@ -856,6 +882,7 @@ task::task<engine::WriteResult>
 ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload, CommandWrite* batched, bool at_placement)
 {
 	L_CALL("ShardEndpoint::do_replace_term({}, <doc>, {})", repr(term), version_);
+	refuse_unready();
 
 	RANDOM_ERRORS_DB_THROW(engine::Error, engine::errc::database, "Random Error");
 
@@ -949,6 +976,7 @@ task::task<void>
 ShardEndpoint::do_set_metadata(engine::Shard& eng, const std::string& key, const std::string& value)
 {
 	L_CALL("ShardEndpoint::do_set_metadata({}, {})", repr(key), repr(value));
+	refuse_unready();
 
 	RANDOM_ERRORS_DB_THROW(engine::Error, engine::errc::database, "Random Error");
 

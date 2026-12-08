@@ -623,11 +623,11 @@ task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {
 	co_return co_await node->shards(std::move(index));
 }
 
-task::task<std::optional<Routed>> Server::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
+task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body) {
 	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::nullopt;
-	co_return co_await node->route(std::move(index), shard, read, std::move(request), std::move(body));
+	co_return co_await node->route(std::move(shard), read, std::move(request), std::move(body));
 }
 
 std::uint16_t Server::port() const noexcept {

@@ -217,6 +217,11 @@ class ShardEndpoint : public Endpoint
 	// With a group, the counter as the log holds it: a write that moves it past this carries it in its command.
 	std::uint64_t id_high_logged_ = 0;
 	void raise_id_high(std::uint64_t id) noexcept;
+	// Opened at a replica that did not lead: the ready point (the log's id counter, open commands aborted) needs the
+	// leader's read, so it is owed. Such an endpoint serves reads; a write is refused not_leader and the endpoint goes
+	// stale, so the open that replaces it runs the ready point where this replica leads.
+	std::atomic_bool ready_owed_{false};
+	void refuse_unready();
 
 	// The commit in flight, if any: a write at or below `covers` joins it.
 	struct CommitFlight;

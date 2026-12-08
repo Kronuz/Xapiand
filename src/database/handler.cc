@@ -1140,7 +1140,7 @@ DatabaseHandler::restore_documents(const Endpoint& endpoint, int fd)
 			if (!indexer && !batch.empty()) {
 				// Resolved as RESTORE resolves it: writable, the first object as its settings, which saves the
 				// index's settings and shard records in .xapiand/indexes before its documents are written.
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front());
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front(), true);
 				if (endpoints.empty()) {
 					throw engine::Error(engine::errc::network, "Endpoint node not available");
 				}

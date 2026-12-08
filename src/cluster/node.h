@@ -169,10 +169,10 @@ class Node {
 		departures_->ask({rpc::DepartureRequest::Op::remove, node, force}, std::move(done));
 	}
 	NodeId id() const noexcept { return options_.node; }
-	// Once started, from any thread (D8): routes `request` to the leader of `index`'s shard `shard` (0-based), the
-	// caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it as last heard
-	// (or is its lone voter), holds a replica of it for a `read`, the index has no record, or nothing is served yet.
-	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
+	// Once started, from any thread (D8): routes `request` to the leader of `shard` (the record's, as the request
+	// resolved it), the caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it
+	// as last heard (or is its lone voter), holds a replica of it for a `read`, or nothing is served yet.
+	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
 	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
 	// leader), the caller resuming on its own scheduler; empty when there is no record or the root did not answer.
 	task::task<std::vector<ShardReplicas>> shards(std::string index);

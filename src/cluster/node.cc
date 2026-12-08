@@ -441,16 +441,11 @@ task::task<std::vector<ShardReplicas>> Node::shards(std::string index) {
 	co_return co_await shard_map_->shards(index);
 }
 
-task::task<std::optional<Routed>> Node::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
+task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::Relayed request, std::string body) {
 	auto* local = options_.writes ? options_.writes() : nullptr;
 	if (local == nullptr || !shard_map_ || !write_peers_) {
 		co_return std::nullopt;
 	}
-	const auto shards = co_await shard_map_->shards(index);
-	if (shard >= shards.size()) {
-		co_return std::nullopt;
-	}
-	const auto& s = shards[shard];
 	const NodeId hinted = hints_.leader(s.group, s.incarnation);
 	const bool holds = std::find(s.replicas.begin(), s.replicas.end(), options_.node) != s.replicas.end();
 	if ((read && holds) || hinted == options_.node || (hinted == 0 && s.replicas == std::vector<NodeId>{options_.node})) {
