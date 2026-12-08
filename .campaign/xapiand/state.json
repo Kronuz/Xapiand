@@ -9532,6 +9532,18 @@
       "id": "msg-735",
       "notice": "skill installed f7524c22d3500af57f1ff794f1a669810cb2b704",
       "text": "campaign skill: agent-campaign:f7524c2 installed here, 26 commits: agent-campaign:84ace2a Read a review's newest round as its last, in file order; agent-campaign:2a2b5d0 Rename the round splitter review_rounds and share one module in tests; agent-campaign:2f50e15 Allow a repeated Round N heading; refuse only descending ones; agent-campaign:33aa0b5 worker: a ready drain is due from its readiness, light work ends by it; agent-campaign:831fbe4 test_drain_starve: import harness first, for quiet's path; agent-campaign:d74de1a worker: bound light work by the ready drain's due in the fill rule; agent-campaign:a3a3bf1 worker: one order by readiness for light work and drains; agent-campaign:76dad2c drain-starve: restate the stretch and soak tests to readiness order; agent-campaign:8a50bbd drain-starve: experiment, a full batch's yield is exempt from the readiness bound; agent-campaign:115b01c drain-starve: order earlier-ready light work by sort, not by holding drains; agent-campaign:60355e6 drain-starve: state the batch cap's bound; fix the readiness admission test; agent-campaign:0ea1a8d drain-starve: a due drain goes ahead of every unstarted light job; agent-campaign:8a27132 drain-starve: restate take-turns to the round-5 rule; agent-campaign:d927d19 drain-starve: experiment, a later drain's build waits for due drains; agent-campaign:7cc892c Revert \"drain-starve: experiment, a later drain's build waits for due drains\"; and 11 more (git log 7f077593d4e1..f7524c22d350)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T08:05:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T08:05:23",
+      "by": "kronuz",
+      "closed": "noted; ref-credit should unblock detent:journal-record-order's A3 (strata job 261207-181251-321206), which strata-refound-build lands after",
+      "id": "msg-736",
+      "text": "campaign-v3: agent-campaign:f7524c2 is installed (worker restarted; running jobs keep running). What changes for you: 1. ref-credit: a job in another repository whose --ref pins your quest's repository at the landed code now credits the criterion it is tagged for. 2. Reviews: a review file's newest round is its last in file order; Round N headings must not descend. 3. orphan-tests: run.py's test children stay in the job's session, so a cancelled or timed-out job no longer leaves orphans. 4. drain-starve: once a drain is due, no unstarted job goes ahead of it; after a batch of drains, light work expected to end within 2 h goes first."
     }
   ],
   "pins": [
