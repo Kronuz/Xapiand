@@ -100,6 +100,7 @@ directory and index (strata's group-catalog, D169):
    commands still open and the id counter's metadata. The ready point then proposes an abort for each open
    command (A9): a reopen that resumed its term with no election would otherwise leave an earlier proposer's
    upload open, its volume never freed.
+   The ready point belongs to a leadership term: see "The ready point per term" below.
 3. **Writes.** Under the index's turn, `ShardEndpoint::write_document` prepares on the engine, encodes the
    prepared write as a command (`command_write`) and proposes it on the group's loop at the write's `ack` level,
    chunked past the entry limit with an id of the term the loop sees; at `quorum` the answer's verdict is the
@@ -395,3 +396,22 @@ landing meanwhile marks it again, and set again on a failure.
   command applied at its final entry, an upload into its own volume, a higher term retiring open commands,
   entries outside their id's term applying nothing, an abort retiring its upload's volume, the state's bytes, and
   `place_stored`'s two flushes: each leaves the locators viewing the bytes it built, never the ones it replaced.
+
+## The ready point per term
+
+The ready point (catch-up, A9's aborts, the id counter raised to the log's) is what makes a replica fit to
+propose; it holds for one leadership term. An endpoint keeps `ready_term_`, the term of this replica's leadership
+its ready point ran in (0: none). A follower's applies do not raise the in-memory id counter, so a replica that
+led, lost the lead and won it back must run the ready point again before it issues an id.
+
+| Event | ready at T (this replica led at T) | owed (opened as a follower, or `ready_term_` = 0) |
+|---|---|---|
+| The open, this replica leading at term T | ready point runs; ready at T | - |
+| The open, another replica leading or none | - | owed; reads serve what it applied |
+| A write, this replica leading at T | proposes | - |
+| A write, this replica leading at T' != T | the ready point runs again, under the turn, before the write's id or proposal; ready at T' | the ready point runs; ready at T' |
+| A write, this replica not leading | refused not_leader naming the leader it knows (a relay's redirect, else 503 with Retry-After); state kept | as left |
+| The lead moves away and back (T -> T'' > T) | nothing until the next write, which runs it (row 4) | as left |
+
+One ready point at a time: it runs under the index's turn, which every write holds, so two writes in a new term
+run it once. Test: leadership moves away and back, then writes issue ids that stay unique and increasing.

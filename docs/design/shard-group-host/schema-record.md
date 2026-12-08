@@ -1,8 +1,10 @@
 # A multi-shard index's schema in the root's record (R-P2b)
 
-Status: lifecycle table for the lead's design check; no code is built on it yet. It waits for strata's
-`namespace_record::attributes` and `replace_attributes` (quest strata-index-attributes, strata:ec3e5584 on its
-branch) and the pin move here.
+Status: the schema record's table was approved (2026-12-08) with path invalidation, option (b); the path
+invalidation table below waits for its design check. strata's `namespace_record::attributes`,
+`create_namespace(..., attributes)` and `replace_attributes(view, path, namespace_stamp, attrs, current)` are
+pinned (strata:85c64fba). A cached record is keyed by its stamp, (path, version, first shard's group id): a
+delete and re-create restarts the version at 1 under a new group id, so (path, version) alone is not unique.
 
 In a cluster a multi-shard index's schema is the root index record's `attributes` (MsgPack bytes of the schema
 object), beside the record's shards and rf. A schema change is `replace_attributes(path, read_version, bytes)`:
@@ -61,3 +63,36 @@ indexed by (D3's schema version), so a replay never indexes by a schema older th
   leader. Recommendation: (b), the one that keeps row 2's "no root call in steady state" true across indexes.
 - A file outside the quest's set: `src/database/schemas_lru.*` (the schema read and save in a cluster) needs a
   widening; the placement op (src/cluster/rpc_methods.*) and the shard map are inside it.
+
+## Path invalidation (the lead's (b))
+
+Every root command moves the root epoch (its applied index). A node's placement cache drops only the paths a
+namespace command changed, so a field-adding write to X leaves every node's cached Y in place.
+
+At every root replica, as it applies: a namespace command (create, replace, replace_attributes, drop, a repair's
+replace) appends `(applied index, path)` to a ring of `CHANGES` = 4,096 entries. The ring's **floor** is the
+index before its oldest entry, or the replica's applied index at its open while the ring is empty: an epoch below
+the floor cannot be answered by paths.
+
+A node's keepalive carries `root_known`, the epoch its cache is consistent with. The root leader answers
+`root_epoch` and, when `root_known` is at or past its floor and at most `PATHS` = 256 paths changed in
+`(root_known, root_epoch]`, those paths; else `whole`.
+
+States of a node's cache: **at e** (consistent with the root's epoch e), with each entry keyed by its stamp.
+
+| Event | at e |
+|---|---|
+| Keepalive answer, root_epoch e' = e | nothing |
+| Keepalive answer, e' > e, paths P | forget each path in P; `generation_` moves (an answer in flight is used, not kept); at e' |
+| Keepalive answer, e' > e, `whole` (behind the floor, past `PATHS`, or a new root leader's empty ring) | drop every record; `generation_` moves; at e' |
+| Keepalive answer, e' < e (a new root leader that applied less) | drop every record; at e' |
+| Placement answer for path X at root index r | keep X with its stamp unless `generation_` moved since the ask; the epoch is unchanged |
+| Redirect, unknown group, incarnation mismatch, a stamp refused by `replace_attributes` | forget X |
+| This node leads the root | reads its own records, no cache; on losing the lead, drop every record, at 0 |
+
+What a lookup answers: a cached record of X answers at once and no root call is made (R-P2b row 2), until a
+keepalive names X, a whole drop, or a refusal forgets it. The staleness bound is one keepalive (500 ms), as with
+today's whole drop; a write by a stale stamp is refused at the root, never applied.
+
+Test row (the lead's): a field-adding write to index X at node A leaves node B's cached record of index Y in place:
+B's placement RPC count for Y does not move on its next request to Y.
