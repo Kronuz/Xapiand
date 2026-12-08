@@ -1,9 +1,42 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:63d312868 (round 63b, code at Xapiand:152295583): build 261208-072952-ad981d; then in one chain routing 261208-072955-a899a2 (A2; cluster_process_routing under ctest -V, its "it lands N s after the SIGTERM" line is the failover time), round 56 placement 261208-072957-9cecd7 (A6), S7 261208-072959-e8a199 (A12), fails-without at Xapiand:296f1e092 261208-073001-d01e2c (A2) and at Xapiand:1d2f7d0d1 261208-073004-df9b6f (A2: the failover rows must fail there).
+State: ready for review at Xapiand:7b4bb9e8b (round 64: the ready point per term, path invalidation, placements kept across stops).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (64, contributor 63: the lead's step after round 63b).
+- Round 63b's evidence at Xapiand:63d312868: routing 261208-072955-a899a2 passed 51/51, failover "it lands 1.44s
+  after the SIGTERM, within 10s"; placement 261208-072957-9cecd7 and S7 261208-072959-e8a199 passed. Fails-without
+  (both failed as they must): 261208-073001-d01e2c at Xapiand:296f1e092 (no-replica write refused `not_leader` 16
+  times, doc1 unreadable at every node) and 261208-073004-df9b6f at Xapiand:1d2f7d0d1 (failover 20.95 s, timeouts).
+- (1) The ready point per term, Xapiand:a9e4dbd4d. Test `cluster_process_ready_term`: 3 nodes, a 1-shard index at
+  rf 3; each round SIGSTOPs the shard leader (its links end after the transport's dead_after, 5 s; the others
+  elect), writes 3 auto-id POSTs at the others, SIGCONTs; at most 3 rounds until a node leads again with its process
+  running throughout (pigeonhole: two of three can elect). Checks: every answer 2xx, 503+Retry-After or a client
+  timeout (a reused id answers 409: `expected_version = 0`), ids unique and increasing. The leader is read from a new
+  notice, "The index X leads its group in term T" (shard.cc, at the open's ready point and at a write's new term;
+  cluster groups only); nodes run with `-v`. Mutant `ready-point-once` inserts `if (ready_term_ != 0) co_return;`
+  after that notice (the leader stays visible; only the rerun is skipped).
+- (2)+(3) Path invalidation, Xapiand:a9b61289c, per the approved table. `RootChanges` (membership_root.h): every root
+  replica's ring of the last CHANGES = 4,096 (index, path), fed by `RootApp::advance` (sp::root plus the ring) for
+  every applied entry; a gap or the first entry starts it over (floor = index - 1). Keepalive `root_known`; the root
+  leader answers `change` = the paths in (root_known, root_epoch] or whole (`floor`, `paths` past PATHS = 256).
+  `ShardMap::changed(known, epoch, change)` forgets those paths (cache and placed_) or drops whole on a whole answer,
+  a `known` that is not its epoch, a lower epoch (`back`) or a lost root lead (`lead`); `drops()` counts by reason.
+  The root leader follows its own ring. Item (2) falls out: a member's stop or another index's create names no path
+  of a placed index, so placed_ keeps it. Caps' mechanisms in comments (CHANGES: the root log's entry bound; PATHS:
+  per-path forget + refill cost vs a whole drop, a small keepalive frame).
+- Tests: `cluster_shard_map_changes` (the ring at a real root: x, y, then twitter/user and a node record; floor,
+  gap, PATHS, CHANGES by hand), `cluster_server_paths` (attributes on x through node 3: node 2 keeps y, no placement
+  RPC for y, x read again with "A", no whole drop; then a past-PATHS answer and a lower epoch each drop whole and
+  count), `cluster_server_placed` (p placed from node 2 and node 1 with 3 founds each; node 3 stopped and q created;
+  3 more places at each: still 3 founds each), codec rows (`cluster_rpc_methods_codec`).
+- Mutants (Xapiand:7b4bb9e8b, harness/cluster/replica_list_mutants.sh): paths-dropped-whole (placed),
+  paths-dropped-whole-y (paths), epoch-back-kept (paths), ring-no-floor and ring-no-paths-bound (changes).
+- Not compiled before this round's build: every C++ change above is the build's first compile.
+- The whole-drop metric: counters in ShardMap (`drops()`); exporting them on /:metrics needs src/metrics.* (outside
+  the file set): Blocked on.
 
 2026-12-08 (63, contributor 62: routing's failover row, from job 261208-063552-06f73d).
 - Reproduced at Xapiand:1d2f7d0d1 (probe 261208-065623-a6efaa, logs ~/.scratch/xapiand/cluster-routing/run-065728),
