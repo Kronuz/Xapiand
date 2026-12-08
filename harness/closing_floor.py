@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -137,7 +138,9 @@ def run(args: argparse.Namespace) -> int:
             dest.mkdir(parents=True, exist_ok=True)
             argv = [
                 sys.executable,
-                str(harness / "loadtest.py"),
+                os.path.abspath(__file__),
+                "loadtest",
+                str(harness),
                 "--system", "xapiand",
                 "--target", f"127.0.0.1:{args.port}",
                 "--index", corpus,
@@ -198,11 +201,39 @@ def profile(datadir: str, args: argparse.Namespace, dest: Path) -> None:
     log(f"profile: sample {pid} for {args.profile} s: exit {rc}, {dest}")
 
 
-def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int) -> int:
-    """D8 between S and X on the indexes the round left (each arm restarted on its own data)."""
+def adapt(harness: Path) -> Any:
+    """The closing harness's `systems` with X's sort form: v1.0.0-alpha.11 takes `{"field": {"_order": "desc"}}`
+    (src/query_dsl.cc get_sorter) and answers 500 to the adapter's `{"field": "desc"}`; S takes both."""
     sys.path.insert(0, str(harness))
     import systems as sy  # pyrefly: ignore[missing-import]  # the closing harness, from --harness
 
+    plain = sy.Xapiand.search_request
+
+    def search_request(self: Any, index: str, schema: Any, q: Any) -> Any:
+        req = plain(self, index, schema, q)
+        if not q.sort:
+            return req
+        body = json.loads(req.body)
+        body["_sort"] = [{q.sort[0]: {"_order": q.sort[1]}}]
+        return replace(req, body=json.dumps(body).encode())
+
+    sy.Xapiand.search_request = search_request
+    return sy
+
+
+def loadtest(harness: str, argv: list[str]) -> int:
+    """The harness's `loadtest.py` with `adapt`'s systems."""
+    adapt(Path(harness))
+    import loadtest as lt  # the closing harness's, first on sys.path after adapt()
+
+    sys.argv = [str(Path(harness) / "loadtest.py"), *argv]
+    lt.main()
+    return 0
+
+
+def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int) -> int:
+    """D8 between S and X on the indexes the round left (each arm restarted on its own data)."""
+    sy = adapt(harness)
     schema = sy.Schema.load(corpus)
     members: list[Any] = []
     try:
@@ -335,6 +366,8 @@ def main() -> int:
     rp = sub.add_parser("report")
     rp.add_argument("--out", required=True)
     rp.add_argument("--rounds", default="")
+    if sys.argv[1:2] == ["loadtest"]:
+        return loadtest(sys.argv[2], sys.argv[3:])
     args = ap.parse_args()
     return {"prepare": prepare, "run": run, "report": report}[args.cmd](args)
 
