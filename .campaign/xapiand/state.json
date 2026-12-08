@@ -43790,11 +43790,15 @@
         "strata-close-mode"
       ],
       "provides": [],
+      "reason": "after release (D196)",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "blocked",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-07T02:11:04"
+      "until": [
+        "release"
+      ],
+      "updated": "2026-12-08T07:36:16"
     },
     "strata-close-mode": {
       "accepted": {
