@@ -29,7 +29,7 @@ saved_removed  a member's saved `removed` naming a live member is never served o
                it keeps that member linked; the file is rewritten without the member; a damaged file stops
                the start naming it
 routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
-               reads back from every node; with the leader stopped, a write lands after 503s with Retry-After
+               reads back from every node, a node joined after the create included; with the leader stopped, a write lands after 503s with Retry-After
                (D8, R-P1)
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
@@ -1694,7 +1694,8 @@ def reads_back(p: Process, path: str) -> tuple[bool, str]:
 
 def test_routing(binary: str, root: Path) -> None:
     """D8, R-P1: a single-shard index on 3 of 4 nodes. A write at the fourth, holding no replica, goes to the
-    shard's leader (one forward) and reads back from every node; with the leader's host stopped, a write at the
+    shard's leader (one forward) and reads back from every node; a fifth node joining after the create writes and
+    reads through the root's record, not its own metadata; with the leader's host stopped, a write at the
     fourth answers 503 with Retry-After until the group elects, then lands. A relayed request is never relayed
     again (src/server/http_relay.h), and forward_write refuses one past D8's bound (cluster_route_bounds)."""
     port1 = free_port()
@@ -1702,7 +1703,7 @@ def test_routing(binary: str, root: Path) -> None:
     nodes = [one]
     try:
         check(one.ready(), "node1 founds and answers GET /")
-        token = one.create("--uses", "3")
+        token = one.create("--uses", "4")
         for i in (2, 3, 4):
             nodes.append(
                 Process(
@@ -1744,6 +1745,30 @@ def test_routing(binary: str, root: Path) -> None:
         for p in nodes:
             ok, said = reads_back(p, "/routed/doc1")
             check(ok, f"{p.name} reads doc1 back ({said})")
+
+        # A node that joins after the create never saw its settings: the root's record names the shard count, so it
+        # routes as the others do instead of resolving the default 5 shards from its own metadata.
+        late = Process(
+            binary,
+            root,
+            "node5",
+            ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+            token=token,
+        )
+        nodes.append(late)
+        check(late.ready(), "node5 joins after the create")
+        status, retry, body = http_put(late.http, "/routed/doc3", '{"x": 3}')
+        check(
+            status in (200, 201, 204),
+            f"a write at node5, which joined after the create, lands ({status} {retry}: {body[:200]})",
+        )
+        for path in ("/routed/doc1", "/routed/doc3"):
+            ok, said = reads_back(late, path)
+            check(ok, f"node5 reads {path} back ({said})")
+        check(not group_holders([late], "routed"), "node5 holds no replica of the shard")
+        for p in nodes[:-1]:
+            ok, said = reads_back(p, "/routed/doc3")
+            check(ok, f"{p.name} reads doc3 back ({said})")
 
         # The record's first voter is the preferred leader: its host stops, and the group elects another.
         voters = next(iter(held.values()))[4]

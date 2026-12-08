@@ -173,6 +173,9 @@ class Node {
 	// caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it as last heard
 	// (or is its lone voter), holds a replica of it for a `read`, the index has no record, or nothing is served yet.
 	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
+	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
+	// leader), the caller resuming on its own scheduler; empty when there is no record or the root did not answer.
+	task::task<std::vector<ShardReplicas>> shards(std::string index);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 

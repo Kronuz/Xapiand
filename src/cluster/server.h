@@ -118,6 +118,9 @@ class Server {
 	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
 	// one's first token, which routes nothing.
 	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
+	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
+	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
+	task::task<std::vector<ShardReplicas>> shards(std::string index);
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 
   private:

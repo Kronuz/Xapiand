@@ -434,6 +434,13 @@ void Node::stop() {
 	transport_.reset();
 }
 
+task::task<std::vector<ShardReplicas>> Node::shards(std::string index) {
+	if (!shard_map_) {
+		co_return std::vector<ShardReplicas>{};
+	}
+	co_return co_await shard_map_->shards(index);
+}
+
 task::task<std::optional<Routed>> Node::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
 	auto* local = options_.writes ? options_.writes() : nullptr;
 	if (local == nullptr || !shard_map_ || !write_peers_) {

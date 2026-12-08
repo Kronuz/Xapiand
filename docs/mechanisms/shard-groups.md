@@ -191,10 +191,20 @@ with the leader its driver knows; the relay answers it as `not_leader` with that
 answers it as any busy refusal, 503 with Retry-After. A relayed request never reaches the router again, so no
 forward loop forms; `serve_forward_write`'s hop bound refuses anything past it.
 
+In a cluster an index's endpoints are the root record's shards (`resolve_index_endpoints_impl`, src/manager.cc):
+`Server::shards` reads them from the shard map, cached, so a node that never saw the create resolves the same
+shard count as every other node, not the default 5 its own metadata would give. The node's metadata
+(`.xapiand/indexes`) follows the record: a write saves the record's shard count there when the node has none
+saved. A count saved for an index the root has since replaced stays as it is, and the record's endpoints serve.
+With no record (a new index, or the root unanswered) the node's own settings resolve, and the create's
+coordinator records them; if another node recorded it first, its record answers. A cluster of one keeps its
+port closed, so `Server::shards` answers none and it resolves from its own metadata as a single server does.
+
 Only a single-shard index routes. A multi-shard index's document shard is the bucket of its key, which the
 schema's `_id` type serializes, and the schema is per-shard metadata until the root's record holds it (R-P2b,
 P3); such a write at a node without the shard keeps R-P1's 503.
 
 Test: `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
 on three: a write at the fourth lands and reads back from every node; with the first voter's host stopped, a
-write at the fourth answers 503 with Retry-After until the group elects, then lands.
+write at the fourth answers 503 with Retry-After until the group elects, then lands. A fifth node that joins
+after the create writes a document and reads it and an earlier one back, holding no replica.

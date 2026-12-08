@@ -1480,21 +1480,71 @@ XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, bo
 }
 
 
+// The endpoints of an index's `shards` as the root records them: the index itself for one, `.__n` for each of more,
+// or only `endpoint`'s own shard when it names one.
+static Endpoints
+recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size_t shards)
+{
+	const bool sharded = unsharded_path(endpoint.path).second;
+	const auto local = Node::get_local_node();
+	Endpoints endpoints;
+	for (std::size_t n = 1; n <= shards; ++n) {
+		auto path = shards == 1 ? index : strings::format("{}/.__{}", index, n);
+		if (!sharded || path == endpoint.path) {
+			endpoints.add(Endpoint(path, local));
+		}
+	}
+	return endpoints;
+}
+
+
 task::task<Endpoints>
 XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
 	const auto index = std::string(unsharded_path(endpoint.path).first);
-	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	auto* records = database_pool ? database_pool->records() : nullptr;
-	if (writable && records != nullptr && !node_local(index)) {
+	const bool clustered = records != nullptr && !node_local(index);
+	// In a cluster the root's record names the shards (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"):
+	// a node that never saw the create resolves what every node does. The node's own metadata follows the record.
+	std::vector<cluster::ShardReplicas> recorded;
+	if (clustered && cluster_server) {
+		recorded = co_await cluster_server->shards(index);
+	}
+	bool follows = true;
+	if (writable && !recorded.empty()) {
+		const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+		if (local.num_shards != recorded.size()) {
+			if (local.loaded) {
+				// Saved for an index the root has since replaced: the record's endpoints serve, the metadata stays.
+				follows = false;
+				L_WARNING("{} has {} shards here and {} at the root: the root's serve", repr(index), local.num_shards, recorded.size());
+			} else {
+				const auto copies = recorded.front().replicas.size();
+				const MsgPack follow({
+					{ RESERVED_SETTINGS, {
+						{ "number_of_shards", recorded.size() },
+						{ "number_of_replicas", copies > 0 ? copies - 1 : 0 },
+					} },
+				});
+				co_await index_settings_resolver->resolve_index_settings(index, true, &follow, false, false, false);
+			}
+		}
+	}
+	auto endpoints = follows ? co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings) : Endpoints{};
+	if (writable && clustered) {
 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
 		// root records the index with the settings just resolved, unless recorded, and each shard's voters found it.
-		const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+		std::size_t shards = recorded.size();
+		auto rf = static_cast<std::uint32_t>(recorded.empty() ? 0 : recorded.front().replicas.size());
+		if (recorded.empty()) {
+			const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+			shards = resolved.num_shards;
+			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
+		}
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
-			records->place_index(index, resolved.num_shards, static_cast<std::uint32_t>(resolved.num_replicas_plus_master),
-								 [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
+			records->place_index(index, shards, rf, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
 		});
 		switch (placed.outcome) {
 			case cluster::Placement::Outcome::placed:
@@ -1505,6 +1555,13 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			case cluster::Placement::Outcome::unfounded:
 				throw engine::Error(engine::errc::not_available, placed.reason);
 		}
+		if (recorded.empty() && cluster_server) {
+			// Another node's create may have recorded it first, with its own settings: the record answers.
+			recorded = co_await cluster_server->shards(index);
+		}
+	}
+	if (!recorded.empty()) {
+		endpoints = recorded_endpoints(endpoint, index, recorded.size());
 	}
 	co_return endpoints;
 }

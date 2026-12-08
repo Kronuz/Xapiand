@@ -537,6 +537,13 @@ struct Server::Impl {
 	std::atomic<ReplicaCalls*> replicas{nullptr};
 	std::atomic<LocalWrites*> writes{nullptr};
 
+	// The running node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
+	// cluster of one's first token) answers null and the request is served here.
+	Node* serving() {
+		std::shared_lock hold(swap, std::try_to_lock);
+		return hold.owns_lock() && cluster && cluster->running() && !cluster->closed() ? cluster.get() : nullptr;
+	}
+
 	void replace_marker() {
 		const auto open = state / "open";
 		std::ofstream out(open, std::ios::trunc);
@@ -609,14 +616,15 @@ IndexRecords& Server::records() noexcept { return impl_->records; }
 void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
 void Server::set_writes(LocalWrites* writes) noexcept { impl_->writes.store(writes); }
 
+task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::vector<ShardReplicas>{};
+	co_return co_await node->shards(std::move(index));
+}
+
 task::task<std::optional<Routed>> Server::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
-	auto& i = *impl_;
-	Node* node = nullptr;
-	{
-		std::shared_lock hold(i.swap, std::try_to_lock);
-		if (hold.owns_lock() && i.cluster && i.cluster->running() && !i.cluster->closed())
-			node = i.cluster.get();
-	}
+	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::nullopt;
 	co_return co_await node->route(std::move(index), shard, read, std::move(request), std::move(body));
