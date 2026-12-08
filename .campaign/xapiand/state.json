@@ -9230,6 +9230,19 @@
         "todo": "662b8408"
       },
       "text": "to do, critical path first:\ntodo: review cluster (its journal says ready for review (round 53 at Xapiand:15960319e: C1 list format 2 and the found's overhead; evidence next: suite, mutants, C1 rows at head and master, the found split and clean-close A3's write-phase attribution).; then launch its security review; new): `campaign set cluster status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T00:18:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T00:18:34",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: ref-credit commits on agent-campaign main; the install stays campaign-v3's (dotfiles submodule), not the lead's",
+      "id": "msg-715",
+      "notice": "skill landed ed69c8994e2c7fdad5b6cb337600deac79fd2889",
+      "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:798a4f4 Credit a job through a --ref at the quest's code; agent-campaign:e290024 Carry a ref's credit across the commits a same-repo job's carries over; agent-campaign:ed69c89 Credit tagged jobs through a ref too"
     }
   ],
   "pins": [
