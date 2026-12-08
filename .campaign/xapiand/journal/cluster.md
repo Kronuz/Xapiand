@@ -1,9 +1,51 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:f379d72c4 (round 65): build 261208-084842-ad5313; routing 261208-084847-68c6d4 (A2), placement 261208-084853-7ded08 (A6), S7 261208-084858-cb8c76 (A12), ready_term 261208-084904-f8e6e4 (A15); mutants (--fails-without): 261208-084909-5f9a56 (ready-point-once), 261208-084913-578c33 (record-founds), 261208-084918-c0787a (owed-forgotten), 261208-084922-8c3eb8 (paths-dropped-whole-y), 261208-084927-c55f3a (epoch-back-kept), 261208-084932-7aefa0 (ring-no-floor), 261208-084937-0ab993 (ring-no-paths-bound).
+State: ready for review at Xapiand:1e428d7ff (round 66, R-P2b): jobs being submitted.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (66, contributor 64: R-P2b, the schema in the root's record).
+- Round 65's evidence at Xapiand:f379d72c4: routing 261208-084847-68c6d4 passed 54/54 (failover 0.96 s), placement
+  261208-084853-7ded08 and S7 261208-084858-cb8c76 passed. Mutants killed, each log a failed test:
+  record-founds 261208-084913-578c33, owed-forgotten 261208-084918-c0787a, paths-dropped-whole-y
+  261208-084922-8c3eb8, epoch-back-kept 261208-084927-c55f3a, ring-no-floor 261208-084932-7aefa0,
+  ring-no-paths-bound 261208-084937-0ab993. ready_term 261208-084904-f8e6e4 failed (log lines 19-35): `PUT /ids/`
+  with a positive `_id` answered 503 "does not lead its group" at node1 on every retry (SchemasLRU's local save),
+  so the ids stayed UUIDs; ready-point-once 261208-084909-5f9a56 "failed" only on that, not counted.
+- R-P2b, Xapiand:1e428d7ff. `SchemasLRU::_update` asks `SchemaRecords::read` first: `local` (no records installed,
+  a node-local index, a cluster of one) keeps the metadata path unchanged; otherwise `record_schema` (no shard
+  write anywhere): the record's attributes decoded and cached by stamp (`record_key`: path, NUL, group:version;
+  flags = version), a change replaced at the stamp (`replace`), a refused replace or a stale base (the schema the
+  change merged from is not the record's) fails, so DatabaseHandler's loop merges again; unknown answers 503
+  (not_available); no record at a write 503, at a read the initial schema. The manager's `ClusterSchemas`
+  (src/manager.cc) implements it over new `Server::record` / `Server::replace_attributes` (the shard map's
+  `stamped` and `replace_attributes`); once a node served its port, a stopped one answers unknown, never the
+  metadata. `xapiand_cluster_root_asks_total` exports the shard map's asks (now atomic).
+- Rows: tests/test_node.cc `test_a_cluster_schema_change_replaces_the_record_not_the_shards` (one replace, no shard
+  holds `_schema`), `test_concurrent_cluster_schema_changes_both_land` (a refused replace merged again: both fields;
+  a type the winner gave first: ClientError, the winner's record stands), `..._read_before_the_record_moved_merges_again`,
+  `test_a_recreated_index_reads_its_new_schema` (incarnation: same version, another group), `..._adding_no_field_
+  replaces_nothing`; `cluster_process_schema_record` (3 nodes: a schema PUT at each non-leader lands, every node
+  reads every field, concurrent adds both land, a conflicting type raced: one 2xx and one 400 and every node reads
+  the winner's type, no-field writes leave the summed root asks unchanged); ready_term unchanged (row 3).
+- Mutants (replica_list_mutants.sh): record-bypassed, conflict-as-applied, stale-base-kept, key-without-group.
+- Not compiled before this round's build (machine work only through jobs).
+- Lead's msg on msg-745 (FetchContent pins in shared slots): routing fails-without 261208-073001-d01e2c at
+  Xapiand:296f1e092 pins differently: resubmitted with --fresh in this round's chain.
+- Rulings I made (66): "the loser gets a retryable conflict" read as: the losing replace is refused `conflict`
+  (retryable: re-read, merge, replace again; the unit race shows 2 replaces), and a type conflict after the merge
+  answers the single node's 400 (the R-P2b ruling). The retry bound stays DatabaseHandler's SCHEMA_RETRIES and its
+  error, as a single node. An explicit foreign link is held as the record's attributes; its document is saved where
+  it lives, unrouted, as before.
+- Blocked on (the lead's call, not blocking this round): an index created by a cluster of one or a single server
+  keeps its schema in its shards' metadata with empty record attributes; after the cluster grows every node reads
+  the initial schema for it. Options: (a) migrate at the first token (every recorded index's metadata schema into
+  its record); (b) lazily, at a read of empty attributes on a node holding a replica with metadata; (c) refuse to
+  grow a cluster of one holding indexes. Recommendation: (a), one place, before any node reads.
+- Next: read round 66's jobs (a failure first, by its log). Then the stale-count rewrite and single shard-map read
+  value tests; the two skipped mutants (lt4-drops-tail, c2-start-stops) and T5 261202-001146-544d3b, T6
+  261202-001152-525a9d; the field-adding write's root commit measured once (R-P2b row 2's measurement).
 
 2026-12-08 (64, contributor 63: the lead's step after round 63b).
 - Round 63b's evidence at Xapiand:63d312868: routing 261208-072955-a899a2 passed 51/51, failover "it lands 1.44s
