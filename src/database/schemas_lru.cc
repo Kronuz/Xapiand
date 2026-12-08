@@ -477,6 +477,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 	if (auto* records = records_.load(std::memory_order_acquire)) {
 		record = co_await records->read(own_path);
 	}
+	const bool outermost = !context || context->empty();
 	if (record.state != SchemaRecords::Record::State::local) {
 		std::shared_ptr<const MsgPack> wanted = new_schema;
 		if (!foreign_uri.empty()) {
@@ -506,7 +507,6 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 
 		// A first use (nothing cached, nothing outdated) outside any nested load awaits the load already in
 		// flight for the schema: a nested load never joins one, so no load can wait on itself.
-		const bool outermost = !context || context->empty();
 		const bool first_use = outermost && !local_schema_ptr;
 
 		// A schema that isn't in the cache, or is outdated, is read from its metadata
