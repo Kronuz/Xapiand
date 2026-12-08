@@ -9294,6 +9294,21 @@
         "todo": "8c78cd26"
       },
       "text": "to do, critical path first:\ntodo: resume clean-close (its journal waits on jobs 261207-174418-8040c9, 261207-174442-5c2795, 261207-220246-c1c266, 261207-220433-ef53f7, 261207-220437-0fa653, 261207-220442-824946, 261207-220447-7af2cb, 261207-220452-ee10f8, 261207-220456-020e48, 261207-220500-7d1268, 261207-220505-757457, 261207-220513-7a688b, 261207-220517-501760, 261207-220521-cd7bed, 261207-220525-59b573, 261207-220529-12b4e5 and 261207-220534-a6ef32, which ended (cancelled, done, interrupted, skipped, timeout) 3 h ago; new): `campaign status clean-close`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T03:36:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T03:36:35",
+      "by": "campaign",
+      "closed": "answered: P1 ruled (a) branch-interim and the coordinator design approved with three test rows (quest file Decisions at 33c816a3f; sent to the contributor, who is building it)",
+      "id": "msg-719",
+      "settles": {
+        "todo": "314396ee"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: design check of the placement coordinator (docs/design/shard-group-host/join-leave.md, \"Where the coordinator runs\") and its user-visible consequence (Blocked on, P1). Waiting on jobs: CI fixes 261208-032817-1eea67 at Xapiand:9393af5a4 (code de592ca97); round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Step 4 (consensus pin) waits on the C1 rows.; it asks: - P1 (2026-12-08, the placement coordinator): design check of join-leave.md \"Where the coordinator runs\", and one user-visible decision. With the coordinator, a write at a node that holds no voter of the document's shard can no longer found a LOCAL group; until B38 steps 3-4 route writes, it answer\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "pins": [
