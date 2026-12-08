@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-073714-2e43e4 261208-073716-020929 261208-073718-bb9c4f 261208-073719-da5b50 261208-073721-01b3ba 261208-073723-416d10 261208-073729-e5106b, cases 261208-073827-1b0c3d, mutants 261208-073839-96b31a to 261208-073921-705e69 (fix round 1 at strata:411c5956)
+State: ready for review (fix round 2 at strata:941e2e7a: journal 804b671 pinned, gate deleted, `later` in the sweep)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
