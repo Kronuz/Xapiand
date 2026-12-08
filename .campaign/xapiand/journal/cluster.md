@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: routing round (code Xapiand:63644b79e). Blocked on lead: P3. Waiting on jobs: S7 tests 261208-041221-bcd143; round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6).
+State: waiting on jobs: routing tests 261208-042603-22107a (--for A2, at Xapiand:3dbe88d2f, code Xapiand:63644b79e; expected to fail cluster_process_routing on the shard-count gap, Doing 58); S7 tests 261208-041221-bcd143; round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6). Blocked on lead: P3. Next: Next's first item.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,7 +22,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   cluster the record's shard count is the truth: `resolve_index_endpoints_impl` (manager.cc) builds the endpoints
   from the record (plain path for 1, `.__k` for k), for writes from the placement's record and for reads from the
   shard map's cached record (async: not `read_index`, which blocks a reactor). Next contributor's first step.
-- Job: 261208-PENDING (below).
+- Job: 261208-042603-22107a (build, cluster_route_*, process routing/single/three/placement, cluster_server_*,
+  async_check). No fails-without until the routing test passes.
 
 2026-12-08 (57c, contributor 58: R-P2b, the lead's ruling on P2).
 - Lead R-P2b: P2 (a). The schema lives in the root's index record, beside `_settings`. Test rows: (1) concurrent
@@ -2067,6 +2068,17 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 261120-104128-564b3a (75 min, no crash); ASan+UBSan 261120-095833-f98de7.
 
 ## Next
+
+- Routing, continued (contributor 58 stopped at its context budget, 2026-12-08):
+  1. Read job 261208-042603-22107a first: compile errors in the round 58 code are the first fix.
+  2. The shard count from the record in a cluster (Doing 58's gap): `resolve_index_endpoints_impl` builds the
+     endpoints from the record, async, for writes and reads; then cluster_process_routing should pass.
+  3. Fails-without: the routing test file at the fix against the binary at Xapiand:d3d7f3756 (`--ref fix=`), as
+     round 56 did.
+  4. R-P2b's schema record once P3 is answered (strata `namespace_record.attributes`): its lifecycle table first,
+     then the lead's four rows (concurrent field adds merge; no root call in steady state, measured once; every
+     node routes by the new schema; single node unchanged), then multi-shard routing (the doc's shard from the
+     record's schema) and R-P1's 503 goes.
 
 - Routing, B38 steps 3-4, for the next contributor (R-P1: must land in this quest before cluster does). The plan:
   1. Run the views' request as a relayed request: LocalWrites runs a `Relayed` request through
