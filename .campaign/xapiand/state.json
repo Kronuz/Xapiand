@@ -32142,15 +32142,14 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "",
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-08T07:44:49"
+      "updated": "2026-12-08T11:00:02"
     },
     "open-files-floor": {
       "accepted": {},
