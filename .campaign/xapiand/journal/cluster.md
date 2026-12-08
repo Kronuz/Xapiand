@@ -1,9 +1,48 @@
 # cluster: journal
 
-State: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
+State: working: kill-during-create durability step (round 55), iteration 261208-002957-2ef122 at Xapiand:d88d491d1. Also: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (55, durability: the lead's kill-during-create step).
+- Failure: suite 261207-223928-3e04c9 (code 15960319e), test_node test_a_kill_during_create_leaves_the_records_consistent,
+  "THE RECORDS DIFFER: 18 recorded, 17 on disk". Not load: rounds 51 and 52 failed it outside ctest too.
+- Cause: the root's record precedes the found. `DatabasePool::found` (src/database/pool.cc:1025, `record_index`)
+  records the index before `place_replica` writes the chain, marker and `put pending`, so a SIGKILL between them
+  leaves a record with no list entry and no files. Read from the round 53 run's kept directory
+  (slots/xapiand-cluster/build-ninja/node_names_crash_data): all 17 answered names on disk, every listed path's
+  `pending`+`live` pair in groups.replicas, none for the three in-flight names (crash/r0/t2, r1/t1/s, r2/t2), and no
+  directory for any of them; round 51's kept run (23 vs 21) has the same shape, one of them only a `group.tmp`.
+  Not round 53's pending order: no pending entry exists for the extra record.
+- Introduced by this quest, by design: aa268ea32 (B35) recorded after the directory ("a crash between the two leaves
+  an index the next start registers"), which is what the test checked; 2c3a3e71f (shard-group-host step 3, D5: a
+  found reads its record) moved the record first and left the check as it was. Master (f73f4b937) has neither root
+  records nor this case: its test is test_a_kill_during_create_leaves_the_names_consistent (name index vs the walk),
+  so "pre-existing on master" does not apply; no master job can run this case.
+- Decision from the design: start does nothing with a record that has no replica. D8 "nothing on disk creates a
+  record" and D5's not-chosen "founding when the record names a node with no marker" rule out both a start that
+  erases the record and one that founds from it; the caller's retry founds (join-leave.md crash rows). So the
+  check was wrong against the design, not the code.
+- Fix (Xapiand:d88d491d1): the random test holds every index on disk recorded, a record with nothing on disk never
+  answered and at most one per killed round, and the retried create of each answers and reads back ({"n":1}), after
+  which records equal the disk. The class, every kill point of a create: new
+  test_a_kill_at_each_create_step_is_resumed_by_its_retry kills a plain index and a 2-shard one (at shard 2) at each
+  step through `DatabasePool::create_step` (new seam: recorded, marker, pending, strata, row); the restart checks
+  each is recorded, on disk exactly from `strata` on (sharded: by shard 1), GET of the never-written doc 404, then
+  the retry answers 2xx, the doc reads back, both shards' `strata` exist, records equal the disk.
+  | Kill point | Start finds | Case |
+  |---|---|---|
+  | record | record, nothing | plain/recorded, sharded/recorded |
+  | marker (before `put pending`) | record, unlisted marker | plain/marker, sharded/marker |
+  | `put pending` (before `strata`) | record, pending, marker | plain/pending, sharded/pending |
+  | `strata` (before the engine's create) | record, pending, empty `strata` | plain/strata, sharded/strata |
+  | the row (before `put live`) | record, pending, row | plain/row, sharded/row |
+  Mutant create-resume-no-strata (harness/cluster/replica_list_mutants.sh): the retry over a listed marker never makes
+  `strata`. Docs: start-store.md (crash row for the record, test row), join-leave.md (found row and crash row in
+  C1's order), distributed-search.md (create rows).
+- departure_voters in the same suite: left as load (153206-e2f4ce, 20 of 20 alone); hunt note under Next.
+- Iteration 261208-002957-2ef122 (test_node kill_ x3 + async_check, no --for).
 
 2026-12-08 (54, security fix round): review .campaign/xapiand/reviews/cluster-security.md (CHANGES at 15960319e).
 - S1 (blocking): a member restarted after `node remove` linked the removed node (first-use trust under the
@@ -1833,6 +1872,10 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Hunt: cluster_server_departure_voters timed out under a host load of 14-17 in suite 261207-223928-3e04c9
+  (`refused unavailable: the root did not commit it`); alone it passed 20 of 20 (153206-e2f4ce). Its deadline under
+  load is a hunt, not a cause found.
+
 0. Done 2026-12-01 (25): `cold`, `cold_lagging` and the root gate; B28's pin (msg-7). Left of step (c): `leader_changes`
    with B29.
    B29 attributed and written up (Blocked on); when Detent's fix lands, pin it, register `leader_changes` (CMake
@@ -2268,6 +2311,9 @@ Not yet.
 
 ## Rulings I made
 
+- R95 (round 55): a create killed past the root's record leaves the record; start neither erases it nor founds
+  from it (D8, D5), and the create's retry founds the replica. test_node's kill-during-create check holds
+  records ⊇ disk, the extras unanswered and resumable, not records == disk at the restart.
 - R93 (round 48): the rebuild lives in replica_list.{h,cc} (`rebuild_replica_list`), the CLI in opts.cc beside
   `token` and `node`. A damaged marker or a second path naming a listed group is left out and printed; the rebuild
   still writes the list and exits 0 (one bad marker must not keep every other index unlisted).
