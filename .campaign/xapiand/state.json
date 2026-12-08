@@ -44003,7 +44003,60 @@
       "updated": "2026-11-08T13:25:27"
     },
     "strata-index-attributes": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-08T05:41:50",
+          "base": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
+          "blobs": {
+            "docs/mechanisms/root-records.md": "100644:8d602d476208db3722ece214b2749a63852f5c06",
+            "include/strata/placement/records.hh": "100644:813fdbcc73ab95846dd77b3d2644ac5fb10ba2a4",
+            "include/strata/placement/root.hh": "100644:7a7f6b9e0ea617db3e3307dafb91770ca74d8da5",
+            "test/placement/root_corpus/namespace-attributes": "100644:a8e32fa28e7223981a5f68a24f08137dcc4ace79",
+            "test/placement/root_group_test.cc": "100644:55c016ef3b85ff6e3d422d05acff71859a1d7a6d",
+            "test/placement/root_records_test.cc": "100644:1bbe243eedcd45303cccc3a90d1615f3056d9575"
+          },
+          "by": "review",
+          "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "criteria": "bc4b6cb5569376af",
+          "diffs": {
+            "": "30c72b8719f7a3fd",
+            "docs/mechanisms/root-records.md": "7125e4f327b047d7",
+            "include/strata/placement/records.hh": "faaa8268e4213813",
+            "include/strata/placement/root.hh": "8b0e962e52f259d8",
+            "test/placement/root_group_test.cc": "6ddeaa23144151ac",
+            "test/placement/root_records_test.cc": "dc5c1645dd396350"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "bash -c './build/placement_root_records_test && ./build/fuzz_placement_root_replay test/placement/root_corpus && ./build/placement_root_group_test 0'",
+                  "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261208-050834-fd7eb4",
+                  "level": "light",
+                  "seconds": 1.3,
+                  "state": "done",
+                  "what": "A1+A3 at 85c64fba: build all, then root_records_test, corpus replay (format-2 seed), root_group_test 0 (race, aba, interleaving, ceiling)"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "test/placement/root_corpus/namespace-attributes"
+            ],
+            "reason": "the corpus file is F4's regression seed (a format-2 record), no mechanism; the reviewer's appended re-check at strata:85c64fba approves the whole fix round (F1, F3-F5)"
+          },
+          "note": "",
+          "review": "51176e8342b4da5a907af0d515448967f0a74da1",
+          "reviewed": "e39d4223366c4952ca68673342a80891795b6f8c",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
       "branch": "quest/xapiand/strata-index-attributes",
@@ -44044,7 +44097,7 @@
       "risk": "high",
       "status": "review",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T05:09:37",
+      "updated": "2026-12-08T05:41:50",
       "worktree": "../strata-wt/xapiand/strata-index-attributes"
     },
     "strata-journal-behind": {
