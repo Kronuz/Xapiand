@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 53 at Xapiand:15960319e: C1 list format 2 and the found's overhead; evidence next: suite, mutants, C1 rows at head and master, the found split and clean-close A3's write-phase attribution).
+State: waiting on jobs 223928-3e04c9 (round 53 suite), 29 mutants 223937-0d148d..224140-e46b5b and q7 probe 224204-d538ed, C1 rows exclusive at head (224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5) and master (224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049 and 224319-40fd1f, A3 attribution 224342-756dad (after builds 224330-aa9cdc, 224334-e38df1, 224338-f84197); round 53 code at Xapiand:15960319e.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -63,6 +63,31 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
     same binary's kill_during_create passed in round 52's ctest suite, so the direct run's directory or ports
     differ; the round 53 suite is the evidence, and a ctest failure there gets its own probe.
 - msg-15 (consensus read-lease frame sizes): closed by the lead, no impact on Xapiand; nothing changed.
+- Evidence submitted at Xapiand:186fd8d0a (code 15960319e), all --for A15:
+  - Suite 223928-3e04c9 (full ctest).
+  - Mutants (--fails-without, slot xapiand-cluster): c1-leftover-kept 223937-0d148d, c1-leftover-engine 223941-3f6ffe,
+    c1-put-unwaited 223945-404479, c1-live-before-sync 223950-1e5596, c1-chain-unsynced 223954-959996,
+    c1-start-erases-lost 223958-21149f, c1-record-no-marker 224002-105f6d, c1-old-format-read 224007-c61d40,
+    c1-engine-dir-first 224011-2a1133, lt1-tombstone-first 224015-c15d97, lt1-erase-first 224020-63cbc3,
+    lt2-reads-markers 224024-77c4d0, lt2-walks 224028-1f0cb7, lt3-corruption-skipped 224032-4dea59,
+    lt4-skips-merge 224037-a5ebde, lt4-drops-tail 224042-273dde, c2-start-stops 224046-1de33d,
+    q8-rebuild-skips-dots 224051-8bed20, q8-cut-swap-starts 224055-735aed, jt1-next-read-as-removal 224100-d815d6,
+    jt3-leave-by-group 224105-7c1009, found-lagging-read 224110-92b629, found-any-group 224115-05bede,
+    d5-voters-ignored 224120-4b7daf, d5-founder-unkept 224125-ab6d2a, chunk-open-outlives-term 224130-b3afe9,
+    replicas-unserved 224135-a50afb, dup-clock-spans-leaders 224140-e46b5b. q7-start-walks 224204-d538ed is a probe
+    (the no-walk script prints no test FAIL line; exit 1 required). Not run: owner-batch-unheld (TSan build only),
+    dup-clock-reverted (a historic revert).
+  - C1 rows, exclusive, founds/s x3 runs; head in slot xapiand-cluster-bench, master f73f4b937 (src as e9cb1deb4's
+    but a test) in c1-split-master with the head's bench: plain x1 224223-12ff0c / 224229-400bdb, plain x64
+    224234-86cb68 / 224241-3115fd, full x1 224250-32b092 / 224256-a51dc5, full x64 224301-c217b5 / 224305-35d0fd.
+  - Found split at round 53 (probe refs/probes/c1-split-r53b, Xapiand:a93dce810: timers on the chain, the marker's
+    write, the waited put, `strata`, the syncs), strict: plain x1 224315-157049, full x1 224319-40fd1f.
+  - clean-close A3's write phase (70 indexes, one PUT ?commit each, plain mode as the daemon runs), cluster-only:
+    builds master f73f4b937 224330-aa9cdc, round 51 568c2a474 (what clean-close merged) 224338-f84197, round 53
+    head plus `unwaited` (c1-put-unwaited) and `nodur` (that and c1-chain-unsynced) 224334-e38df1; timing 5 rounds
+    interleaved, strict, 224342-756dad. Scripts ~/.scratch/xapiand/cluster-r53-evidence/a3_{build.sh,writes.py}.
+    head - unwaited is the waited put's share; head - nodur the found's durability; master - r51 clean-close's
+    2.1x without clean-close.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
 - Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
