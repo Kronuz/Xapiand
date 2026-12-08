@@ -149,7 +149,7 @@ The lead's questions:
    (`repair.hh:75`), and `set_rf` keeps the shards. If a group did change, the replace would be
    refused once, naming the new stamp in `current`, and its retry would apply. That loops only
    while repairs keep landing, the same as any version bump. `replace_namespace` still copies the
-   current attributes (`root.hh:319`), so nothing is lost. Nit F7: `replace_namespace` does not
+   current attributes (`root.hh:320`), so nothing is lost. Nit F7: `replace_namespace` does not
    refuse a changed group id, and the doc's uniqueness argument ("repair changes a shard's
    members, never its group") relies on that. Refusing a group change there would make the
    argument hold by construction, not by its callers' discipline.
@@ -165,4 +165,4 @@ New notes (non-blocking):
 | ID | Blocking | Kind | Finding | Evidence | Fix |
 |---|---|---|---|---|---|
 | F6 | no | nit | The stamp's group is checked at prepare only. It is safe under the writer's prepare-order placement (burst test), but a raw `propose` out of prepare order could apply a replace to an older incarnation at the same version. | `root.hh:337`, `:344`; `root_group_test.cc` burst case | Keep, as the doc states it; or monotonic versions across a delete, if ever wanted. |
-| F7 | no | nit | `replace_namespace` accepts a record whose shards carry other group ids, which the stamp's uniqueness argument assumes never happens. | `root.hh:306-326` | Refuse `invalid` when `next`'s group ids differ from `cur`'s, with a test. |
+| F7 | no | nit | `replace_namespace` accepts a record whose shards carry other group ids, which the stamp's uniqueness argument assumes never happens. | `root.hh:311-331` | Refuse `invalid` when `next`'s group ids differ from `cur`'s, with a test. |
