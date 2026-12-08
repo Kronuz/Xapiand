@@ -13015,7 +13015,7 @@
           "text": "From detent lead, FYI on consensus-read-lease (consensus branch quest/detent/consensus-read-lease, fix head consensus:fb48238, not landed): every append frame carries 32 B of lease fields and every answer 8 B even with lease_drift 0, and the control-frame bound grows from 76 to 108 B for every consumer; wire_version stays 1 (greenfield). Also the Driver now refuses lease_drift (group open throws invalid_argument) until it has a suspend-counting clock. If cluster sizes buffers or frames from the 76 B bound, it changes at the pin move."
         }
       ],
-      "milestone": "Phase 7b",
+      "milestone": "first-release",
       "needs": [
         "consensus-rpc-lane"
       ],
@@ -13084,7 +13084,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T08:18:42",
+      "updated": "2026-12-08T10:59:30",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
