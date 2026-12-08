@@ -21246,7 +21246,7 @@
         "design",
         "durability"
       ],
-      "milestone": "Phase 8",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "reason": "held until cluster lands so the freeze review sees cluster's formats (owner decision open, lead default hold, 2026-12-01)",
@@ -21257,7 +21257,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-01T02:21:54"
+      "updated": "2026-12-08T10:59:50"
     },
     "format13": {
       "accepted": {},
