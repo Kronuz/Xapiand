@@ -20,18 +20,21 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-# test_clean_close_t10.sh: clean-close's A3. gate7c_rows.sh's ROW (default t10_lua: harness/lua_bounds.py, about 70
-# indexes x 5 shards on a Release build, LTO off) RUNS times, with one PUT whose body takes 25 s in flight 1 s before
-# the SIGTERM, the stop held to D16's bound (45 s for requests in flight + 35 s) and exit 0. Each run prints the stop's
-# phases from the node's log (milliseconds): Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the
-# log's last line. BASE=<checkout> interleaves a run of that checkout's build before each of this one's (an A/B; only
+# test_clean_close_t10.sh: clean-close's A3 on a Release build (LTO off), RUNS times. SCENARIO=stop (the default) is
+# tests/test_clean_close_stop.py: t10's shape (70 indexes x 5 shards, all clean) with no workload, so a run takes
+# about a minute; SCENARIO=t10 is gate7c_rows.sh's ROW (default t10_lua: harness/lua_bounds.py and its flood, which
+# heats the host for half an hour). Both send one PUT whose body takes 25 s in flight 1 s before the SIGTERM, hold
+# the stop to D16's bound (45 s for requests in flight + 35 s) and exit 0, and print the stop's phases from the
+# node's log: Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the log's last line. BASE=<checkout> interleaves a run of that checkout's build before each of this one's (an A/B; only
 # this checkout's failures count); FIRST=after runs this one's first in each pair. BUILD_ONLY=1 builds and exits, so a light job builds and a strict one times.
-# HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per run and restored. Exits 1 when a run fails.
+# HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per t10 run and restored. Exits 1 when a run
+# fails. With BASE, the scenario is this checkout's for both builds.
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 BASE=${BASE:+$(cd "$BASE" && pwd)}
 RUNS=${RUNS:-6}
 ROW=${ROW:-t10_lua}
+SCENARIO=${SCENARIO:-stop}
 build() {   # build DIR: its Release xapiand, unless built
 	[ -x "$1/build-release/bin/xapiand" ] && ninja -C "$1/build-release" -n xapiand 2>/dev/null | grep -q "no work to do" && return 0
 	cmake -G Ninja -S "$1" -B "$1/build-release" -DFETCHCONTENT_BASE_DIR="$1/.deps" -DCMAKE_BUILD_TYPE=Release -DLTO=OFF > "$1/cmake-release.log" 2>&1 \
@@ -111,6 +114,13 @@ for _ in $(seq "${HOGS:-0}"); do nice -n 10 yes > /dev/null & pids="$pids $!"; d
 trap 'kill $pids 2>/dev/null' EXIT
 run() {   # run DIR LABEL: one run of DIR's build and harness; nonzero when it failed
 	local out="$HERE/t10-run" rc=0
+	if [ "$SCENARIO" = stop ]; then
+		python3 "$HERE/tests/test_clean_close_stop.py" "$1/build-release/bin/xapiand" > "$out.txt" 2>&1 || rc=1
+		echo "== $2 at $(git -C "$1" rev-parse --short=9 HEAD):"
+		grep -E "A3 |graceful stop|FAIL|Traceback|node " "$out.txt"
+		rm -f -- "$out.txt"
+		return $rc
+	fi
 	rm -rf -- "$out" && patch_harness "$1" || return 126
 	(cd "$1" && GATE7C_ROWS=$ROW harness/gate7c_rows.sh "$1/build-release/bin/xapiand" "$1/build-release/bin/xapiand" "$out") > "$out.txt" 2>&1 || rc=1
 	git -C "$1" checkout -- harness/lua_bounds.py
@@ -126,6 +136,7 @@ for i in $(seq "$RUNS"); do
 	[ -n "$BASE" ] && { run "$BASE" "before, run $i" || fb=$((fb + 1)); }
 	[ "${FIRST:-before}" = after ] || { run "$HERE" "after, run $i" || f=$((f + 1)); }
 done
+[ "$SCENARIO" = stop ] && ROW=stop
 [ -n "$BASE" ] && echo "$ROW before at $(git -C "$BASE" rev-parse --short=9 HEAD): failed $fb of $RUNS"
 echo "$ROW at $(git -C "$HERE" rev-parse --short=9 HEAD): failed $f of $RUNS"
 [ "$f" -eq 0 ]
