@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review: A1-A3 evidence passed (Evidence table); the lead's to review and land after cluster
+State: ready for review: A3's driver runs t10_lua_asan (VARIANT=asan) at HEAD; code unchanged since Xapiand:7a88800e2
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,15 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+000000000. Lead (mid-task, no id: A3's row without a stop-time win; run t10 as the arm64-flakes job defines it, 6
+   strict at the head and 1 at d44135cf6; p99 numbers if it fails at both): A3's row rewritten with the numbers.
+   The arm64-flakes job (261201-050414-3269e2) runs gate7c_rows.sh's t10_lua_asan row on an ASan+UBSan build with the
+   in-flight PUT; its flood p99 limit is --max-flood-p99-ms 5000, not t10_lua's computed limit (58.9 ms), which is
+   the row the flood pairs ran. The driver runs it as VARIANT=asan SCENARIO=t10 (Xapiand:<this commit>). Jobs below.
+   CI at f5e72e6a7 failed cluster_server_clusters (test_cluster_node.cc:1418-1419, members()) in all three unit
+   jobs and cluster_rpc_methods_replicas under TSan (a data race); cluster's own CI at 0011827ab (after the merged
+   3fa467bb2) fails the same two: pre-existing, cluster's.
 
 00000000. Lead (mid-task, no id: pairs 3-4 throttled too, 4 of 4; t10's flood heats the host; time a short scenario,
    5 alternating strict pairs, medians and spread; the throttled pairs are context): cancelled pairs 5-6 and the
@@ -312,7 +321,7 @@ Nothing.
 |---|---|
 | A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
 | A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f against Xapiand:d44135cf6 (master's src), Release, all exit 0, 5 of 5 at each commit. Medians (range): Stop 3 0.224 (0.213-0.309) -> 0.041 (0.035-0.046) s; Stop 3 to the last line 0.224 -> 0.183 (0.157-0.282) s; PUT answer to exit 1.948 (1.856-1.975) -> 1.994 (1.987-2.118) s; graceful stop 26.0-26.2 s both (24 s is the PUT's body). Probe 261207-163717-0dad01 (light, loaded): Stop 3 14.06 s before, 0.45 s + Stop 4 4.78 s after. Context, not evidence: four throttled t10 pairs agree. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
+| A3 | Stop scenario, strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f against Xapiand:d44135cf6 (master's src), Release, all exit 0 at both commits. The stop is not faster: the PUT's answer to exit is 1.948 s median (1.856-1.975) before and 1.994 s (1.987-2.118) after, about 0.04 s slower at median and higher in all five pairs. The close work shrinks: Stop 3 0.224 s (0.213-0.309) before against Stop 3 0.041 (0.035-0.046) + Stop 4 0.144 (0.114-0.241) s after. Graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes defines it (t10_lua_asan): pending, see Next. Context, not evidence: four throttled t10_lua pairs agree. t10_lua's light-GET p99 check fails at both commits: pre-existing |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
