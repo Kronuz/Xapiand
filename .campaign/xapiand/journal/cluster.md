@@ -1,9 +1,56 @@
 # cluster: journal
 
-State: waiting on jobs (round 67b chain at Xapiand:8f20aec7d, after iteration 261208-131704-b71eae): build 261208-131729-c851b5; routing 261208-131733-04d132; placement 261208-131737-b35b40; S7 261208-131741-37e996; ready_term 261208-131745-842b7b; schema 261208-131748-9d8175; mutant record-bypassed 261208-131751-2a18b9; mutant conflict-as-applied 261208-131754-fc0584; mutant stale-base-kept 261208-131757-ac0d4c; mutant key-without-group 261208-131800-fb740f; mutant schemas-unmoved 261208-131803-019739; mutant default-link-moved 261208-131806-4e6c43; mutant count-only-warned 261208-131810-bad731; mutant shards-read-twice 261208-131813-566ad1; mutant put-replaces-record 261208-131817-5f5ac1; mutant ready-point-once 261208-131821-db7d2b; mutant lt4-drops-tail 261208-131825-967d9e; mutant c2-start-stops 261208-131828-f0c43e; mutant t5-root-at-1 261208-131832-f264c2; mutant t6-node-owned-host 261208-131835-bd0bbd; measure 261208-131839-ac3fc5.
+State: iterating round 68 (contributor 67): probe 261208-144124-2962ca (routing x8 -vvv at round 67b's code), iteration 261208-144126-12512a at Xapiand:8982c2e58; ready_term blocked on lead (Blocked on, round 68).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (68, contributor 67: the four round-67b failures).
+- Round 67b's chain at Xapiand:8f20aec7d, mutants checked by log: FAIL lines in key-without-group fb740f,
+  schemas-unmoved 019739 (6 FAILs), default-link-moved 4e6c43, count-only-warned bad731, shards-read-twice 566ad1,
+  put-replaces-record 5f5ac1, lt4-drops-tail 967d9e, c2-start-stops f0c43e (and record-bypassed 2a18b9,
+  conflict-as-applied fc0584, stale-base-kept ac0d4c per the lead). Not killed: ready-point-once db7d2b (a
+  ConnectionRefused traceback at round 1, no FAIL line): rerun in the chain. t5, t6, measure still queued.
+- (1) S7 / async_check (261208-131741-37e996), Xapiand:9fc9dc0e2. The grow is a task: `SchemaMoves::run` puts the
+  move on the pool's loop (a detached task the shutdown drains before the pool goes); `hold()` awaits the drain of
+  the saves in flight (the last save ending while holding requests the hold's sleep token, a heap cancel_source
+  owned by whoever exchanges it out; bound DB_TIMEOUT + 5 s); `attributes()` awaits `metadata_attributes`;
+  `ShardMap::paths` (new, async, nullopt on no answer; `indexes` uses it) replaces the blocking `index_paths`; the
+  port opens on the socket's thread when the task ends (`grown`), and token creates during it join its answer
+  (`growing`, socket-thread only). No mutex: `schema_moves` is atomic. `blocking()` returns to membership_root.cc
+  (its only user; its row stays 3). SchemasLRU: round 66 added three lock sites (27 -> 30, the record cache): named
+  `record_lk` with their own row (O(1) LRU sections, no await under them). The hold's awaited sleep has a row
+  (holds no thread). Local async_check: 0 unclassified, no errors, no shrunk rows. Mutant schemas-unmoved now turns
+  each record's replace off (`if (true)` on the equal-attributes skip): rerun in the chain.
+- (2) ready_term (261208-131745-842b7b): the four 504s are `aborted` (lane `connection_aborted`: the call was queued
+  on the connection to the stopped leader when the node-pair detector ended it). None applied: ids 1-9, one per
+  201. R cannot tell "before acceptance" from "after" for an aborted call (no message from T can say "not
+  proposed"; one lost with the connection looks the same), so the code stays 504; routed-write.md's table names
+  the rows (Xapiand:b4695560d). Blocked on the lead (Blocked on, round 68).
+- (3) routing node5 (261208-131733-04d132), Xapiand:ebca823dd. Cause (code and the job's logs; -vvv probe
+  261208-144124-2962ca at the old code to confirm): node5 is in no group with node1, so no Control link end reports
+  it; reachability relied on node5's standing leaving up, but `Membership::missed` already forgets the leader and
+  asks the next member, which names the new root leader in a keepalive or two, so node5's standing never left up
+  (its log: no change for 23 s) and, had it, the hook named leader 0. node5 kept node1 reachable and both reads
+  waited the forward's 30 s deadline ("Request took too long! ~30002ms"). Fix: `on_leader_asked(leader, answered)`
+  on every keepalive to the root leader: a miss makes it unreachable, an answer reachable; the standing no longer
+  feeds the router. Row `cluster_server_reachable` (node1 alone hosts the root; nodes 2, 3 in no group with it: 1
+  unreachable within 3 s of its stop, reachable within 5 s of its restart); without the fix nothing marks it.
+- (4) placement test_pool (261208-131737-b35b40), Xapiand:8982c2e58. Probes: head 261208-142907-c523f1 29 of 40
+  runs failed (`high >= 2`, four lanes); master's merge base 261208-142915-896e35 0 of 40. The branch's
+  `read_caught_up` (801ca9018) sampled the lead before the read and counted a lone voter's election finishing
+  under it as a moved lead: the open skipped its ready point, id counter 0. Fix: read again in the term it leads
+  (at most 3 reads); `ready_at` clears its outputs. `harness/cluster/loaded.sh` runs a case in lanes; mutant
+  ready-read-once.
+- Next: read 2962ca's node5 log (the route's target, no gone report); 12512a must pass (test_node, test_pool +
+  loaded 4x10, cluster_server_* incl. reachable, grown_schema, single/three/saved_removed, shard_map, async_check,
+  routing x4 -vvv); then the lead's crash loop and the chain (build; routing verbose; placement; S7; ready_term
+  once unblocked; schema rows; mutants ready-point-once, schemas-unmoved, ready-read-once, t5, t6 with FAIL lines;
+  reachable's fails-without as a mutant job).
+- Rulings I made (68): the move runs on the pool's loop, not the root's chore (the shutdown drains pool tasks;
+  nothing drains a chore's); the blocking runner goes back to its one user instead of keeping blocking.h; the
+  record cache's lock sites are named to get their row; a keepalive miss (one interval) marks the root leader
+  unreachable (cheap: a redirect is still followed and the next answer restores it).
 
 2026-12-08 (67b, contributor 66: the schema record's lost fields, the index views at a non-holder, routing).
 - (1) Cause of the lost fields, attribution 261208-122259-e94429 at Xapiand:ac8ebe08a (round 66 alone): the same 9
@@ -2573,6 +2620,20 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- Round 68 (contributor 67), ready_term's 504s: the lead's rule (503 before the leader accepted, 504 only after)
+  needs R to know which, and an aborted forward cannot tell it (routed-write.md, "What R knows of an aborted
+  forward"). Options:
+  (a) Keep 504 for `aborted` (unknown outcome, rpc-lane D4 rule 6) and make the test tell the cases apart by
+      value: every non-2xx is 503+Retry-After, a client timeout, or 504 `aborted`, and no 504 applied twice or
+      took an id (ids one per 201, unique, increasing). Lands now.
+  (b) Make the outcome knowable from the group: each routed write carries an id (R's node, a sequence) kept in its
+      entry and in a bounded per-shard table of recent ids and answers; on `aborted` R sends the same id to the
+      next replica, whose leader after its ready point answers the stored result if the id applied, else proposes
+      (an entry absent from the new leader's log never commits). The 504s become 201s; exactly-once across
+      failover. A new mechanism: lifecycle table and design check first; about a round.
+  Recommendation: (a) for this landing, (b) as its own quest.
+
 
 - Answered 2026-12-08 (lead): both tables approved. Path invalidation with three conditions, owed with its code:
   (1) CHANGES=4,096 and PATHS=256 each named by its mechanism in the doc (the keepalive frame's size, the ring's
