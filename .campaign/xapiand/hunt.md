@@ -664,3 +664,21 @@ quest fixes them (2 of 5 on 11-20).
 - strata test harness, non-blocking (strata-close-mode follow-up review F5-F7): `on_loop` drops the exception's type
   when it rethrows (group_close_mode_test.cc:236); lifetime_test reads `error` before loading `done` on failing runs
   (lifetime_test.cc:212/232/238/283); an exception thrown by `run` itself is lost. (lead, 2026-12-07)
+- A graceful stop spends about 1.7 s of its ~2 s after the last request waiting, at master too (clean-close's probe
+  261208-031003-a25017: 3 Release pairs, d44135cf6 + notices against clean-close's head + notices; its hold ended at
+  the CPU speed limit, so diagnosis, not evidence). 1. The tick wait, 0.91-0.94 s at both: the control loop sees
+  `http_clients == 0` only on the 5 s shutdown retry (`shutdown_retry`, src/manager.cc shutdown_impl), so the loop
+  ends at the next tick after the last request, 0-5 s later (0.93 s here only by the PUT's timing). Suspect: wake
+  the loop (`shutdown_checks`, or `break_loop()`) when the last HTTP client ends (src/server/search_views.cc,
+  `http_clients.fetch_sub`). 2. The log's finish, 0.77-0.79 s before and 0.79-0.83 s at the head: from "main ends"
+  (a notice just before `Logging::finish(); Logging::join();` in main.cc) to a stderr stamp just after them; the
+  process is reaped 3-6 ms later, so destructors and the exit cost nothing. In all six runs main returns 1.00-1.02 s
+  after Stop 1 (Stop 3 is 12 ms later), whatever the work in between (0.23 s before, 0.31 s after). Suspect: the
+  1 s "taking too long" deferred lines armed at Stop 1 and Stop 3 (`L_MANAGER_TIMED(1s, ...)`, src/manager.cc join)
+  are cleared at their scope's end, yet `Logging::finish()` (logger.cc:1510, up to 10 passes of 100 ms) waits until
+  they come due. Prove it with a stamp around `finish()` and the lines' due times; fix it in logger (a cleared
+  deferred line is not due work) if so. Until then every stop shorter than 1 s after Stop 1 takes 1 s. (lead,
+  2026-12-08)
+- cluster's `cluster::Server::stop()` takes 0.12-0.14 s at join's start, before Stop 1 (none at master, which has no
+  cluster side; probe 261208-031003-a25017): the control socket's thread join and the cluster node's stop
+  (src/cluster/server.cc:579). Find which wait it is and whether a wake ends it. Cluster's. (clean-close, 2026-12-08)

@@ -312,19 +312,39 @@ a second or two under load; A3 gives the number at the head once the parts land.
 `tests/test_clean_close_stop.py` is t10's shape without its workload: 70 indexes of 5 shards, one committed
 document each (one shard written, four never), all clean at the stop, and a PUT whose body takes 25 s, SIGTERM
 1 s into it. Five strict before/after pairs on one host, alternating order, Release (LTO off); before is master's
-source (Xapiand:d44135cf6), after is the quest's head (Xapiand:ef987574f). Medians and ranges, seconds:
+source (Xapiand:d44135cf6), after is the quest's head (Xapiand:25a342d42). Medians and ranges, seconds:
 
 | Phase | Before | After |
 |---|---|---|
-| Stop 3 (the indexes' closes) | 0.224 (0.213-0.309) | 0.041 (0.035-0.046) |
-| Stop 4 (`commit_closes`, the loops' end) to the log's last line | none | 0.144 (0.114-0.241) |
-| Stop 3 to the log's last line | 0.224 (0.213-0.309) | 0.183 (0.157-0.282) |
-| The PUT's answer to the process's exit | 1.948 (1.856-1.975) | 1.994 (1.987-2.118) |
+| Stop 3 (the indexes' closes) | 0.213 (0.210-0.222) | 0.039 (0.037-0.042) |
+| Stop 4 (`commit_closes`, the loops' end) to the log's last line | none | 0.114 (0.111-0.116) |
+| The PUT's answer to the process's exit | 1.896 (1.887-1.905) | 2.010 (2.002-2.024) |
 
-Every run exits 0 about 26 s after the SIGTERM, 24 s of it the PUT's own body. The closes are 5.5× faster, and
-Stop 3 with Stop 4 is 18% shorter, but the stop's wall time does not move: about 1.75 s of the 2 s after the PUT's
-answer is outside the logged phases (before Stop 1 and after the last line), in both builds. Under load the close
-is what grows: one light run beside other jobs measured Stop 3 at 14.1 s before and 0.45 s after (Stop 4 4.8 s).
+Every run exits 0 about 26 s after the SIGTERM, 24 s of it the PUT's own body. t10 itself (t10_lua_asan, as
+arm64-flakes runs it) exits 0 in 26.3-26.8 s at the head, 6 of 6, with Stop 3 at 0.067-0.131 s and Stop 4 at
+0.143-0.366 s, against 27.5 s and a 1.387 s Stop 3 at master's source.
+
+### The stop's cost model
+
+A graceful stop after its last request is four spans. One instrumented probe (3 pairs, notices at each step, the
+driver's PUT answer and exit on the same clock; diagnosis, not timing evidence: its hold ended at the CPU speed
+limit) places them, seconds after the PUT's answer:
+
+| Span | Before | After | What it is |
+|---|---|---|---|
+| The PUT's answer to the control loop's end | 0.93-0.94 | 0.91-0.94 | the 5 s shutdown retry's next tick: the loop sees no HTTP client only then (0-5 s) |
+| The loop's end to Stop 1 | 0.010-0.011 | 0.133-0.151 | the cluster side's stop, 0.12-0.14 s (cluster's), and the control drain |
+| Stop 1 to Stop 3 | 0.012 | 0.012-0.013 | the HTTP service and the autocommits |
+| Stop 3 to the end of `join()` | 0.218-0.235 | 0.160-0.216 | the closes, Stop 4's table commit and the loops' end (this quest) |
+| `join()`'s end to main's return | 0.77-0.79 | 0.79-0.83 | the log's finish and join |
+| Main's return to the exit | 0.003-0.004 | 0.004-0.006 | destructors and the exit |
+
+The exit lands 1.00-1.02 s after Stop 1 in every run, whatever Stop 3 and Stop 4 took: the log's finish waits that
+long (suspected: the cleared 1 s "taking too long" lines armed at Stop 1 and Stop 3 still come due). So the
+quest's shorter closes do not show in the wall time here, and the 0.11 s the head adds is the cluster side's stop
+before Stop 1, not the closes. The close's own cost is what grows with clean shards under load (t10's Stop 3,
+1.387 s at master's source against 0.067-0.131 s at the head). The tick wait and the log's finish are master's, the
+cluster stop is cluster's: hunt rows, not this quest's.
 
 ## Files each repository changes
 

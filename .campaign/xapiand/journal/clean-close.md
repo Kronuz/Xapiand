@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs: stop-gap probe 261208-031003-a25017 (refs/probes/clean-close-gap-head vs -base, strict). A1-A4 evidence complete at Xapiand:25a342d42 (code = 36871b732); CI fails three cluster tests (Findings)
+State: idle: A1-A4 met at Xapiand:25a342d42 (code = 36871b732); the stop gap is diagnosed (cluster's stop, not clean-close's; probe 261208-031003-a25017). Lands after cluster; CI fails three cluster tests (Findings)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,19 @@ Takeover (2026-12-08, after the previous contributor's context limit), the lead'
    (Xapiand:aa9551197, d44135cf6 plus the same notices), 3 pairs, slot xapiand-clean-close-stop. Its "A3 timeline"
    lines place every step from the SIGTERM to the exit on one clock, zero at the PUT's answer.
 3. CI at Xapiand:edddd2b45 (25a342d42 changes only this journal): three failures, all cluster's (Findings).
+
+Lead (mid-task, no id, 2026-12-08: probe a25017 exit 124; settle clean-close's 0.1 s, hunt rows, cost model in A4):
+- The exit 124 is quiet's CPU speed limit (68% at 03:52:07), printed as the log's last line; all 3 pairs ran (the
+  command exited 0), so its timelines are diagnosis, not evidence.
+- Correction to the reading: the growth is not in Stop 4. Stop 3 to `join()`'s end is 0.218-0.235 s before and
+  0.160-0.216 s after (shorter). The head's 0.12-0.14 s is `cluster_server->stop()` at join's start, before Stop 1
+  ("join begins" to "the cluster side stopped": 0.000 before, 0.122-0.140 after): cluster's, not removable here.
+- Correction: "main ends" to "main returns" is `Logging::finish()` and `Logging::join()` (the stderr stamp is after
+  them); destructors and the exit take 3-6 ms. Main returns 1.00-1.02 s after Stop 1 in all six runs, whatever the
+  work in between, so the closes' gain is hidden under that floor (suspect: the cleared 1 s L_MANAGER_TIMED lines
+  at Stop 1 and Stop 3 still come due in the log's finish).
+- Nothing for clean-close to fix. Hunt rows (.campaign/xapiand/hunt.md): the tick wait and the log's finish
+  (master's), and cluster's `Server::stop()`. The A4 note's "The stop's cost model" has the spans.
 
 Handoff (2026-12-07 ~22:05, context): one step left, the A3 evidence. Read the jobs below, fill the A3 row, report.
 - Lead (mid-task, no id: the host froze 18:15-21:55; jobs timed out in that window are void; resequence A3 so the t10
@@ -325,8 +338,10 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   (2.02-2.80) at master's source, 2.1× slower, in every pair. clean-close changes only the close path; the head also
   carries cluster's B51 pin move (strata 7c6f95e2's set) and branch, so this is cluster's or the pins' until a
   cluster-only build says otherwise. Not attributed; for the lead.
-- About 1.75 s of the stop, PUT answer to exit, is outside the logged phases in both builds: a candidate for the
-  next stop cost, not clean-close's.
+- The stop after its last request (probe 261208-031003-a25017): 0.93 s the 5 s shutdown retry's tick wait, 0.12-0.14 s
+  cluster's `Server::stop()` (head only), 0.16-0.24 s the closes and Stop 4, then the log's finish, which ends 1.00-1.02 s
+  after Stop 1 at both commits. The head's extra 0.11 s is cluster's stop; the tick and the log's finish are master's.
+  Hunt rows, not this quest's.
 
 t10 at its scale (jobs 261201-074811-e85666, -074814-c701ec, -074817-029df5, -074819-ea4a66; all quiet-invalid,
 CPU speed limit): Stop 3's span = Σclose / 8 within 1 s. Under 8 busy loops the close's checkpoint loop is 79-81%
