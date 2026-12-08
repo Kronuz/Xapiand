@@ -1,9 +1,22 @@
 # cluster: journal
 
-State: waiting on jobs: S1+S7 at Xapiand:62fc4fde7 (code 91e05a409): one rerun call: S1 process tests 261208-024949-9f6ec2, mutants s1-start-unremoved 261208-024950-6cb91a and s1-apply-known-only 261208-024950-e0c680, reviewer probe run.sh 261208-024951-b2a520; new: S7 tests 261208-024956-090d00 (--for A12), mutant s7-serves-saved 261208-025002-f1ee7f (--fails-without --for A12). Round 55 (code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: round 55c (test fix Xapiand:6de5a5dd4); S1+S7 jobs at Xapiand:62fc4fde7 unchanged (261208-024949-9f6ec2, 024950-6cb91a, 024950-e0c680, 024951-b2a520, 024956-090d00, 025002-f1ee7f). Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (55c, contributor 57: round 55's iteration 261208-002957-2ef122 failed at d88d491d1).
+- Cause, in the test: create_step_name named each index after its step, so the `strata` case created
+  `steps/plain/strata` and `steps/sharded/strata/s`. DatabasePool::open refuses a path with a `strata` segment past
+  its first (index_path::reserved, src/database/pool.cc:771) on the create miss, before found(): the create answered
+  400, no create step ran, the kill never fired, and the retry got the same 400. The create path is not at fault;
+  the other four steps passed in all three runs.
+- Fix (Xapiand:6de5a5dd4, tests/test_node.cc): names are `steps/plain/at_<step>` and `steps/sharded/at_<step>/s`.
+  Every segment is legal: `steps`, `plain`/`sharded`, `at_recorded|marker|pending|strata|row`, `s` (reserved only
+  `strata` past the first segment; `.__2` is the shard the create makes).
+- async_check at d88d491d1 flagged identity.cc 36/33 and identity.h 15/13: the S7 commit (Xapiand:91e05a409) added
+  their rows (allowlist lines 85-89). At 6de5a5dd4, `harness/async_check.sh --strict --owed` exits 0 (static check,
+  run locally with the home checkout's .deps/strata-src): 520 hits, owed 0, unclassified 0.
 
 2026-12-08 (56, security re-check at d4cc5cb14: S1 closes, S7 blocks; .campaign/xapiand/reviews/cluster-security.md "Re-check").
 - S7 cause: Membership seeded `retired_` from the saved `removed` file (membership_node.cc:100 at d4cc5cb14) and served
