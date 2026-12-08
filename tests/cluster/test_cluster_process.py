@@ -1370,10 +1370,12 @@ def test_removed(binary: str, root: Path) -> None:
         # node4 restarts alone: no root answers, so only its saved state can refuse node5.
         for p in (one, two, three, four):
             check(p.stop() == 0, f"{p.name} stops on SIGTERM")
-        mark = len(four.text())
         four = start("node4", None, four.http)
-        listening = f"listening on TCP 127.0.0.1:{ports['node4']} (TLS)"
-        check(until(lambda: listening in four.text()[mark:], 30.0), "node4 alone listens on its cluster port")
+        # Alone it is never admitted, so its log never says "listening" (that follows admission): the socket does.
+        check(
+            until(lambda: ports["node4"] in sockets(four.process.pid)[0], 30.0),
+            "node4 alone listens on its cluster port",
+        )
         r = dial_as(ports["node4"], state3, id3, cluster)
         check(r == "hello", f"control: a member's identity (node3's) gets a hello from node4 alone ({r})")
         r = dial_as(ports["node4"], state5, id5, cluster)
