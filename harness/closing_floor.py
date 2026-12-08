@@ -25,6 +25,7 @@ import platform
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -130,7 +131,7 @@ def run(args: argparse.Namespace) -> int:
     bins = {arm: arm_bin(args, out, arm) for arm in ARMS}
     for k in rounds_of(args.rounds):
         (out / f"host-{corpus}-r{k}.json").write_text(json.dumps(host(), indent=2) + "\n")
-        order = ARMS if k % 2 else ARMS[::-1]
+        order = [a for a in (ARMS if k % 2 else ARMS[::-1]) if a in args.arms.split(",")]
         for arm in order:
             dest = out / corpus / arm
             dest.mkdir(parents=True, exist_ok=True)
@@ -148,18 +149,26 @@ def run(args: argparse.Namespace) -> int:
                 "--clients", str(args.clients),
                 "--batch-docs", str(args.batch_docs),
                 "--queries", str(q_path),
-                "--latency",
+                *(["--latency"] if args.runs else []),
                 "--runs", str(args.runs),
                 "--duration", "0",
                 "--bin", bins[arm],
                 "--workdir", str(out / "work" / f"{corpus}-{arm}"),
                 "--cpus", str(args.cpus),
                 "--shards", "1",
+                *(["--keep"] if args.keep else []),
             ]  # fmt: skip
             log(f"round {k} {corpus} {arm}")
             t0 = time.monotonic()
+            prof = None
+            if args.profile:
+                datadir = str(out / "work" / f"{corpus}-{arm}" / "data")
+                prof = threading.Thread(target=profile, args=(datadir, args, dest / f"r{k}.sample.txt"), daemon=True)
+                prof.start()
             with open(dest / f"r{k}.log", "w") as fh:
                 rc = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, check=False).returncode
+            if prof is not None:
+                prof.join(timeout=30)
             log(f"round {k} {corpus} {arm}: exit {rc} in {time.monotonic() - t0:.1f} s")
             if rc != 0:
                 print((dest / f"r{k}.log").read_text()[-3000:], file=sys.stderr)
@@ -169,6 +178,24 @@ def run(args: argparse.Namespace) -> int:
             if rc != 0:
                 return rc
     return 0
+
+
+def profile(datadir: str, args: argparse.Namespace, dest: Path) -> None:
+    """macOS `sample` of the server (the process whose command line names `datadir`) for `--profile` seconds, from
+    `--profile-delay` seconds after it starts."""
+    end = time.monotonic() + 120
+    pid = ""
+    while not pid and time.monotonic() < end:
+        found = subprocess.run(["pgrep", "-f", f"-D {datadir}"], capture_output=True, text=True, check=False)
+        pid = found.stdout.split()[0] if found.stdout.split() else ""
+        time.sleep(0.05)
+    if not pid:
+        log(f"profile: no server on {datadir}")
+        return
+    time.sleep(args.profile_delay)
+    argv = ["sample", pid, str(args.profile), "1", "-mayDie", "-file", str(dest)]
+    rc = subprocess.run(argv, capture_output=True, check=False).returncode
+    log(f"profile: sample {pid} for {args.profile} s: exit {rc}, {dest}")
 
 
 def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int) -> int:
@@ -247,8 +274,9 @@ def report(args: argparse.Namespace) -> int:
         for arm in ARMS:
             for f in sorted((out / corpus / arm).glob("r*.json")):
                 k = int(f.stem[1:])
-                if wanted is None or k in wanted:
-                    per[arm][k] = metrics(json.loads(f.read_text()))
+                doc = json.loads(f.read_text())
+                if "index_phase" in doc and (wanted is None or k in wanted):  # a --keep run is a profile, not a round
+                    per[arm][k] = metrics(doc)
         common = sorted(set(per["S"]) & set(per["X"]))
         if not common:
             continue
@@ -300,6 +328,10 @@ def main() -> int:
     rn.add_argument("--batch-docs", type=int, default=1000)
     rn.add_argument("--port", type=int, default=18990)
     rn.add_argument("--check", action="store_true")
+    rn.add_argument("--arms", default="S,X", help="the arms to run (a profile run names one)")
+    rn.add_argument("--keep", action="store_true", help="no load: the latency pass on the data a run left")
+    rn.add_argument("--profile", type=int, default=0, help="seconds of macOS `sample` on the server (0: none)")
+    rn.add_argument("--profile-delay", type=float, default=0.0, help="seconds after the server starts")
     rp = sub.add_parser("report")
     rp.add_argument("--out", required=True)
     rp.add_argument("--rounds", default="")
