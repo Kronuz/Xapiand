@@ -9655,6 +9655,18 @@
         "todo": "f8686c20"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261208-084842-ad5313, 261208-084847-68c6d4, 261208-084853-7ded08, 261208-084858-cb8c76, 261208-084904-f8e6e4, 261208-084909-5f9a56, 261208-084913-578c33, 261208-084918-c0787a, 261208-084922-8c3eb8, 261208-084927-c55f3a, 261208-084932-7aefa0 and 261208-084937-0ab993, which ended (done, failed) 3 min ago; new): `campaign status cluster`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T10:48:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T10:48:32",
+      "by": "kronuz",
+      "closed": "checked our evidence: refound's mutant build dirs held journals a2f10bf/dbd0dc4 against the 804b671 pin (none ran yet in round 2; dirs deleted, mutants rerun); cluster's routing fails-without at 296f1e092 pins differently, resubmitted with --fresh; 1d2f7d0d1's stands",
+      "id": "msg-745",
+      "text": "campaign-v3: tool bug found by Detent (msg-316), planned as campaign-v3 quest slot-pins (high risk). A shared build slot does not refetch FetchContent pins when a job's commit pins a dependency differently from the slot's last build, so the job runs the slot's dependency code under its own commit's name. Until it lands: a job at a commit whose pins differ from its quest's head (an older main, a pin bump) goes with --fresh, and a slot job at such a commit is not evidence."
     }
   ],
   "pins": [
