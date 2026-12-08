@@ -1,9 +1,35 @@
 # cluster: journal
 
-State: round 67 iterating at Xapiand:9def57d87, red (no criterion queued): iteration 261208-113921-51fe9e at Xapiand:4d712d9f2 failed: test_node 1 of 3529 (fixed at 9def57d87, not rerun), cluster_process_schema_record (round 66's R-P2b rows, first run ever), cluster_process_grown_schema, cluster_process_routing (node2 refused connections after the single-read check passed). Contributor 65 stopped at its budget; Next below.
+State: round 67 iterating at Xapiand:652f7520a, red until iteration 261208-123946-71069d passes (no criterion queued). Contributor 66; Doing (67b) below.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (67b, contributor 66: the schema record's lost fields, the index views at a non-holder, routing).
+- (1) Cause of the lost fields, attribution 261208-122259-e94429 at Xapiand:ac8ebe08a (round 66 alone): the same 9
+  FAILs (every node reads only the last PUT's field; the type race 204/204), so round 66's, not round 67's. Not a
+  stale stamp: a single node saves a schema change into its default schema document `.xapiand/indexes/<path>` with
+  a document update (`save_shared`, `MsgPack::update`, a merge), while `record_schema` replaced the record's
+  attributes with the change whole. A PUT's `Schema::write` names only its fields, so each PUT dropped the others,
+  applied at the current stamp. Single-node probe (the ac8ebe08a binary, ~/.scratch/xapiand/cluster-r67/single):
+  PUT {a}, PUT {f1}, PUT {f2} keeps a, f1, f2; PUT {c: integer} then PUT {c: text} is 204, 204 and c is text;
+  UPDATE {c: integer} over text is 400. Fix Xapiand:42a58866f: the change merges into the schema at the stamp
+  (nothing changed: no replace); a link replaces whole; the root answers applied only for `accepted` (skipped was
+  unreachable there). schema-record.md: "What a change writes" and "The stamp" (table: create, replace at/away
+  from the stamp, repair, delete, re-create; the five readers and writers checked against it). Unit
+  `test_a_cluster_schema_put_keeps_the_records_other_fields`; mutant put-replaces-record. The process row's type
+  race is UPDATE now (a single node's PUT retypes with 204; UPDATE's merge is the 400).
+- (2) grown_schema, Xapiand:6efe9b09c: a node holding none of an index's shards has no `.xapiand/indexes` entry and
+  no replica to open, so GET /g/ answered no schema and a schema PUT answered 503 at its reopen (after replacing the
+  record). The index views (GET, PUT/UPDATE of the index) route as the document views do, by the first shard
+  (`routed_elsewhere(..., whole_index)`); shard-groups.md "Where the HTTP side routes".
+- (3) routing, head probe 261208-122424-c195fa at Xapiand:c25ea5e96 (sequential, logs kept in
+  ~/.scratch/xapiand/cluster-r67/head-c25ea5e96): node2 did not crash this time; 53 ok, 1 FAIL: "node5 reads doc2
+  back (0: timeout)" after node1's SIGTERM, and node5 then hung at shutdown ("HTTP is busy"): a routed read at a
+  non-holder that never ends. Round 65's routing passed that row (261208-084847-68c6d4). The node logs had no -v:
+  Xapiand:652f7520a adds CLUSTER_PROCESS_ARGS; iteration 261208-123946-71069d runs routing three times at -vvv.
+- Rulings I made (67b): a cluster schema change is saved as the single node's default schema document is (merged);
+  the type-conflict row uses UPDATE, whose 400 is the single node's; the index views route by the first shard.
 
 2026-12-08 (67, contributor 65: the lead's growing-from-one ruling and the owed rows).
 - Build 261208-112543-081739 at Xapiand:ac8ebe08a compiled the lead's fix (d34f33400): exit 0.
