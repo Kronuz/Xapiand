@@ -1,6 +1,6 @@
 # strata-index-attributes: journal
 
-State: ready for review
+State: fixing F1, F3, F4, F5
 Quest: .campaign/xapiand/quests/strata-index-attributes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,9 +9,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1b at strata:e39d4223 (msg: lead ruling on R5): `create_namespace` takes optional
-attributes. Codec (records.hh) unchanged since ec3e5584, so the A2 and mutant jobs at ec3e5584
-stand; A1/A3 and the build-test gate rerun at e39d4223.
+Fix round for the correctness review (CHANGES at e39d4223) at strata:85c64fba; iteration job
+261208-045345-61d239 running. Then A1/A3, gate and both mutants in one chain.
 
 ## Next
 
@@ -64,3 +63,31 @@ attributes; strata:e39d4223: `create_namespace` takes optional attributes (R5, l
   root_group_test's attributes case.
 - R6 The A3 mutant is applied by the job command itself (test/placement/root_mutants.py is outside
   this quest's file set): `if (!cur || cur->version != read_version)` becomes `if (!cur)`.
+
+## Review findings (correctness, Xapiand:946d6935f)
+
+- F1 (blocking, fixed at strata:85c64fba): `replace_attributes(view, path, namespace_stamp read,
+  attributes, namespace_stamp* current)`. The stamp is {first shard's group id, version}; group ids
+  are never reused and repair never changes a shard's group. Refused at prepare on either mismatch,
+  naming the current version in the verdict and the current stamp through `current`.
+  `versioned<namespace_record>::stamp()` returns it with every read. Class: every (path, version)
+  condition across a delete and a create. `replace_attributes` is the only caller-conditioned
+  namespace write; `replace_namespace`, `delete_namespace` and `record_shard` are leader-chosen
+  from the same view and re-prepared on conflict, so no caller version crosses an incarnation.
+  Tests: root_group_test "aba" (version restarts, group differs, replace at the old stamp refused
+  naming the new stamp, new attributes kept, replace at the new stamp applies). Mutants: F1
+  (`|| now.group != read.group` dropped) and the version condition (`now.version != read.version
+  ||` dropped), both `--fails-without`.
+- F2 (nit, left as ruled by the lead): a prepare-time refusal names a version from the leader's
+  view, pending commands included, so it can name a version not yet readable. The doc's loop says
+  retry at the named stamp or read again.
+- F3 (fixed): root_group_test forces the interleaving. A repair is prepared, a replace applies,
+  then the stale repair goes through the writer: it conflicts, is prepared again (2 calls, 2
+  placements) and the record holds rf 3 and the replace's attributes.
+- F4 (fixed): `test/placement/root_corpus/namespace-attributes`, a format-2 seed. This is outside
+  the quest's file set; the lead directed it.
+- F5 (fixed): `detail::proposal` refuses every root command past `strata::command::max_bytes` with
+  `invalid` at prepare. Out-parameters (`placed`, `assigned`) now hear nothing from a refused
+  command (same class: an out-parameter set before a refusal). Test: 64 MiB attributes refused by
+  both replace and create, `placed` left empty.
+
