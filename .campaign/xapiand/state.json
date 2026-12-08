@@ -10953,6 +10953,55 @@
       "title": "Instrument engine seam usage",
       "updated": "2026-11-08T13:25:15"
     },
+    "cert-renewal": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:AddressSanitizer",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:ThreadSanitizer",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/identity.*",
+        "src/cluster/joins.*",
+        "src/cluster/cert_renewal.*",
+        "src/tls.*",
+        "tests/cluster/test_cert_renewal*",
+        "tests/test_cert_renewal*",
+        "docs/mechanisms/cert-renewal.md",
+        "docs/design/cluster-membership.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "Phase 7b",
+      "needs": [
+        "cluster"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Node certificates renew before they expire (M8)",
+      "updated": "2026-12-08T04:21:27"
+    },
     "cheap-reopen": {
       "accepted": {
         "correctness": {
