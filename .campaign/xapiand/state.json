@@ -9279,6 +9279,21 @@
         "quest": "detent:consensus-transport-budgets"
       },
       "text": "detent:consensus-transport-budgets started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T03:09:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T03:09:17",
+      "by": "campaign",
+      "closed": "clean-close resumed: a fresh contributor is folding the ended jobs and the replacements (msg-7..9) into its journal",
+      "id": "msg-718",
+      "settles": {
+        "todo": "8c78cd26"
+      },
+      "text": "to do, critical path first:\ntodo: resume clean-close (its journal waits on jobs 261207-174418-8040c9, 261207-174442-5c2795, 261207-220246-c1c266, 261207-220433-ef53f7, 261207-220437-0fa653, 261207-220442-824946, 261207-220447-7af2cb, 261207-220452-ee10f8, 261207-220456-020e48, 261207-220500-7d1268, 261207-220505-757457, 261207-220513-7a688b, 261207-220517-501760, 261207-220521-cd7bed, 261207-220525-59b573, 261207-220529-12b4e5 and 261207-220534-a6ef32, which ended (cancelled, done, interrupted, skipped, timeout) 3 h ago; new): `campaign status clean-close`, read them, or park it with a reason"
     }
   ],
   "pins": [
