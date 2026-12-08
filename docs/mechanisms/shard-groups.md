@@ -166,3 +166,35 @@ cache bound) entries; a full table drops its lowest group, whose next write cost
 Tests: `tests/cluster/test_route.cc` (`cluster_route_*`), three hosts over loopback TLS and a fake group
 with a versioned store: fresh and stale hints, the second miss, no quorum, an unknown outcome, a node with
 no connection, and the bounds.
+
+### Where the HTTP side routes
+
+The document views (PUT, POST, PATCH/UPDATE/UPSERT, DELETE and GET of one document) call `routed_elsewhere`
+(src/server/search_views.cc) once the index's endpoints are resolved (a write's placement included). It asks
+`Server::route`, which runs `Node::route`: the record's shards from the shard map, and `route_write` unless the
+node serves it in place. In place means this node leads the shard's group as last heard, is its lone voter,
+or, for a read, holds any replica of it (a prefix read).
+
+| Request at a node that | Served |
+|---|---|
+| leads the shard as last heard, or is its lone voter | in place, no forward |
+| holds a replica, a read | in place, no forward |
+| holds a replica, a write, no hint or another node hinted | `route_write`: the hinted or first replica, itself asked in process |
+| holds no replica | `route_write` |
+| received it relayed | in place, never relayed again |
+
+`LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
+`http::Request` marked relayed in its user data and runs `SearchService::handle` on an HTTP reactor (the
+caller's when it is one, else the next in turn), capturing the status, content type, headers and body into
+the answer. A proposal refused at a replica that does not lead raises `NotLeader` (src/database/shard_group.h)
+with the leader its driver knows; the relay answers it as `not_leader` with that hint, and an ordinary request
+answers it as any busy refusal, 503 with Retry-After. A relayed request never reaches the router again, so no
+forward loop forms; `serve_forward_write`'s hop bound refuses anything past it.
+
+Only a single-shard index routes. A multi-shard index's document shard is the bucket of its key, which the
+schema's `_id` type serializes, and the schema is per-shard metadata until the root's record holds it (R-P2b,
+P3); such a write at a node without the shard keeps R-P1's 503.
+
+Test: `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
+on three: a write at the fourth lands and reads back from every node; with the first voter's host stopped, a
+write at the fourth answers 503 with Retry-After until the group elects, then lands.

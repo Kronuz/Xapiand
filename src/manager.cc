@@ -89,6 +89,7 @@
 #include "task_asio.hh"                           // for task::await_asio
 #include "reactor_events.h"                      // Kronuz/reactor: Signal (ev::async replacement)
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
+#include "server/http_relay.h"               // for HttpRelay
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
 #include "cluster/groups.h"                      // for cluster::Groups, cluster::LayoutRefused
 #include "cluster/replica_calls.h"               // for cluster::ReplicaCalls
@@ -1188,6 +1189,15 @@ XapiandManager::make_servers()
 			auto& host = http_hosts.emplace_back(std::make_unique<engine::AsioHost>(reactor.scheduler()));
 			asio::post(reactor.io(), [host = host.get()] { host->bind_loop_thread(); });
 		}
+		// The writes other nodes relay here run on these reactors (D8).
+		std::vector<task::asio_scheduler*> schedulers;
+		for (std::size_t i = 0; i < http_service->reactors(); ++i) {
+			schedulers.push_back(&http_service->reactor(i).scheduler());
+		}
+		http_relay = std::make_unique<HttpRelay>(search_service, std::move(schedulers));
+		if (cluster_server) {
+			cluster_server->set_writes(http_relay.get());
+		}
 	}
 	this->http_port = http_port;
 
@@ -1268,6 +1278,7 @@ XapiandManager::join()
 	// the manager, so a drain's create or delete finds the root unanswered rather than gone.
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
+		cluster_server->set_writes(nullptr);
 		cluster_server->stop();
 	}
 

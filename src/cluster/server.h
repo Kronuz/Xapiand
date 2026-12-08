@@ -35,6 +35,7 @@
 #include <vector>      // for std::vector
 
 #include "cluster/shard_map_view.h"  // for IndexRecords
+#include "cluster/write_route.h"     // for LocalWrites, Routed, rpc::Relayed
 
 namespace cluster {
 
@@ -110,6 +111,13 @@ class Server {
 	IndexRecords& records() noexcept;
 	// D5's calls to this node's replicas (found, replica_join, leave) go to `calls` from now on; null refuses them.
 	void set_replicas(ReplicaCalls* calls) noexcept;
+	// D8's writes this node serves (forward_write) go to `writes` from now on; null refuses them.
+	void set_writes(LocalWrites* writes) noexcept;
+	// From any thread once started (D8): `request` routed to the leader of `index`'s shard `shard` (0-based), the
+	// caller resuming wherever the answer arrives; nullopt when it is served here (Node::route), or on a node with
+	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
+	// one's first token, which routes nothing.
+	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 
   private:

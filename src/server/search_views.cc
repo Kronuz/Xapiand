@@ -70,6 +70,7 @@
 #include "log.h"                            // for L_CALL, L_ERR, LOG_DEBUG
 #include "logger.h"                         // for Logging
 #include "manager.h"                        // for XapiandManager
+#include "server/http_relay.h"              // for relayed
 #include "metrics.h"                        // for Metrics::metrics
 #include "mime_types.h"                    // for mime_type
 #include "msgpack.h"                        // for MsgPack, msgpack::object
@@ -189,6 +190,7 @@ static task::task<void> search_view(Request& request);
 static task::task<void> count_view(Request& request);
 static task::task<void> flush_view(Request& request);
 static task::task<void> quit_view(Request& request);
+static task::task<bool> routed_elsewhere(Request& request);
 
 
 
@@ -908,6 +910,9 @@ delete_document_view(Request& request)
 	if (co_await resolve_index_endpoints(request, query_field) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
+	if (co_await routed_elsewhere(request)) {
+		co_return;
+	}
 
 	std::string document_id(request.path_parser.get_id());
 
@@ -930,6 +935,60 @@ delete_document_view(Request& request)
 			{"operation", "delete"},
 		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
 		.Observe(took / 1e9);
+}
+
+
+// D8 (docs/mechanisms/shard-groups.md, "Write routing"): a document's write or read at a node that does not lead
+// its shard's group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
+// answered. A relayed request is served here, never relayed again. Only a single-shard index routes: a multi-shard
+// index's document shard needs its schema, which the root's record does not hold yet (P3), so it is served here.
+static task::task<bool>
+routed_elsewhere(Request& request)
+{
+	auto* hreq = request.http_req;
+	if (hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr || request.endpoints.size() != 1) {
+		co_return false;
+	}
+	auto* server = XapiandManager::manager(true)->cluster_server.get();
+	const auto index = std::string(unsharded_path(request.endpoints[0].path).first);
+	if (server == nullptr || node_local(index)) {
+		co_return false;
+	}
+	cluster::rpc::Relayed relay;
+	relay.verb = hreq->method;
+	relay.path = hreq->path;
+	relay.query = hreq->query;
+	relay.content_type = std::string(hreq->content_type());
+	relay.accept = std::string(hreq->header("Accept"));
+	const auto home = task::current();
+	auto routed = co_await server->route(index, 0, request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	co_await task::schedule_on{home};
+	if (!routed) {
+		co_return false;
+	}
+	const auto status = static_cast<enum http_status>(routed->status);
+	if (routed->served.failure) {
+		request.retry_after = routed->retry_after ? static_cast<unsigned>(routed->retry_after->count()) : 0;
+		write_status_response(request, status, routed->served.failure->message());
+		co_return true;
+	}
+	auto& out = *request.response_writer;
+	const auto& answer = routed->served.answer;
+	out.status(routed->status);
+	if (!answer.content_type.empty()) {
+		out.content_type(answer.content_type);
+	}
+	for (const auto& [name, value] : answer.headers) {
+		if (!http::iequal(name, "Content-Length") && !http::iequal(name, "Transfer-Encoding") && !http::iequal(name, "Connection")) {
+			out.set_header(name, value);
+		}
+	}
+	if (!routed->served.body.empty()) {
+		out.write(routed->served.body);
+	}
+	out.end();
+	request.response_status = status;
+	co_return true;
 }
 
 
@@ -982,6 +1041,9 @@ write_document_view(Request& request)
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT);
 	if (co_await resolve_index_endpoints(request, query_field, &decoded_body) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request)) {
+		co_return;
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
@@ -1081,6 +1143,9 @@ update_document_view(Request& request)
 	auto query_field = query_field_maker(request, QUERY_FIELD_WRITABLE | QUERY_FIELD_COMMIT);
 	if (co_await resolve_index_endpoints(request, query_field, &decoded_body) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request)) {
+		co_return;
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
@@ -1911,6 +1976,9 @@ retrieve_document_view(Request& request)
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_ID);
 	if (co_await resolve_index_endpoints(request, query_field) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request)) {
+		co_return;
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;

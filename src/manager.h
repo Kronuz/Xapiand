@@ -54,6 +54,7 @@ class MsgPack;
 namespace http { class HttpAsioService; }
 namespace cluster { class Groups; class ReplicaCalls; class Server; struct ServerMember; }
 namespace engine { class AsioHost; }
+class HttpRelay;
 class DatabasePool;
 class SchemasLRU;
 class IndexResolverLRU;
@@ -126,6 +127,8 @@ public:
 	std::unique_ptr<cluster::Server> cluster_server;
 	// D5's calls to this node's replicas, on the pool (docs/design/shard-group-host/join-leave.md).
 	std::unique_ptr<cluster::ReplicaCalls> replica_calls;
+	// D8's relayed requests, run through the search service on the HTTP reactors; set once those exist.
+	std::unique_ptr<HttpRelay> http_relay;
 	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped
 	// The directory as the cluster side last applied it, for `GET /`'s `nodes`; null with no cluster side.
 	atomic_shared_ptr<const std::vector<cluster::ServerMember>> cluster_nodes;

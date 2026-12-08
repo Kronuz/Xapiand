@@ -245,6 +245,15 @@ void Node::start() {
 	shard_map_->serve(*service_);
 	joins_->serve(*service_);
 	serve_replicas(*service_, options_.replicas);
+	write_peers_ = std::make_unique<RpcWritePeers>(*client_);
+	service_->serve(rpc::Method::forward_write, [this](std::shared_ptr<rpc::ServerCall> call) {
+		auto* local = options_.writes ? options_.writes() : nullptr;
+		if (local == nullptr) {
+			call->fail(rpc::Status::unavailable, "no writes served yet");
+			return;
+		}
+		serve_forward_write(task::scheduler_ref::of(groups_.scheduler(0)), *local, std::move(call));
+	});
 	writer_.thread = std::thread([this] { writer_.io.run(); });
 	running_ = true;
 	if (root_) {
@@ -423,6 +432,24 @@ void Node::stop() {
 	service_.reset();
 	client_.reset();
 	transport_.reset();
+}
+
+task::task<std::optional<Routed>> Node::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
+	auto* local = options_.writes ? options_.writes() : nullptr;
+	if (local == nullptr || !shard_map_ || !write_peers_) {
+		co_return std::nullopt;
+	}
+	const auto shards = co_await shard_map_->shards(index);
+	if (shard >= shards.size()) {
+		co_return std::nullopt;
+	}
+	const auto& s = shards[shard];
+	const NodeId hinted = hints_.leader(s.group, s.incarnation);
+	const bool holds = std::find(s.replicas.begin(), s.replicas.end(), options_.node) != s.replicas.end();
+	if ((read && holds) || hinted == options_.node || (hinted == 0 && s.replicas == std::vector<NodeId>{options_.node})) {
+		co_return std::nullopt;
+	}
+	co_return co_await route_write(*shard_map_, hints_, *local, *write_peers_, s, std::move(request), std::move(body));
 }
 
 } // namespace cluster

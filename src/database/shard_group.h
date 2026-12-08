@@ -277,6 +277,13 @@ struct ShardGroup {
 // writes the index, so it runs in the turn: a pinned proposer takes it for one.
 enum class Proposer { in_turn, pinned };
 
+// A proposal refused at a replica that does not lead (D8): errc::busy (a 503) as any passing refusal, carrying the
+// leader this replica's driver knows (0: none), so a relayed write names it in its not_leader answer.
+struct NotLeader : engine::Error {
+	NotLeader(std::uint64_t leader_, std::string reason) : engine::Error(engine::errc::busy, std::move(reason)), leader(leader_) { }
+	std::uint64_t leader;
+};
+
 // The engine's error for consensus's refusal of a proposal: errc::busy (a 503) for one that passes with time (a full
 // log, busy, not the leader, not ready); errc::internal (a 500) for the rest, a proposer's bug (N11).
 engine::errc refusal_kind(kronuz::consensus::RejectReason reason) noexcept;

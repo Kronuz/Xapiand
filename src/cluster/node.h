@@ -52,6 +52,7 @@
 #include "cluster/replica_calls.h"      // for ReplicaCalls
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
 #include "cluster/shard_map.h"        // for ShardMap
+#include "cluster/write_route.h"      // for LeaderHints, LocalWrites, RpcWritePeers, Routed
 
 namespace cluster {
 
@@ -101,6 +102,9 @@ struct NodeOptions {
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
 	std::function<ReplicaCalls*()> replicas;
+	// D8's writes this node serves (forward_write, and its own routed to itself), read at each call; none answers
+	// `unavailable`.
+	std::function<LocalWrites*()> writes;
 };
 
 class Node {
@@ -165,6 +169,10 @@ class Node {
 		departures_->ask({rpc::DepartureRequest::Op::remove, node, force}, std::move(done));
 	}
 	NodeId id() const noexcept { return options_.node; }
+	// Once started, from any thread (D8): routes `request` to the leader of `index`'s shard `shard` (0-based), the
+	// caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it as last heard
+	// (or is its lone voter), holds a replica of it for a `read`, the index has no record, or nothing is served yet.
+	task::task<std::optional<Routed>> route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 
@@ -199,6 +207,8 @@ class Node {
 	std::unique_ptr<rpc::Service> service_;
 	std::unique_ptr<membership::Membership> membership_;
 	std::unique_ptr<ShardMap> shard_map_;
+	LeaderHints hints_;                            // D8: each group's leader as last heard, thread-safe
+	std::unique_ptr<RpcWritePeers> write_peers_;  // forward_write over client_
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;

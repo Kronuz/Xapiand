@@ -28,6 +28,9 @@ removed        a removed node's certificate is refused by every member (M5): the
 saved_removed  a member's saved `removed` naming a live member is never served on (S7): a node fetching from
                it keeps that member linked; the file is rewritten without the member; a damaged file stops
                the start naming it
+routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
+               reads back from every node; with the leader stopped, a write lands after 503s with Retry-After
+               (D8, R-P1)
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -1483,7 +1486,9 @@ def test_saved_removed(binary: str, root: Path) -> None:
             two = start("node2", None, [ports["node1"]])
             code = two.exited(30.0)
             said = two.text()[mark:]
-            check(code == 78 and named in said, f"{what} in `removed` stops node2's start (exit {code}) naming the file")
+            check(
+                code == 78 and named in said, f"{what} in `removed` stops node2's start (exit {code}) naming the file"
+            )
             early = [w for w in ("admitting", "listening on", "Ready") if w in said]
             check(not early, f"{what}: the start stops before it admits or serves ({early})")
     finally:
@@ -1653,6 +1658,123 @@ def placed_as(markers: dict[str, dict[str, Marker]], shards: int, copies: int, c
     return "" if len(groups) == shards else f"{len(groups)} groups for {shards} shards"
 
 
+def http_get(port: int, path: str, timeout: float = 30.0) -> tuple[int, str]:
+    """GET as JSON: the status and the body."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as r:
+            return r.status, r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
+def group_holders(nodes: list[Process], index: str) -> dict[str, Marker]:
+    """The nodes holding a group marker of single-shard `index` (in the index's directory or its `.__1`)."""
+    out: dict[str, Marker] = {}
+    for p in nodes:
+        for d in (p.data / index, p.data / index / ".__1"):
+            m = read_marker(d / "group")
+            if m is not None:
+                out[p.name] = m
+    return out
+
+
+def reads_back(p: Process, path: str) -> tuple[bool, str]:
+    """Whether `p` answers GET `path` 200 with field `x` within 10 s; the last answer."""
+    got = (0, "")
+
+    def read() -> bool:
+        nonlocal got
+        got = http_get(p.http, path)
+        return got[0] == 200 and '"x"' in got[1]
+
+    ok = until(read, 10.0, 0.25)
+    return ok, f"{got[0]}: {got[1][:200]}"
+
+
+def test_routing(binary: str, root: Path) -> None:
+    """D8, R-P1: a single-shard index on 3 of 4 nodes. A write at the fourth, holding no replica, goes to the
+    shard's leader (one forward) and reads back from every node; with the leader's host stopped, a write at the
+    fourth answers 503 with Retry-After until the group elects, then lands. A relayed request is never relayed
+    again (src/server/http_relay.h), and forward_write refuses one past D8's bound (cluster_route_bounds)."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--uses", "3")
+        for i in (2, 3, 4):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        status, retry, body = http_put(
+            one.http, "/routed/", '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
+        )
+        check(
+            status in (200, 201, 204) or (status == 503 and retry != ""),
+            f"PUT /routed/ answers {status} ({body[:200]})",
+        )
+        held: dict[str, Marker] = {}
+
+        def three() -> bool:
+            held.update(group_holders(nodes, "routed"))
+            return len(held) == 3
+
+        check(until(three, 15.0, 0.25), f"the shard is a group on 3 nodes ({sorted(held)})")
+        others = [p for p in nodes if p.name not in held]
+        if len(others) != 1:
+            return
+        other = others[0]
+
+        status, retry, body = http_put(other.http, "/routed/doc1", '{"x": 1}')
+        check(
+            status in (200, 201, 204),
+            f"a write at {other.name}, which holds no replica, lands ({status} {retry}: {body[:200]})",
+        )
+        for p in nodes:
+            ok, said = reads_back(p, "/routed/doc1")
+            check(ok, f"{p.name} reads doc1 back ({said})")
+
+        # The record's first voter is the preferred leader: its host stops, and the group elects another.
+        voters = next(iter(held.values()))[4]
+        first = next((p for p in nodes if p.name in held and held[p.name][3] == voters[0]), None)
+        if first is None:
+            check(False, f"the first voter {voters[0]} is a holder ({held})")
+            return
+        check(first.stop() == 0, f"{first.name}, the first voter, stops on SIGTERM")
+        answers: list[str] = []
+
+        def lands() -> bool:
+            status, retry, _ = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
+            answers.append(f"{status}{'+retry' if retry else ''}")
+            if status == 503 and retry:
+                time.sleep(float(retry))
+            return status in (200, 201, 204)
+
+        check(until(lands, 30.0, 0.0), f"a write at {other.name} lands once the group elects ({answers})")
+        check(
+            all(a in ("200", "201", "204", "503+retry") for a in answers),
+            f"every answer before it is a 503 with Retry-After ({answers})",
+        )
+        for p in nodes:
+            if p is not first:
+                ok, said = reads_back(p, "/routed/doc2")
+                check(ok, f"{p.name} reads doc2 back ({said})")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -1790,6 +1912,7 @@ def main() -> int:
         "journal_layout": test_journal_layout,
         "root_layout": test_root_layout,
         "placement": test_placement,
+        "routing": test_routing,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

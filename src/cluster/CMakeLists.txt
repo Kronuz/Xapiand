@@ -34,7 +34,7 @@ target_link_libraries(xapiand_cluster_node PUBLIC xapiand_cluster_rpc xapiand_cl
 # The node as the server runs it: the root's records over strata::group, the loops and the transport.
 add_library(xapiand_cluster_server STATIC "${CLUSTER_SRC}/membership_root.cc" "${CLUSTER_SRC}/node.cc" "${CLUSTER_SRC}/shard_map.cc"
 	"${CLUSTER_SRC}/tokens.cc" "${CLUSTER_SRC}/identity.cc" "${CLUSTER_SRC}/joins.cc" "${CLUSTER_SRC}/control.cc" "${CLUSTER_SRC}/departure.cc" "${CLUSTER_SRC}/groups.cc")
-target_link_libraries(xapiand_cluster_server PUBLIC xapiand_cluster_node strata::group crc32c::crc32c)
+target_link_libraries(xapiand_cluster_server PUBLIC xapiand_cluster_node xapiand_cluster_route strata::group crc32c::crc32c)
 # compressors (through strata) throws msgpack's located exceptions: one Error and THROW.
 target_compile_definitions(xapiand_cluster_server PUBLIC COMPRESSORS_EXCEPTION_HEADER="msgpack_exception.h")
 

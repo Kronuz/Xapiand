@@ -956,6 +956,9 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		} catch (const cs::rejected& rejected) {
 			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;
+			} else if (rejected.reason == cs::RejectReason::NotLeader) {
+				const auto state = shard_group.group.owner().driver().state(shard_group.group.id());
+				error = std::make_exception_ptr(NotLeader(state ? std::uint64_t(state->leader) : 0, "The shard's group refused the write: not the leader"));
 			} else {
 				error = std::make_exception_ptr(engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the write: ") + reject_reason(rejected.reason)));
 			}

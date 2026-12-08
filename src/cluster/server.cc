@@ -161,6 +161,7 @@ struct Server::Impl {
 		n.boot = options.boot;
 		n.state = state;
 		n.replicas = [this] { return replicas.load(); };
+		n.writes = [this] { return writes.load(); };
 		cluster = std::make_unique<Node>(*options.groups, std::move(n));
 		auto& c = *cluster;
 		auto out = options.log;
@@ -534,6 +535,7 @@ struct Server::Impl {
 	};
 	Records records{*this};
 	std::atomic<ReplicaCalls*> replicas{nullptr};
+	std::atomic<LocalWrites*> writes{nullptr};
 
 	void replace_marker() {
 		const auto open = state / "open";
@@ -605,6 +607,20 @@ std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.c
 
 IndexRecords& Server::records() noexcept { return impl_->records; }
 void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
+void Server::set_writes(LocalWrites* writes) noexcept { impl_->writes.store(writes); }
+
+task::task<std::optional<Routed>> Server::route(std::string index, std::size_t shard, bool read, rpc::Relayed request, std::string body) {
+	auto& i = *impl_;
+	Node* node = nullptr;
+	{
+		std::shared_lock hold(i.swap, std::try_to_lock);
+		if (hold.owns_lock() && i.cluster && i.cluster->running() && !i.cluster->closed())
+			node = i.cluster.get();
+	}
+	if (node == nullptr)
+		co_return std::nullopt;
+	co_return co_await node->route(std::move(index), shard, read, std::move(request), std::move(body));
+}
 
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();
