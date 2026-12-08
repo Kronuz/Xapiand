@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs build-test 261208-094721-107b55 (strata:418c8bb6); the chain at 941e2e7a: 261208-084145-bf72d9 261208-084152-99e636 261208-084159-ae0369, mutants 261208-084209-eceb7b to 261208-084317-ce1ba3, A5 261208-084410-80ab51 to 261208-084415-dd6f7d
+State: waiting on jobs 261208-115207-c694f0 261208-115137-1f4e00 261208-115148-b05c25 (probes: the full sweep's acked-write FAILs, round 2 at strata:418c8bb6)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,6 +69,32 @@ The obsolete build-test at strata:daa10de8 (261202-071828-6d434c) was cancelled.
   Detent's journal-turnlog-shrink. Recommend (a): it needs no knowledge of journal's thresholds.
 
 ## Doing
+
+Full sweep failure, 2026-12-08: `crash seed=1-41 full` 261208-104955-ac319b at 418c8bb6, 656
+cases, 3,133 FAIL lines, all "the acknowledged write survives" (crash_run's first-restart check,
+full mode, quorum rows only). Read from its log:
+- Every failure is in the 15 seeds whose first re-found is NOT refused (3, 8, 11, 16, 19, 21-25,
+  30, 36, 37, 39, 41: about 208 FAILs each); every such seed fails, and no seed that refuses then
+  re-founds again (416 cases) fails. The cuts that fail are early, in the close (two disks:
+  journal cuts 5-20 and index cuts 1-10; one disk: index cuts about 1-20), kill and power alike.
+- No earlier full sweep ever ran those seeds. Round 0's full sweep (570f29) was seed 1 only.
+  Round 1's seeds 1-16 job (da5b50) never ran (failed 127 on quoting). 8ffd0ea's 820/820 was the
+  plain sweep, which skips this check (`!c.plain && acked`).
+- Of round 2's four changes, two cannot reach this check: the after-run cuts run only in uncut
+  runs, and the kill rows' later cut runs after the check. The found-path flush runs only past
+  a marker, after these cuts. That leaves the journal pin, or a failure that was always there.
+Probes, light, no `--for`, `crash seed=3 full two kill distinct quorum journal` (fails at cuts 5-20
+at 418c8bb6):
+- 261208-115207-c694f0 at ca78f4b1 (round 0: journal a2f10bf, found-path flush kept);
+- 261208-115137-1f4e00 at 418c8bb6 with journal a2f10bf (FETCHCONTENT_SOURCE_DIR_JOURNAL, `--ref`);
+- 261208-115148-b05c25 at 418c8bb6 as is (the control).
+(261208-115130-a05325 was cancelled by b05c25's identical command; c694f0 replaces it.)
+Reading: c694f0 fails means it predates this round, so neither the pin nor the flush caused it.
+c694f0 passes and 1f4e00 fails points at round 1's strata changes. Both pass and b05c25 fails
+points at the pin. Only kill rows fail with nothing lost on a kill, which says the restart's
+`applied()` sits below an acknowledged write, so check that first: whether the check reads
+`applied()` before the old group's open replays the log (the test's model), or the write's
+record really is missing (a loss).
 
 Fix round 2, 2026-12-08 (msg-739: journal-record-order landed on journal main 804b671; its L7,
 journal:08893ef, orders a killed process's last turn ahead of the open record). Commits (strata):
@@ -363,13 +389,19 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read fix round 2's jobs at strata:941e2e7a (State): each mutant's log must show FAIL lines from
-   the test, not a build error (exit 127); the sweeps 0 FAIL; build-test with
-   `group_refound_crash_plain` passed, not skipped. Fill the Evidence table's round 2 rows with
-   the results, then the correctness re-review (`--confirm` F1, F2, F3).
-2. `close-cut` stays out of ctest: a plain `group::close` flushes neither device; Detent's
-   strata-close-flush-both-devices (built on strata:411c5956) lands after this quest.
-3. Hunt row "process-history dependence" (msg-684 (1)) not examined.
+1. Read probes c694f0, 1f4e00, b05c25 (Doing, "Full sweep failure") and name the change.
+2. Then a diagnostic iteration on seed 3, journal cut 5: print the write's index in x.log, the
+   restart's `applied()`, `recovered().position`, the old id's status and incarnation, and whether
+   the write's record is in the journal after the open settles (`w.settle(false)` before the
+   check). If applied catches up after settling, it is the test's model: the check runs before
+   replay. Make it wait for replay, with a comment that cites the journal behavior. If not, it is
+   a real loss. Name the missing flush or ordering, then put it under Blocked on (group::close
+   and flush_around_commits only after the lead and Detent hear).
+3. Then rerun the full sweep (`--for A1`), the plain sweep, the cases and build-test 107b55's
+   successor at the fixed head. The mutants at 941e2e7a all exited 1 but don't count until the
+   sweep passes.
+4. close-cut stays out of ctest (strata-close-flush-both-devices); hunt row "process-history
+   dependence" not examined.
 
 ## Findings
 
