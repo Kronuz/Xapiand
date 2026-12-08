@@ -12211,6 +12211,7 @@
     "cluster": {
       "accepted": {},
       "after": [
+        "master-rows-after-jrw",
         "strata-index-attributes"
       ],
       "base": "6e56d3055d1d8e8e7c5442f29b9e34c089e75f7e",
@@ -12764,7 +12765,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T04:28:30",
+      "updated": "2026-12-08T04:28:40",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
