@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: working: C1 round 53 (Xapiand:3dbf8218c built; iteration job 154123-d34b20 queued; overhead probe 153138-5250e1 running; round 52's suite and mutants still running at 74125b8a5).
+State: working: C1 round 53 (Xapiand:23c67d9f0; iteration 165800-72b23a, then the c1-engine-dir-first probe 165802-84ed06; overhead probe 153138-5250e1; test_node probes 155052-49bdc2, 155057-f72cee; leader_none/departure_voters probe 153206-e2f4ce).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -31,7 +31,13 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
   the bound, not the pool's found or a list flush (Stop 3 to the exit is 1.44 and 1.96 s, inside the bound).
   Probes: test_node alone x3 at round 52 (155052-49bdc2) and at round 51's head 568c2a474 (155057-f72cee), with each
   run's stop timeline. test_node now prints stopped_in and the bound on failure (Xapiand:4555a59bb).
-- Next: iteration 154123-d34b20; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
+- Lead's ask: round 52's c1-engine-dir-first (143730-e26d63) survived (exit 0): under faultfs an unsynced `strata`
+  vanishes at the cut, so the power-cut test never saw it. New test_a_cut_before_the_put_leaves_no_engine_directory
+  (Xapiand:23c67d9f0): the found is cut at its entry's batch with every written byte kept (the worst a filesystem may
+  persist), then a restart: the marker is unlisted with no `strata`, and the retried found replaces it and founds.
+  With `strata` before the put, the unlisted marker beside it refuses `path`. The mutant now runs this test; probe
+  165802-84ed06 at the round 53 head, after iteration 165800-72b23a (154123-d34b20 cancelled, superseded).
+- Next: iteration 165800-72b23a; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
 - Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
