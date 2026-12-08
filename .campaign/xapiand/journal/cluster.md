@@ -1,9 +1,34 @@
 # cluster: journal
 
-State: blocked on lead: design check of the placement coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs") and its user-visible consequence (Blocked on, P1). Waiting on jobs: CI fixes 261208-032817-1eea67 at Xapiand:9393af5a4 (code de592ca97); round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: round 56, the create's coordinator (code Xapiand:c2e847091). Earlier, waiting: CI fixes 261208-032817-1eea67 (untagged per the lead), round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Next contributor: routing (B38 steps 3-4, Next). Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (56, contributor 57: the create's coordinator, built at Xapiand:c2e847091).
+- Lead, on P1: R-P1 (the lead's ruling): (a). Until routing lands, a write at a node that holds no voter of its
+  shard answers 503 with Retry-After, never a LOCAL group. This is interim, on the branch only: the quest outcome
+  needs routing (a write reaches the group leader with at most one forward), so B38 steps 3-4 land in this quest
+  before cluster does. The design check of "Where the coordinator runs" was approved with three test rows:
+  (1) a deadline-passed create keeps its record and the next write founds the rest once;
+  (2) concurrent first writes give one record and one found per voter;
+  (3) explicit `_settings` are placed, and implicit creates get the defaults.
+- Built (join-leave.md "Where the coordinator runs", rewritten as built; docs/mechanisms/shard-groups.md "The
+  create's coordinator"): `ShardMap::place`/`found_all`/`found_here`/`found_at` (src/cluster/shard_map.*),
+  `IndexRecords::place_index` (default: placed; Server::Records runs the node's, src/cluster/server.cc),
+  called from `XapiandManager::resolve_index_endpoints_impl` (src/manager.cc) for writable, non-node-local
+  indexes with the resolver's settings. pool.cc found and found_replica take `.__N` from founding N-1; a shard
+  placed on other nodes refuses the open (503); `foundings_of` keeps a shard's voters for a non-voter (the
+  refusal's evidence). search_views.cc on_error: every 503 gets Retry-After 1. `node_local` declared in pool.h.
+  One correction to 55e: `Founding::cluster` is set by Server::Records (server.cc), so the probe's XLOCAL was
+  the LOCAL fallback, not a zero id.
+- Test `cluster_process_placement` (tests/cluster/test_cluster_process.py), 3 nodes, markers read from disk (the
+  record's shard count is the set `.__1..5` with 5 distinct groups; the cluster id is the founding log's):
+  explicit 5 shards at 1 replica, each shard one non-LOCAL group on 2 nodes whose voters are those nodes
+  (row 3), unchanged after a write; implicit defaults 5 x 1 (row 3); 4 copies on 3 nodes 400 naming
+  number_of_replicas, nothing founded; two concurrent creates at two nodes give one group per shard (row 2);
+  node3 down: 503 with Retry-After, then after node3 restarts a retried create founds the rest, and the founders
+  done before the deadline keep their markers byte for byte (row 1).
 
 2026-12-08 (55e, contributor 57: the coordinator's placement defect, probe 261208-032346-2da5ee at d567f7a3d).
 - Confirmed from code (head 9393af5a4): `ShardMap::record_index` proposes create with shards 1, rf 1
@@ -1979,6 +2004,22 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Routing, B38 steps 3-4, for the next contributor (R-P1: must land in this quest before cluster does). The plan:
+  1. Run the views' request as a relayed request: LocalWrites runs a `Relayed` request through
+     `dispatch_request` on a synthetic Request and captures the status, content type, headers and body. It
+     needs a Request/response seam in src/server/http_*.h, which is outside the file set: ask the lead first.
+  2. A write whose shard's voters do not include this node calls `route_write`
+     (src/cluster/write_route.*) instead of opening. Its target is the group leader from LeaderHints, else the
+     record's first voter. The node serves `forward_write` (node.cc's service). `ShardMap::forget` runs on a
+     redirect, an unknown group or an incarnation mismatch. The 503 at pool.cc found ("placed ... on other nodes")
+     then becomes unreachable from the write views; keep it as the open's guard.
+  3. A write must open only the shards it touches. Today one doc PUT opens all 5 shards (probe
+     261208-032346-2da5ee: one PUT left 5 markers), so a node voting in only some shards cannot write at all.
+     Find what opens every shard (the schema save to each shard?) and route those writes too.
+  4. Tests: A2's rows (one forward with a fresh hint, at most two with a stale one, 503 + Retry-After under no
+     quorum), and cluster_process_placement extended so a doc PUT at a non-voter answers 2xx and reads back from
+     each voter.
+
 - Hunt: cluster_server_departure_voters timed out under a host load of 14-17 in suite 261207-223928-3e04c9
   (`refused unavailable: the root did not commit it`); alone it passed 20 of 20 (153206-e2f4ce). Its deadline under
   load is a hunt, not a cause found.
@@ -2070,7 +2111,7 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- P1 (2026-12-08, the placement coordinator): design check of join-leave.md "Where the coordinator runs", and one
+- P1: resolved by the lead (R-P1 (a), design approved with three rows; Doing, round 56). Was: design check of join-leave.md "Where the coordinator runs", and one
   user-visible decision. With the coordinator, a write at a node that holds no voter of the document's shard can no
   longer found a LOCAL group; until B38 steps 3-4 route writes, it answers 503. Options: (a) refuse with 503 until
   routing lands (recommended: a LOCAL group in a cluster is data no other node knows, lost to search and to every
@@ -2426,6 +2467,21 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 56 (the coordinator), contributor 57:
+  - The coordinator is a ShardMap member (it owns the root calls, the client and the home loop), not a new file.
+  - This node's founds run one shard after another in shard order, other nodes' in parallel: a crash at a
+    shard's step leaves the shards before it whole, which test_node's kill-at-each-step restart checks.
+  - found_replica fires `create_step("recorded")` once the record names the shard, as the open's found does, so the
+    kill-at-each-step test still kills at every step now that the coordinator founds before the open.
+  - The open's found keeps `record_index` (create-or-answer): every write path runs the coordinator first, so it
+    answers the coordinator's record. A shard the record lacks still founds LOCAL (an open that no coordinator ran
+    before: none on the write path); test pools' records answer one empty founding, which stays LOCAL.
+  - The rf check reads the directory's size, leaving nodes included, and only when no record exists, so a node
+    lost later never refuses writes to an existing index.
+  - Known limits, for the routing round: a drop at another node leaves this node's `placed_` stale until the
+    root epoch moves (a recreate here would skip the founds; the open's found then reads the new record); every
+    writable resolve posts once to the home loop.
 
 - R96 (S7): a damaged `removed` or `admission` stops the start (EX_CONFIG) naming the file; it does not fall back
   to the next directory. The file exists to refuse a retired node before any root answers (S1, start alone), so
