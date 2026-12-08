@@ -1,9 +1,37 @@
 # cluster: journal
 
-State: round 66 (R-P2b): build 261208-105723-0188b3 at Xapiand:1e428d7ff failed to compile (schemas_lru.cc:772, `outermost` out of scope); lead's fix at Xapiand:d34f33400; the round's jobs are rerun there (ids below). The fresh routing fails-without 261208-105836-2aacb9 at 296f1e092 failed as it must (20 FAIL lines).
+State: round 67 iterating at Xapiand:3a40f6356 (no criterion yet): build 261208-113755-bfdd0a, tests 261208-113921-51fe9e (test_node, grown_schema, schema_record, routing). Build 261208-112543-081739 at Xapiand:ac8ebe08a (the lead's compile fix d34f33400) passed.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (67, contributor 65: the lead's growing-from-one ruling and the owed rows).
+- Build 261208-112543-081739 at Xapiand:ac8ebe08a compiled the lead's fix (d34f33400): exit 0.
+- A2's fails-without, fresh (msg-745): 261208-105836-2aacb9 at Xapiand:296f1e092 failed as it must (20 FAIL lines).
+- (1) Growing from one, Xapiand:b5ea04703 (ruling c348103c1). The first token's `Server::grow` (server.cc): the
+  manager's `ClusterSchemas` (now also `cluster::SchemaMoves`) holds metadata schema saves (a writable read answers
+  unknown: 503 + Retry-After) and waits for those in flight (counted from their record read: `Record::saving`), then on
+  the closed node, which leads the root alone, every recorded index's attributes are replaced at their stamp by
+  `SchemasLRU::metadata_attributes` (the default `.xapiand/indexes` link resolved inline, an explicit link as the
+  link, the initial schema empty); then the port opens and `release(true)`: never a metadata save of a cluster index
+  again. A failed step leaves the port closed and refuses the token (503); the next token moves again. The blocking
+  task runner moved to src/cluster/blocking.h (server and root share it). Docs: schema-record.md "Growing from one".
+  Row: `cluster_process_grown_schema` (index created and changed alone, two join, every node reads it; a field added
+  at node2 lands beside). Unit: `test_metadata_attributes_hold_the_changed_schema`. Mutants: schemas-unmoved,
+  default-link-moved.
+- (2) Value tests, Xapiand:4d712d9f2: `test_a_stale_shard_count_is_rewritten_from_the_record` (3 saved, record 2:
+  reads 2, reloaded 2; `XapiandManager::follow_record` is now a public static seam over `follow_record_impl`);
+  routing's single read: a routed write at node5 moves its `xapiand_cluster_shard_reads_total` (new counter,
+  Server::shards' reads) by exactly 1. Mutants: count-only-warned, shards-read-twice.
+- (3) T5/T6 as harness mutants at the head (Xapiand:3a40f6356), through ctest's 120 s timeout: t5-root-at-1
+  (cluster_server_root_id), t6-node-owned-host (cluster_server_first_token). Their old jobs ran mutant commits from
+  before the bounded steps (e2f412ddf) and hit the job deadline. lt4-drops-tail and c2-start-stops killed at
+  Xapiand:8cc96397c (d4dbae, c61b87: FAIL lines); rerun at the head in the chain.
+- (4) `measure_schema_commit` (test_cluster_process.py, not in ctest): 40 timed writes per node adding a field vs none.
+- Rulings I made (67): the move runs on the closed node before the port opens, so no joiner can read before it; a
+  metadata save racing it is either waited for or refused 503 (Dekker on the save count and the mode, seq_cst). A
+  record already holding the metadata's bytes is left. The hold waits at most DB_TIMEOUT + 5 s.
+- Next: read 261208-113921-51fe9e; fix to green in iteration; then State ready for review and the one chain.
 
 2026-12-08 (66, contributor 64: R-P2b, the schema in the root's record).
 - Round 65's evidence at Xapiand:f379d72c4: routing 261208-084847-68c6d4 passed 54/54 (failover 0.96 s), placement
