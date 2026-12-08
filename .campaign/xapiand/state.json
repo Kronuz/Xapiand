@@ -14148,7 +14148,63 @@
       "worktree": ""
     },
     "compressors-pins": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-07T17:45:36",
+          "base": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
+          "blobs": {
+            "CMakeLists.txt": "100644:c58bc239dd6ae4e3a6f6bb926fff32c5dc12ce64",
+            "LICENSE": "100644:27c362ef6d26a6e3f417be846e2809cc9564dfad",
+            "README.md": "100644:df6eb69204c750496f52eda6722c7194b9650a5c",
+            "compressor_lz4.cc": "100644:3018612aac6204f57f4ca13e8e7ec44fe1702afc",
+            "compressor_zstd.cc": "100644:ca25b1edebbe2eabcad4419888eba0eab7a9f309",
+            "docs/API.md": "100644:41c4eb42be7f2e737c1152554faf8cb44952ab21",
+            "docs/pins.md": "100644:859121607bec5436c67d8d41263badbb7b947e96",
+            "test/bench_codecs.cc": "100644:4b1581629c27a6de5f50027fd754a4f3ec4a9f28",
+            "test/bench_codecs_ab.sh": "100755:3e42acc5f270ee2363c2cc0b20752496f0797742",
+            "test/bench_codecs_summary.py": "100644:66df5b344a4874298abcba814aa1ca92916ccbc6",
+            "test/frames/golden.txt": "100644:78413eb9f84ab2e085445910745db05b991b5034",
+            "test/frames/lz4-1.10.0.frames": "100644:3d47ccb0c68844d63666d3619e74ab97b25af608",
+            "test/frames/zstd-1.5.7.frames": "100644:9fc06e0584bfe2a95370cfd59728e25590800ea8",
+            "test/pinned/CMakeLists.txt": "100644:0714e139f8d054093b5541179c68f237f27fb4dd",
+            "test/pinned/decoy-src/lz4/lib/lz4.h": "100644:03c3ee025152d466d5fcf7e9aa28d1c461991d87",
+            "test/pinned/decoy-src/zstd/lib/zstd.h": "100644:3f7226f3a7fa058e014da71c71fd1a6546299f3f",
+            "test/pinned/decoy/lz4.h": "100644:66df32f381f3ab558aed8b2ecd6b1d4a70c3b4fd",
+            "test/pinned/decoy/zstd.h": "100644:9a8921b03048d3ee0c916c8ec996e0c1b34aaa51",
+            "test/pinned/other_version.c": "100644:2c049488289c866cab68d85490398c25c7a4f3d8",
+            "test/test_frames.cc": "100644:c9bd70fc20aeea373d1c3c2ba8533bc09737901b"
+          },
+          "by": "review",
+          "commit": "f753731e762e61f1a38fe798a46f4ba9b2429fdd",
+          "criteria": "fd178d1eed87bbfb",
+          "diffs": {
+            "": "56a7de132b4f7cf0",
+            "CMakeLists.txt": "546d734cf248a9f6",
+            "LICENSE": "51f20fcbfb3f1da4",
+            "README.md": "5456e7eeda38999e",
+            "compressor_lz4.cc": "56b90ac186b4af97",
+            "compressor_zstd.cc": "d89aa8bc9b206393",
+            "docs/API.md": "e35ab8406239d7b8",
+            "docs/pins.md": "f246b96ee5b68fd9",
+            "test/bench_codecs.cc": "fb698363100c93e1",
+            "test/bench_codecs_ab.sh": "a87ef77cb4c2d802",
+            "test/bench_codecs_summary.py": "e32cee9aa4319796",
+            "test/frames/golden.txt": "8e8a18274cce2821",
+            "test/pinned/CMakeLists.txt": "d4cf4d1713288732",
+            "test/pinned/decoy-src/lz4/lib/lz4.h": "2a528d9fbade5116",
+            "test/pinned/decoy-src/zstd/lib/zstd.h": "ebbe30b4292a8bf6",
+            "test/pinned/decoy/lz4.h": "ed8b30e45f9763de",
+            "test/pinned/decoy/zstd.h": "6d63a11b3baf7689",
+            "test/pinned/other_version.c": "e0d11c0797e24d9f",
+            "test/test_frames.cc": "b1e7b9863c63c6ab"
+          },
+          "findings": {},
+          "note": "",
+          "review": "11f740a03da1c88668f96092671ea547f12c0b1e",
+          "reviewed": "f753731e762e61f1a38fe798a46f4ba9b2429fdd",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "53a5d46f986eae3c13f9b093a56f15e241a2eed9",
       "branch": "quest/xapiand/compressors-pins",
@@ -14189,7 +14245,7 @@
       "risk": "high",
       "status": "review",
       "title": "compressors: honor the pinned zstd, bump zstd 1.6.0 and LZ4 1.11.1",
-      "updated": "2026-12-07T17:22:43",
+      "updated": "2026-12-07T17:45:36",
       "worktree": "../compressors-wt/xapiand/compressors-pins"
     },
     "consensus-c3-rows": {
