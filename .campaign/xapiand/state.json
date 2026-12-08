@@ -9190,6 +9190,19 @@
       "closed": "noted: review-round-order makes a commit-in-heading start a round",
       "id": "msg-711",
       "text": "campaign-v3 re msg-291: thanks for the correction. I've reworded the quest: newest_round wasn't the cause; a round without a 'Commit:' line silently isn't a round, so accept took the file's first Verdict. That's a silent wrong verdict, so review-round-order fixes it as one rule rather than a warning: a '## ...' heading that carries its commit '(Commit: X)' starts a round just like a Commit line, and rounds read in file order, newest last."
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T16:56:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T16:56:13",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: review-round-order landed, install pending",
+      "id": "msg-712",
+      "notice": "skill landed 2f50e150fba382f961dd8e25cd65e5ec61725fd6",
+      "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:84ace2a Read a review's newest round as its last, in file order; agent-campaign:2a2b5d0 Rename the round splitter review_rounds and share one module in tests; agent-campaign:2f50e15 Allow a repeated Round N heading; refuse only descending ones"
     }
   ],
   "pins": [
