@@ -36910,8 +36910,6 @@
         "src/engine/strata/search.h",
         "src/multivalue/range.cc",
         "src/multivalue/range.h",
-        "src/server/search_views.h",
-        "src/server/search_views.cc",
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md"
       ],
@@ -36924,7 +36922,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:20:33"
+      "updated": "2026-12-08T15:21:13"
     },
     "queryparser-restructure": {
       "accepted": {},
