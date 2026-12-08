@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review: A3's stop scenario at HEAD (tests/test_clean_close_stop.py); code unchanged since Xapiand:7a88800e2
+State: waiting on jobs 261207-163717-0dad01 (light probe of the short scenario), then the strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,13 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+00000000. Lead (mid-task, no id: pairs 3-4 throttled too, 4 of 4; t10's flood heats the host; time a short scenario,
+   5 alternating strict pairs, medians and spread; the throttled pairs are context): cancelled pairs 5-6 and the
+   exclusive reruns. tests/test_clean_close_stop.py (Xapiand:ff907069e) is t10's shape without its workload: 70
+   indexes, each one committed document (5 shards: one written, four never), the 25 s in-flight PUT and SIGTERM 1 s
+   into it; the driver runs it by default (SCENARIO=stop). Light probe 261207-163717-0dad01 proves it; the strict
+   pairs run --after it: 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 (odd before first). Then: medians and spread per phase.
 
 0000000. Lead (mid-task, no id: pairs 1-2 invalid by the speed limit; rerun exclusive; t10's own check is
    pre-existing): pairs 1 and 2 rerun at exclusive as 261207-162010-af31d6 (before first) and 261207-162012-8045c8
@@ -298,7 +305,7 @@ Nothing.
 |---|---|
 | A1 | 261207-142525-33761d (plain, passes at Xapiand:91c6c73c5); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
 | A2 | 261207-142525-33761d (plain, passes); 261207-142532-2dfa52 (fails-without, strata's close loop skipped: published == 0 for all 10 kind x stop cases, 11 checks fail) |
-| A3 | pairs at Xapiand:627c3066b (before Xapiand:d44135cf6, Release): 1-2 exclusive reruns 261207-162010-af31d6, 261207-162012-8045c8; 3-6 strict 261207-153444-c082b3, -153447-4ec72f, -153451-644355, -153454-eca0b6. Invalid (speed limit), indicative: 9d0660, a02061 stop3 1.092/1.041 s before vs 0.045/0.049 s after, Stop 4 0.135/0.143 s; PUT answer to exit 2.95/2.89 vs 1.99/2.02 s. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
+| A3 | short-scenario strict pairs 261207-163722-f1c413, 261207-163726-d338e5, 261207-163730-b8738d, 261207-163735-433861, 261207-163740-8f2755 at Xapiand:ef987574f (before Xapiand:d44135cf6, Release): queued. Context, not evidence (t10 pairs 9d0660, a02061, c082b3, 4ec72f, all throttled by the speed limit): exit after the PUT answers 2.89-2.95 s before, 1.99-2.05 s after; stop3 1.04-1.09 s before, 0.045-0.056 s after; Stop 4 0.134-0.153 s. t10's light-GET p99 check fails at both commits: pre-existing, not gated |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (N5, N7 folded; third re-check APPROVE) |
 
 ## Result
