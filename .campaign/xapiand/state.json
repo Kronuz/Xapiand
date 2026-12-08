@@ -45249,7 +45249,8 @@
     "strata-refound-build": {
       "accepted": {},
       "after": [
-        "detent:journal-record-order"
+        "detent:journal-record-order",
+        "detent:journal-recovery-sync"
       ],
       "base": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
       "branch": "quest/xapiand/strata-refound-build",
@@ -45341,7 +45342,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-08T06:43:13",
+      "updated": "2026-12-08T07:42:04",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
