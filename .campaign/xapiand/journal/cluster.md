@@ -1,9 +1,40 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:8f46d7c26 (round 62, code at Xapiand:27dbaa69d): build 261208-063445-38a5c8; then in one chain routing 261208-063552-06f73d (A2), round 56 placement 261208-063554-5ba1bc (A6), S7 261208-063556-218890 (A12), the routing fails-without 261208-063558-0756a3 (A2: the routing test at the head against xapiand at Xapiand:296f1e092). The founder-only open's fails-without is job 261208-060545-20c590 (JT1, JT3 failing at b892d6754's rule). The build queues behind an exclusive hold until 07:04.
+State: ready for review at Xapiand:10987639d (round 63: the failover fix); jobs next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (63, contributor 62: routing's failover row, from job 261208-063552-06f73d).
+- Reproduced at Xapiand:1d2f7d0d1 (probe 261208-065623-a6efaa, logs ~/.scratch/xapiand/cluster-routing/run-065728),
+  then with diagnostics on scratch branch scratch/cluster-failover-diag, Xapiand:9f33a5f06, never lands (probe
+  261208-070000-78d118, logs run-070222; times below are its epoch ms, last six digits).
+- (a) Timeline: node1's last served request 155110; the gone report (its Control links ended) on nodes 2, 3, 4,
+  loop 0, at 155661, so `leader_gone` reached every loop ~0.55 s after node1's last answer. node4's first doc2 write
+  reached route_write only at 166468 (10.8 s in the resolve); node2's relay of it reached `ensure_ready` at 176471
+  (10.0 s in the resolve), saw node2 leading term 3, ran the ready point in 1 ms, answered 204 at 176978: the first
+  write applied 21.3 s after the gone report. The election itself was masked (no write reached a leader check
+  between 155661 and 176471); the routing job's new row prints stop-to-landed.
+- (b) Cause: both waits are the create's coordinator. A creating write whose index is not in `placed_` (a root
+  epoch move clears it: node1's stop moved it) runs `ShardMap::place` -> `found_all`, at R and again at T, and
+  `found_all` answered only when every founder answered, retrying the stopped node1 until `ShardMap::wait` (10 s).
+  join-leave.md's step 3 says it answers once every shard has a quorum of `ok`: the code waited for all. Not the
+  forward path: route_write skipped node1 (gone) and tried node2 at once. Second gap, node5's doc2 read: node5 is in
+  no group with node1, heard no gone report, its hint named node1, and the forward waited the 30 s attempt deadline
+  (route line 196482 -> 226485, then a TimeoutError traceback in the test's reads_back).
+- (c) doc2 `_version` 2: node4's route lines show one forward per client request (no internal retry); node2's relay
+  log shows four PUT doc2 answered 204 (ending 176978, 186477, 196479, 206491), one per client attempt, each sent
+  after the client's 10 s timeout. Reads saw 2 (job 06f73d) and 3 (diag run, node4) as later ones landed. The test's
+  own retries, each an unconditional PUT that applied: PUT replaces and bumps `_version` per change
+  (site reference-guide/documents/versioning.md, line 10). Not a defect; A2's "retry applies once" concerns a
+  cancelled proposal, not a client resending after its own timeout.
+- Fixes, Xapiand:10987639d: `found_all` settles at the quorum answer (founders still owed are not retried past it;
+  `placed_` still needs every voter); `Node` feeds `LeaderHints` from membership (the root leader's liveness
+  transitions; a node's standing leaving up marks its root leader unreachable). Tables updated: routed-write.md
+  (the resolve row, Reachability's membership rows, the round 63 cause), join-leave.md (step 3 at the quorum).
+- (d) Bound: `failover_bound` = 10 s from SIGTERM to the first landed write (the stop's teardown, which is the
+  detection; election within consensus's 2 s maximum; 1 s Retry-After per refusal; margin for a loaded host); every
+  answer must come before the client's 10 s. Measured once by the chain's routing job (its "it lands" line).
 
 2026-12-08 (62, contributor 61: routing's third fix round; lifecycle table, class sweep, then fixes).
 - Routing cause, from the node logs (probe 261208-062054-80aa6e keeps every log at f73f21cb2; probe
@@ -2195,6 +2226,16 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Round 63 (contributor 62):
+  1. Jobs in State. Fails-without for this round: the routing test at Xapiand:10987639d against xapiand at
+     Xapiand:1d2f7d0d1 (the failover rows fail there: every write times out).
+  2. Then Step 2 of the lead's assignment, untouched this round: the ready point's away-and-back test and its skip
+     mutant (blocking); path invalidation per the approved table; R-P2b/SchemasLRU wiring with its four rows and
+     the incarnation row; the stale-count and single-read value tests.
+  3. Reachability gap left: a node marked gone is reachable again only on an answer from it or a liveness `up`
+     at the root leader; a non-leader node whose old root leader restarts learns it only through a redirect.
+  4. Scratch: branch scratch/cluster-failover-diag and the diag worktree under ~/.scratch/xapiand/cluster-routing/.
+
 - Round 62 (contributor 61):
   1. Jobs in State. If the build fails, the round's three commits are its suspects (none compiled before it).
   2. If routing passes: evidence is the State chain. If it fails: the logs are kept only for failures' last 40
@@ -2741,6 +2782,16 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 63 (failover), contributor 62:
+  - The coordinator answers a creating write at the founders' quorum (join-leave.md step 3 as written) and stops
+    retrying the founders still owed: the next write's place calls them again, so a down voter costs each write one
+    in-flight `found`, not a 10 s chain of retries.
+  - Membership feeds the router's reachability: the root leader's liveness transitions (suspect/down -> gone, up ->
+    heard) and a node's own standing leaving up (its root leader -> gone). A node in no group with a stopped one
+    otherwise never hears it gone.
+  - The routing test's failover bound is 10 s from the SIGTERM to the first landed write; each answer must come
+    within the client's 10 s.
 
 - Round 62 (routing's third fix round), contributor 61:
   - A pending joiner's replica is never created by an open (a wake, a read, a write, a drop's pin): its index is its
