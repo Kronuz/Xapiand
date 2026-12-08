@@ -9351,6 +9351,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-721"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T04:43:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T04:43:46",
+      "by": "campaign",
+      "closed": "deferred one round: R5 (create_namespace takes attributes) is being added; the review launches at that commit once its jobs are in",
+      "id": "msg-723",
+      "settles": {
+        "todo": "0f300132"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-index-attributes (its journal says ready for review; then launch its correctness review; new): `campaign set strata-index-attributes status=review`"
     }
   ],
   "pins": [
