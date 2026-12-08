@@ -82,6 +82,37 @@ whose node holds nothing, and the group's leader reports it as a member that nev
 replaces it as a lost member (`repair.hh:398-414`). A create retried after a 503 finds its record
 and calls the founders again (idempotent).
 
+### Where the coordinator runs (proposed 2026-12-08, for the lead's design check)
+
+Today no create reaches this table: `DatabasePool::found` records every index with `record_index`'s
+hard-coded one shard at rf 1 (`shard_map.cc:429`), indexes the foundings by `.__N` (1-based) where
+they are 0-based (`pool.cc:1032`), and falls back to a LOCAL group for every shard past the first;
+`foundings_of` never sets the founding's cluster id (`shard_map.cc:313`); no node calls `found`.
+Probe 261208-032346-2da5ee shows it: 5-shard creates at rf 1 and 2 all LOCAL.
+
+The coordinator runs in `XapiandManager::resolve_index_endpoints_impl` (src/manager.cc), the one
+step every write view takes before it opens a shard, when the node is in a cluster, the endpoints
+are writable and the index is not node-local:
+
+| Event | Does | Answers |
+|---|---|---|
+| a record cached in the ShardMap LRU | nothing (the steady state: no root call per write) | the endpoints |
+| no record cached | step 1 with the resolved settings: `num_shards`, `number_of_replicas + 1` (an existing record answers itself, whatever the settings) | the endpoints, after step 2 |
+| step 1 refused: rf above the active nodes | nothing written | 400 naming `number_of_replicas` and the node count, as the departure refusal does (`membership_root.cc:296`) |
+| step 1 unknown (no root leader, a timeout) | nothing written | 503 with `Retry-After` |
+| step 2, a voter that is this node | the pool's own found of that shard path (`found_replica`), no RPC | (step 3) |
+| step 2, another voter | `found` RPC with the record's root index, retried until the request's deadline | (step 3); past the deadline 503, the record stays |
+
+The pool's found at an open then reads the record and founds shard N from founding N-1 (a plain
+index from founding 0), with the record's cluster id. A record that does not name this node a voter
+of the shard refuses the open (`not_available`), never a LOCAL group: LOCAL stays for a node with
+no root (no cluster) and for node-local indexes. `IndexRecords::record_index` keeps one shard at
+rf 1 for the start's registration of indexes found on disk only (B35), which never founds.
+
+The lead decides one user-visible consequence: until the write path routes (B38 steps 3-4), a write
+at a node that holds no voter of the document's shard answers 503, where today it writes a LOCAL
+group no other node knows. On one node every shard's voter is the node, so nothing changes there.
+
 ## Join: the joiner's table
 
 | From | Event | The joiner, durable steps first | To |

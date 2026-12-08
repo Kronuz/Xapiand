@@ -1,9 +1,26 @@
 # cluster: journal
 
-State: ready for review: CI fixes (code Xapiand:de592ca97); round 55c jobs at Xapiand:7896ce977 (025636-64a3e4, -467194, -61f11f); S1+S7 jobs at Xapiand:62fc4fde7 unchanged. Next: the placement defect (coordinator, 2026-12-08). Step 4 (consensus pin) waits on the C1 rows.
+State: blocked on lead: design check of the placement coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs") and its user-visible consequence (Blocked on, P1). Waiting on jobs: CI fixes 261208-032817-1eea67 at Xapiand:9393af5a4 (code de592ca97); round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (55e, contributor 57: the coordinator's placement defect, probe 261208-032346-2da5ee at d567f7a3d).
+- Confirmed from code (head 9393af5a4): `ShardMap::record_index` proposes create with shards 1, rf 1
+  (src/cluster/shard_map.cc:429); `DatabasePool::found` takes `(*foundings)[shard]` with shard = `.__N`'s N,
+  1-based, against 0-based foundings (src/database/pool.cc:1032-1040), so `.__1` misses the one founding and
+  every shard falls to a LOCAL group; `foundings_of` (shard_map.cc:313) never sets `Founding::cluster`, so a placed
+  marker would carry a zero cluster id; the resolver's settings (src/index_resolver_lru.cc, num_shards and
+  num_replicas_plus_master) never reach the root; and nothing calls the `found` RPC (grep: only replica_calls.cc
+  serves it): join-leave.md's coordinator table is designed (D192) and not built. Too, no write view routes
+  (`route_write` has no caller), so a write at a node holding no voter of its shard has nowhere to go.
+- Why A6's evidence missed it: A6's jobs (261201-123543-d70fb2, 261201-133438-985b37) ran B8 (`GET /` lists the
+  directory) and B31 (the HTTP port) only; the Evidence row says "Not met: the rest of A6". No test created an
+  index on more than one node or read a shard's marker; the process tests' indexes are single-node writes, and
+  the pool tests run without records or with test records of one founding (shard 0, plain paths), where the
+  1-based index and the hard-coded rf never show.
+- The fix adds a mechanism (the coordinator), so per the rules its table comes first: docs/design/shard-group-host/
+  join-leave.md, "Where the coordinator runs", committed for the lead's design check. Nothing built yet.
 
 2026-12-08 (55d, contributor 57: the coordinator's CI failures, runs 47870120699..48020858483).
 - cluster_rpc_methods_replicas (TSan, tests/cluster/test_rpc_methods.cc:373 at the CI commits): the race is in the
@@ -2052,6 +2069,15 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- P1 (2026-12-08, the placement coordinator): design check of join-leave.md "Where the coordinator runs", and one
+  user-visible decision. With the coordinator, a write at a node that holds no voter of the document's shard can no
+  longer found a LOCAL group; until B38 steps 3-4 route writes, it answers 503. Options: (a) refuse with 503 until
+  routing lands (recommended: a LOCAL group in a cluster is data no other node knows, lost to search and to every
+  replica count); (b) keep the LOCAL fallback for non-voters until routing, placing only the voter shards (keeps
+  today's single-node-looking writes, but leaves unplaced data in a cluster); (c) build routing (B38 steps 3-4) in
+  the same round (larger: search_views' relayed request seam, outside the set per B38's note). The 3-node test
+  the coordinator asked for creates with `PUT /<index>/` and checks markers, so it needs no routing under (a).
 
 - C1 plain rows (round 52, 2026-12-07): the found's waited list put (0.53 ms in plain, the journal's append floor)
   is required by start's list-only read; the marker's sync (0.33 ms) can leave the found only if the `pending`
