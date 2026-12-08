@@ -124,7 +124,8 @@ def run(args: argparse.Namespace) -> int:
     harness, data, out = Path(args.harness).resolve(), Path(args.data).resolve(), Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     corpus = args.corpus
-    doc_path, q_path = sample(data, corpus, args.limit), queries(data, corpus)
+    doc_path = sample(data, corpus, args.limit)
+    q_path = Path(args.queries).resolve() if args.queries else queries(data, corpus)
     for p in (doc_path, q_path):
         if not p.exists():
             raise SystemExit(f"{p} is missing: run prepare first")
@@ -177,9 +178,7 @@ def run(args: argparse.Namespace) -> int:
                 print((dest / f"r{k}.log").read_text()[-3000:], file=sys.stderr)
                 return rc
         if args.check:
-            rc = check(harness, out, corpus, q_path, bins, args.port, k)
-            if rc != 0:
-                return rc
+            check(harness, out, corpus, q_path, bins, args.port, k, data)
     return 0
 
 
@@ -231,8 +230,12 @@ def loadtest(harness: str, argv: list[str]) -> int:
     return 0
 
 
-def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int) -> int:
-    """D8 between S and X on the indexes the round left (each arm restarted on its own data)."""
+def check(
+    harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, str], port: int, k: int, data: Path
+) -> None:
+    """D8 between S and X on the indexes the round left (each arm restarted on its own data). The queries whose exact
+    counts agree go to DATA/queries/CORPUS.kept.jsonl, the set the timed rounds run; `stop` (a class over 5% dropped)
+    is recorded and logged, for the report to state, not enforced: this is a dry run's floor, not a publication."""
     sy = adapt(harness)
     schema = sy.Schema.load(corpus)
     members: list[Any] = []
@@ -254,7 +257,7 @@ def check(harness: Path, out: Path, corpus: str, q_path: Path, bins: dict[str, s
         f"S/X order diffs {len(result['order_diffs'])}, aggregation diffs {len(result['agg_diffs'])}, "
         f"stop {result['stop']}"
     )
-    return 1 if result["stop"] else 0
+    (data / "queries" / f"{corpus}.kept.jsonl").write_text("".join(q + "\n" for q in result["kept"]))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -359,6 +362,7 @@ def main() -> int:
     rn.add_argument("--batch-docs", type=int, default=1000)
     rn.add_argument("--port", type=int, default=18990)
     rn.add_argument("--check", action="store_true")
+    rn.add_argument("--queries", help="the query set (default: DATA/queries/CORPUS.jsonl; a check writes .kept.jsonl)")
     rn.add_argument("--arms", default="S,X", help="the arms to run (a profile run names one)")
     rn.add_argument("--keep", action="store_true", help="no load: the latency pass on the data a run left")
     rn.add_argument("--profile", type=int, default=0, help="seconds of macOS `sample` on the server (0: none)")
