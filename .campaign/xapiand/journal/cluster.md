@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (security S1 fix at Xapiand:b18b34377; round 53 evidence jobs still running at Xapiand:186fd8d0a, listed below).
+State: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -31,6 +31,10 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - S3 (optional): not added; the two-flip test stays. An exhaustive flip is a new search that may need its own
   round; left for a later round if the lead wants it.
 - S2: not touched (the owner's decision).
+- Jobs at Xapiand:e30bc9d48 (all --for A12 but the probe): tests 261208-000340-932a02 (cluster_rpc_methods_*,
+  cluster_process_removed/leave/three/peers/admission/single, async_check); mutants (--fails-without)
+  s1-start-unremoved 261208-000342-1e0055, s1-apply-known-only 261208-000344-545384; the reviewer's run.sh at
+  the fix 261208-000350-8be45b (its job at 15960319e was 261207-232810-9a57c3).
 
 2026-12-07 (53, performance): C1 round 53, the lead's ruling (quest Decisions "C1 round 53").
 msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "working: C1 round 53".
