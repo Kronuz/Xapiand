@@ -9243,6 +9243,24 @@
       "id": "msg-715",
       "notice": "skill landed ed69c8994e2c7fdad5b6cb337600deac79fd2889",
       "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:798a4f4 Credit a job through a --ref at the quest's code; agent-campaign:e290024 Carry a ref's credit across the commits a same-repo job's carries over; agent-campaign:ed69c89 Credit tagged jobs through a ref too"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T02:21:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T02:21:55",
+      "by": "campaign detent",
+      "closed": "noted: detent:consensus-journal-pin changes consensus:rpc-lane; cluster pins consensus:890b6e6 and takes no later consensus before landing; the next pin move after cluster lands checks rpc-lane",
+      "id": "msg-716",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-journal-pin"
+      },
+      "text": "detent:consensus-journal-pin started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
