@@ -85,6 +85,7 @@ using namespace std::chrono_literals;
 struct PoolTestAccess {
 	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
+	static void wake(DatabasePool& pool, std::uint64_t group) { pool.wake(group); }
 };
 
 namespace {
@@ -640,6 +641,51 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 	fs::remove_all(journal + ".deleted");
 	fs::remove_all(journal + ".replicas");
 	fs::remove_all(path);
+}
+
+// A founded replica (its entry `pending`, its index not yet made) opens for whatever reaches it first: a voter's frame
+// (the wake) or a read's open, neither of which creates. Its first open makes the index, opens the group with the
+// record's voters and turns the entry `live`; else the voters never elect and every write answers not_leader.
+void test_a_founded_replica_opens_for_a_frame_or_a_read() {
+	const auto journal = fresh("journal_founded_open");
+	const auto woken = fresh("founded_woken");
+	const auto read = fresh("founded_read");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		const auto live_within = [&](std::uint64_t group) {
+			for (int i = 0; i < 200; ++i) {
+				if (const auto e = node.pool.replicas()->lookup(group); e && e->state == ReplicaList::State::live) {
+					return true;
+				}
+				std::this_thread::sleep_for(50ms);
+			}
+			return false;
+		};
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(woken, JOINED, 1, 5)) == FoundAnswer::ok);
+		records.answer = present_at(5, JOINED + 1);
+		CHECK(engine::sync_wait(node.pool.found_replica(read, JOINED + 1, 1, 5)) == FoundAnswer::ok);
+		CHECK_TRUE(node.pool.replicas()->lookup(JOINED)->state == ReplicaList::State::pending);
+
+		PoolTestAccess::wake(node.pool, JOINED);
+		CHECK_TRUE(live_within(JOINED));
+
+		{
+			auto entry = pin(node.pool, read, DB_OPEN);
+			auto* group = PoolTestAccess::group(entry.entry());
+			CHECK_TRUE(group != nullptr && group->marker.group == JOINED + 1);
+			CHECK_TRUE(group != nullptr && group->marker.voters == std::vector<std::uint64_t>({NODE, 8, 9}));
+		}
+		CHECK_TRUE(live_within(JOINED + 1));
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(woken);
+	fs::remove_all(read);
 }
 
 // C1 (start-store.md L3's crash rows): a marker no entry names, with no engine directory, is a found's leftover, cut
@@ -1700,6 +1746,7 @@ int main(int argc, char** argv) {
 		{"test_a_stale_leave_after_a_rejoin_keeps_the_new_member", test_a_stale_leave_after_a_rejoin_keeps_the_new_member},
 		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
 		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
+		{"test_a_founded_replica_opens_for_a_frame_or_a_read", test_a_founded_replica_opens_for_a_frame_or_a_read},
 		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
 		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
 		{"test_a_cut_before_the_put_leaves_no_engine_directory", test_a_cut_before_the_put_leaves_no_engine_directory},

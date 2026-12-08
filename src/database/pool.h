@@ -676,6 +676,8 @@ public:
 
 	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
 	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
+	// Whether `path` holds a live group marker: a replica a found or a join placed, whose index its first open creates.
+	bool placed_here(const std::string& path);
 	// Gives the markers another IO (a test's faultfs); set before the first pin.
 	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
 		marker_io_ = std::move(io);

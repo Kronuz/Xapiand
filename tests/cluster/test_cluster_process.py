@@ -1737,10 +1737,26 @@ def test_routing(binary: str, root: Path) -> None:
             return
         other = others[0]
 
-        status, retry, body = http_put(other.http, "/routed/doc1", '{"x": 1}')
+        # The create returns once its founders hold their replicas; the group may still be electing, which answers
+        # 503 with Retry-After (R-P1), as a client would retry.
+        first: list[str] = []
+
+        def first_lands() -> bool:
+            status, retry, body = http_put(other.http, "/routed/doc1", '{"x": 1}')
+            first.append(f"{status}{'+retry' if retry else ''}{'' if status < 300 else ' ' + body[:120]}")
+            if status == 503 and retry:
+                time.sleep(float(retry))
+            return status in (200, 201, 204)
+
+        check(until(first_lands, 15.0, 0.0), f"a write at {other.name}, which holds no replica, lands ({first})")
+        check(
+            all(a.startswith(("200", "201", "204", "503+retry")) for a in first),
+            f"every answer before it is a 503 with Retry-After ({first})",
+        )
+        status, retry, body = http_put(other.http, "/routed/doc4", '{"x": 4}')
         check(
             status in (200, 201, 204),
-            f"a write at {other.name}, which holds no replica, lands ({status} {retry}: {body[:200]})",
+            f"the next write at {other.name} lands at once, the leader known ({status} {retry}: {body[:200]})",
         )
         for p in nodes:
             ok, said = reads_back(p, "/routed/doc1")
@@ -1780,7 +1796,11 @@ def test_routing(binary: str, root: Path) -> None:
         answers: list[str] = []
 
         def lands() -> bool:
-            status, retry, _ = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
+            try:
+                status, retry, _ = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
+            except TimeoutError:
+                answers.append("timeout")
+                return False
             answers.append(f"{status}{'+retry' if retry else ''}")
             if status == 503 and retry:
                 time.sleep(float(retry))

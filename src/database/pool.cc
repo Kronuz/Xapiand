@@ -804,7 +804,9 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		try {
 			return prospect::index::open(io, options);
 		} catch (const strata::index_not_created&) {
-			if (!op.create) {
+			// A replica placed here (a found's or a join's live marker) is created by whatever opens it first: its
+			// group's frame (a wake), a read, or a write.
+			if (!op.create && !placed_here(std::string(op.key))) {
 				throw;
 			}
 			return prospect::index::create(io, options, engine::strata::new_uuid());
@@ -1007,6 +1009,18 @@ DatabasePool::marker_io(const std::string& path)
 		}
 		throw;
 	}
+}
+
+
+bool
+DatabasePool::placed_here(const std::string& path)
+{
+	auto io = marker_io(path);
+	if (!io) {
+		return false;
+	}
+	const auto marker = read_marker(*io);   // a torn one throws: the open fails closed
+	return marker && marker->state == GroupMarker::State::live;
 }
 
 
@@ -1658,7 +1672,8 @@ DatabasePool::wake(std::uint64_t group)
 			L_WARNING("A frame for the closed group {:016x} did not find its index: {}", group, exc.what());
 			return;
 		}
-		if (entry && entry->state == ReplicaList::State::live) {
+		// A found's or a join's entry stays `pending` until its replica's first open, which this frame asks for.
+		if (entry && entry->state != ReplicaList::State::dropping) {
 			run_detached(wake_index(std::move(entry->path)));
 		}
 	});

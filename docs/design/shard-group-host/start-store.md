@@ -124,6 +124,8 @@ the one list. `<journal>.deleted` keeps only the moved files and the delete inte
 |---|---|---|---|
 | absent | found or join call (D5) | directory chain, marker (unsynced); `put pending` with the marker (waited); `strata`; the directories' syncs; `create`; store | pending |
 | pending | the row exists and the group is stored | on the pool's executor: the marker's file sync, then `put live` (unwaited) | live |
+| pending | a voter's frame (L5's wake) or a request's open, neither creating | the open makes the empty index (its live marker says it was placed, `placed_here`), stores the group; then the row above | pending |
+| dropping | a voter's frame | nothing: a dropping replica is not woken | dropping |
 | pending, start | the marker live (G, m) | `put live`; `create` if no row | live |
 | pending, start | no marker, or a torn one | the marker and its chain written again from the entry; `put live` | live |
 | pending, start | another group's marker | `erase` | absent |
