@@ -87,6 +87,18 @@
 
 namespace {
 
+// Whether a `pending` entry is a found's: its marker (L2's bytes) is a founder's. A joiner's is installed, not woken.
+bool
+founded(const ReplicaList::Entry& entry)
+{
+	try {
+		return !entry.marker.empty() && decode_marker(entry.marker).role == GroupMarker::Role::founder;
+	} catch (const std::exception&) {
+		return false;
+	}
+}
+
+
 // One chore: an item of the index's group that runs `fn` on a worker and resumes the awaiting task
 // through the scheduler it suspended on. It lives in the awaiting frame, which the resume keeps
 // alive; nothing touches it after the resume. `awaited` counts the chores not yet handed back to their
@@ -804,8 +816,8 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		try {
 			return prospect::index::open(io, options);
 		} catch (const strata::index_not_created&) {
-			// A replica placed here (a found's or a join's live marker) is created by whatever opens it first: its
-			// group's frame (a wake), a read, or a write.
+			// A founded replica (a found's live founder marker) is created by whatever opens it first: its group's
+			// frame (a wake), a read, or a write. A joiner's waits for its leader's install.
 			if (!op.create && !placed_here(std::string(op.key))) {
 				throw;
 			}
@@ -1020,7 +1032,7 @@ DatabasePool::placed_here(const std::string& path)
 		return false;
 	}
 	const auto marker = read_marker(*io);   // a torn one throws: the open fails closed
-	return marker && marker->state == GroupMarker::State::live;
+	return marker && marker->state == GroupMarker::State::live && marker->role == GroupMarker::Role::founder;
 }
 
 
@@ -1672,8 +1684,9 @@ DatabasePool::wake(std::uint64_t group)
 			L_WARNING("A frame for the closed group {:016x} did not find its index: {}", group, exc.what());
 			return;
 		}
-		// A found's or a join's entry stays `pending` until its replica's first open, which this frame asks for.
-		if (entry && entry->state != ReplicaList::State::dropping) {
+		// A found's entry stays `pending` until its replica's first open, which this frame asks for; a pending joiner
+		// opens by its leader's install, and a dropping replica never wakes.
+		if (entry && (entry->state == ReplicaList::State::live || (entry->state == ReplicaList::State::pending && founded(*entry)))) {
 			run_detached(wake_index(std::move(entry->path)));
 		}
 	});

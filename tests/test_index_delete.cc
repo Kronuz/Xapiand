@@ -645,11 +645,13 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 
 // A founded replica (its entry `pending`, its index not yet made) opens for whatever reaches it first: a voter's frame
 // (the wake) or a read's open, neither of which creates. Its first open makes the index, opens the group with the
-// record's voters and turns the entry `live`; else the voters never elect and every write answers not_leader.
+// record's voters and turns the entry `live`; else the voters never elect and every write answers not_leader. A
+// joiner's pending replica opens by its leader's install only.
 void test_a_founded_replica_opens_for_a_frame_or_a_read() {
 	const auto journal = fresh("journal_founded_open");
 	const auto woken = fresh("founded_woken");
 	const auto read = fresh("founded_read");
+	const auto joined = fresh("joined_pending");
 	{
 		Server node(journal);
 		ReadRecords records;
@@ -679,6 +681,22 @@ void test_a_founded_replica_opens_for_a_frame_or_a_read() {
 			CHECK_TRUE(group != nullptr && group->marker.voters == std::vector<std::uint64_t>({NODE, 8, 9}));
 		}
 		CHECK_TRUE(live_within(JOINED + 1));
+
+		// A joiner's pending replica is its leader's install to make: neither a frame nor a read creates it.
+		CHECK(engine::sync_wait(node.pool.join_replica(joined, joiner(JOINED + 2, 4), NODE, GroupMembership{1, {{1, 5}}, 4})) == JoinAnswer::ok);
+		PoolTestAccess::wake(node.pool, JOINED + 2);
+		std::this_thread::sleep_for(500ms);
+		bool refused = false;
+		try {
+			auto entry = pin(node.pool, joined, DB_OPEN);
+		} catch (...) {
+			refused = true;
+		}
+		CHECK_TRUE(refused);
+		const auto still = node.pool.replicas()->lookup(JOINED + 2);
+		CHECK_TRUE(still && still->state == ReplicaList::State::pending && still->member == 4);
+		const auto engine_dir = fs::path(joined) / "strata";
+		CHECK_TRUE(!fs::exists(engine_dir) || fs::is_empty(engine_dir));
 		node.pool.set_records(nullptr);
 	}
 	fs::remove_all(journal);
@@ -686,6 +704,7 @@ void test_a_founded_replica_opens_for_a_frame_or_a_read() {
 	fs::remove_all(journal + ".replicas");
 	fs::remove_all(woken);
 	fs::remove_all(read);
+	fs::remove_all(joined);
 }
 
 // C1 (start-store.md L3's crash rows): a marker no entry names, with no engine directory, is a found's leftover, cut
