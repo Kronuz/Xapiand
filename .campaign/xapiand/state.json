@@ -44027,7 +44027,8 @@
         "include/strata/placement/root.hh",
         "test/placement/root_records_test.cc",
         "test/placement/root_group_test.cc",
-        "docs/mechanisms/root-records.md"
+        "docs/mechanisms/root-records.md",
+        "test/placement/root_corpus/**"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-index-attributes",
       "landed": [],
@@ -44043,7 +44044,7 @@
       "risk": "high",
       "status": "review",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T04:45:34",
+      "updated": "2026-12-08T05:09:37",
       "worktree": "../strata-wt/xapiand/strata-index-attributes"
     },
     "strata-journal-behind": {
