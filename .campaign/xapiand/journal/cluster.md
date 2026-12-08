@@ -1,9 +1,20 @@
 # cluster: journal
 
-State: waiting on jobs: round 56 (code Xapiand:c2e847091) tests 261208-034408-69067c (--for A6: placement, shard_map, server_placement, rpc_methods, test_node, test_pool, test_index_delete, test_replica_list, async_check) and the fails-without 261208-034414-7a099d (the new placement test from c2e847091 against the binary at the unfixed 3ee5d8072, --for A6, after 69067c). Also waiting: CI fixes 261208-032817-1eea67 (untagged per the lead), round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Next contributor: routing (B38 steps 3-4, Next). Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: S7 test fix at Xapiand:3e16516ae. Also waiting: round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6); CI fixes 261208-032817-1eea67 (untagged per the lead; not A4 evidence). Next: routing (B38 steps 3-4, Next).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (57, contributor 58: S7's test failure, job 261208-024956-090d00 at Xapiand:62fc4fde7).
+- Cause: the node did exit 78 on both damaged files (the FAIL lines print "exit 78"); the check failed on
+  `str(saved2) in said`: the test looked for the file's absolute path, and the node names it from its data
+  directory (`.xapiand/cluster/removed`, the process runs with `-D`). Second, the refusal came after "admitting at
+  the root leader": `Node::start` read `removed`, `peers` and `admission` after the RootRecords opened.
+- Fix (Xapiand:3e16516ae): the Node constructor reads the three files before it binds the port; start uses what was
+  read. Only the bind's failure gets the "the cluster port" label (moved into the constructor from server.cc's catch,
+  which also wrapped the loads). The test checks the name the node logs and that no "admitting", "listening on" or
+  "Ready" line precedes the stop. docs/mechanisms/cluster-membership.md's start row says when the files are read.
+- The S7 mutant 261208-025002-f1ee7f already ran (exit 8, killed): not rerun.
 
 2026-12-08 (56, contributor 57: the create's coordinator, built at Xapiand:c2e847091).
 - Lead, on P1: R-P1 (the lead's ruling): (a). Until routing lands, a write at a node that holds no voter of its
