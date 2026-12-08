@@ -9,14 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code committed at strata:ec3e5584 (records.hh, root.hh, both tests, docs note). Iteration
-build/test job 261208-043806-9fa792 (Release; records test, group test `0`, fuzz corpus replay,
-repair targets built) running.
+Round 1 at strata:ec3e5584, pushed. Evidence jobs queued; nothing else to build.
 
 ## Next
 
-1. When the iteration job passes: State "ready for review", submit A1, A2 (ASan), A3, A3 mutant
-   (`--fails-without`), `campaign verify`; record ids; push.
+1. Lead: when the jobs below pass, launch the correctness review.
 
 ## Blocked on
 
@@ -26,14 +23,21 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending> |
-| A2 | <pending> |
-| A3 | <pending> |
-| A4 | `docs/mechanisms/root-records.md` (strata) |
+| A1 | 261208-044215-2835ef (root_records_test: fixtures with attributes, `attributes()` round trips 1 B to 300 kB and all 256 byte values, the pre-change bytes reading with empty attributes; corpus replay); gate build-test 261208-044243-b98b5b |
+| A2 | 261208-044219-a89263 (root_records_test under ASan+UBSan, `attributes_corruption()`: every truncation of a 51-byte record with attributes refused, every byte xor 1..255 refused or decoding to a record that encodes to those bytes) |
+| A3 | 261208-044223-82c13f (root_group_test `0`: lone voter and the `attributes` race); mutant 261208-044232-d9b526 (`--fails-without`: version condition dropped, must FAIL "exactly one of two replaces at one version applies") |
+| A4 | `docs/mechanisms/root-records.md` (strata:ec3e5584) |
+
+Examined: 261208-043806-9fa792 (iteration: build, records, group `0`, corpus replay; passed:
+"51 truncations refused, 13005 flips: 3840 refused, 9165 decoded to their own bytes").
 
 ## Result
 
-<pending>
+strata:ec3e5584: `namespace_record::attributes` (format 2 when present, never empty; format 1
+otherwise, so old records read with empty attributes), `replace_attributes` (compare-and-set on
+the version the caller read, refused naming the current version), `replace_namespace` keeping the
+attributes. How it works: strata `docs/mechanisms/root-records.md`. Open: R5 (attributes at
+create) for the cluster quest to ask for if needed.
 
 ## Rulings I made
 
