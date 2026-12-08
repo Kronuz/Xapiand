@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261207-162010-af31d6, 261207-162012-8045c8 (pairs 1-2, exclusive reruns), 261207-153444-c082b3, 261207-153447-4ec72f, 261207-153451-644355, 261207-153454-eca0b6 (pairs 3-6, strict) at Xapiand:627c3066b
+State: ready for review: A3's stop scenario at HEAD (tests/test_clean_close_stop.py); code unchanged since Xapiand:7a88800e2
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
