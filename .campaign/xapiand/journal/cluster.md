@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: design check of R-P2b's lifecycle table (docs/design/shard-group-host/schema-record.md), its epoch question and a schemas_lru widening; P3 ruled (strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
+State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), round 56 tests at the fix 261208-043953-a8bb1b (--for A6), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: design check of R-P2b's lifecycle table (docs/design/shard-group-host/schema-record.md), its epoch question and a schemas_lru widening; P3 ruled (strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -18,8 +18,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   doc3 back, holds no group marker, and the other four read doc3.
 - Jobs, one chain after the build: 261208-043935-82a0bb (build), 261208-043949-c4f3dd (routing set, A2),
   261208-043958-ff01cc (S7 set, A12; replaces the queued 261208-041221-bcd143, cancelled), 261208-044002-d2a86f
-  (fails-without at Xapiand:3ee5d8072, A2). The round 56 set at the new head was not queued: `submit` kept
-  261208-034408-69067c, running, since 261208-034414-7a099d waits on it; resubmit at the head once both finish.
+  (fails-without at Xapiand:3ee5d8072, A2), 261208-043953-a8bb1b (round 56 set at the fix, A6). The running
+  261208-034408-69067c (at Xapiand:060726b01) is kept: its fails-without 261208-034414-7a099d waits on it.
 - R-P2b: lifecycle table only (docs/design/shard-group-host/schema-record.md); code waits for its design check
   (Blocked on).
 - Cost to measure later: a routed document request now reads the shard map twice (here and in `Node::route`), two
