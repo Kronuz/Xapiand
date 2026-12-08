@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:27dbaa69d (round 62, routing's third fix round): lifecycle table Xapiand:c2eb77f9d; fixes Xapiand:0c0b8ac4d, Xapiand:801ca9018, Xapiand:27dbaa69d.
+State: waiting on jobs at Xapiand:8f46d7c26 (round 62, code at Xapiand:27dbaa69d): build 261208-063445-38a5c8; then in one chain routing 261208-063552-06f73d (A2), round 56 placement 261208-063554-5ba1bc (A6), S7 261208-063556-218890 (A12), the routing fails-without 261208-063558-0756a3 (A2: the routing test at the head against xapiand at Xapiand:296f1e092). The founder-only open's fails-without is job 261208-060545-20c590 (JT1, JT3 failing at b892d6754's rule). The build queues behind an exclusive hold until 07:04.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -2741,6 +2741,22 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 62 (routing's third fix round), contributor 61:
+  - A pending joiner's replica is never created by an open (a wake, a read, a write, a drop's pin): its index is its
+    leader's install (join-leave.md). A founded replica's is created by its first open; a drop of a founded,
+    never-opened replica therefore creates the empty index and drops it, as a create then a delete does.
+  - Reachability lives in LeaderHints (the router's own state): a node the transport reports gone is skipped as a
+    first or untried target until any answer or refusal from it; a redirect naming it is followed. Its set holds at
+    most the directory's nodes. ShardMap's `up` stays as it is (the directory's view, unused at non-leaders).
+  - A not_leader with no hint tries the next untried replica (within D8's two attempts) instead of answering 503 at
+    once: the replica asked may have just woken and know no leader while another does.
+  - Writes at the leader as last heard go through route_write, served in process (the relay), instead of in place:
+    the lone voter and a read at a holder stay in place. Cost (one more pass through the view) to measure.
+  - The ready point's term check reads the driver's state on the group's loop (one hop per clustered write); a
+    LOCAL lone voter skips it once ready, since its lead never moves.
+  - The leadership-moved check: the ready point holds for a term only if this replica led in the same term before
+    and after its barrier; otherwise NotLeader (a retry).
 
 - Round 56 (the coordinator), contributor 57:
   - The coordinator is a ShardMap member (it owns the root calls, the client and the home loop), not a new file.
