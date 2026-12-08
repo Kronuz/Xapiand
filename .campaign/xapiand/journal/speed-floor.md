@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261208-140514-853da0 261208-140517-8ad9e7 261208-140520-7c9acd 261208-140523-dde687 261208-140526-e9d382 261208-140529-9cfbc6 261208-140533-00593d 261208-140535-14e236 261208-140538-35ef41 261208-140541-2fde53 261208-140948-58613f 261208-140950-c97d4a 261208-140953-33b651
+State: ready for review (dry run done; no criterion is proved by it)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -37,11 +37,13 @@ C-wiki phrase/and queries 261208-140953-33b651 (out: `<scratch>/profile`).
 
 ## Next
 
-1. When the jobs end: `python3 harness/closing_floor.py report --out <scratch>/dry`, fill
-   docs/perf/speed-floor.md (table, commits, host, slice, rounds, spread, losses).
-2. For each axis that misses: `run --arms S --profile N [--keep]` job, read the `sample` output,
-   name the suspect at file:line.
-3. `exclusive` once only if a strict range straddles a margin.
+1. Lead: decide the memory metric for A3 on macOS (RSS counts freed-but-resident malloc pages for both
+   arms; physical footprint or Linux cgroup `memory.peak` measure the axis without it).
+2. Performance work before the gate (not this quest's file set): the count path's per-match scoring and
+   range decode, S's transient load-time footprint, the per-request unpacker buffer (suspects in
+   docs/perf/speed-floor.md).
+3. Gate run at the release candidate: same driver, macOS and a Linux VM, `exclusive` where a range
+   straddles.
 
 ## Blocked on
 
@@ -61,7 +63,19 @@ Dry run only; no criterion is proved by it (the gate run is at the release candi
 
 ## Result
 
-Pending the dry-run jobs.
+docs/perf/speed-floor.md (Xapiand:8ee236019 = master's src/ against v1.0.0-alpha.11 cfc2a5b80, macOS,
+C-wiki 50k and C-logs 200k, five strict rounds each). Indexing 3.79x (wiki) and 2.75x (logs) X: meets.
+Index bytes 0.51 and 0.75 of X: meets. Peak RSS 1.37x and 1.26x X: misses. Query mix p50 0.76 and 0.80,
+p99 0.68 and 0.82 (straddle); classes missing in every round: C-logs range/term_range counts (1.11-1.63x
+slower), term_range search p50 1.63x; C-wiki and p50 0.93-1.06, phrase/search p99 1.05. Suspects with
+sample counts: src/engine/strata/search.cc:714-715 (count scores every match, 28% of scan samples),
+src/multivalue/range.cc:397-418 (value-list decode per candidate, 52%), per-request unpacker free
+(src/server/search_views.h:166, 20% of busy samples on sub-ms queries), S's load-time peak footprint
+149.5 MB vs X 79.9 MB (site not yet attributed). D8: S matches literal phrases, X over-matches 14 of 40.
+
+Jobs examined that failed: smoke 1 261208-130600-1a134e (X 500 on sort bodies), smoke 2
+261208-135912-4582dc (D8 stop on phrases); their strict rounds were skipped (130605-c7949f to
+130614-092576, 135914-563d91 to 135936-73ac5d).
 
 ## Rulings I made
 
@@ -78,5 +92,9 @@ Pending the dry-run jobs.
   S/X ratios as the mix figure; each class's verdict is shown, a class that misses is a miss.
 - Peak RSS is `loadtest.py`'s: the process group's RSS sampled every 250 ms over the load to
   searchable (no cgroup on macOS). Index bytes: `du`-style allocated bytes after the load settles.
+- No `exclusive` run: classes that miss in every strict round and the RSS miss decide the dry run;
+  an exclusive interval would only move the straddling mix figures.
+- The D8 check records its stop flag instead of failing the job and the rounds time the agreed set:
+  the phrase disagreement is X over-matching, and the dry run's purpose is S's standing.
 - Slice: C-wiki first 50,000 articles (T1, text queries T4a), C-logs first 200,000 lines (T2, range,
   sort and aggregation queries T4b); 5 rounds, odd rounds S first.
