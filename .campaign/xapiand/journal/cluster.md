@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: kill-during-create durability step (round 55) at Xapiand:d88d491d1, iteration 261208-002957-2ef122. Also: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
+State: waiting on jobs: round 55 (kill-during-create) at Xapiand:cd722696f (code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f (--for A15), mutant create-resume-no-strata 261208-003408-705db3 (--fails-without --for A15), both after the iteration. Also: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -42,7 +42,9 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   `strata`. Docs: start-store.md (crash row for the record, test row), join-leave.md (found row and crash row in
   C1's order), distributed-search.md (create rows).
 - departure_voters in the same suite: left as load (153206-e2f4ce, 20 of 20 alone); hunt note under Next.
-- Iteration 261208-002957-2ef122 (test_node kill_ x3 + async_check, no --for).
+- Iteration 261208-002957-2ef122 (test_node kill_ x3 + async_check, no --for). Evidence at Xapiand:cd722696f, after it:
+  tests 261208-003404-d8146f (ctest test_node, test_index_delete, test_replica_list; async_check), mutant
+  create-resume-no-strata 261208-003408-705db3. The full suite at the combined head (S1 + round 55) is the lead's call.
 
 2026-12-08 (54, security fix round): review .campaign/xapiand/reviews/cluster-security.md (CHANGES at 15960319e).
 - S1 (blocking): a member restarted after `node remove` linked the removed node (first-use trust under the
