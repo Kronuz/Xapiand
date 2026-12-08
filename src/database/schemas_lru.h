@@ -29,6 +29,7 @@
 #include <memory>                // for std::shared_ptr
 #include <mutex>                 // for std::mutex
 #include <optional>              // for std::optional
+#include <string>                // for std::string
 #include <string_view>           // for std::string_view
 
 #include "database/schema.h"
@@ -44,6 +45,31 @@ constexpr size_t MAX_SCHEMA_RECURSION = 10;
 
 
 class DatabaseHandler;
+
+
+// Where a cluster keeps an index's schema: the root's index record, its attributes the schema's MsgPack bytes
+// (docs/design/shard-group-host/schema-record.md). A change is a replace conditioned on the record's stamp, the first
+// shard's group id and the record's version: a re-created index restarts its version under a new group id.
+class SchemaRecords {
+public:
+	struct Record {
+		// local: no running cluster node, or a node-local index: the shards' metadata holds the schema. unknown: the
+		// root did not answer, or holds no record of the index.
+		enum class State : std::uint8_t { local, present, unknown };
+		State state = State::local;
+		std::uint64_t group = 0;
+		std::uint64_t version = 0;
+		std::string attributes;  // present's; empty: the initial schema
+	};
+	struct Replaced {
+		enum class Outcome : std::uint8_t { unknown, applied, conflict };
+		Outcome outcome = Outcome::unknown;
+		Record current;  // applied, conflict: the record as read after it
+	};
+	virtual ~SchemaRecords() = default;
+	virtual task::task<Record> read(std::string index) = 0;
+	virtual task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) = 0;
+};
 
 
 class SchemasLRU {
@@ -81,13 +107,24 @@ class SchemasLRU {
 		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch, const std::string* held);
 	std::optional<std::pair<engine::rev, MsgPack>> cached_foreign(const std::string& foreign_uri);
 
+	std::atomic<SchemaRecords*> records_{nullptr};
+
+	// The schema the root's record holds (cached by its stamp), saved there when this call changes it: the local
+	// schema of a cluster's index. `base` is the schema a set() changed; a base other than the record's fails, as a
+	// refused replace does, with the record's schema.
+	task::task<std::pair<bool, std::shared_ptr<const MsgPack>>> record_schema(
+		const char* prefix, bool writable, const SchemaRecords::Record& record, std::string_view index,
+		const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch);
+	std::shared_ptr<const MsgPack> recorded(std::string_view index, const SchemaRecords::Record& record, std::uint64_t epoch);
+
 	task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>
 	_update(
 		const char* prefix,
 		bool writable,
 		const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj,
 		const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context,
-		task::budget* budget);   // the caller's: its token ends the schema reads' turn waits
+		task::budget* budget,   // the caller's: its token ends the schema reads' turn waits
+		const std::shared_ptr<const MsgPack>* base = nullptr);
 
 public:
 	// Test seams, awaited when a first use missed the cache and is about to claim the load.
@@ -98,6 +135,10 @@ public:
 	std::function<task::task<void>()> before_foreign_insert;
 
 	SchemasLRU(ssize_t max_size, std::chrono::milliseconds max_age);
+
+	// The records a running cluster node reads and replaces schemas in; null (a single server, or the node stopped):
+	// every index's shards keep its schema in their metadata.
+	void records(SchemaRecords* records) noexcept { records_.store(records, std::memory_order_release); }
 
 	task::task<std::tuple<std::shared_ptr<const MsgPack>, std::unique_ptr<MsgPack>, std::string>> get(DatabaseHandler* db_handler, const MsgPack* obj);
 

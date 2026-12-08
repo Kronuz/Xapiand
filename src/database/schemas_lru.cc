@@ -25,6 +25,7 @@
 
 #include <cassert>                                // for assert
 #include <chrono>                                 // for std::chrono_literals
+#include <tuple>                                  // for std::tie
 
 #include "database/flags.h"                       // for has_db_create_or_open
 #include "database/handler.h"                     // for DatabaseHandler
@@ -336,8 +337,108 @@ SchemasLRU::SchemasLRU(ssize_t max_size, std::chrono::milliseconds max_age) :
 }
 
 
+// The cache's key of the schema a record holds: its stamp, so a re-created index (its version restarted under a new
+// group id) never reads the schema an earlier one cached.
+static std::string
+record_key(std::string_view index, const SchemaRecords::Record& record)
+{
+	std::string key(index);
+	key.push_back('\0');   // no path holds it: a cluster key never meets a path's
+	key += strings::format("{}:{}", record.group, record.version);
+	return key;
+}
+
+
+std::shared_ptr<const MsgPack>
+SchemasLRU::recorded(std::string_view index, const SchemaRecords::Record& record, std::uint64_t epoch)
+{
+	const auto key = record_key(index, record);
+	{
+		std::lock_guard<std::mutex> lk(schemas_mtx);
+		const auto it = schemas.find(key);
+		if (it != schemas.end() && it->second) {
+			return it->second;
+		}
+	}
+	std::shared_ptr<const MsgPack> schema_ptr;
+	if (record.attributes.empty()) {
+		schema_ptr = Schema::get_initial_schema();
+	} else {
+		schema_ptr = std::make_shared<const MsgPack>(MsgPack::unserialize(record.attributes));
+		schema_ptr->lock();
+	}
+	schema_ptr->set_flags(record.version);
+	std::shared_ptr<const MsgPack> unseen;
+	std::lock_guard<std::mutex> lk(schemas_mtx);
+	auto& schema = slot(key, epoch, unseen);
+	if (!schema) {
+		schema = schema_ptr;
+	}
+	return schema ? schema : schema_ptr;
+}
+
+
+task::task<std::pair<bool, std::shared_ptr<const MsgPack>>>
+SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, const SchemaRecords::Record& record, std::string_view index, const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch)
+{
+	using State = SchemaRecords::Record::State;
+	using Outcome = SchemaRecords::Replaced::Outcome;
+	const auto unavailable = [&] {
+		return engine::Error(engine::errc::not_available, strings::format("The root's record of {} is not available; try again shortly", repr(index)));
+	};
+	if (record.state != State::present) {
+		if (writable) {
+			throw unavailable();
+		}
+		co_return std::make_pair(false, wanted ? wanted : Schema::get_initial_schema());
+	}
+	auto current = recorded(index, record, epoch);
+	if (!wanted || wanted == current || compare_schema(*wanted, *current)) {
+		co_return std::make_pair(false, std::move(current));
+	}
+	std::string uri, path, id;
+	validate_schema<Error>(*wanted, "Schema metadata is corrupt: ", uri, path, id);
+	if (uri.empty()) {
+		validate_schema<Error>(*current, "Schema metadata is corrupt: ", uri, path, id);
+		if (!uri.empty()) {
+			co_return std::make_pair(false, std::move(current));   // a linked schema changes in its foreign document
+		}
+	}
+	if (!writable) {
+		co_return std::make_pair(false, wanted);
+	}
+	if (base && *base && *base != current && !compare_schema(**base, *current)) {
+		L_SCHEMA("{}" + DARK_RED + "Record Schema [{}] changed since it was read (version {})", prefix, repr(index), current->get_flags());
+		co_return std::make_pair(true, std::move(current));
+	}
+	auto* records = records_.load(std::memory_order_acquire);
+	if (records == nullptr) {
+		throw unavailable();
+	}
+	auto replaced = co_await records->replace(std::string(index), record.group, record.version, wanted->serialize());
+	if (replaced.outcome == Outcome::unknown || replaced.current.state != State::present) {
+		throw unavailable();
+	}
+	if (replaced.outcome == Outcome::conflict) {
+		L_SCHEMA("{}" + DARK_RED + "Record Schema [{}] was replaced at version {} first: read again", prefix, repr(index), replaced.current.version);
+		co_return std::make_pair(true, recorded(index, replaced.current, epoch));
+	}
+	wanted->set_flags(replaced.current.version);
+	{
+		std::shared_ptr<const MsgPack> unseen;
+		std::lock_guard<std::mutex> lk(schemas_mtx);
+		auto& schema = slot(record_key(index, replaced.current), epoch, unseen);
+		if (!schema) {
+			schema = wanted;
+		}
+	}
+	L_SCHEMA("{}" + YELLOW_GREEN + "Record Schema [{}] was saved in the root's record (version {}): " + DIM_GREY + "{}", prefix, repr(index), wanted->get_flags(), repr(wanted->to_string()));
+	co_return std::make_pair(false, wanted);
+}
+
+
 task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>
-SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget)
+SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::shared_ptr<const MsgPack>* base)
 {
 	L_CALL("SchemasLRU::_update({}, {}, {}, {}, {}, {}, <context>)", repr(prefix), writable, new_schema ? repr(new_schema->to_string()) : "nullptr", schema_obj ? repr(schema_obj->to_string()) : "nullptr", repr(endpoints.to_string()), read_flags);
 
@@ -370,197 +471,215 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 		validate_schema<ClientError>(*schema_obj, "Schema metadata is corrupt: ", foreign_uri, foreign_path, foreign_id);
 	}
 
-	// check if the schema hasn't been flagged as outdated
-	bool local_outdated = false;
-	if (local_schema_ptr) {
-		std::lock_guard<std::mutex> lk(versions_mtx);
-		auto version_it = versions.find(local_schema_path);
-		if (version_it != versions.end()) {
-			engine::rev latest_version = version_it->second;
-			engine::rev schema_version = local_schema_ptr->get_flags();
-			if (latest_version <= schema_version) {
-				versions.erase(version_it);
-			} else {
-				local_outdated = true;
-			}
-		}
+	// A cluster's index keeps its schema in the root's record (docs/design/shard-group-host/schema-record.md); any
+	// other, in its shards' metadata.
+	SchemaRecords::Record record;
+	if (auto* records = records_.load(std::memory_order_acquire)) {
+		record = co_await records->read(own_path);
 	}
-
-	// A first use (nothing cached, nothing outdated) outside any nested load awaits the load already in
-	// flight for the schema: a nested load never joins one, so no load can wait on itself.
-	const bool outermost = !context || context->empty();
-	const bool first_use = outermost && !local_schema_ptr;
-
-	// A schema that isn't in the cache, or is outdated, is read from its metadata
-	std::string schema_ser;
-	if (!local_schema_ptr || local_outdated) {
-		if (local_outdated) {
-			L_SCHEMA("{}" + DARK_TURQUOISE + "Local Schema [{}] is outdated, try reloading from metadata", prefix, repr(local_schema_path));
-		} else {
-			L_SCHEMA("{}" + DARK_TURQUOISE + "Local Schema [{}] not found in cache, try loading from metadata", prefix, repr(local_schema_path));
-		}
-		if (first_use) {
-			if (before_metadata_claim) {
-				co_await before_metadata_claim();
-			}
-			auto read = co_await metadata_loads.run(
-				strings::format("{}:{}", local_schema_path, read_flags),
-				[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, foreign_uri, endpoints_path, new_schema, epoch); },
-				[&] { return cached_metadata(local_schema_path); },
-				budget ? budget->token() : task::cancel_token{});   // a joiner leaves when its request does
-			if (after_metadata_flight) {
-				co_await after_metadata_flight();
-			}
-			if (read.cached) {
-				// A load that ended before this call claimed one put the schema in the cache.
-				{
-					std::lock_guard<std::mutex> lk(schemas_mtx);
-					local_schema_ptr = schemas[local_schema_path];
-				}
-				if (!local_schema_ptr) {
-					read.ser = co_await read_metadata(endpoints, read_flags, context, budget);   // evicted since
-				}
-			}
-			schema_ser = std::move(read.ser);
-		} else {
-			schema_ser = co_await read_metadata(endpoints, read_flags, context, budget);
-		}
-	}
-
-	// Whatever was passed by the user doesn't specify a foreign schema,
-	// or there it wasn't passed anything.
-	if (local_schema_ptr && !local_outdated) {
-		// Schema was in the cache
-		L_SCHEMA("{}" + DARK_GREEN + "Schema [{}] found in cache (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(local_schema_ptr->to_string()));
+	if (record.state != SchemaRecords::Record::State::local) {
+		std::shared_ptr<const MsgPack> wanted = new_schema;
 		if (!foreign_uri.empty()) {
-			schema_ptr = std::make_shared<MsgPack>(MsgPack({
+			wanted = std::make_shared<const MsgPack>(MsgPack({
 				{ RESERVED_TYPE, "foreign/object" },
 				{ RESERVED_FOREIGN, foreign_uri },
 			}));
-			if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
-				schema_ptr = local_schema_ptr;
-				L_SCHEMA("{}" + GREEN + "Local Schema [{}] already had the same foreign link in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
-			} else {
-				schema_ptr->lock();
-				assert(schema_ptr);
-				std::shared_ptr<const MsgPack> unseen;
-				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = slot(local_schema_path, epoch, unseen);
-				if (!schema || schema == local_schema_ptr) {
-					schema = schema_ptr;
-					L_SCHEMA("{}" + GREEN + "Local Schema [{}] added new foreign link to the LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(local_schema_ptr->to_string()), repr(schema_ptr->to_string()));
+			wanted->lock();
+		}
+		std::tie(failure, schema_ptr) = co_await record_schema(prefix, writable, record, own_path, wanted, base, epoch);
+	} else {
+		// check if the schema hasn't been flagged as outdated
+		bool local_outdated = false;
+		if (local_schema_ptr) {
+			std::lock_guard<std::mutex> lk(versions_mtx);
+			auto version_it = versions.find(local_schema_path);
+			if (version_it != versions.end()) {
+				engine::rev latest_version = version_it->second;
+				engine::rev schema_version = local_schema_ptr->get_flags();
+				if (latest_version <= schema_version) {
+					versions.erase(version_it);
 				} else {
-					local_schema_ptr = schema;
-					assert(local_schema_ptr);
-					if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
-						schema_ptr = local_schema_ptr;
-						L_SCHEMA("{}" + GREEN + "Local Schema [{}] couldn't add new foreign link but it already was the same foreign link in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
-					} else {
-						L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] couldn't add new foreign link to the LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
-						schema_ptr = local_schema_ptr;
-						failure = true;
+					local_outdated = true;
+				}
+			}
+		}
+
+		// A first use (nothing cached, nothing outdated) outside any nested load awaits the load already in
+		// flight for the schema: a nested load never joins one, so no load can wait on itself.
+		const bool outermost = !context || context->empty();
+		const bool first_use = outermost && !local_schema_ptr;
+
+		// A schema that isn't in the cache, or is outdated, is read from its metadata
+		std::string schema_ser;
+		if (!local_schema_ptr || local_outdated) {
+			if (local_outdated) {
+				L_SCHEMA("{}" + DARK_TURQUOISE + "Local Schema [{}] is outdated, try reloading from metadata", prefix, repr(local_schema_path));
+			} else {
+				L_SCHEMA("{}" + DARK_TURQUOISE + "Local Schema [{}] not found in cache, try loading from metadata", prefix, repr(local_schema_path));
+			}
+			if (first_use) {
+				if (before_metadata_claim) {
+					co_await before_metadata_claim();
+				}
+				auto read = co_await metadata_loads.run(
+					strings::format("{}:{}", local_schema_path, read_flags),
+					[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, foreign_uri, endpoints_path, new_schema, epoch); },
+					[&] { return cached_metadata(local_schema_path); },
+					budget ? budget->token() : task::cancel_token{});   // a joiner leaves when its request does
+				if (after_metadata_flight) {
+					co_await after_metadata_flight();
+				}
+				if (read.cached) {
+					// A load that ended before this call claimed one put the schema in the cache.
+					{
+						std::lock_guard<std::mutex> lk(schemas_mtx);
+						local_schema_ptr = schemas[local_schema_path];
+					}
+					if (!local_schema_ptr) {
+						read.ser = co_await read_metadata(endpoints, read_flags, context, budget);   // evicted since
 					}
 				}
-			}
-		} else {
-			schema_ptr = local_schema_ptr;
-		}
-	} else {
-		// The schema just read
-		schema_ptr = schema_of_metadata(prefix, schema_ser, foreign_uri, endpoints_path, local_schema_path, new_schema);
-		assert(schema_ptr);
-		std::shared_ptr<const MsgPack> unseen;
-		std::lock_guard<std::mutex> lk(schemas_mtx);
-		auto& schema = slot(local_schema_path, epoch, unseen);
-		if (!schema || schema == local_schema_ptr) {
-			schema = schema_ptr;
-			L_SCHEMA("{}" + GREEN + "Local Schema [{}] was added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
-			local_schema_ptr = schema;
-		} else {
-			local_schema_ptr = schema;
-			// Read object couldn't be stored in cache,
-			// so we use the schema now currently in cache
-			assert(local_schema_ptr);
-			if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
-				schema_ptr = local_schema_ptr;
-				L_SCHEMA("{}" + GREEN + "Local Schema [{}] already had the same object in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+				schema_ser = std::move(read.ser);
 			} else {
-				L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] couldn't be added to LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
-				schema_ptr = local_schema_ptr;
-				failure = true;
+				schema_ser = co_await read_metadata(endpoints, read_flags, context, budget);
 			}
 		}
-	}
 
-	// If we still need to save the metadata, we save it:
-	if (writable && schema_ptr->get_flags() == 0) {
-		try {
-			DatabaseHandler _db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
-			// Try writing (only if there's no metadata there alrady)
-			if (!local_schema_ptr || (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr))) {
-				std::string schema_ser;
-				try {
-					schema_ser = co_await _db_handler.get_metadata(std::string_view(RESERVED_SCHEMA));
-				} catch (const engine::Error& error) {
-					if (!engine::is_missing(error.kind)) { throw; }
-				}
-				if (schema_ser.empty()) {
-					co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
-					schema_ptr->set_flags(1);
-					L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] new metadata was written (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
-				} else if (local_schema_ptr && schema_ser == local_schema_ptr->serialize()) {
-					co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
-					schema_ptr->set_flags(1);
-					L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] metadata was overwritten (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+		// Whatever was passed by the user doesn't specify a foreign schema,
+		// or there it wasn't passed anything.
+		if (local_schema_ptr && !local_outdated) {
+			// Schema was in the cache
+			L_SCHEMA("{}" + DARK_GREEN + "Schema [{}] found in cache (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(local_schema_ptr->to_string()));
+			if (!foreign_uri.empty()) {
+				schema_ptr = std::make_shared<MsgPack>(MsgPack({
+					{ RESERVED_TYPE, "foreign/object" },
+					{ RESERVED_FOREIGN, foreign_uri },
+				}));
+				if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
+					schema_ptr = local_schema_ptr;
+					L_SCHEMA("{}" + GREEN + "Local Schema [{}] already had the same foreign link in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
 				} else {
-					local_schema_ptr = schema_ptr;
-					schema_ptr = std::make_shared<const MsgPack>(MsgPack::unserialize(schema_ser));
 					schema_ptr->lock();
-					schema_ptr->set_flags(1);
 					assert(schema_ptr);
 					std::shared_ptr<const MsgPack> unseen;
 					std::lock_guard<std::mutex> lk(schemas_mtx);
 					auto& schema = slot(local_schema_path, epoch, unseen);
 					if (!schema || schema == local_schema_ptr) {
 						schema = schema_ptr;
-						L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded and added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
+						L_SCHEMA("{}" + GREEN + "Local Schema [{}] added new foreign link to the LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(local_schema_ptr->to_string()), repr(schema_ptr->to_string()));
 					} else {
 						local_schema_ptr = schema;
 						assert(local_schema_ptr);
 						if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
 							schema_ptr = local_schema_ptr;
-							L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded but already had the same object in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+							L_SCHEMA("{}" + GREEN + "Local Schema [{}] couldn't add new foreign link but it already was the same foreign link in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
 						} else {
-							L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded but couldn't be added to LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
+							L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] couldn't add new foreign link to the LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
 							schema_ptr = local_schema_ptr;
+							failure = true;
 						}
 					}
+				}
+			} else {
+				schema_ptr = local_schema_ptr;
+			}
+		} else {
+			// The schema just read
+			schema_ptr = schema_of_metadata(prefix, schema_ser, foreign_uri, endpoints_path, local_schema_path, new_schema);
+			assert(schema_ptr);
+			std::shared_ptr<const MsgPack> unseen;
+			std::lock_guard<std::mutex> lk(schemas_mtx);
+			auto& schema = slot(local_schema_path, epoch, unseen);
+			if (!schema || schema == local_schema_ptr) {
+				schema = schema_ptr;
+				L_SCHEMA("{}" + GREEN + "Local Schema [{}] was added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
+				local_schema_ptr = schema;
+			} else {
+				local_schema_ptr = schema;
+				// Read object couldn't be stored in cache,
+				// so we use the schema now currently in cache
+				assert(local_schema_ptr);
+				if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
+					schema_ptr = local_schema_ptr;
+					L_SCHEMA("{}" + GREEN + "Local Schema [{}] already had the same object in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+				} else {
+					L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] couldn't be added to LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
+					schema_ptr = local_schema_ptr;
 					failure = true;
 				}
-			} else {
-				co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
-				schema_ptr->set_flags(1);
-				L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] metadata was written (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
 			}
-		} catch (...) {
-			L_EXC("Error saving local schema: endpoint:{}", repr(endpoints.to_string()));
-			if (local_schema_ptr && (schema_ptr != local_schema_ptr && *schema_ptr != *local_schema_ptr)) {
-				// On error, try reverting
-				assert(local_schema_ptr);
-				std::shared_ptr<const MsgPack> unseen;
-				std::lock_guard<std::mutex> lk(schemas_mtx);
-				auto& schema = slot(local_schema_path, epoch, unseen);
-				if (!schema || schema == schema_ptr) {
-					schema = local_schema_ptr;
-					L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written, and was reverted: " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), repr(schema_ptr->to_string()), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr");
+		}
+
+		// If we still need to save the metadata, we save it:
+		if (writable && schema_ptr->get_flags() == 0) {
+			try {
+				DatabaseHandler _db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
+				// Try writing (only if there's no metadata there alrady)
+				if (!local_schema_ptr || (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr))) {
+					std::string schema_ser;
+					try {
+						schema_ser = co_await _db_handler.get_metadata(std::string_view(RESERVED_SCHEMA));
+					} catch (const engine::Error& error) {
+						if (!engine::is_missing(error.kind)) { throw; }
+					}
+					if (schema_ser.empty()) {
+						co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
+						schema_ptr->set_flags(1);
+						L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] new metadata was written (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+					} else if (local_schema_ptr && schema_ser == local_schema_ptr->serialize()) {
+						co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
+						schema_ptr->set_flags(1);
+						L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] metadata was overwritten (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+					} else {
+						local_schema_ptr = schema_ptr;
+						schema_ptr = std::make_shared<const MsgPack>(MsgPack::unserialize(schema_ser));
+						schema_ptr->lock();
+						schema_ptr->set_flags(1);
+						assert(schema_ptr);
+						std::shared_ptr<const MsgPack> unseen;
+						std::lock_guard<std::mutex> lk(schemas_mtx);
+						auto& schema = slot(local_schema_path, epoch, unseen);
+						if (!schema || schema == local_schema_ptr) {
+							schema = schema_ptr;
+							L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded and added to LRU (version {}): " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), schema_ptr->get_flags(), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
+						} else {
+							local_schema_ptr = schema;
+							assert(local_schema_ptr);
+							if (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr)) {
+								schema_ptr = local_schema_ptr;
+								L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded but already had the same object in the LRU (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
+							} else {
+								L_SCHEMA("{}" + DARK_RED + "Local Schema [{}] metadata wasn't overwritten, it was reloaded but couldn't be added to LRU (version {}): " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr->get_flags(), repr(schema_ptr->to_string()), repr(local_schema_ptr->to_string()));
+								schema_ptr = local_schema_ptr;
+							}
+						}
+						failure = true;
+					}
 				} else {
-					schema_ptr = schema;
-					L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written, and couldn't be reverted: " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
+					co_await _db_handler.set_metadata(RESERVED_SCHEMA, schema_ptr->serialize());
+					schema_ptr->set_flags(1);
+					L_SCHEMA("{}" + YELLOW_GREEN + "Local Schema [{}] metadata was written (version {}): " + DIM_GREY + "{}", prefix, repr(local_schema_path), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
 				}
-			} else {
-				L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written: " + DIM_GREY + "{}", prefix, repr(local_schema_path), repr(schema_ptr->to_string()));
+			} catch (...) {
+				L_EXC("Error saving local schema: endpoint:{}", repr(endpoints.to_string()));
+				if (local_schema_ptr && (schema_ptr != local_schema_ptr && *schema_ptr != *local_schema_ptr)) {
+					// On error, try reverting
+					assert(local_schema_ptr);
+					std::shared_ptr<const MsgPack> unseen;
+					std::lock_guard<std::mutex> lk(schemas_mtx);
+					auto& schema = slot(local_schema_path, epoch, unseen);
+					if (!schema || schema == schema_ptr) {
+						schema = local_schema_ptr;
+						L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written, and was reverted: " + DIM_GREY + "{} --> {}", prefix, repr(local_schema_path), repr(schema_ptr->to_string()), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr");
+					} else {
+						schema_ptr = schema;
+						L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written, and couldn't be reverted: " + DIM_GREY + "{} ==> {}", prefix, repr(local_schema_path), local_schema_ptr ? repr(local_schema_ptr->to_string()) : "nullptr", repr(schema_ptr->to_string()));
+					}
+				} else {
+					L_SCHEMA("{}" + RED + "Local Schema [{}] metadata couldn't be written: " + DIM_GREY + "{}", prefix, repr(local_schema_path), repr(schema_ptr->to_string()));
+				}
+				throw;
 			}
-			throw;
 		}
 	}
 
@@ -939,7 +1058,7 @@ SchemasLRU::set(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack>& old
 	assert(!db_handler->endpoints.empty());
 
 	bool writable = has_db_writable(db_handler->flags);
-	auto up = co_await _update("SET: ", writable, new_schema, nullptr, db_handler->endpoints, db_handler->flags, db_handler->context, db_handler->budget);
+	auto up = co_await _update("SET: ", writable, new_schema, nullptr, db_handler->endpoints, db_handler->flags, db_handler->context, db_handler->budget, &old_schema);
 	auto failure = std::get<0>(up);
 	auto schema_ptr = std::get<1>(up);
 

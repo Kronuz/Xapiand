@@ -2007,6 +2007,181 @@ def test_ready_term(binary: str, root: Path) -> None:
             p.stop()
 
 
+def field_type(obj: object, name: str) -> str | None:
+    """The `_type` of the first field named `name` in a schema read as JSON, depth first; None when it holds none."""
+    if isinstance(obj, dict):
+        if isinstance(obj.get(name), dict):
+            return str(obj[name].get("_type"))
+        for value in obj.values():
+            found = field_type(value, name)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for value in obj:
+            found = field_type(value, name)
+            if found is not None:
+                return found
+    return None
+
+
+def root_asks(nodes: list[Process]) -> int:
+    """The placement RPCs every node's shard map asked the root's leader (`xapiand_cluster_root_asks_total`)."""
+    total = 0
+    for p in nodes:
+        _, text = http_text(p.http, "/:metrics")
+        m = re.search(r"^xapiand_cluster_root_asks_total(?:\{[^}]*\})? ([0-9.e+]+)$", text, re.MULTILINE)
+        total += int(float(m.group(1))) if m else -(10**9)
+    return total
+
+
+def test_schema_record(binary: str, root: Path) -> None:
+    """R-P2b (docs/design/shard-group-host/schema-record.md): an index's schema is the root's record, so a schema
+    change lands at any node (none writes its own shard), every node reads the one schema, concurrent field adds
+    both land, a conflicting type loses with the single node's 400, and a write adding no field asks the root
+    nothing."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])
+    nodes = [one]
+    ok = (200, 201, 204)
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        def put(p: Process, body: str, seconds: float = 30.0) -> tuple[int, list[str]]:
+            """PUT /s/ at `p`, a 503 with Retry-After retried: the last status and every answer."""
+            answers: list[str] = []
+            last = [0]
+
+            def once() -> bool:
+                status, retry, text = http_put(p.http, "/s/", body)
+                last[0] = status
+                answers.append(f"{status}{'+retry' if retry else ''} {text[:160]}")
+                if status == 503 and retry:
+                    time.sleep(float(retry))
+                    return False
+                return True
+
+            until(once, seconds, 0.0)
+            return last[0], answers
+
+        def post(p: Process, body: str) -> bool:
+            def once() -> bool:
+                status, retry, _, _ = http_post(p.http, "/s/", body, timeout=10.0)
+                if status == 503 and retry:
+                    time.sleep(float(retry))
+                return status in ok
+
+            return until(once, 30.0, 0.0)
+
+        def schema_at(p: Process) -> dict | None:
+            status, text = http_get(p.http, "/s/")
+            if status != 200:
+                return None
+            try:
+                return json.loads(text)
+            except ValueError:
+                return None
+
+        status, answers = put(
+            one,
+            '{"_settings":{"number_of_shards":1,"number_of_replicas":2},"_schema":{"_type":"object","a":{"_type":"keyword"}}}',
+        )
+        check(status in ok, f"PUT /s/ at node1 creates the index with a schema ({answers[-3:]})")
+        check(until(lambda: len(group_holders(nodes, "s")) == 3, 15.0, 0.25), "the shard is a group on all 3 nodes")
+        check(post(one, '{"a": "x"}'), "a document lands")
+        check(until(lambda: bool(led_terms(nodes, "s")), 10.0, 0.1), "the shard's leader logs its ready point")
+        terms = led_terms(nodes, "s")
+        leader = max(terms, key=lambda n: terms[n]) if terms else ""
+        others = [p for p in nodes if p.name != leader]
+
+        # Row: a schema change at each node that does not lead the shard lands (it saved in its own replica: 503).
+        for p in others:
+            status, answers = put(p, f'{{"_schema":{{"f_{p.name}":{{"_type":"integer"}}}}}}')
+            check(
+                status in ok, f"a schema PUT at {p.name}, which does not lead {leader}'s shard, lands ({answers[-3:]})"
+            )
+        # Every node reads the record's one schema.
+        for p in nodes:
+            got: list[dict | None] = [None]
+
+            def has_all(p: Process = p, got: list[dict | None] = got) -> bool:
+                o = got[0] = schema_at(p)
+                return (
+                    o is not None
+                    and all(field_type(o, f"f_{q.name}") == "integer" for q in others)
+                    and field_type(o, "a") == "keyword"
+                )
+
+            check(until(has_all, 10.0, 0.25), f"{p.name} reads every node's field from the record ({got[0]})")
+
+        # Row 1: concurrent field adds at two nodes both land; a conflicting type for one field: exactly one lands,
+        # the other answers the single node's 400.
+        def race(bodies: list[tuple[Process, str]]) -> list[int]:
+            out = [0] * len(bodies)
+
+            def run(i: int) -> None:
+                out[i] = put(bodies[i][0], bodies[i][1])[0]
+
+            threads = [threading.Thread(target=run, args=(i,)) for i in range(len(bodies))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            return out
+
+        pair = nodes[1:] if len(nodes) == 3 else nodes
+        added = race([(p, f'{{"_schema":{{"g_{p.name}":{{"_type":"integer"}}}}}}') for p in pair])
+        check(all(s in ok for s in added), f"concurrent field adds at {[p.name for p in pair]} both land ({added})")
+
+        def both_added() -> bool:
+            o = schema_at(one)
+            return o is not None and all(field_type(o, f"g_{p.name}") == "integer" for p in pair)
+
+        check(until(both_added, 10.0, 0.25), "node1 reads both added fields")
+        types = ["integer", "text"]
+        raced = race([(p, f'{{"_schema":{{"c":{{"_type":"{t}"}}}}}}') for p, t in zip(pair, types)])
+        won = [t for s, t in zip(raced, types) if s in ok]
+        check(
+            sorted(raced) == [200, 400] or sorted(raced) == [201, 400] or sorted(raced) == [204, 400],
+            f"a conflicting type raced at two nodes: one lands, the other answers 400 ({raced})",
+        )
+        for p in nodes:
+            seen: list[str | None] = [None]
+
+            def winner(p: Process = p, seen: list[str | None] = seen) -> bool:
+                o = schema_at(p)
+                seen[0] = field_type(o, "c") if o is not None else None
+                return len(won) == 1 and seen[0] == won[0]
+
+            check(until(winner, 10.0, 0.25), f"{p.name} reads the winner's type for c ({won}, {seen[0]})")
+
+        # Row 2: a write adding no field asks the root nothing (each node read the record once; the cache answers).
+        for p in nodes:
+            check(post(p, '{"a": "warm"}'), f"a write at {p.name} lands")
+        time.sleep(1.5)  # past a keepalive: no path named since
+        before = root_asks(nodes)
+        for p in nodes:
+            check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
+        after = root_asks(nodes)
+        check(before >= 0 and after == before, f"writes adding no field ask the root nothing ({before} -> {after})")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -2146,6 +2321,7 @@ def main() -> int:
         "placement": test_placement,
         "routing": test_routing,
         "ready_term": test_ready_term,
+        "schema_record": test_schema_record,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

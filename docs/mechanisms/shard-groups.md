@@ -219,8 +219,10 @@ coordinator records them; if another node recorded it first, its record answers.
 port closed, so `Server::shards` answers none and it resolves from its own metadata as a single server does.
 
 Only a single-shard index routes. A multi-shard index's document shard is the bucket of its key, which the
-schema's `_id` type serializes, and the schema is per-shard metadata until the root's record holds it (R-P2b,
-P3); such a write at a node without the shard keeps R-P1's 503.
+schema's `_id` type serializes; the schema is the root's record (R-P2b,
+docs/design/shard-group-host/schema-record.md), and routing a multi-shard write by it is owed (P3), so such a write
+at a node without the shard keeps R-P1's 503. A schema change routes to no shard: it replaces the record's
+attributes at the root's leader, from any node.
 
 Test: `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
 on three: a write at the fourth lands and reads back from every node; with the first voter's host stopped, a

@@ -630,6 +630,33 @@ task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, 
 	co_return co_await node->route(std::move(shard), read, std::move(request), std::move(body));
 }
 
+task::task<std::optional<membership::RootRead>> Server::record(std::string index) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::nullopt;
+	auto stamped = co_await node->shard_map().stamped(std::move(index));
+	membership::RootRead out;
+	if (stamped) {
+		out.outcome = membership::RootRead::Outcome::present;
+		out.record = std::move(stamped->record);
+		out.version = stamped->version;
+	}
+	co_return out;
+}
+
+task::task<std::optional<membership::AttributesAnswer>> Server::replace_attributes(std::string index,
+	strata::placement::namespace_stamp read, std::string attributes) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::nullopt;
+	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes));
+}
+
+std::uint64_t Server::root_asks() const noexcept {
+	auto* node = impl_->running.load();
+	return node ? node->shard_map().asked() : 0;
+}
+
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();
 	return node ? node->port() : 0;

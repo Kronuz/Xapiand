@@ -56,6 +56,7 @@ namespace cluster { class Groups; class ReplicaCalls; class Server; struct Serve
 namespace engine { class AsioHost; }
 class HttpRelay;
 class DatabasePool;
+class SchemaRecords;
 class SchemasLRU;
 class IndexResolverLRU;
 namespace control { class Tasks; }
@@ -134,6 +135,8 @@ public:
 	atomic_shared_ptr<const std::vector<cluster::ServerMember>> cluster_nodes;
 
 	std::unique_ptr<SchemasLRU> schemas;
+	// The cluster's schemas, the root's index records (R-P2b); schemas read them while the cluster side lives.
+	std::unique_ptr<SchemaRecords> schema_records;
 	std::unique_ptr<DatabasePool> database_pool;
 	std::unique_ptr<IndexResolverLRU> index_settings_resolver;
 

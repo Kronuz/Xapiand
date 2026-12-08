@@ -34,6 +34,7 @@
 #include <string>      // for std::string
 #include <vector>      // for std::vector
 
+#include "cluster/membership_root.h" // for membership::RootRead, membership::AttributesAnswer
 #include "cluster/rpc_methods.h"     // for rpc::RootChange
 #include "cluster/shard_map_view.h"  // for IndexRecords
 #include "cluster/write_route.h"     // for LocalWrites, Routed, rpc::Relayed
@@ -122,7 +123,18 @@ class Server {
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
 	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
 	task::task<std::vector<ShardReplicas>> shards(std::string index);
+	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
+	// version, from the shard map's cache or the root (present, or unknown: absent or unanswered); nullopt with no
+	// cluster port (a cluster of one keeps its schemas in its shards' metadata).
+	task::task<std::optional<membership::RootRead>> record(std::string index);
+	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
+	// routed to the root's leader; nullopt with no cluster port.
+	task::task<std::optional<membership::AttributesAnswer>> replace_attributes(std::string index,
+		strata::placement::namespace_stamp read, std::string attributes);
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
+	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'
+	// `xapiand_cluster_root_asks_total`), 0 while no node runs.
+	std::uint64_t root_asks() const noexcept;
 	// From any thread: the shard map's whole drops by reason (rpc::RootChange::Whole), all 0 while no node runs.
 	std::array<std::uint64_t, rpc::RootChange::reasons> cache_drops() const noexcept;
 

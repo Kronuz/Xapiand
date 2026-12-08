@@ -14,6 +14,23 @@ document write then opens and proposes on its one shard: the receiving node name
 schema's `_id` type and routes there (D8). A cluster of one has no running node and keeps today's per-shard
 schema metadata.
 
+## Where it is built
+
+`SchemasLRU` (src/database/schemas_lru.*) reads a cluster index's schema through `SchemaRecords`, which the manager
+implements over `cluster::Server::record` and `Server::replace_attributes` (src/manager.cc, `ClusterSchemas`): the
+shard map's stamped record, cached, or the root leader's answer. A node-local index (`.xapiand/...`) and a cluster of
+one (no cluster port) answer `local` and keep the shards' metadata; a node that served its cluster port and stops
+answers `unknown`, never the metadata. In a cluster nothing writes a schema to a shard: the metadata save is not on
+the path, and a schema has no default foreign link to `.xapiand/indexes` (the record holds it inline; an explicit
+foreign link is held as the record's attributes and its document saved where it lives).
+
+The decoded schema is cached under its stamp, `(path, first group id, version)`, its flags the version. A change
+(`SchemasLRU::set`) reads the record again: when the schema the change was merged from is not the record's (the cache
+moved between the read and the change), it fails as a refused replace does, and `DatabaseHandler`'s schema loop reads
+and merges again. A replace applied keeps the new schema under the new stamp; refused, the record it names is kept
+and the loop merges again; unknown (no root leader, no answer) answers 503. A write needing the record when the root
+holds none or did not answer answers 503 too; a read without one uses the initial schema.
+
 ## What a node holds
 
 Per index, the shard map's cached record (ShardMap's LRU, or the root leader's own records) now with its
@@ -31,7 +48,7 @@ States of one index's schema at one node: **none** (no cached record), **cached 
 | A document write that adds no field | read the record (one RPC; cached v) | shard from the schema, route; no root call | as cached v (its own proposal is another request's) |
 | A write that adds fields (A' = A merged with them) | read the record, then as cached v | propose `attributes` at v -> proposing v | a second writer proposes on its own at v |
 | `attributes` applied at v' | - | - | keep the answer's record at v' (cached v'); the write routes by A' |
-| Refused: version_conflict, current c | - | - | forget, read (cached c), merge again: no change left -> route by A_c; a type conflict -> 400 as a single node; else propose at c; at most CONFLICT_RETRIES, then 503 |
+| Refused: version_conflict, current c | - | - | forget, read (cached c), merge again: no change left -> route by A_c; a type conflict -> 400 as a single node; else propose at c; at most `SCHEMA_RETRIES` rounds (DatabaseHandler), then its "Too many retries" error, as a single node |
 | Refused: unknown (no root leader, no answer) | - | - | 503 with Retry-After; the document is not written |
 | Root epoch moves, the path named or a whole drop (path invalidation below) | - | drop -> none | the answer still settles it; the cache drops |
 | Redirect, unknown group, incarnation mismatch | - | forget -> none | as left |
@@ -46,12 +63,25 @@ indexed by (D3's schema version), so a replay never indexes by a schema older th
 ## Rows (the lead's R-P2b)
 
 1. Concurrent field-adding writes to one index at two nodes: both land, both fields are in the record; a
-   conflicting type answers the single node's 400.
-2. A write adding no field makes no root call (a counter of placement RPCs and `attributes` proposals stays);
-   one job measures a field-adding write's root commit.
-3. A schema change through node A, then a write at node B using the new field routes by the new schema with no
-   extra hop.
-4. A single node: per-shard metadata as today; the schema tests unchanged.
+   conflicting type answers the single node's 400. `cluster_process_schema_record` (two nodes race each);
+   `test_concurrent_cluster_schema_changes_both_land` (tests/test_node.cc, a refused replace merged again, and the
+   type conflict) and `test_a_cluster_schema_change_read_before_the_record_moved_merges_again`.
+2. A write adding no field makes no root call: `cluster_process_schema_record` reads
+   `xapiand_cluster_root_asks_total` on every node around such writes; `test_a_cluster_write_adding_no_field_replaces_nothing`.
+   One job measures a field-adding write's root commit (owed).
+3. A schema change through node A, then a write at node B using the new field: `cluster_process_schema_record`
+   (a schema PUT at each node that does not lead the shard lands; every node reads every field) and
+   `cluster_process_ready_term` (node1's positive `_id`, numeric ids from every node).
+4. A single node: per-shard metadata as today; the schema tests unchanged (`test_node`, `test_index_delete_node`).
+
+The incarnation row: `test_a_recreated_index_reads_its_new_schema`, the same version under another group id reads
+the new schema. The change at a node that does not lead: `test_a_cluster_schema_change_replaces_the_record_not_the_shards`
+(the record replaced once, no shard holds `_schema`). Mutants (harness/cluster/replica_list_mutants.sh):
+record-bypassed, conflict-as-applied, stale-base-kept, key-without-group.
+
+Open: an index a cluster of one (or a single server) created keeps its schema in its shards' metadata, and its
+record's attributes are empty; once the cluster grows, nodes read the initial schema for it. It needs a migration
+of those schemas into the records (the lead's call).
 
 ## Open for the lead
 
@@ -62,8 +92,6 @@ indexed by (D3's schema version), so a replay never indexes by a schema older th
   and keepalives carry the paths changed since an epoch (a bounded list, the whole drop past it); (c) leave
   attributes-only changes out of the epoch and refresh a record on a version mismatch named by the shard's
   leader. Recommendation: (b), the one that keeps row 2's "no root call in steady state" true across indexes.
-- A file outside the quest's set: `src/database/schemas_lru.*` (the schema read and save in a cluster) needs a
-  widening; the placement op (src/cluster/rpc_methods.*) and the shard map are inside it.
 
 ## Path invalidation (the lead's (b))
 

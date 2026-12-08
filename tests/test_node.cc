@@ -73,6 +73,8 @@
 #include "completion/posix.h"
 #include "engine/strata/io_options.h"
 #include "database/schemas_lru.h"
+#include "reserved/schema.h"        // for RESERVED_SCHEMA
+#include "xapiand_strings.hh"       // for strings::format
 #include "database/shard.h"
 #include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
@@ -717,6 +719,195 @@ static void test_a_cached_schema_is_not_loaded_again() {
 		engine::sync_wait(manager()->schemas->get(&again, nullptr));
 	}
 	CHECK_EQ(manager()->schemas->loads(), loads);
+}
+
+
+// A root's index records for the schemas (R-P2b, docs/design/shard-group-host/schema-record.md): the indexes it
+// holds are a cluster's, every other index local. `before_replace` runs once, ahead of the next replace's check: another
+// node's change landing first.
+class RecordsFake final : public SchemaRecords {
+public:
+	explicit RecordsFake(std::map<std::string, Record> held) : held_(std::move(held)) {
+		manager()->schemas->records(this);
+	}
+	~RecordsFake() override { manager()->schemas->records(nullptr); }
+
+	task::task<Record> read(std::string index) override {
+		std::function<void()> hook;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			if (held_.contains(index) && ++reads == read_hook_at) {
+				hook = std::move(on_read);
+				on_read = nullptr;
+			}
+		}
+		if (hook) {
+			hook();
+		}
+		std::lock_guard<std::mutex> lk(mtx_);
+		const auto it = held_.find(index);
+		co_return it == held_.end() ? Record{} : it->second;
+	}
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
+		std::function<void()> first;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			++replaces;
+			first = std::move(before_replace);
+			before_replace = nullptr;
+		}
+		if (first) {
+			first();
+		}
+		std::lock_guard<std::mutex> lk(mtx_);
+		Replaced out;
+		auto& r = held_.at(index);
+		if (r.group != group || r.version != version) {
+			out.outcome = Replaced::Outcome::conflict;
+		} else {
+			out.outcome = Replaced::Outcome::applied;
+			++r.version;
+			r.attributes = std::move(attributes);
+		}
+		out.current = r;
+		co_return out;
+	}
+	Record at(const std::string& index) {
+		std::lock_guard<std::mutex> lk(mtx_);
+		return held_.at(index);
+	}
+	void set(const std::string& index, Record r) {
+		std::lock_guard<std::mutex> lk(mtx_);
+		held_[index] = std::move(r);
+	}
+
+	std::function<void()> before_replace;
+	std::function<void()> on_read;  // runs at the read_hook_at-th read of a held index: the record moved in between
+	int read_hook_at = 0;
+	int reads = 0;
+	int replaces = 0;
+
+private:
+	std::mutex mtx_;
+	std::map<std::string, Record> held_;
+};
+
+static SchemaRecords::Record present(std::uint64_t group, std::uint64_t version, std::string attributes = {}) {
+	SchemaRecords::Record r;
+	r.state = SchemaRecords::Record::State::present;
+	r.group = group;
+	r.version = version;
+	r.attributes = std::move(attributes);
+	return r;
+}
+
+static bool names_field(const std::string& attributes, const char* field) {
+	return !attributes.empty() && MsgPack::unserialize(attributes).to_string().find(strings::format("\"{}\"", field)) != std::string::npos;
+}
+
+static void change_schema(const char* index, const MsgPack& fields) {
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, DB_CREATE_OR_OPEN | DB_WRITABLE);
+	engine::sync_wait(handler.update_schema(fields));
+}
+
+static std::shared_ptr<const MsgPack> read_schema(const char* index) {
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, DB_OPEN);
+	return std::get<0>(engine::sync_wait(manager()->schemas->get(&handler, nullptr)));
+}
+
+// R-P2b: a cluster's schema change at any node is a replace of the root's record at its stamp; the index's shards
+// are never written (a non-leader's local save answered 503 forever).
+static void test_a_cluster_schema_change_replaces_the_record_not_the_shards() {
+	Watchdog watchdog("schema in the record");
+	RecordsFake records({{"rec_save", present(7, 1)}});
+	change_schema("rec_save", MsgPack({{"f", {{"_type", "integer"}}}}));
+	CHECK_EQ(records.replaces, 1);
+	const auto r = records.at("rec_save");
+	CHECK_EQ(r.version, 2u);
+	CHECK(names_field(r.attributes, "f"));
+	CHECK(names_field(read_schema("rec_save")->serialize(), "f"));
+	bool created = true;
+	try {
+		DatabaseHandler shards(Endpoints{Endpoint("rec_save")}, DB_OPEN);
+		created = !engine::sync_wait(shards.get_metadata(std::string_view(RESERVED_SCHEMA))).empty();
+	} catch (const engine::Error& error) {
+		created = !engine::is_missing(error.kind);
+	}
+	CHECK_FALSE(created);   // no shard holds it
+}
+
+// R-P2b row 1: two field-adding changes at one stamp: the one refused re-reads the record, merges and replaces again,
+// so both fields land; a type the other change gave a field first answers the single node's 400.
+static void test_concurrent_cluster_schema_changes_both_land() {
+	Watchdog watchdog("schema changes race");
+	RecordsFake records({{"rec_race", present(9, 1)}, {"rec_race_b", present(10, 1)}, {"rec_race_e", present(15, 1)}});
+	change_schema("rec_race_b", MsgPack({{"b", {{"_type", "integer"}}}}));
+	change_schema("rec_race_e", MsgPack({{"e", {{"_type", "integer"}}}}));
+	const auto with_b = records.at("rec_race_b").attributes;
+	const auto with_e = records.at("rec_race_e").attributes;
+	records.replaces = 0;
+	records.before_replace = [&] { records.set("rec_race", present(9, 2, with_b)); };
+	change_schema("rec_race", MsgPack({{"c", {{"_type", "integer"}}}}));
+	const auto r = records.at("rec_race");
+	CHECK_EQ(records.replaces, 2);   // the refused one, the merged one
+	CHECK_EQ(r.version, 3u);
+	CHECK(names_field(r.attributes, "b"));
+	CHECK(names_field(r.attributes, "c"));
+
+	records.before_replace = [&] { records.set("rec_race", present(9, 4, with_e)); };
+	bool refused = false;
+	try {
+		change_schema("rec_race", MsgPack({{"e", {{"_type", "text"}}}, {"d", {{"_type", "integer"}}}}));
+	} catch (const ClientError&) {
+		refused = true;
+	}
+	CHECK(refused);
+	CHECK_EQ(records.replaces, 3);
+	CHECK_EQ(records.at("rec_race").version, 4u);   // the winner's record stands
+	CHECK_FALSE(names_field(records.at("rec_race").attributes, "d"));
+}
+
+// A change merged from a schema read before the record moved (the node's cache refreshed between its read and its
+// replace) is merged again from the record, never replaced at the new stamp over the other node's fields.
+static void test_a_cluster_schema_change_read_before_the_record_moved_merges_again() {
+	Watchdog watchdog("schema base moved");
+	RecordsFake records({{"rec_base", present(16, 1)}, {"rec_base_b", present(17, 1)}});
+	change_schema("rec_base_b", MsgPack({{"b", {{"_type", "integer"}}}}));
+	const auto with_b = records.at("rec_base_b").attributes;
+	records.replaces = 0;
+	records.reads = 0;
+	records.read_hook_at = 2;   // the change's first read is its merge's base; the second, its replace's stamp
+	records.on_read = [&] { records.set("rec_base", present(16, 2, with_b)); };
+	change_schema("rec_base", MsgPack({{"c", {{"_type", "integer"}}}}));
+	const auto r = records.at("rec_base");
+	CHECK_EQ(r.version, 3u);
+	CHECK(names_field(r.attributes, "b"));
+	CHECK(names_field(r.attributes, "c"));
+}
+
+// The incarnation row: a cached schema is keyed by its record's stamp, so an index deleted and created again (its
+// version restarted under a new group id) reads its new schema, never the one cached at the same version.
+static void test_a_recreated_index_reads_its_new_schema() {
+	Watchdog watchdog("schema incarnation");
+	RecordsFake records({{"rec_inc", present(11, 1)}, {"rec_inc_b", present(12, 1)}});
+	change_schema("rec_inc", MsgPack({{"old", {{"_type", "integer"}}}}));
+	change_schema("rec_inc_b", MsgPack({{"new", {{"_type", "integer"}}}}));
+	CHECK(names_field(read_schema("rec_inc")->serialize(), "old"));
+	records.set("rec_inc", present(13, 2, records.at("rec_inc_b").attributes));   // version 2 as before, another group
+	const auto schema = read_schema("rec_inc")->serialize();
+	CHECK(names_field(schema, "new"));
+	CHECK_FALSE(names_field(schema, "old"));
+}
+
+// R-P2b row 2: a write adding no field reads the record and replaces nothing.
+static void test_a_cluster_write_adding_no_field_replaces_nothing() {
+	Watchdog watchdog("schema unchanged");
+	RecordsFake records({{"rec_same", present(14, 1)}});
+	change_schema("rec_same", MsgPack({{"f", {{"_type", "integer"}}}}));
+	change_schema("rec_same", MsgPack({{"f", {{"_type", "integer"}}}}));
+	read_schema("rec_same");
+	CHECK_EQ(records.replaces, 1);
+	CHECK_EQ(records.at("rec_same").version, 2u);
 }
 
 
@@ -4340,6 +4531,11 @@ int main(int argc, char** argv) {
 		{"test_concurrent_first_uses_of_index_settings_load_them_once", test_concurrent_first_uses_of_index_settings_load_them_once},
 		{"test_a_call_paused_before_claiming_the_settings_load_loads_nothing", test_a_call_paused_before_claiming_the_settings_load_loads_nothing},
 		{"test_a_cached_schema_is_not_loaded_again", test_a_cached_schema_is_not_loaded_again},
+		{"test_a_cluster_schema_change_replaces_the_record_not_the_shards", test_a_cluster_schema_change_replaces_the_record_not_the_shards},
+		{"test_concurrent_cluster_schema_changes_both_land", test_concurrent_cluster_schema_changes_both_land},
+		{"test_a_recreated_index_reads_its_new_schema", test_a_recreated_index_reads_its_new_schema},
+		{"test_a_cluster_schema_change_read_before_the_record_moved_merges_again", test_a_cluster_schema_change_read_before_the_record_moved_merges_again},
+		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},
 		{"test_the_control_loop_is_free_during_a_schema_load", test_the_control_loop_is_free_during_a_schema_load},

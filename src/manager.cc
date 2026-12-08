@@ -120,6 +120,58 @@
 // XAPIAND_LAG_PROBE=0 turns the loop probes off (to profile or measure without them).
 namespace {
 
+// A cluster's schemas in the root's index records (docs/design/shard-group-host/schema-record.md). A node-local index,
+// or a cluster of one (no cluster port), keeps its schema in its shards' metadata; once a node served its cluster port,
+// a node that no longer serves it (stopping) answers unknown, never the shards' metadata.
+class ClusterSchemas final : public SchemaRecords {
+public:
+	explicit ClusterSchemas(cluster::Server& server) : server_(server) { }
+
+	task::task<Record> read(std::string index) override {
+		Record out;
+		if (node_local(index)) {
+			co_return out;
+		}
+		auto r = co_await server_.record(std::move(index));
+		if (!r) {
+			out.state = served_.load(std::memory_order_acquire) ? Record::State::unknown : Record::State::local;
+			co_return out;
+		}
+		served_.store(true, std::memory_order_release);
+		co_return of(*r);
+	}
+
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
+		Replaced out;
+		auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes));
+		if (!a) {
+			co_return out;
+		}
+		using Outcome = cluster::membership::AttributesAnswer::Outcome;
+		out.outcome = a->outcome == Outcome::applied ? Replaced::Outcome::applied
+			: a->outcome == Outcome::conflict ? Replaced::Outcome::conflict : Replaced::Outcome::unknown;
+		out.current = of(a->current);
+		co_return out;
+	}
+
+private:
+	static Record of(const cluster::membership::RootRead& r) {
+		Record out;
+		out.state = Record::State::unknown;
+		if (r.outcome == cluster::membership::RootRead::Outcome::present && r.record && !r.record->shards.empty()) {
+			out.state = Record::State::present;
+			out.group = r.record->shards.front().group;
+			out.version = r.version;
+			out.attributes = r.record->attributes;
+		}
+		return out;
+	}
+
+	cluster::Server& server_;
+	std::atomic<bool> served_{false};
+};
+
+
 // D5's calls to this node's replicas (docs/design/shard-group-host/join-leave.md), each a task on the pool's control
 // loop; a step that throws answers the call `internal`.
 class PoolReplicas final : public cluster::ReplicaCalls {
@@ -1004,6 +1056,8 @@ XapiandManager::start_cluster()
 		database_pool->set_records(&cluster_server->records());
 		replica_calls = std::make_unique<PoolReplicas>(*database_pool, cluster_server->node(), cluster_server->cluster());
 		cluster_server->set_replicas(replica_calls.get());
+		schema_records = std::make_unique<ClusterSchemas>(*cluster_server);
+		schemas->records(schema_records.get());
 	} catch (const cluster::LayoutRefused& exc) {
 		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
 		L_CRIT("{}", exc.what());
@@ -1422,7 +1476,11 @@ XapiandManager::join()
 
 	database_pool.reset();
 
-	// The cluster's Node runs on the groups' loops: it goes first.
+	// The cluster's Node runs on the groups' loops: it goes first, the schemas' reads of it before it.
+	if (schemas) {
+		schemas->records(nullptr);
+	}
+	schema_records.reset();
 	cluster_server.reset();
 	cluster_groups.reset();
 
@@ -1626,6 +1684,7 @@ XapiandManager::server_metrics_impl()
 		for (std::size_t reason = 1; reason != drops.size(); ++reason) {
 			metrics.cluster_cache_drops(cluster::rpc::RootChange::names[reason], drops[reason]);
 		}
+		metrics.cluster_root_asks(cluster_server->root_asks());
 	}
 
 	// committers: autocommits are tasks on the control loop, not threads; the queue is the keys waiting.

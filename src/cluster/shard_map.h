@@ -137,8 +137,8 @@ public:
 	// drop, when `known` is not the epoch this cache is at, or when the epoch went back.
 	void changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChange& change);
 	// From any thread: the whole drops so far, by RootChange::Whole (`no` unused; /:metrics'
-	// `xapiand_cluster_cache_drops_total`). Home loop: the placement RPCs and the `found` calls this node made (a test's
-	// counts).
+	// `xapiand_cluster_cache_drops_total`) and the placement RPCs this node asked (`xapiand_cluster_root_asks_total`).
+	// Home loop: the `found` calls this node made (a test's count).
 	std::array<std::uint64_t, rpc::RootChange::reasons> drops() const noexcept {
 		std::array<std::uint64_t, rpc::RootChange::reasons> out{};
 		for (std::size_t i = 0; i != out.size(); ++i) {
@@ -146,7 +146,7 @@ public:
 		}
 		return out;
 	}
-	std::uint64_t asked() const noexcept { return asked_; }
+	std::uint64_t asked() const noexcept { return asked_.load(std::memory_order_relaxed); }
 	std::uint64_t founds() const noexcept { return founds_; }
 	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
 	// thread: an index placed here before answers at once; else the root's record is read. A record present is
@@ -205,7 +205,8 @@ private:
 	mutable std::unordered_set<std::string> owed_;
 	std::uint64_t epoch_ = 0;  // the home loop's: the root epoch the cache and placed_ are at
 	std::array<std::atomic<std::uint64_t>, rpc::RootChange::reasons> drops_{};
-	mutable std::uint64_t asked_ = 0, founds_ = 0;
+	mutable std::atomic<std::uint64_t> asked_{0};  // any thread reads it (/:metrics); the home loop counts
+	mutable std::uint64_t founds_ = 0;
 };
 
 }  // namespace cluster

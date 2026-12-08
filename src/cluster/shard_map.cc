@@ -275,7 +275,7 @@ void
 ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const
 {
 	auto bytes = request.encode();
-	++asked_;
+	asked_.fetch_add(1, std::memory_order_relaxed);
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, rpc::Clock::now() + std::chrono::seconds(2),
 		[this, request = std::move(request), to, redirected, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;

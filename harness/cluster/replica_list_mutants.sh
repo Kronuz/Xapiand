@@ -219,6 +219,22 @@ case $name in
 		mutate src/cluster/membership_root.cc 's/\t\tif \(change\.paths\.size\(\) == PATHS\) \{\n\t\t\treturn \{rpc::RootChange::Whole::paths, \{\}\};\n\t\t\}\n//' 'change.paths.size() == PATHS'
 		run cluster_test_shard_map changes
 		;;
+	record-bypassed)            # R-P2b: a cluster's schema change saved in the receiving node's shard, not the record
+		mutate src/database/schemas_lru.cc 's/if \(record\.state != SchemaRecords::Record::State::local\) \{\n\t\tstd::shared_ptr<const MsgPack> wanted/if (false) {\n\t\tstd::shared_ptr<const MsgPack> wanted/' 'if (record.state != SchemaRecords::Record::State::local) {'
+		run test_node cluster_schema_change_replaces
+		;;
+	conflict-as-applied)        # R-P2b row 1: a replace refused at its stamp answers as if it applied (a field lost)
+		mutate src/database/schemas_lru.cc 's/co_return std::make_pair\(true, recorded\(index, replaced\.current, epoch\)\);/co_return std::make_pair(false, wanted);/' 'recorded(index, replaced.current, epoch));'
+		run test_node concurrent_cluster_schema
+		;;
+	stale-base-kept)            # a change merged from a base the record moved past is replaced at the new stamp
+		mutate src/database/schemas_lru.cc 's/if \(base && \*base && \*base != current/if (false && base && *base != current/' 'if (base && *base && *base != current'
+		run test_node read_before_the_record_moved
+		;;
+	key-without-group)          # the incarnation row: a cached record schema keyed by (path, version) alone
+		mutate src/database/schemas_lru.cc 's/key \+= strings::format\("\{\}:\{\}", record\.group, record\.version\);/key += strings::format("{}", record.version);/' 'record.group, record.version);'
+		run test_node recreated_index
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127

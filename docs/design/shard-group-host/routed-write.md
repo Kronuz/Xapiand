@@ -54,6 +54,7 @@ R: the answer, or the failure's row below
 | R | sent | T is another node | `forward_write`, hops + 1, the attempt's deadline | at T |
 | T | at T | hops past `max_attempts` | refuses `bad_request` | answered |
 | T | at T | the relay runs the view | pin: a live or founded-pending replica opens (a founded one is created by its first open); a joiner's pending one does not | pinned |
+| R, T | resolved | the view reads the schema | the root's record, cached by its stamp (schema-record.md); a field-adding write replaces the record's attributes at the root's leader, never this node's replica | resolved |
 | T | pinned | the write, this replica leading at T' = ready term | proposes | served |
 | T | pinned | the write, leading at T' != ready term (or none ran) | the ready point under the turn (barrier, aborts, the id counter raised to the log's), ready at T'; proposes | served |
 | T | pinned | the write, not leading | `NotLeader` naming the leader it knows (0: none); the endpoint stays open (no reopen: its election timer keeps running) | refused |

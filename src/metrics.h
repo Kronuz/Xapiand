@@ -110,6 +110,10 @@ public:
 	// reason; cluster_cache_drops raises a reason's counter to the total the shard map counted.
 	prometheus::Family<prometheus::Counter>& xapiand_cluster_cache_drops_total;
 	void cluster_cache_drops(const std::string& reason, std::uint64_t total);
+	// cluster: the placement RPCs the shard map asked the root's leader (schema-record.md's "no root call" while a
+	// record is cached), raised to the shard map's total.
+	prometheus::Counter& xapiand_cluster_root_asks_total;
+	void cluster_root_asks(std::uint64_t total);
 
 	// databases:
 	prometheus::Gauge& xapiand_endpoints;

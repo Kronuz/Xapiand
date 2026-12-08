@@ -283,6 +283,13 @@ Metrics::Metrics(const std::map<std::string, std::string>& constant_labels_) :
 			"Whole drops of the cluster's shard map cache, by reason",
 			constant_labels)
 	),
+	xapiand_cluster_root_asks_total(
+		AddCounter(registry,
+			"xapiand_cluster_root_asks_total",
+			"Placement RPCs the cluster's shard map asked the root's leader",
+			constant_labels)
+		.Add({})
+	),
 	xapiand_endpoints(
 		AddGauge(registry,
 			"xapiand_endpoints",
@@ -325,14 +332,28 @@ Metrics::raise_peak(std::atomic<std::size_t>& peak, std::size_t now) noexcept
 }
 
 
-void
-Metrics::cluster_cache_drops(const std::string& reason, std::uint64_t total)
+// Raises `counter` to `total`, a count kept elsewhere that only grows.
+static void
+raise_to(prometheus::Counter& counter, std::uint64_t total)
 {
-	auto& counter = xapiand_cluster_cache_drops_total.Add({{"reason", reason}});
 	const auto now = static_cast<double>(total);
 	if (now > counter.Value()) {
 		counter.Increment(now - counter.Value());
 	}
+}
+
+
+void
+Metrics::cluster_cache_drops(const std::string& reason, std::uint64_t total)
+{
+	raise_to(xapiand_cluster_cache_drops_total.Add({{"reason", reason}}), total);
+}
+
+
+void
+Metrics::cluster_root_asks(std::uint64_t total)
+{
+	raise_to(xapiand_cluster_root_asks_total, total);
 }
 
 
