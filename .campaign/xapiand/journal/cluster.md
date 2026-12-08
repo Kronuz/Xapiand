@@ -1,9 +1,36 @@
 # cluster: journal
 
-State: waiting on jobs 223928-3e04c9 (round 53 suite), 29 mutants 223937-0d148d..224140-e46b5b and q7 probe 224204-d538ed, C1 rows exclusive at head (224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5) and master (224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049 and 224319-40fd1f, A3 attribution 224342-756dad (after builds 224330-aa9cdc, 224334-e38df1, 224338-f84197); round 53 code at Xapiand:15960319e.
+State: ready for review (security S1 fix at Xapiand:b18b34377; round 53 evidence jobs still running at Xapiand:186fd8d0a, listed below).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (54, security fix round): review .campaign/xapiand/reviews/cluster-security.md (CHANGES at 15960319e).
+- S1 (blocking): a member restarted after `node remove` linked the removed node (first-use trust under the
+  cluster CA; apply removed only nodes the old in-memory directory held). Fix at Xapiand:b18b34377: the
+  directory answer carries `retired` (ascending ids; the root's retired records), each apply removes every
+  retired node not yet removed (known here or not) from the transport, the node saves the set in its state
+  (`removed`), and a start removes the saved ones from its pins before the transport serves. Doc:
+  docs/mechanisms/cluster-membership.md (wiring paragraph and table rows).
+- S1's class, every path that puts a peer in the trusted set, and its value-checking test:
+  | Path | Test |
+  |---|---|
+  | start from state (no root reachable) | cluster_process_removed: node4 restarted alone, node5's dial gets no hello; a member's (node3's) gets one |
+  | directory apply, node unknown to this process (down at the removal) | cluster_process_removed: node4 restarted, applies 4 members, node5 refused; its `removed` file holds node5's id |
+  | directory apply, node the old directory held (running members) | cluster_process_removed: nodes 1-3 refuse node5 after the removal |
+  | reconnect of the removed node's own process | cluster_process_leave: the removed node restarted from its directory is never admitted (existing) |
+  | join | a retired id never joins: the join exchange answers `retired` (cluster_process_leave, node3 with and without the token, existing); a node with state never uses the join exchange, so it is the start/reconnect rows |
+  | route (admit_node lifts a removal) | the directory never lists a retired node (collect() skips it); codec test: retired list round trip, node 0 / repeated / descending refused (test_rpc_methods) |
+  Mutants: s1-start-unremoved (the start's removal skipped: the alone row fails), s1-apply-known-only (apply
+  ignores the retired list: the restarted-member row fails).
+- S4: node 2's PEM key in `.xapiand/groups/l...-turns-...0001` is the CA key (its public key's SHA-256
+  0fdad997... equals ca.pem's) inside the root group's log entries: node 2 was a root replica being added (the
+  probe never waited for the root's growth) whose `.xapiand/root` records directory did not exist yet; after its
+  restart the new turn log holds no key. A root-log record, not a stray copy: nothing removed. (Read from the
+  probe job's kept directories, 261207-232810-9a57c3/a1/out/probe/nodes.)
+- S3 (optional): not added; the two-flip test stays. An exhaustive flip is a new search that may need its own
+  round; left for a later round if the lead wants it.
+- S2: not touched (the owner's decision).
 
 2026-12-07 (53, performance): C1 round 53, the lead's ruling (quest Decisions "C1 round 53").
 msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "working: C1 round 53".
