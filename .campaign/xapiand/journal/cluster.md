@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating round 68 (contributor 67): probe 261208-144124-2962ca (routing x8 -vvv at round 67b's code), iteration 261208-144126-12512a at Xapiand:8982c2e58; ready_term blocked on lead (Blocked on, round 68).
+State: iterating round 68 (contributor 67): probe 261208-144124-2962ca (routing x8 -vvv at round 67b's code), iteration 261208-144126-12512a at Xapiand:8982c2e58; ready_term blocked on lead (Blocked on, round 68). Both queued at 14:50 behind speed-floor's strict holds, as are round 67b's t5 f264c2, t6 bd0bbd, measure ac3fc5 (at 8f20aec7d; t5/t6 rerun at the head in the chain anyway). Probe scripts: ~/.scratch/xapiand/cluster-r68/.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
