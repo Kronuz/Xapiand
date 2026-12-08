@@ -1,9 +1,30 @@
 # cluster: journal
 
-State: waiting on jobs: build 261208-043935-82a0bb at Xapiand:f1236ddf4; after it routing tests 261208-043949-c4f3dd (--for A2), round 56 tests at the fix 261208-043953-a8bb1b (--for A6), S7 tests 261208-043958-ff01cc (--for A12), routing fails-without 261208-044002-d2a86f (--for A2, test at the fix against xapiand at Xapiand:3ee5d8072); round 56 tests 261208-034408-69067c (running at Xapiand:060726b01, kept: its fails-without 261208-034414-7a099d waits on it). Blocked on lead: design check of R-P2b's lifecycle table (docs/design/shard-group-host/schema-record.md), its epoch question and a schemas_lru widening; P3 ruled (strata-index-attributes). Next: read the jobs; then R-P2b's wiring once the strata pin moves.
+State: ready for review: round 60 (Xapiand:100655f26, Xapiand:ee090ec19): the lead's design-check fixes and round 56's two defects. Blocked on: nothing new. Next: path invalidation (lead's ruling (b)), then R-P2b once the strata pin moves.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (60, contributor 59: msg from the lead's design check and round 56's failure 261208-034408-69067c).
+- Lead (design check): schema-record.md approved; epoch ruling (b), invalidate by path for every root command; set
+  widened by src/database/schemas_lru.*; two fixes to f1236ddf4 this round; R-P2b waits for the pin.
+- Fixed, Xapiand:100655f26 + Xapiand:ee090ec19:
+  1. Placement only where a single node creates: `resolve_index_endpoints(..., creates)`; the views opening with
+     DB_CREATE_OR_OPEN (write, update, delete, write_database, commit, restore) and handler.cc's restore pass it;
+     a search or a not-found write places nothing (test_node's three missing-index cases, 69067c log 28523-28528).
+  2. `PUT /explicit/` 500 (69067c log 28610): the open's catch-up is strata's `read_applied`, the leader's read
+     barrier; at a voter that does not lead (rf 2) consensus rejects it (`rejected` NotLeader/NotReady, "consensus
+     call rejected"), and `refuse_opened_group` closed the group and answered corrupt. Now `read_caught_up` raises
+     `NotLeader`; the open keeps the group (it serves what it applied) and owes the ready point
+     (`ready_owed_`); a write there is refused not_leader and the endpoint goes stale, so its replacement's open
+     runs the ready point once this replica leads. Same class: a read at a follower holder in place (routing).
+  3. Stale shard count: `follow_record` removes the saved settings docs and saves the record's count.
+  4. One shard-map read per routed request: the views take the resolve's record (`recorded` out-parameter);
+     `Server::route`/`Node::route` take the record's shard.
+- Not built this round: path invalidation (lead's (b)), with its row (a field-adding write to X leaves another
+  node's cached Y). Needs its lifecycle table first; next round.
+- Tests owed for fixes 3 and 4 (a value-checking row each); fixes 1 and 2 are covered by test_node's three cases
+  and cluster_process_placement's explicit rows.
 
 2026-12-08 (59, contributor 59: the shard count from the record, Doing 58's gap; Xapiand:f1236ddf4).
 - Built: in a cluster `resolve_index_endpoints_impl` (src/manager.cc) reads the record's shards through
