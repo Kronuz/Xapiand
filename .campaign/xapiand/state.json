@@ -40747,11 +40747,15 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "gate run at the release candidate; misses fixed in query-floor and memory-floor (D198)",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-08T12:59:02",
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-08T15:24:59",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
