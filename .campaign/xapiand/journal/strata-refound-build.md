@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (fix round 2 at strata:418c8bb6: build-test rerun after the commit_closes bound; the chain at 941e2e7a)
+State: waiting on jobs build-test 261208-094721-107b55 (strata:418c8bb6); the chain at 941e2e7a: 261208-084145-bf72d9 261208-084152-99e636 261208-084159-ae0369, mutants 261208-084209-eceb7b to 261208-084317-ce1ba3, A5 261208-084410-80ab51 to 261208-084415-dd6f7d
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -116,7 +116,7 @@ Review findings (Xapiand:af1680774), answered by id; the confirming jobs are thi
   plain after` 261208-084226-070a43 must fail with a FAIL line.
 - F2 (blocking): fixed. The gate is gone (no exit 77 anywhere, no SKIP_RETURN_CODE, no skip in
   refound_mutants.py): ctest's `group_refound_crash_plain` passes or fails. Confirming: build-test
-  261208-084326-ec54b1 (the plain sweep runs, not skipped), `crash seed=1-41 plain`
+  261208-094721-107b55 (the plain sweep runs, not skipped), `crash seed=1-41 plain`
   261208-084152-99e636, and the four plain mutants on the whole `crash plain`: close-unbarriered
   261208-084209-eceb7b, close-flush-early 261208-084217-13afda, marker-unsynced
   261208-084231-8d4e7c, unlink-unbarriered 261208-084221-b97983.
@@ -461,7 +461,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (fix round 2, at strata:941e2e7a, pending) | build 261208-084138-c02201; `crash seed=1-41 full` 261208-084145-bf72d9; `crash seed=1-41 plain` 261208-084152-99e636 (split, after-run and the kill rows' later cuts, no gate); build-test 261208-084326-ec54b1. Fails without (`--fails-without`): close-unbarriered 261208-084209-eceb7b, close-index-unflushed 261208-084212-3e5d3d, close-flush-early 261208-084217-13afda, unlink-unbarriered 261208-084221-b97983, found-unflushed 261208-084226-070a43, marker-unsynced 261208-084231-8d4e7c, marker-unordered 261208-084236-0301c3, marker-after-delete 261208-084241-a1f976, unlink-before-found 261208-084246-570d65, id-only 261208-084252-e4a95f |
+| A1 (fix round 2, at strata:941e2e7a, pending) | build 261208-084138-c02201; `crash seed=1-41 full` 261208-084145-bf72d9; `crash seed=1-41 plain` 261208-084152-99e636 (split, after-run and the kill rows' later cuts, no gate), both at 941e2e7a (418c8bb6 changes only group_close_mode_test.cc); build-test 261208-094721-107b55 at 418c8bb6 (261208-084326-ec54b1 at 941e2e7a failed group_close_mode_modes: Doing). Fails without (`--fails-without`): close-unbarriered 261208-084209-eceb7b, close-index-unflushed 261208-084212-3e5d3d, close-flush-early 261208-084217-13afda, unlink-unbarriered 261208-084221-b97983, found-unflushed 261208-084226-070a43, marker-unsynced 261208-084231-8d4e7c, marker-unordered 261208-084236-0301c3, marker-after-delete 261208-084241-a1f976, unlink-before-found 261208-084246-570d65, id-only 261208-084252-e4a95f |
 | A2 (round 2, pending) | cases 261208-084159-ae0369; fails without: identity-kept 261208-084256-20353e |
 | A3 (round 2, pending) | cases 261208-084159-ae0369; fails without: found-empty 261208-084301-fc3736, marker-on-released 261208-084306-e0f369 |
 | A4 (round 2, pending) | cases 261208-084159-ae0369; fails without: voters-unchecked 261208-084312-8b0909, target-unchecked 261208-084317-ce1ba3 |
