@@ -1,7 +1,8 @@
 # Clean close (design)
 
 Status: consensus's, the journal's and strata's parts are landed (consensus:f6bc278, journal:a2f10bf,
-strata:7c6f95e2); Xapiand's is implemented on the quest's branch over `cluster` (quest clean-close, T1).
+strata:7c6f95e2); Xapiand's is implemented and measured on the quest's branch over `cluster` (quest clean-close,
+T1; (e) "Measured at the head").
 
 A shard's close should cost time and syncs only for what a recovery could not rebuild without it. Today
 Xapiand commits nothing for a clean shard: the catalog's shutdown runs the host commit only when
@@ -306,6 +307,25 @@ This is shape, not a number: single runs under uncontrolled load, each flagged i
 runs 3.3× apart. It says the close's checkpoint is the cost and the fix removes it, from tens of seconds to about
 a second or two under load; A3 gives the number at the head once the parts land.
 
+### Measured at the head (A3)
+
+`tests/test_clean_close_stop.py` is t10's shape without its workload: 70 indexes of 5 shards, one committed
+document each (one shard written, four never), all clean at the stop, and a PUT whose body takes 25 s, SIGTERM
+1 s into it. Five strict before/after pairs on one host, alternating order, Release (LTO off); before is master's
+source (Xapiand:d44135cf6), after is the quest's head (Xapiand:ef987574f). Medians and ranges, seconds:
+
+| Phase | Before | After |
+|---|---|---|
+| Stop 3 (the indexes' closes) | 0.224 (0.213-0.309) | 0.041 (0.035-0.046) |
+| Stop 4 (`commit_closes`, the loops' end) to the log's last line | none | 0.144 (0.114-0.241) |
+| Stop 3 to the log's last line | 0.224 (0.213-0.309) | 0.183 (0.157-0.282) |
+| The PUT's answer to the process's exit | 1.948 (1.856-1.975) | 1.994 (1.987-2.118) |
+
+Every run exits 0 about 26 s after the SIGTERM, 24 s of it the PUT's own body. The closes are 5.5× faster, and
+Stop 3 with Stop 4 is 18% shorter, but the stop's wall time does not move: about 1.75 s of the 2 s after the PUT's
+answer is outside the logged phases (before Stop 1 and after the last line), in both builds. Under load the close
+is what grows: one light run beside other jobs measured Stop 3 at 14.1 s before and 0.45 s after (Stop 4 4.8 s).
+
 ## Files each repository changes
 
 - consensus, landed: the lazy NoOp, `Driver::append_noop`, the close over the ballot and `Recovery::supersede`
@@ -325,4 +345,5 @@ a second or two under load; A3 gives the number at the head once the parts land.
   host and read, and one created and never written, and at 32 shards; A2: each kind of uncommitted state, added,
   replaced or deleted documents, metadata (schemas and settings), an ack=none write, makes the close publish a
   bundle, and a kill -9 after the close, before or after the host's stop, reopens with it),
-  `tests/test_clean_close_t10.sh` (A3) and this note.
+  `tests/test_clean_close_mutant.sh` (A2's mutant), `tests/test_clean_close_stop.py` and
+  `tests/test_clean_close_t10.sh` (A3: the stop scenario, or t10's gate row, as a before/after A/B) and this note.
