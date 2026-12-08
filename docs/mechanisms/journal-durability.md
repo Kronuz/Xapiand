@@ -414,4 +414,7 @@ led, lost the lead and won it back must run the ready point again before it issu
 | The lead moves away and back (T -> T'' > T) | nothing until the next write, which runs it (row 4) | as left |
 
 One ready point at a time: it runs under the index's turn, which every write holds, so two writes in a new term
-run it once. Test: leadership moves away and back, then writes issue ids that stay unique and increasing.
+run it once. Each run logs a notice naming the index and the term it leads in. Test `cluster_process_ready_term`:
+the leader's host is stopped (SIGSTOP) and resumed after the next leader wrote, until a node leads again with its
+process running throughout; every write answers 2xx (a reused id answers 409) and the ids stay unique and
+increasing. Its mutant `ready-point-once` (harness/cluster/replica_list_mutants.sh) skips the rerun once a term ran.

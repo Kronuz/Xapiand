@@ -198,6 +198,9 @@ ShardEndpoint::ensure_ready()
 	if (lead.term == ready_term_) {
 		co_return;
 	}
+	if (group_->marker.cluster != LOCAL_CLUSTER) {
+		L_NOTICE("The index {} leads its group in term {}: its ready point runs (last in term {})", repr(to_string()), lead.term, ready_term_);
+	}
 	auto left_open = std::make_shared<std::vector<std::uint64_t>>();
 	auto high = std::make_shared<std::string>();
 	const auto term = co_await ready_point(*group_,
@@ -402,6 +405,9 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			raise_to_log(high);
 			id_high_moved_ = false;
 			ready_term_ = term;
+			if (group_->marker.cluster != LOCAL_CLUSTER) {
+				L_NOTICE("The index {} leads its group in term {}: its ready point ran at the open", repr(to_string()), term);
+			}
 		} catch (...) {
 			refuse_opened_group(std::current_exception());
 		}

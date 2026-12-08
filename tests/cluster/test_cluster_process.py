@@ -31,6 +31,8 @@ saved_removed  a member's saved `removed` naming a live member is never served o
 routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
                reads back from every node, a node joined after the create included; with the leader stopped, a write lands after 503s with Retry-After
                (D8, R-P1)
+ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
+               auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -1835,6 +1837,142 @@ def test_routing(binary: str, root: Path) -> None:
             p.stop()
 
 
+def http_post(port: int, path: str, body: str, timeout: float = 30.0) -> tuple[int, str, str, str]:
+    """POST `body` as JSON: the status, the Retry-After header ("" for none), the Location header and the body."""
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=body.encode(),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as r:
+            return r.status, r.headers.get("Retry-After") or "", r.headers.get("Location") or "", r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Retry-After") or "", "", e.read().decode(errors="replace")
+
+
+def led_terms(nodes: list[Process], index: str) -> dict[str, int]:
+    """Each node's highest term its log names it leading `index`'s group in (src/database/shard.cc, the ready point's
+    notice at the open and at a write's new term)."""
+    leads = re.compile(rf"The index \S*{re.escape(index)}\S* leads its group in term (\d+)")
+    out: dict[str, int] = {}
+    for p in nodes:
+        terms = [int(t) for t in leads.findall(p.text())]
+        if terms:
+            out[p.name] = max(terms)
+    return out
+
+
+def test_ready_term(binary: str, root: Path) -> None:
+    """The ready point per term (docs/mechanisms/journal-durability.md): a replica whose lead moves away and comes
+    back, its process running throughout, runs its ready point again before it issues an id. A follower's applies do
+    not raise its id counter, so without the rerun it issues ids the other leader already issued (a 409). The lead
+    moves by SIGSTOP of its host (its links end after the transport's dead_after, the others elect) and SIGCONT
+    after the next leader wrote; never a restart, which reopens the index and runs the ready point at the open."""
+    port1 = free_port()
+    args = ["--cluster-port", str(port1), "--no-multicast", "-v"]
+    one = Process(binary, root, "node1", args)
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        status, retry, body = http_put(one.http, "/ids/", '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}')
+        check(
+            status in (200, 201, 204) or (status == 503 and retry != ""), f"PUT /ids/ answers {status} ({body[:200]})"
+        )
+        check(until(lambda: len(group_holders(nodes, "ids")) == 3, 15.0, 0.25), "the shard is a group on all 3 nodes")
+        by_name = {p.name: p for p in nodes}
+
+        ids: list[int] = []
+        answers: list[str] = []  # every answer, in order: a 409 is a reused id
+
+        def post(targets: list[Process]) -> bool:
+            for p in targets:
+                try:
+                    status, retry, location, body = http_post(p.http, "/ids/", '{"x": 1}', timeout=10.0)
+                except TimeoutError:
+                    answers.append(f"{p.name} timeout")
+                    continue
+                answers.append(f"{p.name} {status}{'+retry' if retry else ''}{'' if status < 300 else ' ' + body[:80]}")
+                if status in (200, 201) and location.rsplit("/", 1)[-1].isdigit():
+                    ids.append(int(location.rsplit("/", 1)[-1]))
+                    return True
+                if status == 503 and retry:
+                    time.sleep(float(retry))
+            return False
+
+        def write(targets: list[Process], seconds: float, n: int = 3) -> bool:
+            return all(until(lambda: post(targets), seconds, 0.0) for _ in range(n))
+
+        leaders: list[tuple[str, int]] = []  # (node, term), each lead a write saw, in order
+
+        def lead_moved(term: int) -> bool:
+            terms = led_terms(nodes, "ids")
+            if not terms:
+                return False
+            name = max(terms, key=lambda n: terms[n])
+            if terms[name] <= term:
+                return False
+            leaders.append((name, terms[name]))
+            return True
+
+        check(write(nodes, 30.0), f"three writes land in the first term ({answers[-6:]})")
+        check(until(lambda: lead_moved(0), 5.0, 0.1), "the first leader logs its ready point")
+        back: tuple[str, int] | None = None
+        # Each round stops the leader and writes at the others; by the third, some node leads again (two of three
+        # can elect, never the stopped one).
+        for rnd in range(3):
+            if not leaders:
+                break
+            name, term = leaders[-1]
+            held = by_name[name]
+            held.process.send_signal(signal.SIGSTOP)
+            try:
+                landed = write([p for p in nodes if p is not held], 60.0)
+            finally:
+                held.process.send_signal(signal.SIGCONT)
+            check(landed, f"round {rnd}: {name} stopped, three writes land ({answers[-6:]})")
+            if not landed or not check(
+                until(lambda t=term: lead_moved(t), 5.0, 0.1), f"round {rnd}: the lead left {name}"
+            ):
+                break
+            now = leaders[-1]
+            if any(n == now[0] for n, _ in leaders[:-1]):
+                back = now
+                break
+            time.sleep(3.0)  # the resumed node's links come back before the next stop
+        check(back is not None, f"a node leads again after another led, its process running throughout ({leaders})")
+        check(
+            all(a.split()[1] in ("200", "201", "503+retry", "timeout") for a in answers),
+            f"no write is refused but 503 with Retry-After: no id was issued twice ({answers})",
+        )
+        check(
+            len(set(ids)) == len(ids) and ids == sorted(ids),
+            f"the ids issued across {len(leaders)} terms are unique and increasing ({ids})",
+        )
+    finally:
+        for p in nodes:
+            if p.process.poll() is None:
+                p.process.send_signal(signal.SIGCONT)
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -1973,6 +2111,7 @@ def main() -> int:
         "root_layout": test_root_layout,
         "placement": test_placement,
         "routing": test_routing,
+        "ready_term": test_ready_term,
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
     print(case, flush=True)

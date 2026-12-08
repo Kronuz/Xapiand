@@ -190,6 +190,11 @@ case $name in
 		mutate src/cluster/node.cc 's/(\tremoved_\.insert\(removed\.begin\(\), removed\.end\(\)\);\n)/$1\tm.retired = removed;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
 		run_process saved_removed
 		;;
+	ready-point-once)           # the ready point per term: a write in a later term the replica leads skips the rerun
+		mutate src/database/shard.cc 's/(its ready point runs \(last in term \{\}\)", repr\(to_string\(\)\), lead\.term, ready_term_\);\n\t\}\n)/$1\tif (ready_term_ != 0) {\n\t\tco_return;\n\t}\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		perl -0ne 'exit(/lead\.term, ready_term_\);\n\t\}\n\tif \(ready_term_ != 0\) \{\n\t\tco_return;/ ? 0 : 1)' src/database/shard.cc || { echo "mutant $name not applied"; exit 126; }
+		run_process ready_term
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127
