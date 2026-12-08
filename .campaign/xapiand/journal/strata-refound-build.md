@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (fix round 2 at strata:3d4700ae: the acked-write check after the old group settles; 15 seeds pass, probe 261208-123005-a640bb)
+State: waiting on jobs 261208-123651-1e5656 261208-123655-dd7456 261208-123658-87c2ab 261208-123701-08272f, mutants 261208-123705-7626c0 to 261208-123750-ec8f27, build-test 261208-123753-6e9440, A5 261208-084410-80ab51 to 261208-084415-dd6f7d (round 2 at strata:3d4700ae)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -147,13 +147,13 @@ A5 reruns at 941e2e7a (exclusive): ext4 build 261208-084410-80ab51, runs -084410
 
 Review findings (Xapiand:af1680774), answered by id; the confirming jobs are this round's:
 - F1 (blocking): fixed. The cuts once the target serves (round 1) plus, now, the kill rows' later
-  power cut reach the window the stored path's flush guards. Confirming: `crash seed=1-41 full`
-  261208-084145-bf72d9 and `crash seed=1-41 plain` 261208-084152-99e636 pass with them;
-  unlink-unbarriered on `crash plain kill` 261208-084221-b97983 and found-unflushed on `crash
-  plain after` 261208-084226-070a43 must fail with a FAIL line.
+  power cut reach the window the stored path's flush guards. Confirming (at 3d4700ae): `crash seed=1-41 full`
+  261208-123655-dd7456 and `crash seed=1-41 plain` 261208-123658-87c2ab pass with them;
+  unlink-unbarriered on `crash plain kill` 261208-123715-4e9c86 and found-unflushed on `crash
+  plain after` 261208-123718-5210e5 must fail with a FAIL line.
 - F2 (blocking): fixed. The gate is gone (no exit 77 anywhere, no SKIP_RETURN_CODE, no skip in
   refound_mutants.py): ctest's `group_refound_crash_plain` passes or fails. Confirming: build-test
-  261208-094721-107b55 (the plain sweep runs, not skipped), `crash seed=1-41 plain`
+  261208-123753-6e9440 (the plain sweep runs, not skipped), `crash seed=1-41 plain`
   261208-084152-99e636, and the four plain mutants on the whole `crash plain`: close-unbarriered
   261208-084209-eceb7b, close-flush-early 261208-084217-13afda, marker-unsynced
   261208-084231-8d4e7c, unlink-unbarriered 261208-084221-b97983.
@@ -400,18 +400,13 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read probes c694f0, 1f4e00, b05c25 (Doing, "Full sweep failure") and name the change.
-2. Then a diagnostic iteration on seed 3, journal cut 5: print the write's index in x.log, the
-   restart's `applied()`, `recovered().position`, the old id's status and incarnation, and whether
-   the write's record is in the journal after the open settles (`w.settle(false)` before the
-   check). If applied catches up after settling, it is the test's model: the check runs before
-   replay. Make it wait for replay, with a comment that cites the journal behavior. If not, it is
-   a real loss. Name the missing flush or ordering, then put it under Blocked on (group::close
-   and flush_around_commits only after the lead and Detent hear).
-3. Then rerun the full sweep (`--for A1`), the plain sweep, the cases and build-test 107b55's
-   successor at the fixed head. The mutants at 941e2e7a all exited 1 but don't count until the
-   sweep passes.
-4. close-cut stays out of ctest (strata-close-flush-both-devices); hunt row "process-history
+1. Read round 2's chain at strata:3d4700ae (State): the sweeps 0 FAIL; each mutant's log FAIL
+   lines from the test (not exit 127); build-test with `group_refound_crash_plain` and
+   `group_close_mode_modes` passed. Drop "pending" from the Evidence rows that pass; then the
+   correctness re-review (`--confirm` F1, F2, F3). Superseded by this chain: 941e2e7a's
+   (bf72d9 onward), 418c8bb6's (ac319b, 107b55).
+2. Delete the scratch branch diag/refound-acked (strata:ffc2d6d9, local only) once the round lands.
+3. close-cut stays out of ctest (strata-close-flush-both-devices); hunt row "process-history
    dependence" not examined.
 
 ## Findings
@@ -504,11 +499,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (fix round 2, at strata:941e2e7a, pending) | build 261208-084138-c02201; `crash seed=1-41 full` 261208-084145-bf72d9; `crash seed=1-41 plain` 261208-084152-99e636 (split, after-run and the kill rows' later cuts, no gate), both at 941e2e7a (418c8bb6 changes only group_close_mode_test.cc); build-test 261208-094721-107b55 at 418c8bb6 (261208-084326-ec54b1 at 941e2e7a failed group_close_mode_modes: Doing). Fails without (`--fails-without`): close-unbarriered 261208-084209-eceb7b, close-index-unflushed 261208-084212-3e5d3d, close-flush-early 261208-084217-13afda, unlink-unbarriered 261208-084221-b97983, found-unflushed 261208-084226-070a43, marker-unsynced 261208-084231-8d4e7c, marker-unordered 261208-084236-0301c3, marker-after-delete 261208-084241-a1f976, unlink-before-found 261208-084246-570d65, id-only 261208-084252-e4a95f |
-| A2 (round 2, pending) | cases 261208-084159-ae0369; fails without: identity-kept 261208-084256-20353e |
-| A3 (round 2, pending) | cases 261208-084159-ae0369; fails without: found-empty 261208-084301-fc3736, marker-on-released 261208-084306-e0f369 |
-| A4 (round 2, pending) | cases 261208-084159-ae0369; fails without: voters-unchecked 261208-084312-8b0909, target-unchecked 261208-084317-ce1ba3 |
-| A5 (round 2, pending) | at strata:941e2e7a, exclusive, 4 x 250 groups per arm per platform: ext4 build 261208-084410-80ab51, runs 261208-084410-422398, -084411-b3ed09, -084411-af542a, -084412-13a305; APFS 261208-084413-900323, -084414-a12a75, -084414-b39b18, -084415-dd6f7d. Counters as in round 0's A5 row (Doing, fix round 1) |
+| A1 (round 2, at strata:3d4700ae, pending) | build 261208-123651-1e5656; `crash seed=1-41 full` 261208-123655-dd7456; `crash seed=1-41 plain` 261208-123658-87c2ab (split, after-run and the kill rows' later cuts, no gate); build-test 261208-123753-6e9440. Fails without (`--fails-without`): close-unbarriered 261208-123705-7626c0, close-index-unflushed 261208-123708-c09b03, close-flush-early 261208-123712-0debd1, unlink-unbarriered 261208-123715-4e9c86, found-unflushed 261208-123718-5210e5, marker-unsynced 261208-123722-89232e, marker-unordered 261208-123725-5e9b3a, marker-after-delete 261208-123729-a7e729, unlink-before-found 261208-123732-0c5e7f, id-only 261208-123735-22b977 |
+| A2 (round 2, pending) | cases 261208-123701-08272f; fails without: identity-kept 261208-123738-4694d7 |
+| A3 (round 2, pending) | cases 261208-123701-08272f; fails without: found-empty 261208-123741-d7dd57, marker-on-released 261208-123744-f04d3e |
+| A4 (round 2, pending) | cases 261208-123701-08272f; fails without: voters-unchecked 261208-123747-dfad6a, target-unchecked 261208-123750-ec8f27 |
+| A5 (round 2, pending) | at strata:941e2e7a (3d4700ae changes only test/group/group_close_mode_test.cc and refound_test.cc, not A5's inputs), exclusive, 4 x 250 groups per arm per platform: ext4 build 261208-084410-80ab51, runs 261208-084410-422398, -084411-b3ed09, -084411-af542a, -084412-13a305; APFS 261208-084413-900323, -084414-a12a75, -084414-b39b18, -084415-dd6f7d. Counters as in round 0's A5 row (Doing, fix round 1) |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221, strata:219acadb) |
 
 Examined (fix round 2): round 1's chain 261208-073714-2e43e4, -073716-020929, -073718-bb9c4f,
