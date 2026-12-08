@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: S7 fix at Xapiand:91e05a409 (security re-check's second round); the reruns follow. Round 55 (kill-during-create, code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
+State: waiting on jobs: S1+S7 at Xapiand:62fc4fde7 (code 91e05a409): one rerun call: S1 process tests 261208-024949-9f6ec2, mutants s1-start-unremoved 261208-024950-6cb91a and s1-apply-known-only 261208-024950-e0c680, reviewer probe run.sh 261208-024951-b2a520; new: S7 tests 261208-024956-090d00 (--for A12), mutant s7-serves-saved 261208-025002-f1ee7f (--fails-without --for A12). Round 55 (code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -39,6 +39,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   test_removed's saved-file check reads the sealed format.
 - Mutant s7-serves-saved (harness/cluster/replica_list_mutants.sh) restores the seeding (three files); the harness's
   mutate() now restores every file a mutant changed and refuses a substitution that changed nothing.
+- Jobs at Xapiand:62fc4fde7: rerun (one call) 024949-9f6ec2 (S1 process tests), 024950-6cb91a, 024950-e0c680 (S1
+  mutants), 024951-b2a520 (the reviewer's run.sh); submitted 024956-090d00 (S7 tests), 025002-f1ee7f (S7 mutant).
 - harness/async_allowlist.tsv: identity.cc's and identity.h's new hits get their own rows (S1's load_removed and
   save_removed were never counted: job 000340's async_check never ran behind its failed ctest). Passes locally
   (static check).
