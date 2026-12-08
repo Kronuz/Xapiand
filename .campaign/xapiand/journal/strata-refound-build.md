@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-115207-c694f0 261208-115137-1f4e00 261208-115148-b05c25 (probes: the full sweep's acked-write FAILs, round 2 at strata:418c8bb6)
+State: ready for review (fix round 2 at strata:3d4700ae: the acked-write check after the old group settles; 15 seeds pass, probe 261208-123005-a640bb)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
