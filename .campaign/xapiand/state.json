@@ -9747,6 +9747,21 @@
         ]
       },
       "text": "strata-close-mode landed: unlocks clean-close (until strata-close-mode met: `campaign set clean-close status=active`); strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:24:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:24:53",
+      "by": "campaign",
+      "closed": "answered speed-floor; parked until the release candidate",
+      "id": "msg-751",
+      "settles": {
+        "todo": "a1fcd6a0"
+      },
+      "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
