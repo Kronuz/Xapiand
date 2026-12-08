@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs at Xapiand:36871b732: A1/A2 plain 261207-174418-8040c9; A2 fails-without 261207-174442-5c2795; t10 asan builds 261207-174256-74808e, 261207-174304-52fc2f; t10_lua_asan at head x6 (strict, --for A3) 261207-174318-739f28, 261207-174327-75ae1f, 261207-174336-341d56, 261207-174343-e4a266, 261207-174349-33415d, 261207-174357-88dbea; t10_lua_asan at d44135cf6 (strict) 261207-174404-9ff65f; stop pairs rerun (strict) 261207-174511-9fe7fd, 261207-174512-c7c813, 261207-174513-9afe01, 261207-174513-744a9b, 261207-174514-4c0753
+State: waiting on jobs at Xapiand:edddd2b45 (code = 36871b732): A1/A2 261207-174418-8040c9, 261207-174442-5c2795; t10 chain (slot xapiand-clean-close-bench) 261207-220246-c1c266, 261207-220433-ef53f7, 261207-220437-0fa653, 261207-220442-824946, 261207-220447-7af2cb, 261207-220452-ee10f8, 261207-220456-020e48, 261207-220500-7d1268, 261207-220505-757457; stop chain (slot xapiand-clean-close-stop) 261207-220513-7a688b, 261207-220517-501760, 261207-220521-cd7bed, 261207-220525-59b573, 261207-220529-12b4e5, 261207-220534-a6ef32. Handed off: context past 300k
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 
 ## Doing
@@ -11,6 +11,27 @@ cluster's CMakeLists.txt). The first build reached 19 of 223 steps under a share
 what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with cluster's bulk loops. Not pushed yet.
 
 ## Next (for whoever resumes)
+
+Handoff (2026-12-07 ~22:05, context): one step left, the A3 evidence. Read the jobs below, fill the A3 row, report.
+- Lead (mid-task, no id: the host froze 18:15-21:55; jobs timed out in that window are void; resequence A3 so the t10
+  and stop chains never share a slot): done. The stop pairs had failed "slot moved" because the ASan build ran in
+  the bench slot between the Release build and the pairs. Now:
+  - t10 chain, slot xapiand-clean-close-bench, base d44135cf6: head ASan build 261207-220246-c1c266 (the lead's
+    rerun) -> base ASan build 261207-220433-ef53f7 (ONLY=before) -> six strict t10_lua_asan runs at the head,
+    --for A3: 261207-220437-0fa653, 261207-220442-824946, 261207-220447-7af2cb, 261207-220452-ee10f8, 261207-220456-020e48, 261207-220500-7d1268 -> one strict run at d44135cf6 (ONLY=before, no --for): 261207-220505-757457. A3's clause
+    "passes 6 of 6 at the head": the six's exits. If they fail at both commits, bring the lead the flood p99 lines
+    (the clause is the lead's to rule; changing it is a criterion change).
+  - stop chain, slot xapiand-clean-close-stop: Release builds (head and base) 261207-220513-7a688b -> five strict
+    pairs, --for A3, odd before-first: 261207-220517-501760, 261207-220521-cd7bed, 261207-220525-59b573, 261207-220529-12b4e5, 261207-220534-a6ef32. Medians and ranges of stop3, stop4, put_to_exit per build; the A3 row
+    says the stop is not faster unless these differ from the first five (A3 row).
+  - Cancelled: stop pairs 261207-174512-c7c813, -174513-9afe01, -174513-744a9b, -174514-4c0753 (shared slot);
+    -174511-9fe7fd failed "slot moved". Skipped by the freeze: 74808e's dependents (52fc2f, 739f28, 75ae1f, 341d56,
+    e4a266, 33415d, 88dbea, 9ff65f), void.
+  - A1/A2 stand: 261207-174418-8040c9 (plain, running at 36871b732) and 261207-174442-5c2795 (A2 mutant, queued);
+    A1's mutant 261207-142529-df6732 counts. If 8040c9 or 5c2795 ends void, `campaign job rerun` it.
+- Durability review: accepted at 7a88800e2 (brief); tests/test_clean_close_stop.py and _t10.sh changed since
+  (test-only). CI fails cluster_server_clusters and cluster_rpc_methods_replicas (TSan), pre-existing on cluster
+  (its CI at 0011827ab). master moved 2 files (bottle action), not merged: the lead's.
 
 000000000. Lead (mid-task, no id: A3's row without a stop-time win; run t10 as the arm64-flakes job defines it, 6
    strict at the head and 1 at d44135cf6; p99 numbers if it fails at both): A3's row rewritten with the numbers.
