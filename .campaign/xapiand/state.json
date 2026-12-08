@@ -44083,11 +44083,52 @@
         "docs/mechanisms/root-records.md",
         "test/placement/root_corpus/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-index-attributes",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-08T05:42:42",
+          "ci": {
+            "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+            "runs": [
+              48067015090
+            ]
+          },
+          "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "criteria": {
+            "A1": "261208-050901-2e6b81, 261208-050834-fd7eb4",
+            "A2": "261208-050901-2e6b81",
+            "A3": "261208-050834-fd7eb4, 261208-050901-2e6b81; fails without: 261208-050851-c62082, 261208-050853-3f9dfe",
+            "A4": "`docs/mechanisms/root-records.md` (strata:85c64fba)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-050901-2e6b81",
+              "level": "light",
+              "seconds": 601.7,
+              "state": "done",
+              "what": "strata-index-attributes check build-test at 85c64fbaa3d9"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
+          "reason": "",
+          "tested": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [
@@ -44095,10 +44136,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T05:41:50",
-      "worktree": "../strata-wt/xapiand/strata-index-attributes"
+      "updated": "2026-12-08T05:42:52",
+      "worktree": ""
     },
     "strata-journal-behind": {
       "accepted": {
