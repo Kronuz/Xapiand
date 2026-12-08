@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: S1 test fix at Xapiand:33f8fcfb5 (the reruns follow); round 55 (kill-during-create) at Xapiand:d88d491d1 waits on iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3; reviewer probe 261208-000350-8be45b queued at e30bc9d48. Step 4 (consensus pin) waits on the C1 rows.
+State: waiting on jobs: S1 at Xapiand:d4cc5cb14 (test fix 33f8fcfb5): tests 261208-021242-a62bb3, mutants 261208-021242-b0325c (s1-start-unremoved) and 261208-021242-e49975 (s1-apply-known-only), all --for A12 as before; reviewer probe 261208-000350-8be45b still queued at e30bc9d48 (not rerun: not ended). Round 55 (kill-during-create, code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -13,7 +13,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   line can never appear, so the check failed whatever the timing. node4 starts on time and on its port.
 - Fix (Xapiand:33f8fcfb5, tests/cluster/test_cluster_process.py test_removed): wait up to 30 s for the port among
   node4's listening sockets (`sockets(pid)`, as the suite's other port checks); the unused `mark` dropped.
-  000340-932a02 is the job at the unfixed check.
+  000340-932a02 is the job at the unfixed check. Reruns in one call at Xapiand:d4cc5cb14: tests 261208-021242-a62bb3,
+  s1-start-unremoved 261208-021242-b0325c (000342 was running: stopped), s1-apply-known-only 261208-021242-e49975.
 
 2026-12-08 (55, durability: the lead's kill-during-create step).
 - Failure: suite 261207-223928-3e04c9 (code 15960319e), test_node test_a_kill_during_create_leaves_the_records_consistent,
