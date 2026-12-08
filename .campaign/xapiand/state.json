@@ -10062,6 +10062,7 @@
       "reason": "loop_yield landed (Xapiand:0583df9e1); test_node's fix moved to cluster (Xapiand:93d871e81); t10's A2 needs clean-close (the stop's per-shard commit)",
       "repo": ".",
       "risk": "low",
+      "scope": "finishing",
       "status": "blocked",
       "title": "Root-cause master's arm64 flakes",
       "until": [
@@ -12392,6 +12393,7 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
+      "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
       "updated": "2026-12-07T15:47:41",
@@ -13028,6 +13030,7 @@
       ],
       "repo": ".",
       "risk": "high",
+      "scope": "finishing",
       "status": "review",
       "tasks": {
         "group-host": {
@@ -18455,6 +18458,7 @@
       "reason": "after release (D196)",
       "repo": ".",
       "risk": "normal",
+      "scope": "finishing",
       "status": "blocked",
       "title": "Xapiand drops its open-time field check; strata checks at map",
       "until": [
@@ -33245,6 +33249,7 @@
       "reason": "follows the release (D39); branch kept at prospect:bd21e9f; resumes as one feature (the unbuilt structured-data items), its gate rows measured when done (replan-2026-11-20 section 4)",
       "repo": "../prospect",
       "risk": "high",
+      "scope": "finishing",
       "status": "blocked",
       "title": "Phase 4's remaining items and its gate",
       "until": [
@@ -44969,6 +44974,7 @@
       "reason": "T2b needs group.hh, which strata-refound-build changes on its branch; one writer: refound-build lands first, then T2b; strata-close-join-now follows T2b",
       "repo": "../strata",
       "risk": "high",
+      "scope": "finishing",
       "status": "blocked",
       "title": "strata: pending-leave rows and a drop's membership at its index",
       "until": [
@@ -45533,6 +45539,7 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
+      "scope": "finishing",
       "status": "review",
       "title": "strata re-founds a group from its checkpoint (build)",
       "updated": "2026-12-08T08:35:05",
@@ -53037,6 +53044,7 @@
       "reason": "released by hand as v1.0.0-alpha.11 (Xapiand:cfc2a5b80, xapiand branch; owner confirmed, D195); waits on campaign-v3 (msg-301): land --record refuses a commit that is on a release branch, not master",
       "repo": ".",
       "risk": "normal",
+      "scope": "finishing",
       "status": "blocked",
       "title": "The final Xapian-only Xapiand release",
       "until": [
@@ -53166,6 +53174,10 @@
       "worktree": ""
     }
   },
+  "release": [
+    "first-release"
+  ],
+  "release_size": 7,
   "suite": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
   "suites": {
     "base-x": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
