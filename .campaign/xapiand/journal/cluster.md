@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 61 at Xapiand:dd6837c0b; the routing fix Xapiand:b892d6754, the strata pin, R-P2b's attributes op). Both lifecycle tables approved by the lead (2026-12-08); their code is Next 3.
+State: waiting on jobs at Xapiand:eaf9be235 (round 61): build 261208-060543-c74df5; then in one chain routing 261208-060545-20c590 (A2), placement 261208-060547-ef16b2 (A6), S7 261208-060549-a70bd6 (A12); fails-without 261208-060556-c9a445 (A2: the routing test at eaf9be235 against xapiand at Xapiand:296f1e092). Probe 261208-055246-1f7e23 (at b892d6754) still queued behind an exclusive hold. Both lifecycle tables approved; their code is Next 3.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -2142,7 +2142,9 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 ## Next
 
 - Round 61 (contributor 60 stopped at its context budget):
-  1. Read probe 261208-055246-1f7e23 (at Xapiand:b892d6754). If routing passes, queue round 61 evidence at the head:
+  1. Queued 2026-12-08 (State's jobs). Read them; the wake test's own fails-without (test_index_delete's case
+     against Xapiand:296f1e092's pool.cc) is not queued: the routing fails-without covers the fix end to end. Was:
+     read probe 261208-055246-1f7e23 (at Xapiand:b892d6754). If routing passes, queue round 61 evidence at the head:
      one build, then in ONE chain: unit (test_index_delete, cluster_shard_map_.*, cluster_rpc_methods_.*), routing
      set (A2), round 56 placement set (A6), S7 set (A12); then the routing fails-without with `--ref fix=<head>`
      against the binary at Xapiand:3ee5d8072, and the wake test's fails-without (test_index_delete at the head's
