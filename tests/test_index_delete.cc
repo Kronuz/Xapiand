@@ -770,6 +770,53 @@ void test_a_start_writes_a_lost_marker_again_from_its_entry() {
 	fs::remove_all(torn);
 }
 
+// C1 (L3): `strata` exists only once the found's entry is listed, so an open that finds it never founds. A cut at the
+// entry's batch, as the process dies (every byte it wrote kept, the worst a filesystem may persist), leaves the
+// marker and no `strata`: after a restart, the retried found replaces the unlisted marker and founds. Had `strata`
+// come before the put, the unlisted marker beside it would refuse `path`.
+void test_a_cut_before_the_put_leaves_no_engine_directory() {
+	const auto journal = fresh("journal_cut_put");
+	const auto path = fresh("cut_put");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		node.pool.replicas()->step = [](std::string_view step) {
+			if (step == "batch") {
+				throw std::runtime_error("power cut at the entry's batch");
+			}
+		};
+		bool cut = false;
+		try {
+			engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5));
+		} catch (const std::exception&) {
+			cut = true;   // the found never answered
+		}
+		CHECK_TRUE(cut);
+		node.pool.replicas()->step = nullptr;
+		CHECK_TRUE(fs::exists(fs::path(path) / GROUP_MARKER));
+		CHECK_FALSE(fs::exists(fs::path(path) / "strata"));
+		node.pool.set_records(nullptr);
+	}
+	{
+		Server node(journal);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED).has_value());
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)) == FoundAnswer::ok);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::pending);
+		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
 // A missing index is not found, before and after a drop, and nothing is made for it.
 void test_a_missing_index_is_not_found() {
 	const auto journal = fresh("journal_missing");
@@ -1655,6 +1702,7 @@ int main(int argc, char** argv) {
 		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
 		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
 		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
+		{"test_a_cut_before_the_put_leaves_no_engine_directory", test_a_cut_before_the_put_leaves_no_engine_directory},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

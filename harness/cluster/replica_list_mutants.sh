@@ -62,7 +62,7 @@ case $name in
 		;;
 	c1-engine-dir-first)   # C1: the engine's directory is made with the chain, before the entry is listed
 		mutate src/database/pool.cc 's/make_index_directory\(path, path, directory_ops\)/make_index_directory((std::filesystem::path(path) \/ "strata").string(), path, directory_ops)/' 'make_index_directory(path, path, directory_ops)'
-		run test_index_delete lost_marker
+		run test_index_delete cut_before_the_put
 		;;
 	lt1-tombstone-first)   # L-T1: a drop writes its tombstone before its `dropping` entry
 		mutate src/database/pool.cc 's/(\tif \(replicas_\) \{\n\t\tstd::uint64_t member = 0;.*?\n\t\}\n)(\t\/\/ The marker turns into a tombstone.*?\n\t\}\n)/$2$1/s' $'\t}\n\t// The marker turns into a tombstone'
