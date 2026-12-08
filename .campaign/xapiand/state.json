@@ -9627,6 +9627,19 @@
       "id": "msg-742",
       "notice": "skill landed f10826dacbfc411810183d706b5c845856e7c261",
       "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:3bc135c Add a release scope: after-release quests need a recorded reason; agent-campaign:677025f Test the release scope's launchable lists as sets; agent-campaign:30e3110 Filter after-release quests in overview; let a lead narrow finishing; agent-campaign:f10826d Show the release's growth since it was set"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T10:25:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T10:25:00",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: agent-campaign:2db5482 (CI test timeout 45 min), campaign-v3's own CI",
+      "id": "msg-743",
+      "notice": "skill landed 2db5482218e4969d7f3c835852d91cdee1b10e5c",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:2db5482 ci: give the test jobs 45 minutes"
     }
   ],
   "pins": [
