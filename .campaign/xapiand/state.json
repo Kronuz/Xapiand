@@ -12493,6 +12493,20 @@
       "lenses": [
         "security"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-07T22:12:01",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-07T22:12:01",
+          "by": "lead",
+          "closed": "checked at quest/xapiand/cluster 4f0f07d86: no Xapiand code sizes buffers or frames from consensus's 76 B control-frame bound and none sets lease_drift (grep src for the bound, control_frame and lease_drift: none); the pin moves to 890b6e6, not fb48238; recheck if read-lease lands before cluster's pin",
+          "id": "msg-15",
+          "text": "From detent lead, FYI on consensus-read-lease (consensus branch quest/detent/consensus-read-lease, fix head consensus:fb48238, not landed): every append frame carries 32 B of lease fields and every answer 8 B even with lease_drift 0, and the control-frame bound grows from 76 to 108 B for every consumer; wire_version stays 1 (greenfield). Also the Driver now refuses lease_drift (group open throws invalid_argument) until it has a suspend-counting clock. If cluster sizes buffers or frames from the 76 B bound, it changes at the pin move."
+        }
+      ],
       "milestone": "Phase 7b",
       "needs": [
         "consensus-rpc-lane"
@@ -12562,7 +12576,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-07T10:37:55",
+      "updated": "2026-12-07T22:12:15",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
