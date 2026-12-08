@@ -96,6 +96,17 @@ points at the pin. Only kill rows fail with nothing lost on a kill, which says t
 `applied()` before the old group's open replays the log (the test's model), or the write's
 record really is missing (a loss).
 
+Result: all three probes fail the same, 16 FAILs at journal cuts 5-20, so the failure predates
+this round (not the pin, the flush or the new cuts). Diagnostic 261208-122435-54e99d (scratch
+branch diag/refound-acked, strata:ffc2d6d9, not pushed): at each failing cut the write was placed
+at 6@1 with a verdict, the restart serves the old group (status stored, no marker) with applied 5
+= recovered 5, the node's log holds 6@1 "P|w|in flight", and after `w.settle(false)` applied is 6.
+So the test's model is wrong, not a loss: the old group opens at strata's head and applies the
+log's tail as it settles, and the check read `applied()` at the open. Seeds that refuse first
+passed only because their reopen and settle put the write under the re-found's checkpoint. Fixed
+at strata:3d4700ae: the check runs after the old group settles, and at the open for the target
+(its base holds the write). Iteration probe on the 15 seeds: 261208-123005-a640bb.
+
 Fix round 2, 2026-12-08 (msg-739: journal-record-order landed on journal main 804b671; its L7,
 journal:08893ef, orders a killed process's last turn ahead of the open record). Commits (strata):
 219acadb pins journal 804b671, deletes the gate (refound_test.cc's BLOCKED path and exit 77,
