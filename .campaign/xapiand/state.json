@@ -9261,6 +9261,24 @@
         "quest": "detent:consensus-journal-pin"
       },
       "text": "detent:consensus-journal-pin started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T02:32:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T02:32:01",
+      "by": "campaign detent",
+      "closed": "noted: detent:consensus-transport-budgets changes consensus:rpc-lane; cluster stays on consensus:890b6e6 until it lands; the next pin move checks rpc-lane",
+      "id": "msg-717",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-transport-budgets"
+      },
+      "text": "detent:consensus-transport-budgets started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
