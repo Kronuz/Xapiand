@@ -190,7 +190,8 @@ Verdict: the design holds; the landed form closes (b)'s two gaps. Nothing in Xap
   timing evidence (Evidence; their numbers in the A3 row). The exit after the PUT's answer is 1.889-1.905 s before
   against 2.002-2.024 s after; the gap is Next 2's probe.
 - msg-8 (lead: t10 runs moved to exclusive; strict 0fa653, 824946 voided by the CPU speed limit): the six exclusive
-  runs (fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) ended timeout; the before run 27cd75 was cancelled. All are
+  runs (261208-000155-fbdb3f, 261208-000157-05fa5a, 261208-000159-dc404f, 261208-000201-7be54e, 261208-000202-6177a8,
+  261208-000204-187461) ended timeout; the before run 261208-000206-27cd75 was cancelled. All are
   void, not failed: the CPU speed limit voids every strict or exclusive t10 run on this Intel host (msg-9). The
   voided strict runs' in-flight PUT answered 24.1-24.2 s after SIGTERM, as in the before run.
 - msg-9 (lead: t10 at light, as arm64-flakes runs it; phase timings from the five stop pairs; find the ~0.17 s):
