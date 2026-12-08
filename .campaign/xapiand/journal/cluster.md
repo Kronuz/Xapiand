@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: working: kill-during-create durability step (round 55), iteration 261208-002957-2ef122 at Xapiand:d88d491d1. Also: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: kill-during-create durability step (round 55) at Xapiand:d88d491d1, iteration 261208-002957-2ef122. Also: waiting on jobs: S1 at Xapiand:e30bc9d48 (code b18b34377): tests 000340-932a02, mutants 000342-1e0055 (s1-start-unremoved) and 000344-545384 (s1-apply-known-only), review probe 000350-8be45b; round 53 at Xapiand:186fd8d0a: suite 223928-3e04c9, 28 mutants 223937-0d148d..224140-e46b5b, q7 probe 224204-d538ed, C1 rows (head 224223-12ff0c, 224234-86cb68, 224250-32b092, 224301-c217b5; master 224229-400bdb, 224241-3115fd, 224256-a51dc5, 224305-35d0fd), split 224315-157049, 224319-40fd1f, A3 attribution 224342-756dad. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
