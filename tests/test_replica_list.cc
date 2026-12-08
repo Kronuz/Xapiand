@@ -280,7 +280,7 @@ void test_a_torn_tail_recovers_and_damage_stops_the_start() {
 }
 
 // L-T4: a checkpoint while puts and erases run. Writers put and erase their own groups, waited and not, while
-// checkpoints run; one put lands between a checkpoint's freeze and its merge, one while it publishes. After a restart
+// checkpoints run, each `pending` entry with its marker's bytes; one put lands between a checkpoint's freeze and its merge, one while it publishes. After a restart
 // the list equals the last change of every group, so the changes past each checkpoint are kept; lookups agree before
 // and after.
 void test_a_checkpoint_during_changes_keeps_every_change() {
@@ -322,7 +322,8 @@ void test_a_checkpoint_during_changes_keeps_every_change() {
 						if (k % 5 == 4) {
 							list.erase(g);
 						} else {
-							value = Entry{g, k + 1, static_cast<State>(1 + k % 3), path_of(k)};
+							const auto state = static_cast<State>(1 + k % 3);
+							value = Entry{g, k + 1, state, path_of(k), state == State::pending ? "marker " + std::to_string(k) : std::string()};
 							list.put(*value, k % 2 == 0);
 						}
 						std::lock_guard<std::mutex> lk(model_mtx);
