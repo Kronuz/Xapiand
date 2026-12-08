@@ -40604,6 +40604,36 @@
       "title": "The sortable codec library (step 1)",
       "updated": "2026-11-08T15:41:41"
     },
+    "speed-floor": {
+      "accepted": {},
+      "after": [
+        "cluster"
+      ],
+      "checks": [
+        {
+          "cmd": "python3 -m pytest -q harness/bench 2>/dev/null || python3 harness/test_closing_harness.py",
+          "level": "light",
+          "minutes": 20,
+          "name": "harness"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/speed-floor.md",
+        "harness/bench/**",
+        "harness/closing*.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
+      "updated": "2026-12-08T12:58:52"
+    },
     "split-btree": {
       "accepted": {},
       "after": [
