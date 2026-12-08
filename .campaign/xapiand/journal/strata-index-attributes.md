@@ -1,6 +1,6 @@
 # strata-index-attributes: journal
 
-State: fixing F1, F3, F4, F5
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-index-attributes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
