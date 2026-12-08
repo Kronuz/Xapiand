@@ -31995,15 +31995,12 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "reason": "after release (D196)",
+      "reason": "",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "planned",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "until": [
-        "release"
-      ],
-      "updated": "2026-12-08T07:36:09"
+      "updated": "2026-12-08T07:44:49"
     },
     "open-files-floor": {
       "accepted": {},
