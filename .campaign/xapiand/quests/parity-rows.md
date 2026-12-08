@@ -5,32 +5,29 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Every row of `docs/release/v0.4.0-parity.md` is met by a test or removed by a decision (D196, D197). Release quest.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 R35: `sort` with `icase` orders strings case-insensitively; a value test that fails without the fix, at a job tagged `--for A1`.
+- A2 R68: a node joining with a `--name` already taken is refused with a clear error, and a generated name never collides; a process test with a fails-without.
+- A3 R4, R31, R44, R52, R56, R64, R65: each has a test checking its value (ranges return the ids in range; weights and positions change scores or phrase matches; `_recurse: false` leaves sub-objects unindexed; `--detach`, `--pidfile`, `--logfile` do what they say), in a job tagged `--for A3`.
+- A4 R18: the parser's `@` acceptance is deleted (remove, not refuse) with docs and tests.
+- A5 [artifact] `docs/release/v0.4.0-parity.md` names a test for every row not removed.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+No format or wire change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+D196, D197. Starts after cluster lands (membership and routing files).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The tests for rows already met.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+One contributor: implementation, economical tier, medium effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>

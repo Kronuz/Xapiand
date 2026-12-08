@@ -47,7 +47,7 @@ Every quest not landed, classified once. Release: serves a release item (the par
 something the release cannot ship without. Finishing: code on its branch, finishes as scoped, no new
 criteria. After release: no code, serves no release item; parked "after release (D196)".
 
-- Release: `cluster` (the parity list's cluster rows: shards, replicas, failover, distributed search),
+- Release: `parity-rows` (the parity list's unmet rows), `cluster` (the parity list's cluster rows: shards, replicas, failover, distributed search),
   `cluster-gate` (their proof), `cert-renewal` (D195), `format-freeze` (D30), `release` (shipping).
 - Finishing: `clean-close` (reviewed, lands after cluster), `strata-refound-build` (in its review's
   fix round), `strata-leave-rows` (1,635 lines on its branch), `arm64-flakes` (142 lines on its
@@ -393,6 +393,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D194 | 2026-12-07 | Owner: the Intel bottle builds natively on macos-15-intel (Xapiand:58a039614; alpha.11's tap carries `sequoia`). No self-contained (statically linked) macOS bottle: openssl@3 and zstd stay runtime dependencies, compiled from source on Intel while Homebrew has no Intel bottles. | owner |
 | D195 | 2026-12-08 | Owner: (1) node certificate renewal (cluster-membership.md M8: renew at two thirds of the lifetime, CA reissue) is its own quest, cert-renewal, built after cluster lands and required before the first release; this closes cluster's security finding S2 as deferred to that quest. (2) v1.0.0-alpha.11 (Xapiand:cfc2a5b80, on the `xapiand` branch, released with bottles) is the tag xapiand-final-release's A6 asked for; the owner confirms it. |
 | D196 | 2026-12-08 | Owner (relayed by campaign-v3 as msg-733, confirmed to the lead in its session): "For Xapiand, the first release should have all the functionality v0.4.0 had (cluster included)." Clarified: "the release can contain more if it's already in or if it's in the works; and it doesn't have to contain small features we know are not a good fit to the new engine (strata and prospect)". Goals replaced by this definition; every unlanded quest classified once (section "Release classification"); new work is a quest only for a release item or a bug that blocks one, everything else a hunt row marked "after release". |
+| D197 | 2026-12-08 | Lead, on the v0.4.0 parity list (`docs/release/v0.4.0-parity.md`, 75 rows): writes to a list of indexes (R9) and HTML or text responses (R13) count as removed by the owner's own commits (Xapiand:4b9a14b7c, Xapiand:c9828bda0); `index@node` (R18) is left out under D196's clarification, its parser acceptance deleted; `--committers` stays removed by Phase 7c D15. `icase` sorting (R35), unique node names (R68) and tests for the seven untested rows go to release quest `parity-rows`. |
 
 ## Pending owner
 
