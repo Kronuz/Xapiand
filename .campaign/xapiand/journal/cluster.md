@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 220656-8414dd (round 53 iteration), 220657-e8184c (c1-engine-dir-first probe), 155052-49bdc2 and 155057-f72cee (test_node x3 at rounds 52 and 51), 153206-e2f4ce (leader_none/departure_voters x10); round 53's code step done at Xapiand:15960319e, the evidence step (suite, mutants, C1 rows, split) is next.
+State: ready for review (round 53 at Xapiand:15960319e: C1 list format 2 and the found's overhead; evidence next: suite, mutants, C1 rows at head and master, the found split and clean-close A3's write-phase attribution).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
