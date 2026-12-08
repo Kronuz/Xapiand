@@ -1,9 +1,63 @@
 # cluster: journal
 
-State: waiting on jobs at Xapiand:eaf9be235 (round 61): build 261208-060543-c74df5; then in one chain routing 261208-060545-20c590 (A2), placement 261208-060547-ef16b2 (A6), S7 261208-060549-a70bd6 (A12); fails-without 261208-060556-c9a445 (A2: the routing test at eaf9be235 against xapiand at Xapiand:296f1e092). Probe 261208-055246-1f7e23 (at b892d6754) still queued behind an exclusive hold. Both lifecycle tables approved; their code is Next 3.
+State: ready for review at Xapiand:27dbaa69d (round 62, routing's third fix round): lifecycle table Xapiand:c2eb77f9d; fixes Xapiand:0c0b8ac4d, Xapiand:801ca9018, Xapiand:27dbaa69d.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (62, contributor 61: routing's third fix round; lifecycle table, class sweep, then fixes).
+- Routing cause, from the node logs (probe 261208-062054-80aa6e keeps every log at f73f21cb2; probe
+  261208-062727-4800e6 adds transport and wake diagnostics on a scratch commit, logs under
+  ~/.scratch/xapiand/cluster-routing/):
+  1. The coordinator's founder never campaigned. node1's open owed its ready point (no leader yet); each refused
+     write marked the endpoint stale (`refuse_unready`), the catalog reopened the group for the next write: 15
+     "open owes the ready point" in 12 s, every refusal `role 0 term 0 leader 0`, and not one frame sent for the
+     shard group. A reopen restarts the election timer (1-2 s); writes came ~1 s apart (Retry-After 1).
+  2. node2 and node3 opened only when the test's reads did (manifest-1 appears after the reads; their wake lines,
+     then their votes): the wake works, nothing had sent them a frame. They elected node2 (term 1), which had
+     opened as a follower and refused its own writes naming itself (`role 2 term 1 leader 2`): node5's "not_leader: 2"
+     (the job's "not_leader: 3"). route_write ends at an already-tried hint: 503.
+  3. Leader-stop phase: a forward to the stopped node waits for the 30 s attempt deadline (node4 "Request took too
+     long ~50008ms"): `ShardMap::up` is an empty function, every node up. And shard groups rest (`quiesce`) with no
+     node-gone detector wired: a follower at rest under a stopped leader never elects.
+- test_index_delete's two failures (job lines 35-48): b892d6754's `placed_here` answered a joiner's live marker too,
+  so a leave's `drop_local` pin of a joined, never-installed replica created and opened its index instead of taking
+  the "never installed" branch.
+- Lifecycle table first: docs/design/shard-group-host/routed-write.md, Xapiand:c2eb77f9d (every hop, every refusal
+  and what R does with it, the founded replica's first open, the election, the ready point, reachability).
+- Class sweep, the places that decide whether a replica opens:
+  1. `DatabasePool::wake` (a frame for a stored closed group): opened pending joins (wrong) -> live or a pending
+     found's only (its L2 marker bytes a founder's). Fixed.
+  2. `make_host` open_index on index_not_created for a non-creating open (read, wake, relayed write, drop_local's
+     pin): created for any live marker (wrong for joiners) -> founder's live marker only. Fixed.
+  3. `resolve` (no `strata` directory): non-creating refuses, creating founds. Consistent.
+  4. Start's list read (`start_replicas`, L4): stores groups closed, opens none. Consistent.
+  5. `found_replica`, `join_replica`: store closed, open none. Consistent.
+  6. A stale endpoint's reopen (`Shard::release`): `refuse_unready` marked stale on not_leader, reopening an
+     electing group per write (cause 1). Fixed: not leading reopens nothing. `note_failure`'s stale (fenced,
+     corrupt) stays: a fresh open is the remedy.
+  7. The catalog's idle close of an electing group: not observed; a candidate closed idle loses its timer until a
+     frame wakes it. Hunt (Next).
+- Class sweep, the places that turn not_leader into a client answer:
+  1. ShardEndpoint's write check: refused at a leader owing its ready point, naming itself (cause 2). Fixed: the
+     ready point per term (the approved table).
+  2. A proposal rejected NotLeader (shard_group.cc): NotLeader with the driver's leader. Consistent.
+  3. The open's catch-up: NotLeader keeps the group, owed. Consistent.
+  4. HttpRelay::serve -> not_leader with the hint; serve_forward_write -> the hint as text. Consistent.
+  5. route_write: a hint followed once; none named -> 503 at once (wrong: a replica that has not heard knows none)
+     -> the next untried replica within D8's two attempts. Fixed. A hint already tried -> 503. Consistent.
+  6. Node::route served a write in place at the leader as last heard: a lost lead answered 503 and the hint never
+     changed. Fixed: such writes go through route_write, served in process, redirected on a lost lead.
+  7. routed_elsewhere: the failure's status with Retry-After. Consistent.
+  8. Not built (Next): the serving node does not compare the relayed (group, incarnation) with its own record
+     (the incarnation row); `ShardMap::forget` on unknown_group.
+- Fixes: Xapiand:0c0b8ac4d (founder-only open; test_index_delete's founded test gains the joiner row; JT1/JT3 are
+  its fails-without), Xapiand:801ca9018 (the ready point per term: `ready_term_`, `ensure_ready` under the turn,
+  `leadership`/`ready_point` in shard_group; a LOCAL lone voter skips the loop hop once ready), Xapiand:27dbaa69d
+  (node-gone -> `leader_gone` on every loop and LeaderHints' gone set; no-hint tries the next untried; writes at the
+  last-heard leader through route_write; tests cluster_route_gone, cluster_route_election's no-hint rows).
+- Cost to measure: every clustered write now reads its group's leadership on the group's loop (one hop) before it
+  issues an id; a write at the leader goes through the in-process relay (the view runs twice).
 
 2026-12-08 (61, contributor 60: routing root cause, the strata pin, R-P2b's first slice).
 - Routing cause (job 261208-045003-98ed11 at Xapiand:94e175a66): the followers never opened the group. The create's
@@ -2141,25 +2195,20 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-- Round 61 (contributor 60 stopped at its context budget):
-  1. Queued 2026-12-08 (State's jobs). Read them; the wake test's own fails-without (test_index_delete's case
-     against Xapiand:296f1e092's pool.cc) is not queued: the routing fails-without covers the fix end to end. Was:
-     read probe 261208-055246-1f7e23 (at Xapiand:b892d6754). If routing passes, queue round 61 evidence at the head:
-     one build, then in ONE chain: unit (test_index_delete, cluster_shard_map_.*, cluster_rpc_methods_.*), routing
-     set (A2), round 56 placement set (A6), S7 set (A12); then the routing fails-without with `--ref fix=<head>`
-     against the binary at Xapiand:3ee5d8072, and the wake test's fails-without (test_index_delete at the head's
-     test file against Xapiand:296f1e092's pool.cc).
-  2. If the first build fails, it is dd6837c0b's (the attributes slice was not compiled) or the pin's.
-  3. Approved (Blocked on, the lead's three conditions): path invalidation (its row: a field add to X leaves B's cached Y; needs a
-     placement-request counter, e.g. `ShardMap::asked()` exposed in a metric or GET /) and the ready point per term
-     (test: leadership away and back, then ids unique and increasing).
-  4. R-P2b wiring: SchemasLRU (src/database/schemas_lru.*) reads and saves a clustered multi-shard index's schema
-     through `ShardMap::stamped` / `replace_attributes` (merge, retry on conflict at most CONFLICT_RETRIES, type
-     conflict 400); the document's shard from the record's `_id` type; R-P1's 503 for multi-shard goes. Rows: the
-     four R-P2b rows, the incarnation row (delete and re-create with another schema at another node; a node with
-     the old cached record writes by the new one: the stamp refuses, it re-reads).
-  5. Owed value tests: the stale-count rewrite (`follow_record`) and the single shard-map read (route_write calls
-     no `shards()`: a counting ShardMapView in test_route).
+- Round 62 (contributor 61):
+  1. Jobs in State. If the build fails, the round's three commits are its suspects (none compiled before it).
+  2. If routing passes: evidence is the State chain. If it fails: the logs are kept only for failures' last 40
+     lines; rerun the probe command of 261208-062054-80aa6e at the head (CLUSTER_PROCESS_KEEP=1, logs under
+     ~/.scratch/xapiand/cluster-routing/).
+  3. Owed, the approved tables' code: the ready point per term's own test (leadership away and back, then ids
+     unique and increasing) and its skip mutant (`ensure_ready` returning once `ready_term_ != 0`); path
+     invalidation with load-bearing caps, the whole-drop metric by reason and its rows.
+  4. R-P2b wiring: SchemasLRU through `ShardMap::stamped` / `replace_attributes`; the four R-P2b rows; the
+     incarnation row (and the serving node comparing a relayed write's group and incarnation with its record).
+  5. Owed value tests: the stale-count rewrite (`follow_record`) and the single shard-map read.
+  6. Hunt: an idle close of an electing group (sweep item 7); `ShardMap::forget` on unknown_group.
+  7. Scratch: ~/.scratch/xapiand/cluster-routing/ (probe logs, the diag worktree on branch
+     scratch/cluster-routing-diag, never landed): remove with `git worktree remove` once routing passes.
 
 - Routing, continued (contributor 58 stopped at its context budget, 2026-12-08):
   1. Read job 261208-042603-22107a first: compile errors in the round 58 code are the first fix.
