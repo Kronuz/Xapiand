@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261208-152712-9203d2 261208-153011-4a4b0e 261208-153015-19b9d0 261208-153055-0bdedc 261208-153100-4dda4d 261208-153105-254763 261208-153109-8c018f 261208-153113-e7b4c2
+State: waiting on jobs 261208-152712-9203d2 261208-153011-4a4b0e 261208-153015-19b9d0 261208-153055-0bdedc 261208-153100-4dda4d 261208-153105-254763 261208-153109-8c018f 261208-153113-e7b4c2 261208-154210-91d1df
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,7 +25,9 @@ round; `compare.py EXPDIR base new` gives per class S/X per arm, new/base and th
 
 1. When the rounds finish: `python3 compare.py ab/e1 base new`; record in docs/perf/query-floor.md.
 2. Profile S at the change on the range queries (driver `--profile 30`), pick experiment 2 from what is left.
-3. Mutant job for the identity test (`--fails-without`).
+3. Mutant job queued: 261208-154210-91d1df (`--fails-without --for A2` at Xapiand:0469cc9ce, local branch
+   `query-floor-mutant-lt`: a single value equal to the start refused); rerun it if the fast path changes.
+4. At the round's end: State "ready for review", then `--for A2` identity job at the final commit.
 
 ## Blocked on
 
@@ -35,7 +37,7 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending: identity 261208-153015-19b9d0; rounds above |
+| A2 | pending: identity 261208-153015-19b9d0, mutant 261208-154210-91d1df; rounds above |
 
 ## Result
 
