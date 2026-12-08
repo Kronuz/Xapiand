@@ -1089,6 +1089,9 @@ void test_paths() {
 
 	REQUIRE(await(loop, c[3].node->shard_map().create("x", 1, 1)));
 	REQUIRE(await(loop, c[3].node->shard_map().create("y", 1, 1)));
+	// The root's epoch refreshes every 250 ms: past two refreshes it is at or past y's create, and node 2 with it, so
+	// no later change names x or y.
+	std::this_thread::sleep_for(600ms);
 	CHECK(until([&] { return epoch(two) == epoch(c[1]); }, 3s));
 	REQUIRE(read("x"));
 	REQUIRE(read("y"));
@@ -1173,7 +1176,7 @@ void test_placed() {
 
 	CHECK(place(1, "p") == cluster::Placement::Outcome::placed);  // the create: node 1 founds every voter
 	CHECK_EQ(founds(1), 3u);
-	CHECK_EQ(answered(), 3);
+	CHECK(until([&] { return answered() == 3; }, 3s));  // placed at a quorum: the third may answer after
 	CHECK(place(2, "p") == cluster::Placement::Outcome::placed);  // the record read: no found
 	CHECK_EQ(founds(2), 0u);
 
