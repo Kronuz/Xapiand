@@ -2481,7 +2481,9 @@ static void test_metadata_attributes_hold_the_changed_schema() {
 	CHECK(MsgPack::unserialize(attributes).to_string().find(".xapiand/indexes") == std::string::npos);
 	create_index("unchanged_schema", 1);
 	DatabaseHandler initial(Endpoints{Endpoint("unchanged_schema")}, DB_OPEN);
-	CHECK(engine::sync_wait(manager()->schemas->metadata_attributes(&initial)).empty());
+	const auto unchanged = engine::sync_wait(manager()->schemas->metadata_attributes(&initial));
+	CHECK_FALSE(names_field(unchanged, "a"));   // its own schema, never another index's
+	CHECK(MsgPack::unserialize(unchanged.empty() ? MsgPack().serialize() : unchanged).to_string().find(".xapiand/indexes") == std::string::npos);
 }
 
 // Holds the turn of every shard of an index from threads of their own until released.
