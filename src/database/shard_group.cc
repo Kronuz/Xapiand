@@ -763,11 +763,30 @@ run_blocking(task::scheduler_ref scheduler, task::task<void> work)
 	}
 }
 
-task::task<void>
+// On the group's loop: the term this replica leads in (0 when it does not) and the leader its driver knows.
+Leadership
+leadership_here(ShardGroup& shard_group)
+{
+	auto& group = shard_group.group;
+	Leadership lead;
+	if (const auto state = group.owner().driver().state(group.id())) {
+		lead.leader = std::uint64_t(state->leader);
+		if (state->role == kronuz::consensus::Role::Leader) {
+			lead.term = std::uint64_t(state->term);
+		}
+	}
+	return lead;
+}
+
+
+// On the group's loop: the ready point's read (the leader's barrier, `at` on the chore), answering the term this
+// replica led in through it. A replica that does not lead, or whose lead moved during it, raises NotLeader.
+task::task<std::uint64_t>
 read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGroupState&, prospect::index&)>& at)
 {
 	namespace cs = kronuz::consensus;
 	auto& group = shard_group.group;
+	const auto before = leadership_here(shard_group);
 	try {
 		co_await group.read_applied([&](prospect::index& index) {
 			if (at) {
@@ -778,11 +797,16 @@ read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGrou
 	} catch (const cs::rejected& rejected) {
 		// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
 		if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
-			const auto state = group.owner().driver().state(group.id());
-			throw NotLeader(state ? std::uint64_t(state->leader) : 0, "The shard's group has no leader here yet");
+			throw NotLeader(leadership_here(shard_group).leader, "The shard's group has no leader here yet");
 		}
 		throw;
 	}
+	co_await task::schedule_on{group.owner().scheduler()};
+	const auto after = leadership_here(shard_group);
+	if (before.term == 0 || after.term != before.term) {
+		throw NotLeader(after.leader, "The shard's leadership moved during its ready point");
+	}
+	co_return after.term;
 }
 
 task::task<void>
@@ -800,10 +824,14 @@ propose_aborts(ShardGroup& shard_group, std::vector<std::uint64_t> ids)
 }  // namespace
 
 
-void
+std::uint64_t
 ShardGroup::catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at)
 {
-	run_blocking(group.owner().scheduler(), read_caught_up(*this, at));
+	std::uint64_t term = 0;
+	run_blocking(group.owner().scheduler(), [](ShardGroup& g, const std::function<void(const ShardGroupState&, prospect::index&)>& at, std::uint64_t& term) -> task::task<void> {
+		term = co_await read_caught_up(g, at);
+	}(*this, at, term));
+	return term;
 }
 
 
@@ -1023,6 +1051,40 @@ caught_up(ShardGroup& shard_group)
 	if (error) {
 		std::rethrow_exception(error);
 	}
+}
+
+
+task::task<Leadership>
+leadership(ShardGroup& shard_group)
+{
+	const auto home = task::current();
+	co_await task::schedule_on{shard_group.group.owner().scheduler()};
+	const auto lead = leadership_here(shard_group);
+	co_await task::schedule_on{home};
+	co_return lead;
+}
+
+
+task::task<std::uint64_t>
+ready_point(ShardGroup& shard_group, std::function<void(const ShardGroupState&, prospect::index&)> at, std::function<std::vector<std::uint64_t>()> left_open)
+{
+	const auto home = task::current();
+	co_await task::schedule_on{shard_group.group.owner().scheduler()};
+	std::uint64_t term = 0;
+	std::exception_ptr error;
+	try {
+		term = co_await read_caught_up(shard_group, at);
+		co_await propose_aborts(shard_group, left_open ? left_open() : std::vector<std::uint64_t>{});
+	} catch (const kronuz::consensus::closed&) {
+		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
+	} catch (...) {
+		error = std::current_exception();
+	}
+	co_await task::schedule_on{home};
+	if (error) {
+		std::rethrow_exception(error);
+	}
+	co_return term;
 }
 
 

@@ -265,7 +265,8 @@ struct ShardGroup {
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.
-	void catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at = {});
+	// Answers the term this replica led in through it; a replica that does not lead raises NotLeader.
+	std::uint64_t catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at = {});
 
 	// Blocks the calling thread until the abort of each chunked command `ids` names is placed (D12, A9): the leader's
 	// ready point ends what its term's earlier proposers left open, so their files are freed.
@@ -298,6 +299,20 @@ task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::st
 // Awaits, from any scheduler and on the caller's, until the group applied everything committed when it was called: a
 // linearizable read's barrier (D4), and what a write prepared after an `ack=none` write waits for (D3).
 task::task<void> caught_up(ShardGroup& shard_group);
+
+// The term this replica leads its group in (0 when it does not) and the leader its driver knows, read on the loop.
+struct Leadership {
+	std::uint64_t term = 0;
+	std::uint64_t leader = 0;
+};
+task::task<Leadership> leadership(ShardGroup& shard_group);
+
+// The ready point of a leadership term (journal-durability.md, "The ready point per term"), from any scheduler and
+// answered on the caller's: the leader's read barrier with `at` on the chore, then the abort of each chunked command
+// `left_open` names once `at` ran. Answers the term it holds for; raises NotLeader when this replica does not lead or
+// its lead moved during it. Its caller holds the shard's turn.
+task::task<std::uint64_t> ready_point(ShardGroup& shard_group, std::function<void(const ShardGroupState&, prospect::index&)> at,
+	std::function<std::vector<std::uint64_t>()> left_open);
 
 // This leader's next chunked-command id (D12), drawn on the loop from the term it sees now.
 task::task<std::uint64_t> next_chunked_id(ShardGroup& shard_group);

@@ -84,6 +84,7 @@ namespace cluster { class Groups; }
 struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
+struct ShardGroupState;
 class ReplicaList;
 
 // Whether an index is the node's own: a segment starts with `.`. The root holds no record of it, and no pattern lists it.
@@ -217,11 +218,15 @@ class ShardEndpoint : public Endpoint
 	// With a group, the counter as the log holds it: a write that moves it past this carries it in its command.
 	std::uint64_t id_high_logged_ = 0;
 	void raise_id_high(std::uint64_t id) noexcept;
-	// Opened at a replica that did not lead: the ready point (the log's id counter, open commands aborted) needs the
-	// leader's read, so it is owed. Such an endpoint serves reads; a write is refused not_leader and the endpoint goes
-	// stale, so the open that replaces it runs the ready point where this replica leads.
-	std::atomic_bool ready_owed_{false};
-	void refuse_unready();
+	// The ready point per term (journal-durability.md): the leadership term this replica's ready point ran in (the
+	// log's id counter, open commands aborted), 0 when it never ran (opened at a replica that did not lead). Under
+	// the turn. A write in another term runs it again first; a write at a replica that does not lead is refused
+	// not_leader naming the leader it knows.
+	std::uint64_t ready_term_ = 0;
+	// The ready point's state, read at the leader's barrier: the counter the log holds and the commands left open.
+	void ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high);
+	void raise_to_log(const std::string& high);
+	task::task<void> ensure_ready();
 
 	// The commit in flight, if any: a write at or below `covers` joins it.
 	struct CommitFlight;
@@ -676,7 +681,8 @@ public:
 
 	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
 	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
-	// Whether `path` holds a live group marker: a replica a found or a join placed, whose index its first open creates.
+	// Whether `path` holds a live founder's marker: a replica a found placed, whose index its first open creates. A
+	// joiner's marker is not: its index comes from its leader's install (join-leave.md).
 	bool placed_here(const std::string& path);
 	// Gives the markers another IO (a test's faultfs); set before the first pin.
 	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
