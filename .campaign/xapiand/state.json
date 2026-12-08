@@ -44881,7 +44881,9 @@
     },
     "strata-refound-build": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "detent:journal-record-order"
+      ],
       "base": "f833f5ef04c201ab42ae764506db5a645c1c8a88",
       "branch": "quest/xapiand/strata-refound-build",
       "checks": [
@@ -44968,12 +44970,11 @@
       "milestone": "Phase 7b",
       "needs": [],
       "provides": [],
-      "reason": "strata-close-mode landed (strata:7c6f95e2)",
       "repo": "../strata",
       "risk": "high",
       "status": "active",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-07T09:28:50",
+      "updated": "2026-12-08T04:24:10",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
