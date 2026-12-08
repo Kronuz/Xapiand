@@ -25,12 +25,14 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261208-044215-2835ef (root_records_test: fixtures with attributes, `attributes()` round trips 1 B to 300 kB and all 256 byte values, the pre-change bytes reading with empty attributes; corpus replay); gate build-test 261208-044243-b98b5b |
-| A2 | 261208-044219-a89263 (root_records_test under ASan+UBSan, `attributes_corruption()`: every truncation of a 51-byte record with attributes refused, every byte xor 1..255 refused or decoding to a record that encodes to those bytes) |
-| A3 | 261208-044223-82c13f (root_group_test `0`: lone voter and the `attributes` race); mutant 261208-044232-d9b526 (`--fails-without`: version condition dropped, must FAIL "exactly one of two replaces at one version applies") |
-| A4 | `docs/mechanisms/root-records.md` (strata:ec3e5584) |
+| A1 | 261208-044447-346e21 (at strata:e39d4223, builds everything first: root_records_test fixtures with attributes, `attributes()` round trips 1 B to 300 kB and all 256 byte values, pre-change bytes read with empty attributes; corpus replay); gate build-test 261208-044456-62e1eb |
+| A2 | 261208-044219-a89263 (at strata:ec3e5584; records.hh and root_records_test.cc unchanged since: root_records_test under ASan+UBSan, every truncation of a 51-byte record with attributes refused, every byte xor 1..255 refused or decoding to its own bytes) |
+| A3 | 261208-044447-346e21 (root_group_test `0`: the `attributes` race, and create with attributes as format 2 at version 1, without as format 1 byte for byte); mutant 261208-044232-d9b526 (at ec3e5584, `--fails-without`; the line it reverts is unchanged at e39d4223); gate 261208-044456-62e1eb |
+| A4 | `docs/mechanisms/root-records.md` (strata:e39d4223) |
 
-Examined: 261208-043806-9fa792 (iteration: build, records, group `0`, corpus replay; passed:
+Examined: 261208-044215-2835ef (A1 at ec3e5584, passed), 261208-044223-82c13f (A3 at ec3e5584,
+passed), 261208-044243-b98b5b (gate at ec3e5584, cancelled: superseded by e39d4223),
+261208-043806-9fa792 (iteration: build, records, group `0`, corpus replay; passed:
 "51 truncations refused, 13005 flips: 3840 refused, 9165 decoded to their own bytes").
 
 ## Result
@@ -38,8 +40,7 @@ Examined: 261208-043806-9fa792 (iteration: build, records, group `0`, corpus rep
 strata:ec3e5584: `namespace_record::attributes` (format 2 when present, never empty; format 1
 otherwise, so old records read with empty attributes), `replace_attributes` (compare-and-set on
 the version the caller read, refused naming the current version), `replace_namespace` keeping the
-attributes. How it works: strata `docs/mechanisms/root-records.md`. Open: R5 (attributes at
-create) for the cluster quest to ask for if needed.
+attributes; strata:e39d4223: `create_namespace` takes optional attributes (R5, lead ruling). How it works: strata `docs/mechanisms/root-records.md`. Open: nothing.
 
 ## Rulings I made
 
