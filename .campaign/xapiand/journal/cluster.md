@@ -1,9 +1,25 @@
 # cluster: journal
 
-State: waiting on jobs: S7 tests 261208-041221-bcd143 (rerun of 090d00 at Xapiand:bd4ef6306, code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6); CI fixes 261208-032817-1eea67 (untagged per the lead; not A4 evidence). Next: routing (B38 steps 3-4, Next).
+State: blocked on lead: P2 (where a multi-shard index's schema lives in a cluster; Blocked on), which routing (B38 steps 3-4) needs. Waiting on jobs: S7 tests 261208-041221-bcd143 (code Xapiand:3e16516ae); round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6). CI fixes 261208-032817-1eea67 done exit 0 (untagged per the lead; not A4 evidence).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (57b, contributor 58: routing, B38 steps 3-4, read before building; stopped at P2).
+- Read: `route_write`/`serve_forward_write`/`LeaderHints` (src/cluster/write_route.*) are whole-request relays: the
+  receiving node names the shard's group, the leader runs the HTTP view. The seam is buildable inside the set: an
+  http::Request (Kronuz/http at ec273dd: method, target, path, query, headers, body; set_scheduler) with
+  SearchService::create_extension, run by SearchService::handle on an HTTP reactor's scheduler (manager.cc's
+  http_hosts bind Host::current there) into a capturing ResponseWriter (status, set_header, write, end).
+- What stops it: the receiving node cannot name the document's shard, and the leader cannot write the document to
+  one shard. (1) The shard is `id_shard(get_prefixed_term_id(id))` (handler.cc:177, :639, :1742): the key is
+  serialized by the schema's `_id` type (a guessed id "123" is numeric, a keyword-typed one is not), so the shard
+  needs the schema. (2) The schema is index metadata read and written through every endpoint: get_metadata and
+  set_metadata loop all shards (handler.cc:1779, :1808, :1844), from SchemasLRU (schemas_lru.cc:208, :498). That is
+  why one doc PUT opens all 5 shards (probe 261208-032346-2da5ee), and why a leader of shard k that holds no other
+  shard cannot save a new field. A node holding no voter can read neither. Default creates are 5 x 1 (round 56),
+  so this is the common case, not an edge. A single-shard-only routing would leave R-P1's 503 on every default index.
+- Not built: no code for step 2 this session. P2 (Blocked on) asks where the schema lives.
 
 2026-12-08 (57, contributor 58: S7's test failure, job 261208-024956-090d00 at Xapiand:62fc4fde7).
 - Cause: the node did exit 78 on both damaged files (the FAIL lines print "exit 78"); the check failed on
@@ -2125,6 +2141,27 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- P2 (2026-12-08, contributor 58): where a multi-shard index's schema lives in a cluster. Routing (B38 steps 3-4,
+  R-P1) needs the document's shard at the receiving node (its key is serialized by the schema's `_id` type) and a
+  write that touches only that shard's group; today the schema is metadata saved to and read from every shard
+  (Doing, 57b). A contract change (where schemas are stored, what a schema change commits), so the lead's.
+  Options:
+  (a) The schema in the root's index record, beside `_settings` (recommended). A schema change is a root proposal
+      conditioned on the schema version; every node reads it from its root copy; a document write opens and
+      proposes on its one shard (the command's schema version, D3, names the root's). One place, any node can route
+      with no extra hop, and step 3's "open only the shards it touches" follows. Cost: a write that adds fields pays
+      one root commit before its shard's; a new dynamic index pays it per new field set, then none. The root's
+      record grows by the schema (bounded by the fields cap).
+  (b) A home group (shard 1's) owns the schema: the receiving node reads `_id`'s type from it (cached by version,
+      one RPC on a miss), and a field-adding write proposes at the home group, then at its shard. Two groups per
+      schema change, a remote read on every cold cache, and the home group's leader is on every new index's path.
+  (c) Keep per-shard schemas and have the leader fan a schema change out to every shard's leader: N forwards per new
+      field, no atomicity across shards, contradicts "at most one forward".
+  With (a) the plan is: schema in the record (shard_map/server records), SchemasLRU reading it in a cluster,
+  handler metadata for the schema through it; then the LocalWrites seam (http_* files), forward_write served at the
+  node, the write views routing by `route_write`, and the tests the lead named (3-node non-voter write read back
+  from every node, the hop cap, a leader move retried once), plus the fails-without.
 
 - P1: resolved by the lead (R-P1 (a), design approved with three rows; Doing, round 56). Was: design check of join-leave.md "Where the coordinator runs", and one
   user-visible decision. With the coordinator, a write at a node that holds no voter of the document's shard can no
