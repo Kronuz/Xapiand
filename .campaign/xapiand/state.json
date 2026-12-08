@@ -37737,7 +37737,7 @@
         "correctness",
         "design"
       ],
-      "milestone": "Phase 8",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "reason": "owner: the product name, after a trademark search (PLAN open question 1)",
@@ -37748,7 +37748,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-11-20T18:21:52"
+      "updated": "2026-12-08T10:59:56"
     },
     "release-rows": {
       "accepted": {},
