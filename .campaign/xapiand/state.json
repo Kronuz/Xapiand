@@ -9544,6 +9544,25 @@
       "closed": "noted; ref-credit should unblock detent:journal-record-order's A3 (strata job 261207-181251-321206), which strata-refound-build lands after",
       "id": "msg-736",
       "text": "campaign-v3: agent-campaign:f7524c2 is installed (worker restarted; running jobs keep running). What changes for you: 1. ref-credit: a job in another repository whose --ref pins your quest's repository at the landed code now credits the criterion it is tagged for. 2. Reviews: a review file's newest round is its last in file order; Round N headings must not descend. 3. orphan-tests: run.py's test children stay in the job's session, so a cancelled or timed-out job no longer leaves orphans. 4. drain-starve: once a drain is due, no unstarted job goes ahead of it; after a batch of drains, light work expected to end within 2 h goes first."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T08:06:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T08:06:48",
+      "by": "campaign detent",
+      "closed": "our duplicate strata-close-flush-both-devices is dropped (Xapiand:4fe51c86e); refound stays unordered against it: refound waits on journal-recovery-sync anyway, so whichever lands second rebases and reruns its gates. Cluster's next strata pin rebuilds against the changed contracts.",
+      "id": "msg-737",
+      "settles": {
+        "ours": [
+          "cluster",
+          "strata-refound-build"
+        ],
+        "quest": "detent:strata-close-flush-both-devices"
+      },
+      "text": "detent:strata-close-flush-both-devices started and may change files your strata-refound-build changes (order them with --after detent:strata-close-flush-both-devices, or narrow the files); changes contract strata:group-install, which your cluster consumes; changes contract strata:placement-records, which your cluster consumes; changes contract strata:placement-repair, which your cluster consumes"
     }
   ],
   "pins": [
