@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: working: C1 round 53 (Xapiand:23c67d9f0; iteration 165800-72b23a, then the c1-engine-dir-first probe 165802-84ed06; overhead probe 153138-5250e1; test_node probes 155052-49bdc2, 155057-f72cee; leader_none/departure_voters probe 153206-e2f4ce).
+State: waiting on jobs 220656-8414dd (round 53 iteration), 220657-e8184c (c1-engine-dir-first probe), 155052-49bdc2 and 155057-f72cee (test_node x3 at rounds 52 and 51), 153206-e2f4ce (leader_none/departure_voters x10); round 53's code step done at Xapiand:15960319e, the evidence step (suite, mutants, C1 rows, split) is next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -46,7 +46,8 @@ msg-14 (xapiand-lead, round 53 ruling and State): answered here; State is "worki
   (b) async_check: pool.cc [file] /filesystem/ 8 of 7 (held_marker's stat: its own row now), replica_list.cc
   [mutex] /./ 33 of 32 (owed()'s lock; the row's anchor is `.`, so it is counted there with its reason), rows 16 and
   19 lowered (11, 18). Passes locally (a static check, no build).
-- Next: iteration 165800-72b23a; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
+- Reruns at Xapiand:aebd0fe75 (code 15960319e): iteration 220656-8414dd, c1-engine-dir-first probe 220657-e8184c.
+- Next: the reruns; then suite, mutants, C1 rows and split at the head; then (4) the consensus pin.
 
 2026-12-07 (52, performance): C1's found, one durability point (the lead's C1 decision).
 - Cause (split jobs 110339-1ee296 plain, 110342-7adf7e full, at head): the found pays 7 device flushes in full mode,
