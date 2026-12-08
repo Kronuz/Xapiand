@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: waiting on jobs: routing tests 261208-042603-22107a (--for A2, at Xapiand:3dbe88d2f, code Xapiand:63644b79e; expected to fail cluster_process_routing on the shard-count gap, Doing 58); S7 tests 261208-041221-bcd143; round 56 tests 261208-034408-69067c and fails-without 261208-034414-7a099d (--for A6). Blocked on lead: P3. Next: Next's first item.
+State: ready for review: routing round 59 (Xapiand:f1236ddf4, the record's shard count). Blocked on lead: P3 (ruled: strata-index-attributes, cluster lands after it). Next: Next's first item.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (59, contributor 59: the shard count from the record, Doing 58's gap; Xapiand:f1236ddf4).
+- Built: in a cluster `resolve_index_endpoints_impl` (src/manager.cc) reads the record's shards through
+  `Server::shards` -> `Node::shards` -> `ShardMap::shards` (cached; absent records are not cached, so a new index's
+  first write costs one root RPC), and the endpoints are the record's (`recorded_endpoints`: the index for one shard,
+  `.__n` for more, only the named shard for a shard path). A write saves the record's count into `.xapiand/indexes`
+  when the node has none saved (the metadata follows the record); a count saved for an index the root has since
+  replaced stays and logs a warning, the record's endpoints serving. No record: the node's settings resolve, the
+  coordinator records them, and the record is read again so another node's earlier create answers. The router's
+  try-lock is `Server::Impl::serving`, shared by route and shards (async allowlist row: same count, 2).
+- Test row: `cluster_process_routing` adds node5, joined after the create: its PUT doc3 lands, it reads doc1 and
+  doc3 back, holds no group marker, and the other four read doc3.
+- Cost to measure later: a routed document request now reads the shard map twice (here and in `Node::route`), two
+  hops to the cluster's home loop each; R-P2b's row 2 (no root call in steady state) measures the request path.
 
 2026-12-08 (58, contributor 58: routing for single-shard indexes, Xapiand:63644b79e; not compiled before the job).
 - Built (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): `routed_elsewhere` in the document views
