@@ -1604,7 +1604,10 @@ def test_root_layout(binary: str, root: Path) -> None:
 def http_put(port: int, path: str, body: str, timeout: float = 30.0, method: str = "PUT") -> tuple[int, str, str]:
     """PUT (or `method`) `body` as JSON: the status, the Retry-After header ("" for none) and the body."""
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}", data=body.encode(), method=method, headers={"Content-Type": "application/json"}
+        f"http://127.0.0.1:{port}{path}",
+        data=body.encode(),
+        method=method,
+        headers={"Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as r:
@@ -2052,6 +2055,18 @@ def root_asks(nodes: list[Process]) -> int:
     return total
 
 
+def cache_drops(p: Process) -> dict[str, int]:
+    """The shard map's whole drops at `p` by reason (`xapiand_cluster_cache_drops_total`), the nonzero ones."""
+    _, text = http_text(p.http, "/:metrics")
+    out: dict[str, int] = {}
+    for m in re.finditer(
+        r'^xapiand_cluster_cache_drops_total\{[^}]*reason="([^"]+)"[^}]*\} ([0-9.e+]+)$', text, re.MULTILINE
+    ):
+        if float(m.group(2)):
+            out[m.group(1)] = int(float(m.group(2)))
+    return out
+
+
 def test_schema_record(binary: str, root: Path) -> None:
     """R-P2b (docs/design/shard-group-host/schema-record.md): an index's schema is the root's record, so a schema
     change lands at any node (none writes its own shard), every node reads the one schema, a PUT keeps the fields
@@ -2193,11 +2208,16 @@ def test_schema_record(binary: str, root: Path) -> None:
         time.sleep(1.5)  # past a keepalive: no path named since
         before = root_asks(nodes)
         each = [root_asks([p]) for p in nodes]
+        drops = [cache_drops(p) for p in nodes]
         for p in nodes:
             check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
         after = root_asks(nodes)
         moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
-        check(before >= 0 and after == before, f"writes adding no field ask the root nothing ({before} -> {after}; {moved})")
+        dropped = {p.name: cache_drops(p) for p, d in zip(nodes, drops) if cache_drops(p) != d}
+        check(
+            before >= 0 and after == before,
+            f"writes adding no field ask the root nothing ({before} -> {after}; asks {moved}; drops {dropped})",
+        )
     finally:
         for p in nodes:
             p.stop()
