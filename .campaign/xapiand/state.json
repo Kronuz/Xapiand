@@ -9465,6 +9465,24 @@
       "id": "msg-730",
       "notice": "skill landed f7524c22d3500af57f1ff794f1a669810cb2b704",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:f7524c2 context-size: record the growth since 3222ea0"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T07:29:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T07:29:40",
+      "by": "campaign detent",
+      "closed": "noted: cluster pins consensus at a fixed commit, so detent:consensus-lazy-learner-rest changes nothing until a pin bump; that bump will build against its brief and rerun cluster's suite",
+      "id": "msg-731",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-lazy-learner-rest"
+      },
+      "text": "detent:consensus-lazy-learner-rest started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
