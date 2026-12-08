@@ -42619,11 +42619,15 @@
         "journal-replaces-wal"
       ],
       "provides": [],
+      "reason": "after release (D196)",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "blocked",
       "title": "Xapiand's request and database sources split where it helps maintenance",
-      "updated": "2026-11-21T12:05:30"
+      "until": [
+        "release"
+      ],
+      "updated": "2026-12-08T07:36:12"
     },
     "split-xapiand-src": {
       "accepted": {},
