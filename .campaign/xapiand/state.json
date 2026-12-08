@@ -33248,13 +33248,12 @@
       "reason": "follows the release (D39); branch kept at prospect:bd21e9f; resumes as one feature (the unbuilt structured-data items), its gate rows measured when done (replan-2026-11-20 section 4)",
       "repo": "../prospect",
       "risk": "high",
-      "scope": "finishing",
       "status": "blocked",
       "title": "Phase 4's remaining items and its gate",
       "until": [
         "release"
       ],
-      "updated": "2026-11-20T18:28:35",
+      "updated": "2026-12-08T11:00:30",
       "worktree": "../prospect-wt/xapiand/phase4-gate"
     },
     "phase5": {
