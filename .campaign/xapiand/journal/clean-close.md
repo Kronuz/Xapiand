@@ -16,7 +16,7 @@ what compiled. T1's code is unchanged; `Groups::stop()` merged cleanly with clus
    strict at the head and 1 at d44135cf6; p99 numbers if it fails at both): A3's row rewritten with the numbers.
    The arm64-flakes job (261201-050414-3269e2) runs gate7c_rows.sh's t10_lua_asan row on an ASan+UBSan build with the
    in-flight PUT; its flood p99 limit is --max-flood-p99-ms 5000, not t10_lua's computed limit (58.9 ms), which is
-   the row the flood pairs ran. The driver runs it as VARIANT=asan SCENARIO=t10 (Xapiand:<this commit>). Jobs below.
+   the row the flood pairs ran. The driver runs it as VARIANT=asan SCENARIO=t10 (Xapiand:bbaa76267). Jobs below.
    CI at f5e72e6a7 failed cluster_server_clusters (test_cluster_node.cc:1418-1419, members()) in all three unit
    jobs and cluster_rpc_methods_replicas under TSan (a data race); cluster's own CI at 0011827ab (after the merged
    3fa467bb2) fails the same two: pre-existing, cluster's.
