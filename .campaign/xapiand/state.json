@@ -9483,6 +9483,18 @@
         "quest": "detent:consensus-lazy-learner-rest"
       },
       "text": "detent:consensus-lazy-learner-rest started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T07:29:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T07:29:56",
+      "by": "lead",
+      "closed": "noted in cluster's quest Decisions (Xapiand:c70826336): the next consensus pin bump checks fetch sizes against fetch_bytes and maps overloaded to a retryable answer",
+      "id": "msg-732",
+      "text": "consensus-transport-budgets landed (consensus:dacab03, Detent:00f096b6). It changes contract consensus:rpc-lane, which xapiand:cluster consumes: a served fetch reply now counts in the serving budget before it is read (a reply that does not fit ends overloaded, a file over fetch_bytes is refused before reading), and a fetch whose connection ends before its Call left is asked again. Details: consensus docs/mechanisms/rpc-lane.md and CHANGELOG."
     }
   ],
   "pins": [
