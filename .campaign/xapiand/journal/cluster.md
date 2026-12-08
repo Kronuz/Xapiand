@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 56, the create's coordinator (code Xapiand:c2e847091). Earlier, waiting: CI fixes 261208-032817-1eea67 (untagged per the lead), round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Next contributor: routing (B38 steps 3-4, Next). Step 4 (consensus pin) waits on the C1 rows.
+State: waiting on jobs: round 56 (code Xapiand:c2e847091) tests 261208-034408-69067c (--for A6: placement, shard_map, server_placement, rpc_methods, test_node, test_pool, test_index_delete, test_replica_list, async_check) and the fails-without 261208-034414-7a099d (the new placement test from c2e847091 against the binary at the unfixed 3ee5d8072, --for A6, after 69067c). Also waiting: CI fixes 261208-032817-1eea67 (untagged per the lead), round 55c 261208-025636-64a3e4, -467194, -61f11f; S1+S7 at Xapiand:62fc4fde7 unchanged. Next contributor: routing (B38 steps 3-4, Next). Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -29,6 +29,10 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   number_of_replicas, nothing founded; two concurrent creates at two nodes give one group per shard (row 2);
   node3 down: 503 with Retry-After, then after node3 restarts a retried create founds the rest, and the founders
   done before the deadline keep their markers byte for byte (row 1).
+- Jobs (round 56 evidence): tests 261208-034408-69067c at Xapiand:060726b01; fails-without 261208-034414-7a099d
+  at Xapiand:3ee5d8072 with `--ref fix=c2e847091` (the test file of the fix, the binary without it). Not compiled
+  before submitting (jobs only): a build error in 69067c is this round's to fix first. CI at the pushed head
+  runs TSan and ASan over all of it.
 
 2026-12-08 (55e, contributor 57: the coordinator's placement defect, probe 261208-032346-2da5ee at d567f7a3d).
 - Confirmed from code (head 9393af5a4): `ShardMap::record_index` proposes create with shards 1, rf 1
