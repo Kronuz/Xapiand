@@ -761,7 +761,7 @@ set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
 # strata and the libraries strata links.
 # strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91)  # strata main: close(mode), flush_device forwarded (counted_io, install.hh)
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 85c64fbaa3d9a85ee10a01088302c1c4a01f8d21)  # strata main: the namespace record's attributes, replace_attributes on (version, group)
 FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG f6bc2785c1a04bacb9a856ef65f79a0012dde6b4)  # consensus main: strata 7c6f95e2's pin; bulk loops (7731ae4), RFTHARD2
 FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG a2f10bfd152f569299509105a96814d8d7ca884d)  # journal main: consensus f6bc278's pin
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 9ca83cca400ee5318f74aa480b56a4b9d4ff48ec)  # completion main: consensus f6bc278's pin
