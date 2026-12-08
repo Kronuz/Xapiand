@@ -1,9 +1,31 @@
 # cluster: journal
 
-State: iterating round 68 (contributor 67): probe 261208-144124-2962ca (routing x8 -vvv at round 67b's code), iteration 261208-144126-12512a at Xapiand:8982c2e58; ready_term blocked on lead (Blocked on, round 68). Both queued at 14:50 behind speed-floor's strict holds, as are round 67b's t5 f264c2, t6 bd0bbd, measure ac3fc5 (at 8f20aec7d; t5/t6 rerun at the head in the chain anyway). Probe scripts: ~/.scratch/xapiand/cluster-r68/.
+State: iterating round 69 (contributor 68): probe 261208-154141-8ecd62 at probe/cluster-r69 (Xapiand:6a518e60c, not for landing: abort backtraces, stop timeline); ready_term by value (option a) at Xapiand:3b259b401.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (69, contributor 68: the stop's overrun, node1's crash, ready_term option a).
+- Iteration 261208-144126-12512a at Xapiand:8982c2e58 (logs read): test_pool, loaded id_counter 0 of 40, every
+  cluster_server_* incl. reachable, grown_schema, single/three/saved_removed, shard_map, async_check 0 unclassified
+  pass. Fails: test_node's two stop bounds (2829 ms, 2993 ms vs 2000 + 800); routing 2 of 4.
+- (1) The stop's overrun, from the failing logs: SHUTDOWN_AT to "Stop 1" is 0.84 s and 1.00 s, and the registry's
+  abandon comes exactly one bound after that point, not after SHUTDOWN_AT: join() starts its deadline after the
+  loop ends and `cluster_server->stop()` returns, so whatever those take is outside the bound. Which of them takes
+  ~1 s: probe 8ecd62 (PROBE lines at break_loop, loop end, join entry, control/swap/node stopped).
+- (2) Routing: both failures are node1 dying, not routing: `Assertion failed: (!abort_on_owner_break()...)`,
+  owner.hh:55 (strata's ownership check, an ASSERTS build aborts) on node1's first GET of /routed/doc1 or doc3 after
+  writes, in 2 of 4 runs here (run1 traceback RemoteDisconnected, run2 "node1 stops on SIGTERM": it was already
+  dead) and run3 ("node5 joins after the create": its seed node1 refused connections). Probe 2962ca (round 67b's
+  code): node1.log holds the same assertion in 6 of 8 runs. Round 67b's "node2 refused connections" and
+  ready-point-once's ConnectionRefused (db7d2b) look like the same death. Which check: the probe's SIGABRT handler
+  prints the aborting thread's backtrace, symbolized by atos in the job.
+- (3) ready_term, option a (lead, a5bbdf111), Xapiand:3b259b401: each POST carries a marker; answers 201, 503 +
+  Retry-After, 504 `aborted`, client timeout only; the leader reads every stored document by value: no marker
+  twice, each 201's id holds its write, no 503's write stored; a refused connection is an answer no case allows,
+  and every node must run after the rounds (ready-point-once's mutant gets a FAIL line, not a traceback).
+- Next: read 8ecd62; fix the stop's bound (deadline from the shutdown's start, the cluster stop inside it) and
+  node1's ownership break; iterate (test_node, routing x8 -vvv, ready_term x2); then the chain once.
 
 2026-12-08 (68, contributor 67: the four round-67b failures).
 - Round 67b's chain at Xapiand:8f20aec7d, mutants checked by log: FAIL lines in key-without-group fb740f,
@@ -2621,7 +2643,9 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Round 68 (contributor 67), ready_term's 504s: the lead's rule (503 before the leader accepted, 504 only after)
+- Answered 2026-12-08 (lead, Xapiand:a5bbdf111): option (a); exactly-once across failover is a hunt row after the
+  release (D196). Implemented at Xapiand:3b259b401.
+- Was: round 68 (contributor 67), ready_term's 504s: the lead's rule (503 before the leader accepted, 504 only after)
   needs R to know which, and an aborted forward cannot tell it (routed-write.md, "What R knows of an aborted
   forward"). Options:
   (a) Keep 504 for `aborted` (unknown outcome, rpc-lane D4 rule 6) and make the test tell the cases apart by
