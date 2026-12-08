@@ -1,9 +1,47 @@
 # cluster: journal
 
-State: waiting on jobs: S1 at Xapiand:d4cc5cb14 (test fix 33f8fcfb5): tests 261208-021242-a62bb3, mutants 261208-021242-b0325c (s1-start-unremoved) and 261208-021242-e49975 (s1-apply-known-only), all --for A12 as before; reviewer probe 261208-000350-8be45b still queued at e30bc9d48 (not rerun: not ended). Round 55 (kill-during-create, code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
+State: ready for review: S7 fix at Xapiand:91e05a409 (security re-check's second round); the reruns follow. Round 55 (kill-during-create, code d88d491d1): iteration 261208-002957-2ef122, tests 261208-003404-d8146f, mutant 261208-003408-705db3. Step 4 (consensus pin) waits on the C1 rows.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (56, security re-check at d4cc5cb14: S1 closes, S7 blocks; .campaign/xapiand/reviews/cluster-security.md "Re-check").
+- S7 cause: Membership seeded `retired_` from the saved `removed` file (membership_node.cc:100 at d4cc5cb14) and served
+  it on every `directory` answer (:177); `load_removed` parsed with stoull and no checksum (identity.cc:124-130). One
+  damaged id at the root leader named a live member, and every fetcher removed its pin (:773-779) with no re-admit.
+- Fix (Xapiand:91e05a409), the class "this node's saved state reaching peers":
+  - Served set: Membership's `retired_` holds only the applied directories' retired lists (the root's at the leader);
+    `Options::retired` and the seeding are gone. The saved ids only drop this node's own pins at start (node.cc:80).
+  - Saved set (Node::save_removed): saved ids plus the applied ones, less the applied directory's members (retired
+    is final, so a member was never retired); a lagging first directory loses no saved removal, and a damaged id
+    naming a member leaves the file at the first apply.
+  - Format: `removed` = whole ascending nonzero ids, one a line, then `crc32c <8 hex>` over the bytes before it;
+    `admission` gets the same seal. A damaged file throws "cluster: <path> is damaged: ..." (EX_CONFIG via
+    manager.cc's start catch), never a bare "stoull".
+  - Docs: docs/mechanisms/cluster-membership.md (wiring paragraph, the apply and start rows); identity.h comments.
+- Sweep, every state file of this node read at start (src/cluster/identity.cc), and whether peers see it:
+  | File | Reaches peers | Check |
+  |---|---|---|
+  | `removed` | yes before this fix (served); now only own pins | sealed, strict lines; never served |
+  | `admission` | yes: the number is presented to the root (M7) | sealed now (was from_chars only) |
+  | `ca.pem`, `ca.key` (founder, until the root holds the CA) | yes: founder_record puts both in the root's cluster record | now checked: ca.pem self-signed, ca.key its key, refused naming the file |
+  | `node.pem`, `node.key`, `ca.pem` (load_identity) | the certificate, in every handshake | self-checking: TLS configure loads the pair, peers verify the CA signature |
+  | `node.key` (join retry) | as a CSR | a damaged key fails to parse or is a different valid key whose CSR is signed as is: no peer harm |
+  | `peers` | no: dialed as seeds only, each over TLS under the cluster CA | parse_peer drops a malformed line; none added |
+  | `retired` marker | no: its existence stops the start | none needed |
+- Tests: cluster_server_state_files (tests/cluster/test_cluster_node.cc): round trips; `3x`, 0, repeat, descending,
+  `-1`, spaces, `+3`, empty lines, 2^64 refused naming `removed`; missing seal, cut seal, flipped digit, trailing
+  line, wrong seal refused; admission's five damaged forms refused; a foreign ca.key and a damaged ca.pem refused
+  naming each. cluster_process_saved_removed (tests/cluster/test_cluster_process.py): node2 restarts with a sealed
+  `removed` naming the live node3; node1 restarts with node2 as its only seed (its peers file removed), so its first
+  directory is node2's answer, and node1 and node2 keep node3 linked (node3's identity gets hellos for 3 s); node2
+  rewrites the file as sealed(""); `<id>x` and a wrong seal stop node2's start with exit 78 naming the file.
+  test_removed's saved-file check reads the sealed format.
+- Mutant s7-serves-saved (harness/cluster/replica_list_mutants.sh) restores the seeding (three files); the harness's
+  mutate() now restores every file a mutant changed and refuses a substitution that changed nothing.
+- harness/async_allowlist.tsv: identity.cc's and identity.h's new hits get their own rows (S1's load_removed and
+  save_removed were never counted: job 000340's async_check never ran behind its failed ctest). Passes locally
+  (static check).
 
 2026-12-08 (55b, the lead's message: S1 tests 261208-000340-932a02 failed "node4 alone listens on its cluster port").
 - Cause, in the test: the check read node4's log for "listening on TCP 127.0.0.1:<port> (TLS)", which server.cc's
@@ -2324,6 +2362,10 @@ Not yet.
 
 ## Rulings I made
 
+- R96 (S7): a damaged `removed` or `admission` stops the start (EX_CONFIG) naming the file; it does not fall back
+  to the next directory. The file exists to refuse a retired node before any root answers (S1, start alone), so
+  ignoring it reopens S1's first-use window, and the state directory's other files (identity, admission) already
+  fail closed; removing the file is the remedy, the next directory saves it again (cluster-membership.md).
 - R95 (round 55): a create killed past the root's record leaves the record; start neither erases it nor founds
   from it (D8, D5), and the create's retry founds the replica. test_node's kill-during-create check holds
   records ⊇ disk, the extras unanswered and resumable, not records == disk at the restart.
