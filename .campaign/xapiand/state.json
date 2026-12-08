@@ -9351,6 +9351,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-721"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T04:43:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T04:43:46",
+      "by": "campaign",
+      "closed": "deferred one round: R5 (create_namespace takes attributes) is being added; the review launches at that commit once its jobs are in",
+      "id": "msg-723",
+      "settles": {
+        "todo": "0f300132"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-index-attributes (its journal says ready for review; then launch its correctness review; new): `campaign set strata-index-attributes status=review`"
     }
   ],
   "pins": [
@@ -12337,7 +12352,8 @@
         "tests/test_group_chunk_group.cc",
         "src/server/http_utils.h",
         "src/server/http_*.h",
-        "src/server/http_*.cc"
+        "src/server/http_*.cc",
+        "src/database/schemas_lru.*"
       ],
       "history": [
         {
@@ -12765,7 +12781,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T04:28:40",
+      "updated": "2026-12-08T04:42:22",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -43974,6 +43990,8 @@
     "strata-index-attributes": {
       "accepted": {},
       "after": [],
+      "base": "7c6f95e2aeca4938f1e24ab23f86cbb843e2cc91",
+      "branch": "quest/xapiand/strata-index-attributes",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -43996,6 +44014,7 @@
         "test/placement/root_group_test.cc",
         "docs/mechanisms/root-records.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-index-attributes",
       "landed": [],
       "lenses": [
         "correctness"
@@ -44007,9 +44026,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "The root's index record carries the application's attributes",
-      "updated": "2026-12-08T04:28:23"
+      "updated": "2026-12-08T04:45:34",
+      "worktree": "../strata-wt/xapiand/strata-index-attributes"
     },
     "strata-journal-behind": {
       "accepted": {
