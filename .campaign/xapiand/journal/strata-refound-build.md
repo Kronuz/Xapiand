@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: ready for review (round at strata:ca78f4b1: Linux bench fix, plain-sweep gate); A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
+State: waiting on jobs 261208-042057-c646c3 261208-042137-03b0c0 261208-042114-d45190 261208-042114-570f29 261208-042115-815033 261208-042232-e069d7 261208-042232-c3017d 261208-042233-0ab47c 261208-042233-6dd0cc 261208-042234-9aacf9 261208-042235-29bf91 261208-042235-4abd81 261208-042236-c0f8c5 261208-042237-d27ec2 261208-042237-2e1153 261208-042116-b6a851 261208-042116-1a1fdc 261208-042117-c17358 261208-042117-949c1e 261208-042118-9ae318 261208-042119-7c7630 261208-042119-6f70d6 261208-042120-7aed37 261208-042120-2ebe88 and CI at strata:ca78f4b1; A1 plain power rows blocked on Detent's journal-record-order (Blocked on)
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -442,11 +442,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | sweep 261202-065214-63185c (full), 261202-084446-7d3ddf (plain: one kill, one power equal, two kill, two power equal); mutants on `crash plain one power equal` 261202-084509-27ff0f close-unbarriered, 261202-084518-3112fc close-flush-early, 261202-084522-f2db78 unlink-unbarriered, 261202-084526-1df151 marker-unsynced, 261202-065228-c9f09a marker-after-delete, 261202-065231-de008a unlink-before-found, 261202-065234-e3df8c id-only; partial: plain two power distinct Blocked on |
-| A2 | not built (C2 (a), (b), identity-kept) |
-| A3 | not built (C3, found-empty, marker-on-released) |
-| A4 | 261202-065236-ac8ebe (cases incl. open-rules 2 and 3); mutants 261202-065239-e9acf4 voters-unchecked, 261202-065241-614e9f target-unchecked |
-| A5 | APFS, measured (exclusive, strata:7a820055, 250 groups per arm, full mode, 4 jobs = 1,000 per arm): 261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Per group, mean (range, sd): re-found serial 508.1 ms (463.5-557.3, 43.8), 22.44 syncs, 26.44 device flushes; batched 445.4 ms (428.2-466.8, 17.6), 22.09 syncs, 25.11 flushes; open after it serial 295.2 ms (267.0-330.6, 28.7), 10.77 syncs, 15.77 flushes; batched 164.6 ms (162.6-167.9, 2.4), 10.12 syncs, 11.19 flushes. ext4: rerunning (261206-234008-804588 build; runs 261206-234011-81fc3e, -234023-ca342b, -234025-685835, -234027-d120e7); the first four measured nothing (Findings) |
+| A1 | at strata:ca78f4b1: sweep full 261208-042114-570f29, split index cuts plain seed 1 261208-042115-815033; mutants (fails-without) marker-unordered 261208-042232-e069d7, close-index-unflushed 261208-042232-c3017d, marker-after-delete 261208-042233-0ab47c, unlink-before-found 261208-042233-6dd0cc, id-only 261208-042234-9aacf9; plain power rows Blocked on (journal-record-order); the four plain mutants wait on the pin |
+| A2 | 261208-042114-d45190 (cases); fails without: identity-kept 261208-042235-29bf91 |
+| A3 | 261208-042114-d45190 (cases); fails without: found-empty 261208-042235-4abd81, marker-on-released 261208-042236-c0f8c5 |
+| A4 | 261208-042114-d45190 (cases incl. open-rules 2 and 3); fails without: voters-unchecked 261208-042237-d27ec2, target-unchecked 261208-042237-2e1153 |
+| A5 | rerunning at strata:ca78f4b1 (the head's extra index flush; the Linux bench fix): APFS 261208-042119-7c7630, -042119-6f70d6, -042120-7aed37, -042120-2ebe88; ext4 build 261208-042116-b6a851, runs -042116-1a1fdc, -042117-c17358, -042117-949c1e, -042118-9ae318. Earlier APFS, measured (exclusive, strata:7a820055, 250 groups per arm, full mode, 4 jobs = 1,000 per arm): 261202-071937-4f5002, 261202-071942-4fdb74, 261202-071947-07a404, 261202-071953-06310f. Per group, mean (range, sd): re-found serial 508.1 ms (463.5-557.3, 43.8), 22.44 syncs, 26.44 device flushes; batched 445.4 ms (428.2-466.8, 17.6), 22.09 syncs, 25.11 flushes; open after it serial 295.2 ms (267.0-330.6, 28.7), 10.77 syncs, 15.77 flushes; batched 164.6 ms (162.6-167.9, 2.4), 10.12 syncs, 11.19 flushes. ext4 at strata:7ab89b68 (261206-234008-804588 and its four runs) cancelled unrun: that bench does not compile on Linux (Doing 2026-12-08, 2) |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221) |
 
 Examined: 261202-065217-22393c (plain sweep at strata:c43ae091) failed, `crash plain one power
