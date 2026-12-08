@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review at Xapiand:152295583 (round 63b: async_check rows for the gone set); jobs next.
+State: waiting on jobs at Xapiand:63d312868 (round 63b, code at Xapiand:152295583): build 261208-072952-ad981d; then in one chain routing 261208-072955-a899a2 (A2; cluster_process_routing under ctest -V, its "it lands N s after the SIGTERM" line is the failover time), round 56 placement 261208-072957-9cecd7 (A6), S7 261208-072959-e8a199 (A12), fails-without at Xapiand:296f1e092 261208-073001-d01e2c (A2) and at Xapiand:1d2f7d0d1 261208-073004-df9b6f (A2: the failover rows must fail there).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -32,6 +32,11 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   `placed_` still needs every voter); `Node` feeds `LeaderHints` from membership (the root leader's liveness
   transitions; a node's standing leaving up marks its root leader unreachable). Tables updated: routed-write.md
   (the resolve row, Reachability's membership rows, the round 63 cause), join-leave.md (step 3 at the quorum).
+- Round 63 jobs: routing 261208-071022-35ddfb at Xapiand:f1a4c6811 passed all 52 tests, failover included
+  (cluster_process_routing 19.78 s), and failed only async_check: write_route.cc's hints row covered 7 hits, allowed 4
+  (round 62's gone/heard/reachable). Fixed at Xapiand:152295583: each takes the lock under its own name
+  (`gone_insert`, `gone_erase`, `gone_lookup`), one allowlist row each (O(log n) set step, no await or I/O); the
+  hints row stays at 4. Placement, S7 and both fails-without were skipped behind it; all resubmitted (State).
 - (d) Bound: `failover_bound` = 10 s from SIGTERM to the first landed write (the stop's teardown, which is the
   detection; election within consensus's 2 s maximum; 1 s Retry-After per refusal; margin for a loaded host); every
   answer must come before the client's 10 s. Measured once by the chain's routing job (its "it lands" line).
@@ -2234,7 +2239,7 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
      the incarnation row; the stale-count and single-read value tests.
   3. Reachability gap left: a node marked gone is reachable again only on an answer from it or a liveness `up`
      at the root leader; a non-leader node whose old root leader restarts learns it only through a redirect.
-  4. Scratch: branch scratch/cluster-failover-diag and the diag worktree under ~/.scratch/xapiand/cluster-routing/.
+  4. Record the failover time from the routing job's verbose line in Evidence (A2).
 
 - Round 62 (contributor 61):
   1. Jobs in State. If the build fails, the round's three commits are its suspects (none compiled before it).
