@@ -9,12 +9,12 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Fix round for the correctness review (CHANGES at e39d4223) at strata:85c64fba; iteration job
-261208-045345-61d239 running. Then A1/A3, gate and both mutants in one chain.
+Fix round at strata:85c64fba (review F1, F3, F4, F5), pushed. The evidence chain is queued behind
+an exclusive A5 series; nothing else to build.
 
 ## Next
 
-1. Lead: when the jobs below pass, launch the correctness review.
+1. Lead: when the chain passes, the correctness reviewer confirms F1, F3, F4 and F5.
 
 ## Blocked on
 
@@ -24,12 +24,16 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261208-044447-346e21 (at strata:e39d4223, builds everything first: root_records_test fixtures with attributes, `attributes()` round trips 1 B to 300 kB and all 256 byte values, pre-change bytes read with empty attributes; corpus replay); gate build-test 261208-044456-62e1eb |
+| A1 | 261208-050834-fd7eb4 (at strata:85c64fba; builds everything first: root_records_test, corpus replay with the format-2 seed); gate build-test 261208-050901-2e6b81 |
 | A2 | 261208-044219-a89263 (at strata:ec3e5584; records.hh and root_records_test.cc unchanged since: root_records_test under ASan+UBSan, every truncation of a 51-byte record with attributes refused, every byte xor 1..255 refused or decoding to its own bytes) |
-| A3 | 261208-044447-346e21 (root_group_test `0`: the `attributes` race, and create with attributes as format 2 at version 1, without as format 1 byte for byte); mutant 261208-044232-d9b526 (at ec3e5584, `--fails-without`; the line it reverts is unchanged at e39d4223); gate 261208-044456-62e1eb |
-| A4 | `docs/mechanisms/root-records.md` (strata:e39d4223) |
+| A3 | 261208-050834-fd7eb4 (root_group_test `0`: the one-version race with refusals naming the stamp, aba, the repair interleaving, the ceiling, create with and without attributes); mutants after it: version condition dropped 261208-050851-c62082, incarnation condition dropped 261208-050853-3f9dfe (both `--fails-without`); gate 261208-050901-2e6b81 |
+| A4 | `docs/mechanisms/root-records.md` (strata:85c64fba) |
 
-Examined: 261208-044215-2835ef (A1 at ec3e5584, passed), 261208-044223-82c13f (A3 at ec3e5584,
+Examined: 261208-044232-d9b526 (mutant at ec3e5584: killed, exit 1, but its line changed at
+85c64fba, so it is superseded by c62082), 261208-044447-346e21 and 261208-044456-62e1eb (at
+e39d4223, cancelled: superseded), 261208-045345-61d239 (iteration at 85c64fba, cancelled for the
+chain behind the exclusive hold), 261208-050836-797aaa and 261208-050838-88d0e5 (mutants
+submitted with a malformed --after, skipped, resubmitted as c62082 and 3f9dfe), 261208-044215-2835ef (A1 at ec3e5584, passed), 261208-044223-82c13f (A3 at ec3e5584,
 passed), 261208-044243-b98b5b (gate at ec3e5584, cancelled: superseded by e39d4223),
 261208-043806-9fa792 (iteration: build, records, group `0`, corpus replay; passed:
 "51 truncations refused, 13005 flips: 3840 refused, 9165 decoded to their own bytes").
@@ -39,7 +43,9 @@ passed), 261208-044243-b98b5b (gate at ec3e5584, cancelled: superseded by e39d42
 strata:ec3e5584: `namespace_record::attributes` (format 2 when present, never empty; format 1
 otherwise, so old records read with empty attributes), `replace_attributes` (compare-and-set on
 the version the caller read, refused naming the current version), `replace_namespace` keeping the
-attributes; strata:e39d4223: `create_namespace` takes optional attributes (R5, lead ruling). How it works: strata `docs/mechanisms/root-records.md`. Open: nothing.
+attributes; strata:e39d4223: `create_namespace` takes optional attributes (R5, lead ruling);
+strata:85c64fba: replaces conditioned on a `namespace_stamp` (group, version), every command
+capped at prepare, the format-2 corpus seed. How it works: strata `docs/mechanisms/root-records.md`. Open: nothing.
 
 ## Rulings I made
 
