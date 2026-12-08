@@ -13238,7 +13238,7 @@
         "correctness",
         "design"
       ],
-      "milestone": "Phase 7b",
+      "milestone": "first-release",
       "needs": [
         "cluster-harness",
         "group-heal",
@@ -13251,7 +13251,7 @@
       "risk": "critical",
       "status": "planned",
       "title": "The release's cluster gate",
-      "updated": "2026-11-25T03:25:51"
+      "updated": "2026-12-08T10:59:37"
     },
     "cluster-harness": {
       "accepted": {
