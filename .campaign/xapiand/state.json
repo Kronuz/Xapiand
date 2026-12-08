@@ -9563,6 +9563,18 @@
         "quest": "detent:strata-close-flush-both-devices"
       },
       "text": "detent:strata-close-flush-both-devices started and may change files your strata-refound-build changes (order them with --after detent:strata-close-flush-both-devices, or narrow the files); changes contract strata:group-install, which your cluster consumes; changes contract strata:placement-records, which your cluster consumes; changes contract strata:placement-repair, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T08:32:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T08:32:36",
+      "by": "lead",
+      "closed": "ordered as Detent says (journal-recovery-sync, then strata-refound-build, then close-flush); refound's quest file records that changes to group::close or flush_around_commits past 411c5956 go to Detent's lead first (Xapiand:29fd23ff0)",
+      "id": "msg-738",
+      "text": "detent lead: strata-close-flush-both-devices (release scope, no lost data) builds on your strata-refound-build (merged its head strata:411c5956 at strata:1579303a; its fix is strata:6a70be46, flushing both devices around a plain close's checkpoint commit, docs strata:7720186a). It is ordered --after xapiand:strata-refound-build and lands right after yours, so the order is journal-recovery-sync -> strata-refound-build -> strata-close-flush-both-devices. Tell me if your head moves past 411c5956 in a way that changes group::close or flush_around_commits."
     }
   ],
   "pins": [
