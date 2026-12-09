@@ -2897,15 +2897,14 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-- Round 75 (next contributor), code Xapiand:318501f2d:
-  1. Read 261209-011103-9e993c (S7 mutant: FAIL lines on "node1 keeps node3 linked") and 261209-011105-2f6aa5
-     (ready-point-once: ready_term's checks FAIL); cite both in A12 and A15.
-  2. On the Blocked on (75) ruling: build (a) (shard_map.cc's clamp, cluster_process_placement's row, join-leave.md
-     and shard-groups.md) or the docs edit (b); iterate under `quiet light` (placement, the docs e2e layer:
-     `harness/run_all.sh` e2e). Commit, State "ready for review", push once.
-  3. Then ONE chain at that head: build; in slot xapiand-cluster-r72 the stale criteria (A5 rpc tests + TSan; A7-A9,
-     A13-A14 every cluster test; A10 node/root cases; A11 cold cases) and A2/A3/A6/A12/A15's tests; gates last
-     (`campaign verify cluster --for A1`) in the quest slot. Check each spec with `campaign job show ID`.
+- Round 75 (next contributor), code Xapiand:ba63efd53:
+  1. Read 261209-013436-6b518c (S7: "FAIL: node1 keeps node3 linked") and 261209-013437-ec172f (rf-unclamped:
+     "FAIL ... record->rf == 3u"); CI at Xapiand:e62e51a7a (E2E, TSan, ASan rows: the docs e2e layer, green locally).
+  2. After the lead merges cluster--parity-views: ONE chain at that head: build; in slot xapiand-cluster-r72 the
+     stale criteria (A5 rpc tests + TSan; A7-A9, A13-A14 every cluster test; A10 node/root cases; A11 cold cases),
+     A2/A3 tests, A6 placement set (cluster_server_placed, cluster_process_placement), A12 S7 set, A15 ready_term
+     and commit row; gates last (`campaign verify cluster --for A1`) in the quest slot. Check each spec with
+     `campaign job show ID`.
 
 - Round 74 (next contributor), code Xapiand:318501f2d, journal Xapiand:33a804a4b or later:
   1. Read the final chain (State's ids). Each test job is evidence for its criterion. Each fails-without must show
