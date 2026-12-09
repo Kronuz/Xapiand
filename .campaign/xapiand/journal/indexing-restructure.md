@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261209-052138-049332 261209-052651-84ad59 261209-052825-3d71ed 261209-052840-7dbc28 261209-052845-af4ef5 261209-052849-20bc50 261209-053113-38fecf 261209-053115-4a40b4
+State: waiting on jobs 261209-052138-049332 261209-052840-7dbc28 261209-053151-72c889 261209-053152-a431fb 261209-053155-9fb77b 261209-053157-243ca5 261209-053159-765e3b 261209-053201-9a58ec
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -21,11 +21,12 @@ docs/mechanisms/indexing-pipeline.md.
 1. 261209-052138-049332 (base, Xapiand:6b89126fb): commit its edges golden
    (.scratch/xapiand/indexing-restructure/golden-base2/a/test_indexing_restructure_edges.golden.inc, after `diff`
    with b/) as tests/test_indexing_restructure_edges.golden.inc; it also leaves bin/base for the bench.
-2. Probes 261209-052651-84ad59 (step 1) and 261209-052825-3d71ed (1c): corpora identity and coverage; the edges
-   fail on the placeholder golden until 1 lands. Fix what differs.
-3. Benches (strict): A/A 261209-052840-7dbc28; A/B step 1 261209-052845-af4ef5; A/B 1c 261209-052849-20bc50; A/B
-   1b 261209-053115-4a40b4 (probe 261209-053113-38fecf). Write the rows in
-   docs/perf/indexing-restructure.md.
+2. Per step, a probe (build, corpora identity and coverage; the edges fail on the placeholder golden until 1 lands)
+   and a strict A/B bench against the base binary: step 1 (Xapiand:5a56d8657) 261209-053151-72c889 and
+   261209-053152-a431fb; step 1c (Xapiand:db98b58b0) 261209-053155-9fb77b and 261209-053157-243ca5; step 1b
+   (Xapiand:6c8c405fe) 261209-053159-765e3b and 261209-053201-9a58ec. A/A: 261209-052840-7dbc28. Fix what differs;
+   write the rows in docs/perf/indexing-restructure.md.
+3. (Superseded and cancelled by the tool: 84ad59, 3d71ed, af4ef5, 20bc50, 38fecf, 4a40b4.)
 4. Then evidence at the head: identity (`campaign job submit --for A2`), mutants `uncompleted` and `wrong-prefix`
    (`--fails-without`, tests/test_indexing_restructure_mutants.sh).
 5. Next mechanisms: values flat (a sorted vector in place of `map_values`' sets), precomputed term prefixes
@@ -40,7 +41,7 @@ Nothing. Owner decisions O1 and O2 do not block phase 1.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | <no evidence yet> |
+| A2 | pending measurements, CPU-s/1k of the prepare and of Schema::index (tests/test_indexing_restructure_bench.sh): A/A 261209-052840-7dbc28; step 1 261209-053152-a431fb (probe 261209-053151-72c889); step 1c 261209-053157-243ca5 (probe 261209-053155-9fb77b); step 1b 261209-053201-9a58ec (probe 261209-053159-765e3b) |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
