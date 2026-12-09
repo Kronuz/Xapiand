@@ -168,6 +168,28 @@ class Checklist:
         found = await asyncio.gather(*(self.cluster.view(node) for node in nodes))
         return {node.name: view for node, view in zip(nodes, found, strict=True)}
 
+    async def root_settled(self, nodes: list[Node]) -> list[str] | None:
+        """Waits until every node names the same root voters, at least three, and no learner: a root of one voter, or
+        one mid-growth, elects no successor to its killed leader. The voters, or None."""
+
+        async def roles(node: Node) -> dict[str, str] | None:
+            response = await request(node.http, "GET", "/", timeout=5)
+            listed = response.body.get("nodes") if response.status == 200 and isinstance(response.body, dict) else None
+            if not isinstance(listed, list):
+                return None
+            return {str(n.get("name")): str(n["root"]) for n in listed if isinstance(n, dict) and n.get("root")}
+
+        async def probe() -> list[str] | None:
+            views = await asyncio.gather(*(roles(node) for node in nodes))
+            if any(v is None for v in views):
+                return None
+            sets = {frozenset(n for n, role in v.items() if role == "voter") for v in views if v is not None}
+            learners = any(role == "learner" for v in views if v is not None for role in v.values())
+            voters = next(iter(sets))
+            return sorted(voters) if len(sets) == 1 and len(voters) >= 3 and not learners else None
+
+        return await until(probe, max(self.wait, 60.0), 0.25)
+
     @staticmethod
     def agreed(views: dict[str, View | None]) -> str | None:
         leaders = {view.leader if view else None for view in views.values()}
@@ -289,6 +311,11 @@ class Checklist:
         if not item.check(leader is not None, f"the nodes agree on a leader to kill (got {leader_name})"):
             return
         assert leader is not None
+        if count > 1:
+            voters = await self.root_settled(nodes)
+            item.check(
+                voters is not None, f"the root's voters before the kill: {voters} (every node the same, no learner)"
+            )
         started = time.monotonic()
         await self.cluster.kill9(leader)
         if count == 1:
