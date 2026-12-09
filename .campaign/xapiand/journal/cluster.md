@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: building round 72 (R-P1, multi-shard document routing; table in Doing 72). Round 71 chain rerun queued at Xapiand:87e8690b7.
+State: iterating round 72 (R-P1, multi-shard document routing; Doing 72): iteration 261208-220016-f37b59 at Xapiand:aa35ee82a. Round 71 chain rerun queued at Xapiand:87e8690b7.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,29 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   | index views (GET/PUT/UPDATE /i/) | the first shard, as today | its leader / a holder | unchanged |
   | a shard path /i.__k/id | the named shard (one endpoint) | served here, not routed (as today): a node without it answers 503 | that shard |
   | streamed blob PUT (body_stream) | | served here, not routed (B38 step 6, streamed forward_write) | unchanged |
+- Built (Xapiand:d84dc1747, aa35ee82a; not compiled before the iteration job): `document_shard` and
+  `routed_elsewhere(request, recorded, shard)` (src/server/search_views.cc), the views set
+  `DatabaseHandler::routed_shard`; `find_docid_term` reads one shard when routed, `least_used_shard` answers the
+  routed shard (no floor: buckets are per shard), DocIndexer drops its second pass, new ids minted through
+  `mint_seq` (Schema::index's `seq % n`) in the routed shard (src/database/handler.*). The relay carries its group
+  (`X-Xapiand-Group`, set only by HttpRelay; `relayed_group`, src/server/http_relay.*). RESTORE: `restore_routed`
+  splits each batch per shard, relays a MessagePack array per part (a lone-voter part through `http_relay->serve`
+  in process), merges counts and items. Doc: docs/mechanisms/shard-groups.md "Where the HTTP side routes".
+- Test `cluster_process_multishard` (Xapiand:d84dc1747, d32aa256c): 3 nodes, `ms_default` (implicit 5 x 1) and
+  `ms_copies` (5 shards, 1 replica); each node lacks some shard (markers); 30 PUTs over the 3 nodes, a POST at each,
+  UPDATE at node3, DELETE at node2, RESTORE of 12 (10 ids, 2 new) at node1; every node reads every doc by value, d2
+  404, and a search at each counts 44.
+- Mutant (fails-without, made, refs in the home repo): mutant/xapiand/cluster-r72-one-shard-route = Xapiand:1bd48bd53
+  (routed_elsewhere refuses `recorded.size() != 1`); `cluster_process_multishard` must FAIL there.
+- Iteration ~/.scratch/xapiand/cluster-r72/iter.sh (multishard x3, checklist 3 and 5 on the ASSERTS build,
+  test_pool, test_node, ready_term x4, routing x12), slot xapiand-cluster-r72 (not the quest's, where round 71's
+  chain is queued): job 261208-220016-f37b59 at Xapiand:aa35ee82a.
+- Rulings I made (72): (1) a routed index's miss is a miss: every write places by id_shard (new ids in the router's
+  shard), and a written read at a follower raises NotLeader, so no scan; a document written through a shard path is
+  read through it. (2) A POST's shard is the router's (lone voter here, else round-robin), not the least used: a
+  load read needs every shard's leader. (3) The relayed group rides a header only HttpRelay sets (search_views.h,
+  where Request lives, is outside the file set). (4) mint_seq instead of a Schema::index change (schema/ is
+  outside the file set). (5) A RESTORE part per shard and batch commits at its leader; one per batch, not per stream.
 
 2026-12-08 (71, contributor 70: test_node's two round-70 failures, one cause).
 - Iteration 261208-192450-15833d (r70, Xapiand:739cf21c7): routing 0 of 12, ready_term 0 of 4, test_pool pass;
