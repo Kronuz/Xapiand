@@ -98,6 +98,7 @@ struct PoolTestAccess {
 	static std::unique_ptr<engine::Chores> take_chores(ShardEndpoint& entry) { return std::move(entry.chores); }
 	// The catalog's commit chore, as the catalog runs it (no pin held by the caller's turn).
 	static void commit_blocking(ShardEndpoint& entry) { entry.commit_blocking(); }
+	static std::function<bool(const Endpoint&)>& schedule_group_commit() { return ShardEndpoint::schedule_group_commit; }
 	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
 	static IndexCatalog::handle where(const IndexPin& pin) { return pin.pin_.where(); }
@@ -3124,7 +3125,7 @@ void test_a_groups_catalog_commit_schedules_commit_group() {
 	const auto journal = fresh("journal_catalog_commit");
 	const auto path = fresh("group_catalog_commit");
 	std::vector<std::string> scheduled;
-	ShardEndpoint::schedule_group_commit = [&](const Endpoint& endpoint) {
+	A::schedule_group_commit() = [&](const Endpoint& endpoint) {
 		scheduled.push_back(endpoint.path);
 		return true;
 	};
@@ -3152,7 +3153,7 @@ void test_a_groups_catalog_commit_schedules_commit_group() {
 		CHECK_GT(group->checkpointed.load(), checkpointed);
 		CHECK_FALSE(shard.endpoint().is_modified());
 	}
-	ShardEndpoint::schedule_group_commit = nullptr;
+	A::schedule_group_commit() = nullptr;
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
 }
