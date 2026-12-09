@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-034349-f4bad4 (iteration 9, a probe)
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -168,6 +168,10 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
   leader's `serve_stream` whole (201, "node 2 streamed 4096 bytes", serve() untouched), and a mismatched declaration
   refused bad_request. Doc: shard-groups.md "Write routing". Not changed (outside the set): shard-rpc.md's Messages
   table still lists Relayed without the streamed length.
+- Iteration 9 read (261209-034349-f4bad4 at Xapiand:e65094b1f, logs it9): everything passes: 23 of 23 ctest
+  (index_delete, index_delete_http, index_delete_node, cluster_search_*, cluster_route_*, cluster_rpc_methods_*,
+  cluster_parity_parts, test_pool, test_replica_list, test_shard_group), parity views, delete, blob, both pool cases,
+  multishard, fanout, and the foreign race three times (failures 0 each).
 - Iteration 8 read (261209-033131-b57f1a at Xapiand:837a6c1ee, logs it8): all pass (route bounds, test_pool whole,
   parity, parts, multishard, fanout, rpc_methods) but test_index_delete_http's foreign race, now 3 of 10 races with one
   503 write each (the deletes 204, the index whole). Probes: 261209-033818-cc9601 (the node's whole log, fsp1) and
@@ -208,9 +212,9 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 ## Next
 
-1. Iteration 9 (261209-034349-f4bad4, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter9.sh: iter.sh to it9, then
-   fs_probe.sh x3 to it9/fs): read it; everything should pass.
-2. If green: build the mutants (3), then the evidence round (4).
+1. Evidence round at this commit (the State's): iter9.sh `--for A1,A2,A3,A5`, and each mutant below
+   `--fails-without` through ~/.scratch/xapiand/cluster-pv/mrun.sh CASE, all in slot xapiand-cluster-pv with --build.
+2. Cite the ids in Evidence, set State "waiting on jobs", then "ready to merge" once they pass.
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
@@ -260,7 +264,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
 round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4); iteration 8
 261209-033131-b57f1a (failed: the foreign race, 3 of 10); probes 261209-033818-cc9601 and 261209-033947-d2feb8 (the
-race's root cause); iteration 9 261209-034349-f4bad4 (running).
+race's root cause); iteration 9 261209-034349-f4bad4 (passed).
 
 ## Result
 
