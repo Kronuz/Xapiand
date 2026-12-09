@@ -26039,6 +26039,8 @@
     "indexing-restructure": {
       "accepted": {},
       "after": [],
+      "base": "10b5bdd28e3cd04c0f720f3ec5749af780dcae1b",
+      "branch": "quest/xapiand/indexing-restructure",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -26083,9 +26085,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-09T04:34:21"
+      "updated": "2026-12-09T04:34:44",
+      "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
       "accepted": {},
