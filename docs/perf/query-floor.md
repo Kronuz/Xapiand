@@ -1,5 +1,5 @@
 > Status: CURRENT (2026-12-08) quest `query-floor` A2, macOS: range counts and range searches on C-logs against
-> v1.0.0-alpha.11, before and after each change. In progress.
+> v1.0.0-alpha.11, before and after each change. A2 is at its file set's floor (last section).
 
 # query-floor: range queries decode only what the range needs
 
@@ -117,3 +117,34 @@ This second set of rounds also re-measures change 1 against X. At p50, range_siz
 range_time/count 1.22x, term_range/count 1.24x, and term_range/search 1.37x. Those are the same misses as in the
 first set, and the counts' values move by up to 0.24 between the two sets of five rounds (term_range/count 1.47 in
 the first). The interval of a five-round median on this shared host is about that wide.
+
+## Where the time goes after change 1: A2's floor
+
+Two profiles of the same 120 range queries, macOS `sample` for 30 s during 30 timed runs, on light jobs (shares only):
+S at base (speed-floor's job 261208-140950-c97d4a, same `src/`) and S at change 1 (job 261208-182657-77a703). Each
+share is of the samples under the query work (`prospect::exhaustive_search::scan` and `prospect::search_task`),
+counting each site at its outermost frame.
+
+| Site | Base | Change 1 | Where it lives |
+|---|---|---|---|
+| Query work (samples) | 16,430 | 15,503 | |
+| `MultipleValueRange/GE/LE::accept` | 4,205 (26%) | 1,671 (11%) | src/multivalue/range.cc |
+| Scoring (`conjunction_scorer`, `term_scorer`, `scale_scorer`, `source_scorer` `score()`) | 5,093 (31%) | 5,286 (34%) | src/engine/strata/search.cc (A1: counts score every match) and prospect |
+| Value column: `values_plugin::column::cursor::advance` | 1,497 (9%) | 1,829 (12%) | prospect |
+| Value column: `docvalues::column_view::value` (`packed_values::at`) | 1,718 (10%) | 1,924 (12%) | prospect |
+| `postings_iterator::advance` (the term cover, `status`) | 893 (5%) | 1,025 (7%) | prospect |
+
+Change 1 cuts `accept`'s samples by 60%. What remains there is the virtual call and two comparisons per candidate;
+change 2 showed that the comparisons' memcmp call does not matter. So A2 has reached the floor of its file set
+(src/multivalue/range.*). The rest of the range counts' time lies outside it:
+
+1. **Scoring, 34%**: a count scores every match it never ranks (search.cc:714-715, A1). This is the largest item,
+   and it is A1's, once cluster lands search.cc.
+2. **The value column, 24%**: each candidate's value is fetched through the column's cursor and its packed values
+   (prospect).
+3. **Which side leads**: the source leads the conjunction and is checked on every document that holds a value,
+   because the conjunction orders its children by cost. The source's cost is the column's document count (200,000),
+   which is never below the term cover's, and a tie keeps the source first (prospect `conjunction_scorer`, the
+   query's FILTER order in range.cc). Leading with the term cover instead would check the source only on the cover's
+   candidates. Swapping FILTER's sides in range.cc would change the scores the source gives, so it is not open here;
+   the cost estimate is prospect's and search.cc's.

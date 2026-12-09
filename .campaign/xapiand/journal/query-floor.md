@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261208-182653-94a771 261208-182657-77a703
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,6 +23,10 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - aa2247 failed because the slot moved. The profile 3fc594 failed on my own quoting, not on tooling:
   `$JOB_REF_SF` sat inside a single-quoted variable and was never expanded. Resubmitted fresh through
   `$Q/profile.sh`: 261208-182657-77a703 (writes `$Q/profile/logs/S/r92.sample.txt`).
+- 94a771 passed (test_query_floor and test_coverage_multivalue_range, Debug, at Xapiand:b31e054f7).
+- Profile 77a703: `accept` fell from 26% to 11% of the query work (60% fewer samples). Scoring is 34% (A1), the value
+  column 24% (prospect), postings 7%. A2 is at the floor of src/multivalue/range.*; docs/perf/query-floor.md's last
+  section has the shares by site and what lies outside the file set. Stopped there, as the method's floor allows.
 
 Setup (scratch `/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor`): X is speed-floor's
 v1.0.0-alpha.11 binary (fresh job 261208-130549-06e894 at cfc2a5b80, sha256 dc1447f7...), copied to `bin/xapiand-X`;
