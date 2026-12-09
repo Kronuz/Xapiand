@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892)
+State: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892; a 158-step rebuild, ~30 min); stopped at the context budget, Next is precise
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -128,6 +128,13 @@ Round 2 (2026-12-09, contributor parity-views, second session):
 2. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*):
    F1 `get_term_statistics`' fan-out branch off; F2 record first, no relays; F3 `routed_elsewhere` refuses a stream
    again; F5 the view's DB_WRITABLE dropped; F6 settle_merges' bare commit back; S8 the group check removed.
+   sed -E specs (each on the evidence head; each must print a FAIL line):
+   F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
+   F2 src/database/index_delete.cc `s/found = co_await drop_elsewhere\(intent.path\);/found = false;/` -> parity delete
+   F3 src/server/search_views.cc `s/if \(!shard \|\| hreq == nullptr \|\| relayed\(\*hreq\)\) \{/if (!shard || hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr) {/` -> parity blob
+   F5 src/server/search_views.cc `/^write_metadata_view\(Request/,/^}/s/DB_OPEN \| DB_WRITABLE \| /DB_OPEN | /` -> parity views
+   F6 src/database/shard.cc `s/if \(unsynced && !group_\) \{/if (unsynced) {/; s/if \(unsynced && group_\) \{/if (false) {/` -> xapiand_test_pool test_a_groups_merge_output
+   S8 src/cluster/search_host.cc `s/if \(group == nullptr \|\| group->marker.group != part.group \|\| group->marker.incarnation != part.incarnation\) \{/if (group == nullptr) {/` -> cluster_parity_parts
 3. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
    `--fails-without`.
 
