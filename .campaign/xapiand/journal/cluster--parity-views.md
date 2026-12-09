@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: working: the two surviving mutants (F2l, F2r), a test each (round 5)
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -226,12 +226,14 @@ survived. Both fixes are reachable, so each gets a test (option (a)), not a remo
   `index_shard`. New case `stale_relays_write_nothing`: `ps` created, deleted, created again; relays naming the deleted
   group (PUT /ps/3, DELETE /ps/2, PUT /ps/:stale) answer 503 and nothing is written, deleted or set (GET 404, 200,
   404). At the mutant each is served on the current index.
-- Iteration probe: ~/.scratch/xapiand/cluster-pv/probe_f2.sh (both tests at the head, then each mutant in place).
+- Iteration probe 261209-042947-bc04fe at Xapiand:cf4c2ead7 (~/.scratch/xapiand/cluster-pv/probe_f2.sh): both tests
+  pass at the head; at F2l in place `cluster_parity_placement` FAILs (:130 placed, :132 no record); at F2r in place
+  `cluster_parity_parts` FAILs (each relay answered 204, the document written, the other deleted, the metadata set).
 
 ## Next
 
-1. Evidence round queued at Xapiand:58e6481fc (State's ids; mutants at refs mutant/xapiand/cluster-pv-*, cases through
-   ~/.scratch/xapiand/cluster-pv/mrun.sh). Read each: the suite job passes, each mutant prints a FAIL line.
+1. Round 5's evidence round at this head (suite: iter9.sh, now with cluster_parity_placement; the 13 mutants rebuilt on
+   it, F2l -> `placement`, F2r -> `parts`). Read each: the suite passes, each mutant prints a FAIL line.
 2. Then State "ready to merge". A mutant that passes: its test misses the defect; strengthen the test, one round.
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
@@ -285,7 +287,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
 round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4); iteration 8
 261209-033131-b57f1a (failed: the foreign race, 3 of 10); probes 261209-033818-cc9601 and 261209-033947-d2feb8 (the
-race's root cause); iteration 9 261209-034349-f4bad4 (passed).
+race's root cause); iteration 9 261209-034349-f4bad4 (passed). Round 4's evidence round at Xapiand:58e6481fc: suite 261209-034904-5e432d
+passed; F2l 261209-034909-098cc2 and F2r 261209-034910-f9ead7 failed (survived; round 5 adds their tests); round 5's
+probe 261209-042947-bc04fe (passed: both tests catch their mutant).
 
 ## Result
 
