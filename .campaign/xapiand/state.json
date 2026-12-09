@@ -9993,6 +9993,21 @@
       "id": "msg-766",
       "notice": "skill landed f23c0ad5930b7c668a27e65088729ebe5dfa32ed",
       "text": "campaign skill: 37 commits landed on agent-campaign's main, not installed here yet: agent-campaign:1a761fa Cancel a quest's queued jobs nobody can use any more; agent-campaign:69546e1 Document superseded cancels; update the old supersede tests; agent-campaign:46861e6 Add the A4 replay of superseded cancels; agent-campaign:358cfc3 Name the superseded cancels in jobcmds' docstring and the layout; agent-campaign:49a9100 Fix the superseded tests' fixtures; agent-campaign:2427396 Replay: judge each job once per head and landed state; agent-campaign:605814a Landing test: submit at main once the quest's branch is gone; agent-campaign:a31f681 Replay: tell a later citation from evidence today's rules count; agent-campaign:21739fe Record the A4 replay: 27 of the 38 hand cancels, none counted; agent-campaign:b34cfb5 Superseded: judge from submission, re-read askers, fail closed; agent-campaign:0f77669 Document the review fixes in the superseded lifecycle; agent-campaign:23ce4a1 Superseded: fence retire's claim; handed waits for the verdict; agent-campaign:27821d0 Test: name the asker by its quest, as the campaign's ident is a path; agent-campaign:cb217c2 Superseded: a retire's claim beats like a runner's; agent-campaign:3f8009d Superseded: fence retire's check and write with the reaper's lock; and 22 more (git log 2db5482218e4..f23c0ad5930b)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T23:12:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T23:12:06",
+      "by": "campaign",
+      "closed": "landed",
+      "id": "msg-767",
+      "settles": {
+        "todo": "5eef9490"
+      },
+      "text": "to do, critical path first:\ntodo: land strata-leave-rows (nothing keeps it from landing; new): `campaign land strata-leave-rows`"
     }
   ],
   "pins": [
