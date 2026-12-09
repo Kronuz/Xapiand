@@ -1,0 +1,147 @@
+# Indexing restructure: measurements
+
+> Status: CURRENT (2026-12-09). Baseline allocation sites for quest indexing-restructure; phase rows follow.
+
+## Allocation sites, baseline
+
+Job 261209-044306-ed4241 (light; counts, not timings): the indexing profile's Release binary (build-S, master's
+src/ at Xapiand:8ee236019) under its load (4x1000 RESTORE bulks, `--processors 4 --shards 1`), with
+harness/bench/count_interpose.c changed to take the main executable's image (`MH_EXECUTE` among
+`_dyld_image_count()`) instead of image 0. Sites are the first return address in the executable, symbolized
+with `atos`; the 60 largest by calls per document. Grouped in docs/design/indexing-pipeline.md.
+
+### C-logs
+
+```text
+image 0x10def1000 docs 200000 allocations 93081995 per_doc 465.4
+
+# by site: calls/doc bytes/doc site
+   32.01       7171 MsgPack::_init_map(unsigned long) + 1188
+   32.01       2561 MsgPack::_init_map(unsigned long) + 1455
+   32.01       7171 MsgPack::_init_map(unsigned long) + 830
+   24.00        960 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 1938
+   23.00       1603 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+   20.03     164241 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 58
+   20.03       1602 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 20
+   14.19         57 prospect::inverted_plugin::merge(strata::merge_context const&, span<prospect::inverted_plugin::reader const* const, 1844
+   14.00        112 vector<bool, allocator<bool>>::vector(vector<bool, allocator<bool>> const&) + 68
+   13.02        625 MsgPack::Body::Body<msgpack::v1::object>(msgpack::v1::object&&) + 80
+   12.03        596 <deduplicated_symbol> + 51
+    9.97       5647 basic_string<char, char_traits<char>, allocator<char>>::__init_copy_ctor_external(char const*, unsigned long) + 74
+    7.64         31 engine::strata::StrataDocument::positions_into(engine::strata::DocTerm const&, vector<unsigned int, allocator<unsigned i
+    7.00         28 specification_t::specification_t(specification_t const&) + 229
+    7.00         28 specification_t::specification_t(specification_t const&) + 354
+    7.00        448 engine::strata::StrataDocument::add_value(unsigned int, basic_string<char, char_traits<char>, allocator<char>>) + 132
+    7.00        448 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5565
+    6.00        336 pair<__tree_iterator<basic_string<char, char_traits<char>, allocator<char>>, __tree_node<basic_string<char, char_traits<
+    6.00        288 void vector<unsigned long long, allocator<unsigned long long>>::__assign_with_size<unsigned long long*, unsigned long lo
+    6.00       1344 Schema::index_item(engine::Document&, MsgPack const&, unsigned long) + 200
+    6.00         96 Schema::get_partial_paths() + 4585
+    6.00        528 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 382
+    6.00        288 Schema::get_partial_paths() + 4194
+    6.00        192 pair<basic_string<char, char_traits<char>, allocator<char>>, bool>* vector<pair<basic_string<char, char_traits<char>, al
+    6.00        288 pair<__hash_iterator<__hash_node<__hash_value_type<unsigned int, set<basic_string<char, char_traits<char>, allocator<cha
+    6.00        252 engine::strata::StrataDocument::field_of(engine::Field const&) + 1099
+    6.00        864 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    6.00       2016 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 6450
+    5.00        704 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 2732
+    4.01       3388 basic_string<char, char_traits<char>, allocator<char>>::__shrink_or_extend(unsigned long) + 69
+    4.01        795 vector<unsigned int, allocator<unsigned int>>::assign(unsigned long, unsigned int const&) + 165
+    4.00        192 MsgPack::Body::Body<MsgPack const&>(MsgPack const&) + 94
+    4.00        480 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    3.00        432 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    3.00        252 basic_string<char, char_traits<char>, allocator<char>>& basic_string<char, char_traits<char>, allocator<char>>::__assign
+    3.00        144 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 750
+    3.00        432 Data::parse() + 788
+    2.14        103 strata::merge_plan strata::detail::merge_layout<prospect::inverted_plugin, strata::keys_plugin, strata::stored_plugin, p
+    2.00       1027 basic_string<char, char_traits<char>, allocator<char>>::__assign_external(char const*, unsigned long) + 207
+    2.00        285 vector<unsigned int, allocator<unsigned int>>::__append(unsigned long) + 154
+    2.00         80 pair<__hash_iterator<__hash_node<basic_string<char, char_traits<char>, allocator<char>>, void*>*>, bool> __hash_table<ba
+    2.00        448 Serialize::exact(basic_string_view<char, char_traits<char>>, FieldType, MsgPack const&) + 96
+    2.00        300 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 161
+    2.00        448 (anonymous namespace)::exact_number(FieldType, MsgPack const&) + 345
+    2.00      16385 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 47
+    2.00         52 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 570
+    2.00        288 Data::set_obj(MsgPack const&, bool) + 240
+    2.00         16 Data::flush() + 291
+    2.00        307 Data::flush() + 2223
+    2.00        304 Data::flush() + 2101
+    2.00      12288 engine::strata::StrataDocument::intern(unsigned long, basic_string_view<char, char_traits<char>>) + 806
+    2.00        184 engine::strata::StrataDocument::group(engine::strata::StrataDocument::Grouped&) const + 308
+    2.00         52 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5920
+    1.37       1419 engine::strata::StrataDocument::serialize() const + 2177
+    1.01        366 CommandWrite* vector<CommandWrite, allocator<CommandWrite>>::__emplace_back_slow_path<CommandWrite>(CommandWrite&&) + 13
+    1.00         48 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 405
+    1.00       2819 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 194
+    1.00          1 <deduplicated_symbol> + 63
+    1.00       1025 <deduplicated_symbol> + 110
+    1.00         48 MsgPack::Body::Body<basic_string<char, char_traits<char>, allocator<char>>>(basic_string<char, char_traits<char>, alloca
+```
+
+### C-wiki
+
+```text
+image 0x106e03000 docs 50000 allocations 25267005 per_doc 505.3
+
+# by site: calls/doc bytes/doc site
+   85.05        776 engine::strata::StrataDocument::positions_into(engine::strata::DocTerm const&, vector<unsigned int, allocator<unsigned i
+   53.19        435 prospect::inverted_plugin::merge(strata::merge_context const&, span<prospect::inverted_plugin::reader const* const, 1844
+   23.03       5159 MsgPack::_init_map(unsigned long) + 1188
+   23.03       5159 MsgPack::_init_map(unsigned long) + 830
+   23.03       1842 MsgPack::_init_map(unsigned long) + 1455
+   21.23      17660 basic_string<char, char_traits<char>, allocator<char>>::__init_copy_ctor_external(char const*, unsigned long) + 74
+   16.05       1284 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 20
+   16.05     131577 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 58
+   10.03        482 MsgPack::Body::Body<msgpack::v1::object>(msgpack::v1::object&&) + 80
+   10.01         80 vector<bool, allocator<bool>>::vector(vector<bool, allocator<bool>> const&) + 68
+    9.31         91 prospect::positions_reader::read(prospect::postings_iterator&) + 755
+    9.04        405 <deduplicated_symbol> + 51
+    9.00        950 basic_string<char, char_traits<char>, allocator<char>>& basic_string<char, char_traits<char>, allocator<char>>::__assign
+    8.95        358 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 1938
+    7.94       5027 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    7.36        273 prospect::positions_reader::read(prospect::postings_iterator&) + 1890
+    6.66       3818 vector<unsigned int, allocator<unsigned int>>::assign(unsigned long, unsigned int const&) + 165
+    5.01       2561 basic_string<char, char_traits<char>, allocator<char>>::__assign_external(char const*, unsigned long) + 207
+    5.00         20 specification_t::specification_t(specification_t const&) + 354
+    5.00         20 specification_t::specification_t(specification_t const&) + 229
+    4.02       4536 basic_string<char, char_traits<char>, allocator<char>>::__shrink_or_extend(unsigned long) + 69
+    4.00        192 MsgPack::Body::Body<MsgPack const&>(MsgPack const&) + 94
+    4.00        128 pair<basic_string<char, char_traits<char>, allocator<char>>, bool>* vector<pair<basic_string<char, char_traits<char>, al
+    4.00        352 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 382
+    4.00        192 Schema::get_partial_paths() + 4194
+    4.00        896 Schema::index_item(engine::Document&, MsgPack const&, unsigned long) + 200
+    4.00         64 Schema::get_partial_paths() + 4585
+    4.00         60 engine::strata::StrataDocument::field_of(engine::Field const&) + 1099
+    4.00        480 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 6450
+    3.94       1157 MsgPack::str() const + 97
+    3.29       3339 void rapidjson::GenericReader<rapidjson::UTF8<char>, rapidjson::UTF8<char>, rapidjson::CrtAllocator>::ParseString<432u, 
+    3.08        197 engine::strata::StrataDocument::add_value(unsigned int, basic_string<char, char_traits<char>, allocator<char>>) + 132
+    3.07        197 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5565
+    3.00        144 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 2732
+    3.00        432 Data::parse() + 788
+    3.00        224 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    2.95         98 prospect::format::competitive(vector<prospect::format::impact, allocator<prospect::format::impact>> const&) + 331
+    2.13        119 pair<__tree_iterator<basic_string<char, char_traits<char>, allocator<char>>, __tree_node<basic_string<char, char_traits<
+    2.13        102 pair<__hash_iterator<__hash_node<__hash_value_type<unsigned int, set<basic_string<char, char_traits<char>, allocator<cha
+    2.01        937 vector<unsigned int, allocator<unsigned int>>::__append(unsigned long) + 154
+    2.00        448 Serialize::exact(basic_string_view<char, char_traits<char>>, FieldType, MsgPack const&) + 96
+    2.00         96 void vector<unsigned long long, allocator<unsigned long long>>::__assign_with_size<unsigned long long*, unsigned long lo
+    2.00      16389 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 47
+    2.00       2293 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 161
+    2.00        288 Data::set_obj(MsgPack const&, bool) + 240
+    2.00       1717 Data::flush() + 2223
+    2.00         16 Data::flush() + 291
+    2.00       1709 Data::flush() + 2101
+    2.00      12292 engine::strata::StrataDocument::intern(unsigned long, basic_string_view<char, char_traits<char>>) + 806
+    2.00         80 pair<__hash_iterator<__hash_node<basic_string<char, char_traits<char>, allocator<char>>, void*>*>, bool> __hash_table<ba
+    2.00        288 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    2.00         64 engine::strata::StrataDocument::group(engine::strata::StrataDocument::Grouped&) const + 308
+    1.07         53 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5408
+    1.02        473 CommandWrite* vector<CommandWrite, allocator<CommandWrite>>::__emplace_back_slow_path<CommandWrite>(CommandWrite&&) + 13
+    1.00        144 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    1.00         48 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 405
+    1.00       2819 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 194
+    1.00       1025 <deduplicated_symbol> + 110
+    1.00          1 <deduplicated_symbol> + 63
+    1.00          8 deque<pair<basic_string<char, char_traits<char>, allocator<char>>, MsgPack const*>, allocator<pair<basic_string<char, ch
+```
