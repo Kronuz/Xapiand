@@ -15,12 +15,21 @@ the document, so the field plan does it once per snapshot.
 `FieldPlan`: the completed specification, one emission specification per partial index specification (what
 `index_item_value` updates the specification to before each `index_item`), the concrete type and the store flag.
 
-`Schema::plan_walk` takes a document whole or not at all. It takes it when the root is a concrete, recursing,
-non-namespace object and every field (after comments) is in the plan with a complete specification and a scalar
-value (string, number, boolean or null). It then, per field in input order, inserts the stored value (the form
-`stored_value` gives, which `store_item` also uses) and runs `index_item` under each emission specification. A null
-is stored and indexes nothing, as the general walk's null case does. Otherwise it returns false having done nothing,
-and the general walk takes the document.
+`Schema::plan_covers` decides on the raw object, before any root work, whether the plan takes the document whole:
+the plan's root is a concrete, recursing, non-namespace object with no script, and every key (after comments) is
+`_id` or a planned field, with a scalar value (string, number, boolean or null), and no stored key repeats. It
+records the walk order the general walk would build: the object's keys (`_id` in place, its value the converted
+document id), then `_id` if absent, then `_version` as null. A covered document skips the root's `default_spc`
+copy, its feed, `dispatch_process_properties` and the `Fields` strings; the id's specification is the plan's
+(`get_data_id` on the snapshot). If the id's placement changes the schema (a new id type), the general walk takes
+the document from the plan's root specification.
+
+`Schema::plan_walk` then, per field in order, packs the stored value (the form `stored_value` gives, which
+`store_item` also uses) into one reused buffer, and runs `index_item` under each emission specification. A null is
+stored and indexes nothing, as the general walk's null case does. The packed bytes are the ones `MsgPack::serialize`
+gives for the tree the general walk builds by inserts; they are unpacked into one zone, since `Schema::index`
+still returns a `MsgPack`. The planned fields live in the `Schema`, not the thread: the id's placement may await
+between `plan_covers` and `plan_walk`.
 
 The emitters are shared: `index_item(doc, spc, item, pos)` takes the specification to index under, so the general
 walk passes its live one and the plan walk passes the plan's. There is one implementation of each type's terms and

@@ -547,6 +547,7 @@ using dispatch_index = void (*)(engine::Document&, std::string&&, const specific
 
 
 class DatabaseHandler;
+struct FieldPlan;
 struct IndexPlan;
 
 
@@ -581,6 +582,15 @@ class Schema {
 
 	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
 	specification_t specification;
+
+	// The fields plan_covers found, in walk order, for plan_walk: a null value stands for the document's id. Kept
+	// in the Schema, not the thread, since the id's placement may await between the two.
+	struct PlannedField {
+		const FieldPlan* field;
+		const MsgPack* value;
+	};
+	std::vector<PlannedField> planned_;
+	std::size_t planned_stored_ = 0;
 
 	/*
 	 * Returns root properties of schema.
@@ -661,7 +671,8 @@ class Schema {
 	 */
 	std::shared_ptr<const IndexPlan> get_plan();
 	std::shared_ptr<const IndexPlan> build_plan();
-	bool plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, const Fields& fields);
+	bool plan_covers(const IndexPlan& plan, const MsgPack& object);
+	void plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_id);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);

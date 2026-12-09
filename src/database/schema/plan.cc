@@ -29,7 +29,7 @@
 
 #include "exception_engine.h"                     // for ClientError
 #include "reserved/fields.h"                      // for ID_FIELD_NAME, VERSION_FIELD_NAME
-#include "reserved/reserved.h"                    // for is_valid, is_comment
+#include "reserved/reserved.h"                    // for is_valid, is_comment, is_reserved
 #include "database/schema/reserved.h"
 #include "database/schema/walk.h"
 
@@ -123,6 +123,14 @@ Schema::build_plan()
 	specification.slot = DB_SLOT_ROOT;
 	dispatch_feed_properties(root);
 	const specification_t root_spc = specification;
+	plan->usable = root_spc.flags.concrete && root_spc.flags.recurse && !root_spc.flags.is_namespace
+		&& root_spc.sep_types[SPC_CONCRETE_TYPE] == FieldType::object
+#ifdef XAPIAND_LUA
+		&& !root_spc.script
+#endif
+		;
+	plan->root_ignored = root_spc.ignored;
+	plan->spc_id = get_data_id();
 
 	if (root.is_map()) {
 		plan->fields.reserve(root.size());
@@ -174,82 +182,113 @@ Schema::build_plan()
 	for (const auto& field : plan->fields) {
 		plan->by_name.emplace(field.name, &field);
 	}
+	plan->id = plan->find(ID_FIELD_NAME);
+	plan->version = plan->find(VERSION_FIELD_NAME);
+	plan->root = root_spc;
 
 	specification = std::move(saved);
 	return plan;
 }
 
 
-// The walk of a document's root fields by the plan. It takes the document whole or not at all: false, with nothing
-// done, when the root or any field is one the plan does not cover, and the general walk takes it.
-bool
-Schema::plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, const Fields& fields)
-{
-	L_CALL("Schema::plan_walk(<plan>, <doc>, <data>, <fields>)");
+namespace {
 
-	if (!specification.flags.concrete || specification.flags.is_namespace || !specification.flags.recurse
-		|| specification.sep_types[SPC_CONCRETE_TYPE] != FieldType::object) {
+const MsgPack nil_version = MsgPack::NIL();
+
+}  // namespace
+
+
+// Whether the plan covers the document whole, decided on its raw keys before any root work: every key is a comment,
+// `_id` with a scalar, or a planned field with a scalar, and no stored key repeats. Records the walk order: the
+// object's keys, then `_id` when it has none, then `_version` (null), as the general walk appends them.
+bool
+Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
+{
+	L_CALL("Schema::plan_covers(<plan>, <object>)");
+
+	if (!plan.usable || plan.id == nullptr || plan.version == nullptr || !object.is_map()) {
 		return false;
 	}
-
-	static thread_local std::vector<const FieldPlan*> planned;
+	auto& planned = planned_;
+	auto& planned_stored = planned_stored_;
 	planned.clear();
-	std::size_t stored = 0;
-	for (const auto& [name, value] : fields) {
-		if (is_comment(name)) {
-			planned.push_back(nullptr);
-			continue;
-		}
-		const auto* field = plan.find(name);
-		if (field == nullptr || !field->spc.flags.complete || !plain_scalar(*value)) {
-			return false;
-		}
-		if (!specification.ignored.empty() && specification.ignored.count(name) != 0) {
-			return false;
-		}
+	planned_stored = 0;
+	bool has_id = false;
+	const auto add = [&](const FieldPlan* field, const MsgPack* value) {
 		if (field->store) {
-			// A repeated stored key is the general walk's error to raise.
-			for (std::size_t j = 0; j < planned.size(); ++j) {
-				if (planned[j] == field) {
-					return false;
+			for (const auto& p : planned) {
+				if (p.field == field) {
+					return false;   // a repeated stored key is the general walk's error to raise
 				}
 			}
-			++stored;
+			++planned_stored;
 		}
-		planned.push_back(field);
+		planned.push_back({field, value});
+		return true;
+	};
+	const auto it_e = object.end();
+	for (auto it = object.begin(); it != it_e; ++it) {
+		const auto name = it->str_view();
+		const auto& value = it.value();
+		if (is_comment(name)) {
+			continue;
+		}
+		if (!plain_scalar(value)) {
+			return false;
+		}
+		if (name == ID_FIELD_NAME) {
+			if (!add(plan.id, nullptr)) {
+				return false;
+			}
+			has_id = true;
+			continue;
+		}
+		const auto* field = is_reserved(name) ? nullptr : plan.find(name);
+		if (field == nullptr || plan.ignored(name) || !add(field, &value)) {
+			return false;
+		}
 	}
+	if (!has_id && !add(plan.id, nullptr)) {
+		return false;
+	}
+	return add(plan.version, &nil_version);
+}
+
+
+// The walk of the fields plan_covers recorded: per field in order, its stored value packed and its terms and values
+// emitted through index_item under each emission specification. A null is stored and indexes nothing.
+void
+Schema::plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_id)
+{
+	L_CALL("Schema::plan_walk(<doc>, <data>, {})", document_id.to_string());
 
 	// The stored object, packed once in walk order: the bytes MsgPack::serialize gives for the tree the general
 	// walk builds by inserts.
 	static thread_local StoredBytes out;
 	out.bytes.clear();
 	msgpack::packer<StoredBytes> pk(out);
-	if (stored != 0) {
-		pk.pack_map(static_cast<uint32_t>(stored));
+	if (planned_stored_ != 0) {
+		pk.pack_map(static_cast<uint32_t>(planned_stored_));
 	}
-	std::size_t i = 0;
-	for (const auto& [name, value] : fields) {
-		const auto* field = planned[i++];
-		if (field == nullptr) {
-			continue;
-		}
+	for (const auto& [field, value_ptr] : planned_) {
+		const auto& value = value_ptr != nullptr ? *value_ptr : document_id;
 		if (field->store) {
+			const auto& name = field->name;
 			pk.pack_str(static_cast<uint32_t>(name.size()));
 			pk.pack_str_body(name.data(), static_cast<uint32_t>(name.size()));
-			if (value->is_null() || !stored_differs(field->type)) {
-				pk.pack(*value);
+			if (value.is_null() || !stored_differs(field->type)) {
+				pk.pack(value);
 			} else {
-				pk.pack(stored_value(field->type, *value));
+				pk.pack(stored_value(field->type, value));
 			}
 		}
-		if (!value->is_null()) {
+		if (!value.is_null()) {
 			for (const auto& emit : field->emit) {
-				index_item(doc, emit, *value, 0);
+				index_item(doc, emit, value, 0);
 			}
 		}
 	}
-	if (stored != 0) {
+	if (planned_stored_ != 0) {
 		data = MsgPack::unserialize(out.bytes);
 	}
-	return true;
 }

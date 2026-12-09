@@ -102,27 +102,43 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 	try {
 		map_values.clear();
-		specification = default_spc;
-		specification.slot = DB_SLOT_ROOT;  // Set default RESERVED_SLOT for root
 
 		Fields fields;
 		Field* id_field = nullptr;
 		Field* version_field = nullptr;
 		auto properties = &get_newest_properties();
 
-		if (object.empty()) {
+		// The plan walk takes a document its snapshot's plan covers whole, decided on the raw keys: the root's
+		// specification and the id's are the plan's, and no field is copied into `fields`.
+		std::shared_ptr<const IndexPlan> plan;
+		if (!mut_schema && !object.empty() && !properties->empty()) {
+			plan = get_plan();
+			if (!plan_covers(*plan, object)) {
+				plan.reset();
+			}
+		}
+
+		if (plan) {
+			// The root and its fields are the plan's.
+		} else if (object.empty()) {
+			specification = default_spc;
+			specification.slot = DB_SLOT_ROOT;  // Set default RESERVED_SLOT for root
 			dispatch_feed_properties(*properties);
 		} else if (properties->empty()) {  // new schemas have empty properties
+			specification = default_spc;
+			specification.slot = DB_SLOT_ROOT;
 			specification.flags.field_found = false;
 			auto mut_properties = &get_mutable_properties();
 			dispatch_write_properties(*mut_properties, object, fields, &id_field, &version_field);
 			properties = &*mut_properties;
 		} else {
+			specification = default_spc;
+			specification.slot = DB_SLOT_ROOT;
 			dispatch_feed_properties(*properties);
 			dispatch_process_properties(object, fields, &id_field, &version_field);
 		}
 
-		auto spc_id = get_data_id();
+		auto spc_id = plan ? plan->spc_id : get_data_id();
 		if (id_field != nullptr && id_field->second != nullptr && id_field->second->is_map()) {
 			_get_data_id(spc_id, *id_field->second);
 		}
@@ -288,9 +304,16 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			term_id = document_key(unprefixed_term_id, spc_id.get_ctype());
 		}
 
+		if (plan && mut_schema) {
+			// The id's new type changed the schema: the general walk takes the document, from the plan's root.
+			specification = plan->root;
+			dispatch_process_properties(object, fields, &id_field, &version_field);
+			plan.reset();
+		}
+
 #ifdef XAPIAND_LUA
 		std::unique_ptr<MsgPack> mut_object;
-		if (specification.script) {
+		if (!plan && specification.script) {
 			mut_object = co_await db_handler.call_script(object, term_id, *specification.script, data);
 			if (mut_object != nullptr) {
 				if (!mut_object->is_map()) {
@@ -323,44 +346,41 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		}
 #endif
 
-		// Add ID field.
+		// Add the ID and version fields (the plan walk places `_id` and `_version` itself).
 		MsgPack id_field_obj;
-		if (id_field != nullptr && id_field->second != nullptr) {
-			if (id_field->second->is_map()) {
-				id_field_obj = *id_field->second;
-				id_field_obj[RESERVED_VALUE] = document_id;
-				id_field->second = &id_field_obj;
-			} else {
-				id_field->second = &document_id;
-			}
-		} else {
-			fields.emplace_back(ID_FIELD_NAME, &document_id);
-			id_field = &fields.back();
-		}
-
 		MsgPack version_field_obj = MsgPack::NIL();
-		if (version_field != nullptr && version_field->second != nullptr) {
-			if (version_field->second->is_map()) {
-				version_field_obj = *version_field->second;
-				version_field_obj[RESERVED_VALUE] = MsgPack::NIL();
-				version_field->second = &version_field_obj;
+		if (!plan) {
+			if (id_field != nullptr && id_field->second != nullptr) {
+				if (id_field->second->is_map()) {
+					id_field_obj = *id_field->second;
+					id_field_obj[RESERVED_VALUE] = document_id;
+					id_field->second = &id_field_obj;
+				} else {
+					id_field->second = &document_id;
+				}
+			} else {
+				fields.emplace_back(ID_FIELD_NAME, &document_id);
+				id_field = &fields.back();
 			}
-		} else {
-			fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj);
-			version_field = &fields.back();
+
+			if (version_field != nullptr && version_field->second != nullptr) {
+				if (version_field->second->is_map()) {
+					version_field_obj = *version_field->second;
+					version_field_obj[RESERVED_VALUE] = MsgPack::NIL();
+					version_field->second = &version_field_obj;
+				}
+			} else {
+				fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj);
+				version_field = &fields.back();
+			}
 		}
 
 		engine::Document doc;
 		MsgPack data_obj;
 
-		// The plan walk takes the document when the plan covers it whole; the general walk takes the rest, and a
-		// document that changed the schema already (a new id type).
-		std::shared_ptr<const IndexPlan> plan;
-		if (!mut_schema) {
-			plan = get_plan();
-		}
-		if (plan != nullptr && plan_walk(*plan, doc, data_obj, fields)) {
+		if (plan) {
 			++walk_counts().plan;
+			plan_walk(doc, data_obj, document_id);
 		} else {
 			++walk_counts().general;
 			auto data_ptr = &data_obj;
