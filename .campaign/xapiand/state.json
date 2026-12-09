@@ -29848,11 +29848,15 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "A2's document fixes landed (255eab750); C-wiki still misses: the rest is in handler.cc and search_views.cc (cluster's) and Kronuz/msgpack",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T22:49:05",
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-08T22:50:20",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
