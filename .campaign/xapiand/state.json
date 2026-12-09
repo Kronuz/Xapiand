@@ -10650,7 +10650,8 @@
         "test/**",
         "docs/**",
         "tools/**",
-        "README.md"
+        "README.md",
+        "AGENTS.md"
       ],
       "journal": "../Xapiand-wt/xapiand/analysis-bulk-append",
       "landed": [],
@@ -10662,7 +10663,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Tokenize into a caller's reused buffer, appending in bulk",
-      "updated": "2026-12-09T05:30:31",
+      "updated": "2026-12-09T06:03:52",
       "worktree": "../analysis-wt/xapiand/analysis-bulk-append"
     },
     "architecture-book": {
