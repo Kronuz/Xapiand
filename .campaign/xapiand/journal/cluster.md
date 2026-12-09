@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration 261208-200645-6ede8b.
+State: ready for review: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration 261208-200645-6ede8b green (lead): test_node, test_pool, ready_term 0 of 4, routing 0 of 12.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
