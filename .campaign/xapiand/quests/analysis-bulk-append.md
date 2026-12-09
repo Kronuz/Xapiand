@@ -5,32 +5,19 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Tokenization appends terms into a caller-owned, reused buffer in bulk, with interned field and term handles, instead of building per-token objects. indexing-restructure's design (S2t, on its branch) measures C-wiki's term generation at tokenizer 38% and intern 26% of its samples; this is the tokenizer's half.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 One tokenizer API: the bulk-append path replaces the per-token path (callers migrate, no shims); identical tokens on speed-floor's corpora and the library's own tests.
+- A2 Tokenizer CPU per document falls by at least half on C-wiki (counted, strict), with a test asserting no per-token allocation.
+- A3 Fuzzed under ASan and UBSan; a mutant per rule.
+- A4 Before and after in docs/perf/bulk-append.md.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Kronuz/analysis's public API: callers migrate, no shims.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
-
-## May land early
-
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+D200. Needed by indexing-restructure's A2 on C-wiki.

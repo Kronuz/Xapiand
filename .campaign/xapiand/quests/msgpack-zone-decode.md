@@ -5,32 +5,19 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand decodes a RESTORE batch's documents into one zone (arena) owned by the batch: no heap allocation per object, array or string on the decode path, freed at once when the batch ends. indexing-restructure's design (docs/design/indexing-pipeline.md, S1, on its branch) names it: decode accounts for most of the 465-505 allocations per document (job 261209-044306-ed4241).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A zone decode API beside nothing: the existing decode path becomes the zone path (one mechanism), with today's owned-object behavior as the zone's default. Every existing test passes; output identical.
+- A2 Allocations per decoded document fall by at least 10x on speed-floor's corpora (counted), with a test that fails if a decode path allocates per node.
+- A3 Fuzzed under ASan and UBSan; a mutant per ownership rule.
+- A4 Before and after decode time per document, strict, in docs/perf/zone-decode.md.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Kronuz/msgpack's public API: callers migrate (all callers are ours: Xapiand, Detent, our libraries), no shims.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
-
-## May land early
-
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+D200. Needed by indexing-restructure's phase 2.
