@@ -5,32 +5,29 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Indexing is Xapiand's specialty. On speed-floor's harness (C-logs, C-wiki), bulk indexing clearly beats D198's floor against v1.0.0-alpha.11 and closes the measured gap to Quickwit, by a restructured per-document pipeline rather than tuning. The profile (docs/perf/indexing-profile.md, Xapiand:dd7f6662e) puts Xapiand's own layer at 72%/57% of CPU: Schema::index alone 45%/33%, MsgPack churn 466-505 allocations and ~370 KB per document, a double encode plus zstd 9%/11%, and one serial write path per shard (76-80% busy). strata is 19%/30%.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/design/indexing-pipeline.md`: the pipeline from request body to strata, one mechanism per stage. It covers what Schema::index does per field and what it should do, allocation ownership (no per-document heap churn on the hot path), one encode, and a parallel write path per shard group (its ordering and durability against the group's turn and commit row). Each stage has its measured cost now and its target. Reviewed by the design lens before any phase in cluster's files starts.
+- A2 Schema::index (phase 1, schema files only): its share of indexing CPU falls by at least half on both corpora, with documents, terms, values and stored data identical (an identity test over both corpora, byte for byte on the index), and a mutant per mechanism.
+- A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
+- A4 One encode: each document is encoded once on its way to strata; output identical.
+- A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
+- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+No format, wire or API change unless the design names it. Formats stay open until release (pre-release version bumps on proof). Results stay identical.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+D200 (the owner: as soon as possible), D198 (the floor), D196 (release scope).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Each phase with its identity test, mutant and measurement. The design doc once its review approves.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T0 design (strong tier, high effort). Then one performance contributor per phase, by file set: phase 1 schema now; one encode and allocation work in src/engine/strata/document.* when memory-floor releases it; the parallel write in handler, pool and shard after cluster lands.
