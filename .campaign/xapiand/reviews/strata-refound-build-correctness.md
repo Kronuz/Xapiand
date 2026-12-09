@@ -207,7 +207,7 @@ before the run's own acknowledged-write check requires the answer at or past the
    syncs) fails it, as does a commit per record (24, also the second conjunct). It holds at either
    journal without a constant to retune (N6).
 
-### Round 1 findings
+### Status of the first review's findings
 
 - F1: closed (above). F2: closed (above). F3: the labels are in docs/mechanisms/refound.md; the
   landing-head A5 rerun is half done: APFS 261208-084413-900323 to -084415-dd6f7d at 941e2e7a
