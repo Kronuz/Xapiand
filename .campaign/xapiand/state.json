@@ -10576,11 +10576,15 @@
       ],
       "consumes": [],
       "files": [
-        "include/**",
-        "src/**",
+        "analysis.hh",
+        "cjk/**",
+        "CMakeLists.txt",
+        "fuzz/**",
+        "bench/**",
         "test/**",
         "docs/**",
-        "bench/**"
+        "tools/**",
+        "README.md"
       ],
       "journal": "../Xapiand-wt/xapiand/analysis-bulk-append",
       "landed": [],
@@ -10592,7 +10596,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Tokenize into a caller's reused buffer, appending in bulk",
-      "updated": "2026-12-09T05:03:49",
+      "updated": "2026-12-09T05:30:31",
       "worktree": "../analysis-wt/xapiand/analysis-bulk-append"
     },
     "architecture-book": {
