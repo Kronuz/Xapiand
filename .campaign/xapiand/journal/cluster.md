@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 73 iterating (code Xapiand:87321e43c): iteration 4b 261208-234437-805da9 running, iteration 5 261209-000614-451db7 queued; the commit row is blocked on the lead (Blocked on, round 73).
+State: ready for review (round 73, code Xapiand:87321e43c): iterations 4b and 5 green; the commit row is blocked on the lead (Blocked on, round 73).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -23,6 +23,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (harness/cluster/checklist.py): failover waits until every node names the same three or more root voters and no
   learner, and checks it as a line naming the voters. Iteration 5 261209-000614-451db7 (iter5.sh: the checklist at
   3 and 5; logs it5).
+- Iteration 4b 261208-234437-805da9 at Xapiand:3381894a4: ready_term 0 of 4 failed, routing 0 of 12 failed.
+- Iteration 5 261209-000614-451db7 at Xapiand:87321e43c: the checklist GREEN at 3 (root voters node1-3; node3
+  elected in 1.0 s) and at 5 (voters node1-5; node5 in 2.0 s), every item passing.
+- Mutant regenerated on Xapiand:87321e43c: mutant/xapiand/cluster-r73-drop-shard = Xapiand:d40ea3a5a (home repo ref,
+  the same three lines in `cluster::search`'s slot loop).
+- A15's survivors: ready-point-once is killed by ready_term's 15 writes a round (its fails-without job is in the
+  chain). ready-read-once is equivalent in outcome; the reason is in Doing 73 above: no id, document or state
+  differs, so no value check can fail.
+- Rulings I made (73 continued): (1) an index view's create touches only its index shard (`routed_shard`), as its
+  commit does; (2) the checklist's failover kills only a settled root (three or more voters, the same at every node,
+  no learner), since a root of one voter elects no successor, so killing it tests nothing.
 - The commit row (lead ruling Xapiand:ba27f14dd): not built; blocked (Blocked on, round 73): commit_group cannot run
   in the catalog's commit hook, which holds the index's write lease that the group's checkpoint takes.
 - Merged master into the branch (Xapiand:a423dd251): the quest file's two lead rows.
