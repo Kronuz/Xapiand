@@ -1,9 +1,24 @@
 # speed-floor: journal
 
-State: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call
+State: waiting on jobs 261208-161330-cbdee8 161342-479f5a 161444-be8091 161446-ca895e 161447-fbb397 161501-4a64aa 161451-6efef7 (indexing profile, lead's row of 2026-12-08)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
+
+Indexing profile (lead's row 2026-12-08: why S's bulk indexing trails Quickwit; measurements only, no product
+code). Tools: `harness/closing_profile.py` (load through the closing harness's `load_index`, per-thread CPU and run
+state by libproc every 10 ms, request latencies, `sample` run, `split` of a sample by stage),
+`harness/bench/count_interpose.c` (allocations by site, every data sync with time and site, write bytes),
+`harness/bench/engine_only.sh` (prospect_engine from S's deps on the same C-wiki documents). Output:
+`<scratch>/indexing-profile/`. Result goes to `docs/perf/indexing-profile.md`.
+Jobs: smoke 261208-161330-cbdee8 (logs 20k, every mode); engine build 261208-161342-479f5a; strict rows logs
+261208-161444-be8091, wiki 261208-161446-ca895e; counts logs 261208-161447-fbb397, wiki 261208-161501-4a64aa
+(161449-ebac52 cancelled: same port as the logs count); engine alone 261208-161451-6efef7.
+Code read so far: every RESTORE ends in `DocIndexer::commit()` (src/server/search_views.cc:1798), which runs strata
+`refresh()` and `commit()` per request (src/engine/strata/shard.cc:324-340): a segment and a durable commit per
+1,000-document request.
+
+### Dry run (done)
 
 Dry run on macOS (lead's step, not the gate): S = this branch's code (master f43317ee5 plus campaign
 commits) against X = v1.0.0-alpha.11 (Xapiand:cfc2a5b80), through the closing harness pinned at
@@ -77,7 +92,18 @@ Jobs examined that failed: smoke 1 261208-130600-1a134e (X 500 on sort bodies), 
 261208-135912-4582dc (D8 stop on phrases); their strict rounds were skipped (130605-c7949f to
 130614-092576, 135914-563d91 to 135936-73ac5d).
 
+## Messages
+
+- msg-1 (lead: A3's metric ruled, dry run accepted, gate after the release candidate): taken; nothing to change in
+  the dry run's files. The gate run waits as ruled; this session is the indexing profile the lead added.
+
 ## Rulings I made
+
+- Indexing profile: S is master's code (src/ unchanged from Xapiand:8ee236019, whose Release build the dry run
+  made, so the jobs reuse `build-S`). Machine work is jobs only: strict for timings and `sample`, light for counts.
+- No root on this host (sudo asks a password), so syncs are counted by an interposed `fsync`/`fcntl`
+  (DYLD_INSERT_LIBRARIES), not dtruss or fs_usage; the same library counts allocations by call site (Instruments'
+  xctrace is not installed).
 
 - The closing harness is not on master (it is on `quest/xapiand/closing-benchmark`, Xapiand:ec4e6d937,
   blocked until after the release). Rather than copy `systems.py`, `loadtest.py` and `harness/closing/`
