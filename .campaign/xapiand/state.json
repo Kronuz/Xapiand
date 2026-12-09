@@ -9879,6 +9879,32 @@
         "todo": "242ec2bd"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor (its journal waits on jobs 261208-190748-0a3188 and 261208-190800-b62a87, which passed 11 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:21:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:21:28",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-750",
+      "items": {
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "query-floor": "frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor",
+        "strata-leave-rows": "strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "drop-open-verify",
+          "format-freeze",
+          "query-floor",
+          "strata-leave-rows"
+        ]
+      },
+      "text": "set query-floor: unlocks frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
     }
   ],
   "pins": [
@@ -45882,7 +45908,7 @@
         "test/**",
         "bench/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-refound-build",
+      "journal": "",
       "landed": [
         {
           "at": "2026-12-07T06:32:46",
@@ -45922,10 +45948,95 @@
           "from": "1d7265f614c3690a3714495028c168484809941e",
           "reason": "May land early: the pin commit (consensus f6bc278, journal a2f10bf, task 477a7d3, completion 9ca83cc, faultlab 0d1d33d, flush_device forwarded), main merged; gate 261207-054855-d57424, CI 47834676665 green",
           "tested": "73b803e13ef6cd3cd8d16a893570eb18a0161744"
+        },
+        {
+          "at": "2026-12-08T20:26:45",
+          "ci": {
+            "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+            "runs": [
+              48155750220
+            ]
+          },
+          "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "criteria": {
+            "A1": "261208-123753-6e9440, 261208-144113-54dd15, 261208-144115-cb0c49; fails without: 261208-134036-9f2600, 261208-134036-a335f7, 261208-134037-0d838f, 261208-134037-9dc7ee, 261208-134037-651945, 261208-134037-450b79, 261208-134038-52c8e9, 261208-134038-db77cc, 261208-134038-46dc71, 261208-134038-86c5c0",
+            "A2": "261208-195232-95bc9c, 261208-144128-fb6119; fails without: 261208-134039-88721b",
+            "A3": "261208-195232-95bc9c; fails without: 261208-134039-6ea9ff, 261208-134039-c0fa48",
+            "A4": "261208-195232-95bc9c; fails without: 261208-134040-9c7a95, 261208-134040-c7ccc8",
+            "A5": "261208-195309-71ded1, 261208-195311-402304, 261208-195320-269ab9, 261208-195322-158fa5, 261208-195325-98aff5",
+            "A6": "docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221, strata:219acadb)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-123753-6e9440",
+              "level": "light",
+              "seconds": 293.5,
+              "state": "done",
+              "what": "strata-refound-build check build-test at 3d4700aedacb"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "reason": "",
+          "tested": "3d4700aedacb293e3c7fe5a2828810e92bae43c2"
         }
       ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-02T10:40:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-02T10:40:54",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: group_footprint answered in the quest file (Xapiand:02bda324f): warm until one full cycle adds no bytes, at most 8 cycles, then hold a destroyed group to zero. The plain power rows and the four plain mutants wait on Detent's journal-found-power-atomic (journal:1f719b0, in review) and journal-delete-power-atomic; strata bumps journal once after both land."
+        },
+        {
+          "announced": {
+            "at": "2026-12-02T10:56:49",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-02T10:56:49",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: footprint answered in the quest file (Xapiand:c6fd29806). Fresh-id growth (about 16 B per destroyed id) is a leak until its owner is named and bounded: trace it first (GROUP_FOOTPRINT_TRACE, two fresh cycles). Then option 1, the run's own sequence measured at the settled cycle with the destroyed bound at 0 B, plus a churn check holding per-id growth to 0 B over 8 cycles. The pin prefix lands after both. Wind-down: this fix round starts after the 2026-12-07 quota reset."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T05:53:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-07T05:53:54",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead (2026-12-07): answered by the quest file's last Decision (option 1). journal:a2f10bf holds TurnLog's spares in a fixed ring (Detent, msg-848/msg-664); consensus:f6bc278 pins it. The pins branch re-pins consensus f6bc278, journal a2f10bf, task 477a7d3 (strata:5a6e22f4; CI 47823196767 green on every row, gate 261207-044454-d5595b passed), main merged at strata:73b803e1 (gate 261207-054855-d57424 and CI running); the lead lands that prefix. Next contributor: A1's plain power rows and mutants run on journal:a2f10bf (found power-atomic is journal:13f7578, in it); A5's ext4 jobs stand."
+        }
       ],
       "milestone": "Phase 7b",
       "needs": [],
@@ -45933,10 +46044,10 @@
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "review",
+      "status": "landed",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-08T19:52:19",
-      "worktree": "../strata-wt/xapiand/strata-refound-build"
+      "updated": "2026-12-08T20:29:46",
+      "worktree": ""
     },
     "strict-text": {
       "accepted": {
