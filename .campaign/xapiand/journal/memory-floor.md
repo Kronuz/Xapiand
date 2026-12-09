@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261208-212522-3b5ded
+State: ready for review
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
