@@ -29802,6 +29802,20 @@
       ],
       "landed": [],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-08T17:57:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-08T17:57:37",
+          "by": "lead",
+          "closed": "acted on: A2's document fixes measured and evidenced",
+          "id": "msg-1",
+          "text": "Lead: widened to src/engine/strata/document.* and src/engine/document.* (Xapiand:6e8c8db69); handler.cc and search_views.cc follow once cluster lands. Outcome restated to the whole-load baseline (S/X 1.05-1.08 logs, 1.32-1.44 wiki). A fresh contributor runs A2's document fixes."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -29809,7 +29823,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T17:54:43",
+      "updated": "2026-12-08T22:48:15",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
