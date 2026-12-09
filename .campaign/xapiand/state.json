@@ -13420,11 +13420,27 @@
           "weakened": [
             "gate check no-walk changed"
           ]
+        },
+        {
+          "at": "2026-12-09T01:02:53",
+          "lenses": [
+            [
+              "security"
+            ],
+            [
+              "security",
+              "correctness"
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
         }
       ],
       "landed": [],
       "lenses": [
-        "security"
+        "security",
+        "correctness"
       ],
       "messages": [
         {
@@ -13510,7 +13526,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-08T10:59:30",
+      "updated": "2026-12-09T01:02:53",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
