@@ -1,0 +1,147 @@
+# memory-floor: where Xapiand on strata's load peak is allocated
+
+> Status: CURRENT (2026-12-08). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
+> dry run measured. No code changed; the fixes below are proposals for A2.
+
+## What ran
+
+- **S**: Xapiand on strata, Xapiand:8ee236019 (`src/` equal to master Xapiand:a5bbdf111). **X**: v1.0.0-alpha.11,
+  Xapiand:cfc2a5b80. Both are speed-floor's Release binaries (AppleClang, x86_64, no debug info; job
+  261208-130551-f9771e and 261208-130549-06e894), so sites are named by symbol and placed at file:line by reading the
+  source at those commits.
+- **Workload**: speed-floor's load, unchanged: `harness/closing_floor.py run` at Xapiand:37f4fec42 over the closing
+  harness at Xapiand:ec4e6d937, `--processors 4 --shards 1`, 4 senders of 1,000-document RESTORE batches, C-logs'
+  first 200,000 lines and C-wiki's first 50,000 articles, X with `--solo`. No latency pass (`--runs 0`): the server
+  starts, loads, settles its merges and stops.
+- **Instrument**: a wrapper (`capture.py`) starts each arm's server in its own session and reads its
+  `phys_footprint` (`proc_pid_rusage`, `RUSAGE_INFO_V4`, the number `footprint` and `vmmap` report) at 20 Hz
+  (100 Hz in the snapshot rows), plus the kernel's lifetime maximum, and `vmmap --summary` at the harness's stop.
+  For attribution the server runs under `MallocStackLogging=lite` (live allocations with their stacks); each time
+  its footprint passes the last snapshot's by 12 MiB the wrapper stops it (`SIGSTOP`), takes `vmmap --summary` and
+  `malloc_history -allBySize`, and resumes it. The stopped process makes the zone totals and the sites one
+  instant. Sites are grouped by the program's innermost frames (`sites.py`) and by mechanism (`classes.py`).
+  Scripts: the home's `.scratch/xapiand/memory-floor/` (`capture.py`, `run.sh`, `sites.py`, `classes.py`).
+- **Host**: Intel Core i9-9980HK, 32 GiB, macOS 15.8.1, shared with other agents' light jobs.
+- Full `MallocStackLogging=1` (every event, for `malloc_history -highWaterMark`) slowed S's requests to 15 s each
+  and changed what the load holds at once; it was dropped (job 261208-152819-16f40c, cancelled).
+
+## The peak, three rounds per corpus
+
+Physical footprint peak (`vmmap`'s "Physical footprint (peak)", MiB), strict jobs 261208-153956-0e3494 and
+261208-153958-55a5da (round 1, S first), 261208-161141-1b020f and 261208-161143-6becd3 (round 2, X first),
+261208-161145-c57bb2 and 261208-161147-0eeb56 (round 3, S first):
+
+| Corpus | S | X | S/X | When S peaks | When X peaks |
+|---|---|---|---|---|---|
+| C-logs 200,000 | 149.6, 145.8, 150.9 | 138.7, 139.1, 144.0 | 1.05-1.08 | 0.57-0.58 s after start | 18-21 s, mid-load |
+| C-wiki 50,000 | 184.6, 179.1, 180.7 | 133.1, 137.2, 125.8 | 1.32-1.44 | 0.63-0.75 s after start | 4.1-4.7 s, the load's start |
+
+1. **The dry run's X figure was early.** Speed-floor's 79.9 MB for X was the peak footprint `vmmap` reported at
+   X's highest-RSS sample, which came before X's own peak; X's peak over the whole load is 126-144 MiB. S misses
+   by 5-8% on C-logs and 32-44% on C-wiki, not by 87%.
+2. **S's peak is one spike at the load's start.** The footprint goes from 10 MiB to 142-188 MiB in 50-150 ms,
+   0.5 s after the server answers; it is under 100 MiB within 0.5 s (C-logs) and 1 s (C-wiki), and S's load
+   ends at 35-45 MiB. X's C-logs footprint climbs through the load to its peak and ends at 114 MiB; its C-wiki
+   footprint peaks at the start and runs at 76-88 MiB after it.
+3. **The spike is live data, not allocator retention.** At every snapshot on the way up, the malloc zone's
+   allocated bytes are at or above its dirty bytes (C-logs S, 9 snapshots: 61 of 42 MiB at the first, 174 of
+   158 MiB at the last; the excess is the untouched second page of 8 KiB chunks). Fragmentation shows only in
+   the troughs between bursts (C-logs S at 2.5 s: 8 MiB allocated in 58 MiB dirty), which macOS returns within
+   about 2 s, as the plain timelines' fall shows.
+
+## What the spike holds
+
+Live allocations at S's highest snapshot against X's (jobs 261208-161853-d6231c C-logs and 261208-161856-65b737
+C-wiki; MiB; each snapshot stopped the server, so the lite rows' footprint runs higher than the plain rows':
+the composition is what the table reads, not the total):
+
+| Mechanism | C-logs S | C-logs X | C-wiki S | C-wiki X |
+|---|---|---|---|---|
+| StrataDocument's reservations and growth | 51.1 | - | 62.6 | - |
+| A msgpack zone per parsed object (`Request::append`) | 33.8 | 7.1 | 35.0 | 0 |
+| A msgpack zone per other body (S: the admitted object's empty `prepared`; X: its prepare and wait queues) | 33.9 | 47.2 | 33.9 | 60.5 |
+| `engine::Document`'s field table | 23.9 | - | 19.6 | - |
+| msgpack's per-map key index (`_init_map`) | 13.3 | 0.1 | 9.0 | 0.0 |
+| Xapian's document and inverter | - | 7.7 | - | 44.7 |
+| Thread stacks and pools | 10.7 | 26.6 | 10.7 | 26.6 |
+| strata's write buffer and flush | 3.4 | - | 9.5 | - |
+| consensus and the turn log | 3.2 | - | 6.1 | - |
+| X only: `Logging::add` and `ShardEndpoint::checkout` | 0.2 | 39.3 | 0.2 | 0.9 |
+| Other | 13.3 | 5.2 | 22.1 | 7.1 |
+| **Total live** | **186.8** | **133.2** | **208.8** | **139.9** |
+
+S's snapshot holds 4,000 documents (12,000 parse allocations at three per object): the four requests' batches,
+parsed and prepared at once. That is 48 KiB per C-logs document of 135 bytes of JSON, and 53 KiB per C-wiki
+document of 1.1 KB.
+
+### The sites
+
+Ranked by the bytes S holds at the peak beyond X's equivalent. Lines are at Xapiand:8ee236019 unless a library is
+named.
+
+1. **StrataDocument's first reservations: 51.1 MiB (C-logs), 62.6 MiB (C-wiki).**
+   `src/engine/strata/document.cc:239-240` (`intern`: `terms_.reserve(192)`, 192 terms of 32 B, and
+   `bytes_.reserve(1024)`; 32.8 MB in 8,000 allocations on C-logs, 4 KiB average), `:351` (`field_of`:
+   `fields_.reserve(64)`; 10.8 MB), `:284` (`push_position`: `nodes_.reserve(128)`; 6.1 MB). Mechanism: a
+   per-document structure reserved at a fixed size on the document's first term, field and position, sized for a
+   long article; a C-logs line has 10-20 terms, so about 12 KiB of its 13 KiB is reserve, and a C-wiki article
+   outgrows the reserve and doubles (`intern` under `add_posting`, 39.9 MB in 10,570 allocations). Fix at the
+   mechanism: no fixed first reservation; size the vectors from the field and term counts the schema's
+   previous document had (a per-schema hint the prepare carries), or build each prepared document's terms into
+   one arena per batch that the apply frees at once.
+2. **An empty `prepared` MsgPack per admitted object: 33.9 MiB, both corpora.** `src/database/handler.cc:3492`
+   (`take_one`: `run.push_back(Admitted{*idx, std::move(obj), {}, {}, {}})`) default-constructs
+   `Admitted::prepared`, a `std::tuple<std::string, engine::Document, MsgPack>` (`handler.cc:2695`). The
+   default `MsgPack` is a `MsgPack::Body` built from a nil object, which allocates its own `msgpack::zone` with an
+   8 KiB first chunk (Kronuz/msgpack `msgpack.h:657`, `MSGPACK_ZONE_CHUNK_SIZE` 8192 at
+   `msgpack/detail/cpp11_zone.hpp:22`), and the default `engine::Document` allocates a `StrataDocument`
+   (`src/engine/document.cc:31`). 8.7 KiB per admitted object hold nothing until the prepare replaces them, and
+   the run keeps every object of the batch. Fix at the mechanism: `prepared` as `std::optional`, built by the
+   prepare (`prepare_plain`, `handler.cc:2827`), so admission allocates nothing.
+3. **A msgpack zone per parsed object: 33.8-35.0 MiB.** `src/server/search_views.cc:3092`
+   (`Request::append`, NDJSON: `objects.emplace_back(rdoc)`) builds each line's `MsgPack` through
+   `Body(T&&)` (Kronuz/msgpack `msgpack.h:657`): one zone per object with an 8 KiB first chunk (8,704 B as
+   malloc rounds it), 60 times a C-logs line's size. X parses the same way but holds fewer parsed objects at its
+   peak (7.1 MiB). Fix at the mechanism: one zone per parsed chunk shared by its objects (the bodies already
+   share a zone through `shared_ptr`), or a zone whose first chunk is sized from the source line; the second is a
+   library change (Kronuz/msgpack), the first is in `Request::append`.
+4. **`engine::Document`'s field table: 23.9 MiB (C-logs), 19.6 MiB (C-wiki).** `src/engine/document.cc:46-47`
+   (`field`: `fields_.push_back(Field{std::string(name), kind, id})` and `field_ids_.emplace`) over
+   `std::deque<Field>` and `std::unordered_map<std::string_view, std::uint32_t>` (`src/engine/document.h:188-189`):
+   libc++'s deque takes a 4 KiB block on its first element, the map its buckets and a node per field, and each
+   field name is copied. About 6 KiB per document for 8 fields. Fix at the mechanism: a flat vector of fields
+   reserved to the schema's field count with names viewed from the schema (the field ids the host already
+   numbers, `StrataDocument::field_of`'s `slot_`), and a linear lookup below a few dozen fields.
+5. **msgpack's per-map key index: 13.3 MiB (C-logs), 9.0 MiB (C-wiki).** `src/database/handler.cc:290`
+   (`document_id_of`: `body.find(ID_FIELD_NAME)`) is the first lookup on each parsed object, and `MsgPack::find`
+   builds the map's key index (`MsgPack::_init_map`, Kronuz/msgpack), 15 allocations of 192 B per C-logs object,
+   kept while the object lives. X does not look its objects up this way before its prepare. Fix at the mechanism:
+   a linear key scan for small maps (a C-logs object has 8 keys) in the library, or the prepare reads `_id` with a
+   scan that does not build the index.
+6. **The bound on what one request holds: the multiplier of 1-5.** `src/database/handler.cc:3427-3470`
+   (`apply_run`, from `:3427`) and `:3357` (`pull_round`): a RESTORE admits its whole batch into `run`, prepares every
+   object on the work pool, and frees the run only after its writes (`run.clear()` in a chore). With four
+   requests arriving together, all four batches are parsed and prepared before the first apply, so the peak is
+   requests x batch size x per-object bytes; past the start the requests stagger and S holds a quarter of it.
+   Fix at the mechanism: a cap on prepared-but-unwritten objects per request (prepare and pend in slices of the
+   `PENDING_BYTES` the writes already use, `handler.cc:2821`), so the spike does not grow with the batch size a client chooses.
+
+Fixes 1, 2 and 4 remove about 11, 8.7 and 6 KiB per held document (C-logs), about 100 MiB at the 4,000-document
+spike; 3 and 5 another 11 KiB. Each is a per-document allocation that a 135-byte document pays at an
+article's size. Fix 6 bounds the count instead, and stays useful whatever the per-document cost.
+
+## Files the fix needs
+
+In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
+`src/engine/document.h`, `src/database/handler.cc`, `src/server/search_views.cc` (fix 3 at its call site), and
+`tests/test_memory_floor*.cc` for the A2 checks. Outside it: Kronuz/msgpack (`msgpack.h`'s `Body` zone and
+`_init_map`) for the library half of fixes 3 and 5, a library change with its own CI and a pin bump.
+
+## Open
+
+1. The snapshot rows stopped the server at each 12 MiB step, which lets S's spike run higher (163-212 MiB
+   footprint) than in the plain rows; two rows that take their first snapshot only from 120 and 140 MiB up
+   (261208-172943-7113ff C-logs, 261208-172946-d5ee2d C-wiki) give the undisturbed peak's composition.
+2. Linux (cgroup `memory.peak`) is not measured here; A2 measures both.
+3. The lite snapshots name sites by symbol (Release without debug info); lines come from the source at the
+   measured commits, each a single definition.

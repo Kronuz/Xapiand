@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: working
+State: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,29 +9,28 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-A1 only: attribute the load's footprint peak. Tooling in the home's `.scratch/xapiand/memory-floor/`
-(`capture.py` wraps each arm: 20 Hz phys_footprint, and on the harness's stop a memgraph with
-`--fullStackHistory` under `MallocStackLogging=1`; `run.sh` drives speed-floor's `closing_floor.py`
-at Xapiand:37f4fec42, then `malloc_history -highWaterMark`). Jobs: -g builds of X (261208-152512-a1d465)
-and S (261208-152516-51c24f); smoke 261208-152649-b2860a (S, C-logs, msl, speed-floor's Release binary).
+A1 done: docs/perf/memory-floor.md attributes S's peak. Tooling in the home's `.scratch/xapiand/memory-floor/`
+(`capture.py` wrapper: phys_footprint timeline, `MallocStackLogging=lite` snapshots with the server stopped;
+`run.sh` drives speed-floor's `closing_floor.py` at Xapiand:37f4fec42; `sites.py`, `classes.py` group sites).
 
-Round 1 footprint rows (strict, speed-floor's Release binaries, 20 Hz `proc_pid_rusage` phys_footprint;
-jobs 261208-153956-0e3494 C-logs, 261208-153958-55a5da C-wiki): peak footprint S 149.6 vs X 138.7 MB (C-logs),
-S 184.6 vs X 133.1 MB (C-wiki). X's 79.9 MB in the dry run was a vmmap sample taken before X's own peak.
-S's peak is a spike in the load's first 0.1-0.3 s (10 MB to 142-188 MB in 50-150 ms), then 30-55 MB;
-X's peak comes during the load (C-logs at 17-20 s) or at its start (C-wiki, 136 MB at 4.2 s).
-Rounds 2-3: 261208-161141-1b020f, -161143-6becd3, -161145-c57bb2, -161147-0eeb56. Full MallocStackLogging
-was too slow to use (requests took 15 s; smoke 261208-152819-16f40c cancelled); attribution goes by
-MallocStackLogging=lite snapshots at each new footprint high (smoke 261208-155035-36ee9d).
+Findings: X's real peak footprint is 126-144 MiB (dry run's 79.9 MB was sampled before X's peak); S/X is
+1.05-1.08 on C-logs and 1.32-1.44 on C-wiki (3 strict rounds each). S's peak is a spike 0.5-0.75 s into the
+load: the four requests' 4,000 documents parsed and prepared at once, at 48-53 KiB live per document, from
+fixed-size per-document allocations (StrataDocument reserves, an empty `prepared` MsgPack's 8 KiB zone per
+admitted object, a zone per parsed object, engine::Document's deque and map, msgpack's key index).
 
 ## Next
 
-1. Strict rows per corpus with the -g binaries: plain (true footprint peak) and msl (high-water mark by site).
-2. Write docs/perf/memory-floor.md: top sites at file:line with bytes, mechanism, fix, files to widen.
+1. Lead: widen the file set to src/engine/strata/document.{cc,h}, src/engine/document.{cc,h},
+   src/database/handler.cc, src/server/search_views.cc (A2 fixes 1-4, 6); Kronuz/msgpack is a library change
+   (fixes 3, 5) if wanted.
+2. Lead: the quest's Outcome cites X at 79.9 MB; the measured bar is 126-144 MiB (see doc). Restate if needed.
+3. Undisturbed near-peak snapshot rows 261208-172943-7113ff (C-logs), 261208-172946-d5ee2d (C-wiki), queued
+   behind other quests' exclusive holds: fold their composition into the doc's "Open 1" when they finish.
 
 ## Blocked on
 
-Nothing.
+Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.
 
 ## Evidence
 
@@ -44,7 +43,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | [artifact] `docs/perf/memory-floor.md`; footprint rows 261208-153956-0e3494, 261208-153958-55a5da, 261208-161141-1b020f, 261208-161143-6becd3, 261208-161145-c57bb2, 261208-161147-0eeb56; site snapshots 261208-161853-d6231c, 261208-161856-65b737 |
+| A2 | not started (needs the file set) |
+| A3 | not started |
+
+Other jobs: smoke 261208-152819-16f40c (full MallocStackLogging, cancelled: too slow), 261208-152635-004c29 and
+261208-152649-b2860a (cancelled, script fixes), 261208-153954-4cded3 (failed: port held by the cancelled full-MSL
+smoke's server, killed by hand; capture.py now has a watchdog), 261208-155035-36ee9d (lite smoke, passed),
+261208-152829-eaadbc, -152834-203bec, -152839-13f08e, -152844-d740df (cancelled with that smoke), -g builds
+261208-152512-a1d465 (done, unused) and 261208-152516-51c24f (cancelled: symbols suffice).
 
 ## Result
 
@@ -54,4 +61,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+1. Attribution by `MallocStackLogging=lite` snapshots with the server stopped, not full logging's high-water
+   mark: full logging slowed S's requests to 15 s and changed what the load holds at once.
+2. Footprint read from `proc_pid_rusage` (phys_footprint and its lifetime max) at 20-100 Hz and `vmmap`'s peak:
+   the same number `footprint` reports, checked against it on a 200 MB test process.
+3. Lines cited by reading the source at the measured commits from symbolized frames (Release without debug
+   info); each named function has one definition. The -g builds were not needed.
+4. Scripts stay in the home's `.scratch/xapiand/memory-floor/` (outside the file set); the doc names them.
