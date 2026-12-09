@@ -59,8 +59,11 @@ counts and aggregations stay exact. A shard lost in the statistics round is left
 so the rest answers as one node holding the other shards.
 
 Each ask carries its own deadline (`FanoutOptions::attempt`, 30 s from when it is sent), which the RPC binding makes the call's.
-A shard whose every replica the directory holds `down` (not `suspect`) fails before any ask, as "node down": a
-search over a dead node's shards answers at once instead of after the attempt.
+A shard whose every replica is unreachable fails before any ask, as "node down": a search over a dead node's shards
+answers at once instead of after the attempt. Reachability is the router's (`LeaderHints::reachable`, which the shard
+map's `up` reads): a node is unreachable from its liveness transition to `suspect` or `down`, or the transport's report
+of its link's end, until it answers again. `replica_order` puts unreachable replicas last, so a shard with a live one
+asks that first.
 
 ## Index views
 
@@ -82,6 +85,13 @@ reads the group (`fan_part`) and sets `DatabaseHandler::routed_shard`, which lim
 
 A shard that does not answer 2xx answers the view with its status and message. With no record (a cluster of one, a
 node-local index) every view keeps its local path.
+
+Term statistics over a whole index (`DatabaseHandler::get_term_statistics`: `GET /i/id:info`'s `terms`, `?nearest`,
+`?fuzzy` and `_more_like_this`'s df and cf) are the statistics round alone (`cluster::statistics`, through
+`fan_out_statistics`): an OR of the terms' leaves, one replica of each shard, summed by index. A shard no replica
+answered fails the request with 503 (`not_available`) rather than weigh terms over part of the index. The documents
+those views read go where they live too: `?nearest`/`?fuzzy`'s top hits come back with the search (`rebuild_top`, the
+fan-out's hit documents), and a liked document by id is a search for its key (`rebuild_document`).
 
 ## The shard map view
 
@@ -136,7 +146,9 @@ table over memory) and `drop`; `tests/test_node.cc` `test_a_node_over_the_cap_an
 `serve_stats` and `serve_search` run a node's part in process over `LocalShards` (the shards this
 node holds, by group and incarnation), for the coordinator's own shards and for a peer's ask
 alike; a shard not held is `errc::not_found`, which the coordinator retries elsewhere. A part's
-spy is a clone of the request's.
+spy is a clone of the request's. A peer's part (`PoolShards`) opens read-only and never creates; a shard deleted at the
+path, or one of another group or incarnation there (a stale map's ask), answers "does not hold group G at incarnation
+I", never another copy (tests/cluster/test_cluster_parity_parts.cc).
 
 ## Evidence
 

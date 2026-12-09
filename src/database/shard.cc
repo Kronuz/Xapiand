@@ -535,8 +535,9 @@ ShardEndpoint::commit_blocking()
 	L_CALL("ShardEndpoint::commit_blocking()");
 
 	if (group_chores_) {
-		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released.
-		if (modified.load()) {
+		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released;
+		// a finished merge's output alone goes through the same checkpoint, the autocommit's settle_merges.
+		if (modified.load() || index_->merge_output_unsynced()) {
 			(void)(schedule_group_commit ? schedule_group_commit(*this) : XapiandManager::schedule_autocommit(*this));
 		}
 		return;
@@ -681,13 +682,23 @@ ShardEndpoint::settle_merges(int flags)
 
 	auto turn_ = co_await take_turn(flags);
 	bool pending = false;
-	co_await index_chores().run(engine::ChoreClass::flush, [this, &pending] {
+	bool unsynced = false;
+	co_await index_chores().run(engine::ChoreClass::flush, [this, &pending, &unsynced] {
 		index_->check_in();   // publishes the merges that finished
-		if (index_->merge_output_unsynced()) {
+		unsynced = index_->merge_output_unsynced();
+		if (unsynced && !group_) {
 			index_->commit();   // nothing else is uncommitted: no revision (C25)
 		}
 		pending = index_->merges_pending() != 0 || index_->merge_output_unsynced();
 	});
+	if (unsynced && group_) {
+		// Under an open group a bare commit would also commit entries a follower holds uncommitted: the merge's output
+		// syncs through the group's checkpoint, the ordered path.
+		co_await checkpoint(*group_);
+		co_await index_chores().run(engine::ChoreClass::flush, [this, &pending] {
+			pending = index_->merges_pending() != 0 || index_->merge_output_unsynced();
+		});
+	}
 	co_return pending;
 }
 

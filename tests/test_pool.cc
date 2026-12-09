@@ -2789,6 +2789,58 @@ void test_the_sweeps_close_syncs_a_merges_output() {
 	CHECK_EQ(static_cast<std::size_t>(engine::sync_wait(shard.engine_for_read())->doc_count()), written);
 }
 
+// Under an open group a finished merge's output syncs through the group's checkpoint, never a bare commit (S14's rule
+// in the production shape): the catalog's commit chore schedules the group's commit for it alone, and settle_merges
+// checkpoints the group, which leaves nothing unsynced.
+void test_a_groups_merge_output_syncs_through_its_checkpoint() {
+	Watchdog watchdog("a group's merge output", 60s);
+	const auto journal = fresh("journal_group_merge");
+	const auto path = fresh("group_merge");
+	std::vector<std::string> scheduled;
+	A::schedule_group_commit() = [&](const Endpoint& endpoint) {
+		scheduled.push_back(endpoint.path);
+		return true;
+	};
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		auto& gate = A::wrap_executor<GatedExecutor>(pool);
+		pool.set_groups(journal_host);
+		gate.hold();   // the merge cannot finish before the commit, so its output is published after it
+		auto entry = pin(pool, path);
+		Shard shard = use(entry, WRITE);
+		auto& index = A::index(entry.entry());
+		auto* group = A::group(entry.entry());
+		REQUIRE(group != nullptr);
+		make_a_merge(shard, index);
+		REQUIRE(index.merges_pending() > 0);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		gate.let_go();
+		{
+			auto turn = engine::sync_wait(entry->take_turn(WRITE));
+			index.wait_merges();
+			REQUIRE(index.merges_pending() == 0);
+			REQUIRE(index.merge_output_unsynced());
+		}
+		REQUIRE(!shard.endpoint().is_modified());
+		A::commit_blocking(shard.endpoint());
+		CHECK_EQ(scheduled.size(), 1u);   // the merge's output alone schedules the group's commit
+		std::atomic<int> checkpoints{0};
+		auto checkpointed = group->on_checkpoint;
+		group->on_checkpoint = [&, checkpointed] {
+			checkpoints.fetch_add(1);
+			if (checkpointed) { checkpointed(); }
+		};
+		CHECK_FALSE(engine::sync_wait(entry->settle_merges(WRITE)));
+		CHECK_EQ(checkpoints.load(), 1);   // through the group's checkpoint
+		CHECK_FALSE(index.merge_output_unsynced());
+		group->on_checkpoint = checkpointed;
+	}
+	A::schedule_group_commit() = nullptr;
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // A write to a demoted defer_io index applies after one promote() (XP5, D9): a resident pin is granted on `owed`
 // without a wake, so the write's apply answers map_owed; the turn's chore maps the bodies under the lease and the
 // same transaction is applied again. No map is made outside the lease (D12).
@@ -3750,6 +3802,7 @@ int main(int argc, char** argv) {
 		{"test_the_sweep_closes_only_an_unpinned_index", test_the_sweep_closes_only_an_unpinned_index},
 		{"test_the_shutdown_commits_an_uncommitted_write", test_the_shutdown_commits_an_uncommitted_write},
 		{"test_the_sweeps_close_syncs_a_merges_output", test_the_sweeps_close_syncs_a_merges_output},
+		{"test_a_groups_merge_output_syncs_through_its_checkpoint", test_a_groups_merge_output_syncs_through_its_checkpoint},
 		{"test_a_write_to_a_demoted_index_applies_after_one_promote", test_a_write_to_a_demoted_index_applies_after_one_promote},
 		{"test_a_third_owed_answer_is_internal", test_a_third_owed_answer_is_internal},
 		{"test_soft_open_is_at_most_the_descriptor_cap", test_soft_open_is_at_most_the_descriptor_cap},

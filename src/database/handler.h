@@ -349,8 +349,15 @@ public:
 	// recomputed through the schema (docs/mechanisms/more-like-this.md); nothing is written.
 	task::task<engine::Document> rebuild_document(std::string_view document_id);
 
+	// The top `maxitems` hits of `query`, each rebuilt as rebuild_document builds it, from where the search found it
+	// (a fanned-out search reads its hits' documents on the nodes holding them).
+	task::task<std::vector<engine::Document>> rebuild_top(const engine::Query& query, engine::doccount maxitems);
+
 	// The document indexing builds for `obj`, as a new document of no id would be; nothing is written.
 	task::task<engine::Document> analyze(const MsgPack& obj);
+
+	// The document indexing builds from a stored document's data and version; nothing is written.
+	task::task<engine::Document> rebuild(Data data);
 
 	// The terms' frequencies and the document count over the handler's shards, as relevance weights read them.
 	task::task<engine::TermStatisticsResult> get_term_statistics(std::span<const engine::TermName> terms);

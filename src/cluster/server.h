@@ -152,6 +152,8 @@ class Server {
 	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
 	// one's first token, which routes nothing.
 	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
+	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
+	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
 	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
 	task::task<std::vector<ShardReplicas>> shards(std::string index);

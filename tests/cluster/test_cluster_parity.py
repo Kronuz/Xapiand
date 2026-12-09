@@ -4,15 +4,19 @@ nodes and a closed cluster of one (`solo`) holding the same shards, every answer
   test_cluster_parity.py XAPIAND_BINARY CASE
 
 Cases:
-  views   every index view (info, document info, HEAD, COMMIT, DUMP, document DUMP, CHECK) and metadata (PUT at a
-          node lacking the first shard, GET at every node) from every node, on a 5-shard and a 1-shard index, equal
-          to solo's; then a node killed: a count over its shards answers at once, naming them.
+  views   every index view (info, document info, HEAD, COMMIT, DUMP, document DUMP, CHECK), ?nearest, ?fuzzy and
+          more_like_this, and metadata (PUT at a node lacking the first shard, GET at every node) from every node, on
+          a 5-shard and a 1-shard index, equal to solo's; then a node killed: a count over its shards answers at
+          once, naming them.
+  blob    a 20 MiB stored blob PUT at every node, on a 5-shard index and a 1-shard index only one node holds, read
+          back by digest at every node: a body past the buffered bound is routed while it streams.
   delete  DELETE /i/ at one node, on a 5-shard index at one and two copies and a 1-shard index: every node answers
           solo's answer for a deleted index, no node keeps a shard directory, a re-create lands and counts 0, and no deleted document returns.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -162,6 +166,26 @@ def test_views(binary: str, root: Path) -> None:
                 if drop:
                     check(all(s == seen[0] for s in seen), f"{method} {path}: every node answers the same ({seen})")
 
+        # F1's term statistics: ?nearest and a more_like_this of d3 weigh terms over every shard, and the liked
+        # documents are read where they live (most nodes lack d3's shard).
+        mlt = {"_more_like_this": {"_like": [{"_id": "d3"}], "_fields": ["text"], "_min_term_freq": 1, "_min_doc_freq": 1}}
+        similar = [
+            ("nearest", "/{i}/:search?nearest&nearest.n_rset=3", {"_query": {"text": "alpha"}, "_limit": 20}),
+            ("fuzzy", "/{i}/:search?fuzzy&fuzzy.n_rset=3", {"_query": {"text": "beta"}, "_limit": 20}),
+            ("more_like_this", "/{i}/:search", {"_query": mlt, "_limit": 20}),
+        ]
+        for index in ("pa", "p1"):
+            for name, shape, body in similar:
+                path = shape.format(i=index)
+                want_status, want = t.fan_answer(solo.http, path, body)
+                hits = want.get("hits") if isinstance(want, dict) else None
+                check(want_status == 200 and bool(hits), f"{index} {name}: solo answers 200 with hits ({want_status} {str(want)[:160]})")
+                for p in nodes:
+                    status, got = t.fan_answer(p.http, path, body)
+                    diff: list[str] = []
+                    t.fan_diff(want, got, "", diff)
+                    check(status == 200 and not diff, f"{index} {name} at {p.name} answers as solo ({status}; {len(diff)} differ: {diff[:3]})")
+
         # F5: metadata written at a node lacking the first shard, read at every node.
         first = ".__1"
         writer = next((p for p in nodes if p.name not in markers.get(first, {})), nodes[1])
@@ -237,9 +261,48 @@ def test_delete(binary: str, root: Path) -> None:
             p.stop()
 
 
+def blob_call(port: int, method: str, path: str, body: bytes | None = None, timeout: float = 120.0) -> tuple[int, bytes]:
+    """A stored blob's PUT (sent whole, Content-Length set) or GET, as bytes; status 0 when the connection broke."""
+    headers = {"Accept": "application/octet-stream"}
+    if body is not None:
+        headers["Content-Type"] = "application/octet-stream"
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=body, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except OSError as e:
+        return 0, f"{type(e).__name__}: {e}".encode()
+
+
+def test_blob(binary: str, root: Path) -> None:
+    nodes, _solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "blobs", 5, 1)
+        create(nodes, cluster, nodes[0], "blob1", 1, 1)
+        holder = next(p for p in nodes if (p.data / "blob1" / "group").exists())
+        size = 20 * 1024 * 1024  # past BUFFERED_BODY_CAP (16 MiB): the view streams it
+        sent: dict[tuple[str, str], str] = {}
+        for i, at in enumerate(nodes):
+            for index in ("blobs", "blob1"):
+                blob = hashlib.sha256(f"{index}{i}".encode()).digest() * (size // 32)
+                st, text = blob_call(at.http, "PUT", f"/{index}/big{i}", blob)
+                check(200 <= st < 300, f"{index}: a {size >> 20} MiB PUT at {at.name}{'' if at is holder or index != 'blob1' else ' (lacking its shard)'} lands, no broken pipe ({st} {text[:150]!r})")
+                sent[(index, f"big{i}")] = hashlib.sha256(blob).hexdigest()
+        for (index, doc), digest in sent.items():
+            for p in nodes:
+                st, got = blob_call(p.http, "GET", f"/{index}/{doc}")
+                check(st == 200 and hashlib.sha256(got).hexdigest() == digest,
+                      f"{index}/{doc} at {p.name} reads back by value ({st}, {len(got)} bytes)")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {"views": test_views, "delete": test_delete}
+    cases = {"views": test_views, "delete": test_delete, "blob": test_blob}
     root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
     print(case, flush=True)
     try:

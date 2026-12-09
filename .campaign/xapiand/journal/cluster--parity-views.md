@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-021958-b1c86e (iteration 4); stopped at the context budget, Next is precise
+State: working (round 2: F1's last view, F3, F4, F6, S8 built; iteration 5 next)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -91,60 +91,58 @@ F5: `write_metadata_view` opens without `DB_WRITABLE`; `Shard::set_metadata` ass
 the same view flags and assert (master's search_views.cc write_metadata_view `DB_OPEN`, shard.cc:1597); a job at
 master's commit shows it (Evidence).
 
+Round 2 (2026-12-09, contributor parity-views, second session):
+- Iteration 4 read (261209-021958-b1c86e at Xapiand:1f7e84bad, logs ~/.scratch/xapiand/cluster-pv/it4): builds;
+  ctest (index_delete, cluster_search_*) OK, multishard OK, fanout OK. views: every view equals solo's but
+  `GET /pa/d3:info` (404 "No such database: pa/.__2" at all 3 nodes) and F4 (30.01 s, "network: shard rpc:
+  expired"). delete: d52 and d1 pass whole; d5 FAIL once: after the re-create a write at node1 answers 500 "would
+  found group 6, which the journal already holds with no marker here" (iteration 3 passed this step: a race). The
+  run kept no node logs; iteration 5 keeps them (CLUSTER_PROCESS_KEEP, copied to its out dir on a failure).
+- F1's last view: `get_term_statistics` sums every shard through the statistics round (`cluster::statistics`, factored
+  out of `search`; `fan_out_statistics`), `rebuild_top` reads ?nearest/?fuzzy's top hits from the fan-out's hit
+  documents, and `rebuild_document` reads a liked id by a key search (src/database/handler.cc, src/more_like_this.cc,
+  src/cluster/search.*, search_host.cc, fan_out.h). Test rows: views' nearest, fuzzy and more_like_this at every node
+  vs solo.
+- F4 root cause, by code: `Node` built its `ShardMap` with an empty `up` predicate (src/cluster/node.cc:223), so
+  `ShardMap::up` was always true and search.cc's down-slot check never fired. Fix: the shard map's `up` is the
+  router's reachability (`hints_.reachable`), the same view `route_write` uses.
+- F3: `route_stream` (src/cluster/write_route.*): one forward_write call of the body's length, chunks pushed as the
+  HTTP view reads them, waiting above 1 MiB queued; the serving node's `StreamedBody` pauses the call's sink above
+  4 MiB unread and `HttpRelay::serve_stream` feeds the view's BodyStream. `routed_elsewhere` routes a streamed body
+  (StreamReader). Node/Server `route_stream`. Test: parity `blob` (20 MiB at every node, 5-shard and a 1-shard index
+  two nodes lack, read back by digest everywhere).
+- F6: settle_merges under an open group checkpoints the group instead of the bare commit; commit_blocking's group
+  branch schedules the group commit for merge output alone. Test: tests/test_pool.cc
+  `test_a_groups_merge_output_syncs_through_its_checkpoint`.
+- S8: `PoolShards` answers "does not hold" for a missing shard too (deleted). Test:
+  tests/cluster/test_cluster_parity_parts.cc (`cluster_parity_parts`): one node, stats asks at the right
+  group/incarnation (3 docs), another incarnation, another group, after DELETE (and nothing created), after a
+  re-create (new group; the old ask refused, the new one counts 1).
+- Registered: cluster_parity_{views,delete,blob} and cluster_parity_parts (tests/cluster/CMakeLists.txt).
+
 ## Next
 
-1. Read iteration 4 (261209-021958-b1c86e, logs ~/.scratch/xapiand/cluster-pv/it4).
-2. `GET /i/id:info` at the document's holder: `get_document_info` calls `mlt::document_terms` ->
-   `DatabaseHandler::get_term_statistics`, which pins every shard (handler.cc ~2344) for whole-index df/cf, so a
-   holder lacking a shard answers 404. Same class: `_similar`/more_like_this (more_like_this.cc:75, :361) at any
-   node lacking a shard. Fix: when the index is recorded, gather term statistics through the shard RPC's `stats`
-   part (search_host's statistics round, the one search uses) instead of local pins; one test row exists (views).
-3. F4: root-cause why the slot was not failed at once: check `Server::up(3)` after the SIGKILL (does the directory
-   mark node3 `down`, or only `suspect`, within 40 s; A4 says down within 2 s), e.g. log `map.up` in a probe run
-   with CLUSTER_PROCESS_ARGS=-vvv. The fix's place is search.cc's slot set-up (built).
-4. Mutants (home repo refs, ~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG mutant/xapiand/cluster-pv-*): F1 fan-out off (views go local), F2 record first and no
-   relays, F5 the view's DB_WRITABLE dropped, F4 the down-slot check removed; each must print a FAIL line.
-5. Evidence round: State ready for review, then the parity cases `--for` the review's findings and the mutants
-   `--fails-without`; existing suites (multishard, fanout, routing, index_delete) once. S8's mutant: the group
-   check removed (needs the parts test, Blocked on).
+1. Iteration 5 (probe, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it5): read it; fix what
+   fails; root-cause d5's refound with its kept node logs (suspect: a `drops_` entry consumed by an open after the
+   re-create founded the path, so `drop_files` moved the new replica's files; check node1's log around the write).
+2. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*):
+   F1 `get_term_statistics`' fan-out branch off; F2 record first, no relays; F3 `routed_elsewhere` refuses a stream
+   again; F5 the view's DB_WRITABLE dropped; F6 settle_merges' bare commit back; S8 the group check removed.
+3. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
+   `--fails-without`.
 
 ## Messages
 
-- Lead's S8 item (given mid-round, no msg id in `campaign brief`): built, Xapiand:884e4b423; test blocked (below).
+- Lead's S8 item (given mid-round, no msg id in `campaign brief`): built, Xapiand:884e4b423; its test is tests/cluster/test_cluster_parity_parts.cc (round 2).
 - msg-16 (lead, the replicas clamp): addressed to the quest's S7 contributor on the quest branch, not this task;
   nothing changed here.
 
 ## Blocked on
 
-- Lead: register the cases in tests/cluster/CMakeLists.txt (outside this task's file set), e.g. a
-  `foreach(c views delete)` adding `cluster_parity_${c}` as `Python3::Interpreter test_cluster_parity.py
-  $<TARGET_FILE:${PROJECT_NAME}> ${c}`, TIMEOUT 300. Until then the jobs run the script directly.
-- F3 (streamed PUT past 16 MiB at a non-holder): needs files outside this task's set. Routing a stream needs
-  forward_write to accept a streamed payload (src/cluster/write_route.cc `serve_forward_write` buffers to 16 MiB and
-  refuses past it; `LocalWrites::serve` and `Server::route` take a buffered `std::string`), node.cc/server.* to
-  route a stream, and HttpRelay to hand the stream to the view as `body_stream`. A redirect before the body needs
-  the leader's HTTP address, which `ServerMember` does not carry (src/cluster/server.h). Options: (a) stream through
-  forward_write (write_route.*, node.cc, server.*, http_relay.*; recommended: v0.4.0 parity, no client change);
-  (b) 307 to the leader's HTTP address (membership's keepalive `http` into `ServerMember`); (c) owner defers past
-  the release with a Decisions row, and the view reads and discards the body before a 503 naming the deferral so no
-  pipe breaks. Recommend (a), as its own task with write_route.* and node.cc/server.* in its set.
-- S8's test (lead asked for one that fails without it): a stale map cannot be made from HTTP. The coordinator's
-  map is the root's, dropped on each root change, so a stale ask needs a node that missed the change, which a
-  SIGSTOP across delete and re-create only makes as a race; and a same-path, same-shard-count replica answers the
-  new index's documents, which equal the right answer by value. A failing-without test needs either (a) a
-  pool-backed part test (a `PoolShards` ask naming group G at a path holding G'), in tests/cluster/test_search.cc
-  or a new tests/cluster/test_cluster_parity_parts.cc with the pool fixture of tests/test_pool.cc, or (b) a seam in
-  src/cluster/shard_map.cc that freezes a node's cache. Recommend (a) as tests/cluster/test_cluster_parity_parts.cc
-  (in this set by its glob) once the lead registers it in tests/cluster/CMakeLists.txt; I did not build it this
-  round (context budget).
-- F6: by code, settle_merges is the wrong one. Round 74's rule (2): a bare `index_->commit()` under an open group
-  commits applied entries a follower's group holds uncommitted. `settle_merges` (shard.cc:678-691) makes that bare
-  commit on the group's chore at any replica, and a follower's applies set only `core.pending` (N1), so it commits
-  them outside the group's checkpoint. Fix: under an open group, `settle_merges` syncs merge output through the
-  group's checkpoint, and `commit_blocking`'s open-group branch schedules the group commit when only merge output is
-  unsynced (so S14 still demotes and closes). Its test is a group-host variant of
-  `test_the_sweeps_close_syncs_a_merges_output`, in tests/test_pool.cc, outside this task's set: add
-  tests/test_pool.cc and src/database/shard.* (already) to a task's set, and I or the next contributor builds it.
+- (none) The lead's widening answered the CMake registration, F3's files and F6's test file. Two files outside this
+  task's set but inside the quest's: src/cluster/node.h (Node::route_stream's declaration, beside node.cc) and
+  docs/mechanisms/shard-groups.md (the streamed write in "Write routing"). Lead: add them to the task's set, or say
+  where they go instead.
 
 ## Evidence
 
@@ -175,3 +173,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 4. The cluster delete requires every replica node to answer (record last); D7's group drop entry and pending
    leaves stay for later (index-delete.md, Limits).
 5. S8: a part keeps the asker's DB_LINEARIZABLE (a read) and drops every other flag.
+6. Term statistics with a shard no replica answered fail the view with 503 rather than weigh over part of the index.
+7. Liveness for searches is the router's reachability (suspect counts as unreachable, as for writes): one view of
+   which nodes answer, not a second one from the directory.
+8. A streamed write goes once: not_leader, never-ran or no quorum answers 503 Retry-After (hint learned); the
+   receiving node reads the body to its end whatever the answer. Deadline: the attempt plus 1 s per MiB.

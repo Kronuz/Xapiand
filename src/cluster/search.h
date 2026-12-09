@@ -136,6 +136,16 @@ struct FanoutOptions {
 	std::chrono::milliseconds attempt{30'000};  // each ask's deadline, from when it is sent
 };
 
+// A query's statistics summed by index over one replica of each of its shards, as a search's first round gathers
+// them (finished: expansions limited), and the shards no replica answered.
+struct StatisticsResult {
+	std::vector<engine::IndexStatistics> sums;  // by index, as `indexes` names them
+	std::vector<ShardFailure> failed;
+};
+
+// The statistics round alone: what a view weighing terms over a whole index reads (more_like_this's df and cf).
+task::task<StatisticsResult> statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options = {});
+
 // Searches the indexes' shards as one search over all of them, in the order `indexes` names them
 // (an index the map does not hold has no shards). `request` is the search a node would run: its
 // spy receives the merged results, and its `index_of` and `statistics` are the coordinator's to set.

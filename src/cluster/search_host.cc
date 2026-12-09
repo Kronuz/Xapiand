@@ -481,8 +481,8 @@ unpacked(std::string_view bytes)
 // ---- serving a part -------------------------------------------------------------------------------------------------
 
 // A part's shards opened from this node's pool by path (`recorded_endpoints`' names), pinned until the part ends. The
-// asker's flags open read-only (a linearizable read stays one), and a replica of another group or incarnation at the
-// path is not the asked shard: the part answers that this node does not hold it, so the asker moves on.
+// asker's flags open read-only (a linearizable read stays one), and no replica at the path, or one of another group or
+// incarnation, is not the asked shard: the part answers that this node does not hold it, so the asker moves on.
 class PoolShards final : public LocalShards {
 public:
 	explicit PoolShards(int flags) : flags_(DB_OPEN | (flags & DB_LINEARIZABLE)) { }
@@ -494,8 +494,16 @@ public:
 		const auto path = part.shards == 1 ? std::string(index) : strings::format("{}/.__{}", index, part.shard + 1);
 		auto& held = open_[part.position];
 		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_);
-		co_await held.lock->pin();
-		const auto* group = (*held.lock)->group();
+		const ShardGroup* group = nullptr;
+		try {
+			co_await held.lock->pin();
+			group = (*held.lock)->group();
+		} catch (const engine::Error& error) {
+			if (error.kind != engine::errc::not_found) {
+				throw;
+			}
+			// Deleted, or never here: not the asked shard either.
+		}
 		if (group == nullptr || group->marker.group != part.group || group->marker.incarnation != part.incarnation) {
 			open_.erase(part.position);
 			co_return nullptr;
@@ -715,6 +723,15 @@ fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRe
 	ServerMap map(server);
 	ServerNodes nodes(server, flags, std::move(slots));
 	co_return co_await search(map, nodes, indexes, request);
+}
+
+
+task::task<StatisticsResult>
+fan_out_statistics(Server& server, std::vector<std::string> indexes, const engine::PreparedQuery& query, int flags)
+{
+	ServerMap map(server);
+	ServerNodes nodes(server, flags, {});
+	co_return co_await statistics(map, nodes, indexes, query);
 }
 
 

@@ -1,0 +1,230 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// A search part served from a node's pool (src/cluster/search_host.cc, PoolShards) for a stale map's ask: the shard
+// RPC's stats part names a group and incarnation, and a node whose replica at that path is gone (deleted), of another
+// incarnation, or of another group (deleted and created again) answers that it does not hold it, never another copy.
+
+#include "test_harness.h"
+#include "utils_node.h"
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "cluster/search_host.h"
+#include "cluster/search_parts.h"
+#include "database/flags.h"
+#include "database/pool.h"
+#include "database/shard_group.h"
+#include "endpoint.h"
+#include "engine/error.h"
+#include "engine/query.h"
+#include "engine/sync.h"
+#include "manager.h"
+#include "msgpack.h"
+#include "opts.h"
+
+using namespace std::chrono_literals;
+
+namespace {
+
+const test_utils::ReservedPort node_port;
+
+template <typename F>
+bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
+	const auto end = std::chrono::steady_clock::now() + limit;
+	while (!done() && std::chrono::steady_clock::now() < end) {
+		std::this_thread::sleep_for(2ms);
+	}
+	return done();
+}
+
+// A node in this process, in the data directory `name`.
+class RunningNode {
+public:
+	explicit RunningNode(const std::string& name) {
+		::signal(SIGPIPE, SIG_IGN);
+		const auto root = std::filesystem::current_path() / name;
+		std::filesystem::remove_all(root);
+		std::filesystem::create_directories(root / ".xapiand");
+		std::filesystem::current_path(root);
+		Endpoint::cwd = root.string() + "/";
+		const auto port = std::to_string(node_port.port());
+		std::vector<std::string> args = {"xapiand", "--port", port, "--name", "parityparts", "-D", root.string(), "--shards", "1", "--processors", "1"};
+		std::vector<char*> argv;
+		for (auto& arg : args) {
+			argv.push_back(arg.data());
+		}
+		opts = parseOptions(static_cast<int>(argv.size()), argv.data());
+		XapiandManager::make();
+		thread_ = std::thread([] {
+			try {
+				XapiandManager::manager()->run();
+			} catch (...) {
+			}
+		});
+		ready_ = eventually([] { return XapiandManager::get_state() == XapiandManager::State::READY; }, 30s);
+	}
+
+	~RunningNode() {
+		if (auto manager = XapiandManager::manager()) {
+			const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+			manager->shutdown(now, now);
+		}
+		if (thread_.joinable()) {
+			thread_.join();
+		}
+		XapiandManager::reset();
+	}
+
+	bool ready() const { return ready_; }
+
+private:
+	std::thread thread_;
+	bool ready_ = false;
+};
+
+// One request on a connection of its own: its status.
+int call(const std::string& method, const std::string& path, const std::string& body = "") {
+	const int fd = test_utils::connect_to(node_port.port());
+	if (fd < 0) {
+		return 0;
+	}
+	timeval timeout{30, 0};
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	const auto request = method + " " + path + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+	::send(fd, request.data(), request.size(), 0);
+	std::string response;
+	char buf[4096];
+	ssize_t n;
+	while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+		response.append(buf, static_cast<std::size_t>(n));
+	}
+	::close(fd);
+	return response.size() > 12 ? std::atoi(response.substr(9, 3).c_str()) : 0;
+}
+
+// The group marker of the one-shard index `index`, as its directory holds it.
+std::optional<GroupMarker> marker_of(const std::string& index) {
+	auto io = XapiandManager::manager()->database_pool->marker_io(index);
+	return io ? read_marker(*io) : std::nullopt;
+}
+
+// A stale map's stats ask for `index`'s only shard at `group` and `incarnation`, served as a peer's: the documents the
+// part counted, or the refusal's text.
+struct Asked {
+	std::optional<std::uint64_t> documents;
+	std::string refusal;
+};
+
+Asked ask(const std::string& index, std::uint64_t group, std::uint64_t incarnation) {
+	MsgPack shard = MsgPack::ARRAY();
+	for (const std::uint64_t v : {group, incarnation, std::uint64_t{0}, std::uint64_t{0}, std::uint64_t{0}, std::uint64_t{1}}) {
+		shard.push_back(MsgPack(v));
+	}
+	MsgPack shards = MsgPack::ARRAY();
+	shards.push_back(std::move(shard));
+	MsgPack names = MsgPack::ARRAY();
+	names.push_back(MsgPack(index));
+	MsgPack envelope = MsgPack::ARRAY();
+	envelope.push_back(std::move(shards));
+	envelope.push_back(std::move(names));
+	envelope.push_back(MsgPack::unserialize(cluster::encode_query(engine::Query::match_all())));
+	envelope.push_back(MsgPack(std::int64_t(DB_OPEN)));
+	Asked out;
+	try {
+		const auto answer = MsgPack::unserialize(engine::sync_wait(XapiandManager::manager()->search_parts->serve(cluster::rpc::Method::stats, envelope.serialize())));
+		out.documents = answer.at(0).at(0).as_u64();
+	} catch (const engine::Error& error) {
+		out.refusal = error.reason();
+	} catch (const std::exception& error) {
+		out.refusal = error.what();
+	}
+	return out;
+}
+
+bool does_not_hold(const Asked& asked) {
+	if (asked.refusal.find("does not hold") == std::string::npos) {
+		std::fprintf(stderr, "  expected \"does not hold\", got %s\n", asked.documents ? ("documents " + std::to_string(*asked.documents)).c_str() : asked.refusal.c_str());
+		return false;
+	}
+	return true;
+}
+
+void test_a_stale_ask_answers_does_not_hold() {
+	RunningNode node("parity_parts_data");
+	REQUIRE(node.ready());
+	for (int i = 1; i <= 3; ++i) {
+		REQUIRE(call("PUT", "/pp/" + std::to_string(i) + "?commit", R"({"x": 1})") / 100 == 2);
+	}
+	const auto first = marker_of("pp");
+	REQUIRE(first.has_value());
+	const auto now = ask("pp", first->group, first->incarnation);
+	CHECK_TRUE(now.documents == std::optional<std::uint64_t>(3));   // the asked shard answers
+
+	CHECK_TRUE(does_not_hold(ask("pp", first->group, first->incarnation + 1)));   // its incarnation changed
+	CHECK_TRUE(does_not_hold(ask("pp", first->group + 1, first->incarnation)));   // another group at the path
+
+	REQUIRE(call("DELETE", "/pp/") / 100 == 2);
+	CHECK_TRUE(does_not_hold(ask("pp", first->group, first->incarnation)));   // deleted
+	CHECK_FALSE(std::filesystem::exists("pp"));   // and the ask created nothing
+
+	REQUIRE(call("PUT", "/pp/9?commit", R"({"x": 2})") / 100 == 2);   // created again: another group
+	const auto second = marker_of("pp");
+	REQUIRE(second.has_value());
+	CHECK_NE(second->group, first->group);
+	CHECK_TRUE(does_not_hold(ask("pp", first->group, first->incarnation)));
+	const auto again = ask("pp", second->group, second->incarnation);
+	CHECK_TRUE(again.documents == std::optional<std::uint64_t>(1));
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+	struct Case { const char* name; void (*fn)(); };
+	const Case cases[] = {
+		{"test_a_stale_ask_answers_does_not_hold", test_a_stale_ask_answers_does_not_hold},
+	};
+	for (const auto& c : cases) {
+		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
+			continue;
+		}
+		const int before = testh::failures;
+		c.fn();
+		std::fprintf(stderr, "%s %s\n", testh::failures == before ? "ok  " : "FAIL", c.name);
+	}
+	if (testh::failures != 0) {
+		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
+		return 1;
+	}
+	std::printf("OK: %d checks passed\n", testh::checks);
+	return 0;
+}

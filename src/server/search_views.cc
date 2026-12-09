@@ -1000,6 +1000,22 @@ document_shard(Request& request, const std::vector<cluster::ShardReplicas>& reco
 }
 
 
+// A client's streamed body as the router reads it: the view's own chunks, in order, on the connection's loop.
+class StreamReader final : public cluster::BodyReader {
+public:
+	explicit StreamReader(Request& request) : request_(request) {
+		const auto declared = request.http_req->header("Content-Length");
+		std::from_chars(declared.data(), declared.data() + declared.size(), length_);
+	}
+	std::uint64_t length() const override { return length_; }
+	task::task<bool> read(std::string& chunk) override { co_return co_await request_.read_chunk(chunk); }
+
+private:
+	Request& request_;
+	std::uint64_t length_ = 0;
+};
+
+
 // D8 (docs/mechanisms/shard-groups.md, "Write routing"): a request for `shard` of the record at a node that does not
 // lead its group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
 // answered. A relayed request is served here, never relayed again, and so is one with no shard (document_shard).
@@ -1007,7 +1023,7 @@ static task::task<bool>
 routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard)
 {
 	auto* hreq = request.http_req;
-	if (!shard || hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr) {
+	if (!shard || hreq == nullptr || relayed(*hreq)) {
 		co_return false;
 	}
 	auto* server = XapiandManager::manager(true)->cluster_server.get();
@@ -1022,7 +1038,13 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
 	const auto home = task::current();
-	auto routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	std::optional<cluster::Routed> routed;
+	if (hreq->body_stream != nullptr) {
+		StreamReader body(request);
+		routed = co_await server->route_stream(recorded[*shard], std::move(relay), body);
+	} else {
+		routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	}
 	co_await task::schedule_on{home};
 	if (!routed) {
 		co_return false;
