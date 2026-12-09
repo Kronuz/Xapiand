@@ -20,9 +20,10 @@
  * THE SOFTWARE.
  */
 
-// A search part served from a node's pool (src/cluster/search_host.cc, PoolShards) for a stale map's ask: the shard
-// RPC's stats part names a group and incarnation, and a node whose replica at that path is gone (deleted), of another
-// incarnation, or of another group (deleted and created again) answers that it does not hold it, never another copy.
+// What a node serves for a stale map (src/cluster/search_host.cc, PoolShards; src/server/search_views.cc,
+// relayed_shard): a search part's ask names a group and incarnation, and a node whose replica at that path is gone
+// (deleted), of another incarnation, or of another group (deleted and created again) answers that it does not hold it,
+// never another copy; a relayed request naming a group its record lacks is refused, and creates nothing.
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -51,6 +52,8 @@
 #include "manager.h"
 #include "msgpack.h"
 #include "opts.h"
+#include "server/http_relay.h"
+#include "traceback.h"
 
 using namespace std::chrono_literals;
 
@@ -72,6 +75,12 @@ class RunningNode {
 public:
 	explicit RunningNode(const std::string& name) {
 		::signal(SIGPIPE, SIG_IGN);
+		// What main() installs: a logged error collects the threads' call stacks with SIGUSR2.
+		struct sigaction sa;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_flags = SA_RESTART | SA_SIGINFO;
+		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+		::sigaction(SIGUSR2, &sa, nullptr);
 		const auto root = std::filesystem::current_path() / name;
 		std::filesystem::remove_all(root);
 		std::filesystem::create_directories(root / ".xapiand");
@@ -179,9 +188,7 @@ bool does_not_hold(const Asked& asked) {
 	return true;
 }
 
-void test_a_stale_ask_answers_does_not_hold() {
-	RunningNode node("parity_parts_data");
-	REQUIRE(node.ready());
+void stale_asks_answer_does_not_hold() {
 	for (int i = 1; i <= 3; ++i) {
 		REQUIRE(call("PUT", "/pp/" + std::to_string(i) + "?commit", R"({"x": 1})") / 100 == 2);
 	}
@@ -206,12 +213,36 @@ void test_a_stale_ask_answers_does_not_hold() {
 	CHECK_TRUE(again.documents == std::optional<std::uint64_t>(1));
 }
 
+// A relay names the group its sender placed: a node whose record names no such group (a stale map's relay; here an
+// index no record holds) answers 503 and creates nothing, never placing or creating the index itself.
+void stale_relays_create_nothing() {
+	cluster::rpc::Relayed relay;
+	relay.verb = "PUT";
+	relay.content_type = "application/json";
+	relay.group = 4242;
+	relay.incarnation = 1;
+	for (const auto* path : {"/pr/", "/pr/doc"}) {
+		relay.path = path;
+		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, R"({"_settings": {"number_of_shards": 3}, "x": 1})"));
+		CHECK_FALSE(served.failure.has_value());
+		CHECK_EQ(served.answer.status, 503);
+		CHECK_FALSE(std::filesystem::exists("pr"));
+	}
+}
+
+void test_a_stale_ask_or_relay_is_refused() {
+	RunningNode node("parity_parts_data");
+	REQUIRE(node.ready());
+	stale_asks_answer_does_not_hold();
+	stale_relays_create_nothing();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
 	struct Case { const char* name; void (*fn)(); };
 	const Case cases[] = {
-		{"test_a_stale_ask_answers_does_not_hold", test_a_stale_ask_answers_does_not_hold},
+		{"test_a_stale_ask_or_relay_is_refused", test_a_stale_ask_or_relay_is_refused},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

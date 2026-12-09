@@ -9,9 +9,11 @@ Cases:
           a 5-shard and a 1-shard index, equal to solo's; then a node killed: a count over its shards answers at
           once, naming them.
   blob    a 20 MiB stored blob PUT at every node, on a 5-shard index and a 1-shard index only one node holds, read
-          back by digest at every node: a body past the buffered bound is routed while it streams.
+          back by digest at every node: a body past the buffered bound is routed while it streams; one declared past
+          the stored blob's limit is refused 413 at every node, as solo refuses it.
   delete  DELETE /i/ at one node, on a 5-shard index at one and two copies and a 1-shard index: every node answers
-          solo's answer for a deleted index, no node keeps a shard directory, a re-create lands and counts 0, and no deleted document returns.
+          solo's answer for a deleted index, no node keeps a shard directory, a re-create at a follower and at the root's
+          leader lands placed as asked and counts 0, and no deleted document returns.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import time
@@ -224,7 +227,9 @@ def test_views(binary: str, root: Path) -> None:
 def test_delete(binary: str, root: Path) -> None:
     nodes, solo, cluster = cluster3(binary, root)
     try:
-        for index, shards, copies in (("d5", 5, 1), ("d52", 5, 2), ("d1", 1, 1)):
+        # Re-created at a follower (its cached record and placement stale until the root's change reaches it) and at
+        # the root's leader (node1, whose placement it never hears a change of).
+        for index, shards, copies, again in (("d5", 5, 1, nodes[2]), ("d52", 5, 2, nodes[0]), ("d1", 1, 1, nodes[2])):
             create(nodes, cluster, nodes[0], index, shards, copies)
             for k in range(12):
                 st, said = t.landed(partial(t.http_put, nodes[k % 3].http, f"/{index}/d{k}", json.dumps({"x": k})))
@@ -243,9 +248,7 @@ def test_delete(binary: str, root: Path) -> None:
                       f"{index}: after the delete {p.name} answers /{index}/:count as solo ({total(p, index)} vs {gone})")
             check(t.until(lambda index=index: not holders(nodes, index), 10.0, 0.25),
                   f"{index}: no node keeps a directory of it (before {before}, after {holders(nodes, index)})")
-            st, said = t.landed(partial(t.http_put, nodes[2].http, f"/{index}/",
-                                        json.dumps({"_settings": {"number_of_shards": shards}})), 10.0)
-            check(200 <= st < 300, f"{index}: re-created at node3 within 10 s ({st} {said[:150]})")
+            create(nodes, cluster, again, index, shards, copies)  # re-created: lands, and placed as asked
             for p in nodes:
                 check(t.until(lambda p=p, index=index: total(p, index) == 0, 10.0, 0.25),
                       f"{index}: re-created, {p.name} counts 0 ({total(p, index)})")
@@ -276,8 +279,23 @@ def blob_call(port: int, method: str, path: str, body: bytes | None = None, time
         return 0, f"{type(e).__name__}: {e}".encode()
 
 
+def declared_past_the_limit(port: int, path: str) -> int:
+    """A stored blob's PUT declaring 4 GiB, past STORED_UPLOAD_LIMIT, of which 64 KiB are sent: the answer's status,
+    0 when none came within 15 s (a node that routes the body waits for all of it)."""
+    head = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=15.0) as s:
+        s.sendall(f"PUT {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\n"
+                  f"Content-Length: {1 << 32}\r\nConnection: close\r\n\r\n".encode())
+        try:
+            s.sendall(b"\0" * (64 << 10))
+            head = s.recv(64)
+        except OSError:
+            pass
+    return int(head[9:12]) if head.startswith(b"HTTP/1.1 ") and head[9:12].isdigit() else 0
+
+
 def test_blob(binary: str, root: Path) -> None:
-    nodes, _solo, cluster = cluster3(binary, root)
+    nodes, solo, cluster = cluster3(binary, root)
     try:
         create(nodes, cluster, nodes[0], "blobs", 5, 1)
         create(nodes, cluster, nodes[0], "blob1", 1, 1)
@@ -295,8 +313,16 @@ def test_blob(binary: str, root: Path) -> None:
                 st, got = blob_call(p.http, "GET", f"/{index}/{doc}")
                 check(st == 200 and hashlib.sha256(got).hexdigest() == digest,
                       f"{index}/{doc} at {p.name} reads back by value ({st}, {len(got)} bytes)")
-    finally:
+        # The streamed bound is the stored blob's, at the node the client sent it to: past it, every node answers
+        # solo's 413 at once, before it routes a byte.
+        want = declared_past_the_limit(solo.http, "/blobs/huge")
+        check(want == 413, f"solo answers a blob declared past the limit 413 ({want})")
         for p in nodes:
+            for index in ("blobs", "blob1"):
+                got = declared_past_the_limit(p.http, f"/{index}/huge")
+                check(got == want, f"{index}: {p.name} answers a blob declared past the limit as solo ({got} vs {want})")
+    finally:
+        for p in [*nodes, solo]:
             p.stop()
 
 

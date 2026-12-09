@@ -32,10 +32,14 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
   with no marker refuses to open. A drop rewrites it `dropped` before it moves `strata/`, and
   removes it once the rows and files are gone.
 - **Founding (step 3, rf 1).** `DatabasePool::found`: the root's record names the group, its
-  incarnation and this node as a voter (`IndexRecords::record_index` returns a `Founding` per
-  shard); a node-local index, a pool with no root, or a record naming another node gets a group of
-  this node's own (top bit set, never a placement id, member incarnation 1, cluster `XLOCAL`).
-  The group's id comes from the marker, never from the index's uuid.
+  incarnation and this node as a voter (a `Founding` per shard). A shard path (`.__N`) only reads
+  the record (`IndexRecords::read_index`): its index's create recorded it, so with none there it is
+  not created, never recorded as a one-shard index in its place. A plain path may record a
+  one-shard index (`record_index`). A path the placed record has no shard at (a plain path of a
+  sharded index, `.__N` past its shards) founds nothing. A node-local index, a pool with no root,
+  or a record that places nothing gets a group of this node's own (top bit set, never a placement
+  id, member incarnation 1, cluster `XLOCAL`). The group's id comes from the marker, never from
+  the index's uuid.
 - **Options (D4).** `shard_group_options`: the founder's voters, snapshots `{1, 1 MiB, 2}`, the
   log bound (16 MiB, 65,536 entries), consensus's default timing (its 60 s install flight) and
   quiescence on. A lone voter campaigns at its start.
@@ -212,7 +216,7 @@ replica to open, so a holder serves them.
 | holds a replica, a read | in place, no forward |
 | holds a replica, a write | `route_write`: the hinted (reachable) or first replica, itself asked in process |
 | holds no replica | `route_write` |
-| received it relayed | in place, never relayed again |
+| received it relayed | in place, never relayed again, nor placed: the relay's group must be a shard of the record here, else 503 |
 
 `LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
 `http::Request` marked relayed in its user data and runs `SearchService::handle` on an HTTP reactor (the
@@ -220,7 +224,14 @@ caller's when it is one, else the next in turn), capturing the status, content t
 the answer. A proposal refused at a replica that does not lead raises `NotLeader` (src/database/shard_group.h)
 with the leader its driver knows; the relay answers it as `not_leader` with that hint, and an ordinary request
 answers it as any busy refusal, 503 with Retry-After. A relayed request never reaches the router again, so no
-forward loop forms; `serve_forward_write`'s hop bound refuses anything past it.
+forward loop forms; `serve_forward_write`'s hop bound refuses anything past it. A relay names the group its sender
+placed (`relayed_shard`, src/server/search_views.cc): the serving node never places the index again, and a group
+its record lacks (a sender's stale record, an index deleted and created again) is refused 503 before anything
+opens, so a stale relay never creates an unrecorded index or answers from other shards.
+
+A follower's shard map caches records and placements (`placed_`); the root's changes, which reach it as it asks the
+leader, drop what they name. The leader hears no change of its own records, so it never caches them: it reads its
+records for every placement and route.
 
 In a cluster an index's endpoints are the root record's shards (`resolve_index_endpoints_impl`, src/manager.cc):
 `Server::shards` reads them from the shard map, cached, so a node that never saw the create resolves the same

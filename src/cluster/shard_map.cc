@@ -618,7 +618,8 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 				rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
 {
 	asio::post(home_, [this, index = std::move(index), shards, rf, nodes, local, deadline, done = std::move(done)]() mutable {
-		if (placed_.contains(index)) {
+		// placed_ is a follower's cache, kept by the root's changes; the leader hears none and reads its own records.
+		if (!leads() && placed_.contains(index)) {
 			done({Placement::Outcome::placed, {}});
 			return;
 		}

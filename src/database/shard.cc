@@ -681,23 +681,25 @@ ShardEndpoint::settle_merges(int flags)
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
 	auto turn_ = co_await take_turn(flags);
-	bool pending = false;
-	bool unsynced = false;
-	co_await index_chores().run(engine::ChoreClass::flush, [this, &pending, &unsynced] {
-		index_->check_in();   // publishes the merges that finished
-		unsynced = index_->merge_output_unsynced();
-		if (unsynced && !group_) {
-			index_->commit();   // nothing else is uncommitted: no revision (C25)
+	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
+	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
+	const auto settle = [this] {
+		if (index_->merge_output_unsynced() && (!group_ || group_->group.applied() <= group_->checkpointed.load(std::memory_order_acquire))) {
+			index_->commit();
 		}
-		pending = index_->merges_pending() != 0 || index_->merge_output_unsynced();
+		return index_->merges_pending() != 0 || index_->merge_output_unsynced();
+	};
+	bool pending = false;
+	bool owed = false;
+	co_await index_chores().run(engine::ChoreClass::flush, [&] {
+		index_->check_in();   // publishes the merges that finished
+		pending = settle();
+		owed = group_ && index_->merge_output_unsynced();
 	});
-	if (unsynced && group_) {
-		// Under an open group a bare commit would also commit entries a follower holds uncommitted: the merge's output
-		// syncs through the group's checkpoint, the ordered path.
+	if (owed) {
+		// Entries applied past the last checkpoint: the group's checkpoint publishes them, its commit the output too.
 		co_await checkpoint(*group_);
-		co_await index_chores().run(engine::ChoreClass::flush, [this, &pending] {
-			pending = index_->merges_pending() != 0 || index_->merge_output_unsynced();
-		});
+		co_await index_chores().run(engine::ChoreClass::flush, [&] { pending = settle(); });
 	}
 	co_return pending;
 }
