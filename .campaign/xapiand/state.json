@@ -10534,6 +10534,8 @@
     "analysis-bulk-append": {
       "accepted": {},
       "after": [],
+      "base": "d72eb656163572c0c3bb0f1deb7c745b81d00a26",
+      "branch": "quest/xapiand/analysis-bulk-append",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -10550,6 +10552,7 @@
         "docs/**",
         "bench/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/analysis-bulk-append",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -10557,9 +10560,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/analysis",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Tokenize into a caller's reused buffer, appending in bulk",
-      "updated": "2026-12-09T05:01:10"
+      "updated": "2026-12-09T05:03:49",
+      "worktree": "../analysis-wt/xapiand/analysis-bulk-append"
     },
     "architecture-book": {
       "accepted": {},
