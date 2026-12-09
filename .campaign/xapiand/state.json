@@ -13916,7 +13916,7 @@
             "src/cluster/search*",
             "src/cluster/fan_out.h",
             "src/cluster/write_route.*",
-            "src/cluster/node.cc",
+            "src/cluster/node.*",
             "src/cluster/server.*",
             "src/cluster/shard_map.cc",
             "src/more_like_this.*",
@@ -13924,7 +13924,8 @@
             "tests/cluster/CMakeLists.txt",
             "tests/test_pool.cc",
             "docs/mechanisms/distributed-search.md",
-            "docs/mechanisms/index-delete.md"
+            "docs/mechanisms/index-delete.md",
+            "docs/mechanisms/shard-groups.md"
           ],
           "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
         },
@@ -13972,7 +13973,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T02:21:34",
+      "updated": "2026-12-09T02:45:22",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
