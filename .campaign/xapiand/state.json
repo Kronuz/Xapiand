@@ -9798,6 +9798,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-753"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:02:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:02:33",
+      "by": "campaign",
+      "closed": "answered as memory-floor msg-1; its new contributor rewrites Blocked on when it merges master",
+      "id": "msg-755",
+      "settles": {
+        "todo": "fc14fcae"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor (its journal waits on the lead: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2; it asks: Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.; new): `campaign status memory-floor`, answer it (`campaign message memory-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
