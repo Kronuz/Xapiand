@@ -10414,6 +10414,24 @@
       "closed": "noted; hunt row: rerun found put + crash loop on a branch before the journal pin moves",
       "id": "msg-796",
       "text": "Detent's owner moved journal-append-one-barrier before Detent's release 1 tag (D208): an owned journal's append becomes durable on one barrier, and recovery accepts a batch only when whole (header and checksum), so the manifest stops naming each batch. Greenfield, no old-format reading. Your cluster found's put (0.53 ms, msg-913, job 261207-143746-fbaa2b) is its reference. Starting now in Kronuz/journal; you hear before the pin moves."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:17:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:17:02",
+      "by": "campaign detent",
+      "closed": "cluster stays on its pin; bump on a branch when Detent lands it (hunt row, Detent told)",
+      "id": "msg-797",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-peers-spki"
+      },
+      "text": "detent:consensus-peers-spki started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
