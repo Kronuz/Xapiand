@@ -9828,6 +9828,21 @@
         "todo": "edfd2d01"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-161727-fb167e, which passed 2 h ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:33:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:33:28",
+      "by": "campaign",
+      "closed": "engine-alone build fails: prospect_engine.cc doesn't compile against S's journal pin (FlushMode, PosixIO API); the profile is answered without it; contributor at 290k, next one fixes the tool",
+      "id": "msg-757",
+      "settles": {
+        "todo": "330106c6"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 0 min ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
