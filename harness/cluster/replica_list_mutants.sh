@@ -31,17 +31,17 @@ mutate() {   # FILE PERL-SUBSTITUTION GONE-TEXT (may span lines); a mutant may m
 }
 
 run() {   # TARGET CASE
-	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { grep -m5 -A3 "error:" "$root/.scratch/mutant.log"; tail -5 "$root/.scratch/mutant.log"; exit 126; }
 	mkdir -p .scratch/mutant && cd .scratch/mutant && "../../$build/bin/xapiand_$1" "$2"
 }
 
 run_ctest() {   # TARGET TEST: through ctest and its timeout, so a hang is ctest's failed test, not a job's deadline
-	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	cmake --build "$build" -j4 --target "xapiand_$1" >"$root/.scratch/mutant.log" 2>&1 || { grep -m5 -A3 "error:" "$root/.scratch/mutant.log"; tail -5 "$root/.scratch/mutant.log"; exit 126; }
 	ctest --test-dir "$build" -R "^$2\$" --output-on-failure --timeout 120
 }
 
 run_process() {   # CASE: test_cluster_process.py's case through ctest, so a failure is ctest's failed test
-	cmake --build "$build" -j4 --target xapiand >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+	cmake --build "$build" -j4 --target xapiand >"$root/.scratch/mutant.log" 2>&1 || { grep -m5 -A3 "error:" "$root/.scratch/mutant.log"; tail -5 "$root/.scratch/mutant.log"; exit 126; }
 	ctest --test-dir "$build" -R "^cluster_process_$1\$" --output-on-failure
 }
 
@@ -192,7 +192,7 @@ case $name in
 	s7-serves-saved)            # S7: the saved `removed` file seeds the retired set a directory answer serves
 		mutate src/cluster/membership_node.h 's/(\tstd::uint64_t admission = 0;\n)/$1\tstd::vector<NodeId> retired;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
 		mutate src/cluster/membership_node.cc 's/(is not host:port"\);\n\t\}\n)\}/$1\tretired_.insert(options_.retired.begin(), options_.retired.end());\n}/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
-		mutate src/cluster/node.cc 's/(\tremoved_\.insert\(removed\.begin\(\), removed\.end\(\)\);\n)/$1\tm.retired = removed;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		mutate src/cluster/node.cc 's/(\tm\.admission = admission_;\n)/$1\tm.retired.assign(removed_.begin(), removed_.end());\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
 		run_process saved_removed
 		;;
 	ready-point-once)           # the ready point per term: a write in a later term the replica leads skips the rerun
@@ -262,7 +262,7 @@ case $name in
 		;;
 	ready-read-once)            # the open's ready point reads once: a lone voter elected during the read skips it
 		mutate src/database/shard_group.cc 's/if \(after\.term == 0 \|\| read == reads\)/if (true)/' 'if (after.term == 0 || read == reads)'
-		cmake --build "$build" -j4 --target xapiand_test_pool >"$root/.scratch/mutant.log" 2>&1 || { tail -20 "$root/.scratch/mutant.log"; exit 126; }
+		cmake --build "$build" -j4 --target xapiand_test_pool >"$root/.scratch/mutant.log" 2>&1 || { grep -m5 -A3 "error:" "$root/.scratch/mutant.log"; tail -5 "$root/.scratch/mutant.log"; exit 126; }
 		harness/cluster/loaded.sh test_pool id_counter 10 4
 		;;
 	schemas-unmoved)            # growing from one: the first token opens the port without moving the schemas
