@@ -1,0 +1,395 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The indexing restructure's identity harness (docs/design/indexing-pipeline.md, "Proof per phase"). Each document
+// goes through a RESTORE's prepare (Schema::index, then the record as finish_prepared sets it) on a schema that
+// evolves as the rounds' does, and its engine document's bytes are digested: the whole serialization, its terms,
+// and its stored record. The digests are compared with golden ones captured from the walk at the branch base.
+//
+// The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
+// NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
+// into XAPIAND_IR_OUT when set.
+// XAPIAND_IR_BENCH=N times the prepare N rounds per corpus, in CPU-seconds per 1,000 documents.
+
+#include "test_harness.h"
+
+#include <time.h>
+
+#include <cinttypes>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "database/data.h"
+#include "database/handler.h"
+#include "database/schema.h"
+#include "database/utils.h"
+#include "engine/document.h"
+#include "engine/sync.h"
+#include "msgpack.h"
+#include "rapidjson/document.h"
+#include "reserved/fields.h"
+#include "reserved/schema.h"
+
+namespace {
+
+const std::filesystem::path tests_dir = std::filesystem::path(__FILE__).parent_path();
+
+// FNV-1a, 64 bits: a stable digest across platforms and runs.
+struct Fnv {
+	std::uint64_t h = 0xcbf29ce484222325ULL;
+	void add(std::string_view bytes) {
+		for (unsigned char c : bytes) {
+			h ^= c;
+			h *= 0x100000001b3ULL;
+		}
+	}
+	void add_u64(std::uint64_t v) {
+		char buf[8];
+		for (int i = 0; i < 8; ++i) { buf[i] = static_cast<char>(v >> (8 * i)); }
+		add(std::string_view(buf, 8));
+	}
+};
+
+std::string hex(std::uint64_t v) {
+	char buf[17];
+	std::snprintf(buf, sizeof buf, "%016" PRIx64, v);
+	return buf;
+}
+
+std::string getenv_str(const char* name) {
+	const char* v = std::getenv(name);
+	return v != nullptr ? std::string(v) : std::string();
+}
+
+double thread_cpu_s() {
+	timespec ts{};
+	::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+	return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
+}
+
+// One document's digests: the engine document's serialization, its terms (field, bytes, wdf, positions) in
+// arrival order, and its stored record. A prepare that throws digests its message.
+struct DocDigest {
+	std::uint64_t all = 0;
+	std::uint64_t terms = 0;
+	std::uint64_t data = 0;
+};
+
+// A RESTORE's prepare of one plain object, as handler.cc's prepare_plain and finish_prepared make it.
+std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, DatabaseHandler& placement, MsgPack body, std::size_t seq) {
+	MsgPack document_id;
+	if (auto it = body.find(ID_FIELD_NAME); it != body.end()) {
+		const auto& field = it.value();
+		if (!field.is_map()) {
+			document_id = field;
+		} else if (auto v = field.find(RESERVED_VALUE); v != field.end()) {
+			document_id = v.value();
+		}
+	}
+	if (auto it = body.find(RESERVED_OP_TYPE); it != body.end()) {
+		body.erase(it);
+	}
+	Data data;
+	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, seq));
+	auto& doc = std::get<1>(prepared);
+	data.set_obj(std::get<2>(prepared), false);
+	data.flush();
+	auto serialized = data.serialize();
+	if (!serialized.empty()) {
+		doc.set_data(serialized);
+	}
+	return prepared;
+}
+
+DocDigest digest(const engine::Document& doc) {
+	DocDigest d;
+	Fnv all;
+	all.add(doc.serialize());
+	d.all = all.h;
+	Fnv terms;
+	doc.terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
+		terms.add_u64(field.size());
+		terms.add(field);
+		terms.add_u64(term.size());
+		terms.add(term);
+		terms.add_u64(wdf);
+		terms.add_u64(positions.size());
+		for (auto p : positions) { terms.add_u64(p); }
+	});
+	d.terms = terms.h;
+	Fnv data;
+	data.add(doc.get_data());
+	d.data = data.h;
+	return d;
+}
+
+// Indexes documents in input order on a schema that evolves as a RESTORE's rounds make it: one Schema per snapshot,
+// replaced by the snapshot an object's change leaves.
+class Indexer {
+public:
+	explicit Indexer(const MsgPack* explicit_schema) {
+		snapshot_ = Schema::get_initial_schema();
+		if (explicit_schema != nullptr) {
+			Schema writer(snapshot_, nullptr, "");
+			writer.write(*explicit_schema);
+			if (auto changed = writer.get_modified_schema()) {
+				snapshot_ = changed;
+			}
+		}
+		schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
+	}
+
+	DocDigest index(const MsgPack& body) {
+		DocDigest d;
+		try {
+			auto prepared = prepare(*schema_, placement_, body, ++seq_);
+			d = digest(std::get<1>(prepared));
+			Fnv key;
+			key.add(std::get<0>(prepared));
+			d.all ^= key.h;
+		} catch (const std::exception& exc) {
+			Fnv err;
+			err.add("error: ");
+			err.add(exc.what());
+			d.all = d.terms = d.data = err.h;
+			++errors;
+		}
+		if (auto changed = schema_->get_modified_schema()) {
+			snapshot_ = changed;
+			++changes;
+			schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
+		}
+		return d;
+	}
+
+	std::size_t errors = 0;
+	std::size_t changes = 0;
+
+private:
+	std::shared_ptr<const MsgPack> snapshot_;
+	std::unique_ptr<Schema> schema_;
+	DatabaseHandler placement_;
+	std::size_t seq_ = 0;
+};
+
+MsgPack parse_json(std::string_view line) {
+	rapidjson::Document rdoc;
+	json_load(rdoc, line);
+	return MsgPack(rdoc);
+}
+
+// A corpus: its NDJSON lines, the index's explicit schema (as the closing harness's systems.py writes it), and how
+// each line names its id.
+struct Corpus {
+	std::string name;
+	std::string path;
+	MsgPack schema;
+	bool has_schema = true;
+	std::string id_field;   // the line's key whose string is `_id` (C-wiki); empty: a UUID per line (C-logs)
+};
+
+Corpus logs_corpus(std::string path) {
+	return Corpus{"logs", std::move(path), MsgPack({
+		{"@timestamp", MsgPack({{"_type", "date"}})},
+		{"clientip", MsgPack({{"_type", "keyword"}})},
+		{"request", MsgPack({{"_type", "text"}})},
+		{"status", MsgPack({{"_type", "integer"}})},
+		{"size", MsgPack({{"_type", "integer"}})},
+		{"stream", MsgPack({{"_type", "keyword"}})},
+		{"seq", MsgPack({{"_type", "integer"}})},
+	}), true, ""};
+}
+
+Corpus wiki_corpus(std::string path) {
+	return Corpus{"wiki", std::move(path), MsgPack({
+		{"text", MsgPack({{"_type", "text"}})},
+		{"sort_field", MsgPack({{"_type", "integer"}})},
+		{"id", MsgPack({{"_type", "keyword"}, {"_index", "none"}})},
+	}), true, "id"};
+}
+
+// The documents of a corpus, each with its `_id` set last as the harness's bulk sets it.
+std::vector<MsgPack> load_documents(const Corpus& corpus, Fnv& input) {
+	std::vector<MsgPack> docs;
+	std::ifstream in(corpus.path);
+	std::string line;
+	std::size_t n = 0;
+	while (std::getline(in, line)) {
+		if (line.empty()) { continue; }
+		input.add(line);
+		input.add("\n");
+		auto obj = parse_json(line);
+		++n;
+		if (!corpus.id_field.empty()) {
+			auto it = obj.find(corpus.id_field);
+			if (it != obj.end()) {
+				obj[ID_FIELD_NAME] = it.value().is_string() ? it.value().str() : it.value().to_string();
+			}
+		} else if (corpus.name != "edges") {
+			char uuid[40];
+			std::snprintf(uuid, sizeof uuid, "00000000-0000-4000-8000-%012zu", n);
+			obj[ID_FIELD_NAME] = std::string(uuid);
+		}
+		docs.push_back(std::move(obj));
+	}
+	return docs;
+}
+
+// The golden file of a corpus: a header naming the input's digest and documents, then one line per chunk (or per
+// document for the edges) with its documents' digests folded.
+struct Golden {
+	std::string input;
+	std::size_t docs = 0;
+	std::vector<std::string> lines;
+};
+
+std::filesystem::path golden_path(const std::string& name) {
+	return tests_dir / ("test_indexing_restructure_" + name + ".golden");
+}
+
+Golden read_golden(const std::string& name) {
+	Golden g;
+	std::ifstream in(golden_path(name));
+	std::string line;
+	while (std::getline(in, line)) {
+		if (line.rfind("# input ", 0) == 0) {
+			char input[64] = {};
+			std::size_t docs = 0;
+			if (std::sscanf(line.c_str(), "# input %63s docs %zu", input, &docs) == 2) {
+				g.input = input;
+				g.docs = docs;
+			}
+		} else if (!line.empty() && line[0] != '#') {
+			g.lines.push_back(line);
+		}
+	}
+	return g;
+}
+
+// Indexes a corpus and compares (or records) its digests, chunk by chunk.
+void run_corpus(const Corpus& corpus, std::size_t chunk) {
+	Fnv input;
+	auto docs = load_documents(corpus, input);
+	Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
+	std::vector<std::string> lines;
+	Fnv all, terms, data;
+	std::size_t in_chunk = 0;
+	auto flush = [&](std::size_t end) {
+		lines.push_back(std::to_string(end) + " " + hex(all.h) + " " + hex(terms.h) + " " + hex(data.h));
+		all = Fnv(); terms = Fnv(); data = Fnv();
+		in_chunk = 0;
+	};
+	for (std::size_t i = 0; i < docs.size(); ++i) {
+		const auto d = indexer.index(docs[i]);
+		all.add_u64(d.all);
+		terms.add_u64(d.terms);
+		data.add_u64(d.data);
+		if (++in_chunk == chunk) {
+			flush(i + 1);
+		}
+	}
+	if (in_chunk != 0) {
+		flush(docs.size());
+	}
+	std::printf("%s: %zu documents, %zu schema changes, %zu errors, input %s\n", corpus.name.c_str(), docs.size(),
+		indexer.changes, indexer.errors, hex(input.h).c_str());
+
+	if (getenv_str("XAPIAND_IR_RECORD") == "1") {
+		const auto out_dir = getenv_str("XAPIAND_IR_OUT");
+		const auto path = out_dir.empty() ? golden_path(corpus.name) : std::filesystem::path(out_dir) / golden_path(corpus.name).filename();
+		std::ofstream out(path);
+		out << "# " << corpus.name << ": digests of each " << (chunk == 1 ? "document" : std::to_string(chunk) + " documents")
+		    << " (end, all, terms, stored record), from tests/test_indexing_restructure.cc\n";
+		out << "# input " << hex(input.h) << " docs " << docs.size() << "\n";
+		for (const auto& l : lines) { out << l << "\n"; }
+		std::printf("%s: recorded %s\n", corpus.name.c_str(), path.c_str());
+		return;
+	}
+
+	const auto golden = read_golden(corpus.name);
+	REQUIRE_EQ(golden.input, hex(input.h));
+	REQUIRE_EQ(golden.docs, docs.size());
+	CHECK_EQ(golden.lines.size(), lines.size());
+	std::size_t differ = 0;
+	for (std::size_t i = 0; i < std::min(golden.lines.size(), lines.size()); ++i) {
+		if (golden.lines[i] != lines[i]) {
+			if (++differ <= 5) {
+				std::fprintf(stderr, "  %s: chunk %zu differs: golden '%s', now '%s'\n", corpus.name.c_str(), i,
+					golden.lines[i].c_str(), lines[i].c_str());
+			}
+		}
+	}
+	if (differ != 0) {
+		std::fprintf(stderr, "  %s: %zu of %zu chunks differ\n", corpus.name.c_str(), differ, lines.size());
+	}
+	CHECK_EQ(differ, 0u);
+}
+
+// Times the prepare of every document of a corpus, `rounds` times, each round on a fresh schema history.
+void bench_corpus(const Corpus& corpus, int rounds) {
+	Fnv input;
+	const auto docs = load_documents(corpus, input);
+	for (int r = 1; r <= rounds; ++r) {
+		Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
+		const auto t0 = thread_cpu_s();
+		for (const auto& doc : docs) {
+			(void)indexer.index(doc);
+		}
+		const auto cpu = thread_cpu_s() - t0;
+		std::printf("bench %s round %d: %zu documents, %.4f CPU-s, %.5f CPU-s/1k\n", corpus.name.c_str(), r,
+			docs.size(), cpu, cpu * 1000.0 / static_cast<double>(docs.size()));
+	}
+}
+
+void test_edges() {
+	Corpus edges{"edges", (tests_dir / "test_indexing_restructure_edges.ndjson").string(), MsgPack(), false, ""};
+	run_corpus(edges, 1);
+}
+
+void test_corpora() {
+	const auto logs = getenv_str("XAPIAND_IR_LOGS");
+	const auto wiki = getenv_str("XAPIAND_IR_WIKI");
+	if (logs.empty() || wiki.empty()) {
+		std::printf("SKIP corpora: XAPIAND_IR_LOGS and XAPIAND_IR_WIKI are not set\n");
+		CHECK(getenv_str("XAPIAND_IR_REQUIRE") != "1");
+		return;
+	}
+	const auto bench = std::atoi(getenv_str("XAPIAND_IR_BENCH").c_str());
+	if (bench > 0) {
+		bench_corpus(logs_corpus(logs), bench);
+		bench_corpus(wiki_corpus(wiki), bench);
+		return;
+	}
+	run_corpus(logs_corpus(logs), 1000);
+	run_corpus(wiki_corpus(wiki), 1000);
+}
+
+}  // namespace
+
+TEST_MAIN(test_edges, test_corpora)
