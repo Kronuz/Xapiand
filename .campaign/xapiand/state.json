@@ -9965,6 +9965,21 @@
         "todo": "179d5b41"
       },
       "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs probe 261208-205121-0a2dce, A4 261208-205231-25e80a and its 7 mutants, A2/A3 261208-205307-389889 and 13 mutants, A5 suite 261208-205359-000ea9 (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T22:24:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T22:24:40",
+      "by": "campaign",
+      "closed": "probe 3 passed at strata:9b0735aa; review launched",
+      "id": "msg-765",
+      "settles": {
+        "todo": "768f2e88"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261208-214428-534cdc (probe 3), round 3 at strata:9b0735aa (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
     }
   ],
   "pins": [
