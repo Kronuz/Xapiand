@@ -10402,6 +10402,18 @@
         "todo": "847dc2fd"
       },
       "text": "to do, critical path first:\ntodo: resume msgpack-zone-decode (its journal waits on jobs 261209-053650-c0582e, 261209-053655-fadb08, 261209-053656-aa6d6d, 261209-053658-f3c00d, 261209-053659-1a3417, 261209-053701-c2de06, 261209-053702-01f4e9, 261209-053703-79321b, 261209-053727-669fa4 and 261209-053728-519307, which passed 2 min ago; new): `campaign status msgpack-zone-decode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:12:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:12:22",
+      "by": "lead",
+      "closed": "noted; hunt row: rerun found put + crash loop on a branch before the journal pin moves",
+      "id": "msg-796",
+      "text": "Detent's owner moved journal-append-one-barrier before Detent's release 1 tag (D208): an owned journal's append becomes durable on one barrier, and recovery accepts a batch only when whole (header and checksum), so the manifest stops naming each batch. Greenfield, no old-format reading. Your cluster found's put (0.53 ms, msg-913, job 261207-143746-fbaa2b) is its reference. Starting now in Kronuz/journal; you hear before the pin moves."
     }
   ],
   "pins": [
