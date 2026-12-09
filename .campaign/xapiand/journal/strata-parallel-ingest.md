@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: compile round 2 (strata:6650e43a); waiting on job 261209-064202-5db0c2
+State: compile round 3 (strata:d6fb6b4f); waiting on job 261209-071237-15b358
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,9 +22,11 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
-1. Job 261209-064202-5db0c2 (compile round 2 at strata:6650e43a, every error with -k 0; targeted
-   ctest incl. parallel_ingest, digest_streams and ingest_identity vs strata:4fdfaa23): fix what
-   it shows. Round 1 (261209-061235-0b681a, strata:997a682a) failed to compile: const lane pin,
+1. Job 261209-071237-15b358 (compile round 3 at strata:d6fb6b4f: the six targets that
+   instantiate the changed headers, -k 0; their tests, group_refound_builds_rule-table, and
+   ingest_identity and digest_streams vs strata:4fdfaa23): fix what it shows; then the full
+   ctest (round 2's full build, 261209-064202-5db0c2, ran 25 of 265 steps in 8 minutes on the busy
+   host and was cancelled for the targeted one). Round 1 (261209-061235-0b681a, strata:997a682a) failed to compile: const lane pin,
    apply_pending's freeze number in index_merge.hh; fixed at strata:6650e43a with the two tests
    that reached install_flushed. Never commit strata code while a job is queued uncited.
 2. Once green: one `--fails-without` job per mutant (rule1-off, deferred-dropped,
@@ -49,7 +51,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | pending: job 261209-064202-5db0c2 (compile, targeted ctest, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:6650e43a |
+| A2 | pending: job 261209-071237-15b358 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:d6fb6b4f |
 | A3 | not started (phase 3) |
 | A4 | not started (phase 2) |
 | A5 | not started (phase 4) |
@@ -92,6 +94,18 @@ C-logs, 19k -> 40k on C-wiki (arithmetic on the profile; A5 measures). Next JC l
 Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
+
+- N4 implemented in phase 2 (strata:2d392d71): each build job carries its buffer's storage
+  reservation, released at its install; without it a group that rotates between checkpoints
+  holds every reservation until the next commit (the group tests run with a storage budget).
+  Test: parallel_ingest_test `storage_reservation`; mutant `reservation-kept`.
+- The group notifier's handle is a shared_ptr the group keeps (strata:2d392d71): a group whose
+  index closed first (borrowed::close_index) clears it without touching the index.
+- The group tests take the new path under STRATA_GROUP_BUILDS=1 (strata:d6fb6b4f): a held-builds
+  executor (writer claims every build) and a 2 KiB buffer share; ctest runs rule-table, held-cut,
+  checkpoint-cut, close-cut, running-cut and release-cut that way.
+- Observed, not changed: `rotate()` no longer publishes or runs `maybe_merge()` as `refresh()` did
+  at each flush_owed; merges publish and start at checkpoints (rule 7). For the correctness review.
 
 - Builds get their own executor group per index, flush class, `per_group` wide (one under
   Xapiand), not the merges' group: by arithmetic the shared lane would cap at 61k / 24k, below JC.
