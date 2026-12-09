@@ -10293,6 +10293,21 @@
         "todo": "d6dd8c13"
       },
       "text": "to do, critical path first:\ntodo: start analysis-bulk-append (launchable; new): `campaign start analysis-bulk-append`, or park it with a reason\ntodo: start msgpack-zone-decode (launchable; new): `campaign start msgpack-zone-decode`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:13:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:13:11",
+      "by": "campaign",
+      "closed": "task merged by hand at 7b3ccdd1b; task record closed",
+      "id": "msg-790",
+      "settles": {
+        "todo": "4e917774"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its jobs ended: waiting on jobs 261209-043229-9238d0 261209-043230-aaef19 261209-043231-994a3b 261209-043232-618dff 261209-043234-28de18 261209-043235-ece945 261209-043236-4f86af 261209-043237-302dc1 261209-043239-dc10a6 261209-043240-72f33a 261209-043241-0d097f 261209-043242-84fcad 261209-043243-3a1130 261209-043245-d8e9f5 (round 5's evidence round at Xapiand:b06e58892); new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
