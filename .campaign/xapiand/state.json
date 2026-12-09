@@ -9777,6 +9777,222 @@
         "todo": "54a220ed"
       },
       "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T17:57:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T17:57:33",
+      "by": "campaign",
+      "closed": "answered memory-floor: widened at 6e8c8db69, Outcome restated",
+      "id": "msg-754",
+      "settles": {
+        "todo": "5dc6f1ad"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor (its journal waits on the lead: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2; it asks: Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.; new): `campaign status memory-floor`, answer it (`campaign message memory-floor TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-08T17:57:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-753"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:02:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:02:33",
+      "by": "campaign",
+      "closed": "answered as memory-floor msg-1; its new contributor rewrites Blocked on when it merges master",
+      "id": "msg-755",
+      "settles": {
+        "todo": "fc14fcae"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor (its journal waits on the lead: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2; it asks: Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.; new): `campaign status memory-floor`, answer it (`campaign message memory-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:28:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:28:22",
+      "by": "campaign",
+      "closed": "resumed speed-floor's contributor on its finished indexing-profile jobs",
+      "id": "msg-756",
+      "settles": {
+        "todo": "edfd2d01"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-161727-fb167e, which passed 2 h ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:33:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:33:28",
+      "by": "campaign",
+      "closed": "engine-alone build fails: prospect_engine.cc doesn't compile against S's journal pin (FlushMode, PosixIO API); the profile is answered without it; contributor at 290k, next one fixes the tool",
+      "id": "msg-757",
+      "settles": {
+        "todo": "330106c6"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 0 min ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T19:37:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T19:37:30",
+      "by": "campaign",
+      "closed": "speed-floor parked until cluster; engine-alone tool fails to build against the journal pin",
+      "id": "msg-758",
+      "settles": {
+        "todo": "85c1f3a4"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 63 min ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-08T19:37:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-758"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T19:43:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T19:43:26",
+      "by": "campaign",
+      "closed": "query-floor's A2 landed early; parked until cluster for A1",
+      "id": "msg-759",
+      "settles": {
+        "todo": "242ec2bd"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor (its journal waits on jobs 261208-190748-0a3188 and 261208-190800-b62a87, which passed 11 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:21:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:21:28",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-750",
+      "items": {
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "query-floor": "frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor",
+        "strata-leave-rows": "strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "drop-open-verify",
+          "format-freeze",
+          "query-floor",
+          "strata-leave-rows"
+        ]
+      },
+      "text": "set query-floor: unlocks frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T20:36:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T20:36:41",
+      "by": "campaign",
+      "closed": "a contributor is merging strata main, fixing CI and A4 first; review launches when State is ready for review at the merged head",
+      "id": "msg-761",
+      "settles": {
+        "todo": "c722d694"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence; then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T20:53:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T20:53:22",
+      "by": "campaign",
+      "closed": "journal's 'ready for review' predates the A4 widening; its contributor is building A4 now, review after",
+      "id": "msg-762",
+      "settles": {
+        "todo": "edf5852b"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says ready for review; then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T21:24:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T21:24:49",
+      "by": "campaign",
+      "closed": "memory-floor resumed on its rerun chain (261208-1826xx); its contributor updates the journal's job ids",
+      "id": "msg-763",
+      "settles": {
+        "todo": "cb3af488"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261208-180126-e9d38d, 261208-180143-05319b, 261208-180149-fba765, 261208-180151-7dbc9d, 261208-180314-0d16e1, 261208-180315-a260c0 and 261208-180317-5b1814, which ended (failed, skipped) 3 h ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T21:35:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T21:35:34",
+      "by": "campaign",
+      "closed": "A4 probe failed (membership at a drop: learner never settles); contributor fixing; review after the resubmitted round passes",
+      "id": "msg-764",
+      "settles": {
+        "todo": "179d5b41"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs probe 261208-205121-0a2dce, A4 261208-205231-25e80a and its 7 mutants, A2/A3 261208-205307-389889 and 13 mutants, A5 suite 261208-205359-000ea9 (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T22:24:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T22:24:40",
+      "by": "campaign",
+      "closed": "probe 3 passed at strata:9b0735aa; review launched",
+      "id": "msg-765",
+      "settles": {
+        "todo": "768f2e88"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261208-214428-534cdc (probe 3), round 3 at strata:9b0735aa (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T22:39:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T22:39:16",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's (dotfiles submodule after CI); the lead never runs install.sh",
+      "id": "msg-766",
+      "notice": "skill landed f23c0ad5930b7c668a27e65088729ebe5dfa32ed",
+      "text": "campaign skill: 37 commits landed on agent-campaign's main, not installed here yet: agent-campaign:1a761fa Cancel a quest's queued jobs nobody can use any more; agent-campaign:69546e1 Document superseded cancels; update the old supersede tests; agent-campaign:46861e6 Add the A4 replay of superseded cancels; agent-campaign:358cfc3 Name the superseded cancels in jobcmds' docstring and the layout; agent-campaign:49a9100 Fix the superseded tests' fixtures; agent-campaign:2427396 Replay: judge each job once per head and landed state; agent-campaign:605814a Landing test: submit at main once the quest's branch is gone; agent-campaign:a31f681 Replay: tell a later citation from evidence today's rules count; agent-campaign:21739fe Record the A4 replay: 27 of the 38 hand cancels, none counted; agent-campaign:b34cfb5 Superseded: judge from submission, re-read askers, fail closed; agent-campaign:0f77669 Document the review fixes in the superseded lifecycle; agent-campaign:23ce4a1 Superseded: fence retire's claim; handed waits for the verdict; agent-campaign:27821d0 Test: name the asker by its quest, as the campaign's ident is a path; agent-campaign:cb217c2 Superseded: a retire's claim beats like a runner's; agent-campaign:3f8009d Superseded: fence retire's check and write with the reaper's lock; and 22 more (git log 2db5482218e4..f23c0ad5930b)"
     }
   ],
   "pins": [
@@ -29586,6 +29802,20 @@
       ],
       "landed": [],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-08T17:57:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-08T17:57:37",
+          "by": "lead",
+          "closed": "acted on: A2's document fixes measured and evidenced",
+          "id": "msg-1",
+          "text": "Lead: widened to src/engine/strata/document.* and src/engine/document.* (Xapiand:6e8c8db69); handler.cc and search_views.cc follow once cluster lands. Outcome restated to the whole-load baseline (S/X 1.05-1.08 logs, 1.32-1.44 wiki). A fresh contributor runs A2's document fixes."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -29593,7 +29823,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T17:54:43",
+      "updated": "2026-12-08T22:48:15",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
@@ -36975,16 +37205,48 @@
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-08T19:38:35",
+          "ci": {
+            "commit": "07c901e38dd2554313c1ce67df9e6a75511cbcfd",
+            "runs": [
+              48218559488
+            ]
+          },
+          "commit": "c9fde0e36c543eb8bf11862dd3ae4b006585909c",
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "07c901e38dd2554313c1ce67df9e6a75511cbcfd",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-191430-3a9529",
+              "level": "light",
+              "seconds": 1032.4,
+              "state": "done",
+              "what": "query-floor check build-test at 07c901e38dd2"
+            }
+          ],
+          "final": false,
+          "from": "370d782e104e7633f80c87dea2d66daf018744e9",
+          "reason": "A2 range-source change measured (7-24% less p50 time, 5 strict rounds), identity job 261208-190748-0a3188 and mutant 261208-190800-b62a87; May land early allows each change with its identity test",
+          "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "A2 landed early (c9fde0e36); A1 (counts without scores) changes src/engine/strata/search.cc, cluster's until it lands",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:21:36",
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-08T19:43:30",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
@@ -40782,11 +41044,15 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "indexing profile written (Xapiand:dd7f6662e); engine-alone waits for prospect_engine to build against the current journal pin (FlushMode, PosixIO); gate run at the release candidate (D198)",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-08T16:04:33",
+      "until": [
+        "cluster"
+      ],
+      "updated": "2026-12-08T19:37:36",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
@@ -45147,7 +45413,70 @@
       "worktree": "../strata-wt/xapiand/strata-journal-pin"
     },
     "strata-leave-rows": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-08T22:44:09",
+          "base": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "blobs": {
+            "docs/design/leave-rows.md": "100644:6861976adb0ff22ab587e7434d453593cc729287",
+            "docs/mechanisms/leave-rows.md": "100644:06f43e4718812f053306528101bc1166908ac0cc",
+            "docs/mechanisms/placement-root.md": "100644:7e3513e9993e14d968d119e48f8a5a18257bd5b8",
+            "docs/mechanisms/replication-group.md": "100644:96de7e31d29beaa3e0bc5b9c2c0f9715c024c483",
+            "include/strata/group/bundle.hh": "100644:73983bf3f45b8af7da93f9552befef503497497e",
+            "include/strata/group/group.hh": "100644:4b673aacd98318ba43d03664d7dbafac6a00b244",
+            "include/strata/placement/records.hh": "100644:1aa6d167ba1422763fcd784bcf8dc0a9c7a0202d",
+            "include/strata/placement/root.hh": "100644:3ec69cc496d82f6273a8c230dc00e08bc907be74",
+            "test/group/mutants.py": "100644:2e5abe847d0e35e1d316cdbc3bdc7dcb5f1f48f8",
+            "test/group/refound_test.cc": "100644:424a2c518437d93aaedfae7e69c5e0868f691385",
+            "test/group/voters_test.cc": "100644:77649aeef9f9541ce47b2ba9306ce1928b2fd703",
+            "test/placement/leave_rows_bench.cc": "100644:108e7dfd89ebfe0d85b1a1cafcd872e3bf1f2453",
+            "test/placement/leave_rows_test.cc": "100644:57b5386852d10a3fa176bfbcf5df6f884bd2dfd1",
+            "test/placement/repair_group_test.cc": "100644:701c5844d01fbbff4c9b1b78d9ea7b67f6cb2e66",
+            "test/placement/repair_plan_test.cc": "100644:790e77578576213a593969959d4a8070a2df7532",
+            "test/placement/root.cmake": "100644:64c108761958dac49d60eba92989ce799208d9ca",
+            "test/placement/root_corpus/command-erase-leave": "100644:ddf3ae4d316f39b88843e6edfbfba83f9fc5edf5",
+            "test/placement/root_corpus/leave": "100644:1ccb8b0b95261ec18b7779c50f47636cb67d9422",
+            "test/placement/root_fuzz.cc": "100644:4ef401b5d06d2b042cec742ee595d630b5da5b9b",
+            "test/placement/root_group_test.cc": "100644:e3e9847b8fcc8b0e5c20707f2026bf17315de34f",
+            "test/placement/root_mutants.py": "100755:e75b5876b829efdf9e70611af744004ddce9094b",
+            "test/placement/root_records_test.cc": "100644:8c9e394545a72e787916ff470298ce01da2c26bc",
+            "test/placement/root_world.hh": "100644:2bb265a0e7399b841fc1a82fafed1170e64def4f"
+          },
+          "by": "review",
+          "commit": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+          "criteria": "66fe7331d0c6d169",
+          "diffs": {
+            "": "66cb0b6f1efe7987",
+            "docs/design/leave-rows.md": "b6427ec0bdb709a8",
+            "docs/mechanisms/leave-rows.md": "877c9884a999a4ad",
+            "docs/mechanisms/placement-root.md": "6732e09919f70b49",
+            "docs/mechanisms/replication-group.md": "5518cdbdb1dcc1a0",
+            "include/strata/group/bundle.hh": "211856c4b079e992",
+            "include/strata/group/group.hh": "11aaa4587182acad",
+            "include/strata/placement/records.hh": "eaa0e4a4fad103b8",
+            "include/strata/placement/root.hh": "8e216a9442aacc1d",
+            "test/group/mutants.py": "10b54e84f73dadf0",
+            "test/group/refound_test.cc": "f9275c4a827433f2",
+            "test/group/voters_test.cc": "d4c16d0f94c29493",
+            "test/placement/leave_rows_bench.cc": "0ec7313f1611cf27",
+            "test/placement/leave_rows_test.cc": "9869b449b70ec573",
+            "test/placement/repair_group_test.cc": "827a60d238d8b7fb",
+            "test/placement/repair_plan_test.cc": "187bab5c69f2dddd",
+            "test/placement/root.cmake": "575c9c09853f891e",
+            "test/placement/root_corpus/leave": "b7353785aa26b8f2",
+            "test/placement/root_fuzz.cc": "5798658995656ca8",
+            "test/placement/root_group_test.cc": "7e861bef952e886b",
+            "test/placement/root_mutants.py": "7df10d0607c7a28e",
+            "test/placement/root_records_test.cc": "1eaef873789dbda1",
+            "test/placement/root_world.hh": "8d0f1f668011e045"
+          },
+          "findings": {},
+          "note": "",
+          "review": "049d2eccdae50d8004fb3b16f3ddba6e98b57949",
+          "reviewed": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-index-attributes"
       ],
@@ -45167,7 +45496,11 @@
         "test/placement/**",
         "docs/design/leave-rows.md",
         "docs/mechanisms/leave-rows.md",
-        "docs/mechanisms/placement-root.md"
+        "docs/mechanisms/placement-root.md",
+        "include/strata/group/group.hh",
+        "include/strata/group/bundle.hh",
+        "test/group/**",
+        "docs/mechanisms/replication-group.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
       "landed": [],
@@ -45179,16 +45512,12 @@
       "provides": [
         "strata:leave-rows"
       ],
-      "reason": "T2b needs group.hh, which strata-refound-build changes on its branch; one writer: refound-build lands first, then T2b; strata-close-join-now follows T2b",
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "blocked",
+      "status": "review",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "until": [
-        "strata-refound-build"
-      ],
-      "updated": "2026-12-08T04:29:29",
+      "updated": "2026-12-08T22:44:09",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
@@ -45655,7 +45984,54 @@
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strata-refound-build": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-08T19:52:19",
+          "base": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "blobs": {
+            "CMakeLists.txt": "100644:978d5a97ab6187d66e873761408d01ef46a936df",
+            "bench/refound/refound_cost.cc": "100644:80228500f360ba07aac94ab1a53406717cca1b9d",
+            "bench/refound/vm.sh": "100755:a20ac2724c269000a85174ea5d28d9f46901e855",
+            "docs/design/refound.md": "100644:df6306282300b237f02da98e7c279e5bd363ad5e",
+            "docs/design/refound/refound_model.py": "100644:a16407202b431e1c724ce5e46d9a00f9e3bdf71f",
+            "docs/design/refound/switch_crash_model.py": "100644:04bd320cedf3039c9f2d8e5a1752c704bc992585",
+            "docs/mechanisms/refound.md": "100644:c3a615acb0e6be0ef0a3bfea3146bfa276e0ed1e",
+            "include/strata/group/group.hh": "100644:3f64c6bac4fe7ba3b08e3dc63327c5fd91f255a0",
+            "include/strata/group/refound.hh": "100644:0f24be45c3ede55c043fd125a2d94ce4e975c518",
+            "include/strata/group/refound_marker.hh": "100644:c55615bcef98207728866301f71ba22c933935a8",
+            "test/group/group_close_mode_test.cc": "100644:40188368f4a480121b2f2a91df2c706803546319",
+            "test/group/host_io.hh": "100644:98b1a4d6b85e9144a6641bae66ace5e8b6e485f8",
+            "test/group/refound_mutants.py": "100755:c5e620012ddbff2010e7e19d46333dbf7cb67248",
+            "test/group/refound_test.cc": "100644:ac5e3831e4dfaaf11cdebb1557041328d9fc06cf",
+            "test/group/world.hh": "100644:66cce1abae4d7bcec164ce4cd5cde3a880aa9237"
+          },
+          "by": "review",
+          "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "criteria": "285a3c95d71fe457",
+          "diffs": {
+            "CMakeLists.txt": "de29bf51f8eeaaf0",
+            "bench/refound/refound_cost.cc": "ec61d3a48ac4e158",
+            "bench/refound/vm.sh": "1e82d6be367b8a48",
+            "docs/design/refound.md": "b61a82749604dfdf",
+            "docs/design/refound/refound_model.py": "531d2f80fc52ed8a",
+            "docs/design/refound/switch_crash_model.py": "be6055316c2a00b2",
+            "docs/mechanisms/refound.md": "23ed975bf4a72eb9",
+            "include/strata/group/group.hh": "2b3b24d5bb8558e0",
+            "include/strata/group/refound.hh": "6ce58bf9372e72b4",
+            "include/strata/group/refound_marker.hh": "51bf3ee8e86e0e8a",
+            "test/group/group_close_mode_test.cc": "ce0c91626feff4ca",
+            "test/group/host_io.hh": "d07ef1def0d4c5c7",
+            "test/group/refound_mutants.py": "40be06a24c8ade49",
+            "test/group/refound_test.cc": "39d6b4f832b044be",
+            "test/group/world.hh": "a3c05fe60718b718"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a1bbbfca1fc0c4bd36dbbf2bc8e371ab7a599bbf",
+          "reviewed": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "detent:journal-record-order"
       ],
@@ -45697,7 +46073,7 @@
         "test/**",
         "bench/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-refound-build",
+      "journal": "",
       "landed": [
         {
           "at": "2026-12-07T06:32:46",
@@ -45737,10 +46113,95 @@
           "from": "1d7265f614c3690a3714495028c168484809941e",
           "reason": "May land early: the pin commit (consensus f6bc278, journal a2f10bf, task 477a7d3, completion 9ca83cc, faultlab 0d1d33d, flush_device forwarded), main merged; gate 261207-054855-d57424, CI 47834676665 green",
           "tested": "73b803e13ef6cd3cd8d16a893570eb18a0161744"
+        },
+        {
+          "at": "2026-12-08T20:26:45",
+          "ci": {
+            "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+            "runs": [
+              48155750220
+            ]
+          },
+          "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "criteria": {
+            "A1": "261208-123753-6e9440, 261208-144113-54dd15, 261208-144115-cb0c49; fails without: 261208-134036-9f2600, 261208-134036-a335f7, 261208-134037-0d838f, 261208-134037-9dc7ee, 261208-134037-651945, 261208-134037-450b79, 261208-134038-52c8e9, 261208-134038-db77cc, 261208-134038-46dc71, 261208-134038-86c5c0",
+            "A2": "261208-195232-95bc9c, 261208-144128-fb6119; fails without: 261208-134039-88721b",
+            "A3": "261208-195232-95bc9c; fails without: 261208-134039-6ea9ff, 261208-134039-c0fa48",
+            "A4": "261208-195232-95bc9c; fails without: 261208-134040-9c7a95, 261208-134040-c7ccc8",
+            "A5": "261208-195309-71ded1, 261208-195311-402304, 261208-195320-269ab9, 261208-195322-158fa5, 261208-195325-98aff5",
+            "A6": "docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221, strata:219acadb)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-123753-6e9440",
+              "level": "light",
+              "seconds": 293.5,
+              "state": "done",
+              "what": "strata-refound-build check build-test at 3d4700aedacb"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "reason": "",
+          "tested": "3d4700aedacb293e3c7fe5a2828810e92bae43c2"
         }
       ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-02T10:40:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-02T10:40:54",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: group_footprint answered in the quest file (Xapiand:02bda324f): warm until one full cycle adds no bytes, at most 8 cycles, then hold a destroyed group to zero. The plain power rows and the four plain mutants wait on Detent's journal-found-power-atomic (journal:1f719b0, in review) and journal-delete-power-atomic; strata bumps journal once after both land."
+        },
+        {
+          "announced": {
+            "at": "2026-12-02T10:56:49",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-02T10:56:49",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: footprint answered in the quest file (Xapiand:c6fd29806). Fresh-id growth (about 16 B per destroyed id) is a leak until its owner is named and bounded: trace it first (GROUP_FOOTPRINT_TRACE, two fresh cycles). Then option 1, the run's own sequence measured at the settled cycle with the destroyed bound at 0 B, plus a churn check holding per-id growth to 0 B over 8 cycles. The pin prefix lands after both. Wind-down: this fix round starts after the 2026-12-07 quota reset."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T05:53:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3d4700aedacb",
+          "at": "2026-12-07T05:53:54",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead (2026-12-07): answered by the quest file's last Decision (option 1). journal:a2f10bf holds TurnLog's spares in a fixed ring (Detent, msg-848/msg-664); consensus:f6bc278 pins it. The pins branch re-pins consensus f6bc278, journal a2f10bf, task 477a7d3 (strata:5a6e22f4; CI 47823196767 green on every row, gate 261207-044454-d5595b passed), main merged at strata:73b803e1 (gate 261207-054855-d57424 and CI running); the lead lands that prefix. Next contributor: A1's plain power rows and mutants run on journal:a2f10bf (found power-atomic is journal:13f7578, in it); A5's ext4 jobs stand."
+        }
       ],
       "milestone": "Phase 7b",
       "needs": [],
@@ -45748,10 +46209,10 @@
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "review",
+      "status": "landed",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-08T08:35:05",
-      "worktree": "../strata-wt/xapiand/strata-refound-build"
+      "updated": "2026-12-08T20:29:46",
+      "worktree": ""
     },
     "strict-text": {
       "accepted": {
