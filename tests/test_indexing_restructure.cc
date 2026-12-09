@@ -28,7 +28,8 @@
 // The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
 // NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
 // into XAPIAND_IR_OUT when set.
-// XAPIAND_IR_BENCH=N times the prepare N rounds per corpus, in CPU-seconds per 1,000 documents.
+// XAPIAND_IR_BENCH=N times the prepare N rounds per corpus, in CPU-seconds per 1,000 documents; XAPIAND_IR_CORPUS
+// (logs or wiki) limits it to one corpus.
 
 #include "test_harness.h"
 
@@ -453,8 +454,9 @@ void test_corpora() {
 	}
 	const auto bench = std::atoi(getenv_str("XAPIAND_IR_BENCH").c_str());
 	if (bench > 0) {
-		bench_corpus(logs_corpus(logs), bench);
-		bench_corpus(wiki_corpus(wiki), bench);
+		const auto only = getenv_str("XAPIAND_IR_CORPUS");   // logs or wiki: bench that corpus alone (profiles)
+		if (only.empty() || only == "logs") { bench_corpus(logs_corpus(logs), bench); }
+		if (only.empty() || only == "wiki") { bench_corpus(wiki_corpus(wiki), bench); }
 		return;
 	}
 	run_corpus(logs_corpus(logs), 1000);
