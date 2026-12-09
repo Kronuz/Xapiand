@@ -40755,22 +40755,19 @@
       "files": [
         "docs/perf/speed-floor.md",
         "harness/bench/**",
-        "harness/closing*.py"
+        "harness/closing*.py",
+        "docs/perf/indexing-profile.md"
       ],
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "gate run at the release candidate; misses fixed in query-floor and memory-floor (D198)",
       "repo": ".",
       "risk": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "until": [
-        "cluster"
-      ],
-      "updated": "2026-12-08T15:24:59",
+      "updated": "2026-12-08T16:04:33",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
