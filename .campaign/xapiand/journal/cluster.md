@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating round 72 (R-P1, multi-shard document routing; Doing 72): iteration 261208-220016-f37b59 at Xapiand:aa35ee82a. Round 71 chain rerun queued at Xapiand:87e8690b7.
+State: iterating round 72 (R-P1, multi-shard document routing; Doing 72): iteration 2 261208-223624-e35a00 at Xapiand:5936beea9. The A1 gate also needs the search fan-out (B38 step 6; Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -39,6 +39,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Iteration ~/.scratch/xapiand/cluster-r72/iter.sh (multishard x3, checklist 3 and 5 on the ASSERTS build,
   test_pool, test_node, ready_term x4, routing x12), slot xapiand-cluster-r72 (not the quest's, where round 71's
   chain is queued): job 261208-220016-f37b59 at Xapiand:aa35ee82a.
+- Iteration 261208-220016-f37b59 at Xapiand:aa35ee82a (logs ~/.scratch/xapiand/cluster-r72/it1): builds;
+  test_pool, test_node pass; ready_term 0 of 4, routing 0 of 12 failed. Checklist at 3 and 5 (ASSERTS build): read
+  and failover now pass (red since Dec 1); search, aggregations and replay's counts fail: search/count do not fan out
+  across nodes (no HTTP caller of `cluster::search`, B38 step 6), so a node counts the shards it holds (replay's
+  reads by id pass). multishard 3 of 3 failed on (a) RESTORE: a relayed part's closing commit
+  (`DocIndexer::commit` -> `DatabaseHandler::commit`) pinned every shard, refused "placed on other nodes": fix
+  Xapiand:5936beea9 commits the routed shard only; (b) my test: it retried RESTORE (new docs written again), assumed
+  every node lacks a shard at 2 copies, and counted by search (B38 step 6): fixed in 5936beea9. PUT, POST, UPDATE,
+  DELETE and every read by id at every node passed.
+- Iteration 2 261208-223624-e35a00 at Xapiand:5936beea9 (multishard x3, checklist 3; logs it2). Mutant regenerated:
+  mutant/xapiand/cluster-r72-one-shard-route = Xapiand:91a374876.
 - Rulings I made (72): (1) a routed index's miss is a miss: every write places by id_shard (new ids in the router's
   shard), and a written read at a follower raises NotLeader, so no scan; a document written through a shard path is
   read through it. (2) A POST's shard is the router's (lone voter here, else round-robin), not the least used: a
@@ -2671,6 +2682,11 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Round 73 (after round 72's chain): the A1 gate's remaining items (search, aggregations, replay's counts) need
+  B38 step 6, not routing: `search_view`/`count_view` call `cluster::search` (src/cluster/search.*: `RpcNodes` over the
+  `stats`/`search` methods, `LocalShards` over the pool), and node.cc serves those methods; today no HTTP caller exists,
+  so a search reads only the shards the node holds (iteration 261208-220016-f37b59: read and failover pass, the three
+  count items fail at 3 and 5 nodes). Lifecycle table first if it adds state.
 - Round 72 (next contributor), the A1 gate: R-P1, multi-shard write routing, so `harness/cluster/run.sh check`
   passes at 3 and 5 nodes (job 261208-205720-88108e's command; node logs under the slot's build/cluster/run-*/):
   1. First the lifecycle/routing table in docs/mechanisms/shard-groups.md "Write routing" (State "blocked on lead:
