@@ -45410,9 +45410,9 @@
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "active",
+      "status": "review",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-08T20:42:45",
+      "updated": "2026-12-08T22:24:45",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
