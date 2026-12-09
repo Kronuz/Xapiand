@@ -1,6 +1,6 @@
 # strata-refound-build: journal
 
-State: waiting on jobs 261208-123651-1e5656 261208-123655-dd7456 261208-123658-87c2ab 261208-123701-08272f, mutants 261208-123705-7626c0 to 261208-123750-ec8f27, build-test 261208-123753-6e9440, A5 261208-084410-80ab51 to 261208-084415-dd6f7d (round 2 at strata:3d4700ae)
+State: waiting on jobs 261208-195232-95bc9c (A3, A4), A5 261208-195309-71ded1 261208-195311-402304 261208-195320-269ab9 261208-195322-158fa5 261208-195325-98aff5 (all at strata:3d4700ae); the correctness review is accepted on master
 Quest: .campaign/xapiand/quests/strata-refound-build.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -400,14 +400,24 @@ configurations ok; `crash plain` 15 of 16 ok, `plain two power distinct` fails a
 
 ## Next
 
-1. Read round 2's chain at strata:3d4700ae (State): the sweeps 0 FAIL; each mutant's log FAIL
-   lines from the test (not exit 127); build-test with `group_refound_crash_plain` and
-   `group_close_mode_modes` passed. Drop "pending" from the Evidence rows that pass; then the
-   correctness re-review (`--confirm` F1, F2, F3). Superseded by this chain: 941e2e7a's
-   (bf72d9 onward), 418c8bb6's (ac319b, 107b55).
+1. Wait for 261208-195232-95bc9c (A3, A4) and A5's ext4 build 261208-195309-71ded1 and runs
+   261208-195311-402304, -195320-269ab9, -195322-158fa5, -195325-98aff5 (all at strata:3d4700ae); on
+   a pass, nothing else changes in the Evidence table. The correctness review is accepted.
 2. Delete the scratch branch diag/refound-acked (strata:ffc2d6d9, local only) once the round lands.
 3. close-cut stays out of ctest (strata-close-flush-both-devices); hunt row "process-history
    dependence" not examined.
+
+## Follow-ups
+
+The review's non-blocking notes N4-N6 (strata-refound-build-correctness.md), recorded, not fixed:
+
+- N4 (nit): docs/design/refound.md:93, the Founded row says "journal flush"; only the restart from
+  Founded (the stored path) flushes. Wanted: "journal flush on the stored path only (a restart)".
+- N5 (gap): after a restart `readable()` is true while `applied()` is below an acknowledged write;
+  replication-group.md item 4 should say read-your-writes is `read_applied`'s and `readable()` gives
+  a prefix.
+- N6 (nit): group_close_mode_test.cc:404-415, commit_closes' bound checks one commit's shape, not its
+  cost; the cost belongs to journal's table-commit tests.
 
 ## Findings
 
@@ -499,12 +509,22 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (round 2, at strata:3d4700ae, pending) | build 261208-123651-1e5656; `crash seed=1-41 full` 261208-123655-dd7456; `crash seed=1-41 plain` 261208-123658-87c2ab (split, after-run and the kill rows' later cuts, no gate); build-test 261208-123753-6e9440. Fails without (`--fails-without`): close-unbarriered 261208-123705-7626c0, close-index-unflushed 261208-123708-c09b03, close-flush-early 261208-123712-0debd1, unlink-unbarriered 261208-123715-4e9c86, found-unflushed 261208-123718-5210e5, marker-unsynced 261208-123722-89232e, marker-unordered 261208-123725-5e9b3a, marker-after-delete 261208-123729-a7e729, unlink-before-found 261208-123732-0c5e7f, id-only 261208-123735-22b977 |
-| A2 (round 2, pending) | cases 261208-123701-08272f; fails without: identity-kept 261208-123738-4694d7 |
-| A3 (round 2, pending) | cases 261208-123701-08272f; fails without: found-empty 261208-123741-d7dd57, marker-on-released 261208-123744-f04d3e |
-| A4 (round 2, pending) | cases 261208-123701-08272f; fails without: voters-unchecked 261208-123747-dfad6a, target-unchecked 261208-123750-ec8f27 |
-| A5 (round 2, pending) | at strata:941e2e7a (3d4700ae changes only test/group/group_close_mode_test.cc and refound_test.cc, not A5's inputs), exclusive, 4 x 250 groups per arm per platform: ext4 build 261208-084410-80ab51, runs 261208-084410-422398, -084411-b3ed09, -084411-af542a, -084412-13a305; APFS 261208-084413-900323, -084414-a12a75, -084414-b39b18, -084415-dd6f7d. Counters as in round 0's A5 row (Doing, fix round 1) |
+| A1 | at strata:3d4700ae: build 261208-134024-c586c4; `crash seed=1-41 full` 261208-144113-54dd15 (656 cases ok, 0 FAIL); `crash seed=1-41 plain` 261208-144115-cb0c49 (820 cases ok, 0 FAIL); build-test 261208-123753-6e9440. Fails without (`--fails-without`, each log's FAIL line checked): close-unbarriered 261208-134036-9f2600, close-index-unflushed 261208-134036-a335f7, close-flush-early 261208-134037-0d838f, unlink-unbarriered 261208-134037-9dc7ee, found-unflushed 261208-134037-651945, marker-unsynced 261208-134037-450b79, marker-unordered 261208-134038-52c8e9, marker-after-delete 261208-134038-db77cc, unlink-before-found 261208-134038-46dc71, id-only 261208-134038-86c5c0 |
+| A2 | at strata:3d4700ae: cases 261208-144128-fb6119 (60 cases ok, 0 FAIL); fails without: identity-kept 261208-134039-88721b |
+| A3 | cases 261208-195232-95bc9c (rerun at strata:3d4700ae, queued; `land` waits for it); fails without: found-empty 261208-134039-6ea9ff, marker-on-released 261208-134039-c0fa48 |
+| A4 | cases 261208-195232-95bc9c (rerun at strata:3d4700ae, queued; `land` waits for it); fails without: voters-unchecked 261208-134040-9c7a95, target-unchecked 261208-134040-c7ccc8 |
+| A5 | ext4 at strata:3d4700ae (resubmitted at normal priority; the deferred copies starved 11 h), exclusive, 4 x 250 groups per arm: build 261208-195309-71ded1 (running), runs 261208-195311-402304, -195320-269ab9, -195322-158fa5, -195325-98aff5 (queued, after the build). APFS at strata:941e2e7a (3d4700ae changes none of A5's inputs: `git diff 941e2e7a 3d4700ae -- include bench CMakeLists.txt` is empty), runs 261208-084413-900323, -084414-a12a75, -084414-b39b18, -084415-dd6f7d (done, exit 0). Counters as in round 0's A5 row (Doing, fix round 1) |
 | A6 | docs/mechanisms/refound.md (strata:cff9d804, strata:c7bf2221, strata:219acadb) |
+
+Examined (round 2 at strata:3d4700ae): 261208-134025-b55905 (the C1 sweep, full) failed exit 125
+without running: "slot moved" (261208-134036-9f2600 stamped the build slot after its build
+261208-134024-c586c4, outside its chain); its fresh replacement is 261208-144113-54dd15, which
+passed. 261208-134025-fd42f7 (the cases) skipped after it; replaced by 261208-144128-fb6119 (A2)
+and 261208-195232-95bc9c (A3, A4). Failed review probes 261208-154604-f4d8e8 (Q3, read_applied at
+a restart sees the acked write) and 261208-154609-25c61d (Q3 liveness, must fail without
+applied_at) failed by design: the review's, answered in its file (N5). The first round-2 chain
+(261208-123651-1e5656 build, -123655-dd7456, -123658-87c2ab sweeps, -123701-08272f cases,
+-123705-7626c0 to -123750-ec8f27 mutants) is superseded by the ids above.
 
 Examined (fix round 2): round 1's chain 261208-073714-2e43e4, -073716-020929, -073718-bb9c4f,
 -073719-da5b50, -073721-01b3ba, -073723-416d10 never ran strata: each failed 127 in the Xapiand
