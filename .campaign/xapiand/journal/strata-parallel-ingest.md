@@ -1,24 +1,32 @@
 # strata-parallel-ingest: journal
 
-State: design ready for re-check
+State: phase 1 in progress (code at strata:e79f2888, waiting on job 261209-055646-878517)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the design's D1-D6 fixes are at strata:5e3e950d, pushed; they wait for the design
-lens's re-check.
+Phase 1, the inline split (design re-check APPROVE at strata:5e3e950d; Detent cleared phase 2,
+msg-793). Code at strata:e79f2888: freeze (newest list, freeze number, ids and identities),
+build (a function of the buffer and its plan), install (segs_ in id order, deferred deletes,
+pending renames); rule 1 (deletes naming a frozen copy defer onto it), rule 2 (active-only
+counters), the install's key scan removed. Identity program `test/ingest_identity.cc` (file bytes
+hash per commit) and `test/digest_vs_ref.py ... PROGRAM`.
 
 ## Next
 
-1. Design re-check of strata `docs/design/parallel-ingest.md` at strata:5e3e950d (design lens,
-   review CHANGES at strata:326f2c61), then phase 1 (the split inline, rule 1 with deferred
-   deletes and freeze numbers, active-only counters, ids at the freeze, the identity test against
-   main), which may land early.
-2. Before phase 2: the lead sends the design's "What a host can observe" list to Detent's lead (D5).
+1. Job 261209-055646-878517 (build, targeted ctest, digest_streams and ingest_identity vs
+   strata:4fdfaa23): fix what it shows; then prospect_integration.sh vs main (inverting path).
+2. Phase 2: `executor::open_for(work_kind)` (R1), the build group, claim and waits, `rotate`,
+   installs as chore items, rule 4's stall, the failed build's retry; tests post_seal-free ones of
+   phase 2 (memory_bound, supersede_frozen, xapiand_binding, TSan), mutants with FAIL lines.
 
 ## Blocked on
 
-Nothing.
+- Lead: the quest's file set lists only the two docs; phases 1-2 change
+  `include/strata/core/{index,index_apply,index_buffer,index_flush,index_merge,index_read}.hh`,
+  `CMakeLists.txt`, `test/digest_vs_ref.py`, `test/ingest_identity.cc` (and, in phase 2,
+  `include/strata/core/executor.hh`, `work_pool_executor.hh`, `include/strata/group/group.hh`,
+  `test/parallel_ingest_test.cc`). Please widen it; I proceed on the assignment meanwhile.
 
 ## Evidence
 
