@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: ready for review (round 3 at strata:9b0735aa; its jobs hold behind probe 3, 261208-214428-534cdc)
+State: waiting on jobs 261208-214428-534cdc (probe 3), round 3 at strata:9b0735aa (Evidence)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,26 +18,20 @@ mutants in test/group/mutants.py. Round 3 at strata:4545f12d, behind probe 26120
 
 ## Next
 
-1. Probe 3 (261208-214428-534cdc at strata:9b0735aa) runs probe 2's command, the new mutant, and
-   group_footprint at strata main 3d4700ae for the before. Probe 2 (261208-213540-0ca425 at
-   strata:62d416d8): A4's voters cases, refound codec (marker), marked and footprint passed; 1 of
-   51 ctests failed, group_refound: `bundle_codec`'s wide membership (one data voter, a witness,
-   leaving 1) is no membership consensus holds (D9: 2 + 1, or 3 + 1 / 2 + 2 in a window), so
-   decode_membership refused it correctly: a test-fixture bug, not the decoder, encoder or base.
-   Fixed at strata:ebf7506c (rf = 2 + witness and its 2 + 2 window round-trip; a lone witness
-   beside one data voter refused at encode and decode; encode validates as decode does) and
-   strata:9b0735aa (mutant bundle-encode-unchecked, --target=group_refound_test codec).
-   `group_refound_test membership` never ran in ctest before: the abort came first.
-2. When probe 3 passes, set State "ready for review", commit, and resubmit in ONE call at the
-   branch head: A4 test (`group_voters_test membership`, `group_refound_test codec`,
-   `group_refound_test membership`, --for A4); its 8 mutants (`test/group/mutants.py build NAME
-   --target=group_voters_test membership` for membership-newest, -untracked, -not-captured,
-   -no-seed, -fixed-seed; `--target=group_refound_test membership` for refound-old-membership,
-   refound-marker-bytes; `--target=group_refound_test codec` for bundle-encode-unchecked; --for
-   A4 --fails-without); A2/A3's test and 13 root_mutants.py mutants (the commands in round 2's
-   jobs 261208-203716-a1ce3d and 261208-203730-7cb0eb); `campaign verify --for A5`. Then State
-   "waiting on jobs", push.
-3. Record footprint before (main) and after against own_heap's 1 KiB bound in Evidence.
+1. Wait for probe 3 (261208-214428-534cdc at strata:9b0735aa: probe 2's command, mutant
+   bundle-encode-unchecked, group_footprint at strata main 3d4700ae for the before). Round 3's
+   A2-A5 jobs (Evidence) hold behind it. If it fails, read its log, fix, and resubmit with
+   ~/.scratch/xapiand/strata-leave-rows/resubmit.sh (one call; drop its --after when no probe).
+2. When it passes, record footprint before (main) and after against own_heap's 1 KiB bound in
+   Evidence (probe 2 at strata:62d416d8: 11,162 B per idle group, the group's own -622 B,
+   sizeof group 1064).
+3. Probe 2's failure, root-caused: group_refound aborted in `bundle_codec`, whose wide
+   membership (one data voter, a witness, leaving 1) is no membership consensus holds (D9: 2 + 1,
+   or 3 + 1 / 2 + 2 inside a window); decode_membership refused it correctly. A test-fixture
+   bug, not the decoder, encoder or base. Fixed at strata:ebf7506c (rf = 2 + witness and its
+   2 + 2 window round-trip; a lone witness beside one data voter refused at encode and decode;
+   encode validates as decode does) and strata:9b0735aa (mutant bundle-encode-unchecked).
+   `group_refound_test membership` had not run in ctest: the abort came first.
 
 ## Blocked on
 
@@ -53,19 +47,18 @@ bound and a cursor (membership_root.cc:560, 572); its drop reads entry::membersh
 
 ## Evidence
 
-Round 3 at strata:4545f12d (round 2 at strata:6b129f24: tests 261208-203716-a1ce3d passed; its
-mutants were superseded by round 3's; its suite 261208-203831-d12f31). Every round-3 job runs
-after probe 261208-205121-0a2dce (build all, the new cases, group_footprint, ctest group_ and
-placement).
+Round 3 at strata:9b0735aa; the A4 and A2/A3 tests run after probe 261208-214428-534cdc, each
+mutant after its test. (Earlier rounds: round 3 at 4545f12d skipped behind probe 1; round 2's
+tests 261208-203716-a1ce3d passed.)
 
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261208-205307-389889; fails-without: skip-learners 261208-205310-587102, retire-past-bound 261208-205314-dc6d80, delete-past-bound 261208-205317-868e59, split-ignores-cursor 261208-205322-27ff8b, last-incarnation 261208-205326-cd2362, retired-gets-row 261208-205330-e157eb, ack-any-incarnation 261208-205335-9be25f, remove-with-rows 261208-205339-5c7b92, removal-over-dropped 261208-205342-fd44aa, create-long-path 261208-205345-77aeba, bounded-scan-overlay 261208-205349-768a29, leave-incarnation-zero 261208-205353-2914ad (all pending) |
-| A3 | tests 261208-205307-389889; fails-without page-inclusive 261208-205356-a338dd (pending) |
-| A4 | tests 261208-205231-25e80a; fails-without: membership-newest 261208-205235-9e4142, membership-untracked 261208-205238-a542f9, membership-not-captured 261208-205242-229bc0, membership-no-seed 261208-205246-9df8a9, membership-fixed-seed 261208-205249-ee2560, refound-old-membership 261208-205253-4c5f26, refound-marker-bytes 261208-205257-64c100 (all pending) |
-| A5 | suite 261208-205359-000ea9 (pending); [ci] the push of strata:4545f12d |
-| A6 | docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e |
+| A2 | tests 261208-214904-241168; fails-without: skip-learners 261208-214906-169a84, retire-past-bound 261208-214908-bbf912, delete-past-bound 261208-214910-bd96c5, split-ignores-cursor 261208-214913-0694ba, last-incarnation 261208-214915-e267dd, retired-gets-row 261208-214917-123cbe, ack-any-incarnation 261208-214920-ea4614, remove-with-rows 261208-214922-80060f, removal-over-dropped 261208-214924-7f5ed9, create-long-path 261208-214926-f11c66, bounded-scan-overlay 261208-214929-8de7c5, leave-incarnation-zero 261208-214931-adabbf (all pending) |
+| A3 | tests 261208-214904-241168; fails-without page-inclusive 261208-214934-6f78ec (pending) |
+| A4 | tests 261208-214840-f5fc95; fails-without: membership-newest 261208-214847-6e395e, membership-untracked 261208-214849-4b29f7, membership-not-captured 261208-214851-ee26f1, membership-no-seed 261208-214853-ebadfa, membership-fixed-seed 261208-214855-54de23, refound-old-membership 261208-214857-14a82f, refound-marker-bytes 261208-214900-6404f5, bundle-encode-unchecked 261208-214902-a5200b (all pending) |
+| A5 | suite 261208-214936-612381 (pending); [ci] the push of strata:9b0735aa |
+| A6 | docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e (lead: rerun) |
 
 CI at strata:1b78b0e2 (run 47798441160): only linux-x86_64-gcc failed, one test,
 group_catalog_attach ("five groups opened while the first wrote: 5, 0 writes"). Not this branch:
