@@ -5,6 +5,24 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-08 (72, contributor 71: R-P1, multi-shard document routing; B38 steps 2-3).
+- Routing table (built this round; no contradiction with a recorded decision: R-P2b gives the schema, D8/A2 the
+  hops, R-P1's interim 503 goes). "Routed" = the index has a root record at this node (`Server::shards` non-empty:
+  a cluster with its port open); a cluster of one, a node-local index and a single node answer no record and keep
+  today's paths unchanged. n = the record's shard count; self = `Server::node()`.
+
+  | Request | Shard, chosen at the receiving node | Goes to | Reads at the serving node |
+  |---|---|---|---|
+  | PUT/PATCH/UPDATE/UPSERT/DELETE /i/id | `id_shard(term, n)`, term = `get_prefixed_term_id(id)` by the record's schema `_id` type (R-P2b, SchemasLRU; no shard opened); `&docid`: `(docid-1) % n` | that shard's leader: in place when self is its lone voter, else `route_write` (one forward with a fresh hint, at most two with a stale one, the receiving node following the redirect; 503 + Retry-After under no quorum or a second miss) | `written_key` in that shard only: a miss there is a miss |
+  | GET/HEAD /i/id | same | in place at a holder of that shard (prefix read), else its leader | `find_key` in that shard only |
+  | POST /i/ (no id) | a shard self is the lone voter of, else the next in turn (process counter) | that shard's leader | `least_used_shard` over the shards whose replicas include self; a follower's NotLeader skips it; none led: the NotLeader (a redirect) |
+  | RESTORE /i/ | per object, as the rows above; the batch split per shard | each part relayed to its shard's leader as RESTORE with a msgpack body; items merged back in input order, counts summed | DocIndexer placement in the routed shard only (no second pass) |
+  | miss scan (`find_docid_term`, DocIndexer's second pass) | | | none when routed; unchanged with no record |
+  | `least_used_shard` | | | only shards whose replicas include self; unchanged with no record |
+  | index views (GET/PUT/UPDATE /i/) | the first shard, as today | its leader / a holder | unchanged |
+  | a shard path /i.__k/id | the named shard (one endpoint) | served here, not routed (as today): a node without it answers 503 | that shard |
+  | streamed blob PUT (body_stream) | | served here, not routed (B38 step 6, streamed forward_write) | unchanged |
+
 2026-12-08 (71, contributor 70: test_node's two round-70 failures, one cause).
 - Iteration 261208-192450-15833d (r70, Xapiand:739cf21c7): routing 0 of 12, ready_term 0 of 4, test_pool pass;
   test_node fails `test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop` (1413-1421) and
