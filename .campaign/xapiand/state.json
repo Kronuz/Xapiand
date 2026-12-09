@@ -22288,8 +22288,7 @@
     "format-freeze": {
       "accepted": {},
       "after": [
-        "sortable-encoding",
-        "cluster-gate"
+        "compat-rules"
       ],
       "checks": [
         {
@@ -22511,7 +22510,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-08T10:59:50"
+      "updated": "2026-12-09T07:38:33"
     },
     "format13": {
       "accepted": {},
