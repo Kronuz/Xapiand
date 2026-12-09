@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 261208-213540-0ca425 (probe 2 at strata:62d416d8)
+State: waiting on jobs 261208-214428-534cdc (probe 3 at strata:9b0735aa)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,23 +18,26 @@ mutants in test/group/mutants.py. Round 3 at strata:4545f12d, behind probe 26120
 
 ## Next
 
-1. Probe 1 (261208-205121-0a2dce at strata:b5de3a5f) failed: every "membership at a drop" case
-   with "the cluster settles without the learner". Cause, the test's setup: the removed learner
-   stayed in the world, and settle waits for every node to apply the commit index, which a
-   removed member never does. The witness case (no removal) passed. Fixed at strata:62d416d8
-   (retire it before the settle). Round 3's jobs at 4545f12d were skipped behind probe 1.
-2. When probe 2 (261208-213540-0ca425) passes, set State "ready for review", commit, and
-   resubmit in one call at the branch head: A4 test (`group_voters_test membership`,
-   `group_refound_test codec`, `group_refound_test membership`, --for A4); its 7 mutants
-   (`test/group/mutants.py build NAME --target=group_voters_test membership` for
-   membership-newest, -untracked, -not-captured, -no-seed, -fixed-seed;
-   `--target=group_refound_test membership` for refound-old-membership, refound-marker-bytes;
-   --for A4 --fails-without); A2/A3's test and 13 root_mutants.py mutants (the commands in round
-   2's jobs 261208-203716-a1ce3d and 261208-203730-7cb0eb); `campaign verify --for A5`. Then
-   State "waiting on jobs", push.
-3. If probe 2 fails, read its log (it runs every part, then fails once): group_footprint's own
-   heap (bound 1 KiB) is the likeliest other failure, from the bundle's optional membership
-   inline in the group's recovered_.
+1. Probe 3 (261208-214428-534cdc at strata:9b0735aa) runs probe 2's command, the new mutant, and
+   group_footprint at strata main 3d4700ae for the before. Probe 2 (261208-213540-0ca425 at
+   strata:62d416d8): A4's voters cases, refound codec (marker), marked and footprint passed; 1 of
+   51 ctests failed, group_refound: `bundle_codec`'s wide membership (one data voter, a witness,
+   leaving 1) is no membership consensus holds (D9: 2 + 1, or 3 + 1 / 2 + 2 in a window), so
+   decode_membership refused it correctly: a test-fixture bug, not the decoder, encoder or base.
+   Fixed at strata:ebf7506c (rf = 2 + witness and its 2 + 2 window round-trip; a lone witness
+   beside one data voter refused at encode and decode; encode validates as decode does) and
+   strata:9b0735aa (mutant bundle-encode-unchecked, --target=group_refound_test codec).
+   `group_refound_test membership` never ran in ctest before: the abort came first.
+2. When probe 3 passes, set State "ready for review", commit, and resubmit in ONE call at the
+   branch head: A4 test (`group_voters_test membership`, `group_refound_test codec`,
+   `group_refound_test membership`, --for A4); its 8 mutants (`test/group/mutants.py build NAME
+   --target=group_voters_test membership` for membership-newest, -untracked, -not-captured,
+   -no-seed, -fixed-seed; `--target=group_refound_test membership` for refound-old-membership,
+   refound-marker-bytes; `--target=group_refound_test codec` for bundle-encode-unchecked; --for
+   A4 --fails-without); A2/A3's test and 13 root_mutants.py mutants (the commands in round 2's
+   jobs 261208-203716-a1ce3d and 261208-203730-7cb0eb); `campaign verify --for A5`. Then State
+   "waiting on jobs", push.
+3. Record footprint before (main) and after against own_heap's 1 KiB bound in Evidence.
 
 ## Blocked on
 
@@ -110,6 +113,9 @@ retire 1.23 us per erase (49,932 in a 1 MiB command); the range read costs 0.17 
   restart before the next checkpoint recovers the new group's membership, not the old one's.
 - T2b: no canonical re-encode check in the bundle decoder: decode_membership already refuses
   trailing bytes and fixes its version by the limits' presence, so one encoding holds.
+- T2b: bundle encode runs decode's validate_membership (against the ceilings), so a writer
+  throws std::invalid_argument, as for an invalid file name, rather than publish a base recovery
+  fails closed on; the cost is one pass over at most 255 members per checkpoint.
 - T2b: A4's cases live in voters_test (`membership` argument, and once each in its default run)
   and refound_test (`codec`, `membership`), since CMakeLists.txt is outside the set.
 - Session: run as a subagent of the lead, not a titled session of its own.
