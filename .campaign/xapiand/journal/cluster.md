@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: round 73 iterating (code Xapiand:d0b5cfc58): iteration 3 261208-233741-4115d1 queued; no chain queued yet. Contributor 72 stopped at its context budget; Next has round 73's rest.
+State: round 73 iterating (code Xapiand:3381894a4): iteration 4 261208-234436-ca33f9 and 261208-234437-805da9 queued; the commit row is blocked on the lead (Blocked on, round 73).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (73 continued, contributor 73).
+- Iteration 3 261208-233741-4115d1 at Xapiand:d0b5cfc58 (logs ~/.scratch/xapiand/cluster-r73/it3): builds and links;
+  cluster_search_* 4 of 4 pass; multishard 1 of 1 passes; the checklist at 3 is GREEN (membership, read, search,
+  aggregations, failover, replay, history: red since Dec 1). fanout 2 of 2 failed at its first step: PUT /fan1/
+  with settings (5 x 1) answered 503 "placed on other nodes" for 'fan1/.__2': write_database_view's `reopen()`
+  touched every shard. Fix Xapiand:3381894a4: the view sets `routed_shard` to its index shard (the first) and
+  `DatabaseHandler::reopen` skips the others, as `commit` does.
+- Iteration 4 at Xapiand:3381894a4, slot xapiand-cluster-r72: 261208-234436-ca33f9 (iter4a.sh: test_pool,
+  test_node, cluster_search_*, fanout x2, multishard, checklist at 3 and 5; logs it4a) and 261208-234437-805da9
+  (iter4b.sh: ready_term x4 at 2, routing x12 at 3; logs it4b).
+- The commit row (lead ruling Xapiand:ba27f14dd): not built; blocked (Blocked on, round 73): commit_group cannot run
+  in the catalog's commit hook, which holds the index's write lease that the group's checkpoint takes.
+- Merged master into the branch (Xapiand:a423dd251): the quest file's two lead rows.
 
 2026-12-08 (73, contributor 72: search fan-out, B38 step 6; A15's two surviving mutants).
 - Fan-out table (written before the code). "Routed" as round 72: the search's first index has a root record
@@ -2963,6 +2977,30 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- Round 73 (contributor 73), the lead's commit row (ruling Xapiand:ba27f14dd): `commit_group` cannot run in the
+  catalog's commit hook. The catalog calls the hook inside `chore_scope{s.index->lease()}` (strata
+  catalog_transitions.hh: the bound close, shutdown, replace), and commit_group's checkpoint applies and commits on
+  the group's chore, which takes that lease (`lease_scope`). strata's docs/mechanisms/group-catalog.md, "The hooks":
+  "A commit hook that sync-waits on group.checkpoint() therefore waits on itself, on any lane" (Xapiand's
+  journal-durability.md step 6 says the same, D169). The strata API gap: no ordered commit callable under the write
+  lease. The group's `commit_at` (journal flush, then the strata commit) is private and exists only on Detent's
+  strata quest/detent/strata-close-flush-both-devices (group.hh:1308), not at our pin strata:85c64fba, where no
+  checkpoint flushes the journal's device either: until it lands, no journal flush exists to count. Options:
+  (a) Xapiand only: with the group open, the hook raises no P_H. It posts the ordered commit (the autocommit ->
+      commit_group) and returns. The bound close is refused for this pass (close_ready is false while uncommitted)
+      and closes on a later pass once commit_group ran. Shutdown and replace leave the commit to close_payload's
+      group close, whose checkpoint covers the commit index. A freed volume stays owed until that checkpoint, so
+      test 3087 keeps its property for both kinds. Proof: the hook leaves the index's `manifest().applied_index`
+      unchanged, and the next commit_group raises it. The test fails at the bare commit. Cost: an uncommitted group's
+      bound close waits one sweep period plus an autocommit.
+  (b) strata: a public lease-holder commit (`commit_at(applied, ix.commit)` with the journal's device flushed first,
+      safe off the loop) once strata-close-flush lands, with a pin move; the hook calls it for an open group. The
+      bound close stays immediate.
+  (c) strata catalog: a host flag saying close_payload commits, so a group's close skips the hook and close_ready's
+      uncommitted check.
+  Recommendation: (a) now: no strata change, and no open group's commit bypasses the group. Take (b) if a
+  measurement shows the bound close's delay.
 
 - Answered 2026-12-08 (lead, Xapiand:a5bbdf111): option (a); exactly-once across failover is a hunt row after the
   release (D196). Implemented at Xapiand:3b259b401.
