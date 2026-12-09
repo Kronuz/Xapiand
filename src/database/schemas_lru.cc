@@ -181,7 +181,7 @@ save_shared(std::string_view id, const MsgPack& schema, engine::rev version, con
 	}
 	try {
 		const auto gate = co_await foreign_gate(endpoint, DB_CREATE_OR_OPEN | DB_WRITABLE, held);
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &non_strict);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &non_strict, true);   // a save creates: it places its index
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}

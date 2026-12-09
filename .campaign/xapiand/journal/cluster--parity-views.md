@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on); waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900)
+State: waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -184,12 +184,13 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
      recorded such an index as one shard (the d5 defect). Class swept: openers that create a user index
      (DB_CREATE_OR_OPEN) without `creates`: schemas_lru.cc:184 save_shared (this one); :942 load_shared runs only after
      the save's version conflict (the index is placed then); index_resolver_lru.cc and index_delete.cc:443 open
-     `.xapiand/indexes` (node-local); search_views and handler.cc:1148 pass creates. Fix outside the set: Blocked on.
+     `.xapiand/indexes` (node-local); search_views and handler.cc:1148 pass creates. Lead ruled option (a)
+     (schemas_lru.* joined the set): save_shared resolves with creates=true; round 3's found fix stays.
 
 ## Next
 
-1. Lead: answer Blocked on (schemas_lru.cc). Then: schemas_lru.cc:184 `resolve_index_endpoints(endpoint, true,
-   &non_strict, true)` (the save places its index), checked by test_index_delete_http.
+1. Built: schemas_lru.cc:184 save_shared resolves with creates=true (the save places its index). Iteration 8 checks it
+   with test_index_delete_http, after iteration 7's read.
 2. Iteration 7 (261209-032303-38dbb9 at Xapiand:e10914900, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it7): read it; every item but
    test_index_delete_http should pass (route bounds, test_pool whole, test_rpc_methods added).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
@@ -205,6 +206,7 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
    S8 src/cluster/search_host.cc `s/if \(group == nullptr \|\| group->marker.group != part.group \|\| group->marker.incarnation != part.incarnation\) \{/if (group == nullptr) {/` -> cluster_parity_parts
    RB src/cluster/write_route.cc `s/if \(request->streamed != 0\) \{/if (request->streamed != 0 || call->payload_total() > body_bytes) {/` -> cluster_route_bounds (:363)
    RBs src/cluster/write_route.cc `s/request\.streamed = length;//` -> cluster_route_bounds (the streamed case)
+   FS src/database/schemas_lru.cc `s/&non_strict, true\);/\&non_strict);/` -> test_index_delete_http (foreign-schema race)
 4. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
    `--fails-without`.
 
@@ -215,19 +217,13 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
   earlier Blocked on is cleared.
 - Lead's ruling on route_bounds (this session's prompt): option (a), rpc_methods.* and test_route.cc in the set;
   built (round 4).
+- Lead's ruling on the foreign-schema race (mid-session message): option (a), schemas_lru.* in the set; built.
 - msg-16 (lead, the replicas clamp): addressed to the quest's S7 contributor on the quest branch, not this task;
   nothing changed here.
 
 ## Blocked on
 
-- test_index_delete_http's foreign-schema race needs src/database/schemas_lru.cc (outside the set). The save of a
-  foreign schema (save_shared, :184) creates its index with DB_CREATE_OR_OPEN after resolving it with creates=false,
-  so in an open cluster nothing places it; since round 3 a shard path's found only reads the record (the d5 fix), so
-  the save of a sharded foreign index fails 503. Options:
-  (a) Add src/database/schemas_lru.cc to the set: save_shared resolves with creates=true (one argument), as every
-      creating view does. Recommended: the save is a create, and the create's coordinator places.
-  (b) Revert round 3's found change 1 (a shard path records a one-shard index again): passes the test, brings back
-      the wrong record d5 hit (a 5-shard index recorded as 1), so not recommended.
+Nothing.
 
 ## Evidence
 
@@ -241,6 +237,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | <A1> | <from `campaign brief`> |
+
+Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
+round 4); iteration 7 261209-032303-38dbb9 (running at Xapiand:e10914900).
 
 ## Result
 
@@ -276,3 +275,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
     already used, and never places: the sender placed.
 14. route_bounds (lead's option (a)): a forward_write streams only when its sender declares the length; a declared
     length the call's own contradicts is bad_request; a buffered call past the bound is refused before buffering.
+15. (Lead's ruling, recorded) The foreign schema save is a create: it places its index (creates=true), as every
+    creating view does; a shard path's found keeps only reading the record.
