@@ -101,7 +101,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 	L_INDEX(">>> Index schema {} from: " + DIM_GREY + "{}", document_id.to_string(), object.to_string());
 
 	try {
-		map_values.clear();
+		doc_values.clear();
 
 		Fields fields;
 		Field* id_field = nullptr;
@@ -387,11 +387,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			index_fields(properties, doc, data_ptr, fields);
 		}
 
-		for (const auto& elem : map_values) {
-			const auto val_ser = StringList::serialize(elem.second.begin(), elem.second.end());
-			doc.add_value(elem.first, val_ser);
-			L_INDEX("Slot: {}  Values: {}", elem.first, repr(val_ser));
-		}
+		emit_values(doc);
 
 		if (term_id != NEW_NUMERIC_KEY) {
 			doc.set_key(term_id);  // a new numeric id's key is set when the shard issues it

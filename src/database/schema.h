@@ -580,7 +580,9 @@ class Schema {
 	std::unique_ptr<MsgPack> mut_schema;
 	std::string origin;
 
-	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
+	// The document's values as (slot, serialized value), in arrival order; emit_values sorts and deduplicates them,
+	// std::set's order per slot, and reuses the capacity for the next document.
+	std::vector<std::pair<engine::valueno, std::string>> doc_values;
 	specification_t specification;
 
 	// The fields plan_covers found, in walk order, for plan_walk: a null value stands for the document's id. Kept
@@ -752,7 +754,7 @@ class Schema {
 	 * Auxiliar functions for index fields in doc.
 	 */
 
-	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into map_values.
+	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into doc_values.
 	void index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos);
 	void store_item(const MsgPack& value, MsgPack& data);
 	// The stored form of one value of a field of `type`.
@@ -760,7 +762,13 @@ class Schema {
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);
-	static void merge_geospatial_values(std::set<std::string>& s, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
+	void add_slot_value(engine::valueno slot, std::string value) {
+		doc_values.emplace_back(slot, std::move(value));
+	}
+	// Merges ranges and centroids into the slot's one geospatial value.
+	void merge_geospatial_values(engine::valueno slot, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
+	// Adds doc_values to the document, one value per slot: a StringList of its sorted, distinct values.
+	void emit_values(engine::Document& doc);
 
 	/*
 	 * Add partial prefix in specification.partials_prefixes or clear it.

@@ -31,6 +31,11 @@ gives for the tree the general walk builds by inserts; they are unpacked into on
 still returns a `MsgPack`. The planned fields live in the `Schema`, not the thread: the id's placement may await
 between `plan_covers` and `plan_walk`.
 
+A document's values are flat: `index_item` appends (slot, serialized value) pairs to `Schema::doc_values`, a
+vector whose capacity the next document reuses, in place of a `std::set` per slot in an `unordered_map`. At the end
+of `Schema::index`, `emit_values` sorts the pairs and drops repeats, which is each slot's `std::set` order, and adds
+one value per slot (a `StringList` when there are several). A geospatial slot keeps one value, merged in place.
+
 The emitters are shared: `index_item(doc, spc, item, pos)` takes the specification to index under, so the general
 walk passes its live one and the plan walk passes the plan's. There is one implementation of each type's terms and
 values.

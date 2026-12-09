@@ -92,7 +92,7 @@ Schema::update(const MsgPack& object)
 	L_INDEX(">>> Update schema from: " + DIM_GREY + "{}", object.to_string());
 
 	try {
-		map_values.clear();
+		doc_values.clear();
 		specification = default_spc;
 		specification.slot = DB_SLOT_ROOT;  // Set default RESERVED_SLOT for root
 
@@ -579,7 +579,7 @@ Schema::write(const MsgPack& object)
 	L_INDEX(">>> Write schema from: " + DIM_GREY + "{}", object.to_string());
 
 	try {
-		map_values.clear();
+		doc_values.clear();
 		specification = default_spc;
 		specification.slot = DB_SLOT_ROOT;  // Set default RESERVED_SLOT for root
 
