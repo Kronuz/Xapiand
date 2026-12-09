@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: ready for review
+State: waiting on jobs 261209-043229-9238d0 261209-043230-aaef19 261209-043231-994a3b 261209-043232-618dff 261209-043234-28de18 261209-043235-ece945 261209-043236-4f86af 261209-043237-302dc1 261209-043239-dc10a6 261209-043240-72f33a 261209-043241-0d097f 261209-043242-84fcad 261209-043243-3a1130 261209-043245-d8e9f5 (round 5's evidence round at Xapiand:b06e58892)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -232,7 +232,7 @@ survived. Both fixes are reachable, so each gets a test (option (a)), not a remo
 
 ## Next
 
-1. Round 5's evidence round at this head (suite: iter9.sh, now with cluster_parity_placement; the 13 mutants rebuilt on
+1. Round 5's evidence round at Xapiand:b06e58892 (State's ids; mutants at refs mutant/xapiand/cluster-pv-* rebuilt on it) (suite: iter9.sh, now with cluster_parity_placement; the 13 mutants rebuilt on
    it, F2l -> `placement`, F2r -> `parts`). Read each: the suite passes, each mutant prints a FAIL line.
 2. Then State "ready to merge". A mutant that passes: its test misses the defect; strengthen the test, one round.
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
@@ -279,10 +279,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261209-034904-5e432d (suite at Xapiand:58e6481fc); fails-without: F1 261209-034905-e7d50e, F2 261209-034906-17f976, F2f 261209-034907-5d8f08, F2l 261209-034909-098cc2, F2r 261209-034910-f9ead7, F3 261209-034911-aa78b0, F5 261209-034912-c982ab, F6 261209-034914-b366ca, FS 261209-034919-73b961, FL 261209-034920-1c39cc |
-| A2 | 261209-034904-5e432d; fails-without RB 261209-034916-064bcb |
-| A3 | 261209-034904-5e432d; fails-without S8 261209-034915-ab2a63 |
-| A5 | 261209-034904-5e432d; fails-without RBs 261209-034917-46b315 |
+| A1 | 261209-043229-9238d0 (suite at Xapiand:b06e58892); fails-without: F1 261209-043230-aaef19, F2 261209-043231-994a3b, F2f 261209-043232-618dff, F2l 261209-043234-28de18, F2r 261209-043235-ece945, F3 261209-043236-4f86af, F5 261209-043237-302dc1, F6 261209-043239-dc10a6, FS 261209-043243-3a1130, FL 261209-043245-d8e9f5 |
+| A2 | 261209-043229-9238d0; fails-without RB 261209-043241-0d097f |
+| A3 | 261209-043229-9238d0; fails-without S8 261209-043240-72f33a |
+| A5 | 261209-043229-9238d0; fails-without RBs 261209-043242-84fcad |
 
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
 round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4); iteration 8
