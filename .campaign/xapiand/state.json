@@ -45346,7 +45346,11 @@
         "test/placement/**",
         "docs/design/leave-rows.md",
         "docs/mechanisms/leave-rows.md",
-        "docs/mechanisms/placement-root.md"
+        "docs/mechanisms/placement-root.md",
+        "include/strata/group/group.hh",
+        "include/strata/group/bundle.hh",
+        "test/group/**",
+        "docs/mechanisms/replication-group.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
       "landed": [],
@@ -45363,7 +45367,7 @@
       "scope": "finishing",
       "status": "active",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-08T20:31:18",
+      "updated": "2026-12-08T20:42:45",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
