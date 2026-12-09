@@ -10208,6 +10208,21 @@
         "todo": "d3870cce"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its jobs ended: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892; a 158-step rebuild, ~30 min); stopped at the context budget, Next is precise; new): `campaign status cluster`, or park it with a reason\ntodo: resume cluster (its journal waits on jobs 261209-013436-6b518c and 261209-013437-ec172f, which passed 54 min ago; new): `campaign status cluster`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T03:19:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T03:19:36",
+      "by": "campaign",
+      "closed": "answered: files added, option (a) ruled; a fresh contributor resumed the task",
+      "id": "msg-784",
+      "settles": {
+        "todo": "349cb4c2"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its journal waits on the lead: blocked on lead: route_bounds needs src/cluster/rpc_methods.* and tests/cluster/test_route.cc (Blocked on); waiting on jobs 261209-031546-c57d73 (iteration 6, a probe at Xapiand:6f4c886d9); new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
