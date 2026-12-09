@@ -119,3 +119,4 @@ retire 1.23 us per erase (49,932 in a 1 MiB command); the range read costs 0.17 
   and refound_test (`codec`, `membership`), since CMakeLists.txt is outside the set.
 - Session: run as a subagent of the lead, not a titled session of its own.
 - Lead (2026-12-08): the round-3 mutants refused with exit 125 (261208-214913 to -214934, slot moved) are superseded by their --fresh copies 261208-224045 to -224138, all killed with FAIL lines; A2/A3's 214904-241168 and its rerun 230212-ffe522 raced the slot and are superseded by 230924-558fcd (fresh). CI run 48238359815 at strata:9b0735aa is green after one rerun of linux-tsan (catalog_stress race: hunt row).
+  Refused with exit 125 (slot moved), superseded by the fresh copies: 261208-214915-e267dd 261208-214917-123cbe 261208-214920-ea4614 261208-214922-80060f 261208-214924-7f5ed9 261208-214926-f11c66 261208-214929-8de7c5 261208-214931-adabbf 
