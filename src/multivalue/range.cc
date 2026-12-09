@@ -48,22 +48,6 @@
 
 namespace {
 
-// Byte order of two strings, as std::string_view::compare, without a library call: sortable keys are a few bytes,
-// so an inline loop beats memcmp's call.
-inline int
-compare_bytes(std::string_view a, std::string_view b) noexcept
-{
-	const size_t n = a.size() < b.size() ? a.size() : b.size();
-	for (size_t i = 0; i < n; ++i) {
-		const auto x = static_cast<unsigned char>(a[i]);
-		const auto y = static_cast<unsigned char>(b[i]);
-		if (x != y) {
-			return x < y ? -1 : 1;
-		}
-	}
-	return a.size() < b.size() ? -1 : (a.size() > b.size() ? 1 : 0);
-}
-
 // A document's serialized value list (SERIALIZED_LIST_MAGIC, then length-prefixed values), read in place the way
 // StringList's iterators read it: each length checked against the bytes left (SerializationError otherwise), and a
 // trailing empty value never visited. It starts on the first value, which may be the end (present() false, empty).
@@ -459,31 +443,31 @@ MultipleValueRange::insideRange(std::string_view value) const noexcept
 		return false;
 	}
 	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
-		return compare_bytes(start, value) <= 0 && compare_bytes(value, end) <= 0;
+		return start <= value && value <= end;
 	}
 	// A value that does not decode is not accepted.
 	try {
 		ValueList it(value);
-		if (compare_bytes(end, it.value()) < 0) {
+		if (end < it.value()) {
 			return false;
 		}
 		std::string_view last = it.value();
 		std::string_view found;
-		bool has_found = it.present() && compare_bytes(it.value(), start) >= 0;
+		bool has_found = it.present() && it.value() >= start;
 		if (has_found) {
 			found = it.value();
 		}
 		while (it.next()) {
 			last = it.value();
-			if (!has_found && compare_bytes(last, start) >= 0) {
+			if (!has_found && last >= start) {
 				found = last;
 				has_found = true;
 			}
 		}
-		if (compare_bytes(start, last) > 0) {
+		if (start > last) {
 			return false;
 		}
-		return has_found && compare_bytes(found, end) <= 0;
+		return has_found && found <= end;
 	} catch (const SerializationError&) {
 		return false;
 	}
@@ -563,7 +547,7 @@ MultipleValueGE::insideRange(std::string_view value) const noexcept
 		return false;
 	}
 	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
-		return compare_bytes(value, start) >= 0;
+		return value >= start;
 	}
 	// A value that does not decode is not accepted.
 	try {
@@ -572,7 +556,7 @@ MultipleValueGE::insideRange(std::string_view value) const noexcept
 		while (it.next()) {
 			last = it.value();
 		}
-		return compare_bytes(last, start) >= 0;
+		return last >= start;
 	} catch (const SerializationError&) {
 		return false;
 	}
@@ -650,11 +634,11 @@ MultipleValueLE::insideRange(std::string_view value) const noexcept
 		return false;
 	}
 	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
-		return compare_bytes(value, end) <= 0;
+		return value <= end;
 	}
 	// A value that does not decode is not accepted.
 	try {
-		return compare_bytes(ValueList(value).value(), end) <= 0;
+		return ValueList(value).value() <= end;
 	} catch (const SerializationError&) {
 		return false;
 	}
