@@ -10238,6 +10238,19 @@
         "todo": "a8e182ee"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its journal waits on the lead: blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on); waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900); new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T01:27:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T01:27:15",
+      "by": "campaign-v3: kronuz",
+      "closed": "noted; bare owner parks being given questions",
+      "id": "msg-779",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: two changes installed (agent-campaign:a5b25e7). 1) An owner park now names its question: `campaign set ID status=blocked until=owner question=Qn reason=R` (Qn an id from your PLAN's open questions) or `question=\"the question text\"`. A bare until=owner is refused. When a PLAN decision row cites Qn the park clears by itself; a quoted question shows '(answered? Dn)' in brief. Your existing bare owner parks stay valid but list as 'no question' under 'parked on the owner': add the question to each (set it again with question=). brief lists owner parks oldest first, over 7 days under 'waiting on the owner'. 2) `campaign land ID --record COMMIT --on REF` records a quest landed on a release branch or tag that never merges to main; status then checks the commit against REF (xapiand: xapiand-final-release at v1.0.0-alpha.11 can be recorded this way)."
     }
   ],
   "pins": [
