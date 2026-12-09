@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: ready for review
+State: waiting on jobs 261209-053650-c0582e 261209-053655-fadb08 261209-053656-aa6d6d 261209-053658-f3c00d 261209-053659-1a3417 261209-053701-c2de06 261209-053702-01f4e9 261209-053703-79321b 261209-053713-146c3f 261209-053714-fc5c81 261209-053727-669fa4 261209-053728-519307
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,10 +60,10 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | build-test 261209-053650-c0582e (pending; ctest incl. msgpack_zone_decode identity + O1-O3) |
+| A2 | strict A/B C-logs 261209-053713-146c3f, C-wiki 261209-053714-fc5c81 (pending; fail unless digests agree and the decode is >= 10x fewer allocations/doc); per-node test msgpack_zone_alloc in build-test |
+| A3 | ASan+UBSan ctest 261209-053727-669fa4, json fuzz 600 s 261209-053728-519307; mutants (fails-without): o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b (pending) |
+| A4 | [artifact] docs/perf/zone-decode.md from the A/B jobs above (to write) |
 
 ## Result
 
