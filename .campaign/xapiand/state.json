@@ -46314,6 +46314,35 @@
       "title": "A refused apply never moves strata's position",
       "updated": "2026-11-20T05:27:06"
     },
+    "strata-parallel-ingest": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/parallel-ingest.md",
+        "docs/perf/parallel-ingest.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
+      "updated": "2026-12-09T04:56:46"
+    },
     "strata-pin-catalog": {
       "accepted": {},
       "after": [],
