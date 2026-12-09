@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261209-063149-bfb175 261209-063149-b7228b 261209-063149-94b6fd 261209-063150-59f92d 261209-063150-2f40dd 261209-063150-562db4 261209-063150-76a1a5 261209-063151-fb8f74 261209-063151-e358f8 261209-063151-6a2070 261209-063151-813d9a 261209-063151-5aae1d 261209-063152-de7dfa 261209-063152-dab5b3 261209-063152-d9e086 261209-063152-2cbad6 261209-063153-3a79fd 261209-063153-684654 261209-063204-99c6e6 261209-063205-1be5d9 261209-063208-b24797 (round 77 at Xapiand:99bfc4a05, code b6ca98c2d, Doing 77; no-walk 261209-063209-b22716 passed).
+State: ready for review: round 77 at Xapiand:c18aa7f1b (the reachability probe, the lead's design of msg round 77; Doing 77); its chain is queued next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
