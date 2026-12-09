@@ -10251,6 +10251,21 @@
       "id": "msg-779",
       "origin": "campaign-v3",
       "text": "campaign-v3: two changes installed (agent-campaign:a5b25e7). 1) An owner park now names its question: `campaign set ID status=blocked until=owner question=Qn reason=R` (Qn an id from your PLAN's open questions) or `question=\"the question text\"`. A bare until=owner is refused. When a PLAN decision row cites Qn the park clears by itself; a quoted question shows '(answered? Dn)' in brief. Your existing bare owner parks stay valid but list as 'no question' under 'parked on the owner': add the question to each (set it again with question=). brief lists owner parks oldest first, over 7 days under 'waiting on the owner'. 2) `campaign land ID --record COMMIT --on REF` records a quest landed on a release branch or tag that never merges to main; status then checks the commit against REF (xapiand: xapiand-final-release at v1.0.0-alpha.11 can be recorded this way)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T04:28:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T04:28:33",
+      "by": "campaign",
+      "closed": "parity-views resumed on its two surviving mutants; cluster's 6b518c/ec172f are read (FAIL as required) and cited at the task merge",
+      "id": "msg-786",
+      "settles": {
+        "todo": "88bd5415"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its jobs ended: waiting on jobs 261209-034904-5e432d 261209-034905-e7d50e 261209-034906-17f976 261209-034907-5d8f08 261209-034909-098cc2 261209-034910-f9ead7 261209-034911-aa78b0 261209-034912-c982ab 261209-034914-b366ca 261209-034915-ab2a63 261209-034916-064bcb 261209-034917-46b315 261209-034919-73b961 261209-034920-1c39cc (the evidence round at Xapiand:58e6481fc); new): `campaign status cluster`, or park it with a reason\ntodo: resume cluster (its journal waits on jobs 261209-013436-6b518c and 261209-013437-ec172f, which passed 2 h ago; new): `campaign status cluster`, read them, or park it with a reason"
     }
   ],
   "pins": [
