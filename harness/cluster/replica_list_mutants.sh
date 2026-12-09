@@ -189,9 +189,9 @@ case $name in
 		mutate src/cluster/membership_node.cc 's/for \(const NodeId node : retired\) \{/for (const NodeId node : std::vector<NodeId>{}) {/' 'for (const NodeId node : retired) {'
 		run_process removed
 		;;
-	readmitted-unheard)         # Reachability: a re-admitted node stays unreachable where a keepalive miss marked it
-		mutate src/cluster/node.cc 's/\tmembership_->on_readmitted = \[this\]\(NodeId node\) \{ hints_\.heard\(node\); \};\n//' 'membership_->on_readmitted'
-		run_process restarted
+	probe-unheard)              # Reachability: the probe's answer never clears a mark (a restart and a pause both stay marked)
+		mutate src/cluster/node.cc 's/const bool answered = !failure \|\| failure->fault == rpc::Fault::status;/const bool answered = false;/' 'const bool answered = !failure'
+		run_process '(restarted|paused)'
 		;;
 	s7-serves-saved)            # S7: the saved `removed` file seeds the retired set a directory answer serves
 		mutate src/cluster/membership_node.h 's/(\tstd::uint64_t admission = 0;\n)/$1\tstd::vector<NodeId> retired;\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'

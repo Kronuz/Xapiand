@@ -179,6 +179,14 @@ LeaderHints::reachable(NodeId node) const
 }
 
 
+std::vector<NodeId>
+LeaderHints::marked() const
+{
+	std::lock_guard gone_list(mutex_);
+	return {gone_.begin(), gone_.end()};
+}
+
+
 namespace {
 
 // The peer never started the call: sending it to another replica cannot apply it twice.

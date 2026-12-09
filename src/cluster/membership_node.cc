@@ -785,9 +785,6 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 		if (it == directory_.end() || it->second != m) {
 			route(m);
 		}
-		if (it != directory_.end() && m.boot != 0 && it->second.boot != m.boot && on_readmitted) {
-			on_readmitted(node);
-		}
 	}
 	for (const auto& [node, m] : directory_) {
 		if (node != self_ && !next.count(node)) {

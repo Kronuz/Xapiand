@@ -26,6 +26,7 @@ the caller as its certificate names it.
 | `0x5853000e` | `replica_join` | a shard replica joined as a learner (D5) |
 | `0x5853000f` | `leave` | a removed shard replica left (D5) |
 | `0x58530010` | `members` | a shard group's committed membership, asked of its leader (D5; not served yet) |
+| `0x58530011` | `ping` | the router's probe of a node it marks unreachable; an empty answer (routed-write.md, Reachability) |
 
 The ids start at `0x58530000` ("XS") so other users of the same transport keep their own.
 

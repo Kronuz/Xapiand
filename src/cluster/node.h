@@ -42,6 +42,7 @@
 #include <asio/io_context.hpp>
 #include <asio/ip/tcp.hpp>
 #include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
 #include "cluster/departure.h"        // for Departures
@@ -94,6 +95,8 @@ struct NodeOptions {
 	bool found_root = false;             // with no replica in `root`, it founds the root as its lone voter
 	membership::Timing timing;
 	std::chrono::milliseconds dial{2000};
+	// Reachability's probe: each node the router marks unreachable is asked `ping` this often, its deadline the same.
+	std::chrono::milliseconds probe{1000};
 	std::uint64_t boot = 0;  // this process start's random id
 	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
 	JoinOptions joins = join_limits();
@@ -201,6 +204,8 @@ class Node {
 	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
 	void save_peers();
 	void save_removed();
+	// On the home loop: one probe tick (routed-write.md, Reachability), then the next one armed.
+	void probe();
 
 	Groups& groups_;
 	NodeOptions options_;
@@ -220,6 +225,9 @@ class Node {
 	std::unique_ptr<membership::Membership> membership_;
 	std::unique_ptr<ShardMap> shard_map_;
 	LeaderHints hints_;                            // D8: each group's leader as last heard, thread-safe
+	std::unique_ptr<asio::steady_timer> probe_timer_;  // home loop: the probe's tick
+	std::set<NodeId> probing_;                     // home loop: the nodes with a ping in flight
+	std::shared_ptr<bool> probe_alive_;            // false once stopped: a late answer is dropped
 	std::unique_ptr<RpcWritePeers> write_peers_;  // forward_write over client_
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;

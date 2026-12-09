@@ -43,6 +43,7 @@
 #include <set>            // for std::set
 #include <string>         // for std::string
 #include <utility>        // for std::pair
+#include <vector>         // for std::vector
 
 #include "cluster/rpc_methods.h"     // for rpc::Relayed, rpc::Answer, rpc::Failure, rpc::Client
 #include "cluster/shard_map_view.h"  // for ShardMapView, ShardReplicas, NodeId, GroupId
@@ -133,6 +134,8 @@ public:
 	void gone(NodeId node);
 	void heard(NodeId node);
 	bool reachable(NodeId node) const;
+	// The nodes reported gone and not heard since: what the probe asks (routed-write.md, Reachability).
+	std::vector<NodeId> marked() const;
 
 private:
 	std::size_t capacity_;

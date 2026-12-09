@@ -102,7 +102,7 @@ set_tests_properties(cluster_parity_placement PROPERTIES TIMEOUT 120)
 # The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND)
-	foreach(c single tokens http_port_taken three multicast_two rejoin admission leave removed saved_removed peers founder_emptied leader_restart cold_lagging journal_layout root_layout placement routing multishard fanout restarted ready_term schema_record grown_schema)
+	foreach(c single tokens http_port_taken three multicast_two rejoin admission leave removed saved_removed peers founder_emptied leader_restart cold_lagging journal_layout root_layout placement routing multishard fanout restarted paused ready_term schema_record grown_schema)
 		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
 			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
@@ -112,6 +112,7 @@ if (Python3_FOUND)
 	set_tests_properties(cluster_process_multishard PROPERTIES TIMEOUT 300)  # two 5-shard indexes, ~300 reads
 	set_tests_properties(cluster_process_fanout PROPERTIES TIMEOUT 300)  # two 5-shard indexes, 160 writes, 54 compared answers
 	set_tests_properties(cluster_process_restarted PROPERTIES TIMEOUT 300)  # a root leader holding shards killed, then back
+	set_tests_properties(cluster_process_paused PROPERTIES TIMEOUT 300)  # a root leader holding shards stopped, then resumed
 	set_tests_properties(cluster_process_ready_term PROPERTIES TIMEOUT 300)  # up to three leaders stopped and resumed
 	set_tests_properties(cluster_process_schema_record PROPERTIES TIMEOUT 300)  # three nodes, two races of schema changes
 	set_tests_properties(cluster_process_grown_schema PROPERTIES TIMEOUT 300)  # a cluster of one grows to three

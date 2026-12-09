@@ -152,9 +152,6 @@ void Node::start() {
 		if (on_transition)
 			on_transition(x);
 	};
-	// A restarted node is reachable again once re-admitted: a node neither leading the root nor routing to it hears
-	// nothing else from it, and a search would skip its shards for good.
-	membership_->on_readmitted = [this](NodeId node) { hints_.heard(node); };
 	membership_->on_leader_asked = [this](NodeId leader, bool answered) {
 		if (answered) {
 			hints_.heard(leader);
@@ -266,6 +263,10 @@ void Node::start() {
 	joins_->serve(*service_);
 	serve_replicas(*service_, options_.replicas);
 	write_peers_ = std::make_unique<RpcWritePeers>(*client_);
+	// Reachability's probe: any answer is the point.
+	service_->serve(rpc::Method::ping, [](std::shared_ptr<rpc::ServerCall> call) { call->reply({}); });
+	probe_alive_ = std::make_shared<bool>(true);
+	probe_timer_ = std::make_unique<asio::steady_timer>(groups_.io(0));
 	service_->serve(rpc::Method::forward_write, [this](std::shared_ptr<rpc::ServerCall> call) {
 		auto* local = options_.writes ? options_.writes() : nullptr;
 		if (local == nullptr) {
@@ -321,6 +322,31 @@ void Node::start() {
 	if (options_.multicast) {
 		at_home([this] { multicast(); });
 	}
+	at_home([this] { probe(); });
+}
+
+void Node::probe() {
+	for (const NodeId node : hints_.marked()) {
+		if (!probing_.insert(node).second)
+			continue;
+		client_->unary(node, rpc::Method::ping, {}, {}, rpc::Clock::now() + options_.probe,
+					   [this, &home = groups_.io(0), alive = probe_alive_, node](std::optional<rpc::Failure> failure, rpc::Reply) {
+						   // A status is the peer's service refusing: it answered all the same.
+						   const bool answered = !failure || failure->fault == rpc::Fault::status;
+						   asio::post(home, [this, alive, node, answered] {
+							   if (!*alive)
+								   return;
+							   probing_.erase(node);
+							   if (answered)
+								   hints_.heard(node);
+						   });
+					   });
+	}
+	probe_timer_->expires_after(options_.probe);
+	probe_timer_->async_wait([this, alive = probe_alive_](asio::error_code e) {
+		if (!e && *alive)
+			probe();
+	});
 }
 
 // On the home loop: the other members' cluster addresses, saved on the writer thread when changed.
@@ -436,6 +462,8 @@ void Node::stop() {
 		return;
 	}
 	at_home([this] {
+		*probe_alive_ = false;
+		probe_timer_->cancel();
 		departures_->stop();
 		membership_->stop();
 		if (seeds_)

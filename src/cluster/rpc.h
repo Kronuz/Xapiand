@@ -52,8 +52,8 @@ using Executors = std::vector<asio::any_io_executor>;  // one per transport loop
 
 // The service's methods (contract 11).
 // `join` is a node's join (M3); `replica_join` a shard group replica's (D5).
-enum class Method : std::uint32_t { forward_write = 1, stats, search_partial, get, count, info, keepalive, directory, placement, join, departure, cold, found, replica_join, leave, members };
-inline constexpr std::uint32_t method_count = 16;
+enum class Method : std::uint32_t { forward_write = 1, stats, search_partial, get, count, info, keepalive, directory, placement, join, departure, cold, found, replica_join, leave, members, ping };
+inline constexpr std::uint32_t method_count = 17;
 inline constexpr std::uint32_t method_base = 0x58530000;  // "XS": apart from other lane users' ids
 inline constexpr lane::MethodId method_id(Method m) noexcept { return method_base + std::uint32_t(m); }
 std::string_view name(Method m) noexcept;

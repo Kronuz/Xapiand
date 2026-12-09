@@ -2577,10 +2577,12 @@ def test_multishard(binary: str, root: Path) -> None:
 ADMITTED = re.compile(r"cluster: admitted node \d+ \(admission (\d+)\)")
 
 
-def test_restarted(binary: str, root: Path) -> None:
-    """Reachability (routed-write.md): the root leader's host, holding a shard of a 5-shard index at one copy, is
-    killed and restarts. The node that neither leads the root after nor routes to it heard it gone (its keepalive
-    missed); its re-admission makes it reachable again, so every node counts every document, its shards included."""
+def leader_away(binary: str, root: Path, paused: bool) -> None:
+    """Reachability (routed-write.md): the root leader, holding a shard of a 5-shard index at one copy, goes away and
+    comes back: killed and restarted, or `paused` (SIGSTOP, then SIGCONT: its links drop while it runs on, no restart).
+    The bystander, which neither leads the root after nor routes to it, marked it gone (its keepalive missed); the
+    probe heals the mark, so every node counts every document within the bound, and a DELETE at the bystander drops
+    the index (it asks every holder first)."""
     names = ["node1", "node2", "node3"]
     ports = {name: free_port() for name in names}
     seeds = [arg for name in names for arg in ("--seed", f"127.0.0.1:{ports[name]}")]
@@ -2630,20 +2632,31 @@ def test_restarted(binary: str, root: Path) -> None:
         assert leader is not None
         held = sorted(s for s, at in markers.items() if leader.name in at)
         check(bool(held), f"{leader.name} holds shards {held}")
-        leader.process.kill()
-        leader.process.wait()
+        if paused:
+            leader.process.send_signal(signal.SIGSTOP)
+        else:
+            leader.process.kill()
+            leader.process.wait()
         rest = [p for p in live if p is not leader]
         after = root_leader(rest, 30.0)
-        if not check(after is not None, f"the survivors elect a root leader after {leader.name} dies"):
+        if not check(after is not None, f"the survivors elect a root leader after {leader.name} goes away"):
+            if paused:
+                leader.process.send_signal(signal.SIGCONT)
             return
         bystander = next(p for p in rest if p is not after)
-        time.sleep(2.5)  # the new leader's window for the killed boot (M7) closes
-        admissions = len(ADMITTED.findall(leader.text()))
-        back = start(leader.name)
-        check(
-            back.ready(30.0) and until(lambda: len(ADMITTED.findall(back.text())) > admissions, 30.0),
-            f"{leader.name} restarts and is admitted again",
-        )
+        time.sleep(2.5)  # the bystander's keepalive to the old leader missed long ago; M7's window for a killed boot
+        back = leader
+        if paused:
+            leader.process.send_signal(signal.SIGCONT)
+            check(leader.ready(30.0), f"{leader.name} answers again after SIGCONT")
+        else:
+            admissions = len(ADMITTED.findall(leader.text()))
+            back = start(leader.name)
+            check(
+                back.ready(30.0) and until(lambda: len(ADMITTED.findall(back.text())) > admissions, 30.0),
+                f"{leader.name} restarts and is admitted again",
+            )
+        began = time.monotonic()
         for p in [back, *rest]:
             got: list[object] = [None]
 
@@ -2651,15 +2664,30 @@ def test_restarted(binary: str, root: Path) -> None:
                 got[0] = counts(p)
                 return got[0] == docs
 
-            role = "the bystander" if p is bystander else "the new root leader" if p is after else "the restarted node"
-            check(until(full, 15.0, 0.25), f"{p.name} ({role}) counts {docs} after the restart (got {got[0]})")
+            role = "the bystander" if p is bystander else "the new root leader" if p is after else "the node back"
+            # Two probe intervals (1 s each) past the node's first answer, with room for its groups to open again.
+            ok = until(full, 10.0, 0.1)
+            took = time.monotonic() - began
+            check(ok, f"{p.name} ({role}) counts {docs} within 10 s of the node back (got {got[0]}, {took:.1f} s)")
         # The delete asks every holder first (index-delete.md), refusing one it finds unreachable.
         status, said = http_status(bystander.http, "DELETE", f"/{index}/", 60.0)
         check(200 <= status < 300, f"a DELETE at {bystander.name} drops the index ({status} {said[:200]})")
         check(until(lambda: not shard_markers([back, *rest], index), 10.0, 0.25), "no node holds a shard of it after")
     finally:
         for p in nodes.values():
+            if p.process.poll() is None:
+                p.process.send_signal(signal.SIGCONT)  # a paused node takes its SIGTERM
             p.stop()
+
+
+def test_restarted(binary: str, root: Path) -> None:
+    """leader_away: the root leader holding shards is killed and restarts."""
+    leader_away(binary, root, paused=False)
+
+
+def test_paused(binary: str, root: Path) -> None:
+    """leader_away: the root leader holding shards is stopped (SIGSTOP) and resumes, never restarted."""
+    leader_away(binary, root, paused=True)
 
 
 FAN_WORDS = ("alpha", "beta", "gamma", "gamut", "delta")
@@ -2955,6 +2983,7 @@ def main() -> int:
         "multishard": test_multishard,
         "fanout": test_fanout,
         "restarted": test_restarted,
+        "paused": test_paused,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,
