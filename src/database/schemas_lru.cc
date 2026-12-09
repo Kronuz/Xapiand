@@ -128,7 +128,8 @@ load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
-		DatabaseHandler _db_handler(endpoints, read_flags, context);
+		// A load never creates: a missing index answers not_found, and the save that follows places it.
+		DatabaseHandler _db_handler(endpoints, (read_flags & ~engine::DB_ACTION_MASK) | DB_OPEN, context);
 		_db_handler.budget = budget;
 		engine::rev version;
 		auto document = co_await _db_handler.get_document(id);

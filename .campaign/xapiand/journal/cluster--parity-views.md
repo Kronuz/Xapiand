@@ -168,6 +168,17 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
   leader's `serve_stream` whole (201, "node 2 streamed 4096 bytes", serve() untouched), and a mismatched declaration
   refused bad_request. Doc: shard-groups.md "Write routing". Not changed (outside the set): shard-rpc.md's Messages
   table still lists Relayed without the streamed length.
+- Iteration 8 read (261209-033131-b57f1a at Xapiand:837a6c1ee, logs it8): all pass (route bounds, test_pool whole,
+  parity, parts, multishard, fanout, rpc_methods) but test_index_delete_http's foreign race, now 3 of 10 races with one
+  503 write each (the deletes 204, the index whole). Probes: 261209-033818-cc9601 (the node's whole log, fsp1) and
+  261209-033947-d2feb8 (at probe/xapiand/cluster-pv-fs = Xapiand:8d001d258, placement and found diagnostics, fsp2).
+  Root cause, from fsp2: the first write after the delete loads the foreign schema (load_shared) with the write's
+  flags, DB_CREATE_OR_OPEN | DB_WRITABLE, after a resolve that never places (a read); its open founds `fs0/.__4`,
+  whose record is gone, and fails 503; the saves that place concurrently join that one open in flight (the pool's
+  one-flight open) and fail with it. A load is a read: it now opens without creating (DB_OPEN, the write's other
+  flags kept, the gate unchanged), so a missing index answers not_found, which the schema code already handles by
+  saving (and the save places). In a closed cluster `Server::shards` answers nothing (`serving()` skips a closed
+  node), so the views resolve by settings and placement alone records.
 - Iteration 7 read (261209-032303-38dbb9 at Xapiand:e10914900, logs it7): route bounds (streamed case included),
   rpc_methods, parity views/delete/blob, multishard, fanout, parts and the rest pass. FAIL: test_index_delete_http's
   foreign race (expected: its fix, schemas_lru creates, landed after it, at Xapiand:215659007) and test_pool F6's
@@ -197,8 +208,8 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 ## Next
 
-1. Iteration 8 (261209-033131-b57f1a at Xapiand:837a6c1ee, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it8): read it;
-   everything should pass (foreign-schema race with schemas_lru's creates, the F6 test's second case rewritten).
+1. Iteration 9 (ID in State, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter9.sh: iter.sh to it9, then
+   fs_probe.sh x3 to it9/fs): read it; everything should pass.
 2. If green: build the mutants (3), then the evidence round (4).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
@@ -214,6 +225,7 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
    RB src/cluster/write_route.cc `s/if \(request->streamed != 0\) \{/if (request->streamed != 0 || call->payload_total() > body_bytes) {/` -> cluster_route_bounds (:363)
    RBs src/cluster/write_route.cc `s/request\.streamed = length;//` -> cluster_route_bounds (the streamed case)
    FS src/database/schemas_lru.cc `s/&non_strict, true\);/\&non_strict);/` -> test_index_delete_http (foreign-schema race)
+   FL src/database/schemas_lru.cc `s/\(read_flags & ~engine::DB_ACTION_MASK\) \| DB_OPEN/read_flags/` -> test_index_delete_http (foreign-schema race)
 4. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
    `--fails-without`.
 
@@ -285,3 +297,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
     length the call's own contradicts is bad_request; a buffered call past the bound is refused before buffering.
 15. (Lead's ruling, recorded) The foreign schema save is a create: it places its index (creates=true), as every
     creating view does; a shard path's found keeps only reading the record.
+16. A foreign schema's load is a read and never creates its index (DB_OPEN with the caller's other flags); its gate
+    stays as the caller's flags ask, so a write's load still orders against a delete.
