@@ -10374,6 +10374,19 @@
       "closed": "kept for identity and parity; hunt row after release to check v0.4.0's typing",
       "id": "msg-792",
       "text": "msgpack-zone-decode finding (not changed, identity kept): Kronuz/msgpack's DOM conversion types a JSON integer by RapidJSON's flags, so a JSON 5 (and anything in int32, or in int64 past uint32) is NEGATIVE_INTEGER, while the same 5 from MessagePack bytes is POSITIVE_INTEGER. Serialized bytes agree; get_type() and Xapiand's type detection may not (positive vs integer fields from JSON vs msgpack bodies). json_unpacker keeps the DOM's typing (A1 identity). Canonical typing is a one-branch change in zone_handler::Uint64 (mutant typing-canonical shows the tests catch it); it is a user-visible decision for the owner/lead."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T06:41:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T06:41:56",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: slot-pins landed upstream; chains keep --fresh until it's installed",
+      "id": "msg-794",
+      "notice": "skill landed b6214bf0a1f985a2a6b24e15422abdf49f892a5c",
+      "text": "campaign skill: 10 commits landed on agent-campaign's main, not installed here yet: agent-campaign:f717aaa Keep a slot job on its own FetchContent pins; agent-campaign:35b1277 Merge branch 'main' into quest/campaign-v3/slot-pins; agent-campaign:432f013 Remove FetchContent overrides from a slot's caches, not empty them; agent-campaign:6ea7f3b Rewrite a slot's cache byte for byte, property comments included; agent-campaign:a063861 Type the text cache test's byte helper; agent-campaign:08b58b6 Drop P5's check that the reconfigured cache lacks the entry; agent-campaign:6139277 Read a slot's cache in CMake's lines; fail a job whose removal fails; agent-campaign:c3a6b90 Restore the slot tree's mode before tearDown removes the store; agent-campaign:c2f3896 Write str or bytes through one atomic_write; agent-campaign:b6214bf Merge branch 'main' into quest/campaign-v3/slot-pins"
     }
   ],
   "pins": [
