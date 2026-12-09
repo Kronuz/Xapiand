@@ -2483,7 +2483,8 @@ def multishard_index(nodes: list[Process], cluster: bytes, index: str, settings:
         status, body = landed(partial(http_put, first.http, f"/{index}/d0", '{"x": 0}'))
     else:
         status, body = landed(partial(http_put, first.http, f"/{index}/", f'{{"_settings":{settings}}}'))
-    check(200 <= status < 300, f"{index}: the create at node1 lands ({status} {body[:200]})")
+    if not check(200 <= status < 300, f"{index}: the create at node1 lands ({status} {body[:200]})"):
+        return
     markers: dict[str, dict[str, Marker]] = {}
 
     def placed() -> bool:
@@ -2504,7 +2505,8 @@ def multishard_index(nodes: list[Process], cluster: bytes, index: str, settings:
     for k in range(docs):
         p = nodes[k % 3]
         status, body = landed(partial(http_put, p.http, f"/{index}/d{k}", f'{{"x": {k}}}'))
-        check(200 <= status < 300, f"{index}: PUT d{k} at {p.name} lands ({status} {body[:200]})")
+        if not check(200 <= status < 300, f"{index}: PUT d{k} at {p.name} lands ({status} {body[:200]})"):
+            return
     posted: list[tuple[str, int]] = []
     for i, p in enumerate(nodes):
         location: list[str] = [""]
