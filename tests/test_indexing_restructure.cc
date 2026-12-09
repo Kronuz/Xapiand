@@ -144,9 +144,16 @@ std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, Datab
 		body.erase(it);
 	}
 	Data data;
-	const auto t0 = thread_cpu_s();
-	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, seq));
-	index_cpu += thread_cpu_s() - t0;
+	// Times Schema::index whichever walk takes the document, a throw included, so a failing document still counts.
+	struct Timer {
+		double& total;
+		double t0 = thread_cpu_s();
+		~Timer() { total += thread_cpu_s() - t0; }
+	};
+	auto prepared = [&] {
+		Timer timer{index_cpu};
+		return engine::sync_wait(schema.index(body, document_id, placement, data, seq));
+	}();
 	auto& doc = std::get<1>(prepared);
 	data.set_obj(std::get<2>(prepared), false);
 	data.flush();
@@ -423,8 +430,8 @@ void bench_corpus(const Corpus& corpus, int rounds) {
 		}
 		const auto cpu = thread_cpu_s() - t0;
 		const auto per_k = 1000.0 / static_cast<double>(docs.size());
-		std::printf("bench %s round %d: %zu documents, prepare %.5f CPU-s/1k, Schema::index %.5f CPU-s/1k\n",
-			corpus.name.c_str(), r, docs.size(), cpu * per_k, indexer.index_cpu * per_k);
+		std::printf("bench %s round %d: %zu documents, prepare %.5f CPU-s/1k, Schema::index %.5f CPU-s/1k, errors %zu, plan walk %zu\n",
+			corpus.name.c_str(), r, docs.size(), cpu * per_k, indexer.index_cpu * per_k, indexer.errors, indexer.planned);
 	}
 }
 
