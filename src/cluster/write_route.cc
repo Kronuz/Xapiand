@@ -341,9 +341,14 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 		call->fail(rpc::Status::bad_request, "relayed past D8's bound");
 		return;
 	}
-	if (call->payload_total() == rpc::lane::unknown_total || call->payload_total() > body_bytes) {
-		// Streamed: the sink pauses (the call holds the sender's credit) while the view is behind.
-		auto body = std::make_shared<StreamedBody>(call->payload_total());
+	if (request->streamed != 0) {
+		// Streamed, as its sender declared: the sink pauses (the call holds the sender's credit) while the view is
+		// behind, and the view bounds the body by its length.
+		if (call->payload_total() != request->streamed) {
+			call->fail(rpc::Status::bad_request, "streamed length differs from the call's");
+			return;
+		}
+		auto body = std::make_shared<StreamedBody>(request->streamed);
 		auto sink = std::make_shared<std::function<void(std::string_view, bool)>>();
 		*sink = [call, weak = std::weak_ptr<StreamedBody>(body)](std::string_view bytes, bool end) {
 			const auto body = weak.lock();
@@ -365,6 +370,10 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 				body->resume = {};   // its sink holds the body's call: the cycle ends with the write
 				answer(call, error, std::move(served));
 			});
+		return;
+	}
+	if (call->payload_total() != rpc::lane::unknown_total && call->payload_total() > body_bytes) {
+		call->fail(rpc::Status::too_large, "write body past the buffered bound");
 		return;
 	}
 	auto body = std::make_shared<std::string>();
@@ -494,6 +503,7 @@ RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& bod
 		state->done.set();
 	};
 	const auto length = body.length();
+	request.streamed = length;
 	const auto deadline = rpc::Clock::now() + attempt_ + std::chrono::seconds(length >> 20);
 	auto started = std::make_shared<task::event>();
 	client_.post(node, [this, state, node, started, length, deadline, handlers = std::move(handlers), envelope = request.encode()]() mutable {

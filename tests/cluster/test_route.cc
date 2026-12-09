@@ -38,6 +38,7 @@
 #include "rpc_pair.h"
 #include "test_harness.h"
 
+#include <algorithm>  // for std::min
 #include <cstring>  // for std::strcmp
 #include <map>      // for std::map
 
@@ -62,6 +63,7 @@ struct World {
 	std::map<std::string, std::uint64_t> versions;  // by path
 	std::uint64_t applies = 0;
 	std::map<NodeId, int> served;             // serve() calls by node
+	std::map<NodeId, int> streamed;           // serve_stream() calls by node
 };
 
 rpc::Failure status(rpc::Status s, std::string text = {}, NodeId leader = 0) {
@@ -101,6 +103,26 @@ class FakeGroup final : public cluster::LocalWrites {
 					s.body = "node " + std::to_string(self_) + " applied " + std::to_string(body.size()) + " bytes";
 				}
 			}
+		}
+		co_return s;
+	}
+	task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body) override {
+		{
+			std::lock_guard hold(world_.mutex);
+			++world_.streamed[self_];
+		}
+		std::uint64_t bytes = 0;
+		for (bool more = true; more;) {
+			std::string chunk;
+			more = co_await body->read(chunk);
+			bytes += chunk.size();
+		}
+		Served s;
+		if (world_.leader != self_ || request.streamed != body->length()) {
+			s.failure = status(rpc::Status::not_leader);
+		} else {
+			s.answer = {201, "text/plain", {}};
+			s.body = "node " + std::to_string(self_) + " streamed " + std::to_string(bytes) + " bytes";
 		}
 		co_return s;
 	}
@@ -152,6 +174,16 @@ struct Cluster {
 		const auto n = node - 1;
 		return task::sync_wait(cluster::route_write(*maps[n], *hints[n], *groups[n], *peers[n], shard, std::move(r), std::move(body)));
 	}
+	// A write received at `node` whose body streams.
+	std::optional<Routed> stream(NodeId node, cluster::BodyReader& body) {
+		rpc::Relayed r;
+		r.verb = "PUT";
+		r.path = "/idx/blob";
+		r.query = "version=0";
+		r.content_type = "application/octet-stream";
+		const auto n = node - 1;
+		return task::sync_wait(cluster::route_stream(*maps[n], *hints[n], *peers[n], shard, std::move(r), body));
+	}
 	NodeId hinted(NodeId node) { return hints[node - 1]->leader(group, incarnation); }
 	void set(NodeId leader, std::map<NodeId, NodeId> hint) {
 		std::lock_guard hold(world.mutex);
@@ -166,6 +198,22 @@ struct Cluster {
 		for (auto& h : hosts)
 			h.stop();
 	}
+};
+
+// A client's body of `total` bytes, read `chunk` bytes at a time.
+class Chunks final : public cluster::BodyReader {
+  public:
+	Chunks(std::uint64_t total, std::uint64_t chunk) : total_(total), chunk_(chunk) {}
+	std::uint64_t length() const override { return total_; }
+	task::task<bool> read(std::string& chunk) override {
+		const auto n = std::min(chunk_, total_ - read_);
+		chunk.assign(n, 'y');
+		read_ += n;
+		co_return read_ < total_;
+	}
+
+  private:
+	std::uint64_t total_, chunk_, read_ = 0;
 };
 
 bool served_by(const Routed& r, NodeId node) {
@@ -382,6 +430,28 @@ void test_bounds() {
 	REQUIRE(o->failure.has_value());
 	CHECK(o->failure->status == rpc::Status::bad_request);
 	CHECK_EQ(c.world.served[2], 0);
+	// A body past the buffered bound that its sender streams: the leader's view reads it whole.
+	Chunks blob(4096, 1000);
+	auto s = c.stream(1, blob);
+	REQUIRE(s.has_value());
+	CHECK_EQ(s->status, 201);
+	CHECK_EQ(s->forwards, 1u);
+	CHECK_EQ(s->served.body, std::string("node 2 streamed 4096 bytes"));
+	CHECK_EQ(c.world.streamed[2], 1);
+	CHECK_EQ(c.world.served[2], 0);
+	// A streamed length the call's own contradicts: refused before the group.
+	relayed.hops = 1;
+	relayed.streamed = 4096;
+	auto m = std::make_shared<Outcome>();
+	c.clients[0]->unary(2, rpc::Method::forward_write, relayed.encode(), "{}", rpc::Clock::now() + 5s,
+						[m](std::optional<rpc::Failure> f, rpc::Reply reply) {
+							m->reply = std::move(reply);
+							m->end(f);
+						});
+	REQUIRE(m->wait());
+	REQUIRE(m->failure.has_value());
+	CHECK(m->failure->status == rpc::Status::bad_request);
+	CHECK_EQ(c.world.streamed[2], 1);
 	// The hint table's bound: the lowest group goes first.
 	LeaderHints small(2);
 	small.learn(1, 1, 5);

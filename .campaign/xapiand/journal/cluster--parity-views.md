@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: blocked on lead: route_bounds needs src/cluster/rpc_methods.* and tests/cluster/test_route.cc (Blocked on); waiting on jobs 261209-031546-c57d73 (iteration 6, a probe at Xapiand:6f4c886d9)
+State: working (iteration 7); blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -158,14 +158,40 @@ Xapiand:0f78b2892, logs ~/.scratch/xapiand/cluster-pv/it5):
 - Not changed: docs/mechanisms/index-registry-on-catalog.md (outside the set) still says settle_merges commits the
   output; the rule above belongs there.
 
+Round 4 (2026-12-09, contributor parity-views, fourth session):
+- Lead's ruling on route_bounds: option (a); src/cluster/rpc_methods.* and tests/cluster/test_route.cc joined the set.
+  Built: `Relayed::streamed` ("n", the body's length when it streams, 0 buffered; rpc_methods.*); `forward_stream`
+  declares it; `serve_forward_write` streams only a declared call, refuses a declared length the call's own
+  contradicts (bad_request), and refuses a buffered call whose known length passes `body_bytes` too_large at once
+  (no buffering first); the stored-blob bound stays the view's (write_document_view, Content-Length = the declared
+  length). test_route `bounds`: the 413 case, a 4096-byte body streamed through 1 KiB-bound nodes reaching the
+  leader's `serve_stream` whole (201, "node 2 streamed 4096 bytes", serve() untouched), and a mismatched declaration
+  refused bad_request. Doc: shard-groups.md "Write routing". Not changed (outside the set): shard-rpc.md's Messages
+  table still lists Relayed without the streamed length.
+- Iteration 6 read (261209-031546-c57d73 at Xapiand:6f4c886d9, logs ~/.scratch/xapiand/cluster-pv/it6): builds;
+  parity views, delete (d5, d52, d1 whole: the stale-placement fix holds) and blob pass; cluster_parity_parts,
+  cluster_search_*, cluster_route_* but bounds, test_index_delete, test_index_delete_node, test_replica_list,
+  test_shard_group, `test_an_open_founds_only_what_the_record_names`, multishard and fanout pass. FAIL:
+  1. cluster_route_bounds :363 (expected: built above).
+  2. test_pool `test_a_groups_merge_output_syncs_through_its_checkpoint`: version_conflict, the test's second merge
+     re-added keys K0.. that the first made (under a group an add is versioned). Fixed in the test: `make_a_merge`
+     takes a key prefix, the second round uses "M". The suite's later abort is this test's throw leaving its hooks
+     (`schedule_group_commit`, `on_checkpoint`) bound to dead locals.
+  3. test_index_delete_http "foreign-schema writers racing a DELETE" (10 of 10): every write 503 "The root holds no
+     record of index 'fs4', which its shard 'fs4/.__4' needs". Cause: round 3's found fix (a shard path only reads
+     the record) is right, and the foreign schema save (schemas_lru.cc save_shared) creates its index without placing
+     it (resolve_index_endpoints with creates=false, then DB_CREATE_OR_OPEN on the shard paths); the old found
+     recorded such an index as one shard (the d5 defect). Class swept: openers that create a user index
+     (DB_CREATE_OR_OPEN) without `creates`: schemas_lru.cc:184 save_shared (this one); :942 load_shared runs only after
+     the save's version conflict (the index is placed then); index_resolver_lru.cc and index_delete.cc:443 open
+     `.xapiand/indexes` (node-local); search_views and handler.cc:1148 pass creates. Fix outside the set: Blocked on.
+
 ## Next
 
-1. Lead: answer Blocked on (route_bounds). Then build it: `Relayed` gains its streamed length, `serve_forward_write`
-   streams only a streamed call and refuses a buffered one past the bound 413, test_route.cc's test_bounds gains a
-   streamed case past the bound that reaches serve_stream.
-2. Iteration 6 (261209-031546-c57d73, probe at Xapiand:6f4c886d9, slot xapiand-cluster-pv,
-   ~/.scratch/xapiand/cluster-pv/iter.sh, logs it6): read it; every item but route_bounds should pass. It adds
-   test_pool, test_replica_list and test_shard_group whole, for the found change.
+1. Lead: answer Blocked on (schemas_lru.cc). Then: schemas_lru.cc:184 `resolve_index_endpoints(endpoint, true,
+   &non_strict, true)` (the save places its index), checked by test_index_delete_http.
+2. Iteration 7 (slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it7): read it; every item but
+   test_index_delete_http should pass (route bounds, test_pool whole, test_rpc_methods added).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
@@ -177,6 +203,8 @@ Xapiand:0f78b2892, logs ~/.scratch/xapiand/cluster-pv/it5):
    F5 src/server/search_views.cc `/^write_metadata_view\(Request/,/^}/s/DB_OPEN \| DB_WRITABLE \| /DB_OPEN | /` -> parity views
    F6 src/database/shard.cc `s/group_->group.applied\(\) <= group_->checkpointed.load\(std::memory_order_acquire\)/false/` -> xapiand_test_pool test_a_groups_merge_output
    S8 src/cluster/search_host.cc `s/if \(group == nullptr \|\| group->marker.group != part.group \|\| group->marker.incarnation != part.incarnation\) \{/if (group == nullptr) {/` -> cluster_parity_parts
+   RB src/cluster/write_route.cc `s/if \(request->streamed != 0\) \{/if (request->streamed != 0 || call->payload_total() > body_bytes) {/` -> cluster_route_bounds (:363)
+   RBs src/cluster/write_route.cc `s/request\.streamed = length;//` -> cluster_route_bounds (the streamed case)
 4. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
    `--fails-without`.
 
@@ -185,23 +213,21 @@ Xapiand:0f78b2892, logs ~/.scratch/xapiand/cluster-pv/it5):
 - Lead's S8 item (given mid-round, no msg id in `campaign brief`): built, Xapiand:884e4b423; its test is tests/cluster/test_cluster_parity_parts.cc (round 2).
 - Lead's widening (this session's prompt): src/cluster/node.* and docs/mechanisms/shard-groups.md are in the set; the
   earlier Blocked on is cleared.
+- Lead's ruling on route_bounds (this session's prompt): option (a), rpc_methods.* and test_route.cc in the set;
+  built (round 4).
 - msg-16 (lead, the replicas clamp): addressed to the quest's S7 contributor on the quest branch, not this task;
   nothing changed here.
 
 ## Blocked on
 
-- route_bounds (tests/cluster/test_route.cc:363) needs files outside the set. Since 0f78b2892 the receiving node
-  streams any forward_write call past the buffered bound, so a buffered write past it is no longer refused 413. Only
-  the sender knows whether it streams. Options:
-  (a) `rpc::Relayed` gains the streamed body's length (`"n"`, 0 for a buffered write; src/cluster/rpc_methods.*):
-      `serve_forward_write` streams only n > 0 (Content-Length n at the view) and refuses a buffered call past
-      `body_bytes` 413 as before; test_route.cc's test_bounds gains a streamed case past the bound reaching
-      `serve_stream`. Needs src/cluster/rpc_methods.*, tests/cluster/test_route.cc (and test_rpc_methods.cc for the
-      codec's round trip, if it lists fields).
-  (b) In the set: forward_stream declares `unknown_total` (the RPC's own streaming mode) and sends the length as the
-      payload's first 8 bytes; the receiver streams only unknown_total calls. No wire field, but a framing inside the
-      payload, and test_route.cc still needs the streamed case.
-  Recommendation: (a), explicit and one field. Lead: add those files to the task's set, or rule (b).
+- test_index_delete_http's foreign-schema race needs src/database/schemas_lru.cc (outside the set). The save of a
+  foreign schema (save_shared, :184) creates its index with DB_CREATE_OR_OPEN after resolving it with creates=false,
+  so in an open cluster nothing places it; since round 3 a shard path's found only reads the record (the d5 fix), so
+  the save of a sharded foreign index fails 503. Options:
+  (a) Add src/database/schemas_lru.cc to the set: save_shared resolves with creates=true (one argument), as every
+      creating view does. Recommended: the save is a create, and the create's coordinator places.
+  (b) Revert round 3's found change 1 (a shard path records a one-shard index again): passes the test, brings back
+      the wrong record d5 hit (a 5-shard index recorded as 1), so not recommended.
 
 ## Evidence
 
@@ -248,3 +274,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
     write); `placed_` is a follower's cache only, like `cache_`.
 13. A relayed request with a group whose record here lacks it answers 503 (busy), the stale-map refusal the views
     already used, and never places: the sender placed.
+14. route_bounds (lead's option (a)): a forward_write streams only when its sender declares the length; a declared
+    length the call's own contradicts is bad_request; a buffered call past the bound is refused before buffering.

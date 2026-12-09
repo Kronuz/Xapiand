@@ -101,6 +101,7 @@ std::string Relayed::encode() const {
 	m["g"] = group;
 	m["i"] = incarnation;
 	m["h"] = std::uint64_t(hops);
+	m["n"] = streamed;
 	return m.serialize();
 }
 Relayed Relayed::decode(std::string_view bytes) {
@@ -115,6 +116,7 @@ Relayed Relayed::decode(std::string_view bytes) {
 		r.group = u64(at(m, "g"));
 		r.incarnation = u64(at(m, "i"));
 		r.hops = std::uint8_t(u64(at(m, "h"), 255));
+		r.streamed = u64(at(m, "n"));
 		return r;
 	});
 }

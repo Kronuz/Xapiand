@@ -54,6 +54,7 @@ struct Relayed {
 	std::string verb, path, query, content_type, accept;
 	std::uint64_t group = 0, incarnation = 0;  // the group the sender believes serves it; 0: by path
 	std::uint8_t hops = 0;                     // relays so far; a node relays at most twice (D8)
+	std::uint64_t streamed = 0;                // the body's length when it streams; 0: buffered
 	std::string encode() const;
 	static Relayed decode(std::string_view bytes);
 	bool operator==(const Relayed&) const = default;

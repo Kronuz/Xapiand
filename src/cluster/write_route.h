@@ -160,8 +160,9 @@ task::task<Routed> route_write(const ShardMapView& map, LeaderHints& hints, Loca
 task::task<std::optional<Routed>> route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers,
 	const ShardReplicas& shard, rpc::Relayed request, BodyReader& body);
 
-// Serves forward_write on a node: the relayed write to `local`, its body buffered up to `body_bytes` and streamed
-// past it (or when its length is unknown). A request relayed more than max_attempts times is refused bad_request.
+// Serves forward_write on a node: the relayed write to `local`, its body buffered up to `body_bytes` (past it,
+// too_large) or streamed when its sender declares the length (`Relayed::streamed`, the call's own length), which the
+// view bounds. A request relayed more than max_attempts times is refused bad_request.
 // Runs `local` on `scheduler`.
 void serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shared_ptr<rpc::ServerCall> call,
 	std::uint64_t body_bytes = rpc::envelope_bytes);

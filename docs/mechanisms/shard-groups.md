@@ -181,13 +181,15 @@ a second apply refuses with 409).
 Hints are never written to the root (D5). The table holds `leader_hints_capacity` (10^4, D5's shard-map
 cache bound) entries; a full table drops its lowest group, whose next write costs one redirect.
 
-`serve_forward_write` buffers a body up to `rpc::envelope_bytes` (16 MiB) and refuses a request whose `hops` exceeds
-the two attempts with `bad_request`.
+`serve_forward_write` buffers a body up to `rpc::envelope_bytes` (16 MiB), refusing a longer buffered one
+`too_large` (413), and refuses a request whose `hops` exceeds the two attempts with `bad_request`.
 
 A body past the buffered bound (the HTTP view's streamed body, such as a stored blob over 16 MiB) is routed while it
 streams (`route_stream`), never held whole. The receiving node reads the client's body in chunks and pushes each into
 one `forward_write` call of the body's length, waiting while more than 1 MiB is queued on the call; its deadline is the
-attempt plus a second per MiB. The serving node hands the chunks to the view as its `body_stream` (`StreamedBody`, then
+attempt plus a second per MiB. The call declares the length in its envelope (`Relayed::streamed`, 0 for a buffered
+body), so the serving node streams only what its sender streams, refuses a declared length the call's own contradicts
+(`bad_request`), and its view bounds the body by the stored blob's limit. The serving node hands the chunks to the view as its `body_stream` (`StreamedBody`, then
 `HttpRelay::serve_stream`): its call stops taking bytes while 4 MiB wait unread, which holds the sender's credit, and
 takes them again once half are read. A streamed write goes once: a `not_leader`, a node that never started it, or no
 quorum answers 503 with Retry-After (the hint learned), since the body read cannot be sent again. The receiving node

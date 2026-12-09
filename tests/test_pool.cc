@@ -420,9 +420,10 @@ IndexSweep fast_sweep() {
 }
 
 // Writes one-document segments until the index has a merge pending (the policy merges them).
-void make_a_merge(Shard& shard, prospect::index& index) {
+// New documents keyed `prefix`N until a merge is pending.
+void make_a_merge(Shard& shard, prospect::index& index, const std::string& prefix = "K") {
 	for (int i = 0; i < 200 && index.merges_pending() == 0; ++i) {
-		engine::sync_wait(shard.add_document(make("K" + std::to_string(i), "d")));
+		engine::sync_wait(shard.add_document(make(prefix + std::to_string(i), "d")));
 		engine::sync_wait(shard.engine_for_read());
 	}
 }
@@ -2872,9 +2873,9 @@ void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 			if (checkpointed) { checkpointed(); }
 		};
 		// A merge that finishes past the group's commit: its output is published unsynced.
-		const auto merged_past_the_commit = [&] {
+		const auto merged_past_the_commit = [&](const std::string& prefix) {
 			gate.hold();
-			make_a_merge(shard, index);
+			make_a_merge(shard, index, prefix);
 			REQUIRE(index.merges_pending() > 0);
 			CHECK_TRUE(engine::sync_wait(shard.commit()));
 			gate.let_go();
@@ -2884,7 +2885,7 @@ void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 			REQUIRE(index.merge_output_unsynced());
 		};
 
-		merged_past_the_commit();
+		merged_past_the_commit("K");
 		REQUIRE(!shard.endpoint().is_modified());
 		A::commit_blocking(shard.endpoint());
 		CHECK_EQ(scheduled.size(), 1u);   // the merge's output alone schedules the group's commit
@@ -2895,7 +2896,7 @@ void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 		CHECK_EQ(checkpoints.load(), 0);
 		CHECK_EQ(shard.engine().revision(), revision);
 
-		merged_past_the_commit();
+		merged_past_the_commit("M");
 		engine::sync_wait(shard.add_document(make("late", "d")));   // applied past the checkpoint, not committed
 		REQUIRE(group->group.applied() > group->checkpointed.load());
 		checkpoints = 0;
