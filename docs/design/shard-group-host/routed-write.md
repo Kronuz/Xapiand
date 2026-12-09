@@ -111,19 +111,28 @@ leader). Job 261208-131733-04d132 shows it: node5, in no group with the stopped 
 for 23 s while the root elected again, and both its reads of doc2 ended at the forward's 30 s deadline ("Request
 took too long! ~30002ms"). Row: `cluster_server_reachable`.
 
-| Event at R | Reachable set |
-|---|---|
-| the transport reports node N gone | N unreachable |
-| R leads the root and its liveness table moves N to suspect or down | N unreachable |
-| R's keepalive to the root leader L misses (its deadline, one interval, passed with no answer) | L unreachable |
-| an answer or a refusal from N, R's liveness table moves N to up, or N answers R's keepalive as the root leader | N reachable |
-| an applied directory names another admitted boot of N (the root leader admitted N's new process) | N reachable |
-| N never reported gone | reachable |
+A mark heals by itself: R's probe asks every marked node `ping` each `probe` interval (1 s), its deadline the
+interval, at most one ask per node in flight. An answer or a refusal clears the mark; anything else (not connected,
+timed out, aborted) keeps it until the next tick. So a mark outlives N's return by at most two intervals, whatever
+ended it (a restart, a link dropped while N ran on) and whoever R is, and F4's fast fail (distributed-search.md,
+"Failures") holds only while the probes miss. A down N costs one dial per marked node per interval at R.
 
-A node that neither leads the root nor routes a write to N hears none of the other events after N restarts, and a
-search fails a slot whose every replica is unreachable without asking it (distributed-search.md, "Failures"): the
-re-admission ends that, else the node's searches skip N's shards for good. Row: `cluster_process_restarted`. A
-Control link that ends while N runs on, with no restart, clears only by an answer from N.
+| Event at R | Reachable set | Probe |
+|---|---|---|
+| the transport reports node N gone | N unreachable (marked) | N joins the next tick's asks |
+| R leads the root and its liveness table moves N to suspect or down | N unreachable (marked) | as above |
+| R's keepalive to the root leader L misses (its deadline, one interval, passed with no answer) | L unreachable (marked) | as above |
+| an answer or a refusal from N to a routed write, R's liveness table moves N to up, or N answers R's keepalive as the root leader | N reachable (mark cleared) | N leaves the asks |
+| the probe tick, N marked, no ask to N in flight | unchanged | `ping` to N, deadline one interval |
+| that ping answered, or refused with a status | N reachable (mark cleared) | done |
+| that ping fails without reaching N's service | unchanged (N stays marked) | asked again at the next tick |
+| R stops | unchanged | the timer cancelled; late answers are dropped |
+| N never reported gone | reachable | never asked |
+
+Rows: `cluster_server_reachable` (a root leader stopped and back), `cluster_process_restarted` (a root leader
+holding shards killed and restarted: the bystander, neither leading the root nor routing to it, counts every
+document within the bound), `cluster_process_paused` (the same leader stopped with SIGSTOP and resumed, no restart:
+the same counts). Mutant `probe-unheard` (the ping's answer never clears the mark) fails both process rows.
 
 ## Class sweep (round 62)
 
