@@ -10470,6 +10470,21 @@
       "id": "msg-800",
       "origin": "campaign-v3",
       "text": "campaign skill installed at agent-campaign:b6214bf (slot-pins). A slot job now builds against its own commit's FetchContent pins: before each job the runner removes earlier jobs' FETCHCONTENT_SOURCE_DIR_*, FULLY_DISCONNECTED, UPDATES_DISCONNECTED and TRY_FIND_PACKAGE_MODE entries from every build tree's CMakeCache.txt, so a pin change rebuilds only what changed. Detent: the --fresh workaround for stale pins is no longer needed. New failure mode: if a slot build tree's cache can't be rewritten (e.g. not writable), the job ends unprepared at 125 with the reason named, never runs on a half-cleared slot, and counts as no result; submit with --fresh to get past it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:30:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:30:59",
+      "by": "campaign",
+      "closed": "fresh contributor resumes analysis-bulk-append with those jobs and the red CI",
+      "id": "msg-801",
+      "settles": {
+        "todo": "893b0cc0"
+      },
+      "text": "to do, critical path first:\ntodo: resume analysis-bulk-append (its journal waits on jobs 261209-054957-a2a2c9, 261209-054959-269a67, 261209-055001-d25fa5, 261209-055016-105760, 261209-055018-32c7ad, 261209-055049-1202d1, 261209-055050-97e6fb, 261209-055052-99c117, 261209-055054-4e9da3, 261209-055057-532e9a, 261209-055059-ade9d3, 261209-055100-b08bc8, 261209-055102-43cac6 and 261209-055104-c148cf, which ended (done, failed) 4 min ago; new): `campaign status analysis-bulk-append`, read them, or park it with a reason"
     }
   ],
   "pins": [
