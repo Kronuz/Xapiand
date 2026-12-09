@@ -15496,6 +15496,8 @@
     "compat-rules": {
       "accepted": {},
       "after": [],
+      "base": "089ef42679841e35c0b2be10dbdecc7dae179003",
+      "branch": "quest/xapiand/compat-rules",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -15518,9 +15520,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-09T07:39:46"
+      "updated": "2026-12-09T07:39:49",
+      "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
     "completion-cl-2": {
       "accepted": {},
