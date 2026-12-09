@@ -1,9 +1,50 @@
 # cluster: journal
 
-State: waiting on job 261208-184647-6efcfc (probe 2 at probe/cluster-r69b = Xapiand:f6584d3f4 + an abort-backtrace handler, not for landing: routing x12 3 at once, ready_term x2, -vvv, aborts symbolized by atos).
+State: iterating: round 70 iteration 261208-192450-15833d at Xapiand:739cf21c7 (the chore fixes A and B; test_pool, test_node, ready_term x4, routing x12 3 at once).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (70, contributor 69: probe 2's two aborts, root-caused and fixed at Xapiand:739cf21c7).
+- A (both ready_term runs): `engine::check_may_block` (src/engine/sync.cc:68) aborts in `WorkGroup::wait` (the
+  work pool's block guard, src/database/pool.cc:863) <- strata `work_pool_executor::work_group::cancel`
+  (work_pool_executor.hh:112) <- `basic_index::abandon_merges` (index_merge.hh:418) <- `install`
+  (index_checkpoint.hh:45) <- `group::adopt` (group.hh:1310) <- `activate_image`, on a `cluster::Groups::Chore`
+  thread. Cause: check_may_block exempts no task scheduler's thread but sync_wait's own, and the chore's
+  `task::blocking_scheduler` counts as one; yet the chore is strata's device lane (apply syncs there; an install
+  must join the merges reading the old segments before it replaces them). Ruled: the chore is wrongly marked
+  may-not-block; install waiting there is strata's contract. Fix: src/cluster/groups.cc, each Chore thread holds an
+  `engine::BlockingAllowed` for its life, as the work pool's workers are exempt (`!worker`).
+- B (routing run8, node4): the group's apply `ix_->apply` -> `lease_scope` (owner.hh:137) breaks on the Chore
+  thread right after `GET /routed/doc2`. The other holder: the GET's `ShardEndpoint::fresh` (src/database/pool.cc,
+  take_turn then `engine_->refresh()`) -> `engine::strata::Shard::refresh` (src/engine/strata/shard.cc:1504,
+  `chores_->run(query, core.refresh())`) -> `index->refresh()`'s `writer_scope` on an `IndexChores` work pool
+  worker. Cause: journal-durability.md's "Who writes the index" assumed the turn holds off every apply; at a replica
+  that does not lead, the leader's entries apply on the chore in no turn. Same class (an index use outside a view
+  that the turn does not order against a replica's apply): every engine chore (refresh, reclaim, commit, check,
+  transactions), `settle_merges` (check_in, commit), and the turn's lease-less reads `written_key`/`written_count`.
+  Fix: `GroupChores` (src/database/shard_group.h) runs each on the group's chore (`Groups::chore(group)`, the
+  scheduler the host gave the strata group; strata's `on_chore` is private and `read_applied` is the leader's
+  quorum barrier, so neither serves a follower); `ShardEndpoint::index_chores()`/`outside_view()`; switched on after
+  the group's open, back to IndexChores at its close (close_group, refuse_opened_group). No strata change.
+- Lifecycle (who touches a group's index, docs/mechanisms/journal-durability.md "Who writes the index"):
+
+  | Use | Thread | Lease / turn |
+  |---|---|---|
+  | apply, install, checkpoint (capture, sync_and_commit, on_checkpoint), open's catch-up, close's checkpoint | group chore | lease_scope inside each strata call; items one at a time, no lease across a suspension |
+  | refresh (read), reclaim, commit, check, transactions, settle_merges, written_key, written_count | group chore via GroupChores, awaited in the turn | lease_scope (or none for reads) between the chore's items; turn among host users |
+  | prepare | turn holder | turn + ready point: only at a leader, whose applies are its own awaited proposals |
+  | turn-end check-in; catalog commit, demotion, wake | turn holder; catalog worker | chore_scope: lease only when free, the apply waits |
+  | merge | work pool worker | no lease (off_owner_scope); published by a refresh or check-in |
+  | index close | IndexChores, after the group's close | no pin |
+
+- Tests (tests/test_pool.cc): `test_a_group_index_is_used_on_its_chore` holds the group's chore with the write lease
+  (a stand-in apply) and runs a read's refresh, written_key, written_load, settle_merges and the integrity check:
+  each must wait behind it, break no lease (off_owner_changes, abort off) and answer by value. Without the fix the
+  refresh, settle_merges' commit-free path, the reads and the check run on another thread at once: deterministic,
+  not a rate. `test_a_group_chore_may_wait_for_work` waits on a WorkGroup on the chore: without the fix an
+  ASSERTS build aborts at sync.cc:68.
+- Next: read 261208-192450-15833d; if green, State "ready for review" and the chain once (below, Next).
 
 2026-12-08 (69, contributor 68: the stop's overrun, node1's crash, ready_term option a).
 - Iteration 261208-144126-12512a at Xapiand:8982c2e58 (logs read): test_pool, loaded id_counter 0 of 40, every
@@ -3109,6 +3150,17 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 70 (contributor 69):
+  - A group's chore is a device lane: its threads allow blocking for their life (engine::BlockingAllowed in
+    src/cluster/groups.cc), not a per-site exemption. sync.h's comment on BlockingAllowed still describes only the
+    reactor exception; sync.h is outside the file set, so it is left for the lead (a named lane marker there would
+    read better).
+  - GroupChores serves every open group, lone voters included (one mechanism): their refreshes and reclaims move
+    from the work pool to the shard chores (2 by default). Not measured; a single-node write+read load at the chain's
+    end says whether the chores count needs raising.
+  - prepare stays on the turn's holder: it runs only at a leader past its ready point (the table's row); a lead lost
+    between ensure_ready and prepare is a hunt row, not fixed here.
 
 - Round 63 (failover), contributor 62:
   - The coordinator answers a creating write at the founders' quorum (join-leave.md step 3 as written) and stops
