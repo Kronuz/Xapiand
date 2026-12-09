@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: phases 1-2 code in, iterating (strata:d556ffd5; job 261209-060716-2cc7ea pending)
+State: phases 1-2 code in, not yet compiled; waiting on job 261209-061235-0b681a (strata:997a682a)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,14 +22,16 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
-1. Job 261209-060716-2cc7ea (build at d556ffd5, targeted ctest incl. parallel_ingest,
-   digest_streams and ingest_identity vs strata:4fdfaa23): fix what it shows.
+1. Job 261209-061235-0b681a (first compile of phases 1-2 at strata:997a682a; targeted ctest incl.
+   parallel_ingest, digest_streams and ingest_identity vs strata:4fdfaa23): fix what it shows.
+   Never commit strata code while it is queued: the head move cancels it (it did twice).
 2. Once green: one `--fails-without` job per mutant (rule1-off, deferred-dropped,
    deferred-at-freeze, rule2-off, freeze-always, stall-at-L, stall-off, retry-new-id,
    failure-ignored); prospect_integration.sh vs main (the inverting path).
-3. Still to write for phase 2: a TSan case with real worker threads (work_pool_executor; reads of
-   a frozen buffer while its build runs, N3); `xapiand_binding` (counting block_guard, a long merge
-   holding the workers, guard count 0) and the mutant "JC waits through WorkGroup::wait"; the
+3. Written, unrun: `threaded` (real workers, reads of frozen buffers while they build; run it
+   under TSan: a `-fsanitize=thread` build of parallel_ingest_test) and `xapiand_binding` (counting
+   block_guard, merges holding the workers, guard 0). Still to write: the mutant "JC waits through
+   WorkGroup::wait" (call `build_group_->wait()` in `drain_builds`); the
    rule 3 mutant (install on completion); group-level tests: refound_mutants.py and
    group_refound_test's cases on the new path; build installs as their own chore items (today
    they install at the next flush point or checkpoint).
