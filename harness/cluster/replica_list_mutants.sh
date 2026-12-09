@@ -273,6 +273,10 @@ case $name in
 		mutate src/database/schemas_lru.cc 's/merged->update\(\*wanted\);/*merged = *wanted;/' 'merged->update(*wanted);'
 		run test_node schema_put_keeps
 		;;
+	rf-unclamped)               # more copies than nodes recorded as asked: the create skips v0.4.0's clamp
+		mutate src/cluster/shard_map.cc 's/[\t ]+rf = static_cast<std::uint32_t>\(nodes\);\n//' 'rf = static_cast<std::uint32_t>(nodes);'
+		run_ctest cluster_test_server cluster_server_placed
+		;;
 	*)
 		echo "unknown mutant $name"
 		exit 127

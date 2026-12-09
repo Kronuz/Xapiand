@@ -99,7 +99,7 @@ just resolved (`num_shards`, `number_of_replicas + 1`):
 | the index in `placed_` (the home loop's cache of the root's record read placed, kept across root epoch moves that name other paths) | nothing: no root call per write | the endpoints |
 | the root reads a record, this node's own create of it left a voter unfounded (`owed_`) | step 2 with it, whatever the settings | (step 2) |
 | the root reads a record, none owed here (another node's create, or this node's after a restart) | `placed_` takes it: no `found` call (only repair moves voters) | the endpoints |
-| the root reads none, rf above the directory's nodes | nothing written | 400 naming `number_of_replicas` and the node count |
+| the root reads none, rf above the directory's nodes (v0.4.0's clamp) | step 1 at rf = the node count, one copy a node; a warning names the asked and placed counts | (step 2) |
 | the root reads none | step 1 with the settings, then the record read back for its root index | (step 2) |
 | no root answer | nothing written | 503 with `Retry-After` |
 | step 2, this node a voter | `found_replica` through the node's ReplicaCalls, shard after shard in order (a crash leaves the shards before it whole) | (step 3) |

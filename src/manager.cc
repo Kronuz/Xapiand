@@ -1739,11 +1739,12 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
 			records->place_index(index, shards, rf, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
 		});
+		if (!placed.clamped.empty()) {
+			L_WARNING("{}", placed.clamped);
+		}
 		switch (placed.outcome) {
 			case cluster::Placement::Outcome::placed:
 				break;
-			case cluster::Placement::Outcome::refused:
-				THROW(ClientError, "{}", placed.reason);
 			case cluster::Placement::Outcome::unknown:
 			case cluster::Placement::Outcome::unfounded:
 				throw engine::Error(engine::errc::not_available, placed.reason);

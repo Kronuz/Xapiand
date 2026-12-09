@@ -101,12 +101,13 @@ struct RecordRead {
 };
 
 // The create's coordinator's answer (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): every
-// shard has a quorum of founders; the replica count is more than the cluster's nodes (nothing recorded); the root did
-// not answer (nothing recorded); or a shard's founders did not answer by the deadline (the record stays).
+// shard has a quorum of founders; the root did not answer (nothing recorded); or a shard's founders did not answer by
+// the deadline (the record stays). `clamped` names the asked and placed copies when the create asked more than nodes.
 struct Placement {
-	enum class Outcome : std::uint8_t { placed = 0, refused, unknown, unfounded };
+	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded };
 	Outcome outcome = Outcome::unknown;
 	std::string reason;
+	std::string clamped;
 };
 
 class IndexRecords {

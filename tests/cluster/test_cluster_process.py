@@ -2726,8 +2726,9 @@ def test_fanout(binary: str, root: Path) -> None:
 
 
 def test_placement(binary: str, root: Path) -> None:
-    """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
-    root group founded on its voters; concurrent creates and one whose founder is down record it once."""
+    """The create's coordinator: an index is one root record with its settings' shards and copies (at most one a
+    node), each shard a root group founded on its voters; concurrent creates and one whose founder is down record
+    it once."""
     port1 = free_port()
     one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
     nodes = [one]
@@ -2788,13 +2789,13 @@ def test_placement(binary: str, root: Path) -> None:
         why = settled("implicit", 5, 1)
         check(why == "", f"implicit: the defaults placed, every shard a root group on 1 node: {why}")
 
-        # More copies than nodes: refused, nothing recorded or founded.
+        # More copies than nodes: one a node (v0.4.0's clamp), the log naming the asked and placed counts.
         status, _, body = http_put(one.http, "/toomany/", '{"_settings":{"number_of_shards":2,"number_of_replicas":3}}')
-        check(
-            status == 400 and "number_of_replicas" in body,
-            f"4 copies on 3 nodes answer 400 naming number_of_replicas ({status}: {body[:200]})",
-        )
-        check(shard_markers(nodes, "toomany") == {}, "the refused create founded nothing")
+        check(status in (200, 201, 204), f"4 copies on 3 nodes: PUT /toomany/ answers {status} ({body[:200]})")
+        why = settled("toomany", 2, 3)
+        check(why == "", f"4 copies on 3 nodes: every shard of 2 a root group on all 3 nodes: {why}")
+        said = "number_of_replicas: index toomany asks 4 copies; 3 placed"
+        check(said in one.text(), f"node1 logs {said!r}")
 
         # Two first writes at once, at two nodes: one record, one group per shard, founded once per voter.
         answers: list[int] = []

@@ -1219,6 +1219,21 @@ void test_placed() {
 	CHECK_EQ(answered(), 3);
 	std::printf("placed: p stays placed across node 3's stop, q's create and node 1's restart: %d found calls answered\n",
 				int(answered()));
+
+	// More copies than nodes (v0.4.0's clamp): the record holds one a node, and the answer names both counts.
+	std::promise<cluster::Placement> wide;
+	c[1].node->shard_map().place("wide", 2, 4, 3, &calls[0], rpc::Clock::now() + 10s,
+								 [&wide](cluster::Placement r) { wide.set_value(std::move(r)); });
+	const auto placed = wide.get_future().get();
+	CHECK(placed.outcome == cluster::Placement::Outcome::placed);
+	CHECK(placed.clamped.find("asks 4 copies; 3 placed") != std::string::npos);
+	const auto record = await(loop, c[1].node->shard_map().record("wide"));
+	REQUIRE(record.has_value());
+	CHECK_EQ(record->rf, 3u);
+	CHECK_EQ(record->shards.size(), 2u);
+	for (const auto& s : record->shards)
+		CHECK_EQ(s.members.size(), 3u);
+	std::printf("placed: 4 copies asked on 3 nodes record rf %u (%s)\n", unsigned(record->rf), placed.clamped.c_str());
 }
 
 

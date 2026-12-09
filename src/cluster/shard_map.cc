@@ -643,11 +643,15 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 					   done({Placement::Outcome::unknown, "the root did not answer for index " + index});
 					   return;
 				   }
-				   // Placement puts each shard's copies on distinct nodes: more copies than nodes is refused, not shorted.
+				   // Each shard's copies go on distinct nodes: more copies than nodes places one a node (v0.4.0's clamp).
 				   if (rf > nodes) {
-					   done({Placement::Outcome::refused, "number_of_replicas: index " + index + " asks " + std::to_string(rf) +
-															  " copies, more than the cluster's " + std::to_string(nodes) + " nodes"});
-					   return;
+					   done = [clamped = "number_of_replicas: index " + index + " asks " + std::to_string(rf) + " copies; " +
+										 std::to_string(nodes) + " placed, one on each of the cluster's nodes",
+							   done = std::move(done)](Placement p) mutable {
+						   p.clamped = std::move(clamped);
+						   done(std::move(p));
+					   };
+					   rf = static_cast<std::uint32_t>(nodes);
 				   }
 				   lookup({rpc::PlacementRequest::Op::create, index, shards, rf},
 						  [this, index, local, deadline, done = std::move(done)](Answer created) mutable {
