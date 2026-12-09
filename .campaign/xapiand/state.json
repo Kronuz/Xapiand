@@ -45535,11 +45535,48 @@
         "test/group/**",
         "docs/mechanisms/replication-group.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-leave-rows",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-08T23:12:35",
+          "ci": {
+            "commit": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+            "runs": [
+              48238359815
+            ]
+          },
+          "commit": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+          "criteria": {
+            "A1": "D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted",
+            "A2": "261208-230924-558fcd; fails without: 261208-214906-169a84, 261208-214908-bbf912, 261208-214910-bd96c5, 261208-224045-304923, 261208-224051-8f1c8f, 261208-224058-e348e7, 261208-224104-d2b10a, 261208-224109-eb77a5, 261208-224115-6b4ab3, 261208-224121-9dd8b9, 261208-224127-526ece, 261208-224133-118f01",
+            "A3": "261208-230924-558fcd; fails without: 261208-224138-62201e",
+            "A4": "261208-214840-f5fc95; fails without: 261208-214847-6e395e, 261208-214849-4b29f7, 261208-214851-ee26f1, 261208-214853-ebadfa, 261208-214855-54de23, 261208-214857-14a82f, 261208-214900-6404f5, 261208-214902-a5200b",
+            "A5": "261208-214936-612381",
+            "A6": "docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e, rerun at the head 261208-221933-5102d4"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-214936-612381",
+              "level": "light",
+              "seconds": 825.9,
+              "state": "done",
+              "what": "strata-leave-rows check suite at 9b0735aad8c2"
+            }
+          ],
+          "final": true,
+          "from": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "reason": "",
+          "tested": "9b0735aad8c2b7fc078c7dcaba55802567e68012"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "",
       "needs": [],
       "provides": [
@@ -45548,10 +45585,10 @@
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "review",
+      "status": "landed",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-08T22:44:09",
-      "worktree": "../strata-wt/xapiand/strata-leave-rows"
+      "updated": "2026-12-08T23:12:47",
+      "worktree": ""
     },
     "strata-nospace-position": {
       "accepted": {},
