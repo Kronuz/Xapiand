@@ -29,8 +29,10 @@
 #include <utility>      // for std::move
 
 #include "cluster/server.h"               // for Server
+#include "database/flags.h"               // for DB_OPEN, DB_LINEARIZABLE
 #include "database/lock.h"                // for lock_shard
 #include "database/shard.h"               // for Shard (lock_shard's endpoint)
+#include "database/shard_group.h"         // for ShardGroup, GroupMarker
 #include "endpoint.h"                     // for Endpoint
 #include "engine/doc_view.h"              // for engine::DocView
 #include "engine/error.h"                 // for engine::Error, engine::errc
@@ -478,10 +480,12 @@ unpacked(std::string_view bytes)
 
 // ---- serving a part -------------------------------------------------------------------------------------------------
 
-// A part's shards opened from this node's pool by path (`recorded_endpoints`' names), pinned until the part ends.
+// A part's shards opened from this node's pool by path (`recorded_endpoints`' names), pinned until the part ends. The
+// asker's flags open read-only (a linearizable read stays one), and a replica of another group or incarnation at the
+// path is not the asked shard: the part answers that this node does not hold it, so the asker moves on.
 class PoolShards final : public LocalShards {
 public:
-	explicit PoolShards(int flags) : flags_(flags) { }
+	explicit PoolShards(int flags) : flags_(DB_OPEN | (flags & DB_LINEARIZABLE)) { }
 
 	task::task<engine::Shard*> shard(const PartShard& part, std::string_view index) override {
 		if (const auto found = open_.find(part.position); found != open_.end()) {
@@ -491,6 +495,11 @@ public:
 		auto& held = open_[part.position];
 		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_);
 		co_await held.lock->pin();
+		const auto* group = (*held.lock)->group();
+		if (group == nullptr || group->marker.group != part.group || group->marker.incarnation != part.incarnation) {
+			open_.erase(part.position);
+			co_return nullptr;
+		}
 		held.engine = co_await (*held.lock)->engine_for_read();
 		co_return held.engine;
 	}
