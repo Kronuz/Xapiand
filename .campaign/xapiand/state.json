@@ -46544,8 +46544,14 @@
       ],
       "consumes": [],
       "files": [
+        "include/strata/core/**",
+        "include/strata/group/group.hh",
+        "src/core/**",
+        "CMakeLists.txt",
+        "test/**",
         "docs/design/parallel-ingest.md",
-        "docs/perf/parallel-ingest.md"
+        "docs/perf/parallel-ingest.md",
+        "docs/mechanisms/parallel-ingest.md"
       ],
       "history": [
         {
@@ -46579,7 +46585,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-09T05:47:00",
+      "updated": "2026-12-09T06:13:00",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {
