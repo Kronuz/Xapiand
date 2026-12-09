@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261208-161330-cbdee8 161342-479f5a 161444-be8091 161446-ca895e 161447-fbb397 161501-4a64aa 161451-6efef7 (indexing profile, lead's row of 2026-12-08)
+State: waiting on jobs 261208-161727-fb167e 161730-90bca5 161733-f10a3d 161736-b05273 161739-213a7d 161342-479f5a 161451-6efef7 (indexing profile, lead's row of 2026-12-08)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -11,9 +11,10 @@ state by libproc every 10 ms, request latencies, `sample` run, `split` of a samp
 `harness/bench/count_interpose.c` (allocations by site, every data sync with time and site, write bytes),
 `harness/bench/engine_only.sh` (prospect_engine from S's deps on the same C-wiki documents). Output:
 `<scratch>/indexing-profile/`. Result goes to `docs/perf/indexing-profile.md`.
-Jobs: smoke 261208-161330-cbdee8 (logs 20k, every mode); engine build 261208-161342-479f5a; strict rows logs
-261208-161444-be8091, wiki 261208-161446-ca895e; counts logs 261208-161447-fbb397, wiki 261208-161501-4a64aa
-(161449-ebac52 cancelled: same port as the logs count); engine alone 261208-161451-6efef7.
+Jobs: smoke 261208-161330-cbdee8 failed to compile the interposer (fdatasync undeclared on macOS; fixed at
+Xapiand:ce39056a2), its dependants cancelled. Smoke 2 261208-161727-fb167e (logs 20k, every mode); strict rows logs
+261208-161730-90bca5, wiki 261208-161733-f10a3d; counts logs 261208-161736-b05273, wiki 261208-161739-213a7d (after
+the logs count: own port); engine build 261208-161342-479f5a; engine alone 261208-161451-6efef7 (after the build).
 Code read so far: every RESTORE ends in `DocIndexer::commit()` (src/server/search_views.cc:1798), which runs strata
 `refresh()` and `commit()` per request (src/engine/strata/shard.cc:324-340): a segment and a durable commit per
 1,000-document request.
