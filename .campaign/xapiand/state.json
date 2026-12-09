@@ -9935,6 +9935,21 @@
         "todo": "edf5852b"
       },
       "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says ready for review; then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T21:24:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T21:24:49",
+      "by": "campaign",
+      "closed": "memory-floor resumed on its rerun chain (261208-1826xx); its contributor updates the journal's job ids",
+      "id": "msg-763",
+      "settles": {
+        "todo": "cb3af488"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261208-180126-e9d38d, 261208-180143-05319b, 261208-180149-fba765, 261208-180151-7dbc9d, 261208-180314-0d16e1, 261208-180315-a260c0 and 261208-180317-5b1814, which ended (failed, skipped) 3 h ago; new): `campaign status memory-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
