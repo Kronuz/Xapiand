@@ -103,3 +103,55 @@ arithmetic over the profile.
 - I did not read the Lucene and Tantivy citations at their commits. I relied on their known
   mechanisms.
 - I did not review the Kronuz/msgpack and strata quests (S1's library side, S6).
+
+## Re-check
+
+Commit: Xapiand:91f4dd0d3
+Verdict: CHANGES
+Date: 2026-12-09
+
+A scoped re-check of D1-D5 against docs/design/indexing-pipeline.md at Xapiand:91f4dd0d3. D6 was
+ruled (a) by the lead, and D4's way past JC went to the new quest strata-parallel-ingest
+(Xapiand:b666577e9). A2 on master is now CPU per document, with phase 3 and analysis-bulk-append
+in its proof. D1, D2, D4 and D5 are closed. D3 is closed except one row of its new lifecycle table,
+which breaks the order invariant the design states.
+
+What I checked:
+
+- **D1, closed** (indexing-pipeline.md:131-136, :153-156, :389-391, :395). Each `FieldPlan`
+  completes its own specification once, read-only, never through `get_mutable_properties`. A
+  field whose type the schema does not fix yet is a plan miss. The identity test asserts per-corpus
+  coverage after the first schema round, and a mutant leaves `complete` unset. Reachable as
+  written.
+- **D2, closed** (:174-197, :50). S2t breaks term generation down. A spot-check over the profile's
+  own samples, with script
+  `.scratch/xapiand/review-indexing-restructure-design/s2t_check.py`, puts C-wiki's
+  `word_scanner::word` at 35% of `GenerateTerms` inclusive samples (the design says 38%) and
+  C-logs' at 7% (the design says 5%). Its `intern` and `field_of` counts also take in JC's decode,
+  so they bound the design's figures from above rather than check them. The arithmetic holds:
+  phase 1 alone takes C-wiki's mapping, copies and terms from 0.076 to 0.047 CPU-s/1k (-38%), and
+  phase 3 plus analysis-bulk-append take them to 0.036 (-53%). That meets A2 as re-scoped.
+- **D4, closed** (:65-87, :56-60, :326-327, :370). The serial chain is the in-turn prepare, the
+  apply and the segment build: today 0.032 / 0.079 CPU-s/1k, 72% / 73% busy, which matches the
+  profile. Phase 4's JC chain is 0.021 / 0.060 with the block codec. Each docs/s row is at or
+  below the smaller of its CPU bound and its chain bound (phase 4: C-logs 45.8k and 47.6k against
+  ~38k; C-wiki 24k and 16.7k against ~13k). S6 is stated as not the way past JC, and the phase
+  table defers A6's 2x to strata-parallel-ingest.
+- **D5, closed** (:229-247, :367-368). Phase 3 carries S4's non-turn half (part of A3). Phase 4
+  carries A4 and the turn half (`prepare_plain`, `finish_prepared`, `finalise_write`,
+  `stage_blobs`, `restore_slice`), with pool.* added to its files.
+- **D3** (:256-313). Placement stays in order and only the wait is pipelined. The LogFull retry
+  stays in the turn. Busy or closed fails the entry and every later one. `applied_` and `modified`
+  advance at the verdict. The wait is conditional and on `applied_at(placed_)`, not
+  `read_applied`. The commit rule and the five tests are there. The two strata needs are feasible:
+  `propose` already takes a `placed` callback, and `read_applied` is built on `applied_at` (strata
+  group.hh:298-317). One row is still wrong (R1).
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| R1 | yes | defect | **A superseded entry proposed again later can reorder a request's writes.** The "placed, superseded or lost" row lets those entries be "proposed again in order in the shard's next turn". Its verdict arrives after the turn has passed on, and by then the same request's next slice on that shard may already be placed, or applied. Proposing the lost entries again lands them after it, so a key repeated across the two slices ends at its older document. That breaks :299-300 ("a slice's entries in slice order, including after refusals and losses"). The row's premise, "every later entry is lost too", also fails for entries placed in a new term after the turn passed on. Today a superseded batch is failed, never proposed again (shard.cc:1300-1309). | indexing-pipeline.md:275, :299-300 | Superseded or lost entries fail (retriable), in order, as today: drop "proposed again". Or, if proposing again is wanted, a request places its next slice on a shard only after the previous slice's verdicts. Test: a seam that supersedes slice k after slice k+1 is placed, with a key repeated across them; it fails if the lost entries are proposed again. |
+| R2 | no | nit | The commit rule compares `placed_`, a log index, with `applied_`, a count of writes. | :289-292 | Compare `placed_` with the group's applied index, the one `applied_at` waits on. |
+| R3 | no | nit | Text predates the re-scoped A2. The design still asks the lead to re-scope A2 and marks C-wiki as at risk, and phase 3's row proves only "part of A3". Phase 2 is the library quests in the table, while S2's steps 3-7 "finish in phase 1 or 2". | :195-197, :365, :367, :166-167 | Phase 3 proves A2 on C-wiki with analysis-bulk-append. Say "phase 1" or name the step's own phase. |
+
+Not run: no jobs. The S2t check is a read-only script over the profile's sample files. I did not
+re-review D6's seven steps beyond their phasing, or strata-parallel-ingest itself.
