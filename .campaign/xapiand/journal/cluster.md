@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 74 iterating (code Xapiand:318501f2d, the commit row, option 1): iteration 2 261209-002650-93ea0d and probe 2 261209-002651-07dca1 queued; round 73's chain (Evidence) still running and is the signal for the rest.
+State: ready for review (round 74, code Xapiand:318501f2d): the commit row built per option 1; iteration 2 green, the mutant killed.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Iteration 261209-001751-af3c9a and probe 261209-001752-501f19 failed at the build: the seam is private. Fix
   Xapiand:318501f2d (the test sets it through PoolTestAccess). Mutant regenerated: Xapiand:f8fa29c12. Iteration 2
   261209-002650-93ea0d, probe 2 261209-002651-07dca1.
+- Iteration 2 261209-002650-93ea0d at Xapiand:318501f2d: both catalog-commit tests pass, test_pool whole 2728 checks
+  OK. Probe 2 261209-002651-07dca1 at the mutant Xapiand:f8fa29c12: the new test FAILs (6 of 12 checks: the
+  revision moved, the mark cleared, nothing scheduled).
+- Round 73's chain read: the gate cluster 261209-001221-b7adb7 GREEN at 3 and 5 nodes (every item), no-walk
+  261209-001221-ce570e passed; fails-without 261209-001215-5780d6 at the drop-shard mutant failed as required (35 of
+  40 documents counted, every fanout comparison FAILs). The slot's eight test jobs did not run (exit 125: the gate
+  ran in the quest slot between their build and them, "slot moved"), and ready-point-once was skipped. The final
+  chain runs its tests in slot xapiand-cluster-r72, apart from the gates' slot.
 - Rulings I made (74): (1) "the group is open" is `group_chores_` set (on after the group's open, off at its close);
   a closed group's index takes D7's commit. (2) The merge-output-only branch (S14) is also skipped while the group is
   open: its `index_->commit()` would commit applied entries a follower's group holds uncommitted.
