@@ -5,32 +5,30 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A shard group's ingest is no longer one serial thread. Today the group's journal-commit thread (JC) applies each entry, inverts its documents into the write buffer and builds the segment at commit, one entry after another: 41%/54% busy on speed-floor's corpora before Xapiand's restructure and the cap after it (indexing-restructure's design review, Q4; reviews/indexing-restructure-design.md). Inversion and segment build move off JC, so a group indexes on several cores while its log order, durability and reads stay exactly as they are.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/design/parallel-ingest.md`: the mechanism, chosen on evidence among (a) pre-inverted entries (the writer inverts before proposing; JC applies postings in log order), (b) per-thread write buffers ordered by log position and merged at freeze (Lucene's DocumentsWriterPerThread), (c) segment build on a frozen buffer swapped off JC. Read Lucene's and Tantivy's ingest paths; never Xapian's. It states the invariants (log order per key, deletes and updates against earlier entries, read-your-writes at the read index, crash recovery from the journal, the commit row) and the memory bound. One mechanism, not one per mode. Reviewed by the design lens before code.
+- A2 Identity: for any entry sequence, the index (postings, values, stored data, deletes) equals today's serial apply, byte for byte at commit; a model test over random interleavings with updates and deletes of the same keys.
+- A3 Durability: crash at every step of the new path recovers the same index as serial apply (faultlab).
+- A4 Concurrency: TSan clean; a mutant per invariant with a FAIL line.
+- A5 Measurement: ingest throughput per group with 1, 2, 4 and 8 cores, on Linux and macOS, exclusive, A/A beside A/B, in `docs/perf/parallel-ingest.md`; the final table shows JC no longer the cap on speed-floor's corpora, or names the next limit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+strata's group API is unchanged for hosts unless the design names a change; Detent is told before any change it consumes. Formats stay open until release.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+D200 (indexing restructure as soon as possible), D198, D196. Detent shares strata: its lead hears of this quest when it starts and of every contract change.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The design once reviewed. Behavior-preserving refactors of JC's apply path with their identity tests.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T0 design (strong tier, high effort); then implementation by the design's phases.
+
+- Lead (2026-12-09, from Detent's lead, msg-787): the new path keeps docs/mechanisms/group-close.md's rule table (the device flush or barrier ordering at every commit site, D197/D199); A3's evidence includes refound_mutants.py and group_refound_test's rule-table and cut cases run on the new commit path. The group host API stays stable for Detent's release: any change waits for Detent's yes.
