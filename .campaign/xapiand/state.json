@@ -10077,6 +10077,19 @@
         "quest": "detent:strata-flush-cost"
       },
       "text": "detent:strata-flush-cost started and changes contract strata:group-install, which your cluster consumes; changes contract strata:placement-records, which your cluster consumes; changes contract strata:placement-repair, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T00:56:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T00:56:39",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-773",
+      "notice": "skill landed a5b25e7cbaa7cce25975a0a844ffb63b0750a945",
+      "text": "campaign skill: 5 commits landed on agent-campaign's main, not installed here yet: agent-campaign:b594d6b Take the question an owner park waits on; agent-campaign:1387c6c Clear an owner park when a decision cites its question id; agent-campaign:3160724 Park the legacy-park test on a quote, not an answered id; agent-campaign:3c5138e Merge main into owner-park-question; agent-campaign:a5b25e7 Park with a question in the release-scope and views tests"
     }
   ],
   "pins": [
