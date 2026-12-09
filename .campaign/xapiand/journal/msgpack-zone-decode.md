@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: waiting on jobs 261209-053650-c0582e 261209-053655-fadb08 261209-053656-aa6d6d 261209-053658-f3c00d 261209-053659-1a3417 261209-053701-c2de06 261209-053702-01f4e9 261209-053703-79321b 261209-053713-146c3f 261209-053714-fc5c81 261209-053727-669fa4 261209-053728-519307
+State: waiting on jobs 261209-053650-c0582e 261209-053655-fadb08 261209-053656-aa6d6d 261209-053658-f3c00d 261209-053659-1a3417 261209-053701-c2de06 261209-053702-01f4e9 261209-053703-79321b 261209-053727-669fa4 261209-053728-519307
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,7 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. Read the jobs; fill Evidence and docs/perf/zone-decode.md (A4) from the strict A/B job.
+1. Read the pending jobs (build-test, ASan+UBSan ctest, fuzz, 7 mutants); fix what fails; State ready for review.
 
 ## Callers and migration
 
@@ -61,13 +61,19 @@ Nothing.
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test 261209-053650-c0582e (pending; ctest incl. msgpack_zone_decode identity + O1-O3) |
-| A2 | strict A/B C-logs 261209-053713-146c3f, C-wiki 261209-053714-fc5c81 (pending; fail unless digests agree and the decode is >= 10x fewer allocations/doc); per-node test msgpack_zone_alloc in build-test |
+| A2 | 261209-053713-146c3f (C-logs, passed: 12.011 -> 0.042 allocations/doc, 286x), 261209-053714-fc5c81 (C-wiki, passed: 14.321 -> 0.153, 94x); both fail unless digests agree across binaries and paths and the decode is >= 10x fewer. Per-node test: msgpack_zone_alloc in build-test 261209-053650-c0582e (pending); its mutant o5 261209-053701-c2de06 |
 | A3 | ASan+UBSan ctest 261209-053727-669fa4, json fuzz 600 s 261209-053728-519307; mutants (fails-without): o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b (pending) |
-| A4 | [artifact] docs/perf/zone-decode.md from the A/B jobs above (to write) |
+| A4 | [artifact] docs/perf/zone-decode.md (msgpack:f7f7403), from strict jobs 261209-053713-146c3f and 261209-053714-fc5c81: C-logs 2,132.9 -> 372.6 ns/doc (5.72x), C-wiki 5,221.3 -> 2,394.4 (2.18x) |
 
 ## Result
 
-<pending>
+Kronuz/msgpack at f7f7403 (quest branch, pushed). Every MsgPack is a tree in a zone it shares (root header in the
+zone, `_base` gone); `MsgPack(zone, root)`; `unserialize(..., zone = own)`; `json_unpacker` (SAX into a zone,
+reused, depth limit) and the DOM adaptor through one `zone_handler`. Strict A/B against b7fc78c on speed-floor's
+corpora: decode 286x / 94x fewer allocations per document, 5.7x / 2.2x faster, identical objects (one digest,
+0 of 250,000 documents differ from the frozen DOM conversion). `MsgPack(Document)` unchanged in allocations
+(12.011) and within its runs' spread in time. Docs: docs/mechanisms/zone-decode.md, docs/perf/zone-decode.md.
+Open: Xapiand's migration (callers list above, phase 4); the integer typing finding (msg-792).
 
 ## Rulings I made
 
