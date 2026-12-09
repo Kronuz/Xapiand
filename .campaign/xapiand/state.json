@@ -9950,6 +9950,21 @@
         "todo": "cb3af488"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261208-180126-e9d38d, 261208-180143-05319b, 261208-180149-fba765, 261208-180151-7dbc9d, 261208-180314-0d16e1, 261208-180315-a260c0 and 261208-180317-5b1814, which ended (failed, skipped) 3 h ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T21:35:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T21:35:34",
+      "by": "campaign",
+      "closed": "A4 probe failed (membership at a drop: learner never settles); contributor fixing; review after the resubmitted round passes",
+      "id": "msg-764",
+      "settles": {
+        "todo": "179d5b41"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs probe 261208-205121-0a2dce, A4 261208-205231-25e80a and its 7 mutants, A2/A3 261208-205307-389889 and 13 mutants, A5 suite 261208-205359-000ea9 (Evidence); then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
     }
   ],
   "pins": [
