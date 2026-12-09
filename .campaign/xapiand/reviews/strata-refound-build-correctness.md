@@ -111,3 +111,122 @@ Answers to the lead's questions:
 - The C2 old-copy and C3 learner cases beyond reading them and their mutant logs; the design
   model scripts (docs/design/refound/*.py), which earlier design reviews covered.
 - A5's numbers against the cost model: I checked what they measure, not whether they are good.
+
+## Round 2 (Commit: strata:3d4700ae)
+
+Commit: strata:3d4700ae
+Verdict: APPROVE
+Date: 2026-12-08
+
+Scope: the re-check of round 1's F1 and F2 at `git log ca78f4b1..3d4700ae` (journal pin 804b671,
+the gate deleted, the cuts once the target serves and the kill rows' later power cut, the
+found-path flush dropped, refound_mutants.py, group_close_mode_test's bound, the acked-write
+check moved), and the lead's four questions. The merge of strata main (root records,
+strata:941e2e7a) is outside this lens. Reviewer session was a subagent, not a session titled
+`xapiand · reviewer strata-refound-build correctness`.
+
+### Evidence I relied on (all at 3d4700ae, logs read)
+
+- Full sweep 261208-144113-54dd15: `crash seed=1-41 full`, 656 cases ok, 0 FAIL; each power row
+  without split takes its cuts once the target serves (2 on one disk), each kill row's restart
+  that serves the target takes the later power cut inside crash_run.
+- Plain sweep 261208-144115-cb0c49: `crash seed=1-41 plain`, 820 cases ok, exit 0, no gate.
+- Cases 261208-144128-fb6119: 60 cases ok.
+- build-test 261208-123753-6e9440: 153 of 153; `group_refound_crash_plain` Passed (8.29 s), not
+  skipped; `group_close_mode_modes` Passed. No SKIP_RETURN_CODE on the re-found tests
+  (CMakeLists.txt), no 77 or BLOCKED left in refound_test.cc or refound_mutants.py.
+- Fifteen mutants 261208-134036-9f2600 to 261208-134040-c7ccc8: each exit 1 with FAIL lines from
+  a check. The ones this round turns on: unlink-unbarriered 261208-134037-9dc7ee (8 FAIL,
+  `crash plain kill`, two disks, seed 1, journal cuts 82-83, every id and ack row: "the journal
+  holds no group under strata's durable head P_H = 7 ... [marker 0, ..., target status 0]");
+  found-unflushed 261208-134037-651945 (4 FAIL, `crash plain after`, "a power cut once the
+  target serves keeps the target", the journal's drive losing its cache); close-unbarriered
+  261208-134036-9f2600 (25 FAIL), close-flush-early 261208-134037-0d838f (17), marker-unsynced
+  261208-134037-450b79 (31), close-index-unflushed 261208-134036-a335f7 (17).
+
+The journal's F1 and F2 answers cite 261208-123655-dd7456 (failed, exit 125), 261208-123658-87c2ab
+and 261208-123715-4e9c86 (skipped) and round 1's 261208-0842xx jobs at 941e2e7a; the jobs above
+are the ones that ran at 3d4700ae.
+
+### What I checked myself
+
+Scripts in `.scratch/xapiand/review-strata-refound-build-r2/` (home checkout); `rw_probe.py`
+patches crash_run in the job's checkout: right after a restart opens, when the write in flight
+was acknowledged at quorum and survives by contract (full mode, or a kill), it starts
+`read_applied` returning `applied()` when it answers, runs the loop and the chore once, and
+before the run's own acknowledged-write check requires the answer at or past the write's index.
+
+- P4 v1 261208-182520-a33c7b, base, `crash seed=1-41 quorum` (both modes): 738 cases ok, 17,568
+  reads started at a restart, every one answered at or past the write. In 1,398 of those
+  restarts `readable()` was already true with `applied()` below the acknowledged write (N5).
+- P4 v2 261208-194332-2d6d58, base, the read driven at once: 738 cases ok, 17,568 reads, 0 below.
+- Liveness: `mutant` (read_applied without `applied_at`) 261208-194339-2afab8 and `unread`
+  (without the Driver's read and `applied_at`) 261208-194336-9adaaa, seed 3: both pass (1,176
+  reads), also v1's 261208-194014-1e700e. The probe holds even with both waits gone: the tail's
+  ranges are queued on the chore by the time the open returns and the read's chore item runs
+  behind them. So P4 shows the property and that it holds by the chore's order alone; it does not
+  show the Driver read load-bearing in this world.
+- Read: group.hh open (271-330) and read_applied (363-389); journal 804b671 sync-mode.md 40-53
+  and group-lifetime.md 48-105; consensus f6bc278 DRIVER.md 182, 185; design refound.md 61, 86-96,
+  112-119; group_close_mode_test.cc 370-418; refound_test.cc crash_run and cut_serving; the
+  APFS A5 log 261208-084413-900323.
+
+### Answers to the lead's questions
+
+1. F1 and F2 are closed. F1: the after-run cuts and the kill rows' later cut reach the window
+   (54dd15, cb0c49 pass with them), and both sides of the flush ruling now fail without what they
+   test: unlink-unbarriered (the stored path's flush) 9dc7ee, found-unflushed (journal's found
+   flushes) 651945. Confirm with `--confirm F1=261208-134037-9dc7ee` (651945 the found-path half).
+   F2: the gate is gone and the plain half runs as evidence; confirm with `--confirm
+   F2=261208-144115-cb0c49` (6e9440's ctest runs `group_refound_crash_plain`, and the four plain
+   mutants 9f2600, 0d838f, 450b79, 9dc7ee are killed by FAIL lines, none by an exit code alone).
+2. Yes, for every path. The promise is journal 804b671 docs/mechanisms/sync-mode.md:47-49
+   ("`Store::found` flushes the device itself around its table commits and its publication's
+   turn, in every mode, so a found is absent or whole after a power cut and durable on return"),
+   with group-lifetime.md item 4 (the publication's turn flushes before its write, so every earlier
+   turn, the old group's leave included, is durable first) and consensus DRIVER.md:182
+   (`create_from_capture` returns once the capture's checkpoint record is durable). It covers
+   `founded`: a found that returned in this process, including one run again after a kill
+   (target `none` at the restart). It does not cover a found recovered after a kill (target
+   `stored`, the found never returned), and that path keeps strata's flush (group.hh:314,
+   `if (!founded)`): 9dc7ee kills exactly there (kill at journal cuts 82-83, the restart unlinks
+   unflushed, the later cut loses the found with the marker gone). The kill rows' later cut is the
+   journal's drive losing its cache with the index's kept (end 1), which is the side that matters
+   for both flushes.
+3. No finding. A linearizable read cannot be served below the acknowledged write after a
+   restart: `read_applied` waits for the Driver's read (DRIVER.md:185: the read index confirmed
+   and applied through it), then `applied_at`, then runs on the chore behind the tail's ranges
+   (P4: 17,568 reads, 0 below). What a restart does serve early is a prefix read: `readable()`
+   turns true at P_H, below the log's tail (P4 v1: 1,398 restarts); that is its documented
+   meaning (replication-group.md item 4, sim_test's prefix reads), not a read-your-writes promise
+   (N5).
+4. An invariant. The bound is one table commit: a clean close made now's syncs (its one shard and
+   the commit's directory syncs; the test checks that close leaves the directory alone, so its
+   host syncs are the commit alone) plus one per further shard, each record touching at most one.
+   At journal 804b671 it is tight (4 + 6 - 1 = 9 measured), so a second commit (3 more directory
+   syncs) fails it, as does a commit per record (24, also the second conjunct). It holds at either
+   journal without a constant to retune (N6).
+
+### Round 1 findings
+
+- F1: closed (above). F2: closed (above). F3: the labels are in docs/mechanisms/refound.md; the
+  landing-head A5 rerun is half done: APFS 261208-084413-900323 to -084415-dd6f7d at 941e2e7a
+  (bench unchanged to 3d4700ae), but the five ext4 jobs (261208-084410-80ab51, -084410-422398,
+  -084411-b3ed09, -084411-af542a, -084412-13a305) are still queued, so A5 has no ext4 row at this
+  head yet. Not blocking this lens; A5 stays pending until they run.
+- N1, N3: done as recorded in the journal. N2: still open, unchanged (non-blocking).
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| N4 | no | nit | The design's Founded row says it leaves by "journal flush", but a found that returned is not followed by strata's flush any more; only the restart from Founded (the stored path) flushes. Lines 61 and 118 say it right. | docs/design/refound.md:93; group.hh:314 | "journal flush on the stored path only (a restart)" in that cell. |
+| N5 | no | gap | Right after a restart, `readable()` is true while `applied()` is below an acknowledged write (1,398 of 17,568 restarts): a reader gated on `readable()` (prefix reads) misses the write until the tail applies. That is the documented prefix meaning and no Xapiand caller uses it today, but the doc does not say it is not read-your-writes. | P4 v1 261208-182520-a33c7b; group.hh:466-469; replication-group.md:147 | One sentence in replication-group.md item 4: read-your-writes is `read_applied`'s; `readable()` gives a prefix. |
+| N6 | no | nit | commit_closes' bound takes one commit's fixed cost from a clean close made now, so a per-commit cost that grows for both moves the bound with it; only the shape (one commit) is checked, not the cost. | group_close_mode_test.cc:404-415 | None needed for this quest; the cost belongs to journal's table-commit tests. |
+
+### Not run
+
+- Seeds past 41, other platforms and sanitizers (CI's; not checked at 3d4700ae here).
+- A liveness mutant that makes the Driver read alone load-bearing: the chore's order already
+  orders the read behind the tail in this world (P4's mutant and unread pass).
+- The kill rows' later cut at ends 2 and 3; A5's ext4 rows (queued).
