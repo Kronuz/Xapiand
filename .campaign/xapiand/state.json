@@ -29578,7 +29578,11 @@
       "consumes": [],
       "files": [
         "docs/perf/memory-floor.md",
-        "tests/test_memory_floor*.cc"
+        "tests/test_memory_floor*.cc",
+        "src/engine/strata/document.cc",
+        "src/engine/strata/document.h",
+        "src/engine/document.cc",
+        "src/engine/document.h"
       ],
       "landed": [],
       "lenses": [],
@@ -29589,7 +29593,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T15:21:06",
+      "updated": "2026-12-08T17:54:43",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
