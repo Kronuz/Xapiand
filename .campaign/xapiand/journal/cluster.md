@@ -1,9 +1,27 @@
 # cluster: journal
 
-State: waiting on jobs 261209-001205-689e3a 261209-001206-0def7a 261209-001207-320720 261209-001208-f3178e 261209-001210-850b2f 261209-001211-af5ccd 261209-001212-0325e6 261209-001213-970ec2 261209-001214-b4e917 261209-001215-5780d6 261209-001217-557774 261209-001221-b7adb7 261209-001221-ce570e (round 73 chain at Xapiand:4b5545ed5, code 87321e43c); the commit row is blocked on the lead (Blocked on, round 73).
+State: round 74 iterating (code Xapiand:d1777da55, the commit row, option 1): iteration 261209-001751-af3c9a and probe 261209-001752-501f19 queued; round 73's chain (Evidence) still running and is the signal for the rest.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-09 (74, contributor 73: the commit row, lead ruling option 1, quest Xapiand:1a116d6f9).
+- Merged master (Xapiand:8c5d81ec5). Round 73's chain (Evidence, Doing 73) runs at Xapiand:4b5545ed5; its ids stay
+  cited so the superseded-cancel keeps them.
+- Built Xapiand:d1777da55: `commit_blocking` with an open group (`group_chores_` set) commits nothing; if modified it
+  schedules commit_group through `ShardEndpoint::schedule_group_commit` (empty: `XapiandManager::schedule_autocommit`,
+  whose commit is `Shard::commit` -> `commit_group`) and returns. No open group: x-pool D7's commit unchanged.
+  journal-durability.md step 6 says so. Test `test_a_groups_catalog_commit_schedules_commit_group` (test_pool): after
+  a write, the hook leaves the revision, the group's `checkpointed` and the modified mark unchanged and schedules
+  this endpoint once; the commit it scheduled then raises both. test 3087 keeps its property (the volume stays owed
+  until commit_group's checkpoint), comments updated.
+- Mutant (home repo ref): mutant/xapiand/cluster-r73-bare-catalog-commit = Xapiand:aada32e2b (the hook's group branch
+  removed: the bare commit again); the new test must FAIL there.
+- Iteration (--fresh, light): 261209-001751-af3c9a (the two tests, then test_pool whole); probe 261209-001752-501f19
+  (the new test at the mutant).
+- Rulings I made (74): (1) "the group is open" is `group_chores_` set (on after the group's open, off at its close);
+  a closed group's index takes D7's commit. (2) The merge-output-only branch (S14) is also skipped while the group is
+  open: its `index_->commit()` would commit applied entries a follower's group holds uncommitted.
 
 2026-12-08 (73 continued, contributor 73).
 - Iteration 3 261208-233741-4115d1 at Xapiand:d0b5cfc58 (logs ~/.scratch/xapiand/cluster-r73/it3): builds and links;
