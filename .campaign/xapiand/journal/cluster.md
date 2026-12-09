@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs (round 71 chain at Xapiand:87e8690b7, code Xapiand:2b5464162): see Doing 71's Jobs line.
+State: waiting on jobs (round 71 chain rerun at Xapiand:87e8690b7, code Xapiand:2b5464162); the A1 gate `cluster` is red on R-P1 (multi-shard write routing), Next's first item.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -41,6 +41,21 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (Xapiand:03334db4d) 261208-205708-fc5e11, r70 chore-may-not-block (Xapiand:66c21bc6f) 261208-205711-f02e84, r71
   written-on-chore (mutant/xapiand/cluster-r71-written-on-chore) 261208-205714-caa18c. `campaign verify cluster
   --for A1`: cluster 261208-205720-88108e, no-walk 261208-205721-a8abab.
+- Chain refused (lead): every dependent exited 125 "slot moved" (verify's no-walk a8abab stamped the slot between
+  the build and them). The three --fresh mutants ran and killed: fc5e11 exit 1 (test_pool.cc:702-703 FAILs, 7 of 20),
+  f02e84 exit 134 (check_may_block abort in WorkGroup::wait on the Chore thread), caa18c exit 1 (test_pool.cc:755
+  FAILs: "written_keys: waited behind the chore"). Rerun in one call at Xapiand:87e8690b7 (gates left out, so none
+  stamps the slot inside the chain): build 261208-213838-8466c5; routing 213839-9cbbaa; placement 213840-620f9e;
+  S7 213840-c75f12; ready_term 213840-42b485; schema 213841-b3a968; ready-point-once 213841-96a024; ready-read-once
+  213842-3eee85; t5 213842-514af6; t6 213842-89d411; crash loop 213843-bc45ce.
+- A1 gate `cluster` 261208-205720-88108e red (as at every run since Dec 1: 66cbde, 35f8d5, aada64): node1 answers
+  PUT /cluster_probe/1 with 503 from `DatabasePool::found` (pool.cc:1076, "placed ... on other nodes, and writes are
+  not routed to them yet"); search, failover write and the 40-PUT replay cascade from it. Why: the checklist's index
+  has the default shard count (5) and 3 nodes, so node1 votes in only some shards; `routed_elsewhere`
+  (search_views.cc:944) routes only a one-shard index ("a multi-shard index's document shard needs its schema"), so
+  the PUT is served at node1, whose `find_docid_term(written)` (handler.cc:1945-1960) pins the routed shard then, on a
+  miss, every other shard in order: pinning `.__2`, which node1 does not vote in, opens it and `found` refuses. The
+  routing tests pass because their indexes have one shard. This is R-P1 (B38 steps 2-3), not a round-71 regression.
 
 2026-12-08 (70, contributor 69: probe 2's two aborts, root-caused and fixed at Xapiand:739cf21c7).
 - A (both ready_term runs): `engine::check_may_block` (src/engine/sync.cc:68) aborts in `WorkGroup::wait` (the
@@ -2615,8 +2630,23 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-- Round 71 (contributor 70), at Xapiand:2b5464162: the chain is queued (Doing 71's Jobs line); read each result,
-  check each mutant's log for a FAIL line, record A2's failover time in Evidence. (Done: 1-2 below.)
+- Round 72 (next contributor), the A1 gate: R-P1, multi-shard write routing, so `harness/cluster/run.sh check`
+  passes at 3 and 5 nodes (job 261208-205720-88108e's command; node logs under the slot's build/cluster/run-*/):
+  1. First the lifecycle/routing table in docs/mechanisms/shard-groups.md "Write routing" (State "blocked on lead:
+     design check"): per document view (PUT/PATCH/DELETE/GET by id, POST without id, UPDATE), which shard and which
+     node serves it, what is read on which node, and what a miss reads.
+  2. The document's shard from the record's schema (R-P2b: `ShardMap::stamped`/SchemasLRU give the id field's type,
+     hence its term and `id_shard(term, n)`), and `routed_elsewhere` routes a multi-shard index's document request to
+     that shard (`recorded[shard]`), not only a one-shard index (search_views.cc:944-950).
+  3. At the serving node, a cluster index's written reads touch only shards this node votes in: `find_docid_term`'s
+     miss scan (handler.cc:1945) and `least_used_shard` (2055) must not pin a shard placed elsewhere (every cluster
+     write routes by id_shard, so a miss on the routed shard is a miss; a POST picks among the shards it can serve or
+     routes). Find what else opens every shard on one PUT (the 5-marker probe 261208-032346-2da5ee: the schema save?).
+  4. Tests: a 5-shard index on 3 nodes, a PUT by id at a node voting in none of the doc's shard's voters answers 2xx
+     and reads back at each voter; a mutant restoring the one-shard-only route fails it. Then the gate.
+  5. Round 71's chain (Doing 71) must be green first: read its eleven reruns; record A2's failover line in Evidence.
+- Round 71 (contributor 70), at Xapiand:2b5464162: chain rerun queued (Doing 71); mutants killed (fc5e11, f02e84,
+  caa18c). (Done: 1-2 below.)
   1. Read iteration 261208-200645-6ede8b (r71 iter.sh: the chore tests, the new written-reads test, test_pool,
      test_node, ready_term x4, routing x12 at 3; failing runs under ~/.scratch/xapiand/cluster-r71/it1).
   2. When green: State "ready for review", then round 70's chain once (below), plus this round's fails-without:
