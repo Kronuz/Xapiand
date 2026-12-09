@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs probe 261208-205121-0a2dce, A4 261208-205231-25e80a and its 7 mutants, A2/A3 261208-205307-389889 and 13 mutants, A5 suite 261208-205359-000ea9 (Evidence)
+State: waiting on jobs 261208-213540-0ca425 (probe 2 at strata:62d416d8)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,7 +18,23 @@ mutants in test/group/mutants.py. Round 3 at strata:4545f12d, behind probe 26120
 
 ## Next
 
-1. When round 3 passes, the lead reviews T2a + T2b (correctness, then landing).
+1. Probe 1 (261208-205121-0a2dce at strata:b5de3a5f) failed: every "membership at a drop" case
+   with "the cluster settles without the learner". Cause, the test's setup: the removed learner
+   stayed in the world, and settle waits for every node to apply the commit index, which a
+   removed member never does. The witness case (no removal) passed. Fixed at strata:62d416d8
+   (retire it before the settle). Round 3's jobs at 4545f12d were skipped behind probe 1.
+2. When probe 2 (261208-213540-0ca425) passes, set State "ready for review", commit, and
+   resubmit in one call at the branch head: A4 test (`group_voters_test membership`,
+   `group_refound_test codec`, `group_refound_test membership`, --for A4); its 7 mutants
+   (`test/group/mutants.py build NAME --target=group_voters_test membership` for
+   membership-newest, -untracked, -not-captured, -no-seed, -fixed-seed;
+   `--target=group_refound_test membership` for refound-old-membership, refound-marker-bytes;
+   --for A4 --fails-without); A2/A3's test and 13 root_mutants.py mutants (the commands in round
+   2's jobs 261208-203716-a1ce3d and 261208-203730-7cb0eb); `campaign verify --for A5`. Then
+   State "waiting on jobs", push.
+3. If probe 2 fails, read its log (it runs every part, then fails once): group_footprint's own
+   heap (bound 1 KiB) is the likeliest other failure, from the bundle's optional membership
+   inline in the group's recovered_.
 
 ## Blocked on
 
