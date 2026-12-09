@@ -433,21 +433,29 @@ def parse_sample(path: str) -> list[dict[str, Any]]:
     return threads_
 
 
+# First match wins, in this order; a busy sample's stage is the first rule whose frames its stack holds.
 STAGES: list[tuple[str, tuple[str, ...]]] = [
-    ("sync (fsync / F_FULLFSYNC)", ("fcntl", "fsync", "fdatasync")),
-    ("strata commit and flush (segment write)", ("commit_files", "::flush(", "flush_segment", "core::index", "::commit()", "refresh()")),
-    ("strata merge", ("merge",)),
-    ("strata apply (write buffer)", ("apply_slice", "::apply(", "evaluate", "write_buffer", "wbuf")),
-    ("term generation and field mapping", ("Schema::index", "index_item", "index_value", "Generator", "TermGenerator", "index_term", "_index_", "prepare_document", "Schema::")),
-    ("JSON / msgpack decode", ("rapidjson", "json_load", "MsgPack::", "msgpack::", "unpack", "Parse")),
-    ("HTTP receive and parse", ("http_parser", "on_read", "llhttp", "HttpClient", "http_", "Request::")),
-    ("allocator", ("malloc", "free", "operator new", "operator delete", "madvise", "realloc")),
+    ("strata: background merge", ("merge_layout",)),
+    ("strata: commit, segment build at each request's commit (JC)", ("call_work::run", "commit_files", "Shard::commit")),
+    ("strata: apply of logged writes to the write buffer (JC)", ("apply_entry",)),
+    ("journal group: other (JC)", ("group<ShardApplication>::drain",)),
+    ("Xapiand: term generation (Schema::index)", ("GenerateTerms", "add_term", "index_term", "StrataDocument::add")),
+    ("Xapiand: per-field specification copies (Schema::index)", ("specification_t::operator=", "specification_t::specification_t")),
+    ("Xapiand: stored data, zstd per document", ("compress_zstd", "ZSTD_")),
+    ("Xapiand: field mapping and data object build (Schema::index rest)", ("Schema::index",)),
+    ("Xapiand: write encoding for the log (finalise_write)", ("finalise_write", "Shard::prepare", "StrataDocument::serialize", "write_document")),
+    ("Xapiand: freeing request objects (MsgPack trees, batches)", ("~Admitted", "__base_destruct", "MsgPack::Body>::__on_zero_shared", "msgpack::v1::zone>::__on_zero_shared")),
+    ("Xapiand: NDJSON decode to MsgPack", ("Request::append", "rapidjson", "parse_ahead", "feed_whole_body")),
+    ("HTTP and reactor", ("reactor::Reactor", "TcpServer")),
+    ("Xapiand: other DocIndexer", ("DocIndexer",)),
 ]  # fmt: skip
 
 
 def stage_of(path: list[str]) -> str:
     leaf = path[-1]
-    if any(leaf.startswith(w.strip()) or w.strip() in leaf for w in WAITS) and not leaf.startswith(SYNC_LEAVES):
+    if leaf.startswith(SYNC_LEAVES):
+        return "sync (fsync / F_FULLFSYNC)"
+    if any(leaf.startswith(w.strip()) or w.strip() in leaf for w in WAITS):
         return "waiting"
     joined = " > ".join(path)
     for name, keys in STAGES:
