@@ -25,7 +25,6 @@
 #include <cassert>                // for assert
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t, std::uint8_t
-#include <deque>                   // for std::deque
 #include <functional>              // for std::function
 #ifdef ENGINE_CENSUS
 #include <map>                     // for std::map
@@ -34,8 +33,8 @@
 #include <span>                    // for std::span
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
-#include <unordered_map>          // for std::unordered_map
 #include <utility>                 // for std::move
+#include <vector>                  // for std::vector
 
 #include "engine/types.h"          // for docid, termcount, termpos, valueno
 
@@ -184,9 +183,11 @@ private:
 		return fields_[field.id];
 	}
 
+	void rebuild(std::size_t slots);
+
 	std::unique_ptr<Native> native_;
-	std::deque<Field> fields_;                                   // by FieldRef::id; a deque keeps the views below valid
-	std::unordered_map<std::string_view, std::uint32_t> field_ids_;   // name (a view of fields_) to id
+	std::vector<Field> fields_;          // by FieldRef::id
+	std::vector<std::uint32_t> table_;  // open addressing over the names past the first few: an id plus one, 0 when empty
 };
 
 }  // namespace engine
