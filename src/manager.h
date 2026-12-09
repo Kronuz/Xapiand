@@ -171,6 +171,8 @@ private:
 
 	std::atomic_llong _shutdown_asap;
 	std::atomic_llong _shutdown_now;
+	// When the stop was first asked (steady clock, ns; 0: not yet): its bound counts from here (join()).
+	std::atomic_llong _stop_asked{0};
 
 	std::chrono::steady_clock::time_point _process_start;
 
@@ -181,6 +183,7 @@ private:
 	std::atomic_llong _now;
 
 	void run_loop();
+	void stop_asked(std::chrono::steady_clock::time_point at);
 	void break_loop();
 	// Runs the control loop's thread until the tasks of `tasks` (and the registry's detached ones) have ended; the
 	// loop has stopped, so this thread drives it.

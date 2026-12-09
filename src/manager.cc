@@ -794,6 +794,15 @@ XapiandManager::run_loop()
 }
 
 
+// The first stop asked sets the moment the stop's bound counts from (join()); a later one keeps it.
+void
+XapiandManager::stop_asked(std::chrono::steady_clock::time_point at)
+{
+	long long none = 0;
+	_stop_asked.compare_exchange_strong(none, static_cast<long long>(at.time_since_epoch().count()));
+}
+
+
 void
 XapiandManager::break_loop()
 {
@@ -947,6 +956,9 @@ XapiandManager::shutdown_impl(long long asap, long long now)
 		}
 
 		if (now != 0) {
+			// The stop's bound counts from `now`, when it was asked, not from when the loop ends (join()).
+			const auto ago = std::max<long long>(0, static_cast<long long>(epoch::now<std::chrono::milliseconds>()) - now);
+			stop_asked(std::chrono::steady_clock::now() - std::chrono::milliseconds(ago));
 			// No Worker tree to stop/destroy/detach anymore -- the manager is the sole
 			// remaining runner, so shutting down is exactly "break the control-plane loop".
 			break_loop();
@@ -983,6 +995,7 @@ XapiandManager::shutdown_checks(long long now)
 		}
 
 		if (now == 0 && ready_to_end(true)) {
+			stop_asked(std::chrono::steady_clock::now());
 			break_loop();
 		}
 	} catch (const SystemExit& exit) {
@@ -1419,6 +1432,12 @@ XapiandManager::join()
 	const auto signals_at_join = shutdown_signals.load();
 	const auto insisted = [this, signals_at_join] { return shutdown_signals.load() > signals_at_join; };
 
+	// The stop has one bound (D16), from when it was asked: the loop's end, the cluster's stop, the drains, the HTTP
+	// service and the registry's close all end by this time.
+	const auto asked = _stop_asked.load();
+	const auto deadline = (asked != 0 ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(asked)) : std::chrono::steady_clock::now()) +
+		shutdown_write_bound;
+
 	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains. It goes with
 	// the manager, so a drain's create or delete finds the root unanswered rather than gone.
 	if (cluster_server) {
@@ -1426,9 +1445,6 @@ XapiandManager::join()
 		cluster_server->set_writes(nullptr);
 		cluster_server->stop();
 	}
-
-	// The stop has one bound (D16): the drains, the HTTP service and the registry's close all end by this time.
-	const auto deadline = std::chrono::steady_clock::now() + shutdown_write_bound;
 
 	// The control loop has stopped (break_loop). The tasks that wait end now: the housekeeping, the shutdown
 	// retry, and the signal reader, whose read is cancelled.
