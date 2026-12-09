@@ -1,9 +1,24 @@
 # cluster: journal
 
-State: waiting on jobs 261208-224954-b72ead 224958-d70a1f 225002-3a23f0 225007-469cd0 225011-c22bcc 225016-a67b18 225021-d16965 225026-1d2135 225031-151d85 225035-f0b962 225036-4a3d5c (round 72 chain, code Xapiand:5936beea9).
+State: round 73 building (fan-out table in Doing 73); round 72 chain still running (its ids in Doing 72).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (73, contributor 72: search fan-out, B38 step 6; A15's two surviving mutants).
+- Fan-out table (written before the code). "Routed" as round 72: the search's first index has a root record
+  (`Server::shards` non-empty: an open cluster). A closed cluster of one has no record and keeps today's local path.
+
+  | What | Rule |
+  |---|---|
+  | Views | `search_view` and `count_view` (GET/POST `:search`, `:count`, aggregations in the body) through `DatabaseHandler::get_mset` -> `match`: routed -> `cluster::search` (src/cluster/search.cc), else `search_batched` as today. Patterns: each named index in endpoint order (the order one node numbers them) |
+  | Shards | `ShardMapView::shards(index)` = `Server::shards` (the record); a shard's part names its group, incarnation, number and count, and the index's name, so the holder opens `index/.__k` (`recorded_endpoints`' paths) |
+  | Reached | `replica_order`: self first when it holds the shard (served in process, the same function a peer runs), else the record's order, down nodes last; one ask per node per round over the shard RPC's `stats` and `search_partial` (node.cc serves them through `Server::set_searches`, the server side's `SearchParts`) |
+  | Wire | the coordinator's prepared `engine::Query` tree, not the DSL: every node searches the one query the coordinator built (schema, mlt and expansions resolved once); callbacks (range sources, the sorter, the aggregation spy) by `name()` + `serialize()`, rebuilt from fixed prototypes; statistics as `IndexStatistics`; answers: hits with keys, estimate, top, the spy's `serialize_results()`, and each hit's document (data and the id and version slots) read from the same pinned snapshot that searched |
+  | Merge | `engine::Merge` (rank by key, weight, id; collapse again; estimates summed; top = heaviest) and `merge_results` for aggregations: what `search_batched` does over local batches, so a fan-out equals one node over the same shards. Hit ids number over all shards (`(d-1)*total+position+1`); documents follow their hit through the merge |
+  | Deadlines | each ask `FanoutOptions::attempt` (30 s) from when sent; the RPC call carries it |
+  | Partial failure | a failed ask moves its shards to their next replica once per round; a second failure names the shard in `_shards.failed` (index, shard, node, reason), the answer 200 with `_shards` {total, successful, failed}; `_shards` appears only on a partial answer, so a whole one is byte-for-byte a single node's. A request error (`errc::syntax`, a bad DSL) is 400 from the coordinator |
+  | `?volatile` | the part opens as the view does (writable, linearizable): a follower asked first refuses and the shard moves to its next replica |
 
 2026-12-08 (72, contributor 71: R-P1, multi-shard document routing; B38 steps 2-3).
 - Routing table (built this round; no contradiction with a recorded decision: R-P2b gives the schema, D8/A2 the
