@@ -235,13 +235,13 @@ is received, and the serving node reads and writes that shard only (`DatabaseHan
 So the miss scan (`find_docid_term` on a miss, DocIndexer's second placement pass) and `least_used_shard` never
 open a shard placed on other nodes: every write places a document in its id's shard, and a new document's shard is
 the router's. With no record (a cluster of one, a node-local index) none of this runs and a single node's paths are
-unchanged. A relayed request carries its group (`X-Xapiand-Group`, set only by `HttpRelay`), which a new document's
+unchanged; a routed handler's commit (a RESTORE's closing one) commits its shard only. A relayed request carries its group (`X-Xapiand-Group`, set only by `HttpRelay`), which a new document's
 shard is. A schema change routes to no shard: it replaces the record's attributes at the root's leader, from any
 node.
 
 Tests: `cluster_process_multishard`, two 5-shard indexes on 3 nodes (one copy, and two), every node lacking some
-shard: PUTs, POSTs, an update, a delete and a RESTORE from every node, each read back by id at every node and counted
-once by a search. `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
+shard: PUTs, POSTs, an update, a delete and a RESTORE from every node, each read back by id at every node. A search
+or count of such an index reads the shards this node holds until the fan-out is wired (B38 step 6). `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
 on three: a write at the fourth lands and reads back from every node; with the first voter's host stopped, a
 write at the fourth answers 503 with Retry-After until the group elects, then lands. A fifth node that joins
 after the create writes a document and reads it and an earlier one back, holding no replica.

@@ -2406,8 +2406,11 @@ DatabaseHandler::commit()
 	bool ret = true;
 	auto valid = endpoints.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (size_t n = 0; n < endpoints.size(); ++n) {
+		if (routed_shard && n != *routed_shard) {
+			continue;   // a routed handler wrote its shard only: the others may be placed on other nodes
+		}
+		lock_shard lk_shard(endpoints[n], flags, turn_token());
 		co_await lk_shard.pin();
 		try {
 			ret = co_await lk_shard->commit() || ret;
@@ -3578,6 +3581,7 @@ DocIndexer::commit()
 	}
 	if (_indexed != 0) {
 		DatabaseHandler committer(endpoints, flags);
+		committer.routed_shard = db_handler.routed_shard;
 		co_await committer.commit();
 	}
 }
