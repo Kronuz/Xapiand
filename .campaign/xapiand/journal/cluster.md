@@ -19,6 +19,33 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   | Deadlines | each ask `FanoutOptions::attempt` (30 s) from when sent; the RPC call carries it |
   | Partial failure | a failed ask moves its shards to their next replica once per round; a second failure names the shard in `_shards.failed` (index, shard, node, reason), the answer 200 with `_shards` {total, successful, failed}; `_shards` appears only on a partial answer, so a whole one is byte-for-byte a single node's. A request error (`errc::syntax`, a bad DSL) is 400 from the coordinator |
   | `?volatile` | the part opens as the view does (writable, linearizable): a follower asked first refuses and the shard moves to its next replica |
+- Built (Xapiand:2bbd20a5d; not compiled before the iteration): `cluster::fan_out` and `PoolParts`
+  (src/cluster/search_host.*, built into XAPIAND_OBJ), the seam `SearchParts`/`Asked` (src/cluster/search_parts.h),
+  `Server::set_searches/ask/up`, node.cc serving `stats` and `search_partial`; `cluster::search` carries each part's
+  index names and hands documents on through the merge (`FanoutResult::documents`); `DatabaseHandler::match` fans out
+  in an open cluster (`fanned`, `hit_documents`); search_view reads fanned documents, both views add `_shards` on a
+  partial answer. Doc: docs/mechanisms/distributed-search.md "The RPC binding" (Xapiand:2103087ba).
+- Tests: `cluster_process_fanout` (3 nodes + a closed cluster of one; `fan1` 5 x 1, `fan2` 5 x 2; 40 docs written in
+  one order on both; sorted, relevance, window, partial, descending, two counts, every aggregation kind twice, from
+  each node, by value); test_search checks each merged hit's document is its shard's.
+- Mutant (fails-without, home repo ref): mutant/xapiand/cluster-r73-drop-shard = Xapiand:4fed9f575 (the fan-out
+  skips each multi-shard index's last shard): `cluster_process_fanout` must FAIL there.
+- A15's two survivors, read:
+  - ready-point-once (96a024 passed): not equivalent. A POST whose issued id exists retries with the next id up to
+    CONFLICT_RETRIES (10, handler.cc:100), so a returning leader with a stale counter skipped the ids others issued in
+    silent conflicts: round 71's run had 5 ids between node2's terms 2 and 5 (ids 7-11), under the 10 retries, and
+    answered 12 as the right code does. Fix Xapiand:412ec3c14: 15 writes while a node is away; the mutant's first
+    write then runs out of retries and answers 409 ("every answer is a 201 ..." FAILs).
+  - ready-read-once (3eee85 passed): equivalent in outcome. The mutant raises NotLeader when the lead came or moved
+    during the read instead of reading again. At the open that NotLeader is caught and the ready point is owed to
+    `ensure_ready`, the path every replica that starts leading after its open takes; every consumer of its effects
+    (an issued id, a written read, an open chunked command) calls `ensure_ready` first (round 71's class), which
+    runs the ready point in full. Inside `ensure_ready` the NotLeader reaches the write as a retryable refusal (503
+    with Retry-After, or a redirect to this node) and changes nothing. Its only effect is availability in that race:
+    no id, document or state differs, so no value check can fail; killing it needs a fault seam that finishes an
+    election inside `read_applied`, which no test host has.
+- Iteration ~/.scratch/xapiand/cluster-r73/iter.sh (cluster_search_*, fanout x2, multishard, checklist 3), slot
+  xapiand-cluster-r72: job 261208-231020-7cb84c at Xapiand:2bbd20a5d.
 
 2026-12-08 (72, contributor 71: R-P1, multi-shard document routing; B38 steps 2-3).
 - Routing table (built this round; no contradiction with a recorded decision: R-P2b gives the schema, D8/A2 the
