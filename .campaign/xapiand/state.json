@@ -13957,7 +13957,8 @@
             "docs/mechanisms/index-delete.md",
             "docs/mechanisms/shard-groups.md",
             "src/cluster/rpc_methods.*",
-            "tests/cluster/test_route.cc"
+            "tests/cluster/test_route.cc",
+            "src/database/schemas_lru.*"
           ],
           "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
         },
@@ -14005,7 +14006,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T03:16:16",
+      "updated": "2026-12-09T03:25:19",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
