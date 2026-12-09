@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: phases 1-2 code in, not yet compiled; waiting on job 261209-061235-0b681a (strata:997a682a)
+State: compile round 2 (strata:6650e43a); waiting on job 261209-064202-5db0c2
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,9 +22,11 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
-1. Job 261209-061235-0b681a (first compile of phases 1-2 at strata:997a682a; targeted ctest incl.
-   parallel_ingest, digest_streams and ingest_identity vs strata:4fdfaa23): fix what it shows.
-   Never commit strata code while it is queued: the head move cancels it (it did twice).
+1. Job 261209-064202-5db0c2 (compile round 2 at strata:6650e43a, every error with -k 0; targeted
+   ctest incl. parallel_ingest, digest_streams and ingest_identity vs strata:4fdfaa23): fix what
+   it shows. Round 1 (261209-061235-0b681a, strata:997a682a) failed to compile: const lane pin,
+   apply_pending's freeze number in index_merge.hh; fixed at strata:6650e43a with the two tests
+   that reached install_flushed. Never commit strata code while a job is queued uncited.
 2. Once green: one `--fails-without` job per mutant (rule1-off, deferred-dropped,
    deferred-at-freeze, rule2-off, freeze-always, stall-at-L, stall-off, retry-new-id,
    failure-ignored); prospect_integration.sh vs main (the inverting path).
@@ -40,18 +42,14 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Blocked on
 
-- Lead: the quest's file set lists only the two docs; phases 1-2 change
-  `include/strata/core/{index,index_apply,index_buffer,index_flush,index_merge,index_read}.hh`,
-  `CMakeLists.txt`, `test/digest_vs_ref.py`, `test/ingest_identity.cc` (and, in phase 2,
-  `include/strata/core/executor.hh`, `work_pool_executor.hh`, `include/strata/group/group.hh`,
-  `test/parallel_ingest_test.cc`). Please widen it; I proceed on the assignment meanwhile.
+Nothing (the lead widened the file set, 2026-12-09).
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | not started (phase 1) |
+| A2 | pending: job 261209-064202-5db0c2 (compile, targeted ctest, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:6650e43a |
 | A3 | not started (phase 3) |
 | A4 | not started (phase 2) |
 | A5 | not started (phase 4) |
