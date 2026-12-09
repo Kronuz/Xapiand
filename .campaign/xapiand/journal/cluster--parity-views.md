@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900)
+State: waiting on jobs 261209-033131-b57f1a (iteration 8, a probe at Xapiand:837a6c1ee)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -197,7 +197,7 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 ## Next
 
-1. Iteration 8 (ID in State, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it8): read it;
+1. Iteration 8 (261209-033131-b57f1a at Xapiand:837a6c1ee, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it8): read it;
    everything should pass (foreign-schema race with schemas_lru's creates, the F6 test's second case rewritten).
 2. If green: build the mutants (3), then the evidence round (4).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
@@ -246,7 +246,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | <A1> | <from `campaign brief`> |
 
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
-round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4).
+round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4); iteration 8
+261209-033131-b57f1a (running at Xapiand:837a6c1ee).
 
 ## Result
 
