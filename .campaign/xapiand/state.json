@@ -54396,7 +54396,21 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-11-21T02:40:26",
+          "commit": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "evidence": [],
+          "final": false,
+          "on": "v1.0.0-alpha.11",
+          "reason": "recorded after the fact: released by hand as v1.0.0-alpha.11 on the xapiand branch; owner confirmed (D195)",
+          "recorded": "2026-12-09T04:20:44",
+          "tested": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "unverified": [
+            "build-test: no job"
+          ]
+        }
+      ],
       "lenses": [],
       "milestone": "Xapian-only release",
       "needs": [],
@@ -54409,7 +54423,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-08T11:00:35",
+      "updated": "2026-12-09T04:20:44",
       "worktree": "../Xapiand-wt/xapiand/xapiand-final-release"
     },
     "xapiand-on-strata": {
