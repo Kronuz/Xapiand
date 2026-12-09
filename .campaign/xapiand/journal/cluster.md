@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration 261208-200645-6ede8b green (lead): test_node, test_pool, ready_term 0 of 4, routing 0 of 12.
+State: waiting on jobs (round 71 chain at Xapiand:87e8690b7, code Xapiand:2b5464162): see Doing 71's Jobs line.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -30,6 +30,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   chore busy; written_key/written_load/written_keys answer by value meanwhile (fails at Xapiand:739cf21c7: they wait).
   `test_a_group_index_is_used_on_its_chore` keeps its refresh, settle_merges and check rows.
 - Iteration: ~/.scratch/xapiand/cluster-r71/iter.sh (adds the new test), job in State.
+- Iteration 261208-200645-6ede8b at Xapiand:1438ca74b green (lead): test_node, test_pool 100%, ready_term 0 of 4,
+  routing 0 of 12.
+- Jobs, the one chain at Xapiand:87e8690b7: build 261208-205625-7cbef9; routing A2 261208-205636-8f2ec1 (verbose:
+  record the failover line); placement A6 261208-205639-8a5af3; S7 A12 261208-205641-d4a35a; ready_term A15
+  261208-205643-dcf2f2; schema rows A2 261208-205646-9e4b15; crash loop A2 (routing x20, 2 at once, logs under
+  ~/.scratch/xapiand/cluster-r71/crash) 261208-205659-cd8238. Mutants --fails-without A15 (each needs a FAIL line or
+  crash in its log): ready-point-once 261208-205648-163837, ready-read-once 261208-205651-2bb52b, t5-root-at-1
+  261208-205654-528406, t6-node-owned-host 261208-205656-9c038d; --fresh at their commits: r70 group-chores-off
+  (Xapiand:03334db4d) 261208-205708-fc5e11, r70 chore-may-not-block (Xapiand:66c21bc6f) 261208-205711-f02e84, r71
+  written-on-chore (mutant/xapiand/cluster-r71-written-on-chore) 261208-205714-caa18c. `campaign verify cluster
+  --for A1`: cluster 261208-205720-88108e, no-walk 261208-205721-a8abab.
 
 2026-12-08 (70, contributor 69: probe 2's two aborts, root-caused and fixed at Xapiand:739cf21c7).
 - A (both ready_term runs): `engine::check_may_block` (src/engine/sync.cc:68) aborts in `WorkGroup::wait` (the
@@ -2604,7 +2615,8 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
-- Round 71 (contributor 70), at Xapiand:2b5464162:
+- Round 71 (contributor 70), at Xapiand:2b5464162: the chain is queued (Doing 71's Jobs line); read each result,
+  check each mutant's log for a FAIL line, record A2's failover time in Evidence. (Done: 1-2 below.)
   1. Read iteration 261208-200645-6ede8b (r71 iter.sh: the chore tests, the new written-reads test, test_pool,
      test_node, ready_term x4, routing x12 at 3; failing runs under ~/.scratch/xapiand/cluster-r71/it1).
   2. When green: State "ready for review", then round 70's chain once (below), plus this round's fails-without:
