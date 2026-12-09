@@ -9905,6 +9905,21 @@
         ]
       },
       "text": "set query-floor: unlocks frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T20:36:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T20:36:41",
+      "by": "campaign",
+      "closed": "a contributor is merging strata main, fixing CI and A4 first; review launches when State is ready for review at the merged head",
+      "id": "msg-761",
+      "settles": {
+        "todo": "c722d694"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-leave-rows (its journal says waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence; then launch its correctness review; new): `campaign set strata-leave-rows status=review`"
     }
   ],
   "pins": [
