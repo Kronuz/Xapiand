@@ -10531,6 +10531,36 @@
       "title": "Stabilize alpha10 build and CI",
       "updated": "2026-11-08T13:25:20"
     },
+    "analysis-bulk-append": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/**",
+        "src/**",
+        "test/**",
+        "docs/**",
+        "bench/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/analysis",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Tokenize into a caller's reused buffer, appending in bulk",
+      "updated": "2026-12-09T05:01:10"
+    },
     "architecture-book": {
       "accepted": {},
       "after": [],
