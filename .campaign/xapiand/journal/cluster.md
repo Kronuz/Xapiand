@@ -2578,6 +2578,19 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 
 ## Next
 
+- Round 70 (contributor 69), at Xapiand:739cf21c7 (journal Xapiand:8f6274f12 or later):
+  1. Read iteration 261208-192450-15833d (queued under load at the hand-off): its log prints each chore case as
+     "waited behind it, 0 lease breaks"; test_pool, test_node, ready_term x4, routing x12 (3 at once); failing runs
+     kept under ~/.scratch/xapiand/cluster-r70/it1. Iterate with ~/.scratch/xapiand/cluster-r70/iter.sh OUT.
+  2. When green: State "ready for review", then the chain once: build; routing verbose; placement, S7, ready_term,
+     schema rows; the mutants not killed incl. ready-point-once; ready-read-once; the crash loop
+     (harness/cluster/process_loop.sh KEEP 20 2 routing, light, logs kept); and this round's two fails-without, each
+     on test_pool filtered to its test at its mutant (made, not pushed, refs in the home repo):
+     mutant/xapiand/cluster-r70-group-chores-off = Xapiand:03334db4d (`xapiand_test_pool test_a_group_index`), and
+     mutant/xapiand/cluster-r70-chore-may-not-block = Xapiand:66c21bc6f (`xapiand_test_pool test_a_group_chore`:
+     an ASSERTS build aborts at sync.cc:68).
+  3. A single-node write+read load after it (Rulings, round 70: lone voters' refreshes moved to the shard chores).
+
 - Round 63 (contributor 62):
   1. Jobs in State. Fails-without for this round: the routing test at Xapiand:10987639d against xapiand at
      Xapiand:1d2f7d0d1 (the failover rows fail there: every write times out).
