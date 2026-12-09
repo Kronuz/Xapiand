@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: design ready for re-review
+State: working
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -9,38 +9,19 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Design revised for the design review (CHANGES, reviews/indexing-restructure-design.md); waiting for re-review.
-No A2 code until it passes.
-
-Review findings, by id:
-- D1: the plan builder completes each typed field once, read-only (S2); coverage asserted per corpus, with a
-  mutant (Proof).
-- D2: S2t breaks term generation down from the profile's samples. Phase 1 meets A2 on C-logs; C-wiki misses by
-  share even with phase 3's `intern`/`field_of` and analysis-bulk-append (it meets by CPU). Stated as at risk,
-  for the lead to re-scope.
-- D3: S5 now has a lifecycle table. Placement stays in order and only the wait is pipelined. `applied_` and
-  `modified` advance at the verdict. The next holder's wait is conditional and on `applied_at(placed_)`. The
-  strata group changes are named, and the tests listed.
-- D4: a throughput model with the serial chain (turn plus JC), the CPU and docs/s per phase, and JC including
-  the segment build and block codec. The way past JC points at strata-parallel-ingest; it is not designed here.
-- D5: S4 split: the non-turn half in phase 3, A4 and the turn half in phase 4.
-- D6: ruled (a). One walk, in seven named steps, ending with today's walk deleted and golden bytes.
-- N1: block codec counted on JC; "no dictionary" corrected; log bytes measured. N2: dependency stated in S3 and
-  O1. N3: the layer row is labeled with one scope, and the profile's "Other" row (the 0.007) added. N5:
-  dump/export named in O1.
-- N4: a hunt item for the lead, outside this quest; nothing changed.
+Phase 1 (S2 in schema files). Design re-check folded in: R2, R3 text fixes and R1's row per the lead's ruling
+(superseded or lost entries fail in order; the seam test added to S5's proof).
 
 ## Next
 
-1. After the re-review passes: phase 1 in src/database/schema/** and src/multivalue/generate_terms.*. First the
-   turn-occupancy measurement (the profile's Next 3) and the identity test with its coverage report, then
-   `IndexPlan`/`IndexScratch`, then S2's steps 1-2.
-2. Lead: open msgpack-zone-decode (Kronuz/msgpack) and analysis-bulk-append (Kronuz/analysis). Re-scope A2 on
-   C-wiki (S2t).
+1. Identity harness: tests/test_indexing_restructure* indexing both speed-floor corpora at the branch base,
+   golden digests per document (terms, values, stored record) committed, plan-walk coverage reported.
+2. `IndexPlan`/`IndexScratch`, then S2's steps 1-7, each green on the identity test with a mutant, measured
+   under `strict` (CPU-s/1k, A/A beside A/B) in docs/perf/indexing-restructure.md.
 
 ## Blocked on
 
-Lead: the design re-review; A2's C-wiki scope (S2t). Owner decisions O1 and O2 do not block phase 1.
+Nothing. Owner decisions O1 and O2 do not block phase 1.
 
 ## Evidence
 

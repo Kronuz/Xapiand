@@ -1,7 +1,7 @@
 # Indexing pipeline: one pass per document, from request body to strata
 
 > Status: DESIGN for quest indexing-restructure (owner D200; floor D198), revised for the design review
-> (reviews/indexing-restructure-design.md: D1-D6, N1-N3, N5). Not built. Measured costs are from
+> (reviews/indexing-restructure-design.md: D1-D6, N1-N3, N5) and its re-check (R1-R3). Not built. Measured costs are from
 > docs/perf/indexing-profile.md (Xapiand:dd7f6662e): master's Release build, `--processors 4 --shards 1`,
 > 4 clients x 1,000-document `RESTORE` bulks, C-logs 200k and C-wiki 50k, macOS. Shares are of busy CPU
 > samples; CPU-s/1k is CPU seconds per 1,000 documents. Targets are estimates until each phase measures them.
@@ -163,8 +163,8 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
   7. today's walk deleted (index.cc, value.cc, the walk half of walk.h). The identity test then compares
      against golden bytes captured from today's walk and committed with the test.
 
-  Until step 7 a document that needs a later kind takes today's walk whole, so results stay identical. Steps 1-2
-  are phase 1; the rest finish in phase 1 or 2, never kept beside the plan walk.
+  Until step 7 a document that needs a later kind takes today's walk whole, so results stay identical. All seven
+  steps are phase 1, which ends with today's walk deleted; it is never kept beside the plan walk.
 - `Schema::index`'s signature does not change in phase 1. Its data object becomes a `MsgPack` unpacked from the
   packed bytes into one zone, which costs two allocations, not a tree of inserts. Phase 4 hands the bytes on
   directly.
@@ -189,12 +189,11 @@ C-logs 0.068, C-wiki 0.076 CPU-s/1k (45.2% / 32.7% of busy).
 
 | After | C-logs CPU-s/1k, share | C-wiki CPU-s/1k, share |
 |---|---|---|
-| phase 1 alone (S2) | 0.019, 19% (-58% share): **meets** | 0.047, 24% (-27% share, -38% CPU): **misses** |
-| plus phase 3's `intern`/`field_of` and analysis-bulk-append | 0.017, 18% | 0.036, 19% (-42% share, -53% CPU): **misses by share, meets by CPU** |
+| phase 1 alone (S2) | 0.019 (-72% CPU): **meets** | 0.047 (-38% CPU): not yet |
+| plus phase 3's `intern`/`field_of` and analysis-bulk-append | 0.017 (-75% CPU) | 0.036 (-53% CPU): **meets** |
 
-A2 is at risk on C-wiki: the tokenizer and per-document term interning are most of what remains, and the share
-falls less than the CPU because the rest of the pipeline also shrinks. For the lead: re-scope A2 on C-wiki to
-CPU-s per document (with phase 3 and analysis-bulk-append in its proof), or accept a partial result there.
+A2 is CPU-seconds per 1,000 documents. Phase 1 proves it on C-logs. Phase 3 with analysis-bulk-append proves it on
+C-wiki: the tokenizer and per-document term interning are most of what phase 1 leaves there.
 
 ### S3. The stored record: packed once, compressed by strata (phase 4; data.*, shard.cc, shard_group.cc)
 
@@ -272,7 +271,7 @@ Lifecycle of one entry of a slice (states x events; "later" means the slice's en
 | encoded | placed (index i) | record i as the shard's `placed_` high-water mark; place the next entry |
 | encoded | refused at placement: LogFull | in the turn: run the checkpoint (shard_group.cc:890-930, the pressure checkpoint's place), then place again; later entries wait, so order holds |
 | encoded | refused at placement: Busy, closed | this entry and every later one fail (retriable), in order; nothing later is placed |
-| placed | superseded or lost (leader change) | consensus loses a suffix, so every later entry is lost too: all are proposed again in order in the shard's next turn, or failed in order |
+| placed | superseded or lost (leader change) | this entry and every later entry of the slice fail (retriable), in order, as today (shard.cc:1300-1309); never proposed again, since the request's next slice may already be placed (lead ruling R1) |
 | placed | committed (quorum) | nothing for the shard; the request's ack waits for it |
 | committed | applied (JC verdict) | `applied_` and `modified` advance here, never at placement; the write's result is recorded |
 | applied | answered | the request answers once every entry it placed is applied (or at placement for `ack=none`) |
@@ -287,8 +286,9 @@ Rules for the next holder and for commits:
   places does not wait. Today the wait is unconditional whenever `unapplied_` is set (pool.cc:371-374); that
   would keep the turn and JC serial and the pipelining would not happen.
 - **Commits.** `commit()` joins or skips by `applied_` (shard.cc:455-480), and the catalog's scheduled commit
-  runs on `modified` (cluster's shard.cc:538). Both advance only at the verdict, and a commit that finds
-  `placed_` above `applied_` waits for the apply before it joins, skips or builds. Its own entry is placed after
+  runs on `modified` (cluster's shard.cc:538). Both advance only at the verdict. A commit that finds `placed_`
+  above the group's applied index (the log index `applied_at` waits on, not the `applied_` write count) waits
+  for `applied_at(placed_)` before it joins, skips or builds. Its own entry is placed after
   the request's last entry, so it covers them.
 - **strata changes.** The group's proposer must return the placement index before the verdict (two stages:
   placed, then applied), and the group must offer `applied_at(index)`. If strata's group does not expose them,
@@ -309,8 +309,9 @@ Proof (A5): a TSan run of the parallel `RESTORE` tests; a crash test that kills 
 checks that every acknowledged write is present and every unacknowledged one is present whole or absent; a
 LogFull refusal mid-slice with a repeated key (fails without the in-order rule: the older document would win); a
 commit flight concurrent with a slice in flight (fails with `applied_` counted at placement); a non-`RESTORE`
-write after a `RESTORE` slice reads its writes (fails with the wait on `read_applied`); and a mutant that passes
-the turn before placing.
+write after a `RESTORE` slice reads its writes (fails with the wait on `read_applied`); a seam that supersedes
+slice k after slice k+1 is placed, with a key repeated across them (fails if the lost entries are proposed again,
+R1); and a mutant that passes the turn before placing.
 
 ### S6. Apply from entry views on JC (strata and memory-floor; after phase 3)
 
@@ -362,9 +363,9 @@ the tokenizer's allocations, and strata's merge. The full site list goes in docs
 
 | Phase | Mechanisms | Files | Starts | Proves |
 |---|---|---|---|---|
-| 1 | S2 steps 1-2 (then 3-7, ending with today's walk deleted, in phase 1 or 2), S2t's generator setup | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* | now | A2 (C-logs; C-wiki at risk, S2t) |
+| 1 | S2 steps 1-7, ending with today's walk deleted; S2t's generator setup and `FieldRef`s | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* | now | A2 on C-logs |
 | 2 | S1 (library); S2t's tokenizer | Kronuz/msgpack (quest msgpack-zone-decode); Kronuz/analysis (quest analysis-bulk-append) | now | their own suites, fuzz |
-| 3 | S4's non-turn half, S2t's `intern`/`field_of` | src/engine/strata/document.*, src/engine/document.* (memory-floor's), src/engine/strata/shard.cc (drop-open-verify's) | when released | part of A3 |
+| 3 | S4's non-turn half, S2t's `intern`/`field_of` | src/engine/strata/document.*, src/engine/document.* (memory-floor's), src/engine/strata/shard.cc (drop-open-verify's) | when released | A2 on C-wiki (with analysis-bulk-append), part of A3 |
 | 4 | S1 (Xapiand side), S3, S4's turn half, S5 | src/server/search_views.cc, src/database/handler.*, shard.*, shard_group.*, command.*, pool.* (cluster's); src/database/data.* (unheld) | cluster lands | A3, A4, A5 |
 | 5 | S6 | strata (prospect document views); src/engine/strata/ | after 3 | JC's apply share |
 | - | JC off the serial path | strata, quest strata-parallel-ingest (lead's) | its own | A6's 2x |
