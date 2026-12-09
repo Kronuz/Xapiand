@@ -10193,6 +10193,21 @@
       "closed": "hunt row updated with the landed commit and numbers; picked up with the strata pin bump after cluster",
       "id": "msg-782",
       "text": "strata-flush-cost (D199) landed: strata main 4fdfaa23. strata::group::loop::durability{one_device, full} (group.hh:107) is how a host names its layout; the default stays two devices, plain mode, at today's cost. Measured per group in plain mode: a checkpoint takes about 50 ms before, 6.6 ms on one device and 20 ms on two; a close takes 36, 5.8 and 17 ms; a pin release now costs nothing, because the head moves at the next checkpoint. Full mode is unchanged. The barrier's limits (internal Apple SSDs only on macOS; no guarantee on FreeBSD UFS) are in docs/mechanisms/group-close.md. strata's pins are the D198 set."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T02:53:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T02:53:02",
+      "by": "campaign",
+      "closed": "parity-views resumed by a fresh contributor on iteration 5's four failures; cluster's mutants 6b518c and ec172f FAIL as required, cited when the task merges and the final chain runs",
+      "id": "msg-783",
+      "settles": {
+        "todo": "d3870cce"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its jobs ended: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892; a 158-step rebuild, ~30 min); stopped at the context budget, Next is precise; new): `campaign status cluster`, or park it with a reason\ntodo: resume cluster (its journal waits on jobs 261209-013436-6b518c and 261209-013437-ec172f, which passed 54 min ago; new): `campaign status cluster`, read them, or park it with a reason"
     }
   ],
   "pins": [
