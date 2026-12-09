@@ -163,6 +163,7 @@ struct Server::Impl {
 		n.state = state;
 		n.replicas = [this] { return replicas.load(); };
 		n.writes = [this] { return writes.load(); };
+		n.searches = [this] { return searches.load(); };
 		cluster = std::make_unique<Node>(*options.groups, std::move(n));
 		auto& c = *cluster;
 		auto out = options.log;
@@ -607,6 +608,7 @@ struct Server::Impl {
 	Records records{*this};
 	std::atomic<ReplicaCalls*> replicas{nullptr};
 	std::atomic<LocalWrites*> writes{nullptr};
+	std::atomic<SearchParts*> searches{nullptr};
 	std::atomic<std::uint64_t> shard_reads{0};  // Server::shards' reads of the shard map
 	std::atomic<SchemaMoves*> schema_moves{nullptr};
 	std::vector<std::function<void(const std::string&)>> growing;  // the socket's thread: the token creates a move answers
@@ -689,6 +691,24 @@ std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.c
 IndexRecords& Server::records() noexcept { return impl_->records; }
 void Server::set_replicas(ReplicaCalls* calls) noexcept { impl_->replicas.store(calls); }
 void Server::set_writes(LocalWrites* writes) noexcept { impl_->writes.store(writes); }
+void Server::set_searches(SearchParts* parts) noexcept { impl_->searches.store(parts); }
+
+task::task<Asked> Server::ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline) {
+	Node* serving = impl_->serving();
+	if (serving == nullptr) {
+		Asked asked;
+		asked.failure.emplace();
+		asked.failure->fault = rpc::Fault::not_connected;
+		asked.failure->text = "no cluster node runs";
+		co_return asked;
+	}
+	co_return co_await serving->ask(node, method, std::move(envelope), deadline);
+}
+
+bool Server::up(NodeId node) noexcept {
+	Node* serving = impl_->serving();
+	return serving == nullptr || serving->shard_map().up(node);
+}
 void Server::set_schema_moves(SchemaMoves* moves) noexcept { impl_->schema_moves.store(moves); }
 
 task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {

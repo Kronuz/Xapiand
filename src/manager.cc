@@ -94,6 +94,7 @@
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
 #include "cluster/groups.h"                      // for cluster::Groups, cluster::LayoutRefused
 #include "cluster/replica_calls.h"               // for cluster::ReplicaCalls
+#include "cluster/search_host.h"                 // for cluster::PoolParts
 #include "cluster/server.h"                      // for cluster::Server
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
@@ -1352,9 +1353,11 @@ XapiandManager::make_servers()
 		for (std::size_t i = 0; i < http_service->reactors(); ++i) {
 			schedulers.push_back(&http_service->reactor(i).scheduler());
 		}
+		search_parts = std::make_unique<cluster::PoolParts>(schedulers);
 		http_relay = std::make_unique<HttpRelay>(search_service, std::move(schedulers));
 		if (cluster_server) {
 			cluster_server->set_writes(http_relay.get());
+			cluster_server->set_searches(search_parts.get());
 		}
 	}
 	this->http_port = http_port;
@@ -1443,6 +1446,7 @@ XapiandManager::join()
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
+		cluster_server->set_searches(nullptr);
 		cluster_server->stop();
 	}
 

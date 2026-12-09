@@ -1108,6 +1108,8 @@ file(GLOB XAPIAND_SRC_LIST
 	"${PROJECT_SOURCE_DIR}/src/server/*.c*" "${PROJECT_SOURCE_DIR}/src/server/*.h*"
 	"${PROJECT_SOURCE_DIR}/src/utils/*.c*" "${PROJECT_SOURCE_DIR}/src/utils/*.h*"
 )
+# The search fan-out's coordinator and its server side (cluster-release D10) build with the server's definitions.
+list(APPEND XAPIAND_SRC_LIST "${PROJECT_SOURCE_DIR}/src/cluster/search.cc" "${PROJECT_SOURCE_DIR}/src/cluster/search_host.cc")
 list(REMOVE_ITEM XAPIAND_SRC_LIST
 "${PROJECT_SOURCE_DIR}/src/main.cc"
 "${PROJECT_SOURCE_DIR}/src/package.cc"

@@ -2571,6 +2571,157 @@ def test_multishard(binary: str, root: Path) -> None:
             p.stop()
 
 
+FAN_WORDS = ("alpha", "beta", "gamma", "gamut", "delta")
+
+
+def fan_doc(k: int) -> dict[str, object]:
+    """Document k of test_fanout's corpus: words in varied counts (distinct weights), a category, two numbers."""
+    words = [FAN_WORDS[(k * 7 + i * 3) % len(FAN_WORDS)] for i in range(1 + k % 4)]
+    return {"x": k, "cat": k % 4, "score": round((k * 37 % 23) / 4.0 - 2.75, 2), "text": " ".join(words)}
+
+
+def fan_aggs() -> dict[str, object]:
+    """Every aggregation kind in one request, several nested (tests/cluster/test_search.cc every_kind, over HTTP)."""
+    aggs: dict[str, object] = {}
+    for metric in ("_count", "_sum", "_avg", "_min", "_max", "_variance", "_std_deviation", "_median", "_mode",
+                   "_stats", "_extended_stats"):
+        for field in ("x", "score"):
+            aggs[f"{metric[1:]}_{field}"] = {metric: {"_field": field}}
+    aggs["values_cat"] = {"_values": {"_field": "cat", "_limit": 1000}}
+    aggs["terms_cat"] = {"_terms": {"_field": "cat", "_limit": 1000}, "_aggs": {"s": {"_stats": {"_field": "score"}}}}
+    aggs["histogram_score"] = {"_histogram": {"_field": "score", "_interval": 2.5, "_limit": 1000},
+                               "_aggs": {"m": {"_median": {"_field": "x"}}}}
+    aggs["histogram_x"] = {"_histogram": {"_field": "x", "_interval": 4, "_shift": 1, "_limit": 1000}}
+    aggs["range_score"] = {"_range": {"_field": "score", "_ranges": [{"_key": "lo", "_to": -1.0},
+                                                                     {"_key": "mid", "_from": -1.0, "_to": 1.5},
+                                                                     {"_key": "hi", "_from": 1.5}]},
+                           "_aggs": {"t": {"_terms": {"_field": "cat", "_limit": 1000}}}}
+    aggs["filter_cat"] = {"_filter": {"_term": {"cat": 3}},
+                          "_aggs": {"e": {"_extended_stats": {"_field": "x"}}, "v": {"_values": {"_field": "x", "_limit": 1000}}}}
+    return aggs
+
+
+def fan_diff(a: object, b: object, path: str, out: list[str]) -> None:
+    """The paths where two answers differ; floats to one part in 1e9 (the aggregation merge's own parity bound)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        if set(a) != set(b):
+            out.append(f"{path}: keys {sorted(set(a) ^ set(b))}")
+        for key in sorted(set(a) & set(b)):
+            fan_diff(a[key], b[key], f"{path}.{key}", out)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append(f"{path}: {len(a)} vs {len(b)} items")
+        for i, (x, y) in enumerate(zip(a, b)):
+            fan_diff(x, y, f"{path}[{i}]", out)
+    elif isinstance(a, float) or isinstance(b, float):
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)) or abs(a - b) > 1e-9 * max(1.0, abs(a), abs(b)):
+            out.append(f"{path}: {a!r} vs {b!r}")
+    elif a != b:
+        out.append(f"{path}: {a!r} vs {b!r}")
+
+
+def fan_answer(port: int, path: str, body: dict[str, object] | None) -> tuple[int, object]:
+    """A search or count's status and decoded answer, its timing removed."""
+    if body is None:
+        status, text = http_get(port, path)
+    else:
+        status, _, _, text = http_post(port, path, json.dumps(body))
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        return status, text[:200]
+    if isinstance(answer, dict):
+        answer.pop("#took", None)
+        answer.pop("took", None)
+    return status, answer
+
+
+def test_fanout(binary: str, root: Path) -> None:
+    """B38 step 6 (A3): a search, a count and every aggregation kind from each node of 3, over a 5-shard index at one
+    copy (each node lacking some shard) and at two, answer what one node holding the same 5 shards answers: the same
+    hits in the same order with the same weights, ranks and percents, the same totals and aggregations."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    solo = Process(binary, root, "solo", ["--cluster-port", str(free_port()), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        check(solo.ready(), "solo (a closed cluster of one) answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else b""
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+        docs = 40
+        for index, settings, copies in (("fan1", '{"number_of_shards":5}', 1),
+                                         ("fan2", '{"number_of_shards":5,"number_of_replicas":1}', 2)):
+            for target, at in (("cluster", one), ("solo", solo)):
+                body = settings if target == "cluster" else '{"number_of_shards":5}'
+                status, said = landed(partial(http_put, at.http, f"/{index}/", f'{{"_settings":{body}}}'))
+                check(200 <= status < 300, f"{index}: the create at {target} lands ({status} {said[:200]})")
+            markers: dict[str, dict[str, Marker]] = {}
+
+            def placed() -> bool:
+                markers.clear()
+                markers.update(shard_markers(nodes, index))
+                return placed_as(markers, 5, copies, cluster) == ""
+
+            check(until(placed, 15.0, 0.25), f"{index}: 5 shards on {copies} node(s) each: {placed_as(markers, 5, copies, cluster)}")
+            if copies == 1:
+                lacks = {p.name: sorted(s for s, held in markers.items() if p.name not in held) for p in nodes}
+                check(all(lacks.values()), f"{index}: every node lacks some shard ({lacks})")
+            # The same writes in the same order on both sides: each shard holds the same documents at the same ids.
+            for k in range(docs):
+                doc = json.dumps(fan_doc(k))
+                for at in (nodes[k % 3], solo):
+                    status, said = landed(partial(http_put, at.http, f"/{index}/d{k}", doc))
+                    if not check(200 <= status < 300, f"{index}: PUT d{k} at {at.name} lands ({status} {said[:200]})"):
+                        return
+
+            def counted(p: Process) -> bool:
+                _, answer = fan_answer(p.http, f"/{index}/:count", {"_query": "*"})
+                return isinstance(answer, dict) and answer.get("total") == docs
+
+            for p in [solo, *nodes]:
+                check(until(lambda p=p: counted(p), 15.0, 0.25), f"{index}: {p.name} counts {docs} documents")
+            asks: list[tuple[str, str, dict[str, object] | None]] = [
+                ("sorted", f"/{index}/:search", {"_query": "*", "_limit": 100, "_sort": "x"}),
+                ("relevance", f"/{index}/:search?comments", {"_query": {"text": "alpha"}, "_limit": 30}),
+                ("window", f"/{index}/:search?comments", {"_query": {"text": "beta gamma"}, "_offset": 5, "_limit": 7}),
+                ("partial", f"/{index}/:search?comments", {"_query": {"text": "gam*"}, "_limit": 40}),
+                ("descending", f"/{index}/:search", {"_query": {"cat": 2}, "_limit": 100, "_sort": "-score"}),
+                ("count", f"/{index}/:count", {"_query": {"cat": 1}}),
+                ("count_all", f"/{index}/:count", None),
+                ("aggregations", f"/{index}/:search", {"_query": "*", "_limit": 0, "_aggs": fan_aggs()}),
+                ("aggregations_text", f"/{index}/:search", {"_query": {"text": "delta"}, "_limit": 3, "_aggs": fan_aggs()}),
+            ]
+            for name, path, body in asks:
+                want_status, want = fan_answer(solo.http, path, body)
+                hits = want.get("hits") if isinstance(want, dict) else None
+                check(want_status == 200 and (name.startswith("count") or bool(hits) or name == "aggregations"),
+                      f"{index} {name}: solo answers 200 with hits ({want_status} {str(want)[:160]})")
+                for p in nodes:
+                    status, got = fan_answer(p.http, path, body)
+                    diff: list[str] = []
+                    fan_diff(want, got, "", diff)
+                    check(status == 200 and not diff,
+                          f"{index} {name}: {p.name} answers as one node ({status}; {len(diff)} differ: {diff[:3]})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -2710,6 +2861,7 @@ def main() -> int:
         "placement": test_placement,
         "routing": test_routing,
         "multishard": test_multishard,
+        "fanout": test_fanout,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,

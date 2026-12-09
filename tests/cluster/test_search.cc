@@ -173,12 +173,16 @@ GroupId group_of(std::size_t index, std::size_t shard) {
 	return 1000 * (index + 1) + shard + 1;
 }
 
+std::string document_of(std::string_view index, std::size_t shard, std::uint64_t docid) {
+	return std::string(index) + "/" + std::to_string(shard) + "/" + std::to_string(docid);
+}
+
 class Node final : public cluster::LocalShards {
 public:
 	std::map<GroupId, engine::Shard*> held;
-	task::task<engine::Shard*> shard(GroupId group, std::uint64_t incarnation) override {
-		const auto found = held.find(group);
-		co_return found != held.end() && incarnation == 1 ? found->second : nullptr;
+	task::task<engine::Shard*> shard(const cluster::PartShard& part, std::string_view) override {
+		const auto found = held.find(part.group);
+		co_return found != held.end() && part.incarnation == 1 ? found->second : nullptr;
 	}
 };
 
@@ -201,6 +205,12 @@ public:
 	task::task<cluster::PartAnswer> search(NodeId node, const cluster::SearchPart& part) override {
 		++search_asks;
 		auto answer = co_await cluster::serve_search(nodes.at(node), part);
+		// Each hit's document names where it was read: the coordinator must hand it on with its hit.
+		const auto k = part.shards.size();
+		for (const auto& hit : answer.result.hits) {
+			const auto& at = part.shards[(hit.did - 1) % k];
+			answer.documents.push_back(document_of(part.indexes[at.index], at.shard, (hit.did - 1) / k + 1));
+		}
 		if (lost_search.contains(node)) {
 			throw engine::Error(engine::errc::network, "the connection to node " + std::to_string(node) + " was lost");
 		}
@@ -397,6 +407,21 @@ void check_whole(const cluster::FanoutResult& got, const World& world, const std
 	}
 	CHECK_EQ(got.total, total);
 	CHECK_EQ(got.successful, total);
+	// Each hit's document is the one its shard read: position and docid from the hit's id.
+	CHECK_EQ(got.documents.size(), got.result.hits.size());
+	for (std::size_t h = 0; h < got.documents.size() && h < got.result.hits.size(); ++h) {
+		auto position = (got.result.hits[h].did - 1) % total;
+		std::size_t x = 0;
+		while (x < world.indexes.size() && position >= world.indexes[x].shards) {
+			position -= world.indexes[x++].shards;
+		}
+		const auto want = x < world.indexes.size() ? document_of(world.indexes[x].name, position, (got.result.hits[h].did - 1) / total + 1) : std::string();
+		if (got.documents[h] != want) {
+			CHECK_EQ(got.documents[h], want);
+			std::fprintf(stderr, "  DOCUMENT %s: hit %zu\n", label.c_str(), h);
+			break;
+		}
+	}
 	CHECK_TRUE(got.failed.empty());
 	if (!got.failed.empty()) {
 		std::fprintf(stderr, "  FAILED %s: %s shard %zu: %s\n", label.c_str(), got.failed[0].index.c_str(), got.failed[0].shard, got.failed[0].reason.c_str());

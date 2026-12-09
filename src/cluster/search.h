@@ -36,6 +36,7 @@
 #include <cstdint>        // for std::uint32_t, std::uint64_t
 #include <span>           // for std::span
 #include <string>         // for std::string
+#include <string_view>    // for std::string_view
 #include <vector>         // for std::vector
 
 #include "cluster/shard_map_view.h"  // for ShardMapView, NodeId, GroupId
@@ -53,6 +54,8 @@ struct PartShard {
 	std::uint64_t incarnation = 0;
 	std::size_t position = 0;  // among all the search's shards
 	std::uint32_t index = 0;   // the index's number in the search, as SearchRequest::index_of counts
+	std::uint32_t shard = 0;   // in the index's shard order
+	std::uint32_t shards = 0;  // the index's shard count
 };
 
 // The statistics round's ask of one node: the query's statistics over its shards.
@@ -60,6 +63,7 @@ struct StatsPart {
 	const engine::PreparedQuery* query = nullptr;
 	std::vector<PartShard> shards;  // ascending positions
 	Clock::time_point deadline;
+	std::span<const std::string> indexes;  // the search's index names, by index number
 };
 
 // The search round's ask of one node: its shards searched under `request`, the merge's part request
@@ -69,13 +73,16 @@ struct SearchPart {
 	const engine::SearchRequest* request = nullptr;
 	std::vector<PartShard> shards;  // ascending positions
 	Clock::time_point deadline;
+	std::span<const std::string> indexes;  // the search's index names, by index number
 };
 
 // A node's part of the search: hits numbered over the part's shards with their keys reported, and the
-// serialized results of its spy (empty without one).
+// serialized results of its spy (empty without one), and each hit's document as the host reads it, by hit
+// (empty: none read).
 struct PartAnswer {
 	engine::SearchResult result;
 	std::string aggregations;
+	std::vector<std::string> documents;
 };
 
 // How a coordinator reaches the nodes: in process for itself, over the shard RPC for the others. A
@@ -95,8 +102,9 @@ class LocalShards {
 public:
 	virtual ~LocalShards() = default;
 
-	// The shard, open for reading; null when this node does not hold that group at that incarnation.
-	virtual task::task<engine::Shard*> shard(GroupId group, std::uint64_t incarnation) = 0;
+	// The shard (`part` of `index`), open for reading; null when this node does not hold that group at that
+	// incarnation.
+	virtual task::task<engine::Shard*> shard(const PartShard& part, std::string_view index) = 0;
 };
 
 // A part served here, for the coordinator's own shards and for a peer's ask alike. A shard not held
@@ -117,6 +125,7 @@ struct FanoutResult {
 	std::size_t total = 0;               // `_shards.total`
 	std::size_t successful = 0;          // `_shards.successful`
 	std::vector<ShardFailure> failed;    // `_shards.failed`: a result with any is partial
+	std::vector<std::string> documents;  // each hit's, as its part answered it; empty when a part read none
 
 	bool partial() const noexcept {
 		return !failed.empty();

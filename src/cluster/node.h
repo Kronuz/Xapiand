@@ -51,6 +51,7 @@
 #include "cluster/joins.h"              // for Joins
 #include "cluster/replica_calls.h"      // for ReplicaCalls
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
+#include "cluster/search_parts.h"     // for SearchParts, Asked
 #include "cluster/shard_map.h"        // for ShardMap
 #include "cluster/write_route.h"      // for LeaderHints, LocalWrites, RpcWritePeers, Routed
 
@@ -105,6 +106,8 @@ struct NodeOptions {
 	// D8's writes this node serves (forward_write, and its own routed to itself), read at each call; none answers
 	// `unavailable`.
 	std::function<LocalWrites*()> writes;
+	// D10's parts this node serves (stats, search_partial), read at each call; none answers `unavailable`.
+	std::function<SearchParts*()> searches;
 };
 
 class Node {
@@ -178,6 +181,8 @@ class Node {
 	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
 	// leader), the caller resuming on its own scheduler; empty when there is no record or the root did not answer.
 	task::task<std::vector<ShardReplicas>> shards(std::string index);
+	// Once started, from any thread: a buffered ask of `node` (D10's parts), the caller resuming where it arrives.
+	task::task<Asked> ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 

@@ -270,6 +270,37 @@ void Node::start() {
 		}
 		serve_forward_write(task::scheduler_ref::of(groups_.scheduler(0)), *local, std::move(call));
 	});
+	// D10's parts: served by the server side (SearchParts), which runs them off the cluster's loops.
+	for (const auto method : {rpc::Method::stats, rpc::Method::search_partial}) {
+		service_->serve(method, [this, method](std::shared_ptr<rpc::ServerCall> call) {
+			auto* parts = options_.searches ? options_.searches() : nullptr;
+			if (parts == nullptr) {
+				call->fail(rpc::Status::unavailable, "no searches served yet");
+				return;
+			}
+			task::spawn(task::scheduler_ref::of(groups_.scheduler(0)), parts->serve(method, std::move(call->envelope())),
+				[call](std::exception_ptr error, std::optional<std::string> answer) {
+					call->post([call, error, answer = std::move(answer)]() mutable {
+						if (call->ended()) {
+							return;
+						}
+						if (!error && answer) {
+							call->reply(std::move(*answer));
+							return;
+						}
+						try {
+							std::rethrow_exception(error);
+						} catch (const PartRefused& refused) {
+							call->fail(refused.status, refused.what());
+						} catch (const std::exception& e) {
+							call->fail(rpc::Status::internal, e.what());
+						} catch (...) {
+							call->fail(rpc::Status::internal, "part failed");
+						}
+					});
+				});
+		});
+	}
 	writer_.thread = std::thread([this] { writer_.io.run(); });
 	running_ = true;
 	if (root_) {
@@ -455,6 +486,21 @@ task::task<std::vector<ShardReplicas>> Node::shards(std::string index) {
 		co_return std::vector<ShardReplicas>{};
 	}
 	co_return co_await shard_map_->shards(index);
+}
+
+task::task<Asked> Node::ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline) {
+	struct Pending {
+		task::event done;
+		Asked asked;
+	};
+	auto pending = std::make_shared<Pending>();
+	client_->unary(node, method, std::move(envelope), {}, deadline, [pending](std::optional<rpc::Failure> failure, rpc::Reply reply) {
+		pending->asked.failure = std::move(failure);
+		pending->asked.envelope = std::move(reply.envelope);
+		pending->done.set();
+	});
+	co_await pending->done;
+	co_return std::move(pending->asked);
 }
 
 task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::Relayed request, std::string body) {

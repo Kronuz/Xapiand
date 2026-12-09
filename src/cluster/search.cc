@@ -48,12 +48,15 @@ index_of(const std::vector<PartShard>& shards)
 }
 
 task::task<std::vector<engine::Shard*>>
-held(LocalShards& local, const std::vector<PartShard>& shards)
+held(LocalShards& local, const std::vector<PartShard>& shards, std::span<const std::string> indexes)
 {
 	std::vector<engine::Shard*> engines;
 	engines.reserve(shards.size());
 	for (const auto& shard : shards) {
-		auto* engine = co_await local.shard(shard.group, shard.incarnation);
+		if (shard.index >= indexes.size()) {
+			throw engine::Error(engine::errc::invalid, "A part names an index the search does not");
+		}
+		auto* engine = co_await local.shard(shard, indexes[shard.index]);
 		if (engine == nullptr) {
 			throw engine::Error(engine::errc::not_found, "This node does not hold group " + std::to_string(shard.group) + " at incarnation " + std::to_string(shard.incarnation));
 		}
@@ -68,7 +71,7 @@ held(LocalShards& local, const std::vector<PartShard>& shards)
 task::task<std::vector<engine::IndexStatistics>>
 serve_stats(LocalShards& local, const StatsPart& part)
 {
-	const auto engines = co_await held(local, part.shards);
+	const auto engines = co_await held(local, part.shards, part.indexes);
 	const auto indexes = index_of(part.shards);
 	co_return co_await engine::gather(engines, *part.query, indexes);
 }
@@ -77,7 +80,7 @@ serve_stats(LocalShards& local, const StatsPart& part)
 task::task<PartAnswer>
 serve_search(LocalShards& local, const SearchPart& part)
 {
-	const auto engines = co_await held(local, part.shards);
+	const auto engines = co_await held(local, part.shards, part.indexes);
 	const auto indexes = index_of(part.shards);
 	engine::SearchRequest request = *part.request;
 	request.index_of = indexes;
@@ -232,7 +235,8 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 			Slot slot;
 			slot.index = indexes[n];
 			slot.shard = s;
-			slot.part = {shards[s].group, shards[s].incarnation, slots.size(), static_cast<std::uint32_t>(n)};
+			slot.part = {shards[s].group, shards[s].incarnation, slots.size(), static_cast<std::uint32_t>(n),
+				static_cast<std::uint32_t>(s), static_cast<std::uint32_t>(shards.size())};
 			slot.order = replica_order(map, shards[s]);
 			if (slot.order.empty()) {
 				slot.failed = true;
@@ -261,7 +265,7 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 	std::vector<engine::IndexStatistics> sums(indexes.size());
 	std::vector<bool> gathered(indexes.size(), false);
 	const auto stats_ask = [&](NodeId node, const std::vector<std::size_t>& mine) {
-		StatsPart part{request.query, parts_of(slots, mine), Clock::now() + options.attempt};
+		StatsPart part{request.query, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
 		return [](Nodes& nodes, NodeId node, StatsPart part) -> task::task<std::vector<engine::IndexStatistics>> {
 			co_return co_await nodes.stats(node, part);
 		}(nodes, node, std::move(part));
@@ -295,12 +299,25 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 	part_request.index_of = {};
 	part_request.statistics = sums;
 	const auto search_ask = [&](NodeId node, const std::vector<std::size_t>& mine) {
-		SearchPart part{&part_request, parts_of(slots, mine), Clock::now() + options.attempt};
+		SearchPart part{&part_request, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
 		return [](Nodes& nodes, NodeId node, SearchPart part) -> task::task<PartAnswer> {
 			co_return co_await nodes.search(node, part);
 		}(nodes, node, std::move(part));
 	};
+	// Each part's documents by the hit's id in the whole search: a part numbers its hits over its own shards.
+	std::map<engine::hitid, std::string> documents;
+	bool every_document = true;
 	const auto search_take = [&](NodeId, const std::vector<std::size_t>& mine, PartAnswer answer) {
+		if (answer.documents.size() != answer.result.hits.size()) {
+			every_document = every_document && answer.result.hits.empty();
+		} else {
+			const auto k = mine.size();
+			for (std::size_t h = 0; h < answer.result.hits.size(); ++h) {
+				const auto did = answer.result.hits[h].did - 1;
+				const auto at = slots[mine[did % k]].part.position;
+				documents[(did / k) * slots.size() + at + 1] = std::move(answer.documents[h]);
+			}
+		}
 		engine::BatchResult done;
 		done.result = std::move(answer.result);
 		done.positions.reserve(mine.size());
@@ -315,6 +332,16 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 	co_await round<PartAnswer>(slots, search_ask, search_take);
 
 	out.result = merge.finish();
+	if (every_document) {
+		out.documents.reserve(out.result.hits.size());
+		for (const auto& hit : out.result.hits) {
+			const auto found = documents.find(hit.did);
+			if (found == documents.end()) {
+				throw engine::Error(engine::errc::internal, "A merged hit lost its document");
+			}
+			out.documents.push_back(std::move(found->second));
+		}
+	}
 	account(out);
 	co_return out;
 }

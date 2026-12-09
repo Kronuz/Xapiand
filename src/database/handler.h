@@ -41,6 +41,7 @@
 #include <utility>                           // for std::pair
 #include <vector>                            // for std::vector
 
+#include "cluster/search.h"                 // for cluster::FanoutResult
 #include "database/command.h"                // for Command, CommandBytes, COMMAND_ENTRY_BYTES
 #include "database/flags.h"                  // for DB_*
 #include "endpoint.h"                        // for Endpoints
@@ -164,6 +165,12 @@ public:
 	// The time slice a search of this handler runs in (a request's budget); null runs a search to its end
 	// where it is awaited. Not owned.
 	task::budget* budget = nullptr;
+
+	// In an open cluster a search reads each index's shards where they are (cluster-release D10): `hit_documents`, set
+	// before the search, has each part read its hits' documents (data, `_id` and version), which `fanned` then holds
+	// by hit with the search's `_shards` account; `fanned` is empty for a search of this node's own shards.
+	bool hit_documents = false;
+	std::optional<cluster::FanoutResult> fanned;
 
 	// The budget's token, which the index uses this handler makes pass to their turn waits (empty without one).
 	task::cancel_token turn_token() const { return budget != nullptr ? budget->token() : task::cancel_token{}; }

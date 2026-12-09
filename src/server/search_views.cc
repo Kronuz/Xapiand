@@ -43,6 +43,7 @@
 #include <lua.h>                              // for LUA_VERSION_MAJOR, LUA_VERSION_MINOR
 #endif
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
+#include "cluster/search_host.h"            // for cluster::HitDocument
 #include "cluster/server.h"                 // for cluster::ServerMember
 #include "database/handler.h"               // for DatabaseHandler, DocIndexer
 #include "database/wide_search.h"           // for wide_search::resolve
@@ -2320,6 +2321,32 @@ retrieve_document_view(Request& request)
 }
 
 
+// A fanned-out search that could not read every shard says so (cluster-release D10): `_shards` with the total, the
+// successful and each failed shard. A whole answer carries none, as one node's.
+static void
+add_shards(MsgPack& obj, const DatabaseHandler& db_handler)
+{
+	if (!db_handler.fanned || !db_handler.fanned->partial()) {
+		return;
+	}
+	const auto& fanned = *db_handler.fanned;
+	auto failed = MsgPack::ARRAY();
+	for (const auto& f : fanned.failed) {
+		failed.push_back(MsgPack({
+			{ "index", f.index },
+			{ "shard", f.shard },
+			{ "node", f.node },
+			{ "reason", f.reason },
+		}));
+	}
+	obj["_shards"] = MsgPack({
+		{ "total", fanned.total },
+		{ "successful", fanned.successful },
+		{ "failed", std::move(failed) },
+	});
+}
+
+
 static task::task<void>
 search_view(Request& request)
 {
@@ -2341,6 +2368,7 @@ search_view(Request& request)
 	// Open database
 	DatabaseHandler db_handler;
 	db_handler.budget = &*request.budget;   // the search yields its reactor at window boundaries
+	db_handler.hit_documents = true;        // a fanned-out search reads its hits where it found them
 	try {
 		if (request.endpoints.empty()) {
 			throw engine::Error(engine::errc::not_found, "No index matches the pattern");   // answered as a search that found nothing
@@ -2394,16 +2422,28 @@ search_view(Request& request)
 	}
 	obj[RESPONSE_COUNT] = mset.size();
 	obj[RESPONSE_TOTAL] = mset.estimated;
+	add_shards(obj, db_handler);
 
 	auto& hits = obj[RESPONSE_HITS];
 
-	for (const auto& hit : mset.hits) {
+	// A fanned-out search's hits come with their documents (D10): data, then the `_id` and version slots' values.
+	const auto* fanned = db_handler.fanned && db_handler.fanned->documents.size() == mset.hits.size() ? &db_handler.fanned->documents : nullptr;
+	std::shared_ptr<const Schema> fanned_schema;
+	if (fanned != nullptr) {
+		fanned_schema = co_await db_handler.get_schema();
+	}
+	for (std::size_t h = 0; h < mset.hits.size(); ++h) {
+		const auto& hit = mset.hits[h];
 		co_await request.budget->checkpoint();   // the hits yield the loop between slices, as the search's windows do
 		auto did = hit.did;
 
 		// Retrive document data
 		auto document = db_handler.get_document(did);
-		auto document_data = co_await document.get_data();
+		std::optional<cluster::HitDocument> found;
+		if (fanned != nullptr) {
+			found = cluster::HitDocument::decode((*fanned)[h]);
+		}
+		auto document_data = found ? found->data : co_await document.get_data();
 		const auto data = Data(document_data.empty() ? std::string(DATABASE_DATA_MAP) : std::move(document_data));
 
 		auto hit_obj = MsgPack::MAP();
@@ -2417,11 +2457,15 @@ search_view(Request& request)
 
 		// Detailed info about the document:
 		if (hit_obj.find(ID_FIELD_NAME) == hit_obj.end()) {
-			hit_obj[ID_FIELD_NAME] = co_await document.get_value(ID_FIELD_NAME);
+			if (found && found->values.size() == 2) {
+				hit_obj[ID_FIELD_NAME] = Unserialize::MsgPack(fanned_schema->get_slot_field(ID_FIELD_NAME).get_type(), found->values[0]);
+			} else {
+				hit_obj[ID_FIELD_NAME] = co_await document.get_value(ID_FIELD_NAME);
+			}
 		}
 
 		if (hit_obj.find(VERSION_FIELD_NAME) == hit_obj.end()) {
-			auto version = co_await document.get_value(DB_SLOT_VERSION);
+			auto version = found && found->values.size() == 2 ? found->values[1] : co_await document.get_value(DB_SLOT_VERSION);
 			if (!version.empty()) {
 				hit_obj[VERSION_FIELD_NAME] = Unserialize::version(version);
 			}
@@ -2530,6 +2574,7 @@ count_view(Request& request)
 		obj["#engine_query"] = query.description();
 	}
 	obj[RESPONSE_TOTAL] = mset.estimated;
+	add_shards(obj, db_handler);
 
 	request.ready = std::chrono::steady_clock::now();
 

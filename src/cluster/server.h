@@ -38,6 +38,7 @@
 
 #include "cluster/membership_root.h" // for membership::RootRead, membership::AttributesAnswer
 #include "cluster/rpc_methods.h"     // for rpc::RootChange
+#include "cluster/search_parts.h"    // for SearchParts, Asked
 #include "cluster/shard_map_view.h"  // for IndexRecords
 #include "cluster/write_route.h"     // for LocalWrites, Routed, rpc::Relayed
 
@@ -136,6 +137,13 @@ class Server {
 	void set_replicas(ReplicaCalls* calls) noexcept;
 	// D8's writes this node serves (forward_write) go to `writes` from now on; null refuses them.
 	void set_writes(LocalWrites* writes) noexcept;
+	// D10's parts this node serves (stats, search_partial) go to `parts` from now on; null refuses them.
+	void set_searches(SearchParts* parts) noexcept;
+	// From any thread once started: `envelope` asked of `node` as `method` within `deadline`, the caller resuming
+	// wherever the answer arrives; a failure not_connected while no node runs.
+	task::task<Asked> ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline);
+	// From any thread: false for a node the directory holds `down` (ShardMapView::up); true while no node runs.
+	bool up(NodeId node) noexcept;
 	// A cluster of one's schemas move into the root's records through `moves` at its first token; null moves none,
 	// set once a move in flight ended.
 	void set_schema_moves(SchemaMoves* moves) noexcept;

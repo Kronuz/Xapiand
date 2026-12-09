@@ -41,6 +41,8 @@
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
+#include "cluster/search_host.h"            // for cluster::fan_out
+#include "cluster/server.h"                 // for cluster::Server
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
 #include "exception_engine.h"                     // for QueryParserError
@@ -1671,6 +1673,20 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 }
 
 
+// The cluster a search fans out through (cluster-release D10): an open cluster's, for indexes the root records; null
+// for a closed cluster of one (its indexes have no record) and for the node's own indexes.
+static cluster::Server*
+fan_out_server(const Endpoints& endpoints)
+{
+	auto manager = XapiandManager::manager();
+	auto* server = manager ? manager->cluster_server.get() : nullptr;
+	if (server == nullptr || server->port() == 0 || endpoints.empty() || node_local(unsharded_path(endpoints[0].path).first)) {
+		return nullptr;
+	}
+	return server;
+}
+
+
 task::task<engine::SearchResult>
 DatabaseHandler::match(
 	const engine::PreparedQuery& query,
@@ -1721,6 +1737,31 @@ DatabaseHandler::match(
 			last = index;
 		} else {
 			index_of.push_back(index_of.back());
+		}
+	}
+	fanned.reset();
+	if (auto* server = fan_out_server(endpoints)) {
+		std::vector<std::string> indexes;
+		for (const auto& endpoint : endpoints) {
+			auto index = std::string(unsharded_path(endpoint.path).first);
+			if (indexes.empty() || indexes.back() != index) {
+				indexes.push_back(std::move(index));
+			}
+		}
+		std::vector<engine::valueno> slots;
+		if (hit_documents) {
+			slots = {(co_await get_schema())->get_slot_field(ID_FIELD_NAME).slot, DB_SLOT_VERSION};
+		}
+		try {
+			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots));
+			auto result = std::move(out.result);
+			fanned = std::move(out);
+			co_return result;
+		} catch (const engine::Error& error) {
+			if (error.kind == engine::errc::syntax) {
+				THROW(ClientError, error.description());
+			}
+			throw;
 		}
 	}
 	co_return co_await engine::search_batched(endpoints.size(), search_batch_indexes(), index_of, run, request);
