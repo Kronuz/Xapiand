@@ -113,3 +113,79 @@ Results:
 - Root-causing F2's re-create 503: the probe stops at the symptom. The fix's test covers it.
 - Security findings S1-S7 belong to the security review.
 - The `cluster` gate at 5 nodes, and placements of two shards per node.
+
+## Re-check
+
+Commit: Xapiand:7b3ccdd1b291d5442cebaa85cea6c18c126a9574
+Verdict: CHANGES
+Date: 2026-12-09
+
+A scoped re-check of F1-F6 after task parity-views merged, plus a scan of the merge's new mechanisms where they could
+break parity or lose data. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. The
+quest head moved to Xapiand:b6ca98c2d during the re-check; every job below ran at 7b3ccdd1b.
+
+### Evidence I relied on
+
+- Suite 261209-043229-9238d0 at Xapiand:b06e58892 passed, and its 13 fails-without mutants 261209-043230-aaef19 through
+  261209-043245-d8e9f5 are done (each test fails without its fix). The merge with the quest branch changes only
+  shard_map.cc, shard_map_view.h and manager.cc (the replicas clamp, ruling 75), plus tests. I did not rerun them.
+- The parity `delete` case in that suite compares each node's answer for a deleted index with solo's. Solo answers
+  `GET /i/:count` 200 `{"total":0}`, so my probes' "answers 404" rows expected the wrong value. That is a fault in
+  the probes, not in the code.
+
+### What I checked myself
+
+All jobs ran in slot `review-cluster`, ASSERTS RelWithDebInfo. Scripts are in
+`.scratch/xapiand/review-cluster-correctness/`.
+
+- `probe_parity.py` 261209-050918-e73402: every index view from every node equals solo's. The 3 FAIL rows are the
+  404 expectation above.
+- `probe_parity2.py` 261209-050919-49ce79: the delete leaves no shard on any node; the re-create, the write and the
+  count of 1 pass everywhere; the partial answers come back in 0.0 s. The 4 FAIL rows are the 404 expectation and a
+  metadata GET at node3, which the probe had killed.
+- `probe_routing.py` 261209-063003-8aedb7: passes whole (16 MiB + 4 KiB blobs at every node, the Q3 race).
+- New: `probe_delete_race.py` 261209-063004-d76c35, with three cases on 3 nodes over 5x1 indexes:
+  1. `down`: node3 killed, then a DELETE at node2.
+  2. `twice`: one index deleted at node1 and node2 at once.
+  3. `writers`: writers at every node while a DELETE runs at node2.
+- Code read:
+  - route_stream back-pressure: `StreamedBody`, `serve_forward_write`, `forward_stream`, `ServerCall::payload` and
+    `deliver` (rpc.cc:414-500), and `HttpRelay::run`'s pump. A paused sink holds unconsumed bytes in `held_` with
+    their credit, and `resume` re-installs the sink on the call's loop. I found no lost or duplicated chunk and no
+    lost wakeup.
+  - The statistics round: `get_term_statistics` (handler.cc:2392) and `rebuild_top`/`rebuild_document`, behind
+    `document_terms` and `_similar`. This matches the local sums, and a missing shard answers 503 (ruling 6).
+  - The refound fixes: pool.cc `found` (a `.__N` path only reads the record), shard_map.cc:622 (`placed_` is a
+    follower's cache only; `changed` clears it on a whole change), and `relayed_shard` (search_views.cc:1106) plus
+    the guard in `resolve_index_endpoints`.
+
+### F1-F6
+
+| ID | State | Where |
+|---|---|---|
+| F1 | closed | search_views.cc `fan_view` :1125, `info_view` :1541, `database_exists_view` :1621, `commit_database_view` :1926, `dump_document_view` :1964, `dump_database_view` :2005, `check_database_view` :2333, metadata through `routed_elsewhere(index_shard)`. Every row passes at all 3 nodes (261209-050918-e73402). |
+| F2 | closed as asked | index_delete.cc `drop_elsewhere` :353 then local drops then `drop_record` :435 (record last). No directory is left, and the re-create counts 1 (261209-050919-49ce79). Its new mechanism has two defects (R1, R2). |
+| F3 | closed | search_views.cc:1037 `route_stream` for a streamed body; write_route.cc `forward_stream`/`serve_forward_write` with a declared length. big0-big2 read back everywhere (261209-063003-8aedb7). |
+| F4 | closed, with a regression | search.cc:245 "node down" over node.cc:224 `hints_.reachable`. Answers in 0.0 s (261209-050919-49ce79). The regression is R3. |
+| F5 | closed | search_views.cc:1487 opens writable and routes to the first shard. PUT 204, GET at every node, the node stays up (261209-050918-e73402). |
+| F6 | closed | shard.cc:540 and :687/:701 (ruling 9). Its test is `test_a_groups_merge_output_syncs_through_its_checkpoint`, and mutant F6 261209-043239-dc10a6 fails as required. |
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| R1 | yes | defect | **A refused cluster delete drops other nodes' replicas.** `drop_elsewhere` relays the drop to one node at a time and throws at the first node that does not answer (index_delete.cc:353-392). By then the nodes asked before it have already dropped their replicas, while the record stays and the client gets 503. A relayed DELETE still queued behind a gate runs after its coordinator gives up. `server->up(3)` was still true 3 s after node3's SIGKILL, so the delete waited out the 30 s ask. Results: `down` answered 503 after 30.1 s, and node1's shards lost their 8 documents (15 readable before, 7 after; counts [7, 7]). In `twice`, both deletes failed, then the count dropped from 12 to 4 at every node. The index stays listed, half emptied, until someone retries. | 261209-063004-d76c35 `down`, `twice` | Drop no replica until every node the record names can drop, and do not run a relayed drop whose coordinator has given up. Options: (a) D7's shape: the root marks the index deleting first, so every node refuses new work on it and drops lazily, and the record goes last; (b) a prepare round (every node takes its gate and answers ready), then the drops. Test: `down` and `twice` as process-test rows. A delete with a node down answers 503 at once and every document still reads back. |
+| R2 | yes | defect | **A delete deadlocks with another delete, and with writes relayed between nodes.** The coordinator holds its remove gate (index_delete.cc:539) across `drop_elsewhere`'s asks (:405). Each relayed DELETE waits for its node's remove gate, which waits for that node's write gates. A write holds its gate for its whole request (search_views.cc:2896), including while it is relayed to the coordinator, where it waits for the coordinator's gate. Results: two DELETEs at once both answered 503 after 30.0 s ("Node 1/2 did not drop its replicas ... timed_out"). A DELETE at node2 while every node writes answered 503 ("Node 1 ... timed_out"), and one write answered 504. On one node a delete under writes finishes, because the gates order the two. | 261209-063004-d76c35 `twice`, `writers` | One fix with R1: no node may wait on its own gate while it waits on another node's. For example, the coordinator takes its remove gate only for its local drop, and a node refuses a write it would relay for an index whose record is marked deleting. Test: `twice` (one 204, the other 204 or 404, within 10 s) and `writers` (204, no pre-delete document returns, every write acked after the 204 reads back) as rows of `cluster_parity` delete. |
+| R3 | yes | defect | **After a restart, a node's shards are skipped for good.** The F4 fix makes the shard map's `up` the router's reachability (node.cc:224). A node marked gone is marked heard again only by a write routed to it or by the root leader's keepalive (node.cc:148-159), so a bystander never hears a restarted node again. Every later search there fails that node's shards as "node down" without asking. The lead's cluster-gate replay counted 33 of 40 at node2. | code at 7b3ccdd1b; the failure is in Xapiand:b6ca98c2d's message | Fixed at Xapiand:b6ca98c2d (`on_readmitted` marks the node heard). Its test is `cluster_process_restarted`, and mutant `readmitted-unheard` must fail. Confirm it with that head's suite. I did not run it. |
+| R4 | no | gap | async_check fails at the merge: write_route.cc:354 and :363 are unclassified, and the allowlist row at async_allowlist.tsv:82 is over its count. This is the gate's check, not a behavior defect. | 261209-051712-443d9a (at 5245b707c, same src) | Fixed at Xapiand:b6ca98c2d. Its gate run confirms it. |
+| N4 | no | nit | A recovered delete intent always finishes as coordinator (index_delete.cc `finish` passes `true`). A node that crashed while serving a relayed drop therefore deletes the whole index when it restarts, although the client got 503. The client did ask for the delete; options are to keep this or to record `coordinator` in the intent. | code | Owner's call. |
+| N5 | no | nit | `fan_view` asks the shards one after another, so `:info`, COMMIT, DUMP and CHECK take one relay per shard in series. | code | Ask them concurrently when it matters. |
+| N6 | no | nit | A streamed write's deadline is the attempt plus 1 s per MiB (ruling 8), so a client uploading slower than 1 MiB/s is cut off. | write_route.cc `forward_stream` | Document it, or tie the deadline to progress. |
+
+### Not run
+
+- Nothing at Xapiand:b6ca98c2d: R3's fix and R4's are the lead's to confirm.
+- No TSan, ASan or Linux run. Those are CI's.
+- R1 and R2 with 2-copy indexes, and a delete racing a create. The fix's test should cover both.
+- The `writers` case's "no pre-delete document returns" row is moot at this head: the delete failed (R2), so its
+  documents rightly stay.
