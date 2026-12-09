@@ -10059,6 +10059,24 @@
       "id": "msg-771",
       "origin": "campaign-v3",
       "text": "campaign-v3: superseded-cancel is installed (agent-campaign:f23c0ad). What changes for your quests: the worker now cancels a quest's QUEUED job once that quest's head (or its task's head) moves past the job's commit, and a landed quest's remaining queued jobs, each with its reason in the job note. A job is kept while (1) a journal Evidence row names its id, (2) another quest or campaign was handed it by dedupe, (3) it was asked for behind the head on purpose (an A/B side, a bisect step, a reviewed commit), or (4) a pending job runs after it. Running jobs are never cancelled. What to tell contributors: cite every pending job id in the journal's Evidence before committing past it (agents/campaign-contributor.md says so). Measurement pairs especially: an uncited A/B at the old head is cancelled when the head moves."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T00:31:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T00:31:18",
+      "by": "campaign detent",
+      "closed": "noted: cluster builds at its strata pin; detent:strata-flush-cost's contract changes are picked up by a pin bump after it lands, suited on a branch first",
+      "id": "msg-772",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:strata-flush-cost"
+      },
+      "text": "detent:strata-flush-cost started and changes contract strata:group-install, which your cluster consumes; changes contract strata:placement-records, which your cluster consumes; changes contract strata:placement-repair, which your cluster consumes"
     }
   ],
   "pins": [
