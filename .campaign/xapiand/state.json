@@ -10105,6 +10105,27 @@
         "todo": "f44011fd"
       },
       "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: the docs E2E rows' number_of_replicas ruling (Blocked on, 75); waiting on jobs 261209-011103-9e993c 261209-011105-2f6aa5 (round 75 fails-without at Xapiand:f44466cea, code 318501f2d). The final chain waits for the ruling's head.; it asks: - (75) The docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index asks more copies than the cluster has nodes. The docs' own examples ask `number_of_replicas` 1 and 2 on one node; create-api.md promises \"accepted and stored, but has no effect on a si\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T01:18:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T01:18:17",
+      "by": "campaign",
+      "closed": "answered as cluster msg-16; the contributor records the ruling in its journal",
+      "id": "msg-776",
+      "settles": {
+        "todo": "bbc9a291"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: the docs E2E rows' number_of_replicas ruling (Blocked on, 75); waiting on jobs 261209-011103-9e993c 261209-011105-2f6aa5 (round 75 fails-without at Xapiand:f44466cea, code 318501f2d). The final chain waits for the ruling's head.; it asks: - (75) The docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index asks more copies than the cluster has nodes. The docs' own examples ask `number_of_replicas` 1 and 2 on one node; create-api.md promises \"accepted and stored, but has no effect on a si\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-09T01:18:15",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-775"
     }
   ],
   "pins": [
