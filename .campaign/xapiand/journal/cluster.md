@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 72, R-P1 multi-shard document routing, code Xapiand:5936beea9).
+State: waiting on jobs 261208-224954-b72ead 224958-d70a1f 225002-3a23f0 225007-469cd0 225011-c22bcc 225016-a67b18 225021-d16965 225026-1d2135 225031-151d85 225035-f0b962 225036-4a3d5c (round 72 chain, code Xapiand:5936beea9).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -57,6 +57,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   and t6 killed (exit 8). Not killed: ready-point-once 261208-213841-96a024 (cluster_process_ready_term passed at the
   mutant) and ready-read-once 261208-213842-3eee85 (test_pool id_counter 40 runs, 0 failed): A15's two controls show
   no FAIL line. Not this round's code (the ready point); for the lead.
+- Evidence chain at Xapiand:d4f64d8b8 (code 5936beea9), one call: build 261208-224954-b72ead; routing A2
+  261208-224958-d70a1f; multishard A2 261208-225002-3a23f0; placement A6 261208-225007-469cd0; S7 A12
+  261208-225011-c22bcc; ready_term A15 261208-225016-a67b18; schema A2 261208-225021-d16965; crash loop A2 (routing
+  x20, 2 at once, ~/.scratch/xapiand/cluster-r72/crash) 261208-225026-1d2135; fails-without A2 (multishard at
+  Xapiand:91a374876, --fresh) 261208-225031-151d85; gates `campaign verify cluster --for A1 --fresh`: cluster
+  261208-225035-f0b962 (expected red on search/aggregations/replay counts until B38 step 6), no-walk
+  261208-225036-4a3d5c.
 - Rulings I made (72): (1) a routed index's miss is a miss: every write places by id_shard (new ids in the router's
   shard), and a written read at a follower raises NotLeader, so no scan; a document written through a shard path is
   read through it. (2) A POST's shard is the router's (lone voter here, else round-robin), not the least used: a
