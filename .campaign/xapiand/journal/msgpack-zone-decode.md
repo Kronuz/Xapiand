@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: waiting on jobs 261209-053650-c0582e 261209-053655-fadb08 261209-053656-aa6d6d 261209-053658-f3c00d 261209-053659-1a3417 261209-053701-c2de06 261209-053702-01f4e9 261209-053703-79321b 261209-053727-669fa4 261209-053728-519307
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,11 +9,12 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 at msgpack:499b960. Local iteration (quiet light, not evidence): ctest 16 of 16; corpus probe C-logs
-12.011 -> 0.042 allocations/doc, C-wiki 14.321 -> 0.153, digests equal at base and head, 0 of 250,000
-documents differ from the frozen DOM conversion. Mutant branches mutant/msgpack-zone-decode/{o1-zone-not-held,
-o2-root-is-callers, o3-copy-shallow, o4-shared-default-zone, o5-stack-per-document, typing-canonical,
-depth-unchecked} (test/zone_mutants.py at 499b960).
+Round 2 at msgpack:32385e1. Round 1's jobs all passed (A1 ctest 16/16; ASan+UBSan ctest 13/13, the three
+operator-new tests are not built under ASan; json fuzz 600 s, 2,603,981 runs, no crash; each of the 7 mutants
+failed on its own CHECK). Round 2: the pack<MsgPack> fix (msg-2) with its test and mutant pack-recurses
+(mutant/msgpack-zone-decode/pack-recurses, d4a1e61); CI linux-tsan's link failure fixed
+(msgpack_zone_decode_corpus replaces operator new, which TSan's static runtime defines: now under the
+allocation tests' sanitizer guard).
 
 Design (docs/mechanisms/zone-decode.md): every MsgPack is (shared zone, object in it); a root's header lives in
 the zone, so `Body::_base` (a make_shared object per root) is gone. One way to make a value from decoded objects:
@@ -24,7 +25,7 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. Read the pending jobs (build-test, ASan+UBSan ctest, fuzz, 7 mutants); fix what fails; State ready for review.
+1. Read round 2's jobs (listed in Evidence); fix what fails; then State ready for review stays.
 
 ## Callers and migration
 
@@ -55,6 +56,15 @@ Nothing.
 ## Messages
 
 - msg-1 (lead: file set now the repository's real layout): taken; the code is committed at msgpack:be670d6.
+- msg-2 (lead: pk.pack(MsgPack) packs nothing): reproduced by reading, fixed at msgpack:32385e1. pack<MsgPack>
+  called `o << v`, i.e. pack<MsgPack> again (an infinite recursion with no side effects, which the optimizer
+  drops: nothing packed). It now packs the value's `msgpack::object` (`serialize()`'s bytes). Test
+  `test_pack_writes_serialize` (test/zone_decode_test.cc): packer::pack, msgpack::pack and a packed
+  `std::vector<MsgPack>` equal `serialize()` for an owned value, a zone view and a member of each; mutant
+  pack-recurses restores `o << v`. Sweep of every adaptor in msgpack_class.h and xchange/: no other
+  self-recursion (`pack<GenericDocument>` and `object_with_zone<GenericDocument>` forward to `GenericValue`, a
+  different type; convert/object/object_with_zone<MsgPack> build from `msgpack::object`). Xapiand:c7df11189's
+  workaround (`pk.pack(msgpack::object(value))`) can return to `pk.pack(value)` once the pin moves.
 
 ## Evidence
 
@@ -88,3 +98,7 @@ Open: Xapiand's migration (callers list above, phase 4); the integer typing find
   type detection: not mine; reported to the lead as a finding.
 - R5. The DOM adaptor runs through `Accept()` and the same handler (one builder). It costs the handler's stack
   (allocations grow by doubling) where the recursive copy had none; it is off the hot path (YAML, to_json users).
+- R6. test/frozen_msgpack.h's `pack<MsgPackOld>` has the same `o << v`; left as is: it is the frozen reference
+  copy and nothing packs a MsgPackOld.
+- R7. msgpack_zone_decode_corpus joins the operator-new tests' sanitizer guard (one rule for every binary that
+  replaces operator new); the zone identity under ASan stays covered by msgpack_zone_decode and the json fuzz.
