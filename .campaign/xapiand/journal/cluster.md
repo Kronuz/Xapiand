@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating round 69 (contributor 68): probe 261208-154141-8ecd62 at probe/cluster-r69 (Xapiand:6a518e60c, not for landing: abort backtraces, stop timeline); ready_term by value (option a) at Xapiand:3b259b401.
+State: waiting on jobs 261208-154141-8ecd62 (probe at probe/cluster-r69, Xapiand:6a518e60c: abort backtraces, stop timeline) and 261208-165548-e95cff (iteration at Xapiand:ba5d91323: test_node, ready_term x1, routing x4 -vvv); both queued since 15:41/16:55 behind query-floor/speed-floor/memory-floor strict and exclusive holds.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -24,8 +24,16 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   Retry-After, 504 `aborted`, client timeout only; the leader reads every stored document by value: no marker
   twice, each 201's id holds its write, no 503's write stored; a refused connection is an answer no case allows,
   and every node must run after the rounds (ready-point-once's mutant gets a FAIL line, not a traceback).
-- Next: read 8ecd62; fix the stop's bound (deadline from the shutdown's start, the cluster stop inside it) and
-  node1's ownership break; iterate (test_node, routing x8 -vvv, ready_term x2); then the chain once.
+- (1) fix, Xapiand:ba5d91323: the first stop asked (shutdown_impl's `now`, or the moment an asap shutdown breaks
+  the loop) is recorded; join()'s deadline counts from it, so the loop's end and `cluster_server->stop()` fall
+  inside the bound. Iteration e95cff checks it; the probe's PROBE lines say which step took the ~1 s (a control
+  loop busy when the async shutdown is posted, or the cluster's stop): if it is Node::stop, its drains get the
+  deadline too.
+- Next: read 8ecd62's symbolized backtrace (node*.log PROBE-LOAD .. PROBE-END, atos lines after) and fix node1's
+  ownership break with a test; read e95cff (test_node's two stop rows; ready_term by value; routing 4 runs);
+  iterate until green, then State "ready for review" and the chain once (build; routing verbose; placement, S7,
+  ready_term, schema rows; mutants not yet killed incl. ready-point-once; ready-read-once; crash loop >= 20 routing
+  runs light with logs kept).
 
 2026-12-08 (68, contributor 67: the four round-67b failures).
 - Round 67b's chain at Xapiand:8f20aec7d, mutants checked by log: FAIL lines in key-without-group fb740f,
