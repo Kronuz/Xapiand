@@ -9762,6 +9762,21 @@
         "todo": "a1fcd6a0"
       },
       "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T16:07:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T16:07:11",
+      "by": "campaign",
+      "closed": "answered as msg-1 for speed-floor; its new contributor (indexing profile) updates the journal's Blocked on",
+      "id": "msg-752",
+      "settles": {
+        "todo": "54a220ed"
+      },
+      "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
