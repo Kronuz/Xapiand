@@ -26056,8 +26056,26 @@
         "docs/perf/indexing-restructure.md",
         "docs/mechanisms/indexing-pipeline.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-09T04:34:21",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "design",
+              "correctness"
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "landed": [],
       "lenses": [
+        "design",
         "correctness"
       ],
       "milestone": "first-release",
@@ -26067,7 +26085,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-09T04:34:19"
+      "updated": "2026-12-09T04:34:21"
     },
     "install-own-files": {
       "accepted": {},
