@@ -215,7 +215,7 @@ def test_delete(binary: str, root: Path) -> None:
             st, text = call(at.http, "DELETE", f"/{index}/")
             check(st == 204, f"{index}: DELETE at {at.name} answers 204 ({st} {text[:200]})")
             for p in nodes:
-                check(t.until(lambda p=p, index=index: total(p, index) == gone, 10.0, 0.25),
+                check(t.until(lambda p=p, index=index, gone=gone: total(p, index) == gone, 10.0, 0.25),
                       f"{index}: after the delete {p.name} answers /{index}/:count as solo ({total(p, index)} vs {gone})")
             check(t.until(lambda index=index: not holders(nodes, index), 10.0, 0.25),
                   f"{index}: no node keeps a directory of it (before {before}, after {holders(nodes, index)})")
