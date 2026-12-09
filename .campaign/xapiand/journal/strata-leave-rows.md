@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 261208-214428-534cdc (probe 3 at strata:9b0735aa)
+State: ready for review (round 3 at strata:9b0735aa; its jobs hold behind probe 3, 261208-214428-534cdc)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
