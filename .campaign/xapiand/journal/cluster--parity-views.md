@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892; a 158-step rebuild, ~30 min); stopped at the context budget, Next is precise
+State: blocked on lead: route_bounds needs src/cluster/rpc_methods.* and tests/cluster/test_route.cc (Blocked on); waiting on jobs 261209-031546-c57d73 (iteration 6, a probe at Xapiand:6f4c886d9)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -120,36 +120,88 @@ Round 2 (2026-12-09, contributor parity-views, second session):
   re-create (new group; the old ask refused, the new one counts 1).
 - Registered: cluster_parity_{views,delete,blob} and cluster_parity_parts (tests/cluster/CMakeLists.txt).
 
+Round 3 (2026-12-09, contributor parity-views, third session), iteration 5 read (261209-024102-44d184 at
+Xapiand:0f78b2892, logs ~/.scratch/xapiand/cluster-pv/it5):
+- d5's refound, root-caused from the kept logs: the failing open's path is `d5`, not `d5/.__1`, and group 6 is the
+  re-create's first group (groups are the root's counter: d5 had 1-5), so no deleted group outlived the delete. The
+  chain: node3's cached record and `placed_` for d5 were still the deleted incarnation's when the re-create came (a
+  follower's caches drop only when the root's change reaches it), so its create answered "placed" without recording and
+  relayed the index view to the old group 1's leader, node1. Node1 (the root's leader) had no record, but its own
+  `placed_` still held d5 (the leader never hears its own root changes, and only the deleting node forgets), so it did
+  not place either, resolved 5 local shard paths and opened them: `found("d5/.__1")` called `record_index`, which
+  RECORDED d5 as a one-shard index (group 6, node1 its voter) and founded group 6 at `d5/.__1`; `.__2..5` got LOCAL
+  groups. Then every write resolved the one-shard record to path `d5`, whose found named group 6, which the journal
+  held at `.__1`: "held". Three defects, each fixed:
+  1. A shard path's found recorded a one-shard index (pool.cc `found`): a `.__N` path now only reads the record
+     (`read_index`), and a path the placed record has no shard at founds nothing (plain path of a sharded index,
+     `.__N` past its shards). Test: tests/test_pool.cc `test_an_open_founds_only_what_the_record_names`.
+  2. The leader's `placed_` never invalidates (shard_map.cc `place`): the leader no longer consults it (as `cache_`).
+     Test: parity delete re-creates d52 at node1, the leader, and `create()` checks the placement (root groups,
+     copies) of every re-create.
+  3. A relayed request named a group the serving node's record lacked, and was served by local resolution and placed
+     again (search_views.cc): a relay with a group never places (`creates` off), and `relayed_shard` (one place, it
+     replaces `fan_part` and document_shard's copy) refuses a group the record here lacks, record or none, 503.
+     Test: tests/cluster/test_cluster_parity_parts.cc `stale_relays_create_nothing`.
+- route_bounds: since 0f78b2892 `serve_forward_write` streams any call past the buffered bound, so a buffered write
+  past it reaches `serve_stream` instead of 413. The receiver cannot tell a stream from an oversized buffered write
+  without the sender saying so: Blocked on. The streamed bound itself is decided (Ruling 10) and built:
+  write_document_view refuses a streamed body past STORED_UPLOAD_LIMIT at the receiving node before it routes a byte
+  (it was checked only at the serving node, after the receiver read the whole body). Test: parity blob, a PUT
+  declaring 4 GiB answers 413 at every node as at solo.
+- pool F6 (2 of 10): the group's checkpoint is a no-op when nothing was applied past the last published bundle
+  (strata group.hh `checkpoint_work`: "Nothing applied past the last bundle"), so a merge finished after the last
+  commit stayed unsynced. Rule (Ruling 9): the output commits alone only at the head the group last published
+  (`group.applied() <= checkpointed`, in the group's chore, where no apply runs); with entries applied past it, the
+  group's checkpoint publishes them and commits the output with them. Test rewritten for both cases.
+- cluster_parity_parts SIGUSR2: a logged error collects the threads' stacks with SIGUSR2, and the test installed no
+  handler (main() does; every other in-process node test installs it). Installed.
+- Not changed: docs/mechanisms/index-registry-on-catalog.md (outside the set) still says settle_merges commits the
+  output; the rule above belongs there.
+
 ## Next
 
-1. Iteration 5 (261209-024102-44d184, probe, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it5): read it; fix what
-   fails; root-cause d5's refound with its kept node logs (suspect: a `drops_` entry consumed by an open after the
-   re-create founded the path, so `drop_files` moved the new replica's files; check node1's log around the write).
-2. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*):
-   F1 `get_term_statistics`' fan-out branch off; F2 record first, no relays; F3 `routed_elsewhere` refuses a stream
-   again; F5 the view's DB_WRITABLE dropped; F6 settle_merges' bare commit back; S8 the group check removed.
-   sed -E specs (each on the evidence head; each must print a FAIL line):
+1. Lead: answer Blocked on (route_bounds). Then build it: `Relayed` gains its streamed length, `serve_forward_write`
+   streams only a streamed call and refuses a buffered one past the bound 413, test_route.cc's test_bounds gains a
+   streamed case past the bound that reaches serve_stream.
+2. Iteration 6 (261209-031546-c57d73, probe at Xapiand:6f4c886d9, slot xapiand-cluster-pv,
+   ~/.scratch/xapiand/cluster-pv/iter.sh, logs it6): read it; every item but route_bounds should pass. It adds
+   test_pool, test_replica_list and test_shard_group whole, for the found change.
+3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
+   on the evidence head, each must print a FAIL line:
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
    F2 src/database/index_delete.cc `s/found = co_await drop_elsewhere\(intent.path\);/found = false;/` -> parity delete
+   F2f src/database/pool.cc `s/if \(placed && \(sharded/if (false \&\& (sharded/` -> xapiand_test_pool test_an_open_founds_only_what_the_record_names
+   F2l src/cluster/shard_map.cc `s/if \(!leads\(\) && placed_.contains\(index\)\) \{/if (placed_.contains(index)) {/` -> parity delete (d52 at node1)
+   F2r src/server/search_views.cc `s/\(void\)relayed_shard\(request, \*recorded\);/;/` -> cluster_parity_parts
    F3 src/server/search_views.cc `s/if \(!shard \|\| hreq == nullptr \|\| relayed\(\*hreq\)\) \{/if (!shard || hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr) {/` -> parity blob
    F5 src/server/search_views.cc `/^write_metadata_view\(Request/,/^}/s/DB_OPEN \| DB_WRITABLE \| /DB_OPEN | /` -> parity views
-   F6 src/database/shard.cc `s/if \(unsynced && !group_\) \{/if (unsynced) {/; s/if \(unsynced && group_\) \{/if (false) {/` -> xapiand_test_pool test_a_groups_merge_output
+   F6 src/database/shard.cc `s/group_->group.applied\(\) <= group_->checkpointed.load\(std::memory_order_acquire\)/false/` -> xapiand_test_pool test_a_groups_merge_output
    S8 src/cluster/search_host.cc `s/if \(group == nullptr \|\| group->marker.group != part.group \|\| group->marker.incarnation != part.incarnation\) \{/if (group == nullptr) {/` -> cluster_parity_parts
-3. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
+4. Evidence round once (State ready for review first): build + every test in one job or `--fresh` per job; mutants
    `--fails-without`.
 
 ## Messages
 
 - Lead's S8 item (given mid-round, no msg id in `campaign brief`): built, Xapiand:884e4b423; its test is tests/cluster/test_cluster_parity_parts.cc (round 2).
+- Lead's widening (this session's prompt): src/cluster/node.* and docs/mechanisms/shard-groups.md are in the set; the
+  earlier Blocked on is cleared.
 - msg-16 (lead, the replicas clamp): addressed to the quest's S7 contributor on the quest branch, not this task;
   nothing changed here.
 
 ## Blocked on
 
-- (none) The lead's widening answered the CMake registration, F3's files and F6's test file. Two files outside this
-  task's set but inside the quest's: src/cluster/node.h (Node::route_stream's declaration, beside node.cc) and
-  docs/mechanisms/shard-groups.md (the streamed write in "Write routing"). Lead: add them to the task's set, or say
-  where they go instead.
+- route_bounds (tests/cluster/test_route.cc:363) needs files outside the set. Since 0f78b2892 the receiving node
+  streams any forward_write call past the buffered bound, so a buffered write past it is no longer refused 413. Only
+  the sender knows whether it streams. Options:
+  (a) `rpc::Relayed` gains the streamed body's length (`"n"`, 0 for a buffered write; src/cluster/rpc_methods.*):
+      `serve_forward_write` streams only n > 0 (Content-Length n at the view) and refuses a buffered call past
+      `body_bytes` 413 as before; test_route.cc's test_bounds gains a streamed case past the bound reaching
+      `serve_stream`. Needs src/cluster/rpc_methods.*, tests/cluster/test_route.cc (and test_rpc_methods.cc for the
+      codec's round trip, if it lists fields).
+  (b) In the set: forward_stream declares `unknown_total` (the RPC's own streaming mode) and sends the length as the
+      payload's first 8 bytes; the receiver streams only unknown_total calls. No wire field, but a framing inside the
+      payload, and test_route.cc still needs the streamed case.
+  Recommendation: (a), explicit and one field. Lead: add those files to the task's set, or rule (b).
 
 ## Evidence
 
@@ -185,3 +237,14 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    which nodes answer, not a second one from the directory.
 8. A streamed write goes once: not_leader, never-ran or no quorum answers 503 Retry-After (hint learned); the
    receiving node reads the body to its end whatever the answer. Deadline: the attempt plus 1 s per MiB.
+9. F6: under an open group a merge's output commits alone only where the group's last checkpoint published everything
+   applied (`applied <= checkpointed`, read in the group's chore); otherwise the group's checkpoint commits it with the
+   entries. One rule for settle_merges with and without a group (no group: nothing else to publish).
+10. The streamed bound is the stored blob's (STORED_UPLOAD_LIMIT), checked where the client's request arrives, before
+    routing; the serving node checks it again in the same view. A buffered write keeps the RPC's buffered bound.
+11. A shard path never records an index: its create's coordinator does. A plain path still records a one-shard index
+    (`record_index`), as before, since that is the shape it names.
+12. The leader reads its own records for every placement (a local root read, the kind `shards()` already makes per
+    write); `placed_` is a follower's cache only, like `cache_`.
+13. A relayed request with a group whose record here lacks it answers 503 (busy), the stale-map refusal the views
+    already used, and never places: the sender placed.
