@@ -31,15 +31,32 @@ index meanwhile gets the open's outcome: not found, or a new index when it asked
 A pin that finds the index open again met no close (the slot was waking or replacing), so the drop
 hands it back once more; the drop's entry tells the two apart, since the open that deletes takes it.
 
-### The record at the root
+### Every node's replicas, then the record at the root
 
-Before its pin, the drop deletes the index's record at the cluster's root (`IndexRecords::drop_index`,
-in a `query` chore; `docs/mechanisms/distributed-search.md`, "Patterns from the root"), so a pattern
-stops listing the index before its files go. A root that does not answer fails the drop with
-`not_available` (`503`) and nothing deleted. A kill after the record went leaves the delete's intent,
-and the next start finishes the delete; that start's registration of the indexes on disk skips a path
-whose delete holds its gate (`IndexGates::deleting`), so the record is not made again behind the
-delete. The node's own indexes (`.xapiand/...`) have no record.
+In a cluster the node that receives the DELETE coordinates (`index_delete::run`, D7's order):
+
+1. Every other node the root's record names in any shard drops its replicas: the coordinator sends it the DELETE
+   (forward_write to that node), which it serves as relayed, running the local half of `run` (gate, intent, each
+   replica it holds, settings documents, caches) and never touching the record. It answers 204, or 404 when it
+   holds nothing; both are done.
+2. The coordinator drops its own replicas (`DatabasePool::drop_local`).
+3. The record goes (`DatabasePool::drop_record`, `IndexRecords::drop_index` in a `query` chore), so a pattern stops
+   listing the index and a re-create founds fresh groups at the paths, which no replica holds any more.
+
+A node the directory holds `down`, one whose call fails or passes 30 s, or one that answers anything else, fails the
+delete with `not_available` (`503`) naming it: the coordinator drops nothing of its own and keeps the record, so the
+index is still listed and the retry, once the node answers, finishes it (dropped replicas answer not found). A
+replica is gone only once its node dropped it, and the record, which routes to it, goes after all of them, so a
+deleted document never returns. A root that does not answer fails the delete the same way, after the replicas.
+A kill leaves the delete's intent, and the next start finishes the delete as coordinator; that start's
+registration of the indexes on disk skips a path whose delete holds its gate (`IndexGates::deleting`), so the record
+is not made again behind the delete. The node's own indexes (`.xapiand/...`) have no record.
+
+Limits until D7's group `drop` entry and the root's pending leaves (docs/design/shard-group-host.md): every node
+that holds a replica must answer, so one member down stops the delete even where its group has a quorum; a write
+relayed to a node after its drop and before the record goes founds an empty replica of the old group there, which
+then stays unclaimed (B43); and two deletes of one index begun at two nodes at once wait on each other's gates until
+their calls pass 30 s, and both answer 503.
 
 ## The decision and the atomic step
 
@@ -84,7 +101,7 @@ both. Deleting `twitter` never touches `twitter/user`.
 ## The view
 
 `delete_database_view` refuses `.xapiand` and its indexes (`400`) and runs `index_delete::run`
-(below), which refuses an index with a shard on another node (`400`). After the shards, it deletes
+(below), as coordinator unless the request was relayed. After the shards, it deletes
 the settings documents (the index's, and each shard's when there are several) whatever their
 version, then forgets what the process caches of the index: its settings (`invalidate_settings`)
 and its schemas (`SchemasLRU::forget`: the local schema at `<index>/` and the default foreign one at

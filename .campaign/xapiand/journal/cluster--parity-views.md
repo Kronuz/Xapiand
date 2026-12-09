@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: working (F1, F2, F5 design written; code next)
+State: waiting on jobs 261209-014301-16e070 261209-014320-b7ad19 (iteration 1; F5 at master)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,17 +48,56 @@ F2, defined before the code (DELETE /i/ of a recorded index):
   before the record goes refounds an empty replica of the old group, which then stays unclaimed (B43); the record
   goes milliseconds later. Named as a limit in docs/mechanisms/index-delete.md.
 
+Built (Xapiand:65cf2a6c6, not compiled before the iteration): `relay_shard` (restore_routed's loop, shared),
+`fan_part`, `fan_view` and the views per the table (src/server/search_views.cc); `routed_shard` limits
+`get_database_info`, `dump_documents`, `check` and metadata to its shard, and `merge_database_info` is the one merge
+(src/database/handler.*); `index_delete::run(..., coordinator)` with `drop_elsewhere` (forward_write `DELETE /i/` to
+each other node of the record, `Server::up` first), local drops, then `DatabasePool::drop_record` (record last;
+`drop` is local then record) (src/database/index_delete.*, pool.*); F4: a slot whose first replica in
+`replica_order` is down and not self fails at once, "node down" (src/cluster/search.cc). Docs:
+distributed-search.md "Index views" and "Failures", index-delete.md "Every node's replicas, then the record".
+Test tests/cluster/test_cluster_parity.py: `views` (F1 every view at every node vs solo by value on pa 5x1 and p1
+1x1, F5 metadata PUT at a node lacking `.__1` then GET everywhere and the node alive, F4 count under 3 s with
+node3 killed) and `delete` (F2 on d5 5x1, d52 5x2, d1 1x1: 404 everywhere, no directory left, re-create within
+10 s, count 0, a write counts 1, d3 404).
+Iteration 1: 261209-014301-16e070 (slot xapiand-cluster-pv; ~/.scratch/xapiand/cluster-pv/iter.sh, logs it1).
+F5 at master: 261209-014320-b7ad19 (slot xapiand-master-f5, ~/.scratch/xapiand/cluster-pv/f5_master.py: one
+node, PUT /fm/:probe_key, alive after).
+
 F5: `write_metadata_view` opens without `DB_WRITABLE`; `Shard::set_metadata` asserts `is_writable()`. Master has
 the same view flags and assert (master's search_views.cc write_metadata_view `DB_OPEN`, shard.cc:1597); a job at
 master's commit shows it (Evidence).
 
 ## Next
 
-1. <step>
+1. Read iteration 1 (261209-014301-16e070) and fix; iterate under the slot.
+2. Mutants (home repo refs mutant/xapiand/cluster-pv-*): F1 fan-out off (views go local), F2 record first and no
+   relays, F5 the view's DB_WRITABLE dropped, F4 the down-slot check removed; each must print a FAIL line.
+3. Evidence round: State ready for review, then the parity cases `--for` the review's findings and the mutants
+   `--fails-without`; existing suites (multishard, fanout, routing, index_delete) once.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+- Lead: register the cases in tests/cluster/CMakeLists.txt (outside this task's file set), e.g. a
+  `foreach(c views delete)` adding `cluster_parity_${c}` as `Python3::Interpreter test_cluster_parity.py
+  $<TARGET_FILE:${PROJECT_NAME}> ${c}`, TIMEOUT 300. Until then the jobs run the script directly.
+- F3 (streamed PUT past 16 MiB at a non-holder): needs files outside this task's set. Routing a stream needs
+  forward_write to accept a streamed payload (src/cluster/write_route.cc `serve_forward_write` buffers to 16 MiB and
+  refuses past it; `LocalWrites::serve` and `Server::route` take a buffered `std::string`), node.cc/server.* to
+  route a stream, and HttpRelay to hand the stream to the view as `body_stream`. A redirect before the body needs
+  the leader's HTTP address, which `ServerMember` does not carry (src/cluster/server.h). Options: (a) stream through
+  forward_write (write_route.*, node.cc, server.*, http_relay.*; recommended: v0.4.0 parity, no client change);
+  (b) 307 to the leader's HTTP address (membership's keepalive `http` into `ServerMember`); (c) owner defers past
+  the release with a Decisions row, and the view reads and discards the body before a 503 naming the deferral so no
+  pipe breaks. Recommend (a), as its own task with write_route.* and node.cc/server.* in its set.
+- F6: by code, settle_merges is the wrong one. Round 74's rule (2): a bare `index_->commit()` under an open group
+  commits applied entries a follower's group holds uncommitted. `settle_merges` (shard.cc:678-691) makes that bare
+  commit on the group's chore at any replica, and a follower's applies set only `core.pending` (N1), so it commits
+  them outside the group's checkpoint. Fix: under an open group, `settle_merges` syncs merge output through the
+  group's checkpoint, and `commit_blocking`'s open-group branch schedules the group commit when only merge output is
+  unsynced (so S14 still demotes and closes). Its test is a group-host variant of
+  `test_the_sweeps_close_syncs_a_merges_output`, in tests/test_pool.cc, outside this task's set: add
+  tests/test_pool.cc and src/database/shard.* (already) to a task's set, and I or the next contributor builds it.
 
 ## Evidence
 

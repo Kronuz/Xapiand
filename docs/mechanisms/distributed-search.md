@@ -59,6 +59,29 @@ counts and aggregations stay exact. A shard lost in the statistics round is left
 so the rest answers as one node holding the other shards.
 
 Each ask carries its own deadline (`FanoutOptions::attempt`, 30 s from when it is sent), which the RPC binding makes the call's.
+A shard whose every replica the directory holds `down` (not `suspect`) fails before any ask, as "node down": a
+search over a dead node's shards answers at once instead of after the attempt.
+
+## Index views
+
+The index views of an index the root records answer over every shard, as one node answers over its own
+(`src/server/search_views.cc`). `fan_view` sends one relayed request per shard naming the shard's group, through the
+router (`Server::route`: a read at a holder, else the leader; a write at the leader) or, when the router serves it
+here, `HttpRelay::serve` in process; `relay_shard` is that one step, which RESTORE's parts use too. The serving node
+reads the group (`fan_part`) and sets `DatabaseHandler::routed_shard`, which limits the handler to that shard.
+
+| View | Reaches shards | Merge at the receiving node |
+|---|---|---|
+| `GET /i/:info` | each shard, read | `DatabaseHandler::merge_database_info`, the merge a node runs over its own shards; one shard's info as it is |
+| `GET /i/id:info`, `DUMP /i/id` | the document's shard, as `GET /i/id` | none |
+| `HEAD /i/` | none: the root's record is the index | none |
+| `COMMIT /i/` | each shard at its leader | 200 once every shard answered 2xx, else the first failure |
+| `DUMP /i/` | each shard, read | the arrays in shard order, a node's own dump order |
+| `CHECK /i/` | each shard, read | the `errors` maps joined (keyed by shard path) |
+| `GET /i/:key`, `PUT /i/:key` | the first shard (its leader for a write) | none: a recorded index keeps its metadata there |
+
+A shard that does not answer 2xx answers the view with its status and message. With no record (a cluster of one, a
+node-local index) every view keeps its local path.
 
 ## The shard map view
 
