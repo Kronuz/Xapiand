@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating round 72 (R-P1, multi-shard document routing; Doing 72): iteration 2 261208-223624-e35a00 at Xapiand:5936beea9. The A1 gate also needs the search fan-out (B38 step 6; Blocked on).
+State: ready for review (round 72, R-P1 multi-shard document routing, code Xapiand:5936beea9).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -50,6 +50,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   DELETE and every read by id at every node passed.
 - Iteration 2 261208-223624-e35a00 at Xapiand:5936beea9 (multishard x3, checklist 3; logs it2). Mutant regenerated:
   mutant/xapiand/cluster-r72-one-shard-route = Xapiand:91a374876.
+- Iteration 2 261208-223624-e35a00 at Xapiand:5936beea9: multishard 0 of 3 failed; checklist at 3: membership, read,
+  failover, history pass; search, aggregations, replay's counts fail (B38 step 6, Next).
+- Round 71's chain at Xapiand:87e8690b7 (read): build, routing (failover: "it lands 2.20s after the SIGTERM, within
+  10s"), placement, S7, ready_term, schema rows done exit 0; crash loop routing 0 of 20 failed (bc45ce); mutants t5
+  and t6 killed (exit 8). Not killed: ready-point-once 261208-213841-96a024 (cluster_process_ready_term passed at the
+  mutant) and ready-read-once 261208-213842-3eee85 (test_pool id_counter 40 runs, 0 failed): A15's two controls show
+  no FAIL line. Not this round's code (the ready point); for the lead.
 - Rulings I made (72): (1) a routed index's miss is a miss: every write places by id_shard (new ids in the router's
   shard), and a written read at a follower raises NotLeader, so no scan; a document written through a shard path is
   read through it. (2) A POST's shard is the router's (lone voter here, else round-robin), not the least used: a
