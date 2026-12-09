@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: working (iteration 7); blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on)
+State: blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on); waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -190,7 +190,7 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 1. Lead: answer Blocked on (schemas_lru.cc). Then: schemas_lru.cc:184 `resolve_index_endpoints(endpoint, true,
    &non_strict, true)` (the save places its index), checked by test_index_delete_http.
-2. Iteration 7 (slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it7): read it; every item but
+2. Iteration 7 (261209-032303-38dbb9 at Xapiand:e10914900, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it7): read it; every item but
    test_index_delete_http should pass (route bounds, test_pool whole, test_rpc_methods added).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
