@@ -1,6 +1,6 @@
 # analysis-bulk-append: journal
 
-State: waiting on jobs 261209-054957-a2a2c9 261209-054959-269a67 261209-055001-d25fa5 261209-055016-105760 261209-055018-32c7ad 261209-055049-1202d1 261209-055050-97e6fb 261209-055052-99c117 261209-055054-4e9da3 261209-055057-532e9a 261209-055059-ade9d3 261209-055100-b08bc8 261209-055102-43cac6 261209-055104-c148cf
+State: ready for review at analysis:a488ba4
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
 Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
 branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
@@ -8,21 +8,37 @@ analysis:3f94d05 (the bench's tokenize and digest modes on the old sink API).
 
 ## Doing
 
-Round 1 evidence at analysis:23cd791 (code) on the before side analysis:3f94d05.
+Round 2 at analysis:a488ba4: CI's linux-tsan link fix (test.cc) and docs/perf/bulk-append.md (A4).
 
 ## Next
 
-1. Read 261209-055016-105760's medians (`grep median` in its log). If xapiand after/before <= 0.5,
-   write docs/perf/bulk-append.md in the analysis worktree: method (bench/ab.sh, i9-9980HK, macOS
-   15.8.1, Apple clang 17.0.0, -O3 Release, thread CPU, best of 5 passes per run, 5 interleaved
-   rounds, corpus sha256 a596a26c... C-wiki 50k), the medians for xapiand and english, the digest
-   jobs' equality, the drafts (no ASCII path: -9%; ASCII path: 1.6x; fused copy + emit split: 2.6x
-   on 5k probes). Commit it, push, set State ready for review (evidence jobs carry --inputs, so a
-   docs commit keeps them counting), fill A4 and Result.
-2. If a mutant job does not fail, fix its test and resubmit; if fuzz finds a crash, reproduce from
-   build-fuzz/crash-* in the slot and fix with a test.
-3. Probe outputs and scripts: /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/analysis-bulk-append
-   (mutants.py rebuilds the mutant branches for a new head).
+1. Submit round 2: `campaign verify analysis-bulk-append --for A1` (build-test at the head) and
+   the b6 mutant at mutant/analysis-bulk-append/b6-clear-frees (built off a488ba4 by
+   `.scratch/xapiand/analysis-bulk-append/mutants.py WORKTREE a488ba4`), --fails-without --for A3.
+   Digests, the strict A/B and fuzz carry --inputs (analysis.hh, bench/**, fuzz/**, CMakeLists.txt),
+   unchanged since 23cd791, so they keep counting.
+2. Check CI at a488ba4 (linux-tsan was the only red job at 23cd791, run 48316651311).
+3. When every job is green: fill Result, State ready for review stays.
+
+## Round 1 read (jobs at analysis:23cd791)
+
+- A1 digests: 16 of 16 equal on C-wiki 50k (261209-054959-269a67) and C-logs 200k
+  (261209-055001-d25fa5) against analysis:3f94d05 (the base's library). build-test green
+  (261209-054957-a2a2c9).
+- A2 strict A/B (261209-055016-105760): Xapiand's configuration median 9,759.4 -> 3,734.5 ns/doc,
+  after/before 0.383 (2.61x faster), every round 0.334-0.412; English 41,127.3 -> 30,844.2,
+  0.750 (1.33x).
+- A3 fuzz (261209-055018-32c7ad): 2,265,346 runs in 601 s, no crash. Mutants b1-b5, b7-b9 each
+  fail with their CHECK lines (test.cc:137 vectors; b5 test.cc:324-325 the append test; b7
+  test.cc:156 dropped words). b6 (261209-055059-ade9d3) passed: root cause in the mutant, not the
+  code: `entries_ = {}` is vector's initializer-list assign, which keeps the capacity, so the
+  mutant was equivalent. The new b6 frees both stores (`entries_ = std::vector<entry>();
+  bytes_ = std::vector<char>();`).
+- CI red at 23cd791 (run 48316651311): only linux-tsan, a link error: TSan's static runtime on
+  Linux defines operator new/delete (tsan_new_delete.cpp.o), colliding with the test's counting
+  replacements. Fixed at analysis:ed44d02 as journal's turn_buffers_test does: under TSan the
+  replacements are compiled out and the allocation check prints "skipped under TSan"; checked
+  locally with a macOS TSan build (prints the skip line, 966 vectors ok).
 
 ## Callers and migration (A1)
 
@@ -54,7 +70,7 @@ its map lines and the "sink's term view" invariant to match the new API. For the
 | A1 | 261209-054957-a2a2c9 (build-test: ctest, the vectors and sweeps through the buffer); 261209-054959-269a67 (digests of 16 configurations equal to analysis:3f94d05 on C-wiki 50k); 261209-055001-d25fa5 (same, C-logs 200k `request`); callers and migration above |
 | A2 | 261209-055016-105760 (strict A/B, C-wiki 50k, 5 interleaved rounds, fails unless Xapiand's configuration's median after/before <= 0.5); 261209-054957-a2a2c9 (ctest: "No per-token allocation" counts operator new over 3 re-indexings) |
 | A3 | 261209-055018-32c7ad (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-055059-ade9d3 b6, 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan at the pushed head |
-| A4 | docs/perf/bulk-append.md (after the A2 job) |
+| A4 | [artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (2.61x on Xapiand's configuration, 1.33x on English) and the digest jobs |
 
 Examined: 261209-052342-c933a2 (probe, ASCII path draft: 8,272 ns/doc, 1.6x); 261209-053634-029724 (probe, fused copy and emit split: 5,102 ns/doc vs 13,262, 2.6x, digests equal, ctest green; C-wiki 5k, light); 261209-053239-744a42 (sample). 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
 13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
@@ -76,5 +92,7 @@ draft: word() 48%, libc++ string append + memmove 19%, emit 11%, suffix 5%, infi
   joining, extending or making it an acronym; there the generator lowercases straight into the
   buffer. Every other word takes the scanner's full rule into the buffer's scratch string. A
   differential test checks the two on 50,000 random texts.
+- Under TSan the test leaves operator new to the runtime and skips the allocation check (journal's
+  turn_buffers_test does the same); the check runs in every other build, ASan and UBSan included.
 - The byte store is a `std::vector<char>` sized as room plus a used count, so appends are inline
   stores (libc++'s `std::string::append` is out of line and was 19% of the first draft).
