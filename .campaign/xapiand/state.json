@@ -45793,7 +45793,54 @@
       "worktree": "../strata-wt/xapiand/strata-refound"
     },
     "strata-refound-build": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-08T19:52:19",
+          "base": "85c64fbaa3d9a85ee10a01088302c1c4a01f8d21",
+          "blobs": {
+            "CMakeLists.txt": "100644:978d5a97ab6187d66e873761408d01ef46a936df",
+            "bench/refound/refound_cost.cc": "100644:80228500f360ba07aac94ab1a53406717cca1b9d",
+            "bench/refound/vm.sh": "100755:a20ac2724c269000a85174ea5d28d9f46901e855",
+            "docs/design/refound.md": "100644:df6306282300b237f02da98e7c279e5bd363ad5e",
+            "docs/design/refound/refound_model.py": "100644:a16407202b431e1c724ce5e46d9a00f9e3bdf71f",
+            "docs/design/refound/switch_crash_model.py": "100644:04bd320cedf3039c9f2d8e5a1752c704bc992585",
+            "docs/mechanisms/refound.md": "100644:c3a615acb0e6be0ef0a3bfea3146bfa276e0ed1e",
+            "include/strata/group/group.hh": "100644:3f64c6bac4fe7ba3b08e3dc63327c5fd91f255a0",
+            "include/strata/group/refound.hh": "100644:0f24be45c3ede55c043fd125a2d94ce4e975c518",
+            "include/strata/group/refound_marker.hh": "100644:c55615bcef98207728866301f71ba22c933935a8",
+            "test/group/group_close_mode_test.cc": "100644:40188368f4a480121b2f2a91df2c706803546319",
+            "test/group/host_io.hh": "100644:98b1a4d6b85e9144a6641bae66ace5e8b6e485f8",
+            "test/group/refound_mutants.py": "100755:c5e620012ddbff2010e7e19d46333dbf7cb67248",
+            "test/group/refound_test.cc": "100644:ac5e3831e4dfaaf11cdebb1557041328d9fc06cf",
+            "test/group/world.hh": "100644:66cce1abae4d7bcec164ce4cd5cde3a880aa9237"
+          },
+          "by": "review",
+          "commit": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "criteria": "285a3c95d71fe457",
+          "diffs": {
+            "CMakeLists.txt": "de29bf51f8eeaaf0",
+            "bench/refound/refound_cost.cc": "ec61d3a48ac4e158",
+            "bench/refound/vm.sh": "1e82d6be367b8a48",
+            "docs/design/refound.md": "b61a82749604dfdf",
+            "docs/design/refound/refound_model.py": "531d2f80fc52ed8a",
+            "docs/design/refound/switch_crash_model.py": "be6055316c2a00b2",
+            "docs/mechanisms/refound.md": "23ed975bf4a72eb9",
+            "include/strata/group/group.hh": "2b3b24d5bb8558e0",
+            "include/strata/group/refound.hh": "6ce58bf9372e72b4",
+            "include/strata/group/refound_marker.hh": "51bf3ee8e86e0e8a",
+            "test/group/group_close_mode_test.cc": "ce0c91626feff4ca",
+            "test/group/host_io.hh": "d07ef1def0d4c5c7",
+            "test/group/refound_mutants.py": "40be06a24c8ade49",
+            "test/group/refound_test.cc": "39d6b4f832b044be",
+            "test/group/world.hh": "a3c05fe60718b718"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a1bbbfca1fc0c4bd36dbbf2bc8e371ab7a599bbf",
+          "reviewed": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "detent:journal-record-order"
       ],
@@ -45888,7 +45935,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "strata re-founds a group from its checkpoint (build)",
-      "updated": "2026-12-08T08:35:05",
+      "updated": "2026-12-08T19:52:19",
       "worktree": "../strata-wt/xapiand/strata-refound-build"
     },
     "strict-text": {
