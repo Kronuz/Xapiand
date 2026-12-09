@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-014301-16e070 261209-014320-b7ad19 (iteration 1; F5 at master)
+State: waiting on jobs 261209-015405-a4a7c0 261209-014320-b7ad19 (iteration 2; F5 at master)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,7 +60,16 @@ Test tests/cluster/test_cluster_parity.py: `views` (F1 every view at every node 
 1x1, F5 metadata PUT at a node lacking `.__1` then GET everywhere and the node alive, F4 count under 3 s with
 node3 killed) and `delete` (F2 on d5 5x1, d52 5x2, d1 1x1: 404 everywhere, no directory left, re-create within
 10 s, count 0, a write counts 1, d3 404).
-Iteration 1: 261209-014301-16e070 (slot xapiand-cluster-pv; ~/.scratch/xapiand/cluster-pv/iter.sh, logs it1).
+Iteration 1: 261209-014301-16e070 cancelled before it started (the S8 commit moved the head). Iteration 2:
+261209-015405-a4a7c0 at Xapiand:884e4b423 (slot xapiand-cluster-pv; ~/.scratch/xapiand/cluster-pv/iter.sh, logs
+it2).
+
+Lead's S8 item (security re-check, given during this round): built at Xapiand:884e4b423
+(src/cluster/search_host.cc `PoolShards`). (1) A part opens with `DB_OPEN | (asker's flags & DB_LINEARIZABLE)`: never
+writable or creating; a linearizable read stays one (`engine_for_read`'s `caught_up` is a read). (2) After the pin,
+the replica's marker must name the part's group and incarnation, else the part drops the pin and answers null, so
+`held()` raises "does not hold group G at incarnation I" and the coordinator moves to the next replica. Its test:
+Blocked on (below).
 F5 at master: 261209-014320-b7ad19 (slot xapiand-master-f5, ~/.scratch/xapiand/cluster-pv/f5_master.py: one
 node, PUT /fm/:probe_key, alive after).
 
@@ -90,6 +99,15 @@ master's commit shows it (Evidence).
   (b) 307 to the leader's HTTP address (membership's keepalive `http` into `ServerMember`); (c) owner defers past
   the release with a Decisions row, and the view reads and discards the body before a 503 naming the deferral so no
   pipe breaks. Recommend (a), as its own task with write_route.* and node.cc/server.* in its set.
+- S8's test (lead asked for one that fails without it): a stale map cannot be made from HTTP. The coordinator's
+  map is the root's, dropped on each root change, so a stale ask needs a node that missed the change, which a
+  SIGSTOP across delete and re-create only makes as a race; and a same-path, same-shard-count replica answers the
+  new index's documents, which equal the right answer by value. A failing-without test needs either (a) a
+  pool-backed part test (a `PoolShards` ask naming group G at a path holding G'), in tests/cluster/test_search.cc
+  or a new tests/cluster/test_cluster_parity_parts.cc with the pool fixture of tests/test_pool.cc, or (b) a seam in
+  src/cluster/shard_map.cc that freezes a node's cache. Recommend (a) as tests/cluster/test_cluster_parity_parts.cc
+  (in this set by its glob) once the lead registers it in tests/cluster/CMakeLists.txt; I did not build it this
+  round (context budget).
 - F6: by code, settle_merges is the wrong one. Round 74's rule (2): a bare `index_->commit()` under an open group
   commits applied entries a follower's group holds uncommitted. `settle_merges` (shard.cc:678-691) makes that bare
   commit on the group's chore at any replica, and a follower's applies set only `core.pending` (N1), so it commits
