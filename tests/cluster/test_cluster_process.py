@@ -1939,7 +1939,7 @@ def test_ready_term(binary: str, root: Path) -> None:
         # Each POST carries its own marker `n`: its outcome as answered, and its document read back by value at the end.
         # A 503 with Retry-After was refused before it was proposed; a 504 `aborted` (the forward's connection ended)
         # and a client timeout have an unknown outcome (routed-write.md, "What R knows of an aborted forward").
-        landed: dict[int, int] = {}  # marker -> the id its 201 named
+        issued: dict[int, int] = {}  # marker -> the id its 201 named
         refused: set[int] = set()
         unknown: set[int] = set()
 
@@ -1962,7 +1962,7 @@ def test_ready_term(binary: str, root: Path) -> None:
                 )
                 if status in (200, 201) and location.rsplit("/", 1)[-1].isdigit():
                     ids.append(int(location.rsplit("/", 1)[-1]))
-                    landed[n] = ids[-1]
+                    issued[n] = ids[-1]
                     return True
                 if status == 503 and retry:
                     refused.add(n)
@@ -2015,7 +2015,7 @@ def test_ready_term(binary: str, root: Path) -> None:
         ended = [f"{p.name} ({p.process.poll()})" for p in nodes if p.process.poll() is not None]
         check(not ended, f"every node is still running after the rounds ({ended})")
         check(
-            all(n in landed or n in refused or n in unknown for n in range(1, len(answers) + 1)),
+            all(n in issued or n in refused or n in unknown for n in range(1, len(answers) + 1)),
             f"every answer is a 201, a 503 with Retry-After, a 504 aborted or a client timeout: no id reused ({answers})",
         )
         check(
@@ -2041,11 +2041,11 @@ def test_ready_term(binary: str, root: Path) -> None:
             f"no write is applied twice: each stored document holds its own marker ({stored})",
         )
         check(
-            all(stored.get(i) == n for n, i in landed.items()),
-            f"each 201's id holds that write's document, one id per 201 ({landed}; stored {stored})",
+            all(stored.get(i) == n for n, i in issued.items()),
+            f"each 201's id holds that write's document, one id per 201 ({issued}; stored {stored})",
         )
         check(
-            all(n in landed or n in unknown for n in markers),
+            all(n in issued or n in unknown for n in markers),
             f"only a 201's or an unknown outcome's write is stored, never a 503's ({stored}; refused {sorted(refused)})",
         )
         # The shard map's whole drops, by reason, on every node's /:metrics (the counts are cluster_server_paths').
