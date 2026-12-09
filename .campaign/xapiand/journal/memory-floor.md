@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: ready for review
+State: waiting on jobs 261208-215352-3c0baf 261208-215354-fd5465 261208-215356-49ad0f
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,14 +37,22 @@ Now (msg from lead, one call, --fresh): 261208-212522-3b5ded builds m0 (base d6f
 2f002d1c9) in `src/`, a shared clone of the home repo, so builds stay incremental across slots (`build3.sh`), then
 `ab.sh` rows of the three arms rotated, 3 rounds, C-logs then C-wiki.
 
+Result of 261208-212522-3b5ded (docs/perf/memory-floor.md, "A2: the fixes, measured"):
+footprint peak median base/c1/c2 C-logs 146.1/116.0/104.3 MiB, C-wiki 178.9/165.5/149.5; docs/s C-logs
+22,424/21,880/23,006, C-wiki 9,118/8,961/9,178. Neither change loses beyond the A/A band; none reverted. S/X now
+~0.73 on C-logs, 1.03-1.22 on C-wiki.
+
+Evidence round at Xapiand:9a1e666c1: fails-without at mutant c1-reserves 261208-215352-3c0baf and c2-field-table
+261208-215354-fd5465 (build.sh - COMMIT memory_floor, in src/), verify build-test 261208-215356-49ad0f.
+
 ## Next
 
-1. Read the rows; record each change in docs/perf/memory-floor.md (footprint and docs/s per corpus, spread,
-   losses as losses). A loser is reverted; stop at the third loser in a row.
-2. If c1 loses on C-wiki (2x growth past 256 terms holds more than the old 192->384), try sizing by the
-   document's need (a seal call after the prepare is a handler.cc change: next round).
-3. Evidence round: State ready for review, then `--fails-without --for A2` at the two mutants
-   (build.sh - memory_floor), `campaign verify memory-floor --for A2`.
+1. Read the three evidence jobs; paste `campaign brief`'s Evidence table. A failing verify: show whether it fails
+   at master's commit too (pre-existing) before touching anything.
+2. A3 (speed-floor's driver, strict, query and indexing classes) is not run yet: the lead's call when.
+3. C-wiki still misses (S/X up to 1.22): the rest is sites 2, 3, 5, 6 in handler.cc / search_views.cc (after
+   cluster lands) and Kronuz/msgpack; inside the set, an exact-size seal of StrataDocument needs a handler call.
+4. Linux cgroup memory.peak (Open 2) not measured.
 
 ## Blocked on
 
@@ -62,7 +70,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/perf/memory-floor.md`; footprint rows 261208-153956-0e3494, 261208-153958-55a5da, 261208-161141-1b020f, 261208-161143-6becd3, 261208-161145-c57bb2, 261208-161147-0eeb56; site snapshots 261208-161853-d6231c, 261208-161856-65b737 |
-| A2 | not started (needs the file set) |
+| A2 | [artifact] `docs/perf/memory-floor.md` (A2 section); row 261208-212522-3b5ded, A/A 261208-182610-fa9282, 261208-182611-5f1032; fails-without 261208-215352-3c0baf, 261208-215354-fd5465; build-test 261208-215356-49ad0f |
 | A3 | not started |
 
 Other jobs: smoke 261208-152819-16f40c (full MallocStackLogging, cancelled: too slow), 261208-152635-004c29 and
