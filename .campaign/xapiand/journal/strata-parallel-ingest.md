@@ -1,16 +1,20 @@
 # strata-parallel-ingest: journal
 
-State: design ready for review
+State: design ready for re-check
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: T0 (design) is done at strata:326f2c61, pushed; it waits for the design lens.
+Nothing: the design's D1-D6 fixes are at strata:5e3e950d, pushed; they wait for the design
+lens's re-check.
 
 ## Next
 
-1. Design review of strata `docs/design/parallel-ingest.md` (design lens), then phase 1 (the split
-   inline, rule 1, ids at the freeze, the identity test against main), which may land early.
+1. Design re-check of strata `docs/design/parallel-ingest.md` at strata:5e3e950d (design lens,
+   review CHANGES at strata:326f2c61), then phase 1 (the split inline, rule 1 with deferred
+   deletes and freeze numbers, active-only counters, ids at the freeze, the identity test against
+   main), which may land early.
+2. Before phase 2: the lead sends the design's "What a host can observe" list to Detent's lead (D5).
 
 ## Blocked on
 
@@ -20,7 +24,7 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:326f2c61 (branch quest/xapiand/strata-parallel-ingest); design lens not yet run |
+| A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
 | A2 | not started (phase 1) |
 | A3 | not started (phase 3) |
 | A4 | not started (phase 2) |
@@ -40,6 +44,21 @@ Lead's note (Detent's constraints, quest file's msg-787 line): both addressed in
    observable effects named for Detent (builds on `options.background`, up to 2x the buffer share
    per index while builds run, close waits for builds).
 
+Design review findings, each fix and the case that will prove it (no jobs: design text):
+
+| Finding | Fix in the design | Proof case |
+|---|---|---|
+| D1 | "The seal table": every field with its sealed form; view-style shares; change lists tagged by freeze number; durable step drops only what the seal took | A2 `post_seal_writes`, A3 `crash_after_sealed_edit`, a mutant per sealed field |
+| D2 | Rule 1: deletes naming an unbuilt frozen buffer defer onto it, apply at its install; rule 7 (views are cuts) | A2 `supersede_frozen` (docs cap, map bytes, rotate, seal); mutants: apply at freeze, drop |
+| D3 | Rule 4: Lucene's stall at 2L (L under pressure); node overshoot `(G + W) x 0.26 x (L + T)` | A4 `memory_bound`; mutants: stall at L, stall off |
+| D4 | Own flush-class build group per index (`executor::open(work_kind)`); claim, then wait on the build's word; JC parks its chore item (`step::build_wait`) | A4 `xapiand_binding`; Xapiand Debug `blocking_violations()` 0; mutant: `WorkGroup::wait` |
+| D5 | "What a host can observe", seven items, for Detent before phase 2 | the lead's message |
+| D6 | "A failed build": durable removal, retry with the freeze-time id, group stall, seal waits | A3 `build_enospc`; mutant: a new id fences |
+
+N1-N6 folded in (per-thread C-wiki figure beside the stage table's in both docs; (a)'s decode and
+composition; buffer members per side; per-buffer reservation; `pin_wanted` at item 1; A5's rows
+tied to the build lane's width with a `per_group` 2 row).
+
 ## Result
 
 Design: (c) freeze, build, install, with a sealed commit. Measured basis (JC busy samples):
@@ -49,6 +68,18 @@ C-logs, 19k -> 40k on C-wiki (arithmetic on the profile; A5 measures). Next JC l
 Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
+
+- Builds get their own executor group per index, flush class, `per_group` wide (one under
+  Xapiand), not the merges' group: by arithmetic the shared lane would cap at 61k / 24k, below JC.
+  A second build per index waits for A5's `per_group` 2 row.
+- One wait shape for every waiter: claim queued builds, then wait on the build's word (JC by
+  parking its chore item, synchronous callers on the atomic). No special lane per mode.
+- A retried build reuses its freeze-time id once the partial file's removal is durable: "never
+  reused" relaxes to "never reused while a file of that name may exist", the rule's reason.
+- Rule 7 added (views are cuts): the finish publishes the seal's cut, since `publish_point`
+  publishes only with empty buffers and a live publish could hide a superseded copy's successor.
+- C-wiki's per-thread figures apply the stage shares to 0.059 (JC 35k, build lane 32k, group
+  34k); both docs show them beside the stage table's (N1); A5 settles which holds.
 
 - Chose (c) over (b): (b) moves at most 12% of JC beyond (c) at the cost of N buffers, N segments
   per freeze and cross-buffer deletes; over (a): inversion proper is 3.3% of JC.
