@@ -132,6 +132,7 @@ public:
 
 	// Where a write places a document: the engine's written reads (the id holding a key term, 0 for none, and the
 	// live documents) as the writes left them, in the index's turn, refreshing nothing (docs/mechanisms/placement.md).
+	// A write's reads: made where it prepares, at a replica past its ready point; elsewhere they raise NotLeader.
 	task::task<engine::docid> written_key(const std::string& term);
 	// The live documents as the writes left them, and the shard's id counter (docs/design/one-id.md), in one turn.
 	task::task<std::pair<engine::doccount, std::uint64_t>> written_load();

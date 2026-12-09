@@ -641,10 +641,11 @@ void test_a_lone_voter_reads_its_writes() {
 	std::filesystem::remove_all(path);
 }
 
-// Holds the group's chore with the index's write lease, as a replica's apply does in no turn, until released.
+// Holds the group's chore until released: with the index's write lease, as a replica's apply does in no turn, or
+// with none (`index` null), as a sync or a checkpoint's capture keeps the lane busy.
 class HoldChore {
 public:
-	HoldChore(ShardGroup& group, prospect::index& index) {
+	HoldChore(ShardGroup& group, prospect::index* index) {
 		task::spawn(group.chore(), hold(index, holding_, release_.get_future()));
 		holding_.get_future().wait();
 	}
@@ -657,8 +658,11 @@ public:
 	}
 
 private:
-	static task::task<void> hold(prospect::index& index, std::promise<void>& holding, std::future<void> released) {
-		const strata::lease_scope lease(index.lease());
+	static task::task<void> hold(prospect::index* index, std::promise<void>& holding, std::future<void> released) {
+		std::optional<strata::lease_scope> lease;
+		if (index != nullptr) {
+			lease.emplace(index->lease());
+		}
 		holding.set_value();
 		released.wait();
 		co_return;
@@ -667,8 +671,8 @@ private:
 	bool released_ = false;
 };
 
-// Each use of a group's index outside a view (journal-durability.md "Who writes the index"): a replica's apply holds
-// the index's write lease on the group's chore in no turn, so each runs behind it on that chore, never beside it on
+// Each engine chore of a group's index (journal-durability.md "Who writes the index"): a replica's apply holds the
+// index's write lease on the group's chore in no turn, so each runs behind it on that chore, never beside it on
 // another thread ("a writer call while another thread holds the index's write lease", strata's owner.hh). The ops
 // run while a stand-in apply holds the chore: none may end before its release, none may break the lease, and each
 // answers as the index holds.
@@ -691,7 +695,7 @@ void test_a_group_index_is_used_on_its_chore() {
 		const auto behind = [&](const char* what, const std::function<void()>& op) {
 			last = engine::sync_wait(shard.add_document(make("K" + std::to_string(++written), "v"))).did;   // leaves it dirty
 			const auto before = breaks.load();
-			HoldChore hold(*group, A::index(entry.entry()));
+			HoldChore hold(*group, &A::index(entry.entry()));
 			Running running(op);
 			std::this_thread::sleep_for(150ms);
 			const bool beside = running.done();
@@ -706,16 +710,61 @@ void test_a_group_index_is_used_on_its_chore() {
 		std::string data;
 		behind("a read's refresh", [&] { data = engine::sync_wait(shard.get_view(last))->data(); });
 		CHECK_EQ(data, "v");
-		engine::docid did = 0;
-		behind("written_key", [&] { did = engine::sync_wait(shard.written_key("K2")); });
-		CHECK_EQ(did, last);
-		std::pair<engine::doccount, std::uint64_t> load{};
-		behind("written_load", [&] { load = engine::sync_wait(shard.written_load()); });
-		CHECK_EQ(load.first, 3u);
 		behind("settle_merges", [&] { (void)engine::sync_wait(entry.entry().settle_merges(WRITE)); });
 		engine::CheckResult checked;
 		behind("the integrity check", [&] { checked = engine::sync_wait(shard.check()); });
 		CHECK_EQ(checked.errors, 0u);
+		strata::detail::abort_on_owner_break().store(true);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// A write's reads at the leader (journal-durability.md "Who writes the index"): past its ready point, its turn is the
+// index's one writer once caught up, so its holder reads, as prepare does, and never waits behind the chore's
+// applies and syncs: an ack=none write answers at its placement while the chore is busy. Each written read answers
+// by value while a lease-free hold keeps the chore busy, and breaks no lease.
+void test_a_leaders_written_reads_run_in_its_turn() {
+	Watchdog watchdog("a leader's written reads run in its turn");
+	const auto journal = fresh("journal_written");
+	const auto path = fresh("group_written");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		auto entry = pin(pool, path);
+		auto* group = A::group(entry.entry());
+		REQUIRE(group != nullptr);
+		Shard shard = use(entry, WRITE);
+		const auto first = engine::sync_wait(shard.add_document(make("K1", "v"))).did;   // its ready point runs
+		const auto second = engine::sync_wait(shard.add_document(make("K2", "v"))).did;
+		auto& breaks = strata::detail::off_owner_changes();
+		strata::detail::abort_on_owner_break().store(false);
+		const auto before = breaks.load();
+		const auto in_turn = [&](const char* what, const std::function<void()>& op) {
+			HoldChore hold(*group, nullptr);
+			Running running(op);
+			const auto end = std::chrono::steady_clock::now() + 10s;
+			while (!running.done() && std::chrono::steady_clock::now() < end) {
+				std::this_thread::sleep_for(2ms);
+			}
+			const bool answered = running.done();
+			hold.release();
+			running.join();
+			std::fprintf(stderr, "  %s: %s\n", what, answered ? "answered while the chore was busy" : "waited behind the chore");
+			CHECK_TRUE(answered);
+			CHECK_FALSE(running.threw());
+		};
+		engine::docid did = 0;
+		in_turn("written_key", [&] { did = engine::sync_wait(shard.written_key("K2")); });
+		CHECK_EQ(did, second);
+		std::pair<engine::doccount, std::uint64_t> load{};
+		in_turn("written_load", [&] { load = engine::sync_wait(shard.written_load()); });
+		CHECK_EQ(load.first, 2u);
+		std::vector<engine::docid> dids;
+		in_turn("written_keys", [&] { dids = engine::sync_wait(shard.written_keys({"K1", "K2", "K3"})); });
+		CHECK_EQ(dids, (std::vector<engine::docid>{first, second, 0}));
+		CHECK_EQ(breaks.load(), before);
 		strata::detail::abort_on_owner_break().store(true);
 	}
 	std::filesystem::remove_all(journal);
@@ -3685,6 +3734,7 @@ int main(int argc, char** argv) {
 		{"test_another_spelling_of_the_journal_is_refused", test_another_spelling_of_the_journal_is_refused},
 		{"test_a_group_index_is_used_on_its_chore", test_a_group_index_is_used_on_its_chore},
 		{"test_a_group_chore_may_wait_for_work", test_a_group_chore_may_wait_for_work},
+		{"test_a_leaders_written_reads_run_in_its_turn", test_a_leaders_written_reads_run_in_its_turn},
 		{"test_overlapping_checkpoints_cut_the_log_count_once", test_overlapping_checkpoints_cut_the_log_count_once},
 		{"test_only_a_passing_refusal_is_busy", test_only_a_passing_refusal_is_busy},
 		{"test_an_index_older_than_its_journal_refuses", test_an_index_older_than_its_journal_refuses},

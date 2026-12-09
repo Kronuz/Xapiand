@@ -210,16 +210,19 @@ or a second path naming a group already listed, is left out and printed.
 The shard's turn (`ShardEndpoint::turn`) orders the host's users of the index among themselves: strata lets a thread
 read the index outside a view (`find_key`, the buffers, the field table) only while no other thread writes it (x-pool
 D5), and lets one thread at a time hold its write lease. A replica's apply is no turn's: a replica that does not lead
-applies its leader's entries whenever they commit. So while the group is open, every host use of the index outside a
-view runs on the group's chore, the thread that applies, installs and checkpoints it: the engine's chores and the
-turn's reads go through `GroupChores` (`ShardEndpoint::index_chores`, `outside_view`), which run them there between
-the chore's items, and the turn's holder awaits them.
+applies its leader's entries whenever they commit. So while the group is open, each host use of the index outside a
+view has one owner for every moment it can be called: the engine's chores, which any replica runs, go through
+`GroupChores` (`ShardEndpoint::index_chores`) to the group's chore, the thread that applies, installs and
+checkpoints it, between its items, and the turn's holder awaits them; a write's own uses (its prepare and its
+written reads) run only at a replica that leads past its ready point, whose turn is the index's one writer once it
+caught up, so its holder runs them and they never wait behind the chore's applies and syncs (an `ack=none` write
+answers at its placement, D4). The chore's thread outlives the group: `cluster::Groups` goes after the pool.
 
 | Path | Thread | Held off by |
 |---|---|---|
 | a command's apply, an install, a checkpoint (its capture, `sync_and_commit`, `on_checkpoint`), the open's catch-up, the close's checkpoint | the group's chore | the chore: one item at a time, no lease held across a suspension |
-| the engine's chores (a read's refresh, a reclaim, a commit, a check, a transaction), `settle_merges`, `written_key`, `written_count` | the group's chore, awaited in the turn | the chore, between its items; the turn among the host's users |
-| prepare | the turn's holder | the turn and the ready point: a write prepares only at a leader past its ready point, whose applies are its own proposals, each awaited in the turn (`quorum`) or by the turn's next holder (`none`, `caught_up`) |
+| the engine's chores (a read's refresh, a reclaim, a commit, a check, a transaction), `settle_merges` | the group's chore, awaited in the turn | the chore, between its items; the turn among the host's users |
+| prepare and the written reads (`written_key`, `written_count`, a RESTORE slice's prepares) | the turn's holder | the turn and the ready point (`ensure_ready`): only at a leader past its ready point, whose applies are its own proposals, each awaited in the turn (`quorum`) or by the turn's next holder (`none`, `caught_up`); a replica that does not lead raises `NotLeader` before it reads |
 | the check-in at a turn's end; the catalog's commit, demotion and wake | the turn's holder; a catalog worker | strata's `chore_scope`: it takes the lease only when free, and an apply waits for it |
 | a merge | a work pool worker | nothing: it holds no lease (`off_owner_scope`); a refresh or a check-in publishes it |
 | the index's close, after the group's close | an index chore (`IndexChores`) | no pin: the group's chores were handed back at its close |

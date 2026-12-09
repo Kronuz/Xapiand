@@ -495,17 +495,6 @@ ShardEndpoint::index_chores() noexcept
 }
 
 
-template <typename T>
-task::task<T>
-ShardEndpoint::outside_view(task::task<T> t)
-{
-	if (group_chores_) {
-		co_return co_await group_chores_->within(std::move(t));
-	}
-	co_return co_await std::move(t);
-}
-
-
 void
 ShardEndpoint::group_chores_on()
 {
@@ -1226,7 +1215,8 @@ Shard::written_key(const std::string& term)
 {
 	co_await ready();
 	auto turn = co_await endpoint().take_turn(flags, cancel);
-	co_return co_await endpoint().outside_view(endpoint().engine().written_key(term));
+	co_await endpoint().ensure_ready();
+	co_return co_await endpoint().engine().written_key(term);
 }
 
 
@@ -1236,7 +1226,8 @@ Shard::written_load()
 	co_await ready();
 	auto turn = co_await endpoint().take_turn(flags, cancel);
 	auto& entry = endpoint();
-	co_return std::make_pair(co_await entry.outside_view(entry.engine().written_count()), entry.id_high_);
+	co_await entry.ensure_ready();
+	co_return std::make_pair(co_await entry.engine().written_count(), entry.id_high_);
 }
 
 
@@ -1245,11 +1236,12 @@ Shard::written_keys(const std::vector<std::string>& terms)
 {
 	co_await ready();
 	auto turn = co_await endpoint().take_turn(flags, cancel);
+	co_await endpoint().ensure_ready();
 	auto& eng = endpoint().engine();
 	std::vector<engine::docid> dids;
 	dids.reserve(terms.size());
 	for (const auto& term : terms) {
-		dids.push_back(co_await endpoint().outside_view(eng.written_key(term)));
+		dids.push_back(co_await eng.written_key(term));
 	}
 	co_return dids;
 }
@@ -1332,6 +1324,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 {
 	auto turn = co_await endpoint().take_turn(flags, cancel);
 	auto& entry = endpoint();
+	co_await entry.ensure_ready();   // the chores' prepares and written reads run only where the writes prepare
 	struct Batch {
 		Command command;                   // the writes' keys, and their bytes when `entry` is empty
 		std::vector<std::size_t> writes;   // their positions in `writes`, in the command's order
