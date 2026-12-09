@@ -60,11 +60,11 @@ membership copy); the group's own heap stays under own_heap's 1 KiB bound; footp
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261208-214904-241168 (passed); fails-without: skip-learners 261208-214906-169a84, retire-past-bound 261208-214908-bbf912, delete-past-bound 261208-214910-bd96c5 (killed, FAIL lines); split-ignores-cursor 261208-224045-304923, last-incarnation 261208-224051-8f1c8f, retired-gets-row 261208-224058-e348e7, ack-any-incarnation 261208-224104-d2b10a, remove-with-rows 261208-224109-eb77a5, removal-over-dropped 261208-224115-6b4ab3, create-long-path 261208-224121-9dd8b9, bounded-scan-overlay 261208-224127-526ece, leave-incarnation-zero 261208-224133-118f01 (fresh, pending) |
-| A3 | tests 261208-214904-241168 (passed); fails-without page-inclusive 261208-224138-62201e (fresh, pending) |
+| A2 | tests 261208-230924-558fcd (fresh, passed); fails-without: skip-learners 261208-214906-169a84, retire-past-bound 261208-214908-bbf912, delete-past-bound 261208-214910-bd96c5 (killed, FAIL lines); split-ignores-cursor 261208-224045-304923, last-incarnation 261208-224051-8f1c8f, retired-gets-row 261208-224058-e348e7, ack-any-incarnation 261208-224104-d2b10a, remove-with-rows 261208-224109-eb77a5, removal-over-dropped 261208-224115-6b4ab3, create-long-path 261208-224121-9dd8b9, bounded-scan-overlay 261208-224127-526ece, leave-incarnation-zero 261208-224133-118f01 (fresh, pending) |
+| A3 | tests 261208-230924-558fcd (fresh, passed); fails-without page-inclusive 261208-224138-62201e (fresh, killed) |
 | A4 | tests 261208-214840-f5fc95 (passed); fails-without, killed with FAIL lines: membership-newest 261208-214847-6e395e, membership-untracked 261208-214849-4b29f7, membership-not-captured 261208-214851-ee26f1, membership-no-seed 261208-214853-ebadfa, membership-fixed-seed 261208-214855-54de23, refound-old-membership 261208-214857-14a82f, refound-marker-bytes 261208-214900-6404f5, bundle-encode-unchecked 261208-214902-a5200b |
 | A5 | suite 261208-214936-612381 (passed); [ci] the push of strata:9b0735aa |
-| A6 | docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e (lead: rerun) |
+| A6 | docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e, rerun at the head 261208-221933-5102d4 |
 
 CI at strata:1b78b0e2 (run 47798441160): only linux-x86_64-gcc failed, one test,
 group_catalog_attach ("five groups opened while the first wrote: 5, 0 writes"). Not this branch:
@@ -118,3 +118,4 @@ retire 1.23 us per erase (49,932 in a 1 MiB command); the range read costs 0.17 
 - T2b: A4's cases live in voters_test (`membership` argument, and once each in its default run)
   and refound_test (`codec`, `membership`), since CMakeLists.txt is outside the set.
 - Session: run as a subagent of the lead, not a titled session of its own.
+- Lead (2026-12-08): the round-3 mutants refused with exit 125 (261208-214913 to -214934, slot moved) are superseded by their --fresh copies 261208-224045 to -224138, all killed with FAIL lines; A2/A3's 214904-241168 and its rerun 230212-ffe522 raced the slot and are superseded by 230924-558fcd (fresh). CI run 48238359815 at strata:9b0735aa is green after one rerun of linux-tsan (catalog_stress race: hunt row).
