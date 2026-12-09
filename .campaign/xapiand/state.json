@@ -10335,6 +10335,21 @@
       "closed": "file set fixed to msgpack's real layout; answered as msgpack-zone-decode msg-1",
       "id": "msg-789",
       "text": "msgpack-zone-decode: the file set (include/**, src/**, test/**, docs/**, bench/**) misses Kronuz/msgpack's layout: the code is at the root. Needed: msgpack_*.h, xchange/rapidjson.hpp, CMakeLists.txt, fuzz/**, benchmarks/**, README.md, CHANGELOG.md (plus test/**, docs/**). Recommend: campaign set msgpack-zone-decode files='msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,docs/**'. Until then I work in test/** and docs/** only."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:31:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:31:07",
+      "by": "campaign",
+      "closed": "done",
+      "id": "msg-791",
+      "settles": {
+        "todo": "13b88b81"
+      },
+      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
     }
   ],
   "pins": [
