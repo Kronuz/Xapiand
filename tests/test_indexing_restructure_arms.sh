@@ -22,7 +22,11 @@ for arm in "$@"; do
 		file=${rest%%:*}
 		sed -i.orig "${rest#*:}" "$file"
 		rm -f "$file.orig"
-		git diff --stat -- "$file"
+		if git diff --quiet -- "$file"; then
+			echo "FAIL: arm $name: the patch changed nothing in $file"
+			exit 1
+		fi
+		git diff -- "$file"
 	fi
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_indexing_restructure
