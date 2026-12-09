@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: working (round 2: F1's last view, F3, F4, F6, S8 built; iteration 5 next)
+State: waiting on jobs 261209-024102-44d184 (iteration 5, a probe at Xapiand:0f78b2892)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -122,7 +122,7 @@ Round 2 (2026-12-09, contributor parity-views, second session):
 
 ## Next
 
-1. Iteration 5 (probe, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it5): read it; fix what
+1. Iteration 5 (261209-024102-44d184, probe, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it5): read it; fix what
    fails; root-cause d5's refound with its kept node logs (suspect: a `drops_` entry consumed by an open after the
    re-create founded the path, so `drop_files` moved the new replica's files; check node1's log around the write).
 2. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*):
