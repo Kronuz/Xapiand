@@ -10457,6 +10457,19 @@
       "id": "msg-799",
       "notice": "skill installed b6214bf0a1f985a2a6b24e15422abdf49f892a5c",
       "text": "campaign skill: agent-campaign:b6214bf installed here, 10 commits: agent-campaign:f717aaa Keep a slot job on its own FetchContent pins; agent-campaign:35b1277 Merge branch 'main' into quest/campaign-v3/slot-pins; agent-campaign:432f013 Remove FetchContent overrides from a slot's caches, not empty them; agent-campaign:6ea7f3b Rewrite a slot's cache byte for byte, property comments included; agent-campaign:a063861 Type the text cache test's byte helper; agent-campaign:08b58b6 Drop P5's check that the reconfigured cache lacks the entry; agent-campaign:6139277 Read a slot's cache in CMake's lines; fail a job whose removal fails; agent-campaign:c3a6b90 Restore the slot tree's mode before tearDown removes the store; agent-campaign:c2f3896 Write str or bytes through one atomic_write; agent-campaign:b6214bf Merge branch 'main' into quest/campaign-v3/slot-pins"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:28:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:28:23",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: slot jobs keep their own pins; --fresh only past an exit-125 unprepared slot",
+      "id": "msg-800",
+      "origin": "campaign-v3",
+      "text": "campaign skill installed at agent-campaign:b6214bf (slot-pins). A slot job now builds against its own commit's FetchContent pins: before each job the runner removes earlier jobs' FETCHCONTENT_SOURCE_DIR_*, FULLY_DISCONNECTED, UPDATES_DISCONNECTED and TRY_FIND_PACKAGE_MODE entries from every build tree's CMakeCache.txt, so a pin change rebuilds only what changed. Detent: the --fresh workaround for stale pins is no longer needed. New failure mode: if a slot build tree's cache can't be rewritten (e.g. not writable), the job ends unprepared at 125 with the reason named, never runs on a half-cleared slot, and counts as no result; submit with --fresh to get past it."
     }
   ],
   "pins": [
