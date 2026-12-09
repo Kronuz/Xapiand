@@ -37056,7 +37056,35 @@
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-08T19:38:35",
+          "ci": {
+            "commit": "07c901e38dd2554313c1ce67df9e6a75511cbcfd",
+            "runs": [
+              48218559488
+            ]
+          },
+          "commit": "c9fde0e36c543eb8bf11862dd3ae4b006585909c",
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "07c901e38dd2554313c1ce67df9e6a75511cbcfd",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-191430-3a9529",
+              "level": "light",
+              "seconds": 1032.4,
+              "state": "done",
+              "what": "query-floor check build-test at 07c901e38dd2"
+            }
+          ],
+          "final": false,
+          "from": "370d782e104e7633f80c87dea2d66daf018744e9",
+          "reason": "A2 range-source change measured (7-24% less p50 time, 5 strict rounds), identity job 261208-190748-0a3188 and mutant 261208-190800-b62a87; May land early allows each change with its identity test",
+          "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
@@ -37065,7 +37093,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:21:36",
+      "updated": "2026-12-08T19:38:35",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
