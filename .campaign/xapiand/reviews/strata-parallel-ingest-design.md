@@ -80,3 +80,39 @@ Answers to the lead's questions, in short:
 - I did not verify the Lucene and Tantivy line citations, or Detent's actual executor and
   `buffer_share` settings.
 - Session: launched as a subagent of the lead, not its own titled session.
+
+## Re-check (Commit: strata:5e3e950d7529)
+
+Commit: strata:5e3e950d7529
+Verdict: APPROVE
+Date: 2026-12-09
+
+Scope: D1-D6 at the sections the revision names, plus whether the executor hook is additive for
+hosts. One text round (5e3e950d over 326f2c61), `docs/design/parallel-ingest.md` lines cited below.
+
+**Is the executor hook additive?** For behavior, yes: strata calls it through `executor&`, and
+the default forwards to `open()`. Detent defines no executor subclass. Hosts that do (Xapiand
+tests/test_pool.cc:365 `GatedExecutor`, and nine strata tests) override only `open()`. A virtual
+overload added to the base makes each of those hide it, which `-Woverloaded-virtual` reports.
+Xapiand's Clang build enables that flag (CMakeLists.txt:1425) without `-Werror`, so this is a
+warning, not a break; strata and Detent use neither flag. Probe job 261209-054114-1156c0 (script
+`.scratch/xapiand/review-strata-parallel-ingest-design/overload_probe.sh`) compiles the model
+under each flag set. It was queued behind an exclusive hold when I wrote this. Its expected
+result is a warning only under `-Woverloaded-virtual` and an error only with `-Werror`; if it
+shows anything else, R1 needs another look.
+
+### Re-check findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| D1 | no | defect | Closed. All 17 rows match what `commit_files`, `figures_now`, `edit_now`, `state_now` and the durable step read or write (index_commit.hh:10, :34-43, :47-70, :76-99, :119-120, :129-177, :186-240). The other `entry_of` inputs are immutable after the build: `values_generation` is set only at open (index_open.hh:439). Deleted bits use the view's share (index_publish.hh:65-72), a frozen segment's sealed bits are its bits after the deferred deletes tagged at or below `e_P`, and `deleted_since_` entries carry their freeze tag. That takes exactly the deletes the serial commit at P_b holds. A rollover writes from the sealed form, and the durable step resets only what the seal took. A failed bare complete puts the taken lists back. `post_seal_writes`, `crash_after_sealed_edit` and one mutant per field are in the proof plan. | the seal table, :229-261; rule 5, :212-216 | Done; `post_seal_writes`, `crash_after_sealed_edit` and the per-field mutants prove it. |
+| D2 | no | defect | Closed. A delete naming an uninstalled frozen buffer goes onto that buffer's deferred list, tagged, and applies at its install before the superseding buffer installs (rule 3). That replaces the fence at index_flush.hh:99. Rule 7's premise checks out: today `publish_point` publishes only with every buffer empty (index_publish.hh:58). Publishing the seal's cut with its sealed bits keeps exactly one copy visible. `supersede_frozen` covers all four triggers, and the mutants cover both the apply-at-freeze and the drop variants. | rule 1, :166-183; rule 7, :220-227; lifecycle, :343-349 | Done; `supersede_frozen` and its mutants prove it. |
+| D3 | no | defect | Closed. Stall at frozen plus active at or above 2L before an apply, L under pressure. In byte-driven ingest F1 builds while F2 fills, and JC waits only at F1 + F2 = 2L. The bound is 2L + T per index. The node overshoot is stated as (G + W) x 0.26 x (L + T), against G x 0.26 x (L + T) today. | rule 4, :191-211 | Done; A4's bound test by value proves it. |
+| D4 | no | gap | Closed. Builds get their own group per index through `open(work_kind::flush)`, run flush class without `rate`, and the cap table is redone with the lane (C-wiki is about 38k with JC's claims, C-logs is JC-bound at 85k). JC never calls `WorkGroup::wait`. It claims queued builds by CAS and runs them, or returns `step::build_wait`, parks, and is kicked by the finishing build under `mu_`, with the count re-read before parking, so no wakeup is lost. Synchronous callers wait on the build word and never reach `block_guard`. | "Build jobs and waits", :263-315; perf note | Done; A4/A5 prove it. |
+| D5 | no | gap | Closed. Seven items: executor use, memory, commit and checkpoint latency, bare `refresh`/`commit`, ENOSPC at the install, searchers seeing the cut, close and fence. They cover what I raised. The lead sends the list to Detent before phase 2. | "What a host can observe", :430-452 | Done; the lead sends the list to Detent before phase 2. |
+| D6 | no | gap | Closed. The partial files are removed durably before the build reports failed (or the replica fences). Under ENOSPC the install's chore item stalls, `resume()` re-queues the build with its freeze-time id, the later buffers install after it so `segs_` stays in id order, and a pending seal waits behind the stall. The never-reused rule is restated by its reason: no live file of that name. Any other error fences. | "A failed build", :317-339; lifecycle row "failed" | Done; the A3 ENOSPC case proves it. |
+| R1 | no | nit | `open(work_kind)` as an overload of a pure virtual `open()` triggers `-Woverloaded-virtual` in every host executor that overrides only `open()` (Xapiand's `GatedExecutor`, strata's test executors). | executor.hh:41-46; Xapiand CMakeLists.txt:1425, tests/test_pool.cc:365; probe 261209-054114-1156c0 | A distinct name (`open_for(work_kind)`), or `using executor::open;` in each subclass. |
+| R2 | no | nit | A bare `refresh()`/`commit()` waiting on the build word with `std::atomic::wait` blocks the caller's thread without going through `block_guard`, so Xapiand's guard never counts it. The wait is bounded by one running build's remainder, which is less CPU time on that thread than today's inline flush, but it is a blocking wait the guard cannot see. | design :307-310, :441-442 | Say so in item 4, or call the host's guard before the word wait. |
+| R3 | no | nit | Under ENOSPC a group's checkpoint now waits behind the stalled install until `resume()`. Today the same failure inside `sync_and_commit` fences the checkpoint (group.hh:1213-1216, :1246-1248). This is a better behavior, but it is a change. | design :323-331 | Name it in item 5 for Detent. |
+
+Not run: the probe's result, which was still queued when I wrote this (see above). No other jobs: the revision is text.

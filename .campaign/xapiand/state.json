@@ -46496,7 +46496,28 @@
       "updated": "2026-11-20T05:27:06"
     },
     "strata-parallel-ingest": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-09T05:47:00",
+          "base": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
+          "blobs": {
+            "docs/design/parallel-ingest.md": "100644:197950faec79928994fb3b47c8102fc6bbf83cfd",
+            "docs/perf/parallel-ingest.md": "100644:920f712a470033e3a5a0e64414e2bcf94e09e30e"
+          },
+          "by": "review",
+          "commit": "5e3e950d7529eaee14a39622300916dc5263fd9f",
+          "criteria": "8ec445fb2dc38c61",
+          "diffs": {
+            "docs/design/parallel-ingest.md": "be7da12496433916",
+            "docs/perf/parallel-ingest.md": "ad008f92341cd3d4"
+          },
+          "findings": {},
+          "note": "",
+          "review": "38dac3a72062d506f9e4294689956d993a88eca4",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
       "branch": "quest/xapiand/strata-parallel-ingest",
@@ -46545,7 +46566,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-09T04:57:52",
+      "updated": "2026-12-09T05:47:00",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {
