@@ -10021,6 +10021,18 @@
       "id": "msg-768",
       "notice": "skill landed 82787eadac218006dc378317f20b475c4f5595c3",
       "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:e8b2ff7 Record a landing on a release branch or tag; agent-campaign:f725aef Give each release test its own file set; agent-campaign:82787ea Lint the release test"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T23:34:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T23:34:54",
+      "by": "lead",
+      "closed": "recorded as a cluster quest row (pool.cc and shard.cc are cluster's files): every open group's commit goes through commit_group, with a crash test; the review checks it",
+      "id": "msg-769",
+      "text": "Finding from detent's strata-close-flush re-review (N1, file:line only, not probed): Xapiand's pool reaches strata's catalog commit hook with a bare engine commit (pool.cc:725-727 -> commit_blocking -> do_commit, even for a group; shard.cc:398-426). The D197 catalog row has no journal flush there, and commit_at then takes manifest().applied_index as flushed (strata group.hh:1293), so the group's next checkpoint or close at that head flushes nothing and does not repair it. Detent hosts don't reach it; it is the hunt row 'strata catalog's commit hook' (after Detent's release, by the owner's ruling). Full text: Detent .campaign/detent/reviews/strata-close-flush-both-devices-correctness.md, row N1. Your other path (shard.cc:484, commit_group) is the ordered one."
     }
   ],
   "pins": [
