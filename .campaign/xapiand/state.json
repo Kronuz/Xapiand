@@ -9864,6 +9864,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-758"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T19:43:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T19:43:26",
+      "by": "campaign",
+      "closed": "query-floor's A2 landed early; parked until cluster for A1",
+      "id": "msg-759",
+      "settles": {
+        "todo": "242ec2bd"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor (its journal waits on jobs 261208-190748-0a3188 and 261208-190800-b62a87, which passed 11 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
