@@ -1991,7 +1991,10 @@ def test_ready_term(binary: str, root: Path) -> None:
         check(until(lambda: lead_moved(0), 5.0, 0.1), "the first leader logs its ready point")
         back: tuple[str, int] | None = None
         # Each round stops the leader and writes at the others; by the third, some node leads again (two of three
-        # can elect, never the stopped one).
+        # can elect, never the stopped one). A POST whose issued id exists retries with the next one, up to
+        # CONFLICT_RETRIES (10, src/database/handler.cc) times: the writes while a node is away pass that, so a
+        # returning leader that skipped its ready point runs out of retries (a 409) instead of skipping ahead.
+        away_writes = 15
         for rnd in range(3):
             if not leaders:
                 break
@@ -1999,10 +2002,10 @@ def test_ready_term(binary: str, root: Path) -> None:
             held = by_name[name]
             held.process.send_signal(signal.SIGSTOP)
             try:
-                landed = write([p for p in nodes if p is not held], 60.0)
+                landed = write([p for p in nodes if p is not held], 60.0, away_writes)
             finally:
                 held.process.send_signal(signal.SIGCONT)
-            check(landed, f"round {rnd}: {name} stopped, three writes land ({answers[-6:]})")
+            check(landed, f"round {rnd}: {name} stopped, {away_writes} writes land ({answers[-6:]})")
             if not landed or not check(
                 until(lambda t=term: lead_moved(t), 5.0, 0.1), f"round {rnd}: the lead left {name}"
             ):
