@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: blocked on lead: the docs E2E rows' number_of_replicas ruling (Blocked on, 75); waiting on jobs 261209-011103-9e993c 261209-011105-2f6aa5 (round 75 fails-without at Xapiand:f44466cea, code 318501f2d). The final chain waits for the ruling's head.
+State: ready for review (round 75 at code Xapiand:ba63efd53: the replicas clamp, S7's mutant at the head). The final chain waits for the lead's merge of cluster--parity-views (msg: lead, round 75).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -38,6 +38,25 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Held: the final chain (stale A5, A7-A11, A13-A14 and the A2/A3/A6/A12/A15 tests in slot xapiand-cluster-r72,
   then the gates) waits for the Blocked on (75) ruling: option (a) changes shard_map.cc, so a chain now would run
   stale code.
+- Lead ruled (75) option (a) (quest file, master Xapiand:e1bd561e4; merged at Xapiand:8c020ab62). Built
+  Xapiand:5cf8889c2: `ShardMap::place` with no record and rf above the directory's nodes creates at rf = nodes
+  (shard_map.cc:646-656) and wraps `done` so the Placement carries `clamped` ("number_of_replicas: index X asks N
+  copies; M placed, one on each of the cluster's nodes"); manager.cc logs it as a warning. `Placement::Outcome::
+  refused` goes (nothing else produced it) with manager.cc's 400 case. Docs: join-leave.md's row, shard-groups.md.
+  Tests: cluster_server_placed (record rf 3, 2 shards x 3 members, the note) and cluster_process_placement's
+  4-copies row (2xx, every shard on all 3 nodes, node1's log line). Mutant rf-unclamped (the record keeps rf 4).
+- Iteration (quiet light, worktree build/): cluster_server_placed and cluster_process_placement pass; the docs e2e
+  layer (`harness/run_all.sh e2e`) GREEN (was 27 failures in CI); async_check --strict and --owed 0 unclassified.
+  Probe rf-unclamped: FAIL test_cluster_node.cc:1232 `CHECK(record->rf == 3u)` ("record rf 4").
+- 261209-011105-2f6aa5 (ready-point-once at Xapiand:f44466cea) failed as required (cluster_process_ready_term
+  Failed, exit 8). 261209-011103-9e993c (S7 mutant) exited 126 at the mutant's build: its node.cc edit inserted
+  `m.retired = removed;` in Node's constructor, where the load moved at 3e16516ae and no Options exist. Fixed
+  Xapiand:ba63efd53 (set beside `m.admission`; a failed mutant build prints its errors). Probe at the head:
+  "FAIL: node1 keeps node3 linked: node3's identity gets a hello (closed after 0 bytes)", exit 8.
+- Lead (75): the correctness review's F1-F3 go to task cluster--parity-views (search_views.*, http_relay.*,
+  index_delete.*, pool.*, shard.cc, handler.*, src/cluster/search*, fan_out.h, test_cluster_parity*, the
+  distributed-search and index-delete docs): this round touched none. No final chain until the lead merges it.
+- Jobs at Xapiand:ba63efd53 (Doing 75 end): mutants only; the tests run in the final chain.
 
 2026-12-09 (74, contributor 73: the commit row, lead ruling option 1, quest Xapiand:1a116d6f9).
 - Merged master (Xapiand:8c5d81ec5). Round 73's chain (Evidence, Doing 73) runs at Xapiand:4b5545ed5; its ids stay
@@ -3095,7 +3114,8 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- (75) The docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index
+- Answered 2026-12-09 (lead, master Xapiand:e1bd561e4): option (a), built at Xapiand:5cf8889c2 (Doing 75).
+- Was (75): the docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index
   asks more copies than the cluster has nodes. The docs' own examples ask `number_of_replicas` 1 and 2 on one node;
   create-api.md promises "accepted and stored, but has no effect on a single node"; v0.4.0 clamped (D196 parity).
   Options:
