@@ -400,11 +400,15 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	co_await at("intent");
 	bool found = false;
 	if (coordinator) {
+		std::exception_ptr refused;
 		try {
 			found = co_await drop_elsewhere(intent.path);
 		} catch (...) {
+			refused = std::current_exception();
+		}
+		if (refused) {
 			co_await in_chore(pool, [&] { remove_intent(intent.file); });   // nothing here was dropped yet
-			throw;
+			std::rethrow_exception(refused);
 		}
 	}
 	bool dropping = found;
