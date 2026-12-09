@@ -62,6 +62,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 FAILURES: list[str] = []
@@ -2419,6 +2420,173 @@ def measure_schema_commit(binary: str, root: Path, rounds: int = 40) -> None:
             p.stop()
 
 
+def landed(call: Callable[[], tuple[int, str, str]], seconds: float = 15.0) -> tuple[int, str]:
+    """Calls `call` (status, Retry-After, body) until it answers 2xx, sleeping each 503's Retry-After (a group still
+    electing, R-P1); the last status and body."""
+    got = (0, "")
+
+    def done() -> bool:
+        nonlocal got
+        status, retry, body = call()
+        got = (status, body)
+        if status == 503 and retry:
+            time.sleep(float(retry))
+        return 200 <= status < 300
+
+    until(done, seconds, 0.0)
+    return got
+
+
+def reads_value(p: Process, path: str, field: str, value: object, seconds: float = 10.0) -> tuple[bool, str]:
+    """Whether `p` answers GET `path` 200 with `field` equal to `value` within `seconds`; the last answer."""
+    got = (0, "")
+
+    def read() -> bool:
+        nonlocal got
+        try:
+            got = http_get(p.http, path, timeout=10.0)
+        except TimeoutError:
+            got = (0, "timeout")
+            return False
+        if got[0] != 200:
+            return False
+        try:
+            return json.loads(got[1]).get(field) == value
+        except ValueError:
+            return False
+
+    ok = until(read, seconds, 0.25)
+    return ok, f"{got[0]}: {got[1][:160]}"
+
+
+def post_location(port: int, path: str, body: str, out: list[str]) -> tuple[int, str, str]:
+    """POSTs as http_post, keeping the Location in `out[0]`: the status, the Retry-After and the body (for landed)."""
+    status, retry, location, answer = http_post(port, path, body)
+    out[:] = [location]
+    return status, retry, answer
+
+
+def search_counts(port: int, index: str, expected: int, out: list[object]) -> bool:
+    """Whether a search of `index` at `port` counts `expected` documents; `out[0]` is what it answered."""
+    status, _, _, body = http_post(port, f"/{index}/:search?volatile", '{"_query": "*", "_limit": 0}')
+    try:
+        out[:] = [json.loads(body).get("total") if status == 200 else status]
+    except ValueError:
+        out[:] = [body[:120]]
+    return out[0] == expected
+
+
+def multishard_index(nodes: list[Process], cluster: bytes, index: str, settings: str | None, copies: int) -> None:
+    """test_multishard's rows for one index: created at node1 (by its first write when `settings` is None)."""
+    first = nodes[0]
+    if settings is None:
+        status, body = landed(partial(http_put, first.http, f"/{index}/d0", '{"x": 0}'))
+    else:
+        status, body = landed(partial(http_put, first.http, f"/{index}/", f'{{"_settings":{settings}}}'))
+    check(200 <= status < 300, f"{index}: the create at node1 lands ({status} {body[:200]})")
+    markers: dict[str, dict[str, Marker]] = {}
+
+    def placed() -> bool:
+        markers.clear()
+        markers.update(shard_markers(nodes, index))
+        return placed_as(markers, 5, copies, cluster) == ""
+
+    check(
+        until(placed, 15.0, 0.25),
+        f"{index}: 5 shards, each a root group on {copies} node(s): {placed_as(markers, 5, copies, cluster)}",
+    )
+    for p in nodes:
+        lacks = sorted(shard for shard, held in markers.items() if p.name not in held)
+        check(bool(lacks), f"{index}: {p.name} holds no replica of some shard ({lacks})")
+
+    # Writes by id from every node: 30 keyword ids fill the 5 shards (a shard missing one has odds 5e-3).
+    docs = 30
+    for k in range(docs):
+        p = nodes[k % 3]
+        status, body = landed(partial(http_put, p.http, f"/{index}/d{k}", f'{{"x": {k}}}'))
+        check(200 <= status < 300, f"{index}: PUT d{k} at {p.name} lands ({status} {body[:200]})")
+    posted: list[tuple[str, int]] = []
+    for i, p in enumerate(nodes):
+        location: list[str] = [""]
+        status, body = landed(partial(post_location, p.http, f"/{index}/", f'{{"x": {100 + i}}}', location))
+        check(
+            status == 201 and bool(location[0]),
+            f"{index}: POST at {p.name} answers 201 with a Location ({status} {location[0]} {body[:200]})",
+        )
+        if location[0]:
+            posted.append((location[0], 100 + i))
+    status, body = landed(partial(http_put, nodes[2].http, f"/{index}/d1", '{"y": 1}', method="UPDATE"))
+    check(200 <= status < 300, f"{index}: UPDATE d1 at node3 lands ({status} {body[:200]})")
+    status, body = landed(partial(http_put, nodes[1].http, f"/{index}/d2", "", method="DELETE"))
+    check(200 <= status < 300, f"{index}: DELETE d2 at node2 lands ({status} {body[:200]})")
+    restored = [{"_id": f"r{k}", "x": 200 + k} for k in range(10)] + [{"x": 300}, {"x": 301}]
+    status, body = landed(partial(http_put, first.http, f"/{index}/", json.dumps(restored), method="RESTORE"))
+    answer = json.loads(body) if status == 200 else {}
+    items = answer.get("items") if isinstance(answer, dict) else None
+    check(
+        status == 200
+        and isinstance(items, list)
+        and len(items) == len(restored)
+        and answer.get("total") == len(restored),
+        f"{index}: RESTORE of {len(restored)} at node1 answers 200 with an item each ({status} {body[:300]})",
+    )
+
+    for p in nodes:
+        misses = []
+        wanted = [(f"/{index}/d{k}", k) for k in range(docs) if k != 2]
+        wanted += posted + [(f"/{index}/r{k}", 200 + k) for k in range(10)]
+        for path, x in wanted:
+            ok, said = reads_value(p, path, "x", x)
+            if not ok:
+                misses.append(f"{path} {said}")
+        check(not misses, f"{index}: {p.name} reads every document back by id ({len(misses)} missed: {misses[:3]})")
+        ok, said = reads_value(p, f"/{index}/d1", "y", 1)
+        check(ok, f"{index}: {p.name} reads d1's update ({said})")
+        status, body = http_get(p.http, f"/{index}/d2")
+        check(status == 404, f"{index}: {p.name} answers d2 404 after its delete ({status} {body[:120]})")
+
+    expected = docs - 1 + len(posted) + len(restored)
+    for p in nodes:
+        total: list[object] = [None]
+        check(
+            until(partial(search_counts, p.http, index, expected, total), 15.0, 0.5),
+            f"{index}: a search at {p.name} counts {expected} documents ({total[0]})",
+        )
+
+
+def test_multishard(binary: str, root: Path) -> None:
+    """R-P1 (B38 steps 2-3): a 5-shard index on 3 nodes, every node lacking some shard. Each node writes documents
+    by id (PUT), new ones (POST), an update, a delete and a RESTORE batch, each going to its document's shard's
+    leader; every node reads every document back by id, and a search from each counts them once. Two placements:
+    the implicit default (5 shards, one copy each) and 5 shards at 1 replica."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else b""
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+        multishard_index(nodes, cluster, "ms_default", None, 1)
+        multishard_index(nodes, cluster, "ms_copies", '{"number_of_shards":5,"number_of_replicas":1}', 2)
+    finally:
+        for p in nodes:
+            p.stop()
+
+
 def test_placement(binary: str, root: Path) -> None:
     """The create's coordinator: an index is one root record with its settings' shards and copies, each shard a
     root group founded on its voters; concurrent creates and one whose founder is down record it once."""
@@ -2557,6 +2725,7 @@ def main() -> int:
         "root_layout": test_root_layout,
         "placement": test_placement,
         "routing": test_routing,
+        "multishard": test_multishard,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,

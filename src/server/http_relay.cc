@@ -22,10 +22,12 @@
 
 #include "server/http_relay.h"
 
+#include <charconv>     // for std::from_chars
 #include <cstdint>      // for std::uint16_t, std::uint64_t
 #include <exception>    // for std::exception_ptr, std::current_exception
 #include <memory>       // for std::shared_ptr
 #include <optional>     // for std::optional
+#include <string>       // for std::to_string
 #include <string_view>  // for std::string_view
 #include <utility>      // for std::move
 
@@ -33,6 +35,9 @@
 #include "engine/host_asio.h"      // for engine::AsioHost
 
 namespace {
+
+// The group a relayed request was routed to, a header only the relay sets.
+constexpr std::string_view GROUP_HEADER = "X-Xapiand-Group";
 
 // The marker a relayed request carries in its user data, which nothing else in Xapiand sets.
 const std::shared_ptr<void>&
@@ -68,6 +73,19 @@ bool
 relayed(const http::Request& request) noexcept
 {
 	return request.user_data == relay_marker();
+}
+
+
+std::uint64_t
+relayed_group(const http::Request& request) noexcept
+{
+	if (!relayed(request)) {
+		return 0;   // the header is trusted only as the relay set it
+	}
+	const auto value = request.header(GROUP_HEADER);
+	std::uint64_t group = 0;
+	std::from_chars(value.data(), value.data() + value.size(), group);
+	return group;
 }
 
 
@@ -110,6 +128,9 @@ HttpRelay::serve(cluster::rpc::Relayed request, std::string body)
 	}
 	if (!body.empty()) {
 		hreq.headers.emplace_back("Content-Length", std::to_string(body.size()));
+	}
+	if (request.group != 0) {
+		hreq.headers.emplace_back(GROUP_HEADER, std::to_string(request.group));
 	}
 	hreq.body = std::move(body);
 	hreq.user_data = relay_marker();

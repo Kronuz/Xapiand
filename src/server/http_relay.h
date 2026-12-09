@@ -30,6 +30,7 @@
 
 #include <atomic>   // for std::atomic
 #include <cstddef>  // for std::size_t
+#include <cstdint>  // for std::uint64_t
 #include <string>   // for std::string
 #include <vector>   // for std::vector
 
@@ -40,6 +41,10 @@
 
 // Whether `request` was relayed from another node (or from this one through its router).
 bool relayed(const http::Request& request) noexcept;
+
+// The group a relayed request was routed to (its sender's shard choice, docs/mechanisms/shard-groups.md, "Write
+// routing"); 0 for any other request.
+std::uint64_t relayed_group(const http::Request& request) noexcept;
 
 class HttpRelay final : public cluster::LocalWrites {
 public:

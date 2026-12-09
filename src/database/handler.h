@@ -84,6 +84,9 @@ engine::docid to_docid(std::string_view document_id);
 // Whether a document id is given: a missing or null id, an empty string or false is none; a number is one, 0 included.
 bool has_document_id(const MsgPack& document_id);
 
+// The id an object names: its `_id`, or the `_value` of an `_id` map; undefined when it names none.
+MsgPack document_id_of(const MsgPack& body);
+
 // The key of a new document whose numeric id the shard issues: a numeric key always has a value after its 'N'.
 inline constexpr std::string_view NEW_NUMERIC_KEY = "N";
 
@@ -171,6 +174,15 @@ public:
 	// Reads of a key in a shard that by-id lookups made, one per key and shard (tests count them).
 	static inline std::atomic<std::uint64_t> key_reads{0};
 
+	// The shard the router chose for the request's document (docs/mechanisms/shard-groups.md, "Write routing"), set
+	// by the views of an index the root records: an id lives in its id's shard, a miss there is a miss, and a new
+	// document goes to this one. None: no record, every shard is this node's and a miss reads the others.
+	std::optional<size_t> routed_shard;
+
+	// Schema::index's `seq` for a document: it mints a new id in shard seq % n (0: the least used), so a routed
+	// document's goes to its routed shard.
+	size_t mint_seq(size_t seq) const { return routed_shard ? *routed_shard + endpoints.size() : seq; }
+
 private:
 #ifdef XAPIAND_LUA
 	static std::mutex documents_mtx;
@@ -191,12 +203,12 @@ private:
 	// index_uploaded() of a blob streamed through the shard's group: the document is the upload's final entry.
 	task::task<DocumentInfo> index_uploaded_through_group(const MsgPack& document_id, engine::rev document_ver, const ct_type_t& ct_type, const UploadedBlob& blob, bool commit);
 
-	// The docid holding the term, read in the shard its id routes to (id_shard) and, on a miss, in the others, from
-	// the published views or (written) as the writes left them.
+	// The docid holding the term, read in the shard its id routes to (id_shard) and, on a miss with no routed_shard,
+	// in the others, from the published views or (written) as the writes left them.
 	task::task<engine::docid> find_docid_term(const std::string& term, bool written);
 
 	// The active shard with the fewest documents as the writes left them, where a new numeric id goes, and the largest
-	// of the shards' id counters, which the new id goes above.
+	// of the shards' id counters, which the new id goes above; the routed_shard, if any, with no floor.
 	task::task<std::pair<size_t, std::uint64_t>> least_used_shard();
 
 	// Pins the indexes [begin, end) of the endpoints and searches them: one batch of a wide search.
@@ -512,6 +524,9 @@ public:
 
 	DocIndexer(const DocIndexer&) = delete;
 	DocIndexer& operator=(const DocIndexer&) = delete;
+
+	// DatabaseHandler::routed_shard for its writes.
+	void route(std::optional<size_t> shard) { db_handler.routed_shard = shard; }
 
 	// Takes the objects of a batch in order (an array is the objects it holds): skips the first `offset`
 	// of the stream, stops after `limit`, prepares and applies the rest, and records a result for each.

@@ -221,13 +221,27 @@ With no record (a new index, or the root unanswered) the node's own settings res
 coordinator records them; if another node recorded it first, its record answers. A cluster of one keeps its
 port closed, so `Server::shards` answers none and it resolves from its own metadata as a single server does.
 
-Only a single-shard index routes. A multi-shard index's document shard is the bucket of its key, which the
-schema's `_id` type serializes; the schema is the root's record (R-P2b,
-docs/design/shard-group-host/schema-record.md), and routing a multi-shard write by it is owed (P3), so such a write
-at a node without the shard keeps R-P1's 503. A schema change routes to no shard: it replaces the record's
-attributes at the root's leader, from any node.
+A document request routes by its document's shard (`document_shard`, src/server/search_views.cc), chosen where it
+is received, and the serving node reads and writes that shard only (`DatabaseHandler::routed_shard`):
 
-Test: `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
+| Request | Shard, chosen at the receiving node | Served by | The serving node reads |
+|---|---|---|---|
+| PUT, PATCH/UPDATE/UPSERT, DELETE, GET, HEAD of `/i/id` | the id's bucket's, `id_shard(term, n)`: the record's schema serializes the id (R-P2b); a `&docid`'s, `(docid - 1) % n` | the shard's leader; a read at any holder | the key in that shard only: a miss there is a miss |
+| POST `/i/` (no id) | the shard this node is the lone voter of, else the next in turn | the shard's leader, which finds it by the relay's group | nothing: the new id is minted (or issued) in that shard |
+| RESTORE `/i/` | each object's, as above; new ones in turn | one relayed RESTORE per shard and batch (a MessagePack array), which commits there; counts summed, items in input order | the keys in that shard only |
+| a shard path `/i.__k/...` | the named shard | here, not routed | that shard |
+| a streamed blob (D12) | | here, not routed | as on a single node |
+
+So the miss scan (`find_docid_term` on a miss, DocIndexer's second placement pass) and `least_used_shard` never
+open a shard placed on other nodes: every write places a document in its id's shard, and a new document's shard is
+the router's. With no record (a cluster of one, a node-local index) none of this runs and a single node's paths are
+unchanged. A relayed request carries its group (`X-Xapiand-Group`, set only by `HttpRelay`), which a new document's
+shard is. A schema change routes to no shard: it replaces the record's attributes at the root's leader, from any
+node.
+
+Tests: `cluster_process_multishard`, two 5-shard indexes on 3 nodes (one copy, and two), every node lacking some
+shard: PUTs, POSTs, an update, a delete and a RESTORE from every node, each read back by id at every node and counted
+once by a search. `cluster_process_routing` (tests/cluster/test_cluster_process.py), four nodes and a single-shard index
 on three: a write at the fourth lands and reads back from every node; with the first voter's host stopped, a
 write at the fourth answers 503 with Retry-After until the group elects, then lands. A fifth node that joins
 after the create writes a document and reads it and an earlier one back, holding no replica.

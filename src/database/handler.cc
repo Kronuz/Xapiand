@@ -283,8 +283,7 @@ inject_data(Data& data, const MsgPack& obj)
 }
 
 
-// The id an object names: its `_id`, or the `_value` of an `_id` map; undefined when it names none.
-static MsgPack
+MsgPack
 document_id_of(const MsgPack& body)
 {
 	auto f_it = body.find(ID_FIELD_NAME);
@@ -481,7 +480,7 @@ DatabaseHandler::prepare(const MsgPack& document_id, engine::rev document_ver, c
 	for (int t = SCHEMA_RETRIES; t >= 0; --t) {
 		schema = co_await get_schema(&obj);
 		L_INDEX("Prepare {}: {} using schema {}", repr(document_id.to_string()), obj.to_string(), schema->to_string());
-		prepared = co_await schema->index(obj, document_id, *this, data, seq);
+		prepared = co_await schema->index(obj, document_id, *this, data, mint_seq(seq));
 		if (co_await update_schema()) {
 			break;
 		}
@@ -1947,7 +1946,8 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 	// Every placement routes by id_shard, so the document is read there first: a hit is one read. Only a document
 	// written under an earlier rule, or straight to a shard, sits elsewhere, so a miss reads the other shards in order.
 	const size_t routed = id_shard(term, n_shards);
-	for (size_t i = 0; i < n_shards; ++i) {
+	const size_t read = routed_shard ? 1 : n_shards;   // a routed index places every id in its shard
+	for (size_t i = 0; i < read; ++i) {
 		const size_t shard_num = i == 0 ? routed : i <= routed ? i - 1 : i;
 		lock_shard lk_shard(endpoints[shard_num], flags, turn_token());
 		co_await lk_shard.pin();
@@ -2053,6 +2053,9 @@ DatabaseHandler::delete_document_term(const std::string& term, engine::rev docum
 task::task<std::pair<size_t, std::uint64_t>>
 DatabaseHandler::least_used_shard()
 {
+	if (routed_shard) {
+		co_return std::make_pair(*routed_shard, std::uint64_t{0});   // its own counter suffices: buckets are per shard
+	}
 	size_t shard_num = 0;
 	std::uint64_t id_high = 0;
 	auto min_doccount = std::numeric_limits<engine::doccount>::max();
@@ -2830,7 +2833,7 @@ prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::si
 	take_op_type(body);
 	Data data;
 	inject_data(data, body);
-	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, seq));
+	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, placement.mint_seq(seq)));
 	finish_prepared(prepared, data, UNKNOWN_REVISION);
 	return prepared;
 }
@@ -2857,6 +2860,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// chores, one child per shard and at most `children` at once; the prepares take the pool's other workers but its
 	// reserve, which flushes never take. With no reactor (the CLI) every write takes the serial path.
 	DatabaseHandler placement(endpoints, flags);
+	placement.routed_shard = db_handler.routed_shard;
 	auto* host = dynamic_cast<engine::AsioHost*>(engine::Host::current());
 	const bool parallel = host != nullptr && &chores != &engine::inline_chores() && !seams.serial.load(std::memory_order_relaxed);
 	const std::size_t n_shards = endpoints.size();
@@ -3047,8 +3051,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		if (n_shards > 1) {
 			std::exception_ptr unavailable;
 			bool missing = false;   // the lookup met a missing index: the rest are placed afresh, as the serial path
-			// Each shard is asked first for the ids routed to it, then, in a second pass, for the ids not found yet.
-			for (std::size_t step = 0; step < 2 * n_shards && !missing; ++step) {
+			// Each shard is asked first for the ids routed to it, then, in a second pass, for the ids not found yet; a
+			// routed index (held) places every id in its shard, so it has no second pass.
+			const std::size_t passes = db_handler.routed_shard ? 1 : 2;
+			for (std::size_t step = 0; step < passes * n_shards && !missing; ++step) {
 				const std::size_t shard = step % n_shards;
 				const bool routed = step < n_shards;
 				std::vector<std::string> ask;
