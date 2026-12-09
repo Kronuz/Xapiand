@@ -177,3 +177,92 @@ code.
 | S1 | no | defect | Fixed at d4cc5cb14: every member refuses a retired node, including one that restarted after the retirement and one restarted alone. It closes once a62bb3 and the two mutants pass at d4cc5cb14. | 261208-000350-8be45b; `node.cc:79-84`; `membership_node.cc:773-781` | Done |
 | S7 | yes | defect | The saved `removed` list is trusted as if the root had written it, and the node serves it on. `load_removed` accepts a flipped digit (`identity.cc:124-130`, `stoull`, no checksum). `Membership` seeds `retired_` from the file (`membership_node.cc:100`) and answers every `directory` fetch with that set (`:177`), not with the root's list. If a byte flip in the root leader's file turns into the id of a live member, every node that fetches from the leader removes that member from its pins (`:773-779`). Their `directory_` already holds the member, so `route()` never admits it again (`:760-762`), and the member stays cut off from all of them until its member entry changes. The flipped node itself re-admits the member at its first apply, which hides the fault locally. A non-digit flip stops the start with the bare message "stoull". | Code reading at d4cc5cb14 (not run): `identity.cc:124-130`, `membership_node.cc:100,177,760-779` | Serve the root's retired list only: the leader's `root_->retired()`, and a follower's last applied `answer.retired`. Use the saved file only for this node's own pins. Parse it with `from_chars` per whole line and add a checksum line (like delete intents' seal), so a damaged file is refused naming it, or ignored in favor of the next directory. Test: start the root leader with `removed` naming a live member, and check that every other member keeps that member linked and serving; a mutant serving the saved set fails it. Also check that a line like `3x` or a bad checksum is refused naming `removed` |
 | S2 | yes | gap | Unchanged: no certificate renewal (M8). This is the owner's call: implement it, or record a decision moving M8 to a named quest or gate. | as above | as above |
+
+## Re-check (Commit: Xapiand:6e354b056)
+
+Commit: Xapiand:6e354b056
+Date: 2026-12-09
+
+Scope: S7 and S2 only, plus a scan of `git diff d4cc5cb14..6e354b056 -- src/cluster src/server` for
+new security surface: the shard RPC's `stats` and `search_partial`, the routing relays, and the
+replicas clamp. Nothing beyond that. No new probe was needed; the evidence is existing jobs and
+code reading.
+
+### Evidence
+
+- S7 set 261209-004128-387dd3 at Xapiand:0ff497303 passed (exit 0):
+  `cluster_server_state_files` and `cluster_process_saved_removed`, plus `async_check --strict`.
+  Between 0ff497303 and 6e354b056, only `shard_map.cc`, `shard_map_view.h`, `manager.cc`, the
+  placement test and the mutant harness change, so nothing on S7's path moves.
+- Mutant s7-serves-saved, job 261209-013436-6b518c at Xapiand:8b21728a1 (the S7 code is the same
+  as at the head) exited 8 with `FAIL: node1 keeps node3 linked: node3's identity gets a hello
+  (closed after 0 bytes)`. It also failed "node1 restarts with node2 as its only seed".
+  - Its earlier run at 62fc4fde7 (261208-025002-f1ee7f) failed the same check.
+  - The run at f44466cea (261209-011103-9e993c) exited 126 because the mutant no longer applied
+    after the load moved into the constructor. ba63efd53 fixed it, and 6b518c is that fix's run.
+
+### S7: closed
+
+A damaged or flipped `removed` file can no longer reach a `directory` answer:
+
+1. **What is served.** `Membership::retired_` is the only set a `directory` answer serves
+   (`membership_node.cc:179`). Its only writer is `apply()` (`membership_node.cc:799-803`), which
+   receives `root_->retired()` at the leader (`:455`, `:869`) or the fetched `answer->retired` at a
+   follower (`:746`). The seeding from `Options::retired` is deleted with the option itself
+   (91e05a409, `membership_node.h:246`).
+2. **Where the file is used.** The Node reads it into `removed_` in its constructor
+   (`node.cc:41-46`) and uses it only to drop this node's own pins before the transport serves
+   (`node.cc:89-93`). A bogus id therefore cuts only the node holding the file, and that node's
+   first directory re-admits any member through `route()`.
+3. **The file itself.** It is sealed with crc32c, and a missing or wrong seal throws naming the
+   file (`identity.cc:92-99`). Each line must be a whole u64 by `from_chars` (`:103-109`), nonzero
+   and strictly ascending (`:155-170`). A damaged file stops the start with exit 78 before the node
+   binds or admits, as the test checks.
+4. **What is saved back.** `save_removed` stores the saved ids plus the applied retired ids, minus
+   the applied members (`node.cc:343-362`), so a live member is dropped from the file at the first
+   directory. The test checks this ("node2 saves `removed` again without node3").
+5. **The test.** `test_saved_removed` (`tests/cluster/test_cluster_process.py:1415`) writes a
+   correctly sealed `removed` that names the live node3. That is the one damage the seal cannot
+   catch. node1 then restarts with node2 as its only seed and must keep node3 linked (`:1480`).
+   The mutant that serves the saved set fails exactly there.
+
+### S2: closed by D195
+
+PLAN.md D195 (2026-12-08) makes node certificate renewal (M8) its own quest, `cert-renewal`. It is
+built after cluster lands and is required before the first release. The row says it "closes
+cluster's security finding S2 as deferred to that quest". The lead should record it with
+`campaign accept --deferred S2=D195` if that has not been done.
+
+### Scan of rounds 56-75 (new surface only)
+
+Nothing here blocks. Under the threat model (a trusted cluster, honest faults, a perimeter):
+
+- **`stats` and `search_partial`.**
+  - They are served on the cluster's mTLS RPC service (`node.cc:274-301`), so no unauthenticated
+    caller reaches them.
+  - The envelope is decoded with bounds-checked `item()` and answers a refusal as `bad_request`
+    (`search_host.cc:57-63`). A part's index position is checked against its names
+    (`search.cc:56-57`). An unknown source, sorter or spy is refused (`search_host.cc:91-109`).
+  - A hit's document is read from the shard the local engine found it in, so no wire value
+    indexes memory there (`search_host.cc:527-533`).
+- **Routing relays.**
+  - `X-Xapiand-Group` is trusted only on a request the relay built in-process, which carries a
+    marker no client can set (`http_relay.cc:69-83`). A client's own copy of that header is never
+    copied into a relayed request (`:124-138`).
+  - A relayed request is never relayed again (`search_views.cc:1008`). `route_write` stops at
+    `max_attempts` and never retries a node it already tried (`write_route.cc:210`).
+- **Replicas clamp.**
+  - `rf` is clamped to the coordinator's node count, and the change is logged
+    (`shard_map.cc:646-655`, `manager.cc:1742-1744`).
+  - The client's `number_of_replicas` is still capped at 9999 before the clamp
+    (`index_resolver_lru.cc:683-685`). The `uint32` cast in `manager.cc:1737` therefore cannot wrap.
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| S7 | no | defect | Fixed: the saved `removed` file drops only its own node's pins and is sealed. A `directory` answer serves only applied root lists. | `membership_node.cc:179,799-803`; `node.cc:41-46,89-93,343-362`; `identity.cc:92-109,155-170`; set 261209-004128-387dd3 passed; mutant 261209-013436-6b518c fails "node1 keeps node3 linked" | none |
+| S2 | no | gap | Closed by D195: certificate renewal is the `cert-renewal` quest, required before the first release. | PLAN.md D195 | `campaign accept --deferred S2=D195` |
+| S8 | no | note | A shard-RPC part opens local shards with the open flags the asking peer sends (`search_host.cc:568,576,492`). It also never checks that this node holds the group and incarnation it names: `PoolShards::shard` opens by path, so `held()`'s "does not hold group" branch (`search.cc:59-61`) cannot fire. Under honest faults, a stale map reads whatever copy is still on disk at that path. | code reading | Optional hardening: mask flags to read-only, and check the group and incarnation against this node's hosted groups. Correctness lens to weigh the second. |
+
+Verdict: APPROVE
