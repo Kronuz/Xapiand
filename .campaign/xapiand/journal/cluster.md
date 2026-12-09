@@ -1,9 +1,35 @@
 # cluster: journal
 
-State: iterating: round 70 iteration 261208-192450-15833d at Xapiand:739cf21c7 (the chore fixes A and B; test_pool, test_node, ready_term x4, routing x12 3 at once).
+State: iterating: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration queued (see Doing 71).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-08 (71, contributor 70: test_node's two round-70 failures, one cause).
+- Iteration 261208-192450-15833d (r70, Xapiand:739cf21c7): routing 0 of 12, ready_term 0 of 4, test_pool pass;
+  test_node fails `test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop` (1413-1421) and
+  `test_ack_none_answers_at_placement_and_linearizable_reads_wait_for_it` (3952-3962).
+- Cause (both): each test holds the group's chore (`SchedulerHold` on `groups()->chore(group)`, test_node.cc:1381
+  and `hold_apply` 3915) to hold the apply, then PUTs by id at ack=none expecting 202 at placement. The PUT's
+  `find_docid_term(written)` (handler.cc:1960) -> `Shard::written_key` (shard.cc:1229, r70) took the turn and then
+  `outside_view` -> `GroupChores::within` -> `schedule_on{chore}`: queued behind the held item on the chore thread,
+  so the HTTP worker's request task waits on the chore until release. The client's 10 s recv timeout ends it:
+  test 1's `http_call` returns "" -> child exit 9 before SHUTDOWN_AT (no stop lines, not 75); test 2 status 0.
+  Not a missing owner: GroupChores is on from `group_chores_on` (shard.cc:373, after `open_blocking`) to
+  `group_chores_off` (close_group's guard, shard.cc:482; refuse_opened_group, 466); the Chore threads outlive every
+  group (`cluster_groups.reset()` after `database_pool.reset()`, manager.cc:1590-1596; abandoned stops `_Exit`).
+- Model: written reads are a write's own reads, prepare's row, not the chore's: at a leader past its ready point
+  the turn is the index's one writer once caught up (take_turn's caught_up for ack=none; quorum awaited in turn), so
+  the holder reads and placement never queues behind applies/syncs (D4). Class swept (a write's reads outside a
+  view): written_key, written_load, written_keys now `ensure_ready` in the turn then read inline (NotLeader at a
+  replica that does not lead, before reading: a follower's written read was stale and could place an id on two
+  shards); restore_slice's prepare chores read `written_key` (shard.cc:1389) before any ensure_ready: now
+  ensure_ready after its take_turn. Engine chores (refresh, reclaim, commit, check, transactions) and settle_merges
+  stay on the group's chore (any replica runs them). Doc table updated (journal-durability.md).
+- Fix Xapiand:2b5464162. Test `test_a_leaders_written_reads_run_in_its_turn` (test_pool): a lease-free hold keeps the
+  chore busy; written_key/written_load/written_keys answer by value meanwhile (fails at Xapiand:739cf21c7: they wait).
+  `test_a_group_index_is_used_on_its_chore` keeps its refresh, settle_merges and check rows.
+- Iteration: ~/.scratch/xapiand/cluster-r71/iter.sh (adds the new test), job in State.
 
 2026-12-08 (70, contributor 69: probe 2's two aborts, root-caused and fixed at Xapiand:739cf21c7).
 - A (both ready_term runs): `engine::check_may_block` (src/engine/sync.cc:68) aborts in `WorkGroup::wait` (the
