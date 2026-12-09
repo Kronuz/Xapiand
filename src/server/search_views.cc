@@ -1960,7 +1960,7 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 		relay.query = unpaged_query(hreq->query);
 		relay.content_type = std::string(MSGPACK_CONTENT_TYPE);
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		auto body = parts[k].serialise();
+		auto body = parts[k].serialize();
 		int status = 0;
 		cluster::Served served;
 		if (auto routed = co_await manager->cluster_server->route(recorded[k], false, relay, body)) {
