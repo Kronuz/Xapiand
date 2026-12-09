@@ -42,7 +42,6 @@
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
 #include "cluster/search_host.h"            // for cluster::fan_out
-#include "cluster/server.h"                 // for cluster::Server
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
 #include "exception_engine.h"                     // for QueryParserError
@@ -1680,7 +1679,7 @@ fan_out_server(const Endpoints& endpoints)
 {
 	auto manager = XapiandManager::manager();
 	auto* server = manager ? manager->cluster_server.get() : nullptr;
-	if (server == nullptr || server->port() == 0 || endpoints.empty() || node_local(unsharded_path(endpoints[0].path).first)) {
+	if (server == nullptr || !cluster::open(*server) || endpoints.empty() || node_local(unsharded_path(endpoints[0].path).first)) {
 		return nullptr;
 	}
 	return server;

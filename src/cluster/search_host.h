@@ -48,6 +48,9 @@ struct HitDocument {
 	static HitDocument decode(std::string_view bytes);
 };
 
+// Whether `server` runs an open cluster, whose indexes the root records: a closed cluster of one searches its own.
+bool open(Server& server) noexcept;
+
 // Searches `indexes` (in the order one node numbers their shards) through the cluster: `request` as a node's own
 // search would run it; each part opens its shards with `flags`, and reads each hit's document with `slots`' values
 // when `slots` is not empty. Raises what cluster::search raises.

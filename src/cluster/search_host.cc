@@ -693,6 +693,13 @@ decode_query(std::string_view bytes)
 }
 
 
+bool
+open(Server& server) noexcept
+{
+	return server.port() != 0;
+}
+
+
 task::task<FanoutResult>
 fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request, int flags, std::vector<engine::valueno> slots)
 {
