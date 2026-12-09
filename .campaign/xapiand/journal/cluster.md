@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: iterating: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration queued (see Doing 71).
+State: iterating: round 71 at Xapiand:2b5464162 (written reads in the leader's turn); iteration 261208-200645-6ede8b.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -2603,6 +2603,13 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 261120-104128-564b3a (75 min, no crash); ASan+UBSan 261120-095833-f98de7.
 
 ## Next
+
+- Round 71 (contributor 70), at Xapiand:2b5464162:
+  1. Read iteration 261208-200645-6ede8b (r71 iter.sh: the chore tests, the new written-reads test, test_pool,
+     test_node, ready_term x4, routing x12 at 3; failing runs under ~/.scratch/xapiand/cluster-r71/it1).
+  2. When green: State "ready for review", then round 70's chain once (below), plus this round's fails-without:
+     mutant/xapiand/cluster-r71-written-on-chore (home repo ref; r70's shard.cc/pool.h/shard.h under r71's test),
+     `xapiand_test_pool test_a_leaders_written_reads` must FAIL ("waited behind the chore").
 
 - Round 70 (contributor 69), at Xapiand:739cf21c7 (journal Xapiand:8f6274f12 or later):
   1. Read iteration 261208-192450-15833d (queued under load at the hand-off): its log prints each chore case as
