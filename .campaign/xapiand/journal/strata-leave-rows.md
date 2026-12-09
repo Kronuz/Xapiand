@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs probe 261208-205121-0a2dce, A4 261208-205231-25e80a and its 7 mutants, A2/A3 261208-205307-389889 and 13 mutants, A5 suite 261208-205359-000ea9 (Evidence)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,17 +34,19 @@ bound and a cursor (membership_root.cc:560, 572); its drop reads entry::membersh
 
 ## Evidence
 
-At the merged head strata:6b129f24 (round 2; round 1 at strata:1b78b0e2 all passed, ids in git
-history of this file).
+Round 3 at strata:4545f12d (round 2 at strata:6b129f24: tests 261208-203716-a1ce3d passed; its
+mutants were superseded by round 3's; its suite 261208-203831-d12f31). Every round-3 job runs
+after probe 261208-205121-0a2dce (build all, the new cases, group_footprint, ctest group_ and
+placement).
 
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261208-203716-a1ce3d (passed); fails-without: skip-learners 261208-203730-7cb0eb, retire-past-bound 261208-203735-5fecf2, delete-past-bound 261208-203739-d8280d, split-ignores-cursor 261208-203743-7e7726, last-incarnation 261208-203748-25ef5b, retired-gets-row 261208-203752-1a8168, ack-any-incarnation 261208-203756-1b2e70, remove-with-rows 261208-203801-5517fd, removal-over-dropped 261208-203806-0429b1, create-long-path 261208-203811-29f850, bounded-scan-overlay 261208-203815-27aad1, leave-incarnation-zero 261208-203820-4e5118 (all pending) |
-| A3 | tests 261208-203716-a1ce3d (passed); fails-without page-inclusive 261208-203824-c496a8 (pending) |
-| A4 | blocked: T2b's files are outside the set (Blocked on) |
-| A5 | suite 261208-203831-d12f31 (pending); [ci] the push of strata:6b129f24 |
-| A6 | docs/mechanisms/leave-rows.md at strata:6b129f24, costs from strict job 261207-020828-ddb27e |
+| A2 | tests 261208-205307-389889; fails-without: skip-learners 261208-205310-587102, retire-past-bound 261208-205314-dc6d80, delete-past-bound 261208-205317-868e59, split-ignores-cursor 261208-205322-27ff8b, last-incarnation 261208-205326-cd2362, retired-gets-row 261208-205330-e157eb, ack-any-incarnation 261208-205335-9be25f, remove-with-rows 261208-205339-5c7b92, removal-over-dropped 261208-205342-fd44aa, create-long-path 261208-205345-77aeba, bounded-scan-overlay 261208-205349-768a29, leave-incarnation-zero 261208-205353-2914ad (all pending) |
+| A3 | tests 261208-205307-389889; fails-without page-inclusive 261208-205356-a338dd (pending) |
+| A4 | tests 261208-205231-25e80a; fails-without: membership-newest 261208-205235-9e4142, membership-untracked 261208-205238-a542f9, membership-not-captured 261208-205242-229bc0, membership-no-seed 261208-205246-9df8a9, membership-fixed-seed 261208-205249-ee2560, refound-old-membership 261208-205253-4c5f26, refound-marker-bytes 261208-205257-64c100 (all pending) |
+| A5 | suite 261208-205359-000ea9 (pending); [ci] the push of strata:4545f12d |
+| A6 | docs/mechanisms/leave-rows.md at strata:4545f12d, costs from strict job 261207-020828-ddb27e |
 
 CI at strata:1b78b0e2 (run 47798441160): only linux-x86_64-gcc failed, one test,
 group_catalog_attach ("five groups opened while the first wrote: 5, 0 writes"). Not this branch:
@@ -53,8 +55,7 @@ test races its writer thread against five pins and needs at least one write comm
 they open, so a fast open or a slow first commit on a loaded runner fails it. Probe at strata
 main 3d4700ae, 261208-203837-c9addf: 0 failures in 4 x 300 parallel runs on the Mac, so it is
 not reproduced here; the attribution rests on the diff (no group code) and the race's shape, not
-on a failing run at main. The test is test/group/group_catalog_test.cc, outside this
-set: the lead's (hunt).
+on a failing run at main. The lead made it a hunt row (Xapiand:7b860f9e3); left alone.
 
 ## Result
 
@@ -86,4 +87,13 @@ retire 1.23 us per erase (49,932 in a 1 MiB command); the range read costs 0.17 
 - Merge (strata:df796711): create_namespace's parameters are (path, shards, rf, bound,
   settings_version, placed, attributes): the bound is required, so it comes before main's
   defaulted ones.
+- T2b: the tracker is a unique_ptr (8 B in the group, one heap copy while known), not an
+  inline optional, for the many-indexes footprint; entry::membership is valid for the call only.
+- T2b: a re-found's base takes the target's founding membership (consensus founds the new group
+  by the founding rule); its published base is the marker's bundle re-encoded with it, so a
+  restart before the next checkpoint recovers the new group's membership, not the old one's.
+- T2b: no canonical re-encode check in the bundle decoder: decode_membership already refuses
+  trailing bytes and fixes its version by the limits' presence, so one encoding holds.
+- T2b: A4's cases live in voters_test (`membership` argument, and once each in its default run)
+  and refound_test (`codec`, `membership`), since CMakeLists.txt is outside the set.
 - Session: run as a subagent of the lead, not a titled session of its own.
