@@ -45343,16 +45343,12 @@
       "provides": [
         "strata:leave-rows"
       ],
-      "reason": "T2b needs group.hh, which strata-refound-build changes on its branch; one writer: refound-build lands first, then T2b; strata-close-join-now follows T2b",
       "repo": "../strata",
       "risk": "high",
       "scope": "finishing",
-      "status": "blocked",
+      "status": "active",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "until": [
-        "strata-refound-build"
-      ],
-      "updated": "2026-12-08T04:29:29",
+      "updated": "2026-12-08T20:31:18",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
