@@ -31039,6 +31039,8 @@
     "msgpack-zone-decode": {
       "accepted": {},
       "after": [],
+      "base": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
+      "branch": "quest/xapiand/msgpack-zone-decode",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -31055,6 +31057,7 @@
         "docs/**",
         "bench/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -31062,9 +31065,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/msgpack",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-09T05:01:05"
+      "updated": "2026-12-09T05:03:36",
+      "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
     },
     "multicast-seeds": {
       "accepted": {
