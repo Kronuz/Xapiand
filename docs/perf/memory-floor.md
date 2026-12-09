@@ -1,7 +1,7 @@
 # memory-floor: where Xapiand on strata's load peak is allocated
 
 > Status: CURRENT (2026-12-08). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
-> dry run measured. No code changed; the fixes below are proposals for A2.
+> dry run measured, and A2's first two fixes (sites 1 and 4) measured against it; the other sites are proposals.
 
 ## What ran
 
@@ -129,6 +129,48 @@ named.
 Fixes 1, 2 and 4 remove about 11, 8.7 and 6 KiB per held document (C-logs), about 100 MiB at the 4,000-document
 spike; 3 and 5 another 11 KiB. Each is a per-document allocation that a 135-byte document pays at an
 article's size. Fix 6 bounds the count instead, and stays useful whatever the per-document cost.
+
+## A2: the fixes, measured
+
+Each change measured against its parent on speed-floor's load, as above (`run.sh` plain, one S arm), with the three
+binaries in one strict job and their order rotated each round, 3 rounds per corpus (job 261208-212522-3b5ded). The
+binaries are Release builds with speed-floor's flags (`build3.sh`, `build.sh`, `ab.sh` and `ab_summary.py` in the home's
+`.scratch/xapiand/memory-floor/`). Footprint is `vmmap`'s peak in MiB; docs/s is the harness's indexing rate.
+
+| Corpus | Arm | Footprint peak | Median | docs/s | Median |
+|---|---|---|---|---|---|
+| C-logs | base, Xapiand:d6fc06a3d | 151.7, 146.1, 144.6 | 146.1 | 21,379, 22,424, 22,491 | 22,424 |
+| C-logs | c1, Xapiand:515107216 | 116.6, 115.6, 116.0 | 116.0 | 21,391, 22,167, 21,880 | 21,880 |
+| C-logs | c2, Xapiand:2f002d1c9 | 101.8, 105.5, 104.3 | 104.3 | 23,006, 22,992, 23,432 | 23,006 |
+| C-wiki | base | 178.9, 183.0, 178.9 | 178.9 | 9,118, 9,103, 9,401 | 9,118 |
+| C-wiki | c1 | 165.5, 166.2, 157.1 | 165.5 | 8,961, 9,044, 8,886 | 8,961 |
+| C-wiki | c2 | 141.4, 149.5, 153.9 | 149.5 | 9,096, 9,307, 9,178 | 9,178 |
+
+The noise band is an A/A of one binary (the head with both changes) in two arms, 3 rounds each (jobs
+261208-182610-fa9282 and 261208-182611-5f1032): footprint peaks 99.1-104.5 MiB on C-logs (5%) and 142.2-159.8 on
+C-wiki (12%), docs/s 22,829-23,167 (1.5%) and 9,001-9,361 (3.5%).
+
+1. **c1, StrataDocument without fixed first reservations** (site 1): the document's vectors grow from what it adds.
+   The footprint peak is 21% smaller on C-logs (146.1 to 116.0 MiB) and 7.5% smaller on C-wiki (178.9 to 165.5), each
+   range clear of the other's. docs/s is 2.4% lower on C-logs and 1.7% lower on C-wiki: inside the A/A band, but on
+   C-wiki c1's three rounds all sit below base's, so it is stated as a possible loss of up to 2%, which c2 recovers.
+   C-wiki gains less because an article grows past the old reserve anyway; with doubling, a document of 257-384
+   terms now holds 16 KiB of terms where the reserve's one doubling held 12 KiB.
+2. **c2, `engine::Document`'s field table as a flat vector** (site 4): the deque and hash map become a vector found by
+   comparing names up to 16 fields and by an open-addressing table of ids past that. The footprint peak is 10% smaller
+   on C-logs (116.0 to 104.3 MiB) and 9.7% smaller on C-wiki (165.5 to 149.5), and docs/s is 5.1% and 2.4% higher.
+3. **Both**: the peak is 29% smaller on C-logs (146.1 to 104.3 MiB) and 16% smaller on C-wiki (178.9 to 149.5), and
+   docs/s is 2.6% and 0.7% higher, within the band. Against X's peaks from the A1 rows (138.7-144.0 MiB C-logs,
+   125.8-137.2 C-wiki, same binary, other jobs): S/X is about 0.73 on C-logs and 1.03-1.22 on C-wiki. C-logs now meets
+   the target; C-wiki misses by up to 22%.
+
+`tests/test_memory_floor.cc` bounds both: a log line's StrataDocument holds 1,856 bytes (at most 4,096; about 11 KiB
+with the reserves), and Document's own field table 256 bytes (at most 512; about 4.5 KiB with the deque and map).
+
+What is left at C-wiki's peak is sites 2, 3, 5 and 6, all in `handler.cc` and `search_views.cc` (cluster's until it
+lands) or Kronuz/msgpack. One more fix for StrataDocument fits inside its files: sizing its vectors exactly once the
+document is built, which needs the handler to say when that is. Two field tables per document (Document's and
+StrataDocument's, each copying the names) are one mechanism twice; merging them is a seam change, not done here.
 
 ## Files the fix needs
 
