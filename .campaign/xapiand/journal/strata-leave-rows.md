@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 261207-020828-ddb27e (strict bench) and the 13 mutants in Evidence
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,18 +9,17 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T2a (A2, A3, A6) built at strata:5429984e, docs at strata:1b78b0e2: records.hh's V rows,
-root.hh's delete_namespace (memberships, split with cursor), ack_leave, retire_leaves,
-note_removal, remove_node's refusal, create_namespace's path limit, the bounded view scan and
-the range read `leaves`; tests in test/placement/leave_rows_test.cc, 13 mutants in
-root_mutants.py, the cost bench leave_rows_bench.cc. Evidence jobs submitted (see Evidence).
+T2a merged with strata main 3d4700ae (strata:df796711; journal pin 804b671): root.hh's
+create_namespace keeps the bound and the path limit and takes main's attributes last;
+replace_attributes beside delete_namespace; main's attribute tests in root_group_test.cc pass the
+bound and no_members. Cost table from the strict job's medians (strata:6b129f24). Round at
+strata:6b129f24: A2, A3 tests and mutants, A5 suite.
 
 ## Next
 
-1. When the strict bench job 261207-020828-ddb27e runs, replace the smoke times in
-   docs/mechanisms/leave-rows.md ("Cost") with its medians (docs-only commit).
-2. T2b (Q2's group side) when strata-close-mode lands and the lead adds group.hh, bundle.hh and
-   test/group to the set.
+1. When the round's jobs pass, the lead reviews T2a; A4 waits on the file set (Blocked on).
+2. T2b (Q2's group side) once the lead adds group.hh, bundle.hh, test/group and
+   docs/mechanisms/replication-group.md to the set.
 
 ## Blocked on
 
