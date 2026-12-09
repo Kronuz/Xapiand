@@ -10154,6 +10154,21 @@
       "id": "msg-778",
       "notice": "skill installed a5b25e7cbaa7cce25975a0a844ffb63b0750a945",
       "text": "campaign skill: agent-campaign:a5b25e7 installed here, 5 commits: agent-campaign:b594d6b Take the question an owner park waits on; agent-campaign:1387c6c Clear an owner park when a decision cites its question id; agent-campaign:3160724 Park the legacy-park test on a quote, not an answered id; agent-campaign:3c5138e Merge main into owner-park-question; agent-campaign:a5b25e7 Park with a question in the release-scope and views tests"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T01:34:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T01:34:06",
+      "by": "campaign",
+      "closed": "answered (cluster msg-16); stale until the contributor's next journal commit; reported to campaign-v3 as msg-339",
+      "id": "msg-780",
+      "settles": {
+        "todo": "2e153688"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: the docs E2E rows' number_of_replicas ruling (Blocked on, 75); waiting on jobs 261209-011103-9e993c 261209-011105-2f6aa5 (round 75 fails-without at Xapiand:f44466cea, code 318501f2d). The final chain waits for the ruling's head.; it asks: - (75) The docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index asks more copies than the cluster has nodes. The docs' own examples ask `number_of_replicas` 1 and 2 on one node; create-api.md promises \"accepted and stored, but has no effect on a si\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
     }
   ],
   "pins": [
