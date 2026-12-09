@@ -9777,6 +9777,27 @@
         "todo": "54a220ed"
       },
       "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T17:57:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T17:57:33",
+      "by": "campaign",
+      "closed": "answered memory-floor: widened at 6e8c8db69, Outcome restated",
+      "id": "msg-754",
+      "settles": {
+        "todo": "5dc6f1ad"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor (its journal waits on the lead: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2; it asks: Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.; new): `campaign status memory-floor`, answer it (`campaign message memory-floor TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-08T17:57:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-753"
     }
   ],
   "pins": [
