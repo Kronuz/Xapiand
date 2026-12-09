@@ -13547,6 +13547,24 @@
           "merged": "5badec8ce9a9272abe3cfb863f37a39639308d9e",
           "worktree": ""
         },
+        "parity-views": {
+          "base": "8c020ab62933ad3e3d6ecdfb29e30f159fe6c5a5",
+          "branch": "quest/xapiand/cluster--parity-views",
+          "files": [
+            "src/server/search_views.*",
+            "src/server/http_relay.*",
+            "src/database/index_delete.*",
+            "src/database/pool.*",
+            "src/database/shard.cc",
+            "src/database/handler.*",
+            "src/cluster/search*",
+            "src/cluster/fan_out.h",
+            "tests/cluster/test_cluster_parity*",
+            "docs/mechanisms/distributed-search.md",
+            "docs/mechanisms/index-delete.md"
+          ],
+          "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
+        },
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
           "branch": "quest/xapiand/cluster--search",
@@ -13591,7 +13609,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T01:02:53",
+      "updated": "2026-12-09T01:28:46",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
