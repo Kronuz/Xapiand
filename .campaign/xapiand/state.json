@@ -45399,7 +45399,70 @@
       "worktree": "../strata-wt/xapiand/strata-journal-pin"
     },
     "strata-leave-rows": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-08T22:44:09",
+          "base": "3d4700aedacb293e3c7fe5a2828810e92bae43c2",
+          "blobs": {
+            "docs/design/leave-rows.md": "100644:6861976adb0ff22ab587e7434d453593cc729287",
+            "docs/mechanisms/leave-rows.md": "100644:06f43e4718812f053306528101bc1166908ac0cc",
+            "docs/mechanisms/placement-root.md": "100644:7e3513e9993e14d968d119e48f8a5a18257bd5b8",
+            "docs/mechanisms/replication-group.md": "100644:96de7e31d29beaa3e0bc5b9c2c0f9715c024c483",
+            "include/strata/group/bundle.hh": "100644:73983bf3f45b8af7da93f9552befef503497497e",
+            "include/strata/group/group.hh": "100644:4b673aacd98318ba43d03664d7dbafac6a00b244",
+            "include/strata/placement/records.hh": "100644:1aa6d167ba1422763fcd784bcf8dc0a9c7a0202d",
+            "include/strata/placement/root.hh": "100644:3ec69cc496d82f6273a8c230dc00e08bc907be74",
+            "test/group/mutants.py": "100644:2e5abe847d0e35e1d316cdbc3bdc7dcb5f1f48f8",
+            "test/group/refound_test.cc": "100644:424a2c518437d93aaedfae7e69c5e0868f691385",
+            "test/group/voters_test.cc": "100644:77649aeef9f9541ce47b2ba9306ce1928b2fd703",
+            "test/placement/leave_rows_bench.cc": "100644:108e7dfd89ebfe0d85b1a1cafcd872e3bf1f2453",
+            "test/placement/leave_rows_test.cc": "100644:57b5386852d10a3fa176bfbcf5df6f884bd2dfd1",
+            "test/placement/repair_group_test.cc": "100644:701c5844d01fbbff4c9b1b78d9ea7b67f6cb2e66",
+            "test/placement/repair_plan_test.cc": "100644:790e77578576213a593969959d4a8070a2df7532",
+            "test/placement/root.cmake": "100644:64c108761958dac49d60eba92989ce799208d9ca",
+            "test/placement/root_corpus/command-erase-leave": "100644:ddf3ae4d316f39b88843e6edfbfba83f9fc5edf5",
+            "test/placement/root_corpus/leave": "100644:1ccb8b0b95261ec18b7779c50f47636cb67d9422",
+            "test/placement/root_fuzz.cc": "100644:4ef401b5d06d2b042cec742ee595d630b5da5b9b",
+            "test/placement/root_group_test.cc": "100644:e3e9847b8fcc8b0e5c20707f2026bf17315de34f",
+            "test/placement/root_mutants.py": "100755:e75b5876b829efdf9e70611af744004ddce9094b",
+            "test/placement/root_records_test.cc": "100644:8c9e394545a72e787916ff470298ce01da2c26bc",
+            "test/placement/root_world.hh": "100644:2bb265a0e7399b841fc1a82fafed1170e64def4f"
+          },
+          "by": "review",
+          "commit": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+          "criteria": "66fe7331d0c6d169",
+          "diffs": {
+            "": "66cb0b6f1efe7987",
+            "docs/design/leave-rows.md": "b6427ec0bdb709a8",
+            "docs/mechanisms/leave-rows.md": "877c9884a999a4ad",
+            "docs/mechanisms/placement-root.md": "6732e09919f70b49",
+            "docs/mechanisms/replication-group.md": "5518cdbdb1dcc1a0",
+            "include/strata/group/bundle.hh": "211856c4b079e992",
+            "include/strata/group/group.hh": "11aaa4587182acad",
+            "include/strata/placement/records.hh": "eaa0e4a4fad103b8",
+            "include/strata/placement/root.hh": "8e216a9442aacc1d",
+            "test/group/mutants.py": "10b54e84f73dadf0",
+            "test/group/refound_test.cc": "f9275c4a827433f2",
+            "test/group/voters_test.cc": "d4c16d0f94c29493",
+            "test/placement/leave_rows_bench.cc": "0ec7313f1611cf27",
+            "test/placement/leave_rows_test.cc": "9869b449b70ec573",
+            "test/placement/repair_group_test.cc": "827a60d238d8b7fb",
+            "test/placement/repair_plan_test.cc": "187bab5c69f2dddd",
+            "test/placement/root.cmake": "575c9c09853f891e",
+            "test/placement/root_corpus/leave": "b7353785aa26b8f2",
+            "test/placement/root_fuzz.cc": "5798658995656ca8",
+            "test/placement/root_group_test.cc": "7e861bef952e886b",
+            "test/placement/root_mutants.py": "7df10d0607c7a28e",
+            "test/placement/root_records_test.cc": "1eaef873789dbda1",
+            "test/placement/root_world.hh": "8d0f1f668011e045"
+          },
+          "findings": {},
+          "note": "",
+          "review": "049d2eccdae50d8004fb3b16f3ddba6e98b57949",
+          "reviewed": "9b0735aad8c2b7fc078c7dcaba55802567e68012",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-index-attributes"
       ],
@@ -45440,7 +45503,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "strata: pending-leave rows and a drop's membership at its index",
-      "updated": "2026-12-08T22:24:45",
+      "updated": "2026-12-08T22:44:09",
       "worktree": "../strata-wt/xapiand/strata-leave-rows"
     },
     "strata-nospace-position": {
