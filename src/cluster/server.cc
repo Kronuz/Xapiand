@@ -728,6 +728,13 @@ task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, 
 	co_return co_await node->route(std::move(shard), read, std::move(request), std::move(body));
 }
 
+task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::nullopt;
+	co_return co_await node->route_stream(std::move(shard), std::move(request), body);
+}
+
 task::task<std::optional<membership::RootRead>> Server::record(std::string index) {
 	Node* node = impl_->serving();
 	if (node == nullptr)

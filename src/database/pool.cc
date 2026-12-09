@@ -1054,16 +1054,35 @@ DatabasePool::found(const std::string& path)
 	marker.voters = {1};
 	const auto index = std::string(unsharded_path(path).first);
 	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
-		const auto foundings = records->record_index(index);
+		// A shard path names a record its index's create made, which an open only reads; a plain path may record a
+		// one-shard index, the shape it names.
+		const bool sharded = unsharded_path(path).second;
+		std::optional<std::vector<cluster::Founding>> foundings;
+		if (sharded) {
+			auto read = records->read_index(index);
+			if (read.outcome == cluster::RecordRead::Outcome::absent) {
+				throw engine::Error(engine::errc::not_available, "The root holds no record of index " + repr(index) + ", which its shard " + repr(path) + " needs: it is not created");
+			}
+			if (read.outcome == cluster::RecordRead::Outcome::present) {
+				foundings = std::move(read.shards);
+			}
+		} else {
+			foundings = records->record_index(index);
+		}
 		if (!foundings) {
 			throw engine::Error(engine::errc::not_available, "The root did not record index " + repr(index) + ": it is not created");
 		}
 		if (create_step) {
 			create_step("recorded", path);
 		}
-		// `.__N` is the record's shard N-1; a plain index its shard 0.
+		// `.__N` is the record's shard N-1; a plain index its shard 0. A placed record of another shape has no replica
+		// at this path.
 		const auto shard = shard_of(path);
 		const auto at = shard == 0 ? 0 : shard - 1;
+		const bool placed = std::any_of(foundings->begin(), foundings->end(), [](const auto& f) { return !f.voters.empty(); });
+		if (placed && (sharded ? foundings->size() < 2 || shard == 0 || at >= foundings->size() : foundings->size() != 1)) {
+			throw engine::Error(engine::errc::not_available, strings::format("The root records index {} with {} shard(s), and {} is none of them: it is not created", repr(index), foundings->size(), repr(path)));
+		}
 		if (at < foundings->size() && (*foundings)[at].group != 0) {
 			const auto& f = (*foundings)[at];
 			marker.cluster = f.cluster;
@@ -1709,12 +1728,26 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 {
 	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
 
-	const std::string key = endpoint.path;
-	if (!groups_ || index_io_) {
-		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
+	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
+	try {
+		co_await drop_local(endpoint, std::move(cancel));
+	} catch (const engine::Error& error) {
+		if (error.kind != engine::errc::not_found) {
+			throw;
+		}
+		missing = std::current_exception();
 	}
-	// The record goes first: an index's delete runs again from its intent at the next start, record and all.
-	const auto index = std::string(unsharded_path(key).first);
+	co_await drop_record(std::string(unsharded_path(endpoint.path).first));
+	if (missing) {
+		std::rethrow_exception(missing);
+	}
+}
+
+
+task::task<void>
+DatabasePool::drop_record(const std::string& index)
+{
+	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
 	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
 		bool dropped = false;
 		IndexChores chores(*work_pool_);
@@ -1723,7 +1756,6 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
 		}
 	}
-	co_await drop_local(endpoint, std::move(cancel));
 }
 
 

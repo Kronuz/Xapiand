@@ -116,8 +116,11 @@ inline std::function<task::task<void>(std::string_view step)> step;
 
 // Deletes the index at `path` whole, holding its gate: its shards, then its settings documents, then what the
 // process caches of it, between a synced intent written before and removed after. False when nothing of it was
-// there. A shard on another node raises ClientError.
-task::task<bool> run(DatabasePool& pool, const std::string& path, task::cancel_token cancel = {});
+// there. A shard on another node raises ClientError. In a cluster the receiving node coordinates: every other node
+// the root's record names drops its replicas first (a relayed DELETE, run here with `coordinator` false: no record,
+// no relays), then this node's, then the record goes; a node that does not answer raises not_available, the record
+// kept, so a retry finishes the delete.
+task::task<bool> run(DatabasePool& pool, const std::string& path, task::cancel_token cancel = {}, bool coordinator = true);
 
 // A delete a start found pending: its index's path and shard keys, as its intent recorded them.
 struct Intent {

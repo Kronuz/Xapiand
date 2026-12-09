@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::find
 #include <memory>     // for std::make_shared, std::shared_ptr
+#include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
 #include <vector>     // for std::vector
 
@@ -58,6 +59,91 @@ LeaderHints::forget(GroupId group, std::uint64_t incarnation)
 {
 	std::lock_guard hold(mutex_);
 	hints_.erase({group, incarnation});
+}
+
+
+bool
+StreamedBody::offer(std::string_view bytes, bool end)
+{
+	std::shared_ptr<task::event> ready;
+	bool room = false;
+	{
+		std::lock_guard hold(mutex_);
+		if (!bytes.empty()) {
+			chunks_.emplace_back(bytes);
+			queued_ += bytes.size();
+		}
+		ended_ = ended_ || end;
+		room = queued_ < high_;
+		paused_ = !room;
+		ready = std::exchange(ready_, nullptr);
+	}
+	if (ready) {
+		ready->set();
+	}
+	return room;
+}
+
+
+void
+StreamedBody::fail()
+{
+	std::shared_ptr<task::event> ready;
+	{
+		std::lock_guard hold(mutex_);
+		failed_ = !ended_;
+		ready = std::exchange(ready_, nullptr);
+	}
+	if (ready) {
+		ready->set();
+	}
+}
+
+
+task::task<bool>
+StreamedBody::read(std::string& chunk)
+{
+	for (;;) {
+		std::shared_ptr<task::event> ready;
+		std::function<void()> wake;
+		{
+			std::lock_guard hold(mutex_);
+			if (!chunks_.empty()) {
+				chunk = std::move(chunks_.front());
+				chunks_.pop_front();
+				queued_ -= chunk.size();
+				if (paused_ && queued_ <= high_ / 2) {
+					paused_ = false;
+					wake = resume;
+				}
+			} else if (ended_) {
+				co_return false;
+			} else if (failed_) {
+				throw std::runtime_error("the streamed write's call ended before its body");
+			} else {
+				ready = ready_ = std::make_shared<task::event>();
+			}
+		}
+		if (!ready) {
+			if (wake) {
+				wake();
+			}
+			co_return true;
+		}
+		co_await *ready;
+	}
+}
+
+
+task::task<Served>
+LocalWrites::serve_stream(rpc::Relayed, std::shared_ptr<StreamedBody>)
+{
+	Served served;
+	served.failure.emplace();
+	served.failure->fault = rpc::Fault::status;
+	served.failure->status = rpc::Status::unavailable;
+	served.failure->text = "streamed writes are not served here";
+	co_return served;
 }
 
 
@@ -216,6 +302,33 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 }
 
 
+namespace {
+
+// The write's answer on its call, from any thread.
+void
+answer(const std::shared_ptr<rpc::ServerCall>& call, std::exception_ptr error, std::optional<Served> served)
+{
+	call->post([call, error, served = std::move(served)]() mutable {
+		if (call->ended()) {
+			return;
+		}
+		if (error || !served) {
+			call->fail(rpc::Status::internal, "write failed");
+		} else if (served->failure) {
+			const auto& f = *served->failure;
+			const auto status = f.fault == rpc::Fault::status ? f.status : rpc::Status::internal;
+			call->fail(status, status == rpc::Status::not_leader ? (f.leader ? std::to_string(f.leader) : std::string{}) : f.text);
+		} else {
+			auto envelope = served->answer.encode();
+			const auto size = served->body.size();
+			call->reply(std::move(envelope), size, std::move(served->body));
+		}
+	});
+}
+
+}  // namespace
+
+
 void
 serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shared_ptr<rpc::ServerCall> call,
 	std::uint64_t body_bytes)
@@ -226,6 +339,37 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 	}
 	if (request->hops > max_attempts) {
 		call->fail(rpc::Status::bad_request, "relayed past D8's bound");
+		return;
+	}
+	if (request->streamed != 0) {
+		// Streamed, as its sender declared: the sink pauses (the call holds the sender's credit) while the view is
+		// behind, and the view bounds the body by its length.
+		if (call->payload_total() != request->streamed) {
+			call->fail(rpc::Status::bad_request, "streamed length differs from the call's");
+			return;
+		}
+		auto body = std::make_shared<StreamedBody>(request->streamed);
+		auto sink = std::make_shared<std::function<void(std::string_view, bool)>>();
+		*sink = [call, weak = std::weak_ptr<StreamedBody>(body)](std::string_view bytes, bool end) {
+			const auto body = weak.lock();
+			if (body && !body->offer(bytes, end)) {
+				call->payload({});
+			}
+		};
+		body->resume = [call, sink] {
+			call->post([call, sink] { call->payload(*sink); });
+		};
+		call->done = [weak = std::weak_ptr<StreamedBody>(body)](const std::optional<rpc::Failure>&) {
+			if (const auto body = weak.lock()) {
+				body->fail();
+			}
+		};
+		call->payload(*sink);
+		task::spawn(scheduler, local.serve_stream(std::move(*request), body),
+			[call, body](std::exception_ptr error, std::optional<Served> served) {
+				body->resume = {};   // its sink holds the body's call: the cycle ends with the write
+				answer(call, error, std::move(served));
+			});
 		return;
 	}
 	if (call->payload_total() != rpc::lane::unknown_total && call->payload_total() > body_bytes) {
@@ -247,24 +391,47 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 		}
 		task::spawn(scheduler, local.serve(std::move(request), std::move(*body)),
 			[call](std::exception_ptr error, std::optional<Served> served) {
-				call->post([call, error, served = std::move(served)]() mutable {
-					if (call->ended()) {
-						return;
-					}
-					if (error || !served) {
-						call->fail(rpc::Status::internal, "write failed");
-					} else if (served->failure) {
-						const auto& f = *served->failure;
-						const auto status = f.fault == rpc::Fault::status ? f.status : rpc::Status::internal;
-						call->fail(status, status == rpc::Status::not_leader ? (f.leader ? std::to_string(f.leader) : std::string{}) : f.text);
-					} else {
-						auto envelope = served->answer.encode();
-						const auto size = served->body.size();
-						call->reply(std::move(envelope), size, std::move(served->body));
-					}
-				});
+				answer(call, error, std::move(served));
 			});
 	});
+}
+
+
+task::task<std::optional<Routed>>
+route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers, const ShardReplicas& shard,
+	rpc::Relayed request, BodyReader& body)
+{
+	const NodeId target = first_target(map, hints, shard);
+	if (target == 0 || target == map.self()) {
+		co_return std::nullopt;
+	}
+	Routed routed;
+	request.group = shard.group;
+	request.incarnation = shard.incarnation;
+	request.hops = std::uint8_t(++routed.forwards);
+	auto served = co_await peers.forward_stream(target, request, body);
+	if (!served.failure || !never_ran(*served.failure)) {
+		hints.heard(target);
+	}
+	if (!served.failure) {
+		hints.learn(shard.group, shard.incarnation, target);
+		routed.status = served.answer.status;
+		routed.served = std::move(served);
+		co_return routed;
+	}
+	const rpc::Failure failure = *served.failure;
+	routed.served = std::move(served);
+	if (is(failure, rpc::Status::not_leader)) {
+		hints.learn(shard.group, shard.incarnation, failure.leader);
+		co_return unavailable(std::move(routed));
+	}
+	if (never_ran(failure) || is(failure, rpc::Status::unknown_group) || is(failure, rpc::Status::unavailable)) {
+		hints.forget(shard.group, shard.incarnation);
+		co_return unavailable(std::move(routed));
+	}
+	routed.status = failure.http_status();
+	routed.unknown_outcome = !failure.retry_safe();
+	co_return routed;
 }
 
 
@@ -295,6 +462,92 @@ RpcWritePeers::forward(NodeId node, rpc::Relayed request, std::string body)
 		});
 	co_await pending->done;
 	co_return std::move(pending->served);
+}
+
+
+task::task<Served>
+RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& body)
+{
+	// Handlers and pushes run on the loop of calls to `node`; the body is read here, between the pushes.
+	struct State {
+		task::event done;
+		Served served;
+		std::shared_ptr<rpc::Call> call;
+		std::shared_ptr<task::event> room;   // the loop's: set on credit, or when the call ends
+	};
+	constexpr std::uint64_t queued_bound = std::uint64_t{1} << 20;
+	auto state = std::make_shared<State>();
+	const auto wake = [state] {
+		if (auto room = std::exchange(state->room, nullptr)) {
+			room->set();
+		}
+	};
+	rpc::Call::Handlers handlers;
+	handlers.reply = [state](std::string& envelope) {
+		try {
+			state->served.answer = rpc::Answer::decode(envelope);
+		} catch (const rpc::Malformed& e) {
+			rpc::Failure f;
+			f.fault = rpc::Fault::protocol;
+			f.text = e.what();
+			state->served.failure = std::move(f);
+		}
+	};
+	handlers.payload = [state](std::string_view bytes, bool) { state->served.body.append(bytes); };
+	handlers.writable = wake;
+	handlers.done = [state, wake](const std::optional<rpc::Failure>& failure) {
+		if (failure) {
+			state->served.failure = failure;
+		}
+		wake();
+		state->done.set();
+	};
+	const auto length = body.length();
+	request.streamed = length;
+	const auto deadline = rpc::Clock::now() + attempt_ + std::chrono::seconds(length >> 20);
+	auto started = std::make_shared<task::event>();
+	client_.post(node, [this, state, node, started, length, deadline, handlers = std::move(handlers), envelope = request.encode()]() mutable {
+		state->call = client_.call(node, rpc::Method::forward_write, std::move(envelope), length, deadline, std::move(handlers));
+		started->set();
+	});
+	co_await *started;
+	// Every byte of the body is read, sent or not: the client's request ends whole, never cut mid-body.
+	bool sending = true;
+	std::exception_ptr failed;
+	for (bool more = true; more;) {
+		std::string chunk;
+		try {
+			more = co_await body.read(chunk);
+		} catch (...) {
+			failed = std::current_exception();
+			break;
+		}
+		if (!sending) {
+			continue;
+		}
+		auto step = std::make_shared<task::event>();
+		client_.post(node, [state, step, chunk = std::move(chunk), end = !more]() mutable {
+			if (state->call->ended()) {
+				step->set();
+				return;
+			}
+			state->call->push(std::move(chunk), end);
+			if (state->call->queued() <= queued_bound) {
+				step->set();
+			} else {
+				state->room = step;
+			}
+		});
+		co_await *step;
+		sending = !state->done.is_set();
+	}
+	if (failed) {
+		client_.post(node, [state] { state->call->cancel(); });
+		co_await state->done;
+		std::rethrow_exception(failed);
+	}
+	co_await state->done;
+	co_return std::move(state->served);
 }
 
 }  // namespace cluster

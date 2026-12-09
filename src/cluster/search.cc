@@ -221,13 +221,10 @@ parts_of(const std::vector<Slot>& slots, const std::vector<std::size_t>& mine)
 	return shards;
 }
 
-}  // namespace
-
-
-task::task<FanoutResult>
-search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, const FanoutOptions& options)
+// The shards in the order one node numbers them: each index's in shard order, the indexes as named.
+task::task<std::vector<Slot>>
+slots_of(const ShardMapView& map, std::span<const std::string> indexes)
 {
-	// The shards in the order one node numbers them: each index's in shard order, the indexes as named.
 	std::vector<Slot> slots;
 	for (std::size_t n = 0; n < indexes.size(); ++n) {
 		const auto shards = co_await map.shards(indexes[n]);
@@ -241,31 +238,38 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 			if (slot.order.empty()) {
 				slot.failed = true;
 				slot.reason = "no replica holds the shard";
+			} else if (slot.order.front() != map.self() && !map.up(slot.order.front())) {
+				// replica_order puts down nodes last: every replica is down, so no ask waits out its attempt.
+				slot.failed = true;
+				slot.last = slot.order.front();
+				slot.reason = "node down";
 			}
 			slots.push_back(std::move(slot));
 		}
 	}
+	co_return slots;
+}
 
-	FanoutResult out;
-	out.total = slots.size();
-	const auto account = [&](FanoutResult& result) {
-		for (const auto& slot : slots) {
-			if (slot.failed) {
-				result.failed.push_back({std::string(slot.index), slot.shard, slot.last, slot.reason});
-			}
+std::vector<ShardFailure>
+failures(const std::vector<Slot>& slots)
+{
+	std::vector<ShardFailure> failed;
+	for (const auto& slot : slots) {
+		if (slot.failed) {
+			failed.push_back({std::string(slot.index), slot.shard, slot.last, slot.reason});
 		}
-		result.successful = result.total - result.failed.size();
-	};
-	if (request.query == nullptr || request.query->empty() || slots.empty()) {
-		account(out);
-		co_return out;
 	}
+	return failed;
+}
 
-	// Statistics: one replica of each shard answers, and the sums by index weigh every part.
+// Statistics: one replica of each live slot answers, and the sums by index (finished) weigh every part.
+task::task<std::vector<engine::IndexStatistics>>
+gathered(std::vector<Slot>& slots, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options)
+{
 	std::vector<engine::IndexStatistics> sums(indexes.size());
-	std::vector<bool> gathered(indexes.size(), false);
+	std::vector<bool> answered(indexes.size(), false);
 	const auto stats_ask = [&](NodeId node, const std::vector<std::size_t>& mine) {
-		StatsPart part{request.query, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
+		StatsPart part{&query, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
 		return [](Nodes& nodes, NodeId node, StatsPart part) -> task::task<std::vector<engine::IndexStatistics>> {
 			co_return co_await nodes.stats(node, part);
 		}(nodes, node, std::move(part));
@@ -283,15 +287,47 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 		}
 		for (std::size_t k = 0; k < numbers.size(); ++k) {
 			sums[numbers[k]] += answer[k];
-			gathered[numbers[k]] = true;
+			answered[numbers[k]] = true;
 		}
 	};
 	co_await round<std::vector<engine::IndexStatistics>>(slots, stats_ask, stats_take);
 	for (std::size_t n = 0; n < sums.size(); ++n) {
-		if (gathered[n]) {
-			engine::finish(*request.query, sums[n]);
+		if (answered[n]) {
+			engine::finish(query, sums[n]);
 		}
 	}
+	co_return sums;
+}
+
+}  // namespace
+
+
+task::task<StatisticsResult>
+statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options)
+{
+	auto slots = co_await slots_of(map, indexes);
+	StatisticsResult out;
+	out.sums = co_await gathered(slots, nodes, indexes, query, options);
+	out.failed = failures(slots);
+	co_return out;
+}
+
+
+task::task<FanoutResult>
+search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, const FanoutOptions& options)
+{
+	auto slots = co_await slots_of(map, indexes);
+	FanoutResult out;
+	out.total = slots.size();
+	const auto account = [&](FanoutResult& result) {
+		result.failed = failures(slots);
+		result.successful = result.total - result.failed.size();
+	};
+	if (request.query == nullptr || request.query->empty() || slots.empty()) {
+		account(out);
+		co_return out;
+	}
+	const auto sums = co_await gathered(slots, nodes, indexes, *request.query, options);
 
 	// The search: the same replicas, the merged statistics, the parts merged as one search's batches.
 	engine::Merge merge(slots.size(), request);

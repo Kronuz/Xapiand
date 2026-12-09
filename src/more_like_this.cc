@@ -409,10 +409,9 @@ expansion_query(DatabaseHandler& handler, const engine::Query& query, const Expa
 		return !field.empty() && types.find(field.back()) != std::string::npos;
 	};
 
-	const auto top = co_await handler.get_mset(query, 0, similar.n_rset);
 	Liked liked(max_terms);
-	for (const auto& hit : top.hits) {
-		liked.add(co_await handler.rebuild_document("&" + std::to_string(hit.did)), wanted);
+	for (const auto& document : co_await handler.rebuild_top(query, similar.n_rset)) {
+		liked.add(document, wanted);
 	}
 	auto [terms, doc_count] = co_await std::move(liked).with_statistics(handler);
 	Selection selection;

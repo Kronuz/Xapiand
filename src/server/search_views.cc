@@ -194,6 +194,8 @@ static task::task<void> flush_view(Request& request);
 static task::task<void> quit_view(Request& request);
 static task::task<std::optional<std::size_t>> document_shard(Request& request, const std::vector<cluster::ShardReplicas>& recorded);
 static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard);
+static std::optional<std::size_t> relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>& recorded);
+static task::task<std::optional<std::vector<MsgPack>>> fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, bool read);
 // The shard an index view (its schema and settings) routes by: its first, which every record has.
 static std::optional<std::size_t> index_shard(const std::vector<cluster::ShardReplicas>& recorded) {
 	return recorded.empty() ? std::nullopt : std::optional<std::size_t>{0};
@@ -976,14 +978,8 @@ document_shard(Request& request, const std::vector<cluster::ShardReplicas>& reco
 		DatabaseHandler handler(request.endpoints, DB_OPEN);
 		co_return id_shard(co_await handler.get_prefixed_term_id(MsgPack(id)), n);
 	}
-	if (request.http_req != nullptr && relayed(*request.http_req)) {
-		const auto group = relayed_group(*request.http_req);
-		for (std::size_t k = 0; k < n; ++k) {
-			if (recorded[k].group == group) {
-				co_return k;
-			}
-		}
-		throw engine::Error(engine::errc::busy, "The group this request was relayed to is no shard of the index here");
+	if (const auto k = relayed_shard(request, recorded)) {
+		co_return *k;
 	}
 	if (auto* server = XapiandManager::manager(true)->cluster_server.get()) {
 		const auto self = server->node();
@@ -998,6 +994,22 @@ document_shard(Request& request, const std::vector<cluster::ShardReplicas>& reco
 }
 
 
+// A client's streamed body as the router reads it: the view's own chunks, in order, on the connection's loop.
+class StreamReader final : public cluster::BodyReader {
+public:
+	explicit StreamReader(Request& request) : request_(request) {
+		const auto declared = request.http_req->header("Content-Length");
+		std::from_chars(declared.data(), declared.data() + declared.size(), length_);
+	}
+	std::uint64_t length() const override { return length_; }
+	task::task<bool> read(std::string& chunk) override { co_return co_await request_.read_chunk(chunk); }
+
+private:
+	Request& request_;
+	std::uint64_t length_ = 0;
+};
+
+
 // D8 (docs/mechanisms/shard-groups.md, "Write routing"): a request for `shard` of the record at a node that does not
 // lead its group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
 // answered. A relayed request is served here, never relayed again, and so is one with no shard (document_shard).
@@ -1005,7 +1017,7 @@ static task::task<bool>
 routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard)
 {
 	auto* hreq = request.http_req;
-	if (!shard || hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr) {
+	if (!shard || hreq == nullptr || relayed(*hreq)) {
 		co_return false;
 	}
 	auto* server = XapiandManager::manager(true)->cluster_server.get();
@@ -1020,7 +1032,13 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
 	const auto home = task::current();
-	auto routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	std::optional<cluster::Routed> routed;
+	if (hreq->body_stream != nullptr) {
+		StreamReader body(request);
+		routed = co_await server->route_stream(recorded[*shard], std::move(relay), body);
+	} else {
+		routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+	}
 	co_await task::schedule_on{home};
 	if (!routed) {
 		co_return false;
@@ -1051,6 +1069,94 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 }
 
 
+// A request for one shard of the record, answered at the receiving node: the router's answer from the shard's leader
+// (or a holder, for a read), or, when the router serves it here, the relay run in process. The relay names the shard's
+// group, so the serving node works on that shard alone.
+struct ShardServed {
+	int status = 503;
+	cluster::Served served;
+	std::optional<std::chrono::seconds> retry_after;
+};
+
+static task::task<ShardServed>
+relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relayed relay, std::string body)
+{
+	auto manager = XapiandManager::manager(true);
+	const auto home = task::current();
+	ShardServed out;
+	if (auto routed = co_await manager->cluster_server->route(shard, read, relay, body)) {
+		out.status = routed->status;
+		out.served = std::move(routed->served);
+		out.retry_after = routed->retry_after;
+	} else {
+		relay.group = shard.group;
+		relay.incarnation = shard.incarnation;
+		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body));
+		out.status = out.served.failure ? 503 : out.served.answer.status;
+	}
+	co_await task::schedule_on{home};
+	co_return out;
+}
+
+
+// The shard of the record a relayed request names by its group, served here alone; none for a request a client sent
+// or one relayed by path (group 0). A group the record here does not name (none, or another incarnation's) is a stale
+// relay, refused: its sender reads the record again, and nothing is created or answered from other shards.
+static std::optional<std::size_t>
+relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>& recorded)
+{
+	const auto group = request.http_req != nullptr ? relayed_group(*request.http_req) : 0;
+	if (group == 0) {
+		return std::nullopt;
+	}
+	for (std::size_t k = 0; k < recorded.size(); ++k) {
+		if (recorded[k].group == group) {
+			return k;
+		}
+	}
+	throw engine::Error(engine::errc::busy, "The group this request was relayed to is no shard of the index here");
+}
+
+
+// An index view of an index the root records, asked of every shard (docs/mechanisms/distributed-search.md, "Index
+// views"): each shard's answer in shard order. The first shard that does not answer 2xx answers the request, with its
+// status and message, and nullopt says so.
+static task::task<std::optional<std::vector<MsgPack>>>
+fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, bool read)
+{
+	auto* hreq = request.http_req;
+	std::vector<MsgPack> answers;
+	answers.reserve(recorded.size());
+	for (const auto& shard : recorded) {
+		cluster::rpc::Relayed relay;
+		relay.verb = hreq->method;
+		relay.path = hreq->path;
+		relay.query = hreq->query;
+		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
+		auto part = co_await relay_shard(shard, read, std::move(relay), {});
+		MsgPack answer;
+		if (!part.served.failure && !part.served.body.empty()) {
+			try {
+				answer = MsgPack::unserialize(part.served.body);
+			} catch (...) {}
+		}
+		if (part.served.failure || part.status >= 300) {
+			std::string message = part.served.failure ? part.served.failure->message() : "A shard's holder answered no part";
+			if (answer.is_map()) {
+				if (const auto it = answer.find(RESPONSE_MESSAGE); it != answer.end() && it.value().is_string()) {
+					message = it.value().str();
+				}
+			}
+			request.retry_after = part.retry_after ? static_cast<unsigned>(part.retry_after->count()) : 0;
+			write_status_response(request, static_cast<enum http_status>(part.status < 300 ? 502 : part.status), message);
+			co_return std::nullopt;
+		}
+		answers.push_back(std::move(answer));
+	}
+	co_return answers;
+}
+
+
 // Whether a body of this content type is stored as a blob (not indexed as a JSON, YAML or MsgPack document).
 static bool
 is_stored_type(const ct_type_t& ct_type)
@@ -1077,9 +1183,6 @@ private:
 static task::task<DocumentInfo>
 index_streamed_blob(Request& request, DatabaseHandler& db_handler, const MsgPack& document_id, engine::rev version, const ct_type_t& ct_type)
 {
-	if (request.content_length > STORED_UPLOAD_LIMIT) {
-		THROW(PayloadTooLarge, "A stored blob has a size limit of {}", strings::from_bytes(STORED_UPLOAD_LIMIT));
-	}
 	RequestChunks body(request);
 	auto blob = co_await db_handler.upload_stored(document_id, request.content_length, body);
 	co_return co_await db_handler.index_uploaded(document_id, version, ct_type, blob, false);
@@ -1094,6 +1197,10 @@ write_document_view(Request& request)
 	// A blob too big to buffer arrives as a stream and goes to its shard's group as it comes (D12): the
 	// document has no decoded body.
 	const bool streamed = request.http_req != nullptr && request.http_req->body_stream != nullptr;
+	// A streamed body's bound is the stored blob's, at the node the client sent it to, before it routes a byte.
+	if (streamed && request.content_length > STORED_UPLOAD_LIMIT) {
+		THROW(PayloadTooLarge, "A stored blob has a size limit of {}", strings::from_bytes(STORED_UPLOAD_LIMIT));
+	}
 	MsgPack streamed_body;
 	auto& decoded_body = streamed ? streamed_body : request.decoded_body();
 
@@ -1293,8 +1400,12 @@ retrieve_metadata_view(Request& request)
 	L_CALL("retrieve_metadata_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request, recorded, index_shard(recorded))) {
+		co_return;   // a recorded index keeps its metadata in its first shard
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
@@ -1309,6 +1420,7 @@ retrieve_metadata_view(Request& request)
 	} else {
 		db_handler.reset(request.endpoints, DB_OPEN);
 	}
+	db_handler.routed_shard = index_shard(recorded);
 
 	auto key = request.path_parser.get_cmd();
 	assert(!key.empty());
@@ -1359,20 +1471,21 @@ write_metadata_view(Request& request)
 	auto& decoded_body = request.decoded_body();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	if (co_await routed_elsewhere(request, recorded, index_shard(recorded))) {
+		co_return;   // the first shard's leader writes it
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler;
-	if (query_field.primary) {
-		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-	} else {
-		db_handler.reset(request.endpoints, DB_OPEN);
-	}
+	// A write: the shard opens writable, as Shard::set_metadata requires.
+	DatabaseHandler db_handler(request.endpoints, DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
+	db_handler.routed_shard = index_shard(recorded);
 
 	auto key = request.path_parser.get_cmd();
 	assert(!key.empty());
@@ -1437,11 +1550,23 @@ info_view(Request& request)
 		write_http_response(request, HTTP_STATUS_OK, node_info(selector));
 		co_return;
 	}
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	const auto part = relayed_shard(request, recorded);
+	auto shard = part;
+	if (request.path_parser.off_id != nullptr) {
+		shard = co_await document_shard(request, recorded);
+		if (co_await routed_elsewhere(request, recorded, shard)) {
+			co_return;   // the document's shard answers
+		}
 	}
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+	if (part) {
+		selector = {};   // a part answers whole: the receiving node selects from the merged info
+	}
 
 	request.processing = std::chrono::steady_clock::now();
 
@@ -1451,6 +1576,7 @@ info_view(Request& request)
 	} else {
 		db_handler.reset(request.endpoints, DB_OPEN);
 	}
+	db_handler.routed_shard = shard;
 
 	// Info about a specific document was requested
 	if (request.path_parser.off_id != nullptr) {
@@ -1460,6 +1586,13 @@ info_view(Request& request)
 		bool raw = request.query_parser.next("raw") != -1;
 
 		response_obj = co_await db_handler.get_document_info(id, raw, request.human);
+	} else if (!recorded.empty() && !part) {
+		// Every shard's info from a holder, merged as one node merges its own shards'.
+		auto infos = co_await fan_view(request, recorded, !query_field.primary);
+		if (!infos) {
+			co_return;
+		}
+		response_obj = infos->size() == 1 ? std::move(infos->front()) : DatabaseHandler::merge_database_info(request.endpoints, *infos);
 	} else {
 		response_obj = co_await db_handler.get_database_info();
 	}
@@ -1496,15 +1629,17 @@ database_exists_view(Request& request)
 	}
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_PRIMARY);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, DB_OPEN);
-
-	co_await db_handler.reopen();  // Ensure it can be opened.
+	if (recorded.empty()) {
+		DatabaseHandler db_handler(request.endpoints, DB_OPEN);
+		co_await db_handler.reopen();  // Ensure it can be opened.
+	}   // else the root's record is the index: it exists
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1721,7 +1856,8 @@ delete_database_view(Request& request)
 	// The whole delete, ordered against the index's writes by its gate (docs/mechanisms/index-delete.md).
 	auto& pool = *XapiandManager::manager(true)->database_pool;
 	const auto cancel = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
-	const bool found = co_await index_delete::run(pool, path, cancel);
+	const bool coordinator = request.http_req == nullptr || !relayed(*request.http_req);   // a relayed one drops this node's replicas only
+	const bool found = co_await index_delete::run(pool, path, cancel, coordinator);
 	if (!found) {
 		throw engine::Error(engine::errc::not_found, "No such database: " + path);
 	}
@@ -1792,13 +1928,21 @@ commit_database_view(Request& request)
 	L_CALL("commit_database_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_PRIMARY);
-	co_await resolve_index_endpoints(request, query_field, nullptr, true);   // a commit creates the index
+	std::vector<cluster::ShardReplicas> recorded;
+	co_await resolve_index_endpoints(request, query_field, nullptr, true, &recorded);   // a commit creates the index
+	const auto part = relayed_shard(request, recorded);
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
-
-	co_await db_handler.commit();  // Ensure touch.
+	if (!recorded.empty() && !part) {
+		if (!co_await fan_view(request, recorded, false)) {
+			co_return;   // each shard commits at its leader
+		}
+	} else {
+		DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
+		db_handler.routed_shard = part;
+		co_await db_handler.commit();  // Ensure touch.
+	}
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1822,8 +1966,13 @@ dump_document_view(Request& request)
 	L_CALL("dump_document_view()");
 
 	auto query_field = query_field_maker(request, 0);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
+	}
+	const auto shard = co_await document_shard(request, recorded);
+	if (co_await routed_elsewhere(request, recorded, shard)) {
+		co_return;   // the document's shard answers
 	}
 
 	auto document_id = request.path_parser.get_id();
@@ -1832,6 +1981,7 @@ dump_document_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	DatabaseHandler db_handler(request.endpoints, DB_OPEN);
+	db_handler.routed_shard = shard;
 
 	auto obj = co_await db_handler.dump_document(document_id);
 
@@ -1857,13 +2007,16 @@ dump_database_view(Request& request)
 	L_CALL("dump_database_view()");
 
 	auto query_field = query_field_maker(request, 0);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
+	const auto part = relayed_shard(request, recorded);
 
 	request.processing = std::chrono::steady_clock::now();
 
 	DatabaseHandler db_handler(request.endpoints, DB_OPEN);
+	db_handler.routed_shard = part;
 
 	auto& ct_type = resolve_ct_type(request);
 	if (ct_type.empty()) {
@@ -1872,7 +2025,22 @@ dump_database_view(Request& request)
 		co_return;
 	}
 
-	auto docs = co_await db_handler.dump_documents();
+	MsgPack docs;
+	if (!recorded.empty() && !part) {
+		// Every shard's documents from a holder, in shard order, as one node dumps its own shards.
+		auto dumps = co_await fan_view(request, recorded, true);
+		if (!dumps) {
+			co_return;
+		}
+		docs = MsgPack::ARRAY();
+		for (const auto& dump : *dumps) {
+			for (std::size_t d = 0; d < dump.size(); ++d) {
+				docs.push_back(dump.at(d));
+			}
+		}
+	} else {
+		docs = co_await db_handler.dump_documents();
+	}
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1950,8 +2118,6 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 	}
 
 	auto* hreq = request.http_req;
-	auto manager = XapiandManager::manager(true);
-	const auto home = task::current();
 	for (std::size_t k = 0; k < n; ++k) {
 		if (at[k].empty()) {
 			continue;
@@ -1962,20 +2128,9 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 		relay.query = unpaged_query(hreq->query);
 		relay.content_type = std::string(MSGPACK_CONTENT_TYPE);
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		auto body = parts[k].serialize();
-		int status = 0;
-		cluster::Served served;
-		if (auto routed = co_await manager->cluster_server->route(recorded[k], false, relay, body)) {
-			status = routed->status;
-			served = std::move(routed->served);
-		} else {
-			// Served in place (this node is the shard's lone voter): relayed in process, as route_write would.
-			relay.group = recorded[k].group;
-			relay.incarnation = recorded[k].incarnation;
-			served = co_await manager->http_relay->serve(std::move(relay), std::move(body));
-			status = served.failure ? 503 : served.answer.status;
-		}
-		co_await task::schedule_on{home};
+		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize());
+		int status = part.status;
+		auto& served = part.served;
 		MsgPack answer;
 		if (!served.failure && !served.body.empty()) {
 			try {
@@ -2180,15 +2335,33 @@ check_database_view(Request& request)
 	L_CALL("check_database_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_PRIMARY);
-	if (co_await resolve_index_endpoints(request, query_field) > 1) {
+	std::vector<cluster::ShardReplicas> recorded;
+	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
+	const auto part = relayed_shard(request, recorded);
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a check creates no index
-
-	auto status = co_await db_handler.check();
+	MsgPack status;
+	if (!recorded.empty() && !part) {
+		// Each shard checked at a holder; the errors are keyed by shard path, so they join.
+		auto checks = co_await fan_view(request, recorded, true);
+		if (!checks) {
+			co_return;
+		}
+		auto errors = MsgPack::MAP();
+		for (const auto& check : *checks) {
+			if (const auto it = check.find("errors"); it != check.end() && it.value().is_map()) {
+				errors.update(it.value());
+			}
+		}
+		status = MsgPack{{"errors", errors}};
+	} else {
+		DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a check creates no index
+		db_handler.routed_shard = part;
+		status = co_await db_handler.check();
+	}
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -2732,7 +2905,12 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
 	auto paths = co_await expand_paths(request, query_field.patterns);
-	co_await pass_gates(request, paths, query_field.writable || creates);
+	const bool writable = query_field.writable || creates;
+	co_await pass_gates(request, paths, writable);
+	// A relay names a group its sender placed: the serving node never places again, it serves that shard or refuses.
+	if (request.http_req != nullptr && relayed_group(*request.http_req) != 0) {
+		creates = false;
+	}
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
 	auto* const budget = query_field.patterns ? &*request.budget : nullptr;
 	if (creates || recorded != nullptr) {
@@ -2740,12 +2918,15 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), query_field.writable || creates, settings, creates,
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
 																		   paths.size() == 1 ? recorded : nullptr);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
 			resolved.insert(resolved.end(), endpoints.begin(), endpoints.end());
+		}
+		if (recorded != nullptr && paths.size() == 1) {
+			(void)relayed_shard(request, *recorded);   // a stale relay is refused before anything opens
 		}
 		std::sort(resolved.begin(), resolved.end());
 		resolved.erase(std::unique(resolved.begin(), resolved.end()), resolved.end());

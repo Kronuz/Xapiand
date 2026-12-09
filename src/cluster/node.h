@@ -178,6 +178,8 @@ class Node {
 	// resolved it), the caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it
 	// as last heard (or is its lone voter), holds a replica of it for a `read`, or nothing is served yet.
 	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
+	// The same for a write whose body streams (route_stream): read as it is sent, on the caller's scheduler.
+	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
 	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
 	// leader), the caller resuming on its own scheduler; empty when there is no record or the root did not answer.
 	task::task<std::vector<ShardReplicas>> shards(std::string index);

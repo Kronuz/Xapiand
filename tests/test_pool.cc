@@ -420,9 +420,10 @@ IndexSweep fast_sweep() {
 }
 
 // Writes one-document segments until the index has a merge pending (the policy merges them).
-void make_a_merge(Shard& shard, prospect::index& index) {
+// New documents keyed `prefix`N until a merge is pending.
+void make_a_merge(Shard& shard, prospect::index& index, const std::string& prefix = "K") {
 	for (int i = 0; i < 200 && index.merges_pending() == 0; ++i) {
-		engine::sync_wait(shard.add_document(make("K" + std::to_string(i), "d")));
+		engine::sync_wait(shard.add_document(make(prefix + std::to_string(i), "d")));
 		engine::sync_wait(shard.engine_for_read());
 	}
 }
@@ -1896,6 +1897,59 @@ void test_registration_skips_an_index_being_deleted() {
 	fresh("register_journal");
 }
 
+// An open founds only the replica the root's record names at its path: a plain path of a placed five-shard index
+// founds nothing; a shard path whose index no record holds reads the root and never records a one-shard index in its
+// place; a shard past the record's founds nothing; a shard it names founds its group.
+void test_an_open_founds_only_what_the_record_names() {
+	struct Records final : cluster::IndexRecords {
+		int recorded = 0;
+		cluster::RecordRead read;
+		std::vector<cluster::Founding> five;
+		std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override { ++recorded; return five; }
+		cluster::RecordRead read_index(const std::string&) override { return read; }
+		bool drop_index(const std::string&) override { return true; }
+		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+	};
+	Watchdog watchdog("an open founds what the record names");
+	const auto journal = fresh("journal_shape");
+	const auto path = fresh("shape");
+	Records records;
+	for (std::uint64_t k = 0; k < 5; ++k) {
+		cluster::Founding f;
+		f.group = 700 + k;
+		f.incarnation = 1;
+		f.member = 1;
+		f.cluster = LOCAL_CLUSTER;
+		f.voters = {1};
+		records.five.push_back(f);
+	}
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		pool.set_records(&records);
+		CHECK(error_kind([&] { pin(pool, path); }) == engine::errc::not_available);   // its replicas are .__1 to .__5
+		CHECK_EQ(records.recorded, 1);
+		CHECK(error_kind([&] { pin(pool, path + "/.__2"); }) == engine::errc::not_available);   // no record
+		CHECK_EQ(records.recorded, 1);   // and none made
+		records.read = {cluster::RecordRead::Outcome::present, 1, records.five};
+		CHECK(error_kind([&] { pin(pool, path + "/.__6"); }) == engine::errc::not_available);
+		CHECK_FALSE(std::filesystem::exists(path + "/.__6"));
+		std::this_thread::sleep_for(50ms);   // a refused open's creates back off for 10 ms
+		{
+			auto entry = pin(pool, path + "/.__2");
+			auto* group = A::group(entry.entry());
+			REQUIRE(group != nullptr);
+			CHECK_EQ(group->marker.group, 701u);
+		}
+		pool.set_records(nullptr);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(journal + ".deleted");
+	std::filesystem::remove_all(journal + ".replicas");
+	std::filesystem::remove_all(path);
+}
+
 void test_a_detached_task_may_block_once_the_control_is_gone() {
 #ifndef NDEBUG
 	Watchdog watchdog("detached without control");
@@ -2787,6 +2841,79 @@ void test_the_sweeps_close_syncs_a_merges_output() {
 	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
 	CHECK_EQ(shard.engine().revision(), revision);
 	CHECK_EQ(static_cast<std::size_t>(engine::sync_wait(shard.engine_for_read())->doc_count()), written);
+}
+
+// Under an open group a finished merge's output syncs at the head the group's last checkpoint published (S14's rule in
+// the production shape): the catalog's commit chore schedules the group's commit for it alone. With nothing applied
+// past that checkpoint, settle_merges commits the output there; with an entry applied past it, settle_merges commits
+// nothing and the group's checkpoint publishes the entry and syncs the output with it.
+void test_a_groups_merge_output_syncs_through_its_checkpoint() {
+	Watchdog watchdog("a group's merge output", 60s);
+	const auto journal = fresh("journal_group_merge");
+	const auto path = fresh("group_merge");
+	std::vector<std::string> scheduled;
+	A::schedule_group_commit() = [&](const Endpoint& endpoint) {
+		scheduled.push_back(endpoint.path);
+		return true;
+	};
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		auto& gate = A::wrap_executor<GatedExecutor>(pool);
+		pool.set_groups(journal_host);
+		auto entry = pin(pool, path);
+		Shard shard = use(entry, WRITE);
+		auto& index = A::index(entry.entry());
+		auto* group = A::group(entry.entry());
+		REQUIRE(group != nullptr);
+		std::atomic<int> checkpoints{0};
+		auto checkpointed = group->on_checkpoint;
+		group->on_checkpoint = [&, checkpointed] {
+			checkpoints.fetch_add(1);
+			if (checkpointed) { checkpointed(); }
+		};
+		// A merge that finishes past the group's commit: its output is published unsynced.
+		const auto merged_past_the_commit = [&](const std::string& prefix) {
+			gate.hold();
+			make_a_merge(shard, index, prefix);
+			REQUIRE(index.merges_pending() > 0);
+			CHECK_TRUE(engine::sync_wait(shard.commit()));
+			gate.let_go();
+			auto turn = engine::sync_wait(entry->take_turn(WRITE));
+			index.wait_merges();
+			REQUIRE(index.merges_pending() == 0);
+			REQUIRE(index.merge_output_unsynced());
+		};
+
+		merged_past_the_commit("K");
+		REQUIRE(!shard.endpoint().is_modified());
+		A::commit_blocking(shard.endpoint());
+		CHECK_EQ(scheduled.size(), 1u);   // the merge's output alone schedules the group's commit
+		const auto revision = shard.engine().revision();
+		checkpoints = 0;
+		CHECK_FALSE(engine::sync_wait(entry->settle_merges(WRITE)));
+		CHECK_FALSE(index.merge_output_unsynced());   // committed at the published head
+		CHECK_EQ(checkpoints.load(), 0);
+		CHECK_EQ(shard.engine().revision(), revision);
+
+		merged_past_the_commit("M");
+		engine::sync_wait(shard.add_document(make("late", "d")));   // applied past the checkpoint, not committed
+		REQUIRE(group->group.applied() > group->checkpointed.load());
+		checkpoints = 0;
+		const auto before = shard.engine().revision();
+		CHECK_FALSE(engine::sync_wait(entry->settle_merges(WRITE)));   // the entry's checkpoint owes the output
+		CHECK_EQ(checkpoints.load(), 0);
+		CHECK_EQ(shard.engine().revision(), before);   // no bare commit carried the entry
+		CHECK_TRUE(shard.endpoint().is_modified());
+		CHECK_TRUE(engine::sync_wait(shard.commit()));   // the group's checkpoint publishes the entry, the output with it
+		CHECK_EQ(checkpoints.load(), 1);
+		CHECK_FALSE(index.merge_output_unsynced());
+		CHECK_EQ(group->checkpointed.load(), group->group.applied());
+		group->on_checkpoint = checkpointed;
+	}
+	A::schedule_group_commit() = nullptr;
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
 }
 
 // A write to a demoted defer_io index applies after one promote() (XP5, D9): a resident pin is granted on `owed`
@@ -3745,11 +3872,13 @@ int main(int argc, char** argv) {
 		{"test_a_cancelled_flush_stops_waiting_for_a_held_turn", test_a_cancelled_flush_stops_waiting_for_a_held_turn},
 		{"test_a_detached_task_may_block_once_the_control_is_gone", test_a_detached_task_may_block_once_the_control_is_gone},
 		{"test_registration_skips_an_index_being_deleted", test_registration_skips_an_index_being_deleted},
+		{"test_an_open_founds_only_what_the_record_names", test_an_open_founds_only_what_the_record_names},
 		{"test_the_autocommit_comes_back_while_a_merge_is_pending", test_the_autocommit_comes_back_while_a_merge_is_pending},
 		{"test_a_busy_autocommit_comes_back", test_a_busy_autocommit_comes_back},
 		{"test_the_sweep_closes_only_an_unpinned_index", test_the_sweep_closes_only_an_unpinned_index},
 		{"test_the_shutdown_commits_an_uncommitted_write", test_the_shutdown_commits_an_uncommitted_write},
 		{"test_the_sweeps_close_syncs_a_merges_output", test_the_sweeps_close_syncs_a_merges_output},
+		{"test_a_groups_merge_output_syncs_through_its_checkpoint", test_a_groups_merge_output_syncs_through_its_checkpoint},
 		{"test_a_write_to_a_demoted_index_applies_after_one_promote", test_a_write_to_a_demoted_index_applies_after_one_promote},
 		{"test_a_third_owed_answer_is_internal", test_a_third_owed_answer_is_internal},
 		{"test_soft_open_is_at_most_the_descriptor_cap", test_soft_open_is_at_most_the_descriptor_cap},

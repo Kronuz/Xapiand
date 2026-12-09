@@ -34,7 +34,10 @@
 #include <chrono>         // for std::chrono::seconds, std::chrono::milliseconds
 #include <cstddef>        // for std::size_t
 #include <cstdint>        // for std::uint64_t
+#include <deque>          // for std::deque
+#include <functional>     // for std::function
 #include <map>            // for std::map
+#include <memory>         // for std::shared_ptr
 #include <mutex>          // for std::mutex
 #include <optional>       // for std::optional
 #include <set>            // for std::set
@@ -61,11 +64,47 @@ struct Served {
 	std::string body;
 };
 
-// How a receiving node reaches the others: forward_write over the shard RPC.
+// A write body past the buffered bound, read at the receiving node as its client sends it: `read` fills `chunk` and
+// answers false at the body's end; `length` is the body's, as its request declared it.
+class BodyReader {
+public:
+	virtual ~BodyReader() = default;
+	virtual std::uint64_t length() const = 0;
+	virtual task::task<bool> read(std::string& chunk) = 0;
+};
+
+// A streamed write body at its serving node, between the shard RPC's loop and the view reading it: the call offers
+// chunks and pauses while `high` bytes wait unread; the reader takes them and resumes the call once half drained.
+// Thread-safe. A call that ends before the body does fails the reader.
+class StreamedBody {
+public:
+	explicit StreamedBody(std::uint64_t length, std::size_t high = std::size_t{4} << 20) : length_(length), high_(high) { }
+
+	std::uint64_t length() const noexcept { return length_; }
+	// The call's side: false when the reader is behind, and `resume` runs once it has room again.
+	bool offer(std::string_view bytes, bool end);
+	void fail();
+	std::function<void()> resume;
+	// The reader's side, from one task at a time: the next chunk, false at the end; throws when the call failed.
+	task::task<bool> read(std::string& chunk);
+
+private:
+	const std::uint64_t length_;
+	const std::size_t high_;
+	std::mutex mutex_;
+	std::deque<std::string> chunks_;
+	std::size_t queued_ = 0;
+	bool ended_ = false, failed_ = false, paused_ = false;
+	std::shared_ptr<task::event> ready_;
+};
+
+// How a receiving node reaches the others: forward_write over the shard RPC. A streamed body goes once: what the
+// client sent cannot be sent again.
 class WritePeers {
 public:
 	virtual ~WritePeers() = default;
 	virtual task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body) = 0;
+	virtual task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body) = 0;
 };
 
 // The writes this node serves: proposed on its group when it leads, a not_leader failure carrying
@@ -74,6 +113,7 @@ class LocalWrites {
 public:
 	virtual ~LocalWrites() = default;
 	virtual task::task<Served> serve(rpc::Relayed request, std::string body) = 0;
+	virtual task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<StreamedBody> body);
 };
 
 // The leader each group had when this node last heard, by group and incarnation. Never written to
@@ -114,8 +154,16 @@ struct Routed {
 task::task<Routed> route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, WritePeers& peers,
 	const ShardReplicas& shard, rpc::Relayed request, std::string body);
 
-// Serves forward_write on a node: the relayed write to `local`, its body buffered to `body_bytes`. A
-// request relayed more than max_attempts times is refused bad_request. Runs `local` on `scheduler`.
+// Routes a write whose body streams (`body`) to the shard's leader in one forward, its body sent as it is read; none
+// when this node is the first target, which serves it in place. A redirect or a leader lost answers 503 with
+// Retry-After and learns the hint: the body already read cannot go again, and the client's retry goes straight.
+task::task<std::optional<Routed>> route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers,
+	const ShardReplicas& shard, rpc::Relayed request, BodyReader& body);
+
+// Serves forward_write on a node: the relayed write to `local`, its body buffered up to `body_bytes` (past it,
+// too_large) or streamed when its sender declares the length (`Relayed::streamed`, the call's own length), which the
+// view bounds. A request relayed more than max_attempts times is refused bad_request.
+// Runs `local` on `scheduler`.
 void serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shared_ptr<rpc::ServerCall> call,
 	std::uint64_t body_bytes = rpc::envelope_bytes);
 
@@ -125,6 +173,8 @@ public:
 	explicit RpcWritePeers(rpc::Client& client, std::chrono::milliseconds attempt = std::chrono::milliseconds{30'000})
 		: client_(client), attempt_(attempt) { }
 	task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body) override;
+	// The deadline is the attempt plus a second per MiB of body: a slow client's upload is not cut at the attempt.
+	task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body) override;
 
 private:
 	rpc::Client& client_;

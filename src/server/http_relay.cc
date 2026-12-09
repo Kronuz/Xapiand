@@ -66,6 +66,32 @@ public:
 	std::string body;
 };
 
+// The chunks a relayed stream holds between the call and the view: the call's own buffer does the rest.
+constexpr std::size_t body_stream_chunks = 4;
+
+// The streamed body into the view's BodyStream, on its reactor: true once it ended whole.
+task::task<bool>
+pump(std::shared_ptr<cluster::StreamedBody> from, std::shared_ptr<http::BodyStream> to)
+{
+	for (;;) {
+		std::string chunk;
+		bool more = false;
+		try {
+			more = co_await from->read(chunk);
+		} catch (const std::exception&) {
+			to->fail(asio::error::connection_reset);
+			co_return false;
+		}
+		if (!more) {
+			to->finish();
+			co_return true;
+		}
+		if (!co_await to->push(std::move(chunk), {})) {
+			co_return false;   // the view is done with the body
+		}
+	}
+}
+
 }  // namespace
 
 
@@ -98,6 +124,20 @@ HttpRelay::HttpRelay(http::HttpHandler& service, std::vector<task::asio_schedule
 task::task<cluster::Served>
 HttpRelay::serve(cluster::rpc::Relayed request, std::string body)
 {
+	co_return co_await run(std::move(request), std::move(body), nullptr);
+}
+
+
+task::task<cluster::Served>
+HttpRelay::serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body)
+{
+	co_return co_await run(std::move(request), {}, std::move(body));
+}
+
+
+task::task<cluster::Served>
+HttpRelay::run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream)
+{
 	const auto home = task::current();
 	auto* host = dynamic_cast<engine::AsioHost*>(engine::Host::current());
 	task::asio_scheduler* reactor = host != nullptr ? &host->scheduler() : nullptr;
@@ -126,7 +166,11 @@ HttpRelay::serve(cluster::rpc::Relayed request, std::string body)
 	if (!request.accept.empty()) {
 		hreq.headers.emplace_back("Accept", request.accept);
 	}
-	if (!body.empty()) {
+	if (stream) {
+		hreq.headers.emplace_back("Content-Length", std::to_string(stream->length()));
+		hreq.body_stream = std::make_shared<http::BodyStream>(*reactor, body_stream_chunks);
+		task::spawn(task::scheduler_ref::of(*reactor), pump(stream, hreq.body_stream), [](std::exception_ptr, std::optional<bool>) { });
+	} else if (!body.empty()) {
 		hreq.headers.emplace_back("Content-Length", std::to_string(body.size()));
 	}
 	if (request.group != 0) {
@@ -149,6 +193,9 @@ HttpRelay::serve(cluster::rpc::Relayed request, std::string body)
 	}
 	if (error) {
 		service_.on_error(error, hreq, out);
+	}
+	if (hreq.body_stream) {
+		hreq.body_stream->abandon();   // a pump waiting for room ends
 	}
 
 	cluster::Served served;

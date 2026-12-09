@@ -220,7 +220,8 @@ void Node::start() {
 			return l;
 		};
 	}
-	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, std::function<bool(NodeId)>{}, home,
+	// Liveness as the router hears it: a search skips an unreachable replica and fails a shard with none at once.
+	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, [this](NodeId node) { return hints_.reachable(node); }, home,
 											ShardMap::Remote{client_.get(), [this] { return membership_->leader(); }});
 	joins_ = std::make_unique<Joins>(root_.get(), options_.node, options_.cluster, home, task::scheduler_ref::of(groups_.scheduler(0)),
 									 *client_, [this] { return membership_->leader(); }, options_.founding);
@@ -515,6 +516,13 @@ task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::R
 		co_return std::nullopt;
 	}
 	co_return co_await route_write(*shard_map_, hints_, *local, *write_peers_, s, std::move(request), std::move(body));
+}
+
+task::task<std::optional<Routed>> Node::route_stream(ShardReplicas s, rpc::Relayed request, BodyReader& body) {
+	if (!shard_map_ || !write_peers_ || s.replicas == std::vector<NodeId>{options_.node}) {
+		co_return std::nullopt;
+	}
+	co_return co_await cluster::route_stream(*shard_map_, hints_, *write_peers_, s, std::move(request), body);
 }
 
 } // namespace cluster

@@ -22,14 +22,17 @@
 
 #include "database/index_delete.h"
 
+#include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
 #include <iterator>                        // for std::istreambuf_iterator
 #include <optional>                        // for std::optional
+#include <set>                             // for std::set
 #include <utility>                         // for std::exchange, std::move
 
+#include "cluster/server.h"                // for cluster::Server
 #include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
 #include "crc32c/crc32c.hh"                // for kronuz::crc32c::crc32c
 #include "database/handler.h"              // for DatabaseHandler
@@ -343,19 +346,76 @@ in_chore(DatabasePool& pool, F fn)
 	co_await chores.run(engine::ChoreClass::query, std::move(fn));
 }
 
-// The delete past its intent: each shard, then the settings documents, then the caches, then the intent. Every step
-// takes "not found" as done, so a start runs it again after a crash anywhere. `cancel` ends only the first drop's wait
-// for its pin, and then the delete leaves nothing behind.
+// Every other node the root's record of `path` names drops its replicas, through a relayed DELETE (forward_write to
+// that node, served there by `run` with no coordinator). True when the root records the index. A node the directory
+// holds down, or one that does not answer 2xx or 404, raises not_available: the record stays for the retry.
 task::task<bool>
-finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel)
+drop_elsewhere(const std::string& path)
+{
+	auto* server = XapiandManager::manager(true)->cluster_server.get();
+	if (server == nullptr || node_local(path)) {
+		co_return false;
+	}
+	const auto home = task::current();
+	const auto shards = co_await server->shards(path);
+	std::set<cluster::NodeId> nodes;
+	for (const auto& shard : shards) {
+		nodes.insert(shard.replicas.begin(), shard.replicas.end());
+	}
+	nodes.erase(server->node());
+	cluster::rpc::Relayed relay;
+	relay.verb = "DELETE";
+	relay.path = "/" + path + "/";
+	for (const auto node : nodes) {
+		std::string failed;
+		if (!server->up(node)) {
+			failed = "it is down";
+		} else {
+			auto asked = co_await server->ask(node, cluster::rpc::Method::forward_write, relay.encode(), cluster::rpc::Clock::now() + std::chrono::seconds(30));
+			if (asked.failure) {
+				failed = asked.failure->message();
+			} else {
+				const auto status = cluster::rpc::Answer::decode(asked.envelope).status;
+				if (status >= 300 && status != 404) {
+					failed = strings::format("it answered {}", status);
+				}
+			}
+		}
+		if (!failed.empty()) {
+			co_await task::schedule_on{home};
+			throw engine::Error(engine::errc::not_available, strings::format("Node {} did not drop its replicas of index {} ({}): it is not deleted", node, repr(path), failed));
+		}
+	}
+	co_await task::schedule_on{home};
+	co_return !shards.empty();
+}
+
+// The delete past its intent: the other nodes' replicas (a coordinator's), then this node's shards, then the record
+// (a coordinator's), then the settings documents, then the caches, then the intent. Every step takes "not found" as
+// done, so a start runs it again after a crash anywhere. `cancel` ends only the first drop's wait for its pin, and then
+// the delete leaves nothing behind.
+task::task<bool>
+finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, bool coordinator)
 {
 	co_await at("intent");
 	bool found = false;
-	bool dropping = false;
+	if (coordinator) {
+		std::exception_ptr refused;
+		try {
+			found = co_await drop_elsewhere(intent.path);
+		} catch (...) {
+			refused = std::current_exception();
+		}
+		if (refused) {
+			co_await in_chore(pool, [&] { remove_intent(intent.file); });   // nothing here was dropped yet
+			std::rethrow_exception(refused);
+		}
+	}
+	bool dropping = found;
 	std::exception_ptr cancelled;   // before any drop: the delete leaves nothing, its intent included
 	for (const auto& key : intent.keys) {
 		try {
-			co_await pool.drop(Endpoint(key), dropping ? task::cancel_token{} : cancel);
+			co_await pool.drop_local(Endpoint(key), dropping ? task::cancel_token{} : cancel);
 			found = true;
 		} catch (const engine::Error& error) {
 			if (error.kind != engine::errc::not_found) { throw; }
@@ -370,6 +430,9 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	if (cancelled) {
 		co_await in_chore(pool, [&] { remove_intent(intent.file); });
 		std::rethrow_exception(cancelled);
+	}
+	if (coordinator) {
+		co_await pool.drop_record(intent.path);
 	}
 	co_await at("dropped");
 	{
@@ -469,7 +532,7 @@ index_delete::intents(const std::string& dropped)
 
 
 task::task<bool>
-index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_token cancel)
+index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_token cancel, bool coordinator)
 {
 	L_CALL("index_delete::run({})", repr(path));
 
@@ -483,7 +546,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 		intent.keys.push_back(endpoint.path);
 	}
 	co_await in_chore(pool, [&] { intent.file = write_intent(pool.dropped_directory(), intent); });
-	co_return co_await finish_holding(pool, intent, std::move(cancel));
+	co_return co_await finish_holding(pool, intent, std::move(cancel), coordinator);
 }
 
 
@@ -492,7 +555,7 @@ index_delete::finish(DatabasePool& pool, IndexGates::hold gate, Intent intent)
 {
 	L_INFO("Finishing the delete of the index {}", repr(intent.path));
 	try {
-		co_await finish_holding(pool, intent, {});
+		co_await finish_holding(pool, intent, {}, true);
 	} catch (...) {
 		L_EXC("The delete of the index {} did not finish: its intent stays for the next start", repr(intent.path));
 	}

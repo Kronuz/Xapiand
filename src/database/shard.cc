@@ -535,8 +535,9 @@ ShardEndpoint::commit_blocking()
 	L_CALL("ShardEndpoint::commit_blocking()");
 
 	if (group_chores_) {
-		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released.
-		if (modified.load()) {
+		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released;
+		// a finished merge's output alone goes through the same checkpoint, the autocommit's settle_merges.
+		if (modified.load() || index_->merge_output_unsynced()) {
 			(void)(schedule_group_commit ? schedule_group_commit(*this) : XapiandManager::schedule_autocommit(*this));
 		}
 		return;
@@ -680,14 +681,26 @@ ShardEndpoint::settle_merges(int flags)
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
 	auto turn_ = co_await take_turn(flags);
-	bool pending = false;
-	co_await index_chores().run(engine::ChoreClass::flush, [this, &pending] {
-		index_->check_in();   // publishes the merges that finished
-		if (index_->merge_output_unsynced()) {
-			index_->commit();   // nothing else is uncommitted: no revision (C25)
+	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
+	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
+	const auto settle = [this] {
+		if (index_->merge_output_unsynced() && (!group_ || group_->group.applied() <= group_->checkpointed.load(std::memory_order_acquire))) {
+			index_->commit();
 		}
-		pending = index_->merges_pending() != 0 || index_->merge_output_unsynced();
+		return index_->merges_pending() != 0 || index_->merge_output_unsynced();
+	};
+	bool pending = false;
+	bool owed = false;
+	co_await index_chores().run(engine::ChoreClass::flush, [&] {
+		index_->check_in();   // publishes the merges that finished
+		pending = settle();
+		owed = group_ && index_->merge_output_unsynced();
 	});
+	if (owed) {
+		// Entries applied past the last checkpoint: the group's checkpoint publishes them, its commit the output too.
+		co_await checkpoint(*group_);
+		co_await index_chores().run(engine::ChoreClass::flush, [&] { pending = settle(); });
+	}
 	co_return pending;
 }
 

@@ -31,6 +31,7 @@
 #include <atomic>   // for std::atomic
 #include <cstddef>  // for std::size_t
 #include <cstdint>  // for std::uint64_t
+#include <memory>   // for std::shared_ptr
 #include <string>   // for std::string
 #include <vector>   // for std::vector
 
@@ -54,8 +55,13 @@ public:
 	// From any scheduler, resumed on the caller's: the request's answer, or not_leader with the leader the
 	// shard's group knows when this node holds a replica that does not lead.
 	task::task<cluster::Served> serve(cluster::rpc::Relayed request, std::string body) override;
+	// The same with a body that streams in (forward_write past the buffered bound): the view reads it as its
+	// Request::body_stream, as it reads a client's.
+	task::task<cluster::Served> serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body) override;
 
 private:
+	task::task<cluster::Served> run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream);
+
 	http::HttpHandler& service_;
 	std::vector<task::asio_scheduler*> reactors_;
 	std::atomic<std::size_t> next_{0};

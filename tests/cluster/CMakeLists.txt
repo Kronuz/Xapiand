@@ -91,6 +91,14 @@ foreach(c place join leave restart install drop read patterns attributes changes
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# The create's coordinator at the root's leader after a delete it did not coordinate (src/cluster/shard_map.cc, place).
+add_executable(xapiand_cluster_test_parity_placement test_cluster_parity_placement.cc)
+target_include_directories(xapiand_cluster_test_parity_placement PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_parity_placement PRIVATE xapiand_cluster_server xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_parity_placement)
+add_test(NAME cluster_parity_placement COMMAND xapiand_cluster_test_parity_placement)
+set_tests_properties(cluster_parity_placement PROPERTIES TIMEOUT 120)
+
 # The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND)
@@ -106,6 +114,11 @@ if (Python3_FOUND)
 	set_tests_properties(cluster_process_ready_term PROPERTIES TIMEOUT 300)  # up to three leaders stopped and resumed
 	set_tests_properties(cluster_process_schema_record PROPERTIES TIMEOUT 300)  # three nodes, two races of schema changes
 	set_tests_properties(cluster_process_grown_schema PROPERTIES TIMEOUT 300)  # a cluster of one grows to three
+	# The v0.4.0 surface on indexes whose shards live on other nodes (test_cluster_parity.py's cases).
+	foreach(c views delete blob)
+		add_test(NAME cluster_parity_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_parity.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_parity_${c} PROPERTIES TIMEOUT 300)
+	endforeach()
 endif ()
 
 # Distributed search (src/cluster/search*): the coordinator over in-process nodes holding real strata
@@ -135,9 +148,31 @@ foreach(c equal aggregations expansions failover)
 	set_tests_properties(cluster_search_${c} PROPERTIES TIMEOUT 300)
 endforeach()
 
+# A search part served from a node's pool for a stale map's ask (src/cluster/search_host.cc): one node in process.
+add_executable(xapiand_cluster_test_parity_parts test_cluster_parity_parts.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc")
+target_compile_definitions(xapiand_cluster_test_parity_parts PRIVATE ${server_definitions})
+target_include_directories(xapiand_cluster_test_parity_parts PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_parity_parts PRIVATE
+	XAPIAND_PACKAGE_OBJ
+	XAPIAND_OBJ
+	BOOLEAN_PARSER_OBJ
+	LZ4_OBJ
+	prometheus-cpp::core
+	YAML_OBJ
+	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
+	${CMAKE_THREAD_LIBS_INIT}
+	${UUID_LIBRARIES}
+	${M_LIBRARIES}
+	${DL_LIBRARIES}
+	${ZLIB_LIBRARIES}
+)
+add_dependencies(check xapiand_cluster_test_parity_parts)
+add_test(NAME cluster_parity_parts COMMAND xapiand_cluster_test_parity_parts)
+set_tests_properties(cluster_parity_parts PROPERTIES TIMEOUT 120)
+
 # Under TSan, calls libcrypto makes into intercepted functions are not reported (B9): its lock-free
 # state is invisible to TSan. Our code, OpenSSL's callbacks into it included, still reports.
-foreach(t rpc rpc_methods route membership node server shard_map search)
+foreach(t rpc rpc_methods route membership node server shard_map search parity_parts parity_placement)
 	target_sources(xapiand_cluster_test_${t} PRIVATE tsan_suppressions.cc)
 endforeach()
 

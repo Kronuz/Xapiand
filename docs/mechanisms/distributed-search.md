@@ -59,6 +59,39 @@ counts and aggregations stay exact. A shard lost in the statistics round is left
 so the rest answers as one node holding the other shards.
 
 Each ask carries its own deadline (`FanoutOptions::attempt`, 30 s from when it is sent), which the RPC binding makes the call's.
+A shard whose every replica is unreachable fails before any ask, as "node down": a search over a dead node's shards
+answers at once instead of after the attempt. Reachability is the router's (`LeaderHints::reachable`, which the shard
+map's `up` reads): a node is unreachable from its liveness transition to `suspect` or `down`, or the transport's report
+of its link's end, until it answers again. `replica_order` puts unreachable replicas last, so a shard with a live one
+asks that first.
+
+## Index views
+
+The index views of an index the root records answer over every shard, as one node answers over its own
+(`src/server/search_views.cc`). `fan_view` sends one relayed request per shard naming the shard's group, through the
+router (`Server::route`: a read at a holder, else the leader; a write at the leader) or, when the router serves it
+here, `HttpRelay::serve` in process; `relay_shard` is that one step, which RESTORE's parts use too. The serving node
+reads the group (`fan_part`) and sets `DatabaseHandler::routed_shard`, which limits the handler to that shard.
+
+| View | Reaches shards | Merge at the receiving node |
+|---|---|---|
+| `GET /i/:info` | each shard, read | `DatabaseHandler::merge_database_info`, the merge a node runs over its own shards; one shard's info as it is |
+| `GET /i/id:info`, `DUMP /i/id` | the document's shard, as `GET /i/id` | none |
+| `HEAD /i/` | none: the root's record is the index | none |
+| `COMMIT /i/` | each shard at its leader | 200 once every shard answered 2xx, else the first failure |
+| `DUMP /i/` | each shard, read | the arrays in shard order, a node's own dump order |
+| `CHECK /i/` | each shard, read | the `errors` maps joined (keyed by shard path) |
+| `GET /i/:key`, `PUT /i/:key` | the first shard (its leader for a write) | none: a recorded index keeps its metadata there |
+
+A shard that does not answer 2xx answers the view with its status and message. With no record (a cluster of one, a
+node-local index) every view keeps its local path.
+
+Term statistics over a whole index (`DatabaseHandler::get_term_statistics`: `GET /i/id:info`'s `terms`, `?nearest`,
+`?fuzzy` and `_more_like_this`'s df and cf) are the statistics round alone (`cluster::statistics`, through
+`fan_out_statistics`): an OR of the terms' leaves, one replica of each shard, summed by index. A shard no replica
+answered fails the request with 503 (`not_available`) rather than weigh terms over part of the index. The documents
+those views read go where they live too: `?nearest`/`?fuzzy`'s top hits come back with the search (`rebuild_top`, the
+fan-out's hit documents), and a liked document by id is a search for its key (`rebuild_document`).
 
 ## The shard map view
 
@@ -113,7 +146,9 @@ table over memory) and `drop`; `tests/test_node.cc` `test_a_node_over_the_cap_an
 `serve_stats` and `serve_search` run a node's part in process over `LocalShards` (the shards this
 node holds, by group and incarnation), for the coordinator's own shards and for a peer's ask
 alike; a shard not held is `errc::not_found`, which the coordinator retries elsewhere. A part's
-spy is a clone of the request's.
+spy is a clone of the request's. A peer's part (`PoolShards`) opens read-only and never creates; a shard deleted at the
+path, or one of another group or incarnation there (a stale map's ask), answers "does not hold group G at incarnation
+I", never another copy (tests/cluster/test_cluster_parity_parts.cc).
 
 ## Evidence
 
