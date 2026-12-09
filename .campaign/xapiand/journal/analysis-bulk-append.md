@@ -12,7 +12,17 @@ Round 1 evidence at analysis:23cd791 (code) on the before side analysis:3f94d05.
 
 ## Next
 
-1. When the jobs pass: docs/perf/bulk-append.md from the A/B jobs (A4), fill Evidence and Result.
+1. Read 261209-055016-105760's medians (`grep median` in its log). If xapiand after/before <= 0.5,
+   write docs/perf/bulk-append.md in the analysis worktree: method (bench/ab.sh, i9-9980HK, macOS
+   15.8.1, Apple clang 17.0.0, -O3 Release, thread CPU, best of 5 passes per run, 5 interleaved
+   rounds, corpus sha256 a596a26c... C-wiki 50k), the medians for xapiand and english, the digest
+   jobs' equality, the drafts (no ASCII path: -9%; ASCII path: 1.6x; fused copy + emit split: 2.6x
+   on 5k probes). Commit it, push, set State ready for review (evidence jobs carry --inputs, so a
+   docs commit keeps them counting), fill A4 and Result.
+2. If a mutant job does not fail, fix its test and resubmit; if fuzz finds a crash, reproduce from
+   build-fuzz/crash-* in the slot and fix with a test.
+3. Probe outputs and scripts: /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/analysis-bulk-append
+   (mutants.py rebuilds the mutant branches for a new head).
 
 ## Callers and migration (A1)
 
@@ -46,7 +56,7 @@ its map lines and the "sink's term view" invariant to match the new API. For the
 | A3 | 261209-055018-32c7ad (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-055059-ade9d3 b6, 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan at the pushed head |
 | A4 | docs/perf/bulk-append.md (after the A2 job) |
 
-Examined: 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
+Examined: 261209-052342-c933a2 (probe, ASCII path draft: 8,272 ns/doc, 1.6x); 261209-053634-029724 (probe, fused copy and emit split: 5,102 ns/doc vs 13,262, 2.6x, digests equal, ctest green; C-wiki 5k, light); 261209-053239-744a42 (sample). 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
 13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
 the ASCII path: identical digests, only 9% faster); 261209-051754-d08e64 (probe, `sample` of that
 draft: word() 48%, libc++ string append + memmove 19%, emit 11%, suffix 5%, infix_of 4%).
