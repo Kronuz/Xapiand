@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-020239-328efc 261209-014320-b7ad19 (iteration 3; F5 at master)
+State: waiting on jobs 261209-021958-b1c86e (iteration 4); stopped at the context budget, Next is precise
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,7 +63,20 @@ node3 killed) and `delete` (F2 on d5 5x1, d52 5x2, d1 1x1: 404 everywhere, no di
 Iteration 1: 261209-014301-16e070 cancelled before it started (the S8 commit moved the head). Iteration 2:
 261209-015405-a4a7c0 at Xapiand:884e4b423 (slot xapiand-cluster-pv; ~/.scratch/xapiand/cluster-pv/iter.sh, logs
 it2): failed to compile, index_delete.cc:406 `co_await` in a catch handler; fixed at the next commit.
-Iteration 3: 261209-020239-328efc (logs it3, build with -k 0).
+Iteration 3: 261209-020239-328efc (logs ~/.scratch/xapiand/cluster-pv/it3) at Xapiand:the -k 0 head: builds.
+  views: every index view on pa (5x1) and p1 (1x1) at every node equals solo's (info, HEAD, COMMIT, CHECK, DUMP,
+  DUMP /i/id), F5 metadata PUT at a node lacking `.__1` and GET everywhere pass; FAIL (a) `GET /pa/d3:info` 404 "No
+  such database: pa/.__2" at all 3 nodes, and (b) F4: the count still took 30.01 s with node3 killed.
+  delete: d5, d52, d1: every replica directory gone, re-create within 10 s, counts 0 then 1, d3 404 all pass; FAIL
+  only "count answers 404": every node answers 200 total 0 (the test assumed 404; it now compares with solo).
+  ctest: test_index_delete `test_a_power_cut_at_each_marker_step_keeps_the_marker_first` FAIL :1732 (group 42
+  refounded): a cut between the local drop and the record left the record, and the retry's `pool.drop` threw
+  not_found before the record. Fixed (pool.drop erases the record whatever the local drop found). multishard and
+  fanout passed.
+Iteration 4: 261209-021958-b1c86e at the head (logs it4): the pool.drop fix, the doc-info `endpoint` key dropped
+from the comparison (it names the node), the delete's count compared with solo's.
+F5 at master: 261209-014320-b7ad19 shows it: "Assertion failed: (is_writable()), function set_metadata, file
+shard.cc, line 1597" on one node at Xapiand:50f2af3ed (master), so it is pre-existing; fixed here.
 
 Lead's S8 item (security re-check, given during this round): built at Xapiand:884e4b423
 (src/cluster/search_host.cc `PoolShards`). (1) A part opens with `DB_OPEN | (asker's flags & DB_LINEARIZABLE)`: never
@@ -80,11 +93,26 @@ master's commit shows it (Evidence).
 
 ## Next
 
-1. Read iteration 1 (261209-014301-16e070) and fix; iterate under the slot.
-2. Mutants (home repo refs mutant/xapiand/cluster-pv-*): F1 fan-out off (views go local), F2 record first and no
+1. Read iteration 4 (261209-021958-b1c86e, logs ~/.scratch/xapiand/cluster-pv/it4).
+2. `GET /i/id:info` at the document's holder: `get_document_info` calls `mlt::document_terms` ->
+   `DatabaseHandler::get_term_statistics`, which pins every shard (handler.cc ~2344) for whole-index df/cf, so a
+   holder lacking a shard answers 404. Same class: `_similar`/more_like_this (more_like_this.cc:75, :361) at any
+   node lacking a shard. Fix: when the index is recorded, gather term statistics through the shard RPC's `stats`
+   part (search_host's statistics round, the one search uses) instead of local pins; one test row exists (views).
+3. F4: root-cause why the slot was not failed at once: check `Server::up(3)` after the SIGKILL (does the directory
+   mark node3 `down`, or only `suspect`, within 40 s; A4 says down within 2 s), e.g. log `map.up` in a probe run
+   with CLUSTER_PROCESS_ARGS=-vvv. The fix's place is search.cc's slot set-up (built).
+4. Mutants (home repo refs, ~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG mutant/xapiand/cluster-pv-*): F1 fan-out off (views go local), F2 record first and no
    relays, F5 the view's DB_WRITABLE dropped, F4 the down-slot check removed; each must print a FAIL line.
-3. Evidence round: State ready for review, then the parity cases `--for` the review's findings and the mutants
-   `--fails-without`; existing suites (multishard, fanout, routing, index_delete) once.
+5. Evidence round: State ready for review, then the parity cases `--for` the review's findings and the mutants
+   `--fails-without`; existing suites (multishard, fanout, routing, index_delete) once. S8's mutant: the group
+   check removed (needs the parts test, Blocked on).
+
+## Messages
+
+- Lead's S8 item (given mid-round, no msg id in `campaign brief`): built, Xapiand:884e4b423; test blocked (below).
+- msg-16 (lead, the replicas clamp): addressed to the quest's S7 contributor on the quest branch, not this task;
+  nothing changed here.
 
 ## Blocked on
 
@@ -139,4 +167,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+1. A recorded index's metadata lives in its first shard (reads and writes route there); solo keeps writing every
+   shard. Reads by key answer the same; `GET /i/:` (all keys) differs, since solo's shards also hold the schema.
+2. HEAD /i/ in an open cluster answers from the root's record (no shard opened).
+3. merge_database_info recovers each shard's total length as round(av_length x doc_count); the local multi-shard
+   path uses the same merge, so a node and the cluster answer alike.
+4. The cluster delete requires every replica node to answer (record last); D7's group drop entry and pending
+   leaves stay for later (index-delete.md, Limits).
+5. S8: a part keeps the asker's DB_LINEARIZABLE (a read) and drops every other flag.
