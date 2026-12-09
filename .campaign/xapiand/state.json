@@ -31006,6 +31006,36 @@
       "title": "Unpacker reserves only what the bytes justify",
       "updated": "2026-11-08T15:40:38"
     },
+    "msgpack-zone-decode": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/**",
+        "src/**",
+        "test/**",
+        "docs/**",
+        "bench/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/msgpack",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Decode a batch of documents into one zone",
+      "updated": "2026-12-09T05:01:05"
+    },
     "multicast-seeds": {
       "accepted": {
         "correctness": {
