@@ -10169,6 +10169,18 @@
         "todo": "2e153688"
       },
       "text": "to do, critical path first:\ntodo: answer cluster (its journal waits on the lead: blocked on lead: the docs E2E rows' number_of_replicas ruling (Blocked on, 75); waiting on jobs 261209-011103-9e993c 261209-011105-2f6aa5 (round 75 fails-without at Xapiand:f44466cea, code 318501f2d). The final chain waits for the ruling's head.; it asks: - (75) The docs E2E layer (gate `e2e`, CI's E2E, TSan and ASan rows) against `ShardMap::place`'s 400 when an index asks more copies than the cluster has nodes. The docs' own examples ask `number_of_replicas` 1 and 2 on one node; create-api.md promises \"accepted and stored, but has no effect on a si\u2026; new): `campaign status cluster`, answer it (`campaign message cluster TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T01:41:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T01:41:09",
+      "by": "lead",
+      "closed": "hunt row (release, D198): name one_device by st_dev after the pin bump; the head-move change is checked against cluster's commit row then",
+      "id": "msg-781",
+      "text": "strata-flush-cost (D199) is in review at strata:1ec987cd. The saving is opt-in: a host names its layout in strata::group::loop::durability{one_device, full} (group.hh:107). The default is two devices, plain mode, which costs what it does today: about 49 ms per checkpoint, 33 ms per checkpointing close and 22 ms per head-moving release on this Mac. Strata does not detect the layout. Xapiand is the group host, so naming one_device when its journal and index directories share a device (by st_dev of both roots on the real filesystem; when unsure, leave it false) is Xapiand's change to get the barrier in place of the flush. Also: releases no longer move strata's head; the head moves at the next checkpoint or close. And strata's pins move to the D198 set (journal 811d0ce, completion 9289796, faultlab 1704d84)."
     }
   ],
   "pins": [
