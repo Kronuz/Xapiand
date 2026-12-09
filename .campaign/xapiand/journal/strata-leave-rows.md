@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs 261208-203716-a1ce3d (A2, A3), 13 mutants (Evidence), 261208-203831-d12f31 (A5 suite), probe 261208-203837-c9addf (CI flake at main)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,27 +23,48 @@ strata:6b129f24: A2, A3 tests and mutants, A5 suite.
 
 ## Blocked on
 
-Nothing. Xapiand migrates its callers at its pin bump: create_namespace takes a command_bound,
-delete_namespace takes the drop memberships, the bound and a cursor (membership_root.cc:560, 572).
+- Lead: A4 (T2b). A4 is a job criterion, but its code (the applied-membership tracker in
+  group.hh, bundle v2 in bundle.hh, A4's test in test/group) is outside this quest's file set.
+  strata-close-mode (7c6f95e2) and strata-refound-build (3d4700ae) have landed, so the quest's
+  ruling ("the lead adds those files to the set then") applies. Options: (a) add
+  include/strata/group/group.hh, include/strata/group/bundle.hh, test/group/** and
+  docs/mechanisms/replication-group.md to the set and resume T2b here (one strata pin, as the
+  quest intends); (b) land T2a with A4 moved to a follow-up quest (two pins: Xapiand's T4 rf-3
+  half waits on the second). Recommendation: (a).
+
+Xapiand migrates its callers at its pin bump: create_namespace takes a command_bound (before
+settings_version; attributes stay last), delete_namespace takes the drop memberships, the bound
+and a cursor (membership_root.cc:560, 572).
 
 ## Evidence
+
+At the merged head strata:6b129f24 (round 2; round 1 at strata:1b78b0e2 all passed, ids in git
+history of this file).
 
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261207-021530-83c3e2 (passed); fails-without (killed mutants): skip-learners 261207-021532-ecd2b1, retire-past-bound 261207-021534-779562, delete-past-bound 261207-021536-a3ebf6, split-ignores-cursor 261207-021539-9a6600, last-incarnation 261207-021541-90edb2, retired-gets-row 261207-021543-c9432c, ack-any-incarnation 261207-021545-e7d900, remove-with-rows 261207-021548-6f2a04, removal-over-dropped 261207-021550-026c03, create-long-path 261207-021552-9ac4c7, bounded-scan-overlay 261207-021555-896a6e, leave-incarnation-zero 261207-021558-8784ae (all pending) |
-| A3 | tests 261207-021530-83c3e2 (passed); fails-without page-inclusive 261207-021600-f0e21a (pending) |
-| A4 | T2b |
-| A5 | suite 261207-021602-1a0101 at the branch head (passed); the landed head's is the lead's |
-| A6 | docs/mechanisms/leave-rows.md at strata:1b78b0e2; times from job 261207-020828-ddb27e pending |
+| A2 | tests 261208-203716-a1ce3d; fails-without: skip-learners 261208-203730-7cb0eb, retire-past-bound 261208-203735-5fecf2, delete-past-bound 261208-203739-d8280d, split-ignores-cursor 261208-203743-7e7726, last-incarnation 261208-203748-25ef5b, retired-gets-row 261208-203752-1a8168, ack-any-incarnation 261208-203756-1b2e70, remove-with-rows 261208-203801-5517fd, removal-over-dropped 261208-203806-0429b1, create-long-path 261208-203811-29f850, bounded-scan-overlay 261208-203815-27aad1, leave-incarnation-zero 261208-203820-4e5118 (all pending) |
+| A3 | tests 261208-203716-a1ce3d; fails-without page-inclusive 261208-203824-c496a8 (pending) |
+| A4 | blocked: T2b's files are outside the set (Blocked on) |
+| A5 | suite 261208-203831-d12f31 (pending); [ci] the push of strata:6b129f24 |
+| A6 | docs/mechanisms/leave-rows.md at strata:6b129f24, costs from strict job 261207-020828-ddb27e |
+
+CI at strata:1b78b0e2 (run 47798441160): only linux-x86_64-gcc failed, one test,
+group_catalog_attach ("five groups opened while the first wrote: 5, 0 writes"). Not this branch:
+the branch changes no group code or test (its diff is placement, test/placement and docs). The
+test races its writer thread against five pins and needs at least one write committed before
+they open, so a fast open or a slow first commit on a loaded runner fails it. Probe at strata
+main 3d4700ae: 261208-203837-c9addf. The test is test/group/group_catalog_test.cc, outside this
+set: the lead's (hunt).
 
 ## Result
 
-The placement side of strata:leave-rows (D191). Measured (smoke, development Mac, faultfs): a row
-is a 17-byte key and a 20-byte value at a 16-byte path, 12.9 bytes on disk committed; an ack is a
-23-byte command (prepare 0.30 us, apply 0.59 us); a 1 MiB command holds about 24,900 delete rows
-or 49,900 retire erases; the range read costs 0.21 us per row. The strict job's medians replace
-these.
+The placement side of strata:leave-rows (D191), in docs/mechanisms/leave-rows.md. Measured
+(strict job 261207-020828-ddb27e, development Mac, faultfs, medians): a row is a 17-byte key and a
+20-byte value at a 16-byte path, 13.0 bytes on disk committed; an ack is a 23-byte command
+(prepare 0.40 us, apply 0.74 us); a delete applies 1.01 us per row (21,000 rows, 21.2 ms), a
+retire 1.23 us per erase (49,932 in a 1 MiB command); the range read costs 0.17 us per row.
 
 ## Rulings I made
 
@@ -64,4 +85,7 @@ these.
 - The range read's byte bound stops after the row that reaches it (at least one row a page).
 - The view's scan reads n + (overlay keys in range) index records, so pending erases never hide
   the next live rows (mutant bounded-scan-overlay).
+- Merge (strata:df796711): create_namespace's parameters are (path, shards, rf, bound,
+  settings_version, placed, attributes): the bound is required, so it comes before main's
+  defaulted ones.
 - Session: run as a subagent of the lead, not a titled session of its own.
