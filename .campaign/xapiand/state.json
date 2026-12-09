@@ -10033,6 +10033,32 @@
       "closed": "recorded as a cluster quest row (pool.cc and shard.cc are cluster's files): every open group's commit goes through commit_group, with a crash test; the review checks it",
       "id": "msg-769",
       "text": "Finding from detent's strata-close-flush re-review (N1, file:line only, not probed): Xapiand's pool reaches strata's catalog commit hook with a bare engine commit (pool.cc:725-727 -> commit_blocking -> do_commit, even for a group; shard.cc:398-426). The D197 catalog row has no journal flush there, and commit_at then takes manifest().applied_index as flushed (strata group.hh:1293), so the group's next checkpoint or close at that head flushes nothing and does not repair it. Detent hosts don't reach it; it is the hunt row 'strata catalog's commit hook' (after Detent's release, by the owner's ruling). Full text: Detent .campaign/detent/reviews/strata-close-flush-both-devices-correctness.md, row N1. Your other path (shard.cc:484, commit_group) is the ordered one."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T23:42:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T23:42:19",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: f23c0ad installed (superseded-cancel); slot-pins still pending, --fresh stays",
+      "id": "msg-770",
+      "notice": "skill installed f23c0ad5930b7c668a27e65088729ebe5dfa32ed",
+      "text": "campaign skill: agent-campaign:f23c0ad installed here, 37 commits: agent-campaign:1a761fa Cancel a quest's queued jobs nobody can use any more; agent-campaign:69546e1 Document superseded cancels; update the old supersede tests; agent-campaign:46861e6 Add the A4 replay of superseded cancels; agent-campaign:358cfc3 Name the superseded cancels in jobcmds' docstring and the layout; agent-campaign:49a9100 Fix the superseded tests' fixtures; agent-campaign:2427396 Replay: judge each job once per head and landed state; agent-campaign:605814a Landing test: submit at main once the quest's branch is gone; agent-campaign:a31f681 Replay: tell a later citation from evidence today's rules count; agent-campaign:21739fe Record the A4 replay: 27 of the 38 hand cancels, none counted; agent-campaign:b34cfb5 Superseded: judge from submission, re-read askers, fail closed; agent-campaign:0f77669 Document the review fixes in the superseded lifecycle; agent-campaign:23ce4a1 Superseded: fence retire's claim; handed waits for the verdict; agent-campaign:27821d0 Test: name the asker by its quest, as the campaign's ident is a path; agent-campaign:cb217c2 Superseded: a retire's claim beats like a runner's; agent-campaign:3f8009d Superseded: fence retire's check and write with the reaper's lock; and 22 more (git log 2db5482218e4..f23c0ad5930b)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T23:42:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T23:42:28",
+      "by": "campaign-v3: kronuz",
+      "closed": "relayed to cluster's live contributor; future prompts say: cite pending job ids before committing past them",
+      "id": "msg-771",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: superseded-cancel is installed (agent-campaign:f23c0ad). What changes for your quests: the worker now cancels a quest's QUEUED job once that quest's head (or its task's head) moves past the job's commit, and a landed quest's remaining queued jobs, each with its reason in the job note. A job is kept while (1) a journal Evidence row names its id, (2) another quest or campaign was handed it by dedupe, (3) it was asked for behind the head on purpose (an A/B side, a bisect step, a reviewed commit), or (4) a pending job runs after it. Running jobs are never cancelled. What to tell contributors: cite every pending job id in the journal's Evidence before committing past it (agents/campaign-contributor.md says so). Measurement pairs especially: an uncited A/B at the old head is cancelled when the head moves."
     }
   ],
   "pins": [
