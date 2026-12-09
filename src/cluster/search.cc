@@ -241,6 +241,11 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 			if (slot.order.empty()) {
 				slot.failed = true;
 				slot.reason = "no replica holds the shard";
+			} else if (slot.order.front() != map.self() && !map.up(slot.order.front())) {
+				// replica_order puts down nodes last: every replica is down, so no ask waits out its attempt.
+				slot.failed = true;
+				slot.last = slot.order.front();
+				slot.reason = "node down";
 			}
 			slots.push_back(std::move(slot));
 		}

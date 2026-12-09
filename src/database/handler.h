@@ -183,14 +183,24 @@ public:
 
 	// The shard the router chose for the request's document (docs/mechanisms/shard-groups.md, "Write routing"), set
 	// by the views of an index the root records: an id lives in its id's shard, a miss there is a miss, and a new
-	// document goes to this one. None: no record, every shard is this node's and a miss reads the others.
+	// document goes to this one; an index view's part (info, dump, check, commit, metadata) touches this shard only.
+	// None: no record, every shard is this node's and a miss reads the others.
 	std::optional<size_t> routed_shard;
+
+	// An index's info from its shards' single-shard infos, in shard order: what get_database_info answers for a
+	// multi-shard index, here or merged from the shards' holders.
+	static MsgPack merge_database_info(const Endpoints& endpoints, const std::vector<MsgPack>& infos);
 
 	// Schema::index's `seq` for a document: it mints a new id in shard seq % n (0: the least used), so a routed
 	// document's goes to its routed shard.
 	size_t mint_seq(size_t seq) const { return routed_shard ? *routed_shard + endpoints.size() : seq; }
 
 private:
+	// The shards metadata lives in: every shard, or the routed one (a recorded index keeps it in its first).
+	std::span<const Endpoint> metadata_endpoints() const {
+		return routed_shard ? std::span<const Endpoint>(&endpoints[*routed_shard], 1) : std::span<const Endpoint>(endpoints.data(), endpoints.size());
+	}
+
 #ifdef XAPIAND_LUA
 	static std::mutex documents_mtx;
 	static std::unordered_map<std::string, std::shared_ptr<std::pair<std::string, const Data>>> documents;

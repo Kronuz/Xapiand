@@ -1709,12 +1709,15 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 {
 	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
 
-	const std::string key = endpoint.path;
-	if (!groups_ || index_io_) {
-		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
-	}
-	// The record goes first: an index's delete runs again from its intent at the next start, record and all.
-	const auto index = std::string(unsharded_path(key).first);
+	co_await drop_local(endpoint, std::move(cancel));
+	co_await drop_record(std::string(unsharded_path(endpoint.path).first));
+}
+
+
+task::task<void>
+DatabasePool::drop_record(const std::string& index)
+{
+	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
 	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
 		bool dropped = false;
 		IndexChores chores(*work_pool_);
@@ -1723,7 +1726,6 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
 		}
 	}
-	co_await drop_local(endpoint, std::move(cancel));
 }
 
 

@@ -28,6 +28,7 @@
 #include <array>                            // for std::array
 #include <cassert>                          // for assert
 #include <cctype>                           // for tolower
+#include <cmath>                            // for std::llround
 #include <chrono>                           // for std::chrono::steady_clock
 #include <exception>                        // for std::exception
 #include <limits>                           // for std::numeric_limits
@@ -408,7 +409,11 @@ DatabaseHandler::check()
 	L_CALL("DatabaseHandler::check()");
 
 	MsgPack errors = MsgPack::MAP();
-	for (auto& endpoint : endpoints) {
+	for (size_t n = 0; n < endpoints.size(); ++n) {
+		if (routed_shard && n != *routed_shard) {
+			continue;   // a routed part checks its shard: the others may be placed on other nodes
+		}
+		auto& endpoint = endpoints[n];
 		try {
 			// The check runs in the index's turn, on the engine the node has open.
 			lock_shard lk_shard(endpoint, flags, turn_token());
@@ -1032,9 +1037,11 @@ DatabaseHandler::dump_documents()
 
 	size_t n_shards = endpoints.size();
 
-	size_t shard_num = 0;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (size_t shard_num = 0; shard_num < n_shards; ++shard_num) {
+		if (routed_shard && shard_num != *routed_shard) {
+			continue;   // a routed part dumps its shard: the others may be placed on other nodes
+		}
+		lock_shard lk_shard(endpoints[shard_num], flags, turn_token());
 		co_await lk_shard.pin();
 
 		engine::docid initial = 1;
@@ -1049,8 +1056,6 @@ DatabaseHandler::dump_documents()
 				initial = page.back().first + 1;
 			}
 		}
-
-		++shard_num;
 	}
 
 	co_return docs;
@@ -1813,9 +1818,10 @@ DatabaseHandler::get_metadata_keys()
 
 	assert(!endpoints.empty());
 	std::vector<std::string> keys;
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
+	for (auto& endpoint : targets) {
 		lock_shard lk_shard(endpoint, flags, turn_token());
 		co_await lk_shard.pin();
 		try {
@@ -1842,9 +1848,10 @@ DatabaseHandler::get_metadata(const std::string& key)
 	assert(!endpoints.empty());
 	assert(!key.empty());
 	std::string value;
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
+	for (auto& endpoint : targets) {
 		lock_shard lk_shard(endpoint, flags, turn_token());
 		co_await lk_shard.pin();
 		try {
@@ -1878,9 +1885,10 @@ DatabaseHandler::set_metadata(const std::string& key, const std::string& value, 
 
 	assert(!endpoints.empty());
 	assert(!key.empty());
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
+	for (auto& endpoint : targets) {
 		lock_shard lk_shard(endpoint, flags, turn_token());
 		co_await lk_shard.pin();
 		try {
@@ -2353,8 +2361,7 @@ DatabaseHandler::get_database_info()
 	L_CALL("DatabaseHandler::get_database_info()");
 
 	assert(!endpoints.empty());
-	if (endpoints.size() == 1) {
-		auto& endpoint = endpoints[0];
+	const auto shard_info = [&](const Endpoint& endpoint) -> task::task<MsgPack> {
 		lock_shard lk_shard(endpoint, flags, turn_token());
 		co_await lk_shard.pin();
 		auto stats = co_await (co_await lk_shard->engine_for_read())->stats();
@@ -2370,8 +2377,22 @@ DatabaseHandler::get_database_info()
 			{ RESPONSE_DOC_LEN_UPPER, stats.doclen_upper },
 			{ RESPONSE_HAS_POSITIONS, stats.has_positions },
 		};
+	};
+	if (endpoints.size() == 1 || routed_shard) {
+		co_return co_await shard_info(endpoints[routed_shard.value_or(0)]);   // a routed part answers its shard's
 	}
+	std::vector<MsgPack> infos;
+	infos.reserve(endpoints.size());
+	for (auto& endpoint : endpoints) {
+		infos.push_back(co_await shard_info(endpoint));
+	}
+	co_return merge_database_info(endpoints, infos);
+}
 
+
+MsgPack
+DatabaseHandler::merge_database_info(const Endpoints& endpoints, const std::vector<MsgPack>& infos)
+{
 	MsgPack shards = MsgPack::ARRAY();
 	for (auto& endpoint : endpoints) {
 		shards.append(endpoint.path);
@@ -2387,28 +2408,27 @@ DatabaseHandler::get_database_info()
 	size_t n_shards = endpoints.size();
 
 	size_t shard_num = 0;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
-		co_await lk_shard.pin();
-		auto stats = co_await (co_await lk_shard->engine_for_read())->stats();
-		doc_count += stats.doc_count;
-		engine::docid shard_lastdocid = stats.lastdocid;
+	for (const auto& info : infos) {
+		const auto shard_doc_count = static_cast<engine::doccount>(info.at(RESPONSE_DOC_COUNT).as_u64());
+		doc_count += shard_doc_count;
+		auto shard_lastdocid = static_cast<engine::docid>(info.at(RESPONSE_LAST_ID).as_u64());
 		engine::docid did = (shard_lastdocid - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
 		lastdocid = std::max(lastdocid, did);
-		has_positions = has_positions || stats.has_positions;
+		has_positions = has_positions || info.at(RESPONSE_HAS_POSITIONS).as_boolean();
 		auto old_total_length = total_length;
-		total_length += stats.total_length;
+		total_length += static_cast<std::uint64_t>(std::llround(info.at(RESPONSE_AV_LENGTH).as_f64() * shard_doc_count));   // the shard's average times its count
 		if (total_length < old_total_length) {
 			throw engine::Error(engine::errc::database, "Total document length overflowed!");
 		}
-		engine::termcount shard_doclength_lower_bound = -stats.doclen_lower;
+		const auto shard_doclen_lower = static_cast<engine::termcount>(info.at(RESPONSE_DOC_LEN_LOWER).as_u64());
+		engine::termcount shard_doclength_lower_bound = -shard_doclen_lower;
 		doclength_lower_bound = std::max(doclength_lower_bound, shard_doclength_lower_bound);
-		doclength_upper_bound = std::max(doclength_upper_bound, stats.doclen_upper);
+		doclength_upper_bound = std::max(doclength_upper_bound, static_cast<engine::termcount>(info.at(RESPONSE_DOC_LEN_UPPER).as_u64()));
 		++shard_num;
 	}
-    double average_length = doc_count == 0 ? 0.0 : total_length / double(doc_count);
+	double average_length = doc_count == 0 ? 0.0 : total_length / double(doc_count);
 
-	co_return MsgPack{
+	return MsgPack{
 		{ RESPONSE_ENDPOINT , unsharded_path(endpoints[0].path).first },
 		{ RESPONSE_DOC_COUNT, doc_count },
 		{ RESPONSE_LAST_ID, lastdocid },

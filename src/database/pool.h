@@ -743,10 +743,14 @@ public:
 	// closes, and its next open, the drop's own, moves its files out of the path, deletes its group from the journal,
 	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
-	// only the wait for the first pin: once the close begins, the deletion runs to its end.
+	// only the wait for the first pin: once the close begins, the deletion runs to its end. The root's record goes
+	// after the replica (drop_record).
 	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
-	// The drop's local steps, the root's record left as it is: a leave's (D5).
+	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
 	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {});
+	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
+	// a pool with no records. Raises not_available when the root does not answer.
+	task::task<void> drop_record(const std::string& index);
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;
