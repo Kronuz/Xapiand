@@ -39091,7 +39091,8 @@
         "release-rows",
         "format-freeze",
         "more-like-this",
-        "cluster-gate"
+        "cluster-gate",
+        "compat-rules"
       ],
       "checks": [
         {
@@ -39237,6 +39238,7 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "question": "the product name (Stratad 2.0 recommended, Xapiand 2.0 fallback; D201 held)",
       "reason": "owner: the product name, after a trademark search (PLAN open question 1)",
       "repo": ".",
       "risk": "critical",
@@ -39245,7 +39247,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-08T10:59:56"
+      "updated": "2026-12-09T07:39:21"
     },
     "release-rows": {
       "accepted": {},
