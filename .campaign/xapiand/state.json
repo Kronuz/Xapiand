@@ -14064,6 +14064,8 @@
             "tests/cluster/test_route.cc",
             "src/database/schemas_lru.*"
           ],
+          "reason": "merged by hand into quest/xapiand/cluster at Xapiand:7b3ccdd1b (task merge counted superseded iteration probes, msg-343 to campaign-v3); its evidence round at b06e58892 is green and cited in the quest journal",
+          "status": "dropped",
           "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
         },
         "search": {
@@ -14110,7 +14112,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T03:25:19",
+      "updated": "2026-12-09T05:13:38",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
