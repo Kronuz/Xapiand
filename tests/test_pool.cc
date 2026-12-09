@@ -2845,8 +2845,8 @@ void test_the_sweeps_close_syncs_a_merges_output() {
 
 // Under an open group a finished merge's output syncs at the head the group's last checkpoint published (S14's rule in
 // the production shape): the catalog's commit chore schedules the group's commit for it alone. With nothing applied
-// past that checkpoint, settle_merges commits the output there; with an entry applied past it, the group's checkpoint
-// publishes the entry and commits the output with it, never a bare commit that carries the entry.
+// past that checkpoint, settle_merges commits the output there; with an entry applied past it, settle_merges commits
+// nothing and the group's checkpoint publishes the entry and syncs the output with it.
 void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 	Watchdog watchdog("a group's merge output", 60s);
 	const auto journal = fresh("journal_group_merge");
@@ -2900,8 +2900,13 @@ void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 		engine::sync_wait(shard.add_document(make("late", "d")));   // applied past the checkpoint, not committed
 		REQUIRE(group->group.applied() > group->checkpointed.load());
 		checkpoints = 0;
-		CHECK_FALSE(engine::sync_wait(entry->settle_merges(WRITE)));
-		CHECK_EQ(checkpoints.load(), 1);   // through the group's checkpoint, which publishes the entry
+		const auto before = shard.engine().revision();
+		CHECK_FALSE(engine::sync_wait(entry->settle_merges(WRITE)));   // the entry's checkpoint owes the output
+		CHECK_EQ(checkpoints.load(), 0);
+		CHECK_EQ(shard.engine().revision(), before);   // no bare commit carried the entry
+		CHECK_TRUE(shard.endpoint().is_modified());
+		CHECK_TRUE(engine::sync_wait(shard.commit()));   // the group's checkpoint publishes the entry, the output with it
+		CHECK_EQ(checkpoints.load(), 1);
 		CHECK_FALSE(index.merge_output_unsynced());
 		CHECK_EQ(group->checkpointed.load(), group->group.applied());
 		group->on_checkpoint = checkpointed;

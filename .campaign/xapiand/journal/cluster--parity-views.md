@@ -168,6 +168,14 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
   leader's `serve_stream` whole (201, "node 2 streamed 4096 bytes", serve() untouched), and a mismatched declaration
   refused bad_request. Doc: shard-groups.md "Write routing". Not changed (outside the set): shard-rpc.md's Messages
   table still lists Relayed without the streamed length.
+- Iteration 7 read (261209-032303-38dbb9 at Xapiand:e10914900, logs it7): route bounds (streamed case included),
+  rpc_methods, parity views/delete/blob, multishard, fanout, parts and the rest pass. FAIL: test_index_delete_http's
+  foreign race (expected: its fix, schemas_lru creates, landed after it, at Xapiand:215659007) and test_pool F6's
+  second case (:2904 checkpoints 0, :2906). Cause: strata's `merge_output_unsynced()` is false whenever anything was
+  applied since the index's last commit (index.hh:865, "with nothing else uncommitted"), so after the test's add
+  settle_merges rightly owes nothing; the entry's own checkpoint (the index is modified) syncs the output. The test's
+  second case now checks that: settle_merges commits nothing (no checkpoint, revision unchanged, still modified),
+  then the commit's group checkpoint publishes the entry and leaves no output unsynced, checkpointed == applied.
 - Iteration 6 read (261209-031546-c57d73 at Xapiand:6f4c886d9, logs ~/.scratch/xapiand/cluster-pv/it6): builds;
   parity views, delete (d5, d52, d1 whole: the stale-placement fix holds) and blob pass; cluster_parity_parts,
   cluster_search_*, cluster_route_* but bounds, test_index_delete, test_index_delete_node, test_replica_list,
@@ -189,10 +197,9 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 ## Next
 
-1. Built: schemas_lru.cc:184 save_shared resolves with creates=true (the save places its index). Iteration 8 checks it
-   with test_index_delete_http, after iteration 7's read.
-2. Iteration 7 (261209-032303-38dbb9 at Xapiand:e10914900, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it7): read it; every item but
-   test_index_delete_http should pass (route bounds, test_pool whole, test_rpc_methods added).
+1. Iteration 8 (ID in State, slot xapiand-cluster-pv, ~/.scratch/xapiand/cluster-pv/iter.sh, logs it8): read it;
+   everything should pass (foreign-schema race with schemas_lru's creates, the F6 test's second case rewritten).
+2. If green: build the mutants (3), then the evidence round (4).
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
@@ -239,7 +246,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | <A1> | <from `campaign brief`> |
 
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
-round 4); iteration 7 261209-032303-38dbb9 (running at Xapiand:e10914900).
+round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4).
 
 ## Result
 
