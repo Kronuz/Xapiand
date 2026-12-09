@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: blocked on lead: file set (msg-789)
+State: working
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,10 +9,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 drafted in the code worktree (Kronuz/msgpack, quest/xapiand/msgpack-zone-decode). Committed: the
-mechanism note and the tests (in the file set). Uncommitted, waiting on the file set (msg-789): msgpack_class.h,
-msgpack_ctor.h, msgpack_init.h, msgpack_hash.h, msgpack_serialize.h, xchange/rapidjson.hpp, CMakeLists.txt, and
-the test/alloc_test.cc expectation that goes with them (unserialize now 3 allocations under the frozen copy, was 2).
+Round 1 code committed (msgpack:be670d6); building and running the suite and the new tests under quiet light.
 
 Design (docs/mechanisms/zone-decode.md): every MsgPack is (shared zone, object in it); a root's header lives in
 the zone, so `Body::_base` (a make_shared object per root) is gone. One way to make a value from decoded objects:
@@ -23,7 +20,7 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. When the file set covers the root files: commit the code, build, run ctest + the new tests, fix.
+1. Build, run ctest + the new tests, fix.
 2. Mutant branches, one per ownership rule O1-O5 (docs/mechanisms/zone-decode.md table), `--fails-without`.
 3. Corpus job (A2, A4 numbers): test/zone_decode_corpus.cc at head and built against base b7fc78c
    (CMake option MSGPACK_BEFORE_DIR, --ref BASE=msgpack@b7fc78c) on speed-floor's C-logs (200,000) and C-wiki
@@ -55,9 +52,11 @@ Xapiand's own commits (indexing-restructure phase 4, cluster's files; not edited
 
 ## Blocked on
 
-The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code
-at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for
-`msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,docs/**`.
+Nothing.
+
+## Messages
+
+- msg-1 (lead: file set now the repository's real layout): taken; the code is committed at msgpack:be670d6.
 
 ## Evidence
 
