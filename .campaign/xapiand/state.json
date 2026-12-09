@@ -9719,6 +9719,64 @@
         "todo": "4360a003"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-140514-853da0, 261208-140517-8ad9e7, 261208-140520-7c9acd, 261208-140523-dde687, 261208-140526-e9d382, 261208-140529-9cfbc6, 261208-140533-00593d, 261208-140535-14e236, 261208-140538-35ef41, 261208-140541-2fde53, 261208-140948-58613f, 261208-140950-c97d4a and 261208-140953-33b651, which passed 1 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T09:26:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T09:26:00",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-685",
+      "items": {
+        "clean-close": "clean-close (until strata-close-mode met: `campaign set clean-close status=active`)",
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "strata-leave-rows": "strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`)",
+        "strata-refound-build": "strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`)"
+      },
+      "settles": {
+        "start": [
+          "clean-close",
+          "drop-open-verify",
+          "format-freeze",
+          "strata-leave-rows",
+          "strata-refound-build"
+        ]
+      },
+      "text": "strata-close-mode landed: unlocks clean-close (until strata-close-mode met: `campaign set clean-close status=active`); strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:24:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:24:53",
+      "by": "campaign",
+      "closed": "answered speed-floor; parked until the release candidate",
+      "id": "msg-751",
+      "settles": {
+        "todo": "a1fcd6a0"
+      },
+      "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T16:07:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T16:07:11",
+      "by": "campaign",
+      "closed": "answered as msg-1 for speed-floor; its new contributor (indexing profile) updates the journal's Blocked on",
+      "id": "msg-752",
+      "settles": {
+        "todo": "54a220ed"
+      },
+      "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -29507,6 +29565,8 @@
     "memory-floor": {
       "accepted": {},
       "after": [],
+      "base": "7fe538d8d769a81aef70338a0369821c0fec916a",
+      "branch": "quest/xapiand/memory-floor",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -29518,7 +29578,11 @@
       "consumes": [],
       "files": [
         "docs/perf/memory-floor.md",
-        "tests/test_memory_floor*.cc"
+        "tests/test_memory_floor*.cc",
+        "src/engine/strata/document.cc",
+        "src/engine/strata/document.h",
+        "src/engine/document.cc",
+        "src/engine/document.h"
       ],
       "landed": [],
       "lenses": [],
@@ -29527,9 +29591,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T15:20:39"
+      "updated": "2026-12-08T17:54:43",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
       "accepted": {},
@@ -36893,6 +36958,8 @@
     "query-floor": {
       "accepted": {},
       "after": [],
+      "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
+      "branch": "quest/xapiand/query-floor",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -36903,12 +36970,8 @@
       ],
       "consumes": [],
       "files": [
-        "src/engine/strata/search.cc",
-        "src/engine/strata/search.h",
         "src/multivalue/range.cc",
         "src/multivalue/range.h",
-        "src/server/search_views.h",
-        "src/server/search_views.cc",
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md"
       ],
@@ -36919,9 +36982,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-08T15:20:33"
+      "updated": "2026-12-08T15:21:36",
+      "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
       "accepted": {},
@@ -40710,7 +40774,8 @@
       "files": [
         "docs/perf/speed-floor.md",
         "harness/bench/**",
-        "harness/closing*.py"
+        "harness/closing*.py",
+        "docs/perf/indexing-profile.md"
       ],
       "landed": [],
       "lenses": [],
@@ -40721,7 +40786,7 @@
       "risk": "low",
       "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-08T12:59:02",
+      "updated": "2026-12-08T16:04:33",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {

@@ -5,7 +5,7 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-Xapiand on strata's peak physical memory is no worse than v1.0.0-alpha.11's on speed-floor's workload: today 149.5 MB vs 79.9 MB footprint at load (speed-floor dry run, Xapiand:37f4fec42), 1.26-1.37x on RSS. Release item (D198).
+Xapiand on strata's peak physical memory is no worse than v1.0.0-alpha.11's on speed-floor's workload: today S/X peak footprint is 1.05-1.08 on C-logs and 1.32-1.44 on C-wiki over the whole load (X peaks at 126-144 MiB; the dry run's 79.9 MB was taken before X's peak), attribution at Xapiand:c6a68c114. Release item (D198).
 
 ## Acceptance criteria
 
@@ -29,3 +29,5 @@ The attribution (A1) alone.
 
 One contributor: performance, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+- Lead (2026-12-08, A1 done at Xapiand:c6a68c114): S's peak is a spike while a request's 4,000 documents are all prepared before the first write, ~50 KiB live each. Fixes in order: fixed first reservations in StrataDocument; the field table in engine::Document as a flat vector; then, once cluster lands (it changes handler.cc and search_views.cc), the empty `prepared` tuple's 8 KiB zone, one zone per parsed chunk, and preparing in PENDING_BYTES slices. The file set widens to handler.cc and search_views.cc then.

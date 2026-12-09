@@ -30,3 +30,5 @@ Each change with its identity test once it is measured.
 
 One contributor: performance, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+- Lead (2026-12-08): cluster changes `src/engine/strata/search.cc` (231 lines on its branch), so this quest starts with A2 (range.cc) and the measurement; A1's search.cc change starts once cluster lands, when the lead widens the file set.
