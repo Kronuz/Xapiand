@@ -8,7 +8,7 @@ Cases:
           node lacking the first shard, GET at every node) from every node, on a 5-shard and a 1-shard index, equal
           to solo's; then a node killed: a count over its shards answers at once, naming them.
   delete  DELETE /i/ at one node, on a 5-shard index at one and two copies and a 1-shard index: every node answers
-          404, no node keeps a shard directory, a re-create lands and counts 0, and no deleted document returns.
+          solo's answer for a deleted index, no node keeps a shard directory, a re-create lands and counts 0, and no deleted document returns.
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ def test_views(binary: str, root: Path) -> None:
         # The 1-shard index's info names its index's uuid and revision: equal across the cluster, not to solo's.
         views = [
             ("GET", "/{i}/:info", ("uuid", "revision")),
-            ("GET", "/{i}/d3:info", ()),
+            ("GET", "/{i}/d3:info", ("endpoint",)),  # xapiand://<node name>/...
             ("HEAD", "/{i}/", ()),
             ("CHECK", "/{i}/", ()),
             ("DUMP", "/{i}/", ()),
@@ -208,12 +208,15 @@ def test_delete(binary: str, root: Path) -> None:
             check(t.until(lambda index=index: all(total(p, index) == 12 for p in nodes), 15.0, 0.25),
                   f"{index}: every node counts 12 ({[total(p, index) for p in nodes]})")
             before = holders(nodes, index)
+            st, said = t.landed(partial(t.http_put, solo.http, f"/{index}/d0", '{"x": 0}'))
+            check(200 <= st < 300 and call(solo.http, "DELETE", f"/{index}/")[0] == 204, f"{index}: solo deletes it too")
+            gone = total(solo, index)  # what one node answers for a deleted index's count
             at = nodes[1]
             st, text = call(at.http, "DELETE", f"/{index}/")
             check(st == 204, f"{index}: DELETE at {at.name} answers 204 ({st} {text[:200]})")
             for p in nodes:
-                check(t.until(lambda p=p, index=index: total(p, index) == 404, 10.0, 0.25),
-                      f"{index}: after the delete {p.name} answers /{index}/:count 404 ({total(p, index)})")
+                check(t.until(lambda p=p, index=index: total(p, index) == gone, 10.0, 0.25),
+                      f"{index}: after the delete {p.name} answers /{index}/:count as solo ({total(p, index)} vs {gone})")
             check(t.until(lambda index=index: not holders(nodes, index), 10.0, 0.25),
                   f"{index}: no node keeps a directory of it (before {before}, after {holders(nodes, index)})")
             st, said = t.landed(partial(t.http_put, nodes[2].http, f"/{index}/",

@@ -1709,8 +1709,19 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 {
 	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
 
-	co_await drop_local(endpoint, std::move(cancel));
+	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
+	try {
+		co_await drop_local(endpoint, std::move(cancel));
+	} catch (const engine::Error& error) {
+		if (error.kind != engine::errc::not_found) {
+			throw;
+		}
+		missing = std::current_exception();
+	}
 	co_await drop_record(std::string(unsharded_path(endpoint.path).first));
+	if (missing) {
+		std::rethrow_exception(missing);
+	}
 }
 
 
