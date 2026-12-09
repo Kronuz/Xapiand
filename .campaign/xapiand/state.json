@@ -15513,14 +15513,14 @@
         "design",
         "durability"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
       "status": "planned",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-09T07:38:31"
+      "updated": "2026-12-09T07:39:46"
     },
     "completion-cl-2": {
       "accepted": {},
