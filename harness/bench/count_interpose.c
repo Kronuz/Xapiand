@@ -24,6 +24,8 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
+extern int fdatasync(int);  // in libSystem, undeclared in macOS headers
+
 #define INTERPOSE(replacement, replacee)                                                         \
 	__attribute__((used)) static struct {                                                        \
 		const void* r;                                                                           \
