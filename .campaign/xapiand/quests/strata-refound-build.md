@@ -93,7 +93,7 @@ Consumes `consensus:create-from-capture` (consensus:4dedd18; an existing group r
 
 ## May land early
 
-The pin commit (consensus:4dedd18, journal:dbd0dc4, completion:9ca83cc, faultlab:0d1d33d, with
+The pin commit (consensus:f6bc278, journal:a2f10bf, task:477a7d3, completion:9ca83cc, faultlab:0d1d33d, with
 `flush_device` forwarded in counted_io, install.hh and the test IOs), once its build-test is green:
 Xapiand's cluster pin move needs it (cluster B54). The marker codec, R and the close-at-bundle check behind their tests (design step 2). Not the
 flushes, the open's rules or `refound_finish`: they are the part the review exists for.
@@ -110,3 +110,18 @@ flushes, the open's rules or `refound_finish`: they are the part the review exis
   rotations): option 1. journal holds the pool without allocating on rotation (asked of Detent, msg-848); the
   churn check and its 0 B bound stay as ruled. Option 2 (spare_segments = 0) measures a configuration nobody runs;
   option 3 subtracts the node, a raised bound. The prefix lands on the journal pin that carries the fix.
+
+- Lead (2026-12-07), Detent msg-684: strata flushes only its index device at the marker; 'marker 0' refusals stand at
+  both journal commits. T2's flushes (A1's two-device power cuts) must show the marker is durable only after every
+  device the group writes is flushed, or name why one device suffices. Hunt rows hold the 9 aborting seeds and the
+  test's process-history dependence.
+- Lead (2026-12-07), on T2's round at strata:9748b770: the 9 aborting seeds were strata's (the marker's bytes now
+  ordered ahead of its rename, 7d5118b3); msg-684's 'marker 0' refusals are journal's plain close (Order::none table
+  record) and unordered checkpoint artifacts, asked of Detent. A1's plain rows wait on both; A5's APFS rows rerun at the
+  head (the extra index flush changes them).
+
+- Lead (2026-12-08, fix round 1, kill then power): option (a). A kill's restart that serves the target, then a power cut, loses it in both modes with or without strata's flush (probe 261208-073236-710122): the journal's recovery serves bytes it never synced, which every journal consumer meets. The fix is the journal's (recovery syncs the log segments and table it read before a recovered group serves); asked of Detent's lead. Strata keeps no found-path flush; this quest lands after that journal change, with `crash ... later` in the sweep and `unlink-unbarriered` killed on it. Option (b) is not taken: a second flush in strata hides the journal's gap for one consumer only and still fails cuts 72, 75, 91 and 94.
+
+- Lead (2026-12-08): Detent's strata-close-flush-both-devices builds on this branch at strata:411c5956 and lands right after it (msg-738). Any later change here to `group::close` or `flush_around_commits` is announced to Detent's lead before it is pushed.
+
+- Lead (2026-12-08, msg-739): the kill-then-power loss is fixed on journal main by journal-record-order's L7 (journal:08893ef; proof: strata 411c5956 against journal 10168c3, `crash full/plain kill later` 0 FAIL, and with L7 removed they fail at job 261208-073236-710122's counts). This quest no longer waits on journal-recovery-sync: pin journal 804b671, delete the gate, and put `later` back in the sweep.

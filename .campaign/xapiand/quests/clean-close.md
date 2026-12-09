@@ -69,3 +69,14 @@ None.
 ## Tasks
 
 - T1 The predicate, the clean close, A1-A4 (files above; implementation, strong, high).
+
+- Lead (2026-12-07), on T1's files (journal Xapiand:0815dde68): option 3, built ahead. Every file T1 needs (the pins in
+  CMakeLists.txt, shard.cc's close_group, shard_group's commit_closes, pool.cc's Stop 3, tests/test_pool.cc) is
+  cluster's, and cluster is changing pool.cc, shard.cc and shard_group now; carving them out would stall D5. Cluster
+  moves the same pins anyway (strata 7c6f95e2 with completion 718aa37 and consensus 0951180), and master's next release
+  follows cluster-gate (D117), so no user waits on clean-close reaching master first. So clean-close merges cluster's
+  branch, builds T1 on it, merges cluster again before each evidence round, and lands right after cluster
+  (`after=cluster`); its file set gains those files then. Cluster's contributors keep Stop 3 and commit_closes' shape.
+- Lead: strata dropping RoleChanged (group.hh:87) is accepted and named for now: under the lazy NoOp a killed upload's
+  staging file lingers until the group's first write, a disk cost with no data at risk. The forward is a strata
+  follow-up after strata-refound-build releases group.hh (hunt.md).

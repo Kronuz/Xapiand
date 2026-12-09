@@ -1,6 +1,6 @@
 # strata-close-mode review: correctness
 
-Commit: strata:faa121c9f48f7821b043d3e514dd18b4e4ef77c7 (faa121c9)
+Commit: strata:37ccc949027362f068ce19e6e2e4bdb6c4ce44d6 (37ccc949; first reviewed at faa121c9)
 Verdict: APPROVE
 Date: 2026-12-07
 
@@ -80,6 +80,55 @@ the test's harness).
 | F2 | no | gap | The teardown mode of `witness::open(teardown)` (witness.hh:59) is never observable: the witness has no application recovery, so every failed open is a consensus refusal that fences the Worker first, and no record reaches the Store in either mode (test:459-473 asserts `open` for both). The mutant cannot distinguish it, and nothing reaches it today. | witness.hh:44-59; job 261207-013046-aa84d4 log (`witness, failed open, teardown now/deferred: open` in both builds) | None needed. If a witness's open ever gains a step after recovery, extend the test then. |
 | F3 | no | nit | The pin moves consensus 4dedd18 to ba2ab65, so callers that name no mode do see consensus changes: a lone voter's deferred election NoOp (consensus:eca5008), and a close over a ballot or a founding record now writes a table record where the group used to be released. The strata plumbing itself changes nothing for them (risk 2). The suite at faa121c9 is the guard. | `git -C consensus log 4dedd18..ba2ab65`; suite 261207-013049-0894a8 passed 150/150 | None. The Contracts line "no caller changes behavior until it names one" holds for the mode, not for what consensus now writes. |
 | F4 | no | nit | The `created` case's cut is a kill -9 (`disks::killed`, every byte kept). Power loss after a created group's close is not run. Dirty deferred closes under power loss are covered by p1 and p3. | test:162-168, :540 | Optional: a `crash(seed)` row in `created`. |
+
+## Follow-up at 37ccc949
+
+Verdict: APPROVE. The hand-over is race-free, and the tests assert what they asserted at faa121c9.
+
+Scope: `git diff faa121c9 37ccc949`: CMakeLists.txt and the three group tests. The local merge of
+main (7c6f95e2) is not reviewed. No probe was written: the code read below left no specific
+suspicion that a run would settle.
+
+Evidence I relied on: suite 261207-084210-915008 and test 261207-084228-4d9855 (both passed at
+37ccc949, per `campaign status`), and CI run 47869705906 (headSha 37ccc949, every job green,
+linux-tsan and linux-asan-ubsan included, read with `gh run view`).
+
+What I checked:
+
+- Pins: the CMakeLists.txt diff is journal dbd0dc4 to a2f10bf and consensus ba2ab65 to f6bc278.
+  `git diff 37ccc949 main -- CMakeLists.txt` has no FetchContent line, so every pin equals main's.
+  strata:73b803e1 is an ancestor of 37ccc949.
+- Hand-over (group_close_mode_test.cc:127-148, lifetime_test.cc:111-132, group_catalog_test.cc:
+  352-391). The driver's `run` coroutine takes the call into an inner block and converts a failure
+  to a `failure` (type_index plus a std::string copy of what()) in the handler. The block ends,
+  which destroys the call's task and every frame and exception it holds. Then the driver stores
+  `done` with release. Main reads only `started<T>`'s `error` and `value`, which hold no exception
+  object. The shared_ptr refcount that may free them on the driver is header-inlined, so TSAN
+  instruments it, unlike libsupc++'s exception refcount behind the original report.
+- Readers: every wait loads `done` with acquire or seq_cst before it reads `error` or `value`:
+  close-mode `wait` (:162), catalog `await` (:397), `pin` (:512) and `writer` (:706), and lifetime
+  `all_done` (:173) and `until`'s `x->done` (seq_cst). The pump-driven lifetime runs are on one
+  thread. The exception is the message argument in F6.
+- No exception is shared with main any longer. The only exception_ptr left in the three files is
+  an ignored spawn-callback parameter. close_blocking's own hand-over (group.hh:751-786) already
+  gives the waiter the only reference, and the test now converts it in the handler at once
+  (close-mode :316).
+- `caught()` runs only inside a handler: `run`, close-mode :316, and catalog :461/:473 (which
+  `throw;` afterwards). A rethrow caught inside a handler does not end the outer handler, so the
+  outer `throw;` still works.
+- Assertions kept: the refusal messages are compared by value, as at faa121c9: close-mode :436,
+  :488 and :518 (`==`), lifetime :666 and :730, and catalog :749 (`find`). faa121c9 asserted a
+  type in one place only, lifetime's `is_closed`. It is now `e->type == typeid(cs::closed)`. typeid
+  of the caught `const std::exception&` is the dynamic type. cs::closed is
+  `struct closed : std::runtime_error` (consensus:f6bc278 driver.h:58), and no subclass exists in
+  consensus or strata. So the exact match passes only for `closed` itself. It is stricter than the
+  old `catch (const cs::closed&)`, and a different exception cannot pass it.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| F5 | no | nit | close-mode `on_loop` rethrows a failure as `std::runtime_error(what)` and loses its type. No caller catches it by type: the test's only handlers are `run`, `caught` and close-mode :316, so a failure still fails the case with its message. | group_close_mode_test.cc:236 | None, or carry the type name in the message. |
+| F6 | no | defect (pre-existing) | Four checks build their message, `what(x->error)`, as check()'s second argument. That argument is unsequenced with the `until(...)` in the first, so it can read `error` before `done` is acquired. The driver writes `error` only when a call fails, so this races only on a run that already fails. It can add a TSAN report to that failure. The same lines existed at faa121c9. | lifetime_test.cc:212, :232, :238, :283 | Optional: build the message after `until` returns. |
+| F7 | no | nit | If `run` itself throws outside its try (only `caught()`'s string allocation can), `done` is never set and the error is swallowed. Threaded waits then hit their deadlines. A pump-driven lifetime wait would instead read an empty result (for example :402-403). | group_close_mode_test.cc:147 and its copies | None needed. |
 
 ## Not run
 

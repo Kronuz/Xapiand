@@ -69,15 +69,25 @@
 
 using namespace std::chrono_literals;
 
-// operator delete calls on one thread while `counting` (the test's own), to count the blocks a destruction frees.
-// Every thread frees, pool timers included, so the thread is read atomically after the acquire of `counting`.
+// operator new and delete calls on one thread while `counting` (the test's own, or the HTTP loop's), to count the
+// blocks it allocates and frees. Every thread allocates, pool timers included, so the thread is read atomically after
+// the acquire of `counting`.
 namespace {
 std::atomic<bool> counting{false};
 std::atomic<pthread_t> counted_thread;
+std::size_t news_counted = 0;
 std::size_t deletes_counted = 0;
 
+bool on_counted_thread() noexcept {
+	return counting.load(std::memory_order_acquire) && pthread_equal(pthread_self(), counted_thread.load(std::memory_order_relaxed));
+}
+void count_new() noexcept {
+	if (on_counted_thread()) {
+		++news_counted;
+	}
+}
 void count_delete() noexcept {
-	if (counting.load(std::memory_order_acquire) && pthread_equal(pthread_self(), counted_thread.load(std::memory_order_relaxed))) {
+	if (on_counted_thread()) {
 		++deletes_counted;
 	}
 }
@@ -86,9 +96,11 @@ void count_delete() noexcept {
 // The whole family is replaced, so every block pairs with the free that releases it (a sanitizer's own new would not).
 namespace {
 void* alloc(std::size_t size) noexcept {
+	count_new();
 	return std::malloc(size != 0 ? size : 1);
 }
 void* alloc_aligned(std::size_t size, std::size_t align) noexcept {
+	count_new();
 	void* p = nullptr;
 	return ::posix_memalign(&p, align < sizeof(void*) ? sizeof(void*) : align, size != 0 ? size : 1) == 0 ? p : nullptr;
 }
@@ -296,6 +308,31 @@ double loop_cpu_ms() {
 	});
 	eventually([&] { return done.load(); }, 10s);
 	return ms;
+}
+
+// Counts the blocks the HTTP loop's thread allocates from now until loop_allocations() ends the count.
+void count_loop_allocations() {
+	std::atomic<bool> done{false};
+	asio::post(XapiandManager::manager()->http_service->reactor(0).io(), [&] {
+		counted_thread = pthread_self();
+		news_counted = 0;
+		deletes_counted = 0;
+		counting = true;
+		done = true;
+	});
+	eventually([&] { return done.load(); }, 10s);
+}
+
+std::size_t loop_allocations() {
+	std::atomic<bool> done{false};
+	std::size_t news = 0;
+	asio::post(XapiandManager::manager()->http_service->reactor(0).io(), [&] {
+		counting = false;
+		news = news_counted;
+		done = true;
+	});
+	eventually([&] { return done.load(); }, 10s);
+	return news;
 }
 
 // Keeps the HTTP loop's probe at its 1 ms interval while a request runs.
@@ -651,10 +688,10 @@ static void test_a_restored_record_is_compressed_once_and_reads_back() {
 }
 
 
-// A RESTORE's plain objects are prepared and written in chores, the writes one child per shard: the HTTP loop's CPU
-// for a text-heavy restore into 5 shards is well below its CPU when every object is prepared and written on the loop,
-// as an update's is (D1: it reads the stored document, so it waits for every earlier object). Both are measured here,
-// so the check holds on any core count.
+// A RESTORE's plain objects are prepared and written in chores, the writes one child per shard: the HTTP loop's work
+// for a text-heavy restore into 5 shards is well below its work when every object is prepared and written on the loop,
+// as an update's is (D1: it reads the stored document, so it waits for every earlier object). The work is the blocks
+// the loop allocates, which neither the core count nor the host's load moves; its CPU is printed.
 static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 	constexpr int documents = 2000;
 	// An update of a new record indexes it, prepared and written on the loop.
@@ -669,8 +706,8 @@ static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 		}
 		return body;
 	};
-	// The loop's CPU of restoring the same documents into a 5-shard index.
-	auto loop_cpu = [&](const std::string& index, bool on_loop) {
+	// The loop's allocations restoring the same documents into a 5-shard index.
+	auto loop_work = [&](const std::string& index, bool on_loop) {
 		create_index(index, 5);
 		CHECK_EQ(http_call("RESTORE", "/" + index + "/?commit", lines(1, 10, on_loop), "application/x-ndjson") / 100, 2);   // the schema exists after it
 		const auto body = lines(11, documents, on_loop);
@@ -678,16 +715,18 @@ static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 		const auto loop_before = loop_cpu_ms();
 		const auto process_before = process_cpu_ms();
 		const auto began = std::chrono::steady_clock::now();
+		count_loop_allocations();
 		std::string reply;
 		const auto status = http_call("RESTORE", "/" + index + "/?commit", body, "application/x-ndjson", &reply);
+		const auto allocations = loop_allocations();
 		const auto wall_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
 		CHECK_EQ(status / 100, 2);
 		const auto loop_ms = loop_cpu_ms() - loop_before;
 		const auto process_ms = process_cpu_ms() - process_before;
 		const auto children = DocIndexer::stats.children.load();
 		const auto peak = DocIndexer::stats.peak_children.load();
-		std::fprintf(stderr, "  restore of %d documents %s: %d in %lld ms; loop %.1f ms of the process's %.1f ms CPU; %zu children at most, %zu at once\n", documents,
-			on_loop ? "on the loop" : "in chores", status, static_cast<long long>(wall_ms), loop_ms, process_ms, children, peak);
+		std::fprintf(stderr, "  restore of %d documents %s: %d in %lld ms; the loop allocated %zu blocks and ran %.1f ms of the process's %.1f ms CPU; %zu children at most, %zu at once\n", documents,
+			on_loop ? "on the loop" : "in chores", status, static_cast<long long>(wall_ms), allocations, loop_ms, process_ms, children, peak);
 		if (status / 100 != 2) {
 			std::fprintf(stderr, "  its answer (0: none within the client's 60 s): %.300s\n", reply.c_str());
 		}
@@ -695,12 +734,12 @@ static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 		if (!on_loop && children > 1) {   // a pool of 5 threads or more
 			CHECK_GT(peak, std::size_t{1});
 		}
-		return loop_ms;
+		return allocations;
 	};
-	const auto on_loop_ms = loop_cpu("onloop", true);
-	const auto chores_ms = loop_cpu("offloop", false);
-	std::fprintf(stderr, "  loop CPU: %.1f ms with the objects in chores, %.1f ms on the loop\n", chores_ms, on_loop_ms);
-	CHECK_LT(chores_ms, on_loop_ms * 0.2);   // 0.06-0.09 measured; 0.34 with the restore fan-out off
+	const auto on_loop = loop_work("onloop", true);
+	const auto chores = loop_work("offloop", false);
+	std::fprintf(stderr, "  loop allocations: %zu with the objects in chores, %zu on the loop (%.3f)\n", chores, on_loop, static_cast<double>(chores) / static_cast<double>(on_loop));
+	CHECK_LT(chores, on_loop / 5);   // 0.113-0.116 measured at 4 and 16 cores; 0.38 with every write on the loop
 }
 
 

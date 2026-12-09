@@ -6,8 +6,8 @@ name: Bottles
 # Structure:
 #   - `bottle`       builds the arm64 cells (sequoia, tahoe). These are required
 #                    and gate the tap merge.
-#   - `bottle-intel` builds the x86_64 (Intel) cell under Rosetta 2 on an arm64
-#                    macos-15 runner. It is best-effort: it attaches its bottle to
+#   - `bottle-intel` builds the x86_64 (Intel) cell natively on macos-15-intel.
+#                    It is best-effort: it attaches its bottle to
 #                    the release and uploads its JSON, but a failure never blocks
 #                    the arm64 bottles or the tap merge.
 #   - `publish`      merges every bottle JSON that is available into the formula's
@@ -72,50 +72,37 @@ jobs:
           os: ${{ matrix.os }}
 
   bottle-intel:
-    name: Bottle (x86_64 via Rosetta on macos-15)
-    runs-on: macos-15
-    # GitHub's real x86_64 runners (macos-13) are deprecated and can queue for many
-    # hours, so build the x86_64 bottle on an arm64 runner under Rosetta 2 instead: a
-    # second, x86_64 Homebrew at /usr/local pulls x86_64 dependency bottles and builds
-    # xapiand emulated (~30 min). The bottle targets Sequoia (macOS 15, the oldest arm64
-    # runner GitHub offers) -- x86_64 users on macOS 15+ get it, older ones build
-    # from source. publish WAITS for this cell so the tap carries the x86_64
-    # bottle; it stays continue-on-error so a Rosetta/emulation hiccup degrades the
-    # release to arm64-only bottles (the cell shows as failed but the run stays green)
-    # instead of blocking it, and timeout-minutes bounds how long publish can wait on a
-    # wedged build.
+    name: Bottle (x86_64 on macos-15-intel)
+    runs-on: macos-15-intel
+    # Homebrew runs on Intel macOS as a Tier 3 platform: its installer refuses
+    # x86_64 (so Rosetta on arm64 cannot set one up) and it builds no Intel bottles,
+    # so dependencies may build from source. GitHub's last Intel image runs it
+    # natively; the bottle targets Sequoia. publish waits for this cell, which stays
+    # continue-on-error so a failure degrades a release to arm64-only bottles.
     continue-on-error: true
-    timeout-minutes: 50
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.REF }}
-      - name: Set up Rosetta 2 and an x86_64 Homebrew
+      - name: Check the x86_64 Homebrew
         shell: bash
         run: |
           set -eux
-          softwareupdate --install-rosetta --agree-to-license
-          if [ ! -x /usr/local/bin/brew ]; then
-            curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o /tmp/brew-x86.sh
-            NONINTERACTIVE=1 arch -x86_64 /bin/bash /tmp/brew-x86.sh
-          fi
-          arch -x86_64 /usr/local/bin/brew --version
+          test "$(uname -m)" = x86_64
+          /usr/local/bin/brew --version
       - uses: ./.github/actions/build-bottle
         with:
           publish: ${{ env.PUBLISH }}
           tag: ${{ env.TAG }}
           repository: ${{ github.repository }}
           os: macos-15-x86_64
-          brew: arch -x86_64 /usr/local/bin/brew
 
   publish:
     name: Merge bottles into the tap
-    # Wait for the arm64 cells AND the Rosetta x86_64 cell, then fold whatever bottle
-    # JSONs exist into the formula. Now that the Intel bottle builds under Rosetta in
-    # ~half an hour (not the old macos-13 24h queue) it is worth waiting for, so a
-    # release's tap update carries the x86_64 bottle too. bottle-intel is
-    # continue-on-error and this job's `!cancelled()` gate lets publishing proceed
-    # with just the arm64 bottles if the Intel cell ever fails or is skipped.
+    # Wait for the arm64 cells and the Intel cell, then fold whatever bottle JSONs
+    # exist into the formula. bottle-intel is continue-on-error, and this job's
+    # `!cancelled()` gate publishes the arm64 bottles alone if the Intel cell fails.
     needs: [bottle, bottle-intel]
     runs-on: macos-15
     # Requires a HOMEBREW_TAP_TOKEN secret (a fine-grained PAT with Contents:write on
