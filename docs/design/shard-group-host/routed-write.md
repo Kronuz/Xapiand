@@ -138,3 +138,71 @@ the same counts). Mutant `probe-unheard` (the ping's answer never clears the mar
 
 Every place that decides whether a replica opens, and every place that turns `not_leader` into a client answer,
 checked against the tables above. The journal (round 62) records the verdicts.
+
+## The cluster delete: a committed intent
+
+> Status: round 78, written before its code, for the correctness re-check's R1 and R2
+> (`.campaign/xapiand/reviews/cluster-correctness.md`, "Re-check"). Lines cite Xapiand:c18aa7f1b.
+
+The delete at c18aa7f1b is a synchronous all-nodes operation under a lock: the coordinator holds its remove gate
+(`index_delete.cc:539`) while it relays a DELETE to each holder in turn (`drop_elsewhere`, `:353-392`), and only
+then erases the record. A holder that does not answer leaves the nodes asked before it already emptied, with the
+record kept and a 503 (R1); a write holds its own node's gate while relayed to the coordinator, whose gate waits for
+the relayed DELETEs, which wait for those writes (R2). The fix changes the model: the delete commits by one root
+write, and every holder drops its replicas afterwards, on its own, holding only its own gate.
+
+**The tombstone.** The index's record stays at the root, its attributes replaced (strata's compare-and-set at the
+stamp read, `replace_attributes`) by a tombstone: byte `0xc1`, which no MsgPack value starts with, then the holders
+that have not acknowledged, 8 bytes each, big-endian (`src/cluster/tombstone.h`). The holders are every member of
+every shard of the record. The delete's incarnation is the record's stamp (version and first group): an ack is a
+compare-and-set at the stamp it read, so it never lands on a record made after. The record names the groups, so a
+holder knows which replicas are the deleted ones.
+
+**Who drives it.** No node waits on its own gate while it waits on another node: the coordinator takes no gate; a
+holder takes its own remove gate for its local drop only, and acks with no gate held.
+
+| State (root) | What every node answers | Writes | A create of the path |
+|---|---|---|---|
+| live | the index | served | answers the record (as today) |
+| tombstoned (holders H) | a read: as solo for a deleted index (not found: `:count` 0, a document 404); a pattern skips it | wait up to 5 s for `gone`, nudging H; then 503 naming H | refused at the root (`create_index` answers none) |
+| gone (no record) | as solo for a deleted index | create the index again | founds new groups |
+| re-created | the new index | served | answers the new record |
+
+| From | Event | Root does | Nodes do | To |
+|---|---|---|---|---|
+| live | DELETE at C: C reads the record at the root and replaces its attributes at that stamp with the tombstone of all its holders | commits (the delete's commit point) | C answers 204 once each holder it nudged answered or 5 s passed (below) | tombstoned (H) |
+| live | that replace is not answered (no root leader, deadline) | nothing, or the tombstone (unknown) | C answers 503: nothing dropped anywhere; a retry finds the index or its tombstone | live, or tombstoned |
+| live | that replace conflicts (another delete or a schema change won) | nothing | C reads again: live, it replaces again; tombstoned, it nudges H and answers 404 | as found |
+| tombstoned (H) | C, after its commit: each holder in H nudged at once (a relayed DELETE, served as the holder's leave), C's own leave inline | nothing | each nudged holder leaves (below) | tombstoned (H') |
+| tombstoned (H) | holder h leaves: reads the record at the root; it is tombstoned and names h | nothing | h takes its own remove gate, writes a leave intent, drops each replica of the record's groups it holds, deletes its settings documents, forgets its caches, removes the intent, releases the gate | tombstoned (H), h dropped |
+| tombstoned (H), h dropped | h acks: replaces the tombstone at its stamp with H less h | commits | a conflict: h reads again and acks again while the tombstone names it | tombstoned (H less h) |
+| tombstoned (empty) | the last ack | h erases the record (`drop_index`); a node that finds an empty tombstone erases it too | nothing | gone |
+| tombstoned (H) | h is down | nothing | h's replicas stay on its disk; h leaves at its next start (below) | tombstoned (H) |
+| tombstoned (H) | h starts | answers h the paths whose tombstone names h (`tombstones` placement op) | h leaves each, retried each second for 30 s while the root does not answer | tombstoned (H less h) |
+| tombstoned (H) | a request at node n meets it (pass_gates) | nothing | n in H: n leaves (detached); a write: nudges H, waits for gone | unchanged, or less n |
+| tombstoned (H) | h crashes during its leave | nothing | its leave intent finishes the local steps at start, never touching the record (N4), then the start's `tombstones` acks | tombstoned (H less h) |
+| gone | a create or a write of the path | records new groups | founds them | re-created |
+
+**What the 204 means.** The delete is committed: no node serves the index again, a refused write never lands in
+it, and its replicas go as each holder leaves. With every holder up, the 204 follows their drops and the record's
+erase, so a write right after it creates the index anew. A holder down holds the path's tombstone until it starts:
+until then a create of the path answers 503 naming it.
+
+**A recovered intent defers to the root (N4).** A holder's leave writes a `leave.` intent; the legacy delete
+(a cluster of one whose port is closed, a node-local index) keeps its `index.` intent. A start finishes a `leave.`
+intent's local steps only, never as coordinator, and the record is the root's: the start's `tombstones` read acks
+it. An `index.` intent belongs to a node that is its own root, and finishes as before.
+
+**Limits.** A holder removed (`node remove`) while the tombstone names it never acks, so the path stays tombstoned:
+D7's leave rows, whose `retire` erases a retired node's rows, replace the tombstone's holder list when the strata pin
+moves to strata-leave-rows (D192). A node partitioned through the delete, never restarted and never asked about the
+index, leaves when a request at it or a write anywhere meets the tombstone. A stale record cached at a node that is
+no holder routes a write to a dropped group, which refuses it (the replica's open reads the tombstone as no record).
+
+**Tests.** `cluster_parity` delete, rows `down` (a holder killed, DELETE answers 204 within 10 s, every live node
+answers the deleted index at once, and the killed node's directory goes once it starts again), `refused` (two of
+three nodes down: 503 within 10 s, and every document reads back once they return), `twice` (two DELETEs at once:
+204 and 404 within 10 s, the index gone everywhere) and `writers` (a DELETE while every node writes: 204 within
+10 s, no pre-delete document returns, every write acked after the 204 reads back everywhere). Mutants:
+`drop-before-commit` (C runs its own leave before the tombstone commits) fails `refused`; `gate-across-ask` (C
+holds its remove gate across the nudges) fails `writers` and `twice`.
