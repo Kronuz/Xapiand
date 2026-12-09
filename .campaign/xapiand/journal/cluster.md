@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 73 building (fan-out table in Doing 73); round 72 chain still running (its ids in Doing 72).
+State: round 73 iterating (code Xapiand:d0b5cfc58): iteration 3 261208-233741-4115d1 queued; no chain queued yet. Contributor 72 stopped at its context budget; Next has round 73's rest.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -60,6 +60,19 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   this round's chain: I stopped at my context budget (see State).
 - Iteration ~/.scratch/xapiand/cluster-r73/iter.sh (cluster_search_*, fanout x2, multishard, checklist 3), slot
   xapiand-cluster-r72: job 261208-231020-7cb84c at Xapiand:2bbd20a5d.
+- Iterations: 7cb84c and f70c4c/7de4f9 stopped at handler.cc: `SHA256` hidden by OpenSSL's function (sha.h) once
+  handler.cc reached cluster/server.h, then cluster/search_host.h (rpc.h). Fixes Xapiand:9a31d7f6c (`cluster::open`
+  instead of `Server::port` in handler.cc) and Xapiand:d0b5cfc58 (fan_out.h: the declarations the handler and views
+  call, engine and std types only). With `-k 0` (7de4f9) handler.cc was the only object that failed; nothing linked
+  or ran yet. Iteration 3: 261208-233741-4115d1 at Xapiand:d0b5cfc58 (logs ~/.scratch/xapiand/cluster-r73/it3).
+- Rulings I made (73): (1) the wire carries the prepared engine query, not the DSL (one query at every node; the DSL
+  shape rpc_methods.h's StatsRequest/SearchRequest/SearchAnswer/CountAnswer describe is unused and goes next round
+  with A5's round-trip rows moved onto search_host's encoding). (2) Documents ride the part's answer (parts x window
+  reads) instead of a fetch round; recorded under "Not yet" in distributed-search.md. (3) `_shards` only on a partial
+  answer, so a whole one equals one node's byte for byte. (4) An open cluster always fans out, its own shards in
+  process; a closed cluster of one keeps `search_batched`. (5) A part opens `index/.__k` by path from the record's
+  shard number and does not check the opened shard's group id against the part's (an index dropped and recreated
+  between the shard read and the part is the window). (6) ready-read-once is equivalent in outcome (Doing 73).
 
 2026-12-08 (72, contributor 71: R-P1, multi-shard document routing; B38 steps 2-3).
 - Routing table (built this round; no contradiction with a recorded decision: R-P2b gives the schema, D8/A2 the
@@ -2751,6 +2764,21 @@ Passed and standing: e2e 261120-104101-6fec3b; A5 tests 261120-104107-5a4591; fu
 261120-104128-564b3a (75 min, no crash); ASan+UBSan 261120-095833-f98de7.
 
 ## Next
+
+- Round 73, the rest (contributor 73), code Xapiand:d0b5cfc58:
+  1. Read iteration 261208-233741-4115d1 (iter.sh: build with -k 0, cluster_search_* (test_search's new document
+     check), fanout x2, multishard, checklist at 3; logs ~/.scratch/xapiand/cluster-r73/it3). Fix and iterate in slot
+     xapiand-cluster-r72 until green; add the checklist at 5 to the last iteration.
+  2. The lead's commit row (Doing 73, "Lead's row"): route `commit_blocking` through `commit_group` with the group
+     open, rewrite test_pool.cc:3087, and the power-loss crash test that fails at the bare commit; fold into the chain.
+  3. Mutant mutant/xapiand/cluster-r73-drop-shard (Xapiand:4fed9f575) is on Xapiand:2bbd20a5d: regenerate it on the
+     final head (the same one-line skip in `cluster::search`'s slot loop) before its job.
+  4. Then State "ready for review" and the chain once, gates last: build; cluster_search_* + cluster_process_fanout
+     (A3); routing, multishard, schema rows (A2); placement (A6); S7 (A12); ready_term verbose (A15, now 15 writes a
+     round); crash loop routing x20 two at once; fails-without: fanout at the drop-shard mutant (A3, --fresh) and
+     `bash harness/cluster/replica_list_mutants.sh ready-point-once` (A15, must show a FAIL line); the commit row's
+     crash test at the bare commit; then `campaign verify cluster --for A1` alone once the chain is done.
+  5. Next round: delete rpc_methods.h's DSL-shaped search types with A5's rows moved to search_host's wire (Rulings 73).
 
 - Round 73 (after round 72's chain): the A1 gate's remaining items (search, aggregations, replay's counts) need
   B38 step 6, not routing: `search_view`/`count_view` call `cluster::search` (src/cluster/search.*: `RpcNodes` over the
