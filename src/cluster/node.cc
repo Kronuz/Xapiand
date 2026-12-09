@@ -152,6 +152,9 @@ void Node::start() {
 		if (on_transition)
 			on_transition(x);
 	};
+	// A restarted node is reachable again once re-admitted: a node neither leading the root nor routing to it hears
+	// nothing else from it, and a search would skip its shards for good.
+	membership_->on_readmitted = [this](NodeId node) { hints_.heard(node); };
 	membership_->on_leader_asked = [this](NodeId leader, bool answered) {
 		if (answered) {
 			hints_.heard(leader);

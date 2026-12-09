@@ -62,7 +62,8 @@ Each ask carries its own deadline (`FanoutOptions::attempt`, 30 s from when it i
 A shard whose every replica is unreachable fails before any ask, as "node down": a search over a dead node's shards
 answers at once instead of after the attempt. Reachability is the router's (`LeaderHints::reachable`, which the shard
 map's `up` reads): a node is unreachable from its liveness transition to `suspect` or `down`, or the transport's report
-of its link's end, until it answers again. `replica_order` puts unreachable replicas last, so a shard with a live one
+of its link's end, until it answers again or an applied directory names its new admitted boot (a restart; a
+search never asks it, so without that a node not leading the root would skip its shards for good). `replica_order` puts unreachable replicas last, so a shard with a live one
 asks that first.
 
 ## Index views

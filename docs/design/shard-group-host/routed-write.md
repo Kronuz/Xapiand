@@ -117,7 +117,13 @@ took too long! ~30002ms"). Row: `cluster_server_reachable`.
 | R leads the root and its liveness table moves N to suspect or down | N unreachable |
 | R's keepalive to the root leader L misses (its deadline, one interval, passed with no answer) | L unreachable |
 | an answer or a refusal from N, R's liveness table moves N to up, or N answers R's keepalive as the root leader | N reachable |
+| an applied directory names another admitted boot of N (the root leader admitted N's new process) | N reachable |
 | N never reported gone | reachable |
+
+A node that neither leads the root nor routes a write to N hears none of the other events after N restarts, and a
+search fails a slot whose every replica is unreachable without asking it (distributed-search.md, "Failures"): the
+re-admission ends that, else the node's searches skip N's shards for good. Row: `cluster_process_restarted`. A
+Control link that ends while N runs on, with no restart, clears only by an answer from N.
 
 ## Class sweep (round 62)
 

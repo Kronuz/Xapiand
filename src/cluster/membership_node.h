@@ -158,6 +158,8 @@ class Membership {
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
 	std::function<void(NodeId)> on_leader;  // the root leader this node knows moved (0: none)
 	std::function<void(NodeId, bool)> on_leader_asked;  // the root leader this node asked answered its keepalive, or missed it
+	// An applied directory names another admitted boot of a member: the root leader heard a new process of it.
+	std::function<void(NodeId)> on_readmitted;
 	// The root epoch the root leader answers moved from `known`, with what changed in between (path invalidation).
 	std::function<void(std::uint64_t known, std::uint64_t epoch, const rpc::RootChange&)> on_root;
 	// M7: an offer to save before it is presented, off the loop: `saved` runs from any thread once

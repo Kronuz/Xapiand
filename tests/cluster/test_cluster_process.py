@@ -254,10 +254,10 @@ def secret_free(text: str, tokens: list[str], what: str) -> None:
     check(not leaked, f"{what} holds no token secret")
 
 
-def http_status(port: int, method: str, path: str) -> tuple[int, str]:
+def http_status(port: int, method: str, path: str, timeout: float = 5.0) -> tuple[int, str]:
     request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
     try:
-        with urllib.request.urlopen(request, timeout=5) as r:
+        with urllib.request.urlopen(request, timeout=timeout) as r:
             return r.status, r.read().decode(errors="replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode(errors="replace")
@@ -2574,6 +2574,94 @@ def test_multishard(binary: str, root: Path) -> None:
             p.stop()
 
 
+ADMITTED = re.compile(r"cluster: admitted node \d+ \(admission (\d+)\)")
+
+
+def test_restarted(binary: str, root: Path) -> None:
+    """Reachability (routed-write.md): the root leader's host, holding a shard of a 5-shard index at one copy, is
+    killed and restarts. The node that neither leads the root after nor routes to it heard it gone (its keepalive
+    missed); its re-admission makes it reachable again, so every node counts every document, its shards included."""
+    names = ["node1", "node2", "node3"]
+    ports = {name: free_port() for name in names}
+    seeds = [arg for name in names for arg in ("--seed", f"127.0.0.1:{ports[name]}")]
+    nodes: dict[str, Process] = {}
+
+    def start(name: str, token: str | None = None) -> Process:
+        old = nodes.get(name)
+        args = ["--cluster-port", str(ports[name]), "--no-multicast", *seeds]
+        nodes[name] = Process(binary, root, name, args, token=token, http=old.http if old else None)
+        return nodes[name]
+
+    try:
+        one = start("node1")
+        check(one.ready(), "node1 founds and answers GET /")
+        m = CLUSTER_ID.search(one.text())
+        cluster = bytes.fromhex(m.group(1)) if m else b""
+        token = one.create("--uses", "2")
+        for name in names[1:]:
+            check(start(name, token).ready(), f"{name} joins")
+        live = list(nodes.values())
+        check(root_grown(live, 3, 60.0), "the root has three voters")
+        index, docs = "rs", 40
+        status, said = landed(partial(http_put, one.http, f"/{index}/", '{"_settings":{"number_of_shards":5}}'))
+        check(200 <= status < 300, f"the create lands ({status} {said[:200]})")
+        markers: dict[str, dict[str, Marker]] = {}
+
+        def placed() -> bool:
+            markers.clear()
+            markers.update(shard_markers(live, index))
+            return placed_as(markers, 5, 1, cluster) == ""
+
+        check(until(placed, 15.0, 0.25), f"5 shards on one node each: {placed_as(markers, 5, 1, cluster)}")
+        for k in range(docs):
+            status, said = landed(partial(http_put, live[k % 3].http, f"/{index}/d{k}", json.dumps({"k": k})))
+            if not check(200 <= status < 300, f"PUT d{k} lands ({status} {said[:200]})"):
+                return
+
+        def counts(p: Process) -> object:
+            _, answer = fan_answer(p.http, f"/{index}/:count", {"_query": "*"})
+            return answer.get("total") if isinstance(answer, dict) else answer
+
+        for p in live:
+            check(until(lambda p=p: counts(p) == docs, 15.0, 0.25), f"{p.name} counts {docs} before the kill")
+        leader = root_leader(live)
+        if not check(leader is not None, "a root leader answers"):
+            return
+        assert leader is not None
+        held = sorted(s for s, at in markers.items() if leader.name in at)
+        check(bool(held), f"{leader.name} holds shards {held}")
+        leader.process.kill()
+        leader.process.wait()
+        rest = [p for p in live if p is not leader]
+        after = root_leader(rest, 30.0)
+        if not check(after is not None, f"the survivors elect a root leader after {leader.name} dies"):
+            return
+        bystander = next(p for p in rest if p is not after)
+        time.sleep(2.5)  # the new leader's window for the killed boot (M7) closes
+        admissions = len(ADMITTED.findall(leader.text()))
+        back = start(leader.name)
+        check(
+            back.ready(30.0) and until(lambda: len(ADMITTED.findall(back.text())) > admissions, 30.0),
+            f"{leader.name} restarts and is admitted again",
+        )
+        for p in [back, *rest]:
+            got: list[object] = [None]
+
+            def full(p: Process = p, got: list[object] = got) -> bool:
+                got[0] = counts(p)
+                return got[0] == docs
+
+            role = "the bystander" if p is bystander else "the new root leader" if p is after else "the restarted node"
+            check(until(full, 15.0, 0.25), f"{p.name} ({role}) counts {docs} after the restart (got {got[0]})")
+        # The delete asks every holder first (index-delete.md), refusing one it finds unreachable.
+        status, said = http_status(bystander.http, "DELETE", f"/{index}/", 60.0)
+        check(200 <= status < 300, f"a DELETE at {bystander.name} drops the index ({status} {said[:200]})")
+        check(until(lambda: not shard_markers([back, *rest], index), 10.0, 0.25), "no node holds a shard of it after")
+    finally:
+        for p in nodes.values():
+            p.stop()
+
+
 FAN_WORDS = ("alpha", "beta", "gamma", "gamut", "delta")
 
 
@@ -2866,6 +2954,7 @@ def main() -> int:
         "routing": test_routing,
         "multishard": test_multishard,
         "fanout": test_fanout,
+        "restarted": test_restarted,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,

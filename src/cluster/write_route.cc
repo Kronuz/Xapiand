@@ -68,7 +68,7 @@ StreamedBody::offer(std::string_view bytes, bool end)
 	std::shared_ptr<task::event> ready;
 	bool room = false;
 	{
-		std::lock_guard hold(mutex_);
+		std::lock_guard queued(mutex_);
 		if (!bytes.empty()) {
 			chunks_.emplace_back(bytes);
 			queued_ += bytes.size();
@@ -90,7 +90,7 @@ StreamedBody::fail()
 {
 	std::shared_ptr<task::event> ready;
 	{
-		std::lock_guard hold(mutex_);
+		std::lock_guard queued(mutex_);
 		failed_ = !ended_;
 		ready = std::exchange(ready_, nullptr);
 	}
@@ -107,7 +107,7 @@ StreamedBody::read(std::string& chunk)
 		std::shared_ptr<task::event> ready;
 		std::function<void()> wake;
 		{
-			std::lock_guard hold(mutex_);
+			std::lock_guard queued(mutex_);
 			if (!chunks_.empty()) {
 				chunk = std::move(chunks_.front());
 				chunks_.pop_front();
