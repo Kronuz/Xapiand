@@ -1,24 +1,40 @@
 # strata-parallel-ingest: journal
 
-State: phase 1 in progress (code at strata:e79f2888, waiting on job 261209-055646-878517)
+State: phases 1-2 code in, iterating (strata:d556ffd5; job 261209-060716-2cc7ea pending)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
 
-Phase 1, the inline split (design re-check APPROVE at strata:5e3e950d; Detent cleared phase 2,
-msg-793). Code at strata:e79f2888: freeze (newest list, freeze number, ids and identities),
-build (a function of the buffer and its plan), install (segs_ in id order, deferred deletes,
-pending renames); rule 1 (deletes naming a frozen copy defer onto it), rule 2 (active-only
-counters), the install's key scan removed. Identity program `test/ingest_identity.cc` (file bytes
-hash per commit) and `test/digest_vs_ref.py ... PROGRAM`.
+Phase 1 (strata:e79f2888): freeze (newest list, freeze number, ids and identities), build (a
+function of the buffer and its plan), install (segs_ in id order, deferred deletes, pending
+renames); rule 1, rule 2, the install's key scan removed. `test/ingest_identity.cc` and
+`test/digest_vs_ref.py ... PROGRAM` compare file bytes per commit with main.
+
+Phase 2 (strata:d556ffd5): `executor::open_for(work_kind)` (R1's distinct name), a flush-class
+build group per index, `run_build` static over a `build_env` (never touches the index), the
+state word with claim, `await_build` (synchronous callers: claim or `atomic::wait`, R2),
+`rotate()`/`drain_builds()` behind `group_access` (freeze only when the active buffer was due,
+rule 4's stall at 2L claiming queued builds, `wait` only for a worker's), the group's
+`step::build_wait` parking with a count read before the rotate (no lost wakeup), a checkpoint
+draining builds before its capture, a failed build's stall and retry with its ids.
+Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs the inline run, byte
+for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
 
-1. Job 261209-055646-878517 (build, targeted ctest, digest_streams and ingest_identity vs
-   strata:4fdfaa23): fix what it shows; then prospect_integration.sh vs main (inverting path).
-2. Phase 2: `executor::open_for(work_kind)` (R1), the build group, claim and waits, `rotate`,
-   installs as chore items, rule 4's stall, the failed build's retry; tests post_seal-free ones of
-   phase 2 (memory_bound, supersede_frozen, xapiand_binding, TSan), mutants with FAIL lines.
+1. Job 261209-060716-2cc7ea (build at d556ffd5, targeted ctest incl. parallel_ingest,
+   digest_streams and ingest_identity vs strata:4fdfaa23): fix what it shows.
+2. Once green: one `--fails-without` job per mutant (rule1-off, deferred-dropped,
+   deferred-at-freeze, rule2-off, freeze-always, stall-at-L, stall-off, retry-new-id,
+   failure-ignored); prospect_integration.sh vs main (the inverting path).
+3. Still to write for phase 2: a TSan case with real worker threads (work_pool_executor; reads of
+   a frozen buffer while its build runs, N3); `xapiand_binding` (counting block_guard, a long merge
+   holding the workers, guard count 0) and the mutant "JC waits through WorkGroup::wait"; the
+   rule 3 mutant (install on completion); group-level tests: refound_mutants.py and
+   group_refound_test's cases on the new path; build installs as their own chore items (today
+   they install at the next flush point or checkpoint).
+4. prospect: its tuple buffer's flush must be safe beside reads of the frozen buffer
+   (`drain_for_flush` is called at the freeze when the inverter has it); TSan in prospect.
 
 ## Blocked on
 
