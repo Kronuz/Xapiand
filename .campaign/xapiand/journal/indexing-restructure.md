@@ -14,8 +14,9 @@ Phase 1 (S2 in schema files). Design re-check folded in: R2, R3 text fixes and R
 
 ## Next
 
-1. Identity harness: tests/test_indexing_restructure* indexing both speed-floor corpora at the branch base,
-   golden digests per document (terms, values, stored record) committed, plan-walk coverage reported.
+1. Identity harness (tests/test_indexing_restructure.cc, .sh, _edges.ndjson at Xapiand:6d4c2c989): job
+   261209-051231-bdc732 records the golden digests at the base twice; commit them as
+   tests/test_indexing_restructure_{edges,logs,wiki}.golden.
 2. `IndexPlan`/`IndexScratch`, then S2's steps 1-7, each green on the identity test with a mutant, measured
    under `strict` (CPU-s/1k, A/A beside A/B) in docs/perf/indexing-restructure.md.
 
