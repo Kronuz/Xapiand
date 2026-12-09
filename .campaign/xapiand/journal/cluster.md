@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 73 iterating (code Xapiand:3381894a4): iteration 4 261208-234436-ca33f9 and 261208-234437-805da9 queued; the commit row is blocked on the lead (Blocked on, round 73).
+State: round 73 iterating (code Xapiand:87321e43c): iteration 4b 261208-234437-805da9 running, iteration 5 261209-000614-451db7 queued; the commit row is blocked on the lead (Blocked on, round 73).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -15,6 +15,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Iteration 4 at Xapiand:3381894a4, slot xapiand-cluster-r72: 261208-234436-ca33f9 (iter4a.sh: test_pool,
   test_node, cluster_search_*, fanout x2, multishard, checklist at 3 and 5; logs it4a) and 261208-234437-805da9
   (iter4b.sh: ready_term x4 at 2, routing x12 at 3; logs it4b).
+- Iteration 4a 261208-234436-ca33f9 at Xapiand:3381894a4 (logs it4a): test_pool, test_node, cluster_search_* 6 of 6
+  pass; fanout 0 of 2 failed; multishard 0 of 1 failed. The checklist failed failover at 3 and 5 nodes: "the survivors
+  elect one new leader" timed out at 30 s. The kill came 4 s after node1 started (iteration 3's came at 14 s): the
+  search and aggregation items now answer at once, so the root had no time to promote its learners. The survivors'
+  standing went down at the kill and came back up only when node1 restarted. Fix Xapiand:87321e43c
+  (harness/cluster/checklist.py): failover waits until every node names the same three or more root voters and no
+  learner, and checks it as a line naming the voters. Iteration 5 261209-000614-451db7 (iter5.sh: the checklist at
+  3 and 5; logs it5).
 - The commit row (lead ruling Xapiand:ba27f14dd): not built; blocked (Blocked on, round 73): commit_group cannot run
   in the catalog's commit hook, which holds the index's write lease that the group's checkpoint takes.
 - Merged master into the branch (Xapiand:a423dd251): the quest file's two lead rows.
