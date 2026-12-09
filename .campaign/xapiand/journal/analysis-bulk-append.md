@@ -1,6 +1,6 @@
 # analysis-bulk-append: journal
 
-State: ready for review
+State: waiting on jobs 261209-054957-a2a2c9 261209-054959-269a67 261209-055001-d25fa5 261209-055016-105760 261209-055018-32c7ad 261209-055049-1202d1 261209-055050-97e6fb 261209-055052-99c117 261209-055054-4e9da3 261209-055057-532e9a 261209-055059-ade9d3 261209-055100-b08bc8 261209-055102-43cac6 261209-055104-c148cf
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
 Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
 branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
@@ -41,12 +41,12 @@ its map lines and the "sink's term view" invariant to match the new API. For the
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending> |
-| A2 | <pending> |
-| A3 | <pending> |
-| A4 | <pending> |
+| A1 | 261209-054957-a2a2c9 (build-test: ctest, the vectors and sweeps through the buffer); 261209-054959-269a67 (digests of 16 configurations equal to analysis:3f94d05 on C-wiki 50k); 261209-055001-d25fa5 (same, C-logs 200k `request`); callers and migration above |
+| A2 | 261209-055016-105760 (strict A/B, C-wiki 50k, 5 interleaved rounds, fails unless Xapiand's configuration's median after/before <= 0.5); 261209-054957-a2a2c9 (ctest: "No per-token allocation" counts operator new over 3 re-indexings) |
+| A3 | 261209-055018-32c7ad (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-055059-ade9d3 b6, 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan at the pushed head |
+| A4 | docs/perf/bulk-append.md (after the A2 job) |
 
-Examined: 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
+Examined: 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
 13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
 the ASCII path: identical digests, only 9% faster); 261209-051754-d08e64 (probe, `sample` of that
 draft: word() 48%, libc++ string append + memmove 19%, emit 11%, suffix 5%, infix_of 4%).
