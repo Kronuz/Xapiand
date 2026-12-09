@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,7 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 1 code committed (msgpack:be670d6); building and running the suite and the new tests under quiet light.
+Round 1 at msgpack:499b960. Local iteration (quiet light, not evidence): ctest 16 of 16; corpus probe C-logs
+12.011 -> 0.042 allocations/doc, C-wiki 14.321 -> 0.153, digests equal at base and head, 0 of 250,000
+documents differ from the frozen DOM conversion. Mutant branches mutant/msgpack-zone-decode/{o1-zone-not-held,
+o2-root-is-callers, o3-copy-shallow, o4-shared-default-zone, o5-stack-per-document, typing-canonical,
+depth-unchecked} (test/zone_mutants.py at 499b960).
 
 Design (docs/mechanisms/zone-decode.md): every MsgPack is (shared zone, object in it); a root's header lives in
 the zone, so `Body::_base` (a make_shared object per root) is gone. One way to make a value from decoded objects:
@@ -20,13 +24,7 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. Build, run ctest + the new tests, fix.
-2. Mutant branches, one per ownership rule O1-O5 (docs/mechanisms/zone-decode.md table), `--fails-without`.
-3. Corpus job (A2, A4 numbers): test/zone_decode_corpus.cc at head and built against base b7fc78c
-   (CMake option MSGPACK_BEFORE_DIR, --ref BASE=msgpack@b7fc78c) on speed-floor's C-logs (200,000) and C-wiki
-   (50,000), `strict`; then docs/perf/zone-decode.md.
-4. Fuzz target fuzz/json_fuzz.cc (unpacker vs frozen DOM conversion, depth, reuse), ASan+UBSan, Homebrew LLVM.
-5. ASan+UBSan ctest build (A3).
+1. Read the jobs; fill Evidence and docs/perf/zone-decode.md (A4) from the strict A/B job.
 
 ## Callers and migration
 
