@@ -32,3 +32,5 @@ One contributor: performance, strong tier, high effort. (files; assignment, tier
 after T0)`. Each merges into the quest branch on its own tests.>
 
 - Lead (2026-12-08): cluster changes `src/engine/strata/search.cc` (231 lines on its branch), so this quest starts with A2 (range.cc) and the measurement; A1's search.cc change starts once cluster lands, when the lead widens the file set.
+
+- Lead (2026-12-08, A2 at its file set's floor, profile job 261208-182657-77a703): the change at Xapiand:6969cdb2e lands early once its identity and mutant jobs pass. Range counts still miss; their time now goes to counts scoring every match (34%, A1, after cluster), value column reads (24%, in prospect), postings (7%), and the range filter leading the scan when its cost ties the term cover's. The column reads and the planner tie are the next experiments, in prospect's repository and src/engine/strata/ respectively, once A1 lands.
