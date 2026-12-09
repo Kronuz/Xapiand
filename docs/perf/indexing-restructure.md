@@ -1,6 +1,34 @@
 # Indexing restructure: measurements
 
-> Status: CURRENT (2026-12-09). Baseline allocation sites for quest indexing-restructure; phase rows follow.
+> Status: CURRENT (2026-12-09). Phase 1 (S2) step rows for quest indexing-restructure, and the baseline allocation
+> sites.
+
+## Phase 1, S2: CPU per document, step by step
+
+The identity harness's bench (tests/test_indexing_restructure_bench.sh): one thread runs a RESTORE's prepare of
+every document of C-logs (200,000) and C-wiki (50,000) on the corpora's explicit schemas, A and B binaries
+alternating, 3 rounds, the second (warm) pass of each kept; medians. CPU-seconds per 1,000 documents of the whole
+prepare and of `Schema::index` alone. Strict holds, macOS arm64. The arms are built by
+tests/test_indexing_restructure_arms.sh with the same harness; the bench fails when the arms' error counts differ.
+
+A/A (the base against itself, 261209-052840-7dbc28): B/A 0.98-1.01, the A runs' halves 0.97-1.00. A step is kept
+when its B/A against its predecessor is below that band on both corpora's prepare, or on one with the other
+inside it.
+
+| Step | Commit | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|---|
+| base | Xapiand:6b89126fb | - | 0.0403 | 0.0288 | 0.0609 | 0.0403 |
+| 1: the field plan, root scalar fields (vs base) | Xapiand:5a56d8657 | 261209-053152-a431fb | 0.765 | 0.689 | 0.914 | 0.874 |
+
+Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
+
+Steps 1c (Xapiand:db98b58b0, the stored object packed once) and 1b (Xapiand:6c8c405fe, coverage on the raw keys)
+were benched at their commits (261209-053157-243ca5, 261209-053201-9a58ec) and read as a prepare regression on
+C-logs (B/A 1.25 and 1.20) with `Schema::index` at 0. Those runs are void: every planned document threw
+(261209-053155-9fb77b: 199,999 of 200,000 C-logs and 49,999 of 50,000 C-wiki documents), because `pk.pack(MsgPack)`
+resolves Kronuz/msgpack's `pack<MsgPack>` adaptor back to itself and packs nothing, so `MsgPack::unserialize`
+fails. The harness's timer skipped throws; it now counts them, and the bench compares the arms' errors.
+
 
 ## Allocation sites, baseline
 
