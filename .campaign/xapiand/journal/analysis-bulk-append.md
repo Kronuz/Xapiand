@@ -2,42 +2,73 @@
 
 State: working
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
-
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
-ready for review, fixing <findings>, blocked on <who>: <what>.
+Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
+branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
+analysis:3f94d05 (the bench's tokenize and digest modes on the old sink API).
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Iterating the bulk-append API (analysis.hh: term_buffer, ASCII path, scanner appending to the
+caller's string) with probe jobs; then commit, docs/bulk-append.md, the round's evidence.
 
 ## Next
 
-1. <step>
+1. Commit the API change with tests, fuzz, bench, docs (API.md, RULES.md, README, AGENTS.md).
+2. Evidence: ctest (A1); digest A/B on C-wiki 50k and C-logs 200k vs analysis:3f94d05 (A1);
+   tokenize A/B strict (A2); no-allocation test (A2); fuzz ASan+UBSan (A3); one mutant per rule (A3);
+   docs/perf/bulk-append.md (A4).
+
+## Callers and migration (A1)
+
+The bulk path replaces the sink: `index_text(text, sink, field)` becomes `index_text(text, term_buffer&)`;
+`field` is gone (`positions` is a generator member; prefix and wdf increment are the caller's, applied as
+it reads the terms; a Z stem is flagged `z` instead of spelled `"Z" + prefix`). `word_scanner::scan(p, end)`
+plus `text()` becomes `scan(p, end, out)`, appending to the caller's string.
+
+| Repository | Site | Uses | Migration |
+|---|---|---|---|
+| Kronuz/analysis | bench/bench.cc, test/test.cc, fuzz/fuzz_index.cc | term_generator, word_scanner | in this quest |
+| Kronuz/Xapiand | src/multivalue/generate_terms.cc:525-572 `GenerateTerms::text` | term_generator + sink | its own change, at the analysis pin bump: a per-thread `term_buffer`; route `t.z` to the `"Z" + prefix` field instead of testing `term.front() == 'Z'`; wdf = weight. indexing-restructure's phase 1 (S2) builds the generator once per field plan; value.cc:556-580 tokenizes a text value twice (global and field terms): with the buffer it can tokenize once and add to both fields |
+| Kronuz/Xapiand | src/engine/text.cc:291-337, src/database/schema.h, src/stopper.* | is_word_char, is_ngram_char, detail::infix_of, stopper, strategies | none: unchanged API |
+| Kronuz/queryparser | queryparser/parser_words.hh:36-37 (`scanner_.scan(p, end)`, `w.text = scanner_.text()`) | word_scanner | `w.text.clear(); r = scanner_.scan(p, end, w.text);` at its analysis pin bump |
+| Kronuz/prospect | tools/parity.cc:200-210 `analyzed::of` | term_generator + sink | read the buffer: `terms[std::string(t.text)]`, wdf 1 (no stemmer there, so no z terms) |
+| Kronuz/strata-oracle | vectors/oracle.cc | Xapian's TermGenerator, not this library | none |
+| Detent | AGENTS.md:2389-2400 (documentation of the API; no code) | - | its doc at its next pin bump |
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+AGENTS.md (the repo map and invariants) is outside the file set the lead fixed; the branch changes
+its map lines and the "sink's term view" invariant to match the new API. For the lead: add
+`AGENTS.md` to the set (recommended), or I drop those lines and the map goes stale.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <pending> |
+| A2 | <pending> |
+| A3 | <pending> |
+| A4 | <pending> |
+
+Examined: 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
+13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
+the ASCII path: identical digests, only 9% faster); 261209-051754-d08e64 (probe, `sample` of that
+draft: word() 48%, libc++ string append + memmove 19%, emit 11%, suffix 5%, infix_of 4%).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+<pending>
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Prefix and wdf increment leave the generator: the buffer holds the word and a `z` flag, and the
+  caller applies the field (Xapiand runs prefixless and strips the `Z` today). Bytes a prefix would
+  copy per term are not written.
+- Terms' bytes are contiguous in entry order, so an entry stores only its end offset (16 bytes per
+  term with the position and the flag); a dropped word rewinds the end, so it leaves no bytes.
+- One rule, two speeds: `word_scanner::ascii_word_end` says when an ASCII word ends with nothing
+  joining, extending or making it an acronym; there the generator lowercases straight into the
+  buffer. Every other word takes the scanner's full rule into the buffer's scratch string. A
+  differential test checks the two on 50,000 random texts.
+- The byte store is a `std::vector<char>` sized as room plus a used count, so appends are inline
+  stores (libc++'s `std::string::append` is out of line and was 19% of the first draft).
