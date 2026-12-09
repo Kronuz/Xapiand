@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261209-052138-049332 261209-052651-84ad59 261209-052825-3d71ed 261209-052840-7dbc28 261209-052845-af4ef5 261209-052849-20bc50
+State: waiting on jobs 261209-052138-049332 261209-052651-84ad59 261209-052825-3d71ed 261209-052840-7dbc28 261209-052845-af4ef5 261209-052849-20bc50 261209-053113-38fecf 261209-053115-4a40b4
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -12,7 +12,8 @@ blocked on <who>: <what>.
 Phase 1, S2. Committed: the identity harness (tests/test_indexing_restructure.cc, .sh, _mutants.sh, _bench.sh,
 the embedded edge fixture and goldens; C-logs and C-wiki goldens from the base), step 1 (Xapiand:5a56d8657: the
 field plan for root scalar fields, `_id`, `_version`; shared `index_item(spc)` and `stored_value`; coverage
-counters) and step 1c (Xapiand:db98b58b0: the stored object packed once). How it works:
+counters), step 1c (Xapiand:db98b58b0: the stored object packed once) and step 1b (Xapiand:6c8c405fe: coverage
+decided on the raw keys; no root feed, `default_spc` copy or `Fields` for a covered document). How it works:
 docs/mechanisms/indexing-pipeline.md.
 
 ## Next
@@ -22,13 +23,13 @@ docs/mechanisms/indexing-pipeline.md.
    with b/) as tests/test_indexing_restructure_edges.golden.inc; it also leaves bin/base for the bench.
 2. Probes 261209-052651-84ad59 (step 1) and 261209-052825-3d71ed (1c): corpora identity and coverage; the edges
    fail on the placeholder golden until 1 lands. Fix what differs.
-3. Benches (strict): A/A 261209-052840-7dbc28; A/B step 1 261209-052845-af4ef5; A/B 1c 261209-052849-20bc50. Write
-   the rows in docs/perf/indexing-restructure.md.
+3. Benches (strict): A/A 261209-052840-7dbc28; A/B step 1 261209-052845-af4ef5; A/B 1c 261209-052849-20bc50; A/B
+   1b 261209-053115-4a40b4 (probe 261209-053113-38fecf). Write the rows in
+   docs/perf/indexing-restructure.md.
 4. Then evidence at the head: identity (`campaign job submit --for A2`), mutants `uncompleted` and `wrong-prefix`
    (`--fails-without`, tests/test_indexing_restructure_mutants.sh).
-5. Step 1b: decide plan coverage on the raw keys before any root work (no `default_spc` copy, root feed,
-   `dispatch_process_properties` or `Fields` strings); the plan holds the root specification. Then values flat,
-   precomputed term prefixes, `GenerateTerms` setup per field (S2t). Then steps 2-7.
+5. Next mechanisms: values flat (a sorted vector in place of `map_values`' sets), precomputed term prefixes
+   (`field_name` per term in `index_item`), `GenerateTerms` setup per field (S2t). Then steps 2-7.
 
 ## Blocked on
 
