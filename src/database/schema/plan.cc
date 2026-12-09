@@ -276,10 +276,11 @@ Schema::plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_
 			const auto& name = field->name;
 			pk.pack_str(static_cast<uint32_t>(name.size()));
 			pk.pack_str_body(name.data(), static_cast<uint32_t>(name.size()));
+			// Packs the value's msgpack::object: Kronuz/msgpack's pack<MsgPack> adaptor recurses into itself.
 			if (value.is_null() || !stored_differs(field->type)) {
-				pk.pack(value);
+				pk.pack(msgpack::object(value));
 			} else {
-				pk.pack(stored_value(field->type, value));
+				pk.pack(msgpack::object(stored_value(field->type, value)));
 			}
 		}
 		if (!value.is_null()) {
