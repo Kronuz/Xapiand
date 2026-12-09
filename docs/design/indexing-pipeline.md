@@ -1,6 +1,7 @@
 # Indexing pipeline: one pass per document, from request body to strata
 
-> Status: DESIGN for quest indexing-restructure (owner D200; floor D198). Not built. Measured costs are from
+> Status: DESIGN for quest indexing-restructure (owner D200; floor D198), revised for the design review
+> (reviews/indexing-restructure-design.md: D1-D6, N1-N3, N5). Not built. Measured costs are from
 > docs/perf/indexing-profile.md (Xapiand:dd7f6662e): master's Release build, `--processors 4 --shards 1`,
 > 4 clients x 1,000-document `RESTORE` bulks, C-logs 200k and C-wiki 50k, macOS. Shares are of busy CPU
 > samples; CPU-s/1k is CPU seconds per 1,000 documents. Targets are estimates until each phase measures them.
@@ -46,22 +47,44 @@ body chunk -> decode into the batch's zone (E1+E2) -> schema plan walk (per thre
 | Decode (`Request::append`) | 1.6%, 0.002 | 3.6%, 0.008 | S1: SAX straight into the batch's zone | 0.002 / 0.005 |
 | Schema mapping and data object | 30.0%, 0.045 | 11.5%, 0.027 | S2: the field plan, raw walk, stored bytes packed once | 0.008 / 0.006 |
 | `specification_t` copies | 4.7%, 0.007 | 1.9%, 0.004 | S2: none (the plan is referenced) | 0 / 0 |
-| Term generation | 10.5%, 0.016 | 19.3%, 0.045 | S2: generators configured per field, prefixes precomputed | 0.011 / 0.036 |
-| Stored data zstd per document | 3.5%, 0.005 | 5.9%, 0.014 | S3: no per-record codec; strata's block codec compresses | 0 / 0 (plus strata's block codec) |
+| Term generation | 10.5%, 0.016 | 19.3%, 0.045 | S2 and S2t (below) | 0.011 / 0.030 |
+| Stored data zstd per document | 3.5%, 0.005 | 5.9%, 0.014 | S3: no per-record codec (strata's block codec, counted on JC) | 0 / 0 |
 | Log encoding (`finalise_write`, `Shard::prepare`) | 5.8%, 0.009 | 5.4%, 0.013 | S4: one encode, outside the turn | 0.003 / 0.005 |
-| Freeing request objects | 8.3%, 0.012 | 5.0%, 0.012 | S1/S5: arenas freed once per batch, scratch reused | 0.001 / 0.001 |
+| Freeing request objects | 8.3%, 0.012 | 5.0%, 0.012 | S1/S2: arenas freed once per batch, scratch reused | 0.001 / 0.001 |
 | Other `DocIndexer` | 7.2%, 0.011 | 4.4%, 0.010 | S2/S4: id read from the plan walk, no `Data` reparse | 0.004 / 0.004 |
-| **Xapiand's layer** | **71.6%, 0.107** | **57.0%, 0.132** | | **~0.039 / ~0.079** |
-| strata apply on JC | 7.0%, 0.011 | 9.7%, 0.023 | S6: apply from entry views (strata quest) | 0.007 / 0.015 |
-| strata commit, merge, syncs | 11.7%, 0.018 | 20.1%, 0.047 | unchanged (owner decision O2) | 0.018 / 0.047 |
+| **Xapiand's layer (decode to log encoding, no HTTP; the profile's scope)** | **71.6%, 0.107** | **57.0%, 0.132** | | **0.029 / 0.053** |
+| strata apply on JC | 7.0%, 0.011 | 9.7%, 0.023 | S6: apply from entry views | 0.007 / 0.015 |
+| strata segment build at commit, on JC | 4.4%, 0.007 | 12.6%, 0.029 | strata-parallel-ingest | 0.007 / 0.029 |
+| strata block codec over raw records, on JC (new, N1) | - | - | S3 moves compression here | +0.003 / +0.008 |
+| strata merge, syncs | 7.3%, 0.011 | 7.5%, 0.017 | unchanged (O2 cuts merges) | 0.011 / 0.017 |
+| Other (the profile's) | 2.6%, 0.004 | 3.0%, 0.007 | unchanged | 0.004 / 0.007 |
 
-Estimated totals: C-logs 0.150 to about 0.068 CPU-s/1k (2.2x less CPU per document), C-wiki 0.232 to about
-0.155 (1.5x). The term generator's tokenizer and strata's commit are most of what remains on C-wiki. These are
-estimates from the stage shares; each phase's measurement replaces its row.
+Estimated CPU per document, all rows: C-logs 0.150 to about 0.069 CPU-s/1k (2.2x less), C-wiki 0.232 to about
+0.156 (1.5x less). Each phase's measurement replaces its row.
 
-**The next cap is JC.** The group's chore thread runs 41% (C-logs) and 54% (C-wiki) of wall today. At 2.2x and
-1.5x the throughput, it reaches about 90% on both. Going past that needs S6 and owner decision O2. Closing the
-owner's 3-4x gap to Quickwit takes the strata items too, not this quest's phases alone.
+### Throughput model: the serial chain, not CPU alone (D4)
+
+docs/s is the smaller of the CPU bound (cores used over CPU per document) and the serial chain's bound (one over
+its seconds per document). Today the turn holds the in-turn prepare (log encoding and zstd: 0.014 / 0.027) and
+waits for each batch's apply on JC (0.011 / 0.023). The commit's segment build (0.007 / 0.029) takes the turn
+too. That chain is 0.032 / 0.079 CPU-s/1k: 72% / 73% busy at today's 22.4k / 9.2k docs/s, the profile's
+estimated 76-80% with the sync waits. C-logs is CPU-bound (3.34 cores); C-wiki is chain-bound (2.13 cores used
+of 4). The first job of phase 1 measures the turn's occupancy directly (the profile's Next 3).
+
+| After | Serial chain CPU-s/1k (logs / wiki) | CPU-s/1k | Expected docs/s (logs / wiki) |
+|---|---|---|---|
+| today | 0.032 / 0.079 (turn + JC) | 0.150 / 0.232 | 22.4k / 9.2k |
+| phase 1 (S2) | unchanged | ~0.101 / ~0.199 | ~25k (chain ~80%) / ~9.5k |
+| phase 3 (document arena, S2t) | unchanged | ~0.095 / ~0.185 | ~25k / ~9.5k |
+| phase 4 (S3, S4, S5): the turn only orders; JC alone is the chain | 0.021 / 0.060 (JC) | ~0.073 / ~0.164 | ~38k / ~13k (JC ~80%) |
+| S6 (apply from views) | 0.017 / 0.052 | ~0.069 / ~0.156 | ~45k / ~15k |
+| O2 (fewer commits) | segment build per document unchanged | merges fall | small |
+
+Phases 1 and 3 cut CPU in the parallel chores and move C-wiki's docs/s little. Phase 4 is where C-wiki gains.
+After it, JC (apply, inversion, segment build, block codec, all serial per group) is the cap. Each term is also
+hashed and interned three times: the prepare's `StrataDocument`, JC's decode, and strata's inversion; Lucene and
+Tantivy invert once. Removing JC as the cap is strata's quest **strata-parallel-ingest** (lead, Q4): inversion
+and the segment build off the group's serial apply. This design does not design it. A6's 2x target waits on it.
 
 ### S1. Decode into one arena per batch (E1, E2, E3; Kronuz/msgpack and search_views.cc)
 
@@ -105,7 +128,12 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
   schema's properties. It is attached to the snapshot's root properties as the feed cache is today (`set_data`,
   an atomic `shared_ptr`): built once per index and schema version, shared by every prepare thread, and rebuilt
   only when a schema change makes a new snapshot. Each `FieldPlan` holds:
-  - a pointer to its resolved `specification_t`, the one the feed cache keeps (never copied);
+  - its own completed `specification_t` (D1). The feed cache (walk.h:226-235, :254) stores a field's
+    specification before completion, and `restart_specification` resets `flags.complete` (walk.h:169, :197), so
+    today `index_item_value` completes every field of every document again (value.cc:78-79, types.cc:79-128;
+    the 6 and 4 `get_partial_paths` calls per document). The plan builder runs that completion once per typed
+    field, read-only: into the plan's own specification, never through `get_mutable_properties`. A field whose
+    type the schema does not fix yet is a plan miss (below);
   - its children by name, a flat open-addressed table over `string_view`s into the schema;
   - an index-flags bitmask, its slot and the global slot;
   - the precomputed term prefixes: field, global, accuracy (`acc_prefix`), the text field, and `"Z" + prefix`;
@@ -122,29 +150,58 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
   map32 placeholder and a fixmap. The bytes are the ones `MsgPack::serialize` gives for the tree that today's
   walk builds. The values are sorted by (slot, bytes) and deduplicated at the end. That is `std::set`'s order,
   so `StringList::serialize` gives the same bytes.
-- **The slow path is today's code, unchanged.** A document takes it whole when any key is reserved (`_value`,
-  `_type`, casts and the rest, except `_id` and `_version`, which the fast path handles as today). It also
-  takes it when a field is not in the plan (a new or dynamic field, which changes the schema and restarts the
-  round, handler.cc:3398-3444), or when a field is a namespace, partial-path, foreign, geo or script field. Fields
-  whose `specification` is not complete, and value types the field's emitter does not take (a map for a typed
-  field), go there too. Results stay identical by construction: the fast path covers only what the plan
-  proves, and everything else runs today's code.
+- **One walk (D6, ruled (a)).** The plan walk becomes the only indexing walk. A plan miss (a new or dynamic
+  field, or a field whose type is not fixed) updates the schema, rebuilds the plan and walks the document again,
+  as rounds do today (handler.cc:3398-3444). Today's walk features move into plan node kinds in named steps, each
+  under the identity test while both walks exist:
+  1. typed scalar fields at any depth, `_id` and `_version` (both corpora);
+  2. arrays and nested objects;
+  3. reserved keys and casts (`_value`, `_type`, `{"_date": ...}`);
+  4. namespaces and partial paths;
+  5. foreign, geo and uuid fields;
+  6. scripts (the walk takes the script's returned object);
+  7. today's walk deleted (index.cc, value.cc, the walk half of walk.h). The identity test then compares
+     against golden bytes captured from today's walk and committed with the test.
+
+  Until step 7 a document that needs a later kind takes today's walk whole, so results stay identical. Steps 1-2
+  are phase 1; the rest finish in phase 1 or 2, never kept beside the plan walk.
 - `Schema::index`'s signature does not change in phase 1. Its data object becomes a `MsgPack` unpacked from the
   packed bytes into one zone, which costs two allocations, not a tree of inserts. Phase 4 hands the bytes on
   directly.
-- `GenerateTerms::text` takes the configured generator from the plan instead of building one per call. That
-  needs `src/multivalue/generate_terms.*` in this quest's file set; no quest holds it today.
+- `GenerateTerms` takes its field's configured generator and resolved `FieldRef`s from the plan instead of
+  building a `term_generator`, `"Z" + prefix` and a `doc.field()` lookup per call (generate_terms.cc:224-572).
 
-Target (A2): `Schema::index` with its terms (the profile's mapping, copies and term rows: 45.2% / 32.7%) falls by at
-least half on both corpora. The plan removes the copies and the second tree entirely. It also removes the per-term
-prefix and field lookups, and leaves the tokenizer as the main remaining cost.
+### S2t. Term generation, broken down (D2)
+
+From the profile's `sample` call graphs (inclusive samples under `GenerateTerms::*`):
+
+| Part | C-logs (2,078 samples, 9.2% of busy) | C-wiki (1,692 samples, 18.8% of busy) | Mechanism | Files |
+|---|---|---|---|---|
+| `engine::Document::field` per accuracy or text term | 29% | 1% | S2: `FieldRef` cached per plan node | schema, generate_terms (phase 1) |
+| Generator setup, prefixes, string assigns | ~10% | ~10% | S2: configured once per field | schema, generate_terms (phase 1) |
+| `StrataDocument::add_term`/`add_posting`: `intern` | 19% (all of `add_term`) | 26% | hash computed once, table sized from the thread arena's last document, no rebuild growth | memory-floor's document.* (phase 3) |
+| `StrataDocument::field_of` per posting (a name compare each time) | small | 6.5% | the field index resolved once per text value | memory-floor's document.* (phase 3) |
+| Tokenizer `word_scanner::word` | 5% | 38%: per-character `push_back` 6.4%, UTF-8 append 2.2%, infix 2.4% | append ASCII runs in bulk | Kronuz/analysis (its own quest, analysis-bulk-append) |
+| Stemming | none sampled | none sampled | - | - |
+
+Target (A2), stated honestly. "Schema::index with its terms" is the profile's mapping, copies and term rows:
+C-logs 0.068, C-wiki 0.076 CPU-s/1k (45.2% / 32.7% of busy).
+
+| After | C-logs CPU-s/1k, share | C-wiki CPU-s/1k, share |
+|---|---|---|
+| phase 1 alone (S2) | 0.019, 19% (-58% share): **meets** | 0.047, 24% (-27% share, -38% CPU): **misses** |
+| plus phase 3's `intern`/`field_of` and analysis-bulk-append | 0.017, 18% | 0.036, 19% (-42% share, -53% CPU): **misses by share, meets by CPU** |
+
+A2 is at risk on C-wiki: the tokenizer and per-document term interning are most of what remains, and the share
+falls less than the CPU because the rest of the pipeline also shrinks. For the lead: re-scope A2 on C-wiki to
+CPU-s per document (with phase 3 and analysis-bulk-append in its proof), or accept a partial result there.
 
 ### S3. The stored record: packed once, compressed by strata (phase 4; data.*, shard.cc, shard_group.cc)
 
 Now: the record is packed in prepare (E4). It is then unpacked and repacked in the turn to set `_version` and
 zstd-compressed there per record (E5, 3.5% / 5.9%). On JC it is unpacked and repacked again when the landing
-version moved (E8). strata then packs stored records into blocks of up to 64 KB, each compressed with LZ4 or zstd
-and a dictionary (strata format.hh:89-114). So a Xapiand record is compressed twice, the second time to no gain.
+version moved (E8). strata then packs stored records into blocks: the search layout's are 64 KiB, zstd level 3,
+no dictionary (strata reader.hh:606-612, writer.hh:397-398). So a Xapiand record is compressed twice, the second time to no gain.
 A 135-byte C-logs line also compresses poorly on its own.
 
 Mechanism:
@@ -154,32 +211,40 @@ Mechanism:
    chunks) do. Records already written compressed still read; `Locator` keeps both types. Stored blobs (a
    locator `stored`) keep their own codec. This is a **format change** (record bytes, and log bytes per
    document), pre-release and allowed on proof: A6 reports index bytes and log bytes per document for both
-   corpora.
+   corpora. The cost moves, it does not vanish (N1): the block codec now compresses raw MsgPack in the segment
+   build on JC (counted in JC's row above, +0.003 / +0.008) and again in merges. Log and replication bytes per
+   document grow, most on C-wiki. If they matter, a codec over each log entry (a batch of documents, one
+   compression per entry) recovers them; A6 decides.
 2. **`_version` written once** (owner decision O1). Recommended: the record does not carry `_version`. strata's
    key version and `DB_SLOT_VERSION` already hold it, and every read path injects it when the record lacks it
    (search_views.cc:1943, :2097). E5's and E8's rewrites then disappear. The fallback with no visible change:
    prepare records the offset of `_version`'s value in the packed record. JC splices the packed version there
-   (a memmove of the tail, no unpack), and the map header stays as it is.
+   (a memmove of the tail, no unpack), and the map header stays as it is. S4's gain depends on this choice
+   (N2): an encode made before the turn cannot know a re-RESTORE's landing version, so without (a) or the
+   splice, JC restamps every overwrite (shard_group.cc:385-413). S6's entry views need the same version
+   override. A6 measures a re-RESTORE of the same corpus.
 3. The blob check (E6) becomes a flag the walk sets. A plain `RESTORE` object never names a blob, so the turn
    parses nothing.
 
-### S4. One encode, outside the turn (phase 3; memory-floor's document files, strata/shard.cc)
+### S4. One encode, outside the turn (non-turn half phase 3; turn half phase 4, D5)
 
 Now: `restore_slice` holds the shard's turn through `do_replace_term` for each write (shard.cc:1182-1270), which
 runs `stage_blobs`, `prepare_write` with `finalise_write`, and `command_write`, plus `doc.serialize()`. The batch's
-commands are then split into entries and proposed one at a time, each awaited at quorum. The turn is held for the
-whole chain.
+commands are then split into entries and proposed one at a time, each awaited to its apply verdict. The turn is
+held for the whole chain.
 
-Mechanism: the prepare chore ends with the document's log bytes. `StrataDocument` builds into the thread's
-reusable arena (its term table, bytes and position nodes keep their capacity across documents). At the end of
-`Schema::index`, it writes its serialized form once into one exactly-sized buffer per document (or a slice of a
-per-batch byte arena). That buffer is the only per-document allocation that outlives the thread's scratch. The
-write carries those bytes, not a live document.
+Mechanism, in two halves:
 
-For a `RESTORE` write (an unconditional `replace_key`), nothing in the bytes depends on the turn. The landing
-version is decided on JC (shard_group.cc:380-392). So the turn appends the bytes into entries without re-encoding:
-E7 happens once, E5 and E6 are gone. Writes that are not a `RESTORE`'s (PUT with a version, update, delete) keep
-today's in-turn prepare: they read the index's state for the version check.
+1. **Phase 3, memory-floor's document files (part of A3).** `StrataDocument` builds into the thread's reusable
+   arena (its term table, bytes and position nodes keep their capacity across documents) and gains
+   `serialize_into(buffer)`: its log form written once into one exactly-sized buffer (or a slice of a per-batch
+   byte arena). That buffer is the only per-document allocation that outlives the thread's scratch.
+2. **Phase 4, cluster's files (A4).** The prepare chore (handler.cc's `prepare_plain`, `finish_prepared`) ends
+   with those bytes; the write carries them, not a live document. For a `RESTORE` write (an unconditional
+   `replace_key`) the landing version is decided on JC (shard_group.cc:380-392), so the turn appends the bytes
+   into entries without re-encoding: E7 happens once, E5 and E6 are gone (`finalise_write`, `stage_blobs`,
+   `restore_slice` in shard.cc). Writes that are not a `RESTORE`'s (PUT with a version, update, delete) keep
+   today's in-turn prepare: they read the index's state for the version check.
 
 ### S5. The write path per shard group: the turn only orders (phase 4; handler, shard, command)
 
@@ -188,38 +253,64 @@ Writes for different shards already run in parallel: `apply_shards` places them,
 chain inside one shard. It takes 76-80% of the run, which is why 16 clients index no faster than 4 (21.6k
 against 22.4k docs/s on C-logs).
 
-Mechanism: hold the turn only for what must be ordered, propose without waiting in the turn, and await the
-answers outside it.
+Mechanism: hold the turn only for ordering and placement; await commit and apply outside it. Placement (an
+append to the group's log on its loop) stays one entry at a time, in order: only the wait for quorum and the
+apply verdict is pipelined. That keeps a slice's entries in slice order through every refusal (D3).
 
 | Step | Today | Target |
 |---|---|---|
 | Encode documents (E5-E7) | in the turn, in chores | before the turn, in the prepare chores (S4) |
-| Staleness check of a placed docid (`written_key`) | in the turn | in the turn (it reads the index's order) |
+| Staleness check of a placed docid (`written_key`) | in the turn | in the turn, after the conditional wait below |
 | Id counter (`id_high_`) | in the turn | in the turn |
-| Append encoded writes into entries | in the turn | in the turn (a copy of bytes) |
-| Propose the slice's entries | in the turn, each awaited at quorum before the next | in the turn, all queued in order, none awaited |
-| Await quorum and the verdicts | in the turn | after the turn is released; results matched by position as today |
-| The next holder's reads | see every landed write | wait until the group has applied the previous holder's entries, as an `ack=none` write's next holder does today (`unapplied_`) |
+| Place the slice's entries | in the turn, each awaited to its verdict before the next | in the turn, in order, each placed before the next; none awaited |
+| Await commit and the verdicts | in the turn | after the turn passes on; results matched by position as today |
 
-The invariants, unchanged:
+Lifecycle of one entry of a slice (states x events; "later" means the slice's entries after this one):
 
-- **Order.** A group's log orders its entries in turn order. Within a request, a shard's writes keep input
-  order (one sub-run per shard, one child at a time per shard). Two requests to one shard interleave only at
-  slice boundaries, as today.
-- **Durability.** A write is acknowledged only once its entry is durable at the request's ack level (quorum by
-  default). A crash before quorum loses only unacknowledged entries, as today. The id counter rides in the
-  slice's last command, as today (shard.cc:1215).
-- **The commit row** (the group's commit or checkpoint entry). The request's closing commit takes the turn after
-  its last slice, so its entry follows every entry of the request in the group's log and covers them, as today.
-  A commit joins one already in flight only if that one started after the request's writes were proposed
-  (shard.cc:444-470).
-- **Versions and docids** of a `RESTORE`'s writes are assigned on JC, in log order (shard_group.cc:380-392), so a
-  pipelined proposal cannot change them.
+| State | Event | Effect |
+|---|---|---|
+| encoded | placed (index i) | record i as the shard's `placed_` high-water mark; place the next entry |
+| encoded | refused at placement: LogFull | in the turn: run the checkpoint (shard_group.cc:890-930, the pressure checkpoint's place), then place again; later entries wait, so order holds |
+| encoded | refused at placement: Busy, closed | this entry and every later one fail (retriable), in order; nothing later is placed |
+| placed | superseded or lost (leader change) | consensus loses a suffix, so every later entry is lost too: all are proposed again in order in the shard's next turn, or failed in order |
+| placed | committed (quorum) | nothing for the shard; the request's ack waits for it |
+| committed | applied (JC verdict) | `applied_` and `modified` advance here, never at placement; the write's result is recorded |
+| applied | answered | the request answers once every entry it placed is applied (or at placement for `ack=none`) |
+| (turn) | passes on | allowed once the slice's entries are placed; nothing awaited |
 
-Proof (A5): a TSan run of the parallel `RESTORE` tests; a crash test that kills between proposal and quorum and
-checks that every acknowledged write is present and every unacknowledged one is either present whole or absent;
-and a mutant that releases the turn before proposing, which the order test must catch (two requests to one
-shard, interleaved, with per-id version checks).
+Rules for the next holder and for commits:
+
+- **Conditional wait.** Only a holder that reads the index waits: a non-`RESTORE` write (version check), a
+  staleness check of a placed docid, a placement read, or a commit. It waits until the group has applied
+  through `placed_` (`applied_at(placed_)`), a placement index, not `read_applied`'s commit-time read index
+  (shard_group.cc:938-955), which does not cover a placed but uncommitted entry. A `RESTORE` holder that only
+  places does not wait. Today the wait is unconditional whenever `unapplied_` is set (pool.cc:371-374); that
+  would keep the turn and JC serial and the pipelining would not happen.
+- **Commits.** `commit()` joins or skips by `applied_` (shard.cc:455-480), and the catalog's scheduled commit
+  runs on `modified` (cluster's shard.cc:538). Both advance only at the verdict, and a commit that finds
+  `placed_` above `applied_` waits for the apply before it joins, skips or builds. Its own entry is placed after
+  the request's last entry, so it covers them.
+- **strata changes.** The group's proposer must return the placement index before the verdict (two stages:
+  placed, then applied), and the group must offer `applied_at(index)`. If strata's group does not expose them,
+  they are a strata group change, named for strata-parallel-ingest or a quest of its own.
+
+The invariants, with these rules:
+
+- **Order.** A group's log orders its entries in turn order, and a slice's entries in slice order, including
+  after refusals and losses. Within a request, a shard's writes keep input order.
+- **Durability.** A write is acknowledged only once its entry is durable at the request's ack level and applied.
+  A crash before quorum loses only unacknowledged entries, as today. The id counter rides in the slice's last
+  command (shard.cc:1215).
+- **The commit row** (the group's commit or checkpoint entry). The request's closing commit is placed after its
+  last slice's entries and applies after them in log order.
+- **Versions and docids** of a `RESTORE`'s writes are assigned on JC, in log order (shard_group.cc:380-392).
+
+Proof (A5): a TSan run of the parallel `RESTORE` tests; a crash test that kills between placement and quorum and
+checks that every acknowledged write is present and every unacknowledged one is present whole or absent; a
+LogFull refusal mid-slice with a repeated key (fails without the in-order rule: the older document would win); a
+commit flight concurrent with a slice in flight (fails with `applied_` counted at placement); a non-`RESTORE`
+write after a `RESTORE` slice reads its writes (fails with the wait on `read_applied`); and a mutant that passes
+the turn before placing.
 
 ### S6. Apply from entry views on JC (strata and memory-floor; after phase 3)
 
@@ -232,10 +323,8 @@ decoded lazily, valid for the apply call. `fill` and the second `StrataDocument`
 **its own quest in strata** (prospect document views), with the Xapiand side in `src/engine/strata/` once
 memory-floor and drop-open-verify release those files.
 
-If JC still caps throughput after S6, Lucene's next mechanism is per-thread inversion: one write buffer per
-indexing thread (DWPT), each flushed to its own segment, ordered by sequence number. In strata, that is several
-write buffers per group, ordered by log position. It is a strata architecture change, proposed only on JC's
-measured occupancy after phase 4.
+S6 trims JC's apply (0.011 to 0.007, 0.023 to 0.015) and leaves the segment build. It is not the way past the
+JC cap; strata-parallel-ingest is.
 
 ## Allocation ownership on the hot path
 
@@ -273,11 +362,12 @@ the tokenizer's allocations, and strata's merge. The full site list goes in docs
 
 | Phase | Mechanisms | Files | Starts | Proves |
 |---|---|---|---|---|
-| 1 | S2 | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* (to add) | now | A2 |
-| 2 | S1 (library) | Kronuz/msgpack, quest msgpack-zone-decode | now | its own suite, fuzz |
-| 3 | S4, S3's walk flag | src/engine/strata/document.*, src/engine/document.* (memory-floor's), src/engine/strata/shard.cc (drop-open-verify's) | when released | A3, A4 |
-| 4 | S1 (Xapiand side), S3, S5 | src/server/search_views.cc, src/database/handler.*, shard.*, shard_group.*, command.* (cluster's); src/database/data.* (unheld) | cluster lands | A3, A4, A5 |
-| 5 | S6 | strata (prospect document views); src/engine/strata/ | after 3 | JC occupancy |
+| 1 | S2 steps 1-2 (then 3-7, ending with today's walk deleted, in phase 1 or 2), S2t's generator setup | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* | now | A2 (C-logs; C-wiki at risk, S2t) |
+| 2 | S1 (library); S2t's tokenizer | Kronuz/msgpack (quest msgpack-zone-decode); Kronuz/analysis (quest analysis-bulk-append) | now | their own suites, fuzz |
+| 3 | S4's non-turn half, S2t's `intern`/`field_of` | src/engine/strata/document.*, src/engine/document.* (memory-floor's), src/engine/strata/shard.cc (drop-open-verify's) | when released | part of A3 |
+| 4 | S1 (Xapiand side), S3, S4's turn half, S5 | src/server/search_views.cc, src/database/handler.*, shard.*, shard_group.*, command.*, pool.* (cluster's); src/database/data.* (unheld) | cluster lands | A3, A4, A5 |
+| 5 | S6 | strata (prospect document views); src/engine/strata/ | after 3 | JC's apply share |
+| - | JC off the serial path | strata, quest strata-parallel-ingest (lead's) | its own | A6's 2x |
 | - | measure | docs/perf/indexing-restructure.md | each phase | A6 |
 
 Not in this quest:
@@ -290,18 +380,24 @@ Not in this quest:
 
 - **Identity.** A test (tests/test_indexing_restructure*) indexes every document of both corpora, and a fixture
   of edge documents from the schema tests (new fields, arrays, nested objects, casts, nulls, reserved keys,
-  namespaces, explicit `_id` and `_version`), through the slow path and the fast path, with ids given per line.
+  namespaces, explicit `_id` and `_version`), through today's walk and the plan walk, with ids given per line.
+  After S2's step 7 it compares against golden bytes captured from today's walk.
   It compares `StrataDocument::serialize()` byte for byte: key, terms in arrival order with wdf and positions,
   values, and stored data. The engine document is all the index receives, so equal bytes mean an equal index.
   Phases 3 and 4 add the same comparison at the entry bytes and at the documents read back. Where O1 or S3
   changes the record, the comparison is of the decoded stored object, with the format change named.
+- **Coverage (D1).** The identity test reports, per corpus, the documents the plan walk took, and asserts that
+  every document after the first schema round of C-logs and C-wiki takes it. A mutant that leaves `complete`
+  unset in the plan builder fails that assertion.
 - **A mutant per mechanism**, each failing the identity test or its own test:
   - a plan node with a wrong prefix;
-  - an eligibility check that lets a reserved key through;
+  - an eligibility check that lets a reserved key through (until S2's step 3);
+  - a plan specification left uncompleted (the coverage assertion);
   - values left unsorted;
   - a map header left unpatched;
   - a `FieldRef` generation that is not bumped;
-  - a turn released before proposing.
+  - a turn passed on before its entries are placed;
+  - `applied_` or `modified` advanced at placement, and the next holder's wait on `read_applied` (S5's tests).
 - **Measurement** (A6): speed-floor's driver, exclusive, macOS and Linux, five rounds with A/A beside A/B. It
   reports docs/s, CPU per document, peak memory, index and log bytes per phase, and losses.
 
@@ -309,8 +405,10 @@ Not in this quest:
 
 - **O1 `_version` in the stored record.** (a) Not stored; reads inject it, as they already do for records without
   it. This removes two rewrites per document, and one is on the serial JC. Visible change: when an input object
-  places `_version` before other keys, a read returns it last. (b) Stored, spliced in place on JC: no visible
-  change, one memmove per document on JC. Recommended: (a).
+  places `_version` before other keys, a read, a dump and an export return it last (N5). The internal readers
+  of `_version` already fall back to `DB_SLOT_VERSION` (schemas_lru.cc:135-147, index_resolver_lru.cc:328-340).
+  (b) Stored, spliced in place on JC: no visible change, one memmove per document on JC. S4's gain on a
+  re-RESTORE needs one of them (N2). Recommended: (a).
 - **O2 A commit per `RESTORE` request.** Each request commits on exit (search_views.cc:1804), and strata builds a
   segment each time: 4.4% / 12.6% of CPU, and C-wiki's largest strata stage. Ten times fewer commits did not help
   today, because the layer's CPU caps first. After phases 1-4 the commits are JC's. Option: a bulk `RESTORE`
