@@ -74,6 +74,23 @@ plain_scalar(const MsgPack& value)
 	}
 }
 
+// Whether a field of this type stores a value other than the one it was given.
+bool
+stored_differs(FieldType type)
+{
+	return type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;
+}
+
+
+// A msgpack stream into a reused string.
+struct StoredBytes {
+	std::string bytes;
+
+	void write(const char* data, std::size_t size) {
+		bytes.append(data, size);
+	}
+};
+
 }  // namespace
 
 
@@ -177,6 +194,7 @@ Schema::plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, c
 
 	static thread_local std::vector<const FieldPlan*> planned;
 	planned.clear();
+	std::size_t stored = 0;
 	for (const auto& [name, value] : fields) {
 		if (is_comment(name)) {
 			planned.push_back(nullptr);
@@ -189,9 +207,26 @@ Schema::plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, c
 		if (!specification.ignored.empty() && specification.ignored.count(name) != 0) {
 			return false;
 		}
+		if (field->store) {
+			// A repeated stored key is the general walk's error to raise.
+			for (std::size_t j = 0; j < planned.size(); ++j) {
+				if (planned[j] == field) {
+					return false;
+				}
+			}
+			++stored;
+		}
 		planned.push_back(field);
 	}
 
+	// The stored object, packed once in walk order: the bytes MsgPack::serialize gives for the tree the general
+	// walk builds by inserts.
+	static thread_local StoredBytes out;
+	out.bytes.clear();
+	msgpack::packer<StoredBytes> pk(out);
+	if (stored != 0) {
+		pk.pack_map(static_cast<uint32_t>(stored));
+	}
 	std::size_t i = 0;
 	for (const auto& [name, value] : fields) {
 		const auto* field = planned[i++];
@@ -199,17 +234,22 @@ Schema::plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, c
 			continue;
 		}
 		if (field->store) {
-			auto inserted = data.insert(name);
-			if (!inserted.second) {
-				THROW(ClientError, "Field {} in {} is duplicated", repr_field(name, inserted.first->as_str()), field->spc.full_meta_name.empty() ? "<root>" : repr(field->spc.full_meta_name));
+			pk.pack_str(static_cast<uint32_t>(name.size()));
+			pk.pack_str_body(name.data(), static_cast<uint32_t>(name.size()));
+			if (value->is_null() || !stored_differs(field->type)) {
+				pk.pack(*value);
+			} else {
+				pk.pack(stored_value(field->type, *value));
 			}
-			inserted.first.value() = value->is_null() ? *value : stored_value(field->type, *value);
 		}
 		if (!value->is_null()) {
 			for (const auto& emit : field->emit) {
 				index_item(doc, emit, *value, 0);
 			}
 		}
+	}
+	if (stored != 0) {
+		data = MsgPack::unserialize(out.bytes);
 	}
 	return true;
 }
