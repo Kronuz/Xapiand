@@ -10223,6 +10223,21 @@
         "todo": "349cb4c2"
       },
       "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its journal waits on the lead: blocked on lead: route_bounds needs src/cluster/rpc_methods.* and tests/cluster/test_route.cc (Blocked on); waiting on jobs 261209-031546-c57d73 (iteration 6, a probe at Xapiand:6f4c886d9); new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T03:25:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T03:25:11",
+      "by": "campaign",
+      "closed": "relayed: option (a), schemas_lru added",
+      "id": "msg-785",
+      "settles": {
+        "todo": "a8e182ee"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its journal waits on the lead: blocked on lead: src/database/schemas_lru.cc for test_index_delete_http (Blocked on); waiting on jobs 261209-032303-38dbb9 (iteration 7, a probe at Xapiand:e10914900); new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
