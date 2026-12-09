@@ -43,7 +43,7 @@
 #include <lua.h>                              // for LUA_VERSION_MAJOR, LUA_VERSION_MINOR
 #endif
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
-#include "cluster/search_host.h"            // for cluster::HitDocument
+#include "cluster/fan_out.h"               // for cluster::HitDocument
 #include "cluster/server.h"                 // for cluster::ServerMember
 #include "database/handler.h"               // for DatabaseHandler, DocIndexer
 #include "database/wide_search.h"           // for wide_search::resolve

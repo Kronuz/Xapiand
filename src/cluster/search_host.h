@@ -31,31 +31,13 @@
 #include <string_view>  // for std::string_view
 #include <vector>       // for std::vector
 
+#include "cluster/fan_out.h"       // for fan_out, HitDocument
 #include "cluster/search.h"        // for FanoutResult
 #include "cluster/search_parts.h"  // for SearchParts
 #include "engine/search.h"         // for engine::SearchRequest
 #include "task.hh"                 // for task::task, task::asio_scheduler
 
 namespace cluster {
-
-class Server;
-
-// A hit's document as the part that found it read it, from the snapshot it searched: its data and the values of the
-// slots the coordinator named, in their order.
-struct HitDocument {
-	std::string data;
-	std::vector<std::string> values;
-	static HitDocument decode(std::string_view bytes);
-};
-
-// Whether `server` runs an open cluster, whose indexes the root records: a closed cluster of one searches its own.
-bool open(Server& server) noexcept;
-
-// Searches `indexes` (in the order one node numbers their shards) through the cluster: `request` as a node's own
-// search would run it; each part opens its shards with `flags`, and reads each hit's document with `slots`' values
-// when `slots` is not empty. Raises what cluster::search raises.
-task::task<FanoutResult> fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request,
-	int flags, std::vector<engine::valueno> slots);
 
 // The parts peers ask of this node, each run on one of the HTTP reactors (where the pool's reads run).
 class PoolParts final : public SearchParts {

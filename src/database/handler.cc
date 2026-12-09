@@ -41,7 +41,7 @@
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
-#include "cluster/search_host.h"            // for cluster::fan_out
+#include "cluster/fan_out.h"               // for cluster::fan_out
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
 #include "exception_engine.h"                     // for QueryParserError
