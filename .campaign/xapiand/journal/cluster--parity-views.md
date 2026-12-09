@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-015405-a4a7c0 261209-014320-b7ad19 (iteration 2; F5 at master)
+State: waiting on jobs 261209-020239-328efc 261209-014320-b7ad19 (iteration 3; F5 at master)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -62,7 +62,8 @@ node3 killed) and `delete` (F2 on d5 5x1, d52 5x2, d1 1x1: 404 everywhere, no di
 10 s, count 0, a write counts 1, d3 404).
 Iteration 1: 261209-014301-16e070 cancelled before it started (the S8 commit moved the head). Iteration 2:
 261209-015405-a4a7c0 at Xapiand:884e4b423 (slot xapiand-cluster-pv; ~/.scratch/xapiand/cluster-pv/iter.sh, logs
-it2).
+it2): failed to compile, index_delete.cc:406 `co_await` in a catch handler; fixed at the next commit.
+Iteration 3: 261209-020239-328efc (logs it3, build with -k 0).
 
 Lead's S8 item (security re-check, given during this round): built at Xapiand:884e4b423
 (src/cluster/search_host.cc `PoolShards`). (1) A part opens with `DB_OPEN | (asker's flags & DB_LINEARIZABLE)`: never
