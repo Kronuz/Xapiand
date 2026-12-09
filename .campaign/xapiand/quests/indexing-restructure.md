@@ -31,3 +31,5 @@ Each phase with its identity test, mutant and measurement. The design doc once i
 ## Tasks
 
 T0 design (strong tier, high effort). Then one performance contributor per phase, by file set: phase 1 schema now; one encode and allocation work in src/engine/strata/document.* when memory-floor releases it; the parallel write in handler, pool and shard after cluster lands.
+
+- Lead (2026-12-09, design review CHANGES, reviews/indexing-restructure-design.md): D6 is ruled by the standing rule "one implementation per mechanism": option (a), the plan walk becomes the only indexing walk; the old walk's features migrate to it step by step under the identity test, and the old walk is deleted at the end of phase 1 or 2, never kept beside it. D5: A4's turn side (shard.cc, handler.cc) starts after cluster lands; phase 3 lands its non-turn half first. Q4: the serial per-group JC (apply, inversion, segment build) is the architectural cap; designing it away is strata's quest strata-parallel-ingest, which this quest's A6 final table waits on for the 2x target.

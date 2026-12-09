@@ -1,0 +1,105 @@
+# indexing-restructure review: design
+
+Commit: Xapiand:326fc13bb420ee1994d9d628364fd44d36b3f711
+Verdict: CHANGES
+Date: 2026-12-09
+
+APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
+blocking finding's fix and its test pass the suite at the fixed commit; with only nits, an APPROVE.
+REJECT: the approach is wrong; the quest is re-planned.
+
+The direction is right, and the E1-E9 trace matches the code. Six text fixes are needed before
+phase 1 starts. The S2 eligibility rule as written sends every field down the slow path. The
+design's own C-wiki numbers miss A2. S5 leaves the lifecycle of a pipelined proposal open. The JC
+cap analysis names the wrong way past it. Phase 3 cannot deliver A4 with its file set. And the
+permanent second walk beside today's needs the owner's call.
+
+## Evidence I relied on
+
+- Job 261209-044306-ed4241 (light, passed): the allocation sites behind the "Allocation ownership"
+  tables and docs/perf/indexing-restructure.md. The counts (465 and 505 per document) match the
+  profile's totals (466 and 505), so I accepted the per-site table.
+- docs/perf/indexing-profile.md at Xapiand:dd7f6662e: the stage shares, cores used, per-thread
+  occupancy and the shape table. I re-derived every CPU-s/1k figure in the design's stage table
+  from it.
+
+## What I checked myself
+
+No probe jobs. Every finding below comes from the cited code at the branch's `src/` (master's), from
+strata 7a4284c4cdb2 and prospect eef601dce702 (Xapiand's pins), from consensus at 1c52e44, and from
+arithmetic over the profile.
+
+- **Q1, the trace.** E1/E2 (search_views.cc:3089-3092), E4 (handler.cc:321-333 `finish_prepared`),
+  E5 (shard.cc:98-115: `set_obj` with the default compress, so zstd per record in the turn), E6
+  (shard.cc:650, :665), E7 (strata/document.cc:440), E8 (shard_group.cc:373-415: the restamp
+  re-packs and re-compresses through `set_obj`), and E9 (strata/shard.cc:697 `fill`) all match.
+  Schema::index runs in `pull_round`'s parallel chores, outside the turn (handler.cc:3356-3390).
+  The turn holds `do_replace_term` and each batch's proposal, awaited to the apply verdict
+  (shard.cc:1182-1300).
+- **Q1, the numbers.** The stage rows reproduce the profile. The bold "Xapiand's layer" row
+  mixes scopes (N3). The C-logs total of about 0.068 reproduces: the rows plus "Other" 0.004. The
+  C-wiki rows sum to 0.148, not the stated 0.155, and the 0.007 gap is unexplained.
+- **Q2.** strata's stored blocks: `segment_policy` gives the search layout 64 KiB zstd-3 blocks
+  with no dictionary (strata reader.hh:606-612; writer.hh:397-398). The blocks are built in the
+  segment build at commit, on JC, and again in merges. The feed cache (walk.h:226-235, :254)
+  stores the specification before `complete_specification`. `restart_specification` resets
+  `flags.complete` (walk.h:169, :197). So `index_item_value` completes every field of every
+  document again (value.cc:78-79, types.cc:79-128), which is where the 6 and 4
+  `get_partial_paths` calls per document come from.
+- **Q3.** `take_turn` waits for `caught_up` whenever `unapplied_` is set (pool.cc:371-374).
+  `caught_up` is `read_applied` (shard_group.cc:938-955), whose read index is the leader's
+  `durable_.commit_index` at admission (consensus core.h:1210; driver.h:490-495). `commit()`
+  joins and skips by `applied_` counts (shard.cc:455-480). `propose_entry`'s LogFull path runs a
+  checkpoint and proposes again, and its pressure checkpoint runs "before the turn passes on"
+  (shard_group.cc:890-930). On the cluster branch, `commit_blocking` schedules the group's commit
+  when `modified` (quest/xapiand/cluster src/database/shard.cc:538).
+- **Q4.** JC's share per 1,000 documents: today C-logs 0.011 apply + 0.007 commit, C-wiki 0.023 +
+  0.029. Wall occupancy checks out against the profile's 41% and 54%.
+- **Q5.** Every test file is picked up by CMake's `tests/test_*.cc` glob (CMakeLists.txt:1883), so
+  the identity test needs no file outside the quest's set. The quest's file set already includes
+  `src/multivalue/generate_terms.*` (master b836fe44e).
+
+## Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| D1 | yes | gap | **S2's eligibility rule excludes every field today.** The design sends to the slow path "fields whose `specification` is not complete" and has `FieldPlan` point to "the one the feed cache keeps". But the feed cache stores the specification before completion, and the walk resets `complete`. As written, the fast path never runs, and the plan has no completed specification (concrete type, slot, `partial_index_spcs`, accuracy prefixes) to point to. That specification is computed per document today, through `validate_required_data(get_mutable_properties(...))`, a schema-mutation path. | indexing-pipeline.md:108, :129-130; walk.h:169, :197, :226-235, :254; value.cc:78-79; types.cc:79-128; get_partial_paths 6/doc and 4/doc (indexing-restructure.md:39-41, :111-113) | Say that the plan builder completes each typed field once, read-only, and stores that specification. A field whose type the schema does not fix yet is the slow path's. The identity test reports the fast path's coverage per corpus and asserts it (for example, every document after the first schema round). A mutant that leaves `complete` unset must fail that assertion. |
+| D2 | yes | gap | **The design's own C-wiki target misses A2.** A2 asks that Schema::index with its terms fall by at least half on both corpora. The table's C-wiki rows for mapping, copies and terms go from 0.076 to 0.042 CPU-s/1k, a 45% fall. As a share after phase 1 (total about 0.198), they go from 32.7% to about 21%, a 35% fall. C-logs passes (45.2% to about 19%). Term generation is C-wiki's largest stage (19.3%), and the design cuts it by only 20% and does not break it down (tokenizer, stemmer, `add_posting` interning, positions). | indexing-pipeline.md:47-49, :138-140; quest A2 | Break term generation down from the profile's samples. Either add the mechanism that halves C-wiki (a reused generator with its token stream, and interning into the thread's arena once per term), or state A2 as at risk on C-wiki for the lead to re-scope. Don't claim it. |
+| D3 | yes | defect | **S5 leaves a pipelined proposal's lifecycle open, and two of its invariants are wrong as written.** (a) With several entries in flight, a refusal of entry k (LogFull, which checkpoints and proposes again; Busy; superseded; closed) can land k after k+1. A key repeated in one sub-run (`repeated_in_subrun`) then ends at its older document. (b) The design lets a commit join a flight "started after the request's writes were proposed". The code's join and skip compare `applied_`, and `modified` drives the catalog's scheduled commit. If either advances at proposal, a joined commit, or one that finds `!modified`, can miss writes not yet applied, and the RESTORE answer no longer implies its documents are covered. (c) The next holder's wait is `read_applied`, whose read index is the commit index at the call: an entry placed but not yet committed is not covered. (d) The wait is unconditional in `take_turn`. Every holder then waits for the previous holder's quorum sync and JC apply, so the turn and JC stay serial and the pipelining the cap model assumes does not happen. (e) The pressure checkpoint "before the turn passes on" has no stated place. | indexing-pipeline.md:194-215; shard.cc:455-480, :1286-1300; pool.cc:371-374; shard_group.cc:890-930, :938-955; consensus core.h:1210, :1931-1935; cluster branch shard.cc:538 | Add a lifecycle table for a slice's entries: placed, refused (each reason), retried, superseded, committed, applied, answered, and the turn passing on. Rules: a refusal fails or re-proposes every later entry of the slice, in order. `applied_` and `modified` advance at the verdict. The wait is on the placement index (`applied_at(placement.index)`), not a read index. Only holders that read the index wait (non-RESTORE writes, the `written_key` staleness check, a commit). Tests: a LogFull mid-slice with a repeated key (fails without the in-order rule), a concurrent commit flight while a slice is in flight (fails with counting at proposal), and the mutant already listed. |
+| D4 | yes | gap | **The JC cap analysis names the wrong way past it, and the throughput model ignores the serial chain.** JC holds the apply and the commit's segment build. S6 trims the apply (C-logs 0.011 to 0.007, C-wiki 0.023 to 0.015) and leaves the segment build (0.007 and 0.029). O2 cuts the commit count and the merges, not the per-document segment build. So S6 and O2 buy JC about 15-25%, not a way past the cap. The model also turns CPU per document into throughput, but C-wiki uses 2.13 of 4 cores, and 16 clients are no faster than 4: the serial turn-and-JC chain bounds it. Phases 1 and 3 cut CPU in the parallel chores and should move C-wiki's docs/s little until S4/S5 shorten the turn. Each term is also hashed and interned three times (the prepare's `StrataDocument`, JC's decode, strata's inversion), where Lucene and Tantivy invert once. | indexing-pipeline.md:58-64, :235-238; profile "CPU or waiting" and "Per thread"; strata segment build at commit on JC (profile stage table) | State JC's CPU-s/1k after phases 1-4, after S6 and after O2, and the docs/s cap each implies. Measure the turn's occupancy directly (the profile's Next 3) with phase 1's baseline, and give each phase its expected docs/s. Name the strata mechanism that removes JC as the cap as a strata quest now, not "if JC still caps": the segment build off JC (freeze and swap the write buffer, as Lucene flushes beside indexing), and inversion off JC (entries carry the inverted form, or per-thread write buffers ordered by log position, Lucene's DWPT). |
+| D5 | yes | gap | **Phase 3 cannot deliver A4 with its file set.** S4's turn side (E5 and E6 gone, the turn appending encoded bytes, `finalise_write`, `stage_blobs`, `restore_slice`) is in src/database/shard.cc and handler.cc (`finish_prepared`, the prepare chores). Those are cluster's files, not in phase 3's list. | indexing-pipeline.md:179-182, :278-279; shard.cc:98-115, :650-700, :1182-1300; handler.cc:321-333 | Phase 3 gets the `StrataDocument` thread arena and the single serialized buffer (part of A3). Move A4 and S4's turn side to phase 4, or list cluster's files with the start condition. |
+| D6 | yes | gap | **S2 keeps a second indexing walk beside today's, with no end state.** The fast path covers what the plan proves, and today's walk stays for reserved keys, casts, namespaces, partial paths, foreign, geo, scripts and dynamic fields. Two walks must then produce identical bytes for every future schema change. That is the "new one outside, old one inside" shape the owner's one-mechanism rule refuses, unless numbers justify it. | indexing-pipeline.md:119-131 | Owner's call, with options. (a) The plan walk becomes the only walk. A plan miss (new field) updates the schema, rebuilds the plan and walks again, as rounds do today (handler.cc:3398-3444). Each slow-path feature becomes a plan node kind in named steps, each under the identity test, and the old walk is deleted. (b) Keep both, as a recorded owner decision with before and after numbers and the identity test kept in the suite forever. Recommend (a), with phase 1 as its first step. |
+| N1 | no | gap | S3 moves the record's compression onto JC, the stated cap. Today's block codec runs over already compressed records. After S3 it compresses raw MsgPack at zstd-3 in the segment build on JC, and again in merges. The "0 / 0 (plus strata's block codec)" row leaves that out of JC's budget. strata's stored blocks use no dictionary (reader.hh:606-612). Log and replication bytes per document also grow, most on C-wiki. A codec over each log entry (one batch of documents) would recover that at one compression per entry. | indexing-pipeline.md:50, :146-147, :152-157 | Count the block codec in JC's row, correct "and a dictionary", and measure log bytes per document beside index bytes (A6 already lists them). |
+| N2 | no | gap | S4 encodes the version before the turn. A RESTORE over existing documents then lands at a version other than the predicted one every time, so JC restamps every such write (shard_group.cc:385-413: `Data` parse, `set_obj`, zstd). Today the in-turn prepare predicts it exactly. S4's gain therefore depends on O1 (a), or on (b)'s splice, and S6's entry views need a version override. | indexing-pipeline.md:179-182, :226-233, :310-313 | State that dependency in S4 and O1, and measure a re-RESTORE of the same corpus. |
+| N3 | no | nit | The bold "Xapiand's layer" row's current figures (71.6%, 0.107) exclude HTTP, like the profile's, but its targets (~0.039 and ~0.079) include HTTP (0.010 and 0.022). The C-wiki total of about 0.155 is 0.007 above the rows' 0.148. | indexing-pipeline.md:54, :58 | Label one scope, and explain the 0.007. |
+| N4 | no | gap | Outside this quest, not run: an `ack=none` write's next holder waits through `read_applied`, whose read index is the commit index (consensus core.h:1210). So an entry placed but not yet committed is not covered, and pool.h:242's "whoever takes the turn next waits until the group applied it" may not hold. | pool.cc:371-374; shard_group.cc:938-955 | A hunt item for the lead: a deterministic test that delays the commit after placement. |
+| N5 | no | nit | Under O1 (a), the internal readers of `_version` fall back to `DB_SLOT_VERSION` (schemas_lru.cc:135-147, index_resolver_lru.cc:328-340), so they hold. The list of visible changes should also name dump and export output (key order). | indexing-pipeline.md:310-313 | One line in O1. |
+
+## Answers to the lead's questions
+
+- **Q1.** The trace matches the code. The stage costs are read correctly, apart from N3. The
+  C-logs CPU estimate (about 0.068) is credible if D1 is fixed. Without that fix it is zero.
+  C-wiki's about 0.155 is plausible as CPU. The throughput the design draws from these figures is
+  optimistic: C-wiki is bound by the serial chain, not by CPU (D4).
+- **Q2.** S1 and S3 are the right mechanisms. S3 is a format cost and a JC cost, not a read-path
+  cost: a read decodes one block instead of a block and a record (N1). S2 needs D1 and an end
+  state (D6). S4 and S5 need D5 and D3. S6 is right but small. The bigger lever Lucene and Tantivy
+  use is inverting once, off the serial path (D4).
+- **Q3.** Order, durability and the commit row hold only with D3's rules. As written, the join
+  condition and the next holder's wait are not sufficient, and a refusal mid-slice can reorder
+  writes.
+- **Q4.** Yes, JC caps, but S6 and O2 are not the way past it: together they cut JC by about
+  15-25%. The serial JC, which applies, inverts and builds segments for a whole group, is the
+  architectural issue. Design the segment build and the inversion off it (D4).
+- **Q5.** Phase 1 can land alone in schema files with its identity test once D1 is fixed. Phase 3
+  as listed cannot prove A4 (D5). Phases 4 and 5 are correctly gated.
+
+## Not run
+
+- No probe jobs. Every finding is from code and arithmetic at the cited lines.
+- I did not check the cluster branch's handler, pool or shard beyond `commit_blocking`. S5 must be
+  re-read against cluster as it lands.
+- I did not measure the fast path's coverage per corpus (D1) or the turn's occupancy (D4).
+- I did not read the Lucene and Tantivy citations at their commits. I relied on their known
+  mechanisms.
+- I did not review the Kronuz/msgpack and strata quests (S1's library side, S6).
