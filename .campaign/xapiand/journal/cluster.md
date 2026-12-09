@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261208-154141-8ecd62 (probe at probe/cluster-r69, Xapiand:6a518e60c: abort backtraces, stop timeline) and 261208-165548-e95cff (iteration at Xapiand:ba5d91323: test_node, ready_term x1, routing x4 -vvv); both queued since 15:41/16:55 behind query-floor/speed-floor/memory-floor strict and exclusive holds.
+State: waiting on job 261208-184647-6efcfc (probe 2 at probe/cluster-r69b = Xapiand:f6584d3f4 + an abort-backtrace handler, not for landing: routing x12 3 at once, ready_term x2, -vvv, aborts symbolized by atos).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -29,7 +29,36 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   inside the bound. Iteration e95cff checks it; the probe's PROBE lines say which step took the ~1 s (a control
   loop busy when the async shutdown is posted, or the cluster's stop): if it is Node::stop, its drains get the
   deadline too.
-- Next: read 8ecd62's symbolized backtrace (node*.log PROBE-LOAD .. PROBE-END, atos lines after) and fix node1's
+- Results (lead, e95cff at Xapiand:ba5d91323): test_node passed (the anchor works). Probe 8ecd62's timeline (10 stops,
+  alone and beside routing): the loop ends and join() starts at SHUTDOWN_AT's millisecond; `control->stop()` is
+  instant; `Node::stop` (cluster/node.cc: transport drains, two loop round trips) takes 115-153 ms here; the
+  abandon comes exactly one bound after "cluster stopped". So the overrun was the cluster's stop outside the
+  bound, ~0.1 s idle and 0.84-1.0 s under the iteration's ctest -j2 load: cause shown, fix ba5d91323. Node::stop
+  itself has no deadline (its drains wait up to 10 s each): a stop whose cluster stop alone passes the bound would
+  still overrun; not seen, noted.
+- e95cff's other two exits: ready_term run0 was my test's bug (the marker map `landed` shadowed by the rounds'
+  `landed = write(...)`: TypeError), fixed as `issued` in Xapiand:f6584d3f4; routing run3 was node2 aborting on
+  the same owner.hh:55 check at its first GET /routed/doc1 after the writes (a holder, not only node1). The loops
+  counted only FAIL lines: harness/cluster/process_loop.sh (the routing loop, committed) and loaded.sh now count
+  every non-zero exit and name it with the node logs' aborts (f6584d3f4).
+- Hypothesis for the abort (unproven until 6efcfc's backtrace): a holder's read runs `ShardEndpoint::fresh` ->
+  strata `Shard::refresh` -> `core.refresh()` -> `index->refresh()` under the endpoint's turn on the catalog's
+  chore, while the group applies entries on its own chore (`strata::group::write` -> `ix_->apply`, which takes the
+  write lease). The turn does not exclude the group's apply, so two threads take the lease: owner.hh's "a writer
+  call while another thread holds the index's write lease" (whichever comes second). `applied_by_group` marks the
+  engine dirty, so the first read after writes refreshes: the pattern seen (first GET after writes, ~1 in 2-4 runs).
+  Candidate fix if the backtrace confirms: a group-hosted endpoint refreshes where the group's owner duties run (a
+  strata::group entry point that runs `fn` on its chore without the read barrier, read_applied minus the quorum
+  probe; strata is not in this file set: ask the lead), or the refresh takes a `strata::chore_scope` (the lease
+  only when free, never waiting; the group's lease_scope then waits for it) and retries when the group holds it.
+- Next: read 6efcfc (its log ends with "== backtrace <node log>", the assertion context and atos frames); if the
+  frames show the refresh vs apply race, write the fix with a test that fails without it (a group-hosted endpoint,
+  applies driven while a read refreshes; abort_on_owner_break off and off_owner_changes counted, as
+  test_engine_host.cc:419 does), run it as a mutant; if they show another check, root-cause that one. Then
+  iterate (test_node, ready_term x2, routing x8 via process_loop.sh), State "ready for review" and the chain once
+  (build; routing verbose; placement, S7, ready_term, schema rows; the mutants not killed incl. ready-point-once;
+  ready-read-once; the crash loop: harness/cluster/process_loop.sh KEEP 20 2 routing, light, logs kept).
+- Was Next: read 8ecd62's symbolized backtrace (node*.log PROBE-LOAD .. PROBE-END, atos lines after) and fix node1's
   ownership break with a test; read e95cff (test_node's two stop rows; ready_term by value; routing 4 runs);
   iterate until green, then State "ready for review" and the chain once (build; routing verbose; placement, S7,
   ready_term, schema rows; mutants not yet killed incl. ready-point-once; ready-read-once; crash loop >= 20 routing
