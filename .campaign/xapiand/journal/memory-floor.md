@@ -31,6 +31,8 @@ A/A at the head, 3 rounds each arm (vmmap footprint peak MiB; docs/s): C-logs 10
 99.1; 22,966, 22,935, 22,829 | 23,167, 22,982, 22,933. C-wiki 159.8, 142.2, 148.3 | 147.0, 143.6, 150.0; 9,023,
 9,001, 9,361 | 9,227, 9,308, 9,318. Spread: C-logs peak 5%, docs/s 1.5%; C-wiki peak 12%, docs/s 3.5%.
 
+Snapshot rows 261208-172943-7113ff, 261208-172946-d5ee2d done: folded into the doc's Open 1 (Xapiand:1657884e4).
+
 Now (msg from lead, one call, --fresh): 261208-212522-3b5ded builds m0 (base d6fc06a3d), m1 (c1 515107216), m2 (c2
 2f002d1c9) in `src/`, a shared clone of the home repo, so builds stay incremental across slots (`build3.sh`), then
 `ab.sh` rows of the three arms rotated, 3 rounds, C-logs then C-wiki.
