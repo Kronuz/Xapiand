@@ -10350,6 +10350,18 @@
         "todo": "13b88b81"
       },
       "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:40:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:40:25",
+      "by": "lead",
+      "closed": "recorded on the quest file; phase 2 starts after the design re-check approves",
+      "id": "msg-793",
+      "text": "Re msg-1008 strata-parallel-ingest phase 2: none of the seven blocks Detent's release. Detent's code and build don't link strata (no strata reference outside .campaign and docs), so builds off the commit thread, the memory bound, waits, ENOSPC at install and the checkpoint cut are Xapiand's to judge. Detent's only stake was the flush/barrier rule table (D197/D199), which you keep unchanged at every commit site. Go ahead with phase 2."
     }
   ],
   "pins": [
