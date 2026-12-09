@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: waiting on jobs 261209-071620-f4831e 261209-071629-68bbf1 261209-071631-9e268c 261209-071633-54ac23 261209-071708-661ffb 261209-071709-e5b1b7
+State: waiting on jobs 261209-071633-54ac23 261209-071708-661ffb 261209-071709-e5b1b7
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,9 +70,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 2 at msgpack:32385e1: build-test 261209-071620-f4831e (pending; ctest incl. msgpack_zone_decode's new pack test); mutant pack-recurses (fails-without) 261209-071629-68bbf1 (pending). Round 1 at 499b960: 261209-053650-c0582e passed, 16/16 |
+| A1 | round 2 at msgpack:32385e1: build-test 261209-071620-f4831e passed, 16/16 (incl. the pack test); mutant pack-recurses 261209-071629-68bbf1 failed as it must, in test_pack_writes_serialize (zone_decode_test.cc:304: the self-recursion is UB, and clang drops the loop's serialize too). Round 1 at 499b960: 261209-053650-c0582e passed, 16/16 |
 | A2 | strict reruns at 32385e1: 261209-071708-661ffb (C-logs), 261209-071709-e5b1b7 (C-wiki) (pending). Round 1 at 499b960: 261209-053713-146c3f (C-logs, 12.011 -> 0.042 allocations/doc, 286x), 261209-053714-fc5c81 (C-wiki, 14.321 -> 0.153, 94x). Per-node test: msgpack_zone_alloc in build-test; mutant o5 261209-053701-c2de06 (failed as it must) |
-| A3 | at 32385e1: ASan+UBSan ctest 261209-071631-9e268c, json fuzz 600 s 261209-071633-54ac23 (pending). Round 1 at 499b960: ASan+UBSan 261209-053727-669fa4 passed 13/13; fuzz 261209-053728-519307 passed (2,603,981 runs, 0 crashes). Mutants, each failed on its own CHECK: o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b |
+| A3 | at 32385e1: ASan+UBSan ctest 261209-071631-9e268c passed, 12/12 (the corpus A/B now off under ASan, R7); json fuzz 600 s 261209-071633-54ac23 (pending). Round 1 at 499b960: ASan+UBSan 261209-053727-669fa4 passed 13/13; fuzz 261209-053728-519307 passed (2,603,981 runs, 0 crashes). Mutants, each failed on its own CHECK: o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b |
 | A4 | [artifact] docs/perf/zone-decode.md (msgpack:f7f7403), from round 1's strict jobs 261209-053713-146c3f and 261209-053714-fc5c81: C-logs 2,132.9 -> 372.6 ns/doc (5.72x), C-wiki 5,221.3 -> 2,394.4 (2.18x); the round 2 reruns above refresh it if they move |
 
 ## Result
