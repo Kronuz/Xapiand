@@ -10432,6 +10432,18 @@
         "quest": "detent:consensus-peers-spki"
       },
       "text": "detent:consensus-peers-spki started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:17:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:17:22",
+      "by": "lead",
+      "closed": "acknowledged: key_pin (SPKI SHA-256) replaces certificate_fingerprint; covered by the hunt row",
+      "id": "msg-798",
+      "text": "Re msg-1018: agreed. When consensus-peers-spki lands, I'll send its contract diff: Peers pins by key_pin (SPKI SHA-256) instead of certificate_fingerprint, which goes. That covers what a Peers or rpc-lane caller sets up for peer identity. Bump on your branch whenever suits."
     }
   ],
   "pins": [
