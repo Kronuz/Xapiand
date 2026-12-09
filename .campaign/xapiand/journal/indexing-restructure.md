@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261209-052138-049332 261209-052840-7dbc28 261209-053151-72c889 261209-053152-a431fb 261209-053155-9fb77b 261209-053157-243ca5 261209-053159-765e3b 261209-053201-9a58ec
+State: waiting on jobs 261209-063845-0ef8e6 261209-063851-62e1b6 261209-063909-aa35cf 261209-063910-e9e764 261209-063912-bc452d 261209-053151-72c889 261209-053155-9fb77b 261209-053159-765e3b
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -9,26 +9,32 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Phase 1, S2. Committed: the identity harness (tests/test_indexing_restructure.cc, .sh, _mutants.sh, _bench.sh,
-the embedded edge fixture and goldens; C-logs and C-wiki goldens from the base), step 1 (Xapiand:5a56d8657: the
-field plan for root scalar fields, `_id`, `_version`; shared `index_item(spc)` and `stored_value`; coverage
-counters), step 1c (Xapiand:db98b58b0: the stored object packed once) and step 1b (Xapiand:6c8c405fe: coverage
-decided on the raw keys; no root feed, `default_spc` copy or `Fields` for a covered document). How it works:
-docs/mechanisms/indexing-pipeline.md.
+Phase 1, S2. Committed: the identity harness, the edges golden (Xapiand:06384ca26, from 261209-052138-049332,
+two runs equal), step 1 (Xapiand:5a56d8657: the field plan for root scalar fields), step 1c (Xapiand:db98b58b0: the
+stored object packed once), step 1b (Xapiand:6c8c405fe: coverage decided on the raw keys).
+
+Steps 1c and 1b's benches (243ca5, 9a58ec) read a 20-25% prepare regression on logs and 0 for Schema::index. Cause:
+plan_walk packed each stored value with `pk.pack(MsgPack)`, and Kronuz/msgpack's `pack<MsgPack>` adaptor does
+`o << v` on the same type, which resolves back to itself; the packed map falls short and `MsgPack::unserialize`
+throws on every planned document. The harness's timer skipped throws (0), and a throw costs more than nothing
+(the "regression"). Neither 1c's packing nor 1b's raw-key decision was ever measured. Fixed:
+- Harness (Xapiand:b157a9202): the timer counts a throw; the bench line prints errors and plan-walk documents; the
+  bench fails when the arms' error counts differ. tests/test_indexing_restructure_arms.sh builds the test at named
+  commits with the head's harness (Xapiand:554bbae40: a patch that changes nothing fails).
+- Packing (Xapiand:c7df11189): `pk.pack(msgpack::object(value))`, the value's shallow msgpack::object.
 
 ## Next
 
-1. 261209-052138-049332 (base, Xapiand:6b89126fb): commit its edges golden
-   (.scratch/xapiand/indexing-restructure/golden-base2/a/test_indexing_restructure_edges.golden.inc, after `diff`
-   with b/) as tests/test_indexing_restructure_edges.golden.inc; it also leaves bin/base for the bench.
-2. Per step, a probe (build, corpora identity and coverage; the edges fail on the placeholder golden until 1 lands)
-   and a strict A/B bench against the base binary: step 1 (Xapiand:5a56d8657) 261209-053151-72c889 and
-   261209-053152-a431fb; step 1c (Xapiand:db98b58b0) 261209-053155-9fb77b and 261209-053157-243ca5; step 1b
-   (Xapiand:6c8c405fe) 261209-053159-765e3b and 261209-053201-9a58ec. A/A: 261209-052840-7dbc28. Fix what differs;
-   write the rows in docs/perf/indexing-restructure.md.
-3. (Superseded and cancelled by the tool: 84ad59, 3d71ed, af4ef5, 20bc50, 38fecf, 4a40b4.)
-4. Then evidence at the head: identity (`campaign job submit --for A2`), mutants `uncompleted` and `wrong-prefix`
-   (`--fails-without`, tests/test_indexing_restructure_mutants.sh).
+1. Read 261209-063845-0ef8e6 (head identity: corpora and edges, coverage). The queued old-commit probes 72c889 (step
+   1), 9fb77b (1c), 765e3b (1b) fail on the placeholder edges golden at their commits; their corpora lines show
+   the error counts that confirm the cause (1c and 1b: errors = planned documents with a stored field).
+2. Read the A/Bs on arms r2 (261209-063851-62e1b6 builds base, step1, step1c = db98b58b0 + the packing fix, head):
+   step 1 vs 1c 261209-063909-aa35cf, 1c vs head (1b) 261209-063910-e9e764, base vs head 261209-063912-bc452d. A
+   step that does not beat its predecessor (B/A below the A/A band) is reverted. Write the rows in
+   docs/perf/indexing-restructure.md, the void 1c/1b rows stated.
+3. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` adaptor recurses into itself (a library bug, outside this
+   file set; hunt row).
+4. Then evidence at the head: identity (`--for A2`), mutants `uncompleted` and `wrong-prefix` (`--fails-without`).
 5. Next mechanisms: values flat (a sorted vector in place of `map_values`' sets), precomputed term prefixes
    (`field_name` per term in `index_item`), `GenerateTerms` setup per field (S2t). Then steps 2-7.
 
@@ -41,7 +47,7 @@ Nothing. Owner decisions O1 and O2 do not block phase 1.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | pending measurements, CPU-s/1k of the prepare and of Schema::index (tests/test_indexing_restructure_bench.sh): A/A 261209-052840-7dbc28; step 1 261209-053152-a431fb (probe 261209-053151-72c889); step 1c 261209-053157-243ca5 (probe 261209-053155-9fb77b); step 1b 261209-053201-9a58ec (probe 261209-053159-765e3b) |
+| A2 | pending: head identity 261209-063845-0ef8e6; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs head 261209-063912-bc452d; old-commit probes 261209-053151-72c889, 261209-053155-9fb77b, 261209-053159-765e3b. Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
