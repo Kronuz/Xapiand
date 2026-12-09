@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs (round 71 chain rerun at Xapiand:87e8690b7, code Xapiand:2b5464162); the A1 gate `cluster` is red on R-P1 (multi-shard write routing), Next's first item.
+State: building round 72 (R-P1, multi-shard document routing; table in Doing 72). Round 71 chain rerun queued at Xapiand:87e8690b7.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
