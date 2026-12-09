@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261208-180126-e9d38d 261208-180143-05319b 261208-180149-fba765 261208-180151-7dbc9d 261208-180314-0d16e1 261208-180315-a260c0 261208-180317-5b1814
+State: waiting on jobs 261208-212522-3b5ded
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,9 +20,20 @@ A2 round 1 (lead's step, file set widened at Xapiand:6e8c8db69; master merged at
   tests in a CI-flag build), `ab.sh CORPUS LIMIT ROUNDS A B PORT` (run.sh plain, A/B interleaved, ab_summary.py:
   vmmap footprint peak, lifetime max, docs/s, B/A of medians).
 
-Jobs: builds base 261208-180126-e9d38d, c1 261208-180143-05319b (+tests), c2 261208-180314-0d16e1 (+tests);
-rows base/c1 logs 261208-180149-fba765, wiki 261208-180151-7dbc9d; rows c1/c2 logs 261208-180315-a260c0, wiki
-261208-180317-5b1814. Snapshot rows 261208-172943-7113ff, 261208-172946-d5ee2d (Open 1) still pending.
+Jobs, first try: 261208-180126-e9d38d (failed: deps copied from deps-S, CMake refused them) and its chain (skipped).
+The lead's rerun 261208-1826xx ran every job at the head Xapiand:890cefca9, so bins/base and bins/c1 were both
+c1+c2: builds 261208-182610-f4b473, -e8c2fc (tests passed: test_memory_floor 3374 checks, a log line's
+StrataDocument 1,856 B, Document 2,112 B; test_engine_document, test_engine_fields), rows -fa9282 and
+-182611-5f1032 are an A/A of the head (kept as `ab/aa-head`, A/A spread below); c2 build -182611-dbd77a exit 125
+(slot moved), rows -6131e0, -9c46c7 skipped.
+
+A/A at the head, 3 rounds each arm (vmmap footprint peak MiB; docs/s): C-logs 102.5, 102.9, 104.5 | 103.2, 102.0,
+99.1; 22,966, 22,935, 22,829 | 23,167, 22,982, 22,933. C-wiki 159.8, 142.2, 148.3 | 147.0, 143.6, 150.0; 9,023,
+9,001, 9,361 | 9,227, 9,308, 9,318. Spread: C-logs peak 5%, docs/s 1.5%; C-wiki peak 12%, docs/s 3.5%.
+
+Now (msg from lead, one call, --fresh): 261208-212522-3b5ded builds m0 (base d6fc06a3d), m1 (c1 515107216), m2 (c2
+2f002d1c9) in `src/`, a shared clone of the home repo, so builds stay incremental across slots (`build3.sh`), then
+`ab.sh` rows of the three arms rotated, 3 rounds, C-logs then C-wiki.
 
 ## Next
 
@@ -32,7 +43,6 @@ rows base/c1 logs 261208-180149-fba765, wiki 261208-180151-7dbc9d; rows c1/c2 lo
    document's need (a seal call after the prepare is a handler.cc change: next round).
 3. Evidence round: State ready for review, then `--fails-without --for A2` at the two mutants
    (build.sh - memory_floor), `campaign verify memory-floor --for A2`.
-4. Fold the two snapshot rows into Open 1 when they finish.
 
 ## Blocked on
 
