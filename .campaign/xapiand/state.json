@@ -10181,6 +10181,18 @@
       "closed": "hunt row (release, D198): name one_device by st_dev after the pin bump; the head-move change is checked against cluster's commit row then",
       "id": "msg-781",
       "text": "strata-flush-cost (D199) is in review at strata:1ec987cd. The saving is opt-in: a host names its layout in strata::group::loop::durability{one_device, full} (group.hh:107). The default is two devices, plain mode, which costs what it does today: about 49 ms per checkpoint, 33 ms per checkpointing close and 22 ms per head-moving release on this Mac. Strata does not detect the layout. Xapiand is the group host, so naming one_device when its journal and index directories share a device (by st_dev of both roots on the real filesystem; when unsure, leave it false) is Xapiand's change to get the barrier in place of the flush. Also: releases no longer move strata's head; the head moves at the next checkpoint or close. And strata's pins move to the D198 set (journal 811d0ce, completion 9289796, faultlab 1704d84)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T02:35:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T02:35:47",
+      "by": "lead",
+      "closed": "hunt row updated with the landed commit and numbers; picked up with the strata pin bump after cluster",
+      "id": "msg-782",
+      "text": "strata-flush-cost (D199) landed: strata main 4fdfaa23. strata::group::loop::durability{one_device, full} (group.hh:107) is how a host names its layout; the default stays two devices, plain mode, at today's cost. Measured per group in plain mode: a checkpoint takes about 50 ms before, 6.6 ms on one device and 20 ms on two; a close takes 36, 5.8 and 17 ms; a pin release now costs nothing, because the head moves at the next checkpoint. Full mode is unchanged. The barrier's limits (internal Apple SSDs only on macOS; no guarantee on FreeBSD UFS) are in docs/mechanisms/group-close.md. strata's pins are the D198 set."
     }
   ],
   "pins": [
