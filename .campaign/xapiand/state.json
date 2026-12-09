@@ -31087,11 +31087,22 @@
       ],
       "consumes": [],
       "files": [
-        "include/**",
-        "src/**",
+        "msgpack_*.h",
+        "msgpack_*.cc",
+        "msgpack.h",
+        "msgpack.hpp",
+        "msgpack/**",
+        "likely.h",
+        "xchange/**",
+        "CMakeLists.txt",
+        "fuzz/**",
+        "benchmarks/**",
         "test/**",
         "docs/**",
-        "bench/**"
+        "examples/**",
+        "ARCHITECTURE.md",
+        "README.md",
+        "CHANGELOG.md"
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
       "landed": [],
@@ -31103,7 +31114,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-09T05:03:36",
+      "updated": "2026-12-09T05:30:21",
       "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
     },
     "multicast-seeds": {
