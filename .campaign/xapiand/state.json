@@ -9692,6 +9692,76 @@
       "closed": "done at Xapiand:088b07aca: milestone first-release on cluster, cluster-gate, cert-renewal, format-freeze, release, one-zstd (owner 2026-12-08) and parity-rows (D197); release=first-release; demoted drop-open-verify, phase4-gate, xapiand-final-release to after-release; finishing = cluster, strata-refound-build, clean-close, strata-leave-rows, arm64-flakes",
       "id": "msg-747",
       "text": "campaign-v3: release-scope is installed (agent-campaign:2db5482); it makes the tool hold your release cut. Do this now, in order: 1. Give each release quest one milestone (campaign set ID milestone=NAME; a name in PLAN.md's milestones or a new one). 2. campaign config release=NAME. That first setting marks every quest in flight with commits ahead of main as finishing. 3. Compare with your PLAN.md classification: demote a quest the tool marked finishing that you parked (campaign set ID scope=after-release). For one you call finishing that the tool did not mark (no commits yet), resume it with --off-release 'finishing (D<id>)'. 4. From then on: start and set status=active refuse after-release quests without --off-release REASON. The to-do list, the sidebar and the unlocked mail no longer offer them. A quest the release turns out to need goes in with set milestone=NAME, which is never refused, and status shows the release's size against its size when set. Your morning line reads from status's release line. Also: CI's test jobs now get 45 minutes. Your release quests per D196: cluster, cluster-gate, cert-renewal, format-freeze, release."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T14:41:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T14:41:38",
+      "by": "lead",
+      "closed": "strata-refound-build isn't ready to land yet: its final sweeps (fresh jobs 261208-144113-54dd15, -cb0c49, -fb6119) are running, then the review is accepted with --confirm, which commits the review on main; the branch's copy is reconciled then (as done for strata-index-attributes). I land it right after and tell Detent.",
+      "id": "msg-748",
+      "text": "detent lead: xapiand:strata-refound-build blocks detent's strata-close-flush-both-devices (release item, D193). Its land refuses because the quest branch commits .campaign/xapiand/reviews/strata-refound-build-correctness.md in the home; revert that commit on the branch (the review belongs to main via campaign accept), then land."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:19:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:19:09",
+      "by": "campaign",
+      "closed": "speed-floor's contributor is still live and resumes on these jobs itself; its report comes next",
+      "id": "msg-749",
+      "settles": {
+        "todo": "4360a003"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-140514-853da0, 261208-140517-8ad9e7, 261208-140520-7c9acd, 261208-140523-dde687, 261208-140526-e9d382, 261208-140529-9cfbc6, 261208-140533-00593d, 261208-140535-14e236, 261208-140538-35ef41, 261208-140541-2fde53, 261208-140948-58613f, 261208-140950-c97d4a and 261208-140953-33b651, which passed 1 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-07T09:26:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-07T09:26:00",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-685",
+      "items": {
+        "clean-close": "clean-close (until strata-close-mode met: `campaign set clean-close status=active`)",
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "strata-leave-rows": "strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`)",
+        "strata-refound-build": "strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`)"
+      },
+      "settles": {
+        "start": [
+          "clean-close",
+          "drop-open-verify",
+          "format-freeze",
+          "strata-leave-rows",
+          "strata-refound-build"
+        ]
+      },
+      "text": "strata-close-mode landed: unlocks clean-close (until strata-close-mode met: `campaign set clean-close status=active`); strata-leave-rows (until strata-close-mode met: `campaign set strata-leave-rows status=active`); strata-refound-build (until strata-close-mode met: `campaign set strata-refound-build status=active`); frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T15:24:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T15:24:53",
+      "by": "campaign",
+      "closed": "answered speed-floor; parked until the release candidate",
+      "id": "msg-751",
+      "settles": {
+        "todo": "a1fcd6a0"
+      },
+      "text": "to do, critical path first:\ntodo: answer speed-floor (its journal waits on the lead: blocked on lead: dry run reported (docs/perf/speed-floor.md); the gate run waits for the release candidate after cluster, and A3's macOS memory metric is the lead's call; it asks: Nothing.; new): `campaign status speed-floor`, answer it (`campaign message speed-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -29477,6 +29547,36 @@
       "updated": "2026-11-30T15:11:06",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
+    "memory-floor": {
+      "accepted": {},
+      "after": [],
+      "base": "7fe538d8d769a81aef70338a0369821c0fec916a",
+      "branch": "quest/xapiand/memory-floor",
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/memory-floor.md",
+        "tests/test_memory_floor*.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "Peak memory no worse than the final Xapian-only release",
+      "updated": "2026-12-08T15:21:06",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor"
+    },
     "merge-stream": {
       "accepted": {},
       "after": [],
@@ -36836,6 +36936,38 @@
       "updated": "2026-11-10T03:20:14",
       "worktree": ""
     },
+    "query-floor": {
+      "accepted": {},
+      "after": [],
+      "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
+      "branch": "quest/xapiand/query-floor",
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/multivalue/range.cc",
+        "src/multivalue/range.h",
+        "tests/test_query_floor*.cc",
+        "docs/perf/query-floor.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
+      "updated": "2026-12-08T15:21:36",
+      "worktree": "../Xapiand-wt/xapiand/query-floor"
+    },
     "queryparser-restructure": {
       "accepted": {},
       "after": [
@@ -40609,6 +40741,8 @@
       "after": [
         "cluster"
       ],
+      "base": "7cf321b97777112861ddab7ccc9f53a2ce99b04c",
+      "branch": "quest/xapiand/speed-floor",
       "checks": [
         {
           "cmd": "python3 -m pytest -q harness/bench 2>/dev/null || python3 harness/test_closing_harness.py",
@@ -40621,7 +40755,8 @@
       "files": [
         "docs/perf/speed-floor.md",
         "harness/bench/**",
-        "harness/closing*.py"
+        "harness/closing*.py",
+        "docs/perf/indexing-profile.md"
       ],
       "landed": [],
       "lenses": [],
@@ -40630,9 +40765,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-08T12:58:52"
+      "updated": "2026-12-08T16:04:33",
+      "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
       "accepted": {},
