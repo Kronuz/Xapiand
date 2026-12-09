@@ -1657,6 +1657,7 @@ write_database_view(Request& request)
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
 	db_handler.method = method_name(request.method);
+	db_handler.routed_shard = index_shard(recorded);   // a recorded index's other shards may be placed elsewhere
 
 	if (decoded_body.is_map()) {
 		auto schema_it = decoded_body.find(RESERVED_SCHEMA);
