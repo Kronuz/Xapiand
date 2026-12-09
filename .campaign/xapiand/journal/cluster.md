@@ -3051,7 +3051,8 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 
 ## Blocked on
 
-- Round 73 (contributor 73), the lead's commit row (ruling Xapiand:ba27f14dd): `commit_group` cannot run in the
+- Answered 2026-12-09 (lead, Xapiand:1a116d6f9): option (a). Built at Xapiand:d1777da55 (Doing 74).
+- Was: round 73 (contributor 73), the lead's commit row (ruling Xapiand:ba27f14dd): `commit_group` cannot run in the
   catalog's commit hook. The catalog calls the hook inside `chore_scope{s.index->lease()}` (strata
   catalog_transitions.hh: the bound close, shutdown, replace), and commit_group's checkpoint applies and commits on
   the group's chore, which takes that lease (`lease_scope`). strata's docs/mechanisms/group-catalog.md, "The hooks":
