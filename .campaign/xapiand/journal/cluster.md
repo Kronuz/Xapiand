@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: round 74 iterating (code Xapiand:d1777da55, the commit row, option 1): iteration 261209-001751-af3c9a and probe 261209-001752-501f19 queued; round 73's chain (Evidence) still running and is the signal for the rest.
+State: round 74 iterating (code Xapiand:318501f2d, the commit row, option 1): iteration 2 261209-002650-93ea0d and probe 2 261209-002651-07dca1 queued; round 73's chain (Evidence) still running and is the signal for the rest.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,9 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   removed: the bare commit again); the new test must FAIL there.
 - Iteration (--fresh, light): 261209-001751-af3c9a (the two tests, then test_pool whole); probe 261209-001752-501f19
   (the new test at the mutant).
+- Iteration 261209-001751-af3c9a and probe 261209-001752-501f19 failed at the build: the seam is private. Fix
+  Xapiand:318501f2d (the test sets it through PoolTestAccess). Mutant regenerated: Xapiand:f8fa29c12. Iteration 2
+  261209-002650-93ea0d, probe 2 261209-002651-07dca1.
 - Rulings I made (74): (1) "the group is open" is `group_chores_` set (on after the group's open, off at its close);
   a closed group's index takes D7's commit. (2) The merge-output-only branch (S14) is also skipped while the group is
   open: its `index_->commit()` would commit applied entries a follower's group holds uncommitted.
