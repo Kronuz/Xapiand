@@ -93,6 +93,21 @@ double thread_cpu_s() {
 	return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
 }
 
+// The plan walk's count of this thread's documents: 0 where Schema has no plan (the branch base, measured as A).
+template <typename S>
+concept HasWalkCounts = requires { S::walk_counts(); };
+
+template <typename S>
+std::uint64_t plan_walks() {
+	if constexpr (HasWalkCounts<S>) {
+		return S::walk_counts().plan;
+	} else {
+		return 0;
+	}
+}
+
+constexpr bool has_plan = HasWalkCounts<Schema>;
+
 // One document's digests: the engine document's serialization, its terms (field, bytes, wdf, positions) in
 // arrival order, and its stored record. A prepare that throws digests its message.
 struct DocDigest {
@@ -102,7 +117,7 @@ struct DocDigest {
 };
 
 // A RESTORE's prepare of one plain object, as handler.cc's prepare_plain and finish_prepared make it.
-std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, DatabaseHandler& placement, MsgPack body, std::size_t seq) {
+std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, DatabaseHandler& placement, MsgPack body, std::size_t seq, double& index_cpu) {
 	MsgPack document_id;
 	if (auto it = body.find(ID_FIELD_NAME); it != body.end()) {
 		const auto& field = it.value();
@@ -116,7 +131,9 @@ std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, Datab
 		body.erase(it);
 	}
 	Data data;
+	const auto t0 = thread_cpu_s();
 	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, seq));
+	index_cpu += thread_cpu_s() - t0;
 	auto& doc = std::get<1>(prepared);
 	data.set_obj(std::get<2>(prepared), false);
 	data.flush();
@@ -167,8 +184,11 @@ public:
 
 	DocDigest index(const MsgPack& body) {
 		DocDigest d;
+		const auto planned_before = plan_walks<Schema>();
+		const auto changes_before = changes;
+		const auto errors_before = errors;
 		try {
-			auto prepared = prepare(*schema_, placement_, body, ++seq_);
+			auto prepared = prepare(*schema_, placement_, body, ++seq_, index_cpu);
 			d = digest(std::get<1>(prepared));
 			Fnv key;
 			key.add(std::get<0>(prepared));
@@ -185,11 +205,19 @@ public:
 			++changes;
 			schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
 		}
+		if (plan_walks<Schema>() != planned_before) {
+			++planned;
+		} else if (changes == changes_before && errors == errors_before) {
+			++general_unchanged;   // a document the plan should have taken: no schema change, no error
+		}
 		return d;
 	}
 
+	double index_cpu = 0.0;   // CPU-seconds inside Schema::index
 	std::size_t errors = 0;
 	std::size_t changes = 0;
+	std::size_t planned = 0;             // documents the plan walk took
+	std::size_t general_unchanged = 0;   // documents the general walk took that changed nothing in the schema
 
 private:
 	std::shared_ptr<const MsgPack> snapshot_;
@@ -317,8 +345,14 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	if (in_chunk != 0) {
 		flush(docs.size());
 	}
-	std::printf("%s: %zu documents, %zu schema changes, %zu errors, input %s\n", corpus.name.c_str(), docs.size(),
-		indexer.changes, indexer.errors, hex(input.h).c_str());
+	std::printf("%s: %zu documents, %zu schema changes, %zu errors, plan walk %zu, general walk with no change %zu, input %s\n",
+		corpus.name.c_str(), docs.size(), indexer.changes, indexer.errors, indexer.planned, indexer.general_unchanged,
+		hex(input.h).c_str());
+	if (has_plan && corpus.name != "edges") {
+		// Coverage (design D1): every corpus document that leaves the schema as it is takes the plan walk.
+		CHECK_EQ(indexer.general_unchanged, 0u);
+		CHECK_GT(indexer.planned, 0u);
+	}
 
 	if (getenv_str("XAPIAND_IR_RECORD") == "1") {
 		const auto out_dir = getenv_str("XAPIAND_IR_OUT");
@@ -362,12 +396,16 @@ void bench_corpus(const Corpus& corpus, int rounds) {
 			(void)indexer.index(doc);
 		}
 		const auto cpu = thread_cpu_s() - t0;
-		std::printf("bench %s round %d: %zu documents, %.4f CPU-s, %.5f CPU-s/1k\n", corpus.name.c_str(), r,
-			docs.size(), cpu, cpu * 1000.0 / static_cast<double>(docs.size()));
+		const auto per_k = 1000.0 / static_cast<double>(docs.size());
+		std::printf("bench %s round %d: %zu documents, prepare %.5f CPU-s/1k, Schema::index %.5f CPU-s/1k\n",
+			corpus.name.c_str(), r, docs.size(), cpu * per_k, indexer.index_cpu * per_k);
 	}
 }
 
 void test_edges() {
+	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
+		return;
+	}
 	Corpus edges{"edges", (tests_dir / "test_indexing_restructure_edges.ndjson").string(), MsgPack(), false, ""};
 	run_corpus(edges, 1);
 }
