@@ -23,6 +23,8 @@ one value per field, so there is no list to walk at all.
    compares it against its bounds directly. A list is read in place by `ValueList`, which checks each length and
    skips a trailing empty value exactly as StringList's iterators do, so a malformed or odd list is refused or
    accepted as before. LE reads one length; GE and the range walk the lengths, as the old `back()` did.
+2. **Bounds compared inline** (Xapiand:743ddfa61, reverted in Xapiand:b31e054f7): a byte loop in place of
+   `std::string_view::compare`'s memcmp call, two per candidate. A loser: no measurable effect.
 
 ## Identity
 
@@ -87,3 +89,31 @@ Verdict: a win, and not the margin.
   term_range at p99 (0.56).
 - Cost: the range scan's CPU time per query drops by the same 7-24%. At p50 S spends 0.6-1.8 ms less per range count
   than before (11.9 to 10.1 ms on range_size/count, 2.82 to 2.24 ms on term_range/count).
+
+### Change 2: bounds compared inline (a loser, reverted)
+
+Change 1 (Xapiand:6969cdb2e) against change 2 (Xapiand:743ddfa61); rounds 261208-174505-8e0005, -174509-8a6ad6,
+-174512-f5ebd6, -174515-9608d2, -174518-554ce8. Columns as above, "e2/e1" change 2 over change 1.
+
+| Class | S e1 ms | S e2 ms | X ms | e1 S/X | e2 S/X | e2/e1 | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 range_size/count | 10.2 | 9.92 | 10.3 | 1.041 (0.944-1.043) | 0.977 (0.795-1.101) | 0.984 (0.813-1.117) | 0.991 (0.940-1.020) |
+| p50 range_size/search | 11.9 | 12.2 | 18.5 | 0.643 (0.608-0.756) | 0.653 (0.597-0.708) | 1.070 (0.959-1.121) | 0.929 (0.867-1.039) |
+| p50 range_time/count | 10.2 | 9.16 | 8.58 | 1.223 (1.052-1.276) | 1.113 (0.949-1.270) | 0.947 (0.787-1.110) | 0.990 (0.944-1.036) |
+| p50 range_time/search | 12.5 | 12.2 | 15.8 | 0.812 (0.709-0.895) | 0.678 (0.592-0.878) | 0.962 (0.927-1.038) | 0.957 (0.758-1.043) |
+| p50 term_range/count | 1.97 | 2.04 | 1.62 | 1.235 (1.178-1.365) | 1.282 (1.226-1.392) | 0.966 (0.884-1.179) | 1.028 (0.929-1.153) |
+| p50 term_range/search | 2.54 | 2.65 | 1.79 | 1.366 (1.307-1.441) | 1.456 (1.295-1.537) | 1.007 (0.989-1.053) | 1.027 (0.901-1.174) |
+| p99 range_size/count | 36.2 | 35.4 | 24.8 | 1.526 (1.259-1.653) | 1.476 (1.250-1.684) | 0.996 (0.820-1.114) | 0.986 (0.893-1.177) |
+| p99 range_size/search | 45.4 | 45.6 | 51.9 | 0.853 (0.728-0.999) | 0.916 (0.766-0.967) | 0.989 (0.888-1.112) | 1.012 (0.977-1.106) |
+| p99 range_time/count | 27.9 | 26.4 | 29.7 | 0.938 (0.902-0.988) | 0.883 (0.794-1.003) | 0.985 (0.904-1.034) | 0.981 (0.894-1.016) |
+| p99 range_time/search | 36.9 | 38.2 | 67.7 | 0.549 (0.508-0.591) | 0.563 (0.506-0.570) | 1.055 (0.932-1.092) | 1.008 (0.791-1.063) |
+| p99 term_range/count | 27.6 | 27.5 | 31.2 | 0.923 (0.872-0.993) | 0.874 (0.849-1.039) | 0.991 (0.972-1.087) | 0.990 (0.839-1.226) |
+| p99 term_range/search | 36.4 | 33.8 | 64.2 | 0.555 (0.514-0.593) | 0.531 (0.515-0.652) | 0.929 (0.853-1.019) | 1.009 (0.985-1.274) |
+
+Verdict: a loser. The medians of e2/e1 run from 0.93 to 1.07, and every class's range straddles 1.0, inside the X A/A
+band. With change 1 in place, the memcmp call is not where the time goes, so the change is reverted.
+
+This second set of rounds also re-measures change 1 against X. At p50, range_size/count is 1.04x X,
+range_time/count 1.22x, term_range/count 1.24x, and term_range/search 1.37x. Those are the same misses as in the
+first set, and the counts' values move by up to 0.24 between the two sets of five rounds (term_range/count 1.47 in
+the first). The interval of a five-round median on this shared host is about that wide.
