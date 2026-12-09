@@ -1,6 +1,6 @@
 # analysis-bulk-append: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
 Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
 branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
@@ -8,15 +8,11 @@ analysis:3f94d05 (the bench's tokenize and digest modes on the old sink API).
 
 ## Doing
 
-Iterating the bulk-append API (analysis.hh: term_buffer, ASCII path, scanner appending to the
-caller's string) with probe jobs; then commit, docs/bulk-append.md, the round's evidence.
+Round 1 evidence at analysis:23cd791 (code) on the before side analysis:3f94d05.
 
 ## Next
 
-1. Commit the API change with tests, fuzz, bench, docs (API.md, RULES.md, README, AGENTS.md).
-2. Evidence: ctest (A1); digest A/B on C-wiki 50k and C-logs 200k vs analysis:3f94d05 (A1);
-   tokenize A/B strict (A2); no-allocation test (A2); fuzz ASan+UBSan (A3); one mutant per rule (A3);
-   docs/perf/bulk-append.md (A4).
+1. When the jobs pass: docs/perf/bulk-append.md from the A/B jobs (A4), fill Evidence and Result.
 
 ## Callers and migration (A1)
 
@@ -37,7 +33,7 @@ plus `text()` becomes `scan(p, end, out)`, appending to the caller's string.
 
 ## Blocked on
 
-AGENTS.md (the repo map and invariants) is outside the file set the lead fixed; the branch changes
+msg (lead, file set): the set now has analysis.hh, fuzz/**, README.md; thanks. AGENTS.md (the repo map and invariants) is outside the file set the lead fixed; the branch changes
 its map lines and the "sink's term view" invariant to match the new API. For the lead: add
 `AGENTS.md` to the set (recommended), or I drop those lines and the map goes stale.
 
