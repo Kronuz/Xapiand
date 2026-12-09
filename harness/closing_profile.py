@@ -23,6 +23,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -267,6 +268,7 @@ def one_load(args: argparse.Namespace, sy: Any, lt: Any, k: int, clients: int, b
         "sampler_ticks": sampler.ticks["load"],
     }
     (out / f"run-{k}.json").write_text(json.dumps(row, indent=2) + "\n")
+    shutil.rmtree(workdir, ignore_errors=True)  # an index per run: 100-200 MB each
     print(
         f"[profile] run {k} {mode} {clients}x{batch}: {row['docs_per_sec']} docs/s, {row['wall_s']} s, "
         f"{row['cpu_s_per_1000_docs']} CPU-s/1000 docs, {row['cores_used']} cores, request p50 "
