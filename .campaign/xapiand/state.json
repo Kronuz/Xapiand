@@ -15493,6 +15493,35 @@
       "title": "Compact buffer maps into eight-byte slots",
       "updated": "2026-11-08T15:39:26"
     },
+    "compat-rules": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/compatibility.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "durability"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "One major version: every persisted and wire format evolves additively after 1.0",
+      "updated": "2026-12-09T07:38:31"
+    },
     "completion-cl-2": {
       "accepted": {},
       "after": [],
