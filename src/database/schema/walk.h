@@ -205,10 +205,10 @@ Schema::restart_namespace_specification()
 }
 
 
-struct FedSpecification : MsgPack::Data {
+struct FedSpecification : SchemaCache {
 	specification_t specification;
 
-	FedSpecification(specification_t  specification) : specification(std::move(specification)) { }
+	FedSpecification(specification_t  specification) : SchemaCache(Kind::fed), specification(std::move(specification)) { }
 };
 
 
@@ -224,8 +224,9 @@ Schema::feed_subproperties(T& properties, std::string_view meta_name)
 	}
 
 	properties = &it.value();
-	const auto data = std::static_pointer_cast<const FedSpecification>(properties->get_data());
-	if (data) {
+	const auto cached = std::static_pointer_cast<const SchemaCache>(properties->get_data());
+	if (cached && cached->kind == SchemaCache::Kind::fed) {
+		const auto* data = static_cast<const FedSpecification*>(cached.get());
 		// This is the feed cache
 		auto local_prefix_uuid = specification.local_prefix.uuid;
 		auto prefix = specification.prefix;

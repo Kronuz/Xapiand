@@ -66,6 +66,7 @@
 #include "database/schema/reserved.h"
 #include "database/schema/walk.h"
 #include "database/schema/dispatch.h"
+#include "database/schema/plan.h"
 
 
 using namespace schema_detail;
@@ -352,8 +353,19 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		engine::Document doc;
 		MsgPack data_obj;
 
-		auto data_ptr = &data_obj;
-		index_fields(properties, doc, data_ptr, fields);
+		// The plan walk takes the document when the plan covers it whole; the general walk takes the rest, and a
+		// document that changed the schema already (a new id type).
+		std::shared_ptr<const IndexPlan> plan;
+		if (!mut_schema) {
+			plan = get_plan();
+		}
+		if (plan != nullptr && plan_walk(*plan, doc, data_obj, fields)) {
+			++walk_counts().plan;
+		} else {
+			++walk_counts().general;
+			auto data_ptr = &data_obj;
+			index_fields(properties, doc, data_ptr, fields);
+		}
 
 		for (const auto& elem : map_values) {
 			const auto val_ser = StringList::serialize(elem.second.begin(), elem.second.end());

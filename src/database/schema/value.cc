@@ -80,7 +80,7 @@ Schema::index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& i
 	}
 
 	if (specification.partial_index_spcs.empty()) {
-		index_item(doc, item_value, pos);
+		index_item(doc, specification, item_value, pos);
 		if (specification.flags.store) {
 			store_item(item_value, *data);
 		}
@@ -88,7 +88,7 @@ Schema::index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& i
 		index_spc_t start_index_spc(specification.sep_types[SPC_CONCRETE_TYPE], std::move(specification.prefix.field), specification.slot, std::move(specification.accuracy), std::move(specification.acc_prefix));
 		for (const auto& index_spc : specification.partial_index_spcs) {
 			specification.update(index_spc);
-			index_item(doc, item_value, pos);
+			index_item(doc, specification, item_value, pos);
 		}
 		if (specification.flags.store) {
 			store_item(item_value, *data);
@@ -214,39 +214,39 @@ Schema::index_term(engine::Document& doc, std::string_view field, std::string_vi
 }
 
 
-inline void
-Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
+void
+Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos)
 {
 	L_CALL("Schema::index_item(<doc>, <item>, {})", pos);
 
-	assert(specification.sep_types[SPC_CONCRETE_TYPE] != FieldType::empty);
-	assert(specification.sep_types[SPC_CONCRETE_TYPE] != FieldType::object);
+	assert(spc.sep_types[SPC_CONCRETE_TYPE] != FieldType::empty);
+	assert(spc.sep_types[SPC_CONCRETE_TYPE] != FieldType::object);
 
 	if (item.is_undefined()) {
 		return;
 	}
 
-	bool field_terms = toUType(specification.index & TypeIndex::FIELD_TERMS) != 0u;
+	bool field_terms = toUType(spc.index & TypeIndex::FIELD_TERMS) != 0u;
 
 	if (item.is_null()) {
 		if (field_terms) {
-			index_term(doc, specification.prefix.field, std::string_view(), specification, pos);
+			index_term(doc, spc.prefix.field, std::string_view(), spc, pos);
 		}
 		return;
 	}
 
-	bool field_values = toUType(specification.index & TypeIndex::FIELD_VALUES) != 0u;
+	bool field_values = toUType(spc.index & TypeIndex::FIELD_VALUES) != 0u;
 
-	bool global_terms = toUType(specification.index & TypeIndex::GLOBAL_TERMS) != 0u;
-	bool global_values = toUType(specification.index & TypeIndex::GLOBAL_VALUES) != 0u;
+	bool global_terms = toUType(spc.index & TypeIndex::GLOBAL_TERMS) != 0u;
+	bool global_values = toUType(spc.index & TypeIndex::GLOBAL_VALUES) != 0u;
 
-	const auto& g_specification = specification_t::get_global(specification.sep_types[SPC_CONCRETE_TYPE]);
+	const auto& g_specification = specification_t::get_global(spc.sep_types[SPC_CONCRETE_TYPE]);
 
 	// A number meets its field by the one rule (D92, Serialize::exact); a cast object converts any other value.
-	const auto concrete_type = specification.sep_types[SPC_CONCRETE_TYPE];
+	const auto concrete_type = spc.sep_types[SPC_CONCRETE_TYPE];
 	const bool numeric = concrete_type == FieldType::integer || concrete_type == FieldType::positive || concrete_type == FieldType::floating;
 	MsgPack value_holder;
-	const MsgPack& value = numeric ? value_holder = Serialize::exact(specification.full_meta_name, concrete_type, item)
+	const MsgPack& value = numeric ? value_holder = Serialize::exact(spc.full_meta_name, concrete_type, item)
 		: item.is_map() ? value_holder = Cast::cast(item) : item;
 
 	switch (concrete_type) {
@@ -269,26 +269,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 					break;
 			}
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, term_val);
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, term_val);
 				} else {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, term_val);
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, term_val);
 					GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, term_val);
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, term_val);
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, term_val);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, term_val);
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -297,26 +297,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			const auto i_val = value.i64();
 			auto ser_value = Serialize::integer(i_val);
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(i_val));
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(i_val));
 				} else {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(i_val));
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(i_val));
 					GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(i_val));
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(i_val));
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(i_val));
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(i_val));
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -325,26 +325,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			const auto u_val = value.u64();
 			auto ser_value = Serialize::positive(u_val);
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::positive(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(u_val));
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::positive(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(u_val));
 				} else {
-					GenerateTerms::positive(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(u_val));
+					GenerateTerms::positive(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(u_val));
 					GenerateTerms::positive(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(u_val));
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::positive(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(u_val));
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::positive(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(u_val));
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::positive(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(u_val));
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -354,26 +354,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			Datetime::tm_t tm;
 			auto ser_value = Serialize::datetime(value, tm);
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::datetime(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, tm);
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::datetime(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, tm);
 				} else {
-					GenerateTerms::datetime(doc, specification.accuracy, specification.acc_prefix, tm);
+					GenerateTerms::datetime(doc, spc.accuracy, spc.acc_prefix, tm);
 					GenerateTerms::datetime(doc, g_specification.accuracy, g_specification.acc_prefix, tm);
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::datetime(doc, g_specification.accuracy, g_specification.acc_prefix, tm);
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::datetime(doc, specification.accuracy, specification.acc_prefix, tm);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::datetime(doc, spc.accuracy, spc.acc_prefix, tm);
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -382,26 +382,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			double t_val = 0.0;
 			auto ser_value = Serialize::time(value, t_val);
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(t_val));
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 				} else {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(t_val));
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 					GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(t_val));
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -410,26 +410,26 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			double t_val = 0.0;
 			auto ser_value = Serialize::timedelta(value, t_val);
 			if (global_terms && field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-				if (specification.accuracy == g_specification.accuracy) {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(t_val));
+				if (spc.accuracy == g_specification.accuracy) {
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 				} else {
-					GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(t_val));
+					GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 					GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 				}
 			} else if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				GenerateTerms::integer(doc, g_specification.accuracy, g_specification.acc_prefix, static_cast<int64_t>(t_val));
 			} else if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-				GenerateTerms::integer(doc, specification.accuracy, specification.acc_prefix, static_cast<int64_t>(t_val));
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -438,17 +438,17 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			GeoSpatial geo(value);
 			const auto& geometry = geo.getGeometry();
 			if ((global_terms || global_values) && (field_terms || field_values)) {
-				if (specification.flags.partials == g_specification.flags.partials && specification.error == g_specification.error) {
-					auto ranges = geometry->getRanges(specification.flags.partials, specification.error);
+				if (spc.flags.partials == g_specification.flags.partials && spc.error == g_specification.error) {
+					auto ranges = geometry->getRanges(spc.flags.partials, spc.error);
 					if (!ranges.empty()) {
 						if (global_terms && field_terms) {
 							auto ser_value = Serialize::ranges_hash(ranges);
-							index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+							index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 							index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
-							if (specification.accuracy == g_specification.accuracy) {
-								GenerateTerms::geo(doc, specification.accuracy, specification.acc_prefix, g_specification.acc_prefix, ranges);
+							if (spc.accuracy == g_specification.accuracy) {
+								GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, g_specification.acc_prefix, ranges);
 							} else {
-								GenerateTerms::geo(doc, specification.accuracy, specification.acc_prefix, ranges);
+								GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, ranges);
 								GenerateTerms::geo(doc, g_specification.accuracy, g_specification.acc_prefix, ranges);
 							}
 						} else if (global_terms) {
@@ -457,14 +457,14 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 							GenerateTerms::geo(doc, g_specification.accuracy, g_specification.acc_prefix, ranges);
 						} else if (field_terms) {
 							auto ser_value = Serialize::ranges_hash(ranges);
-							index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-							GenerateTerms::geo(doc, specification.accuracy, specification.acc_prefix, ranges);
+							index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+							GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, ranges);
 						}
 						if (global_values) {
 							merge_geospatial_values(map_values[g_specification.slot], ranges, geometry->getCentroids());
 						}
 						if (field_values) {
-							merge_geospatial_values(map_values[specification.slot], std::move(ranges), geometry->getCentroids());
+							merge_geospatial_values(map_values[spc.slot], std::move(ranges), geometry->getCentroids());
 						}
 					}
 				} else {
@@ -479,15 +479,15 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 							merge_geospatial_values(map_values[g_specification.slot], std::move(global_ranges), geometry->getCentroids());
 						}
 					}
-					auto field_ranges = geometry->getRanges(specification.flags.partials, specification.error);
+					auto field_ranges = geometry->getRanges(spc.flags.partials, spc.error);
 					if (!field_ranges.empty()) {
 						if (field_terms) {
 							auto ser_value = Serialize::ranges_hash(field_ranges);
-							index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-							GenerateTerms::geo(doc, specification.accuracy, specification.acc_prefix, field_ranges);
+							index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+							GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, field_ranges);
 						}
 						if (field_values) {
-							merge_geospatial_values(map_values[specification.slot], std::move(field_ranges), geometry->getCentroids());
+							merge_geospatial_values(map_values[spc.slot], std::move(field_ranges), geometry->getCentroids());
 						}
 					}
 				}
@@ -504,15 +504,15 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 					}
 				}
 			} else if (field_terms || field_values) {
-				auto ranges = geometry->getRanges(specification.flags.partials, specification.error);
+				auto ranges = geometry->getRanges(spc.flags.partials, spc.error);
 				if (!ranges.empty()) {
 					if (field_terms) {
 						auto ser_value = Serialize::ranges_hash(ranges);
-						index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
-						GenerateTerms::geo(doc, specification.accuracy, specification.acc_prefix, ranges);
+						index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
+						GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, ranges);
 					}
 					if (field_values) {
-						merge_geospatial_values(map_values[specification.slot], std::move(ranges), geometry->getCentroids());
+						merge_geospatial_values(map_values[spc.slot], std::move(ranges), geometry->getCentroids());
 					}
 				}
 			}
@@ -534,21 +534,21 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 						g_specification.flags.cjk_words);
 				}
 				if (field_terms) {
-					if (specification.flags.bool_term) {
-						index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+					if (spc.flags.bool_term) {
+						index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 					} else {
-						index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), strings::lower(ser_value), specification, pos);
+						index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), strings::lower(ser_value), spc, pos);
 					}
 				}
 				if (global_values) {
 					map_values[g_specification.slot].insert(ser_value);
 				}
 				if (field_values) {
-					map_values[specification.slot].insert(std::move(ser_value));
+					map_values[spc.slot].insert(std::move(ser_value));
 				}
 				return;
 			} else {
-				THROW(ClientError, "Format invalid for {} type: {}", enum_name(specification.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
+				THROW(ClientError, "Format invalid for {} type: {}", enum_name(spc.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
 			}
 		}
 
@@ -568,14 +568,14 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 				}
 				if (field_terms) {
 					GenerateTerms::text(doc,
-						specification.prefix.field + specification.get_ctype(), ser_value,
-						specification.positions[getPos(pos, specification.positions.size())],
-						specification.flags.bool_term ? 0 : specification.weight[getPos(pos, specification.weight.size())],
-						specification.flags.cjk_ngram,
-						specification.language, specification.stem_language,
-						getGeneratorStopStrategy(specification.stop_strategy),
-						getGeneratorStemStrategy(specification.stem_strategy),
-						specification.flags.cjk_words);
+						spc.prefix.field + spc.get_ctype(), ser_value,
+						spc.positions[getPos(pos, spc.positions.size())],
+						spc.flags.bool_term ? 0 : spc.weight[getPos(pos, spc.weight.size())],
+						spc.flags.cjk_ngram,
+						spc.language, spc.stem_language,
+						getGeneratorStopStrategy(spc.stop_strategy),
+						getGeneratorStemStrategy(spc.stem_strategy),
+						spc.flags.cjk_words);
 				}
 				if (ser_value.size() <= 100) {
 					// For text and string, only add relatively short values
@@ -583,28 +583,28 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 						map_values[g_specification.slot].insert(ser_value);
 					}
 					if (field_values) {
-						map_values[specification.slot].insert(std::move(ser_value));
+						map_values[spc.slot].insert(std::move(ser_value));
 					}
 				}
 				return;
 			} else {
-				THROW(ClientError, "Format invalid for {} type: {}", enum_name(specification.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
+				THROW(ClientError, "Format invalid for {} type: {}", enum_name(spc.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
 			}
 		}
 
 		case FieldType::boolean: {
-			auto ser_value = Serialize::MsgPack(specification, value);
+			auto ser_value = Serialize::MsgPack(spc, value);
 			if (global_terms) {
 				index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 			}
 			if (field_terms) {
-				index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 			}
 			if (global_values) {
 				map_values[g_specification.slot].insert(ser_value);
 			}
 			if (field_values) {
-				map_values[specification.slot].insert(std::move(ser_value));
+				map_values[spc.slot].insert(std::move(ser_value));
 			}
 			return;
 		}
@@ -616,13 +616,13 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 					index_term(doc, field_name(g_specification.prefix.field, g_specification.get_ctype()), ser_value, g_specification, pos);
 				}
 				if (field_terms) {
-					index_term(doc, field_name(specification.prefix.field, specification.get_ctype()), ser_value, specification, pos);
+					index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				}
 				if (global_values) {
 					map_values[g_specification.slot].insert(ser_value);
 				}
 				if (field_values) {
-					map_values[specification.slot].insert(std::move(ser_value));
+					map_values[spc.slot].insert(std::move(ser_value));
 				}
 				return;
 			} else {
@@ -634,13 +634,29 @@ Schema::index_item(engine::Document& doc, const MsgPack& item, size_t pos)
 			if (value.is_string()) {
 				return;
 			}
-			THROW(ClientError, "Format invalid for {} type: {}", enum_name(specification.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
+			THROW(ClientError, "Format invalid for {} type: {}", enum_name(spc.sep_types[SPC_CONCRETE_TYPE]), value.to_string());
 
 		case FieldType::object:
-			THROW(ClientError, "Type: '{}' is an invalid value type", enum_name(specification.sep_types[SPC_CONCRETE_TYPE]));
+			THROW(ClientError, "Type: '{}' is an invalid value type", enum_name(spc.sep_types[SPC_CONCRETE_TYPE]));
 
 		default:
-			THROW(ClientError, "Type: {:#04x} is an unknown value type", toUType(specification.sep_types[SPC_CONCRETE_TYPE]));
+			THROW(ClientError, "Type: {:#04x} is an unknown value type", toUType(spc.sep_types[SPC_CONCRETE_TYPE]));
+	}
+}
+
+
+MsgPack
+Schema::stored_value(FieldType type, const MsgPack& value)
+{
+	switch (type) {
+		case FieldType::uuid:
+			return normalize_uuid(value);
+		case FieldType::date:
+		case FieldType::datetime:
+			// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it.
+			return MsgPack(Datetime::iso8601(Datetime::DatetimeParser(value.is_map() ? Cast::cast(value) : value)));
+		default:
+			return value;
 	}
 }
 
@@ -652,52 +668,16 @@ Schema::store_item(const MsgPack& value, MsgPack& data)
 
 	// Add value to data.
 	auto& data_value = data[RESERVED_VALUE];
-
-	switch (specification.sep_types[SPC_CONCRETE_TYPE]) {
-		case FieldType::uuid:
-			switch (data_value.get_type()) {
-				case MsgPack::Type::UNDEFINED:
-					data_value = normalize_uuid(value);
-					break;
-				case MsgPack::Type::ARRAY:
-					data_value.push_back(normalize_uuid(value));
-					break;
-				default:
-					data_value = MsgPack({ data_value, normalize_uuid(value) });
-					break;
-			}
+	auto stored = stored_value(specification.sep_types[SPC_CONCRETE_TYPE], value);
+	switch (data_value.get_type()) {
+		case MsgPack::Type::UNDEFINED:
+			data_value = std::move(stored);
 			break;
-
-		case FieldType::date:
-		case FieldType::datetime: {
-			// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it.
-			const auto iso = Datetime::iso8601(Datetime::DatetimeParser(value.is_map() ? Cast::cast(value) : value));
-			switch (data_value.get_type()) {
-				case MsgPack::Type::UNDEFINED:
-					data_value = iso;
-					break;
-				case MsgPack::Type::ARRAY:
-					data_value.push_back(iso);
-					break;
-				default:
-					data_value = MsgPack({ data_value, iso });
-					break;
-			}
+		case MsgPack::Type::ARRAY:
+			data_value.push_back(std::move(stored));
 			break;
-		}
-
 		default:
-			switch (data_value.get_type()) {
-				case MsgPack::Type::UNDEFINED:
-					data_value = value;
-					break;
-				case MsgPack::Type::ARRAY:
-					data_value.push_back(value);
-					break;
-				default:
-					data_value = MsgPack({ data_value, value });
-					break;
-			}
+			data_value = MsgPack({ data_value, std::move(stored) });
 			break;
 	}
 }

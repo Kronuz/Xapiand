@@ -547,6 +547,17 @@ using dispatch_index = void (*)(engine::Document&, std::string&&, const specific
 
 
 class DatabaseHandler;
+struct IndexPlan;
+
+
+// What a schema node's MsgPack data slot caches: a field's fed specification (walk.h) or, on a snapshot's root, its
+// index plan (schema/plan.h).
+struct SchemaCache : MsgPack::Data {
+	enum class Kind : std::uint8_t { fed, plan };
+	Kind kind;
+
+	explicit SchemaCache(Kind kind) : kind(kind) { }
+};
 
 
 class Schema {
@@ -644,6 +655,13 @@ class Schema {
 	void index_array(const MsgPack*& parent_properties, const MsgPack& array, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 
 	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields);
+
+	/*
+	 * The field plan (schema/plan.cc): built once per snapshot, and the walk over it.
+	 */
+	std::shared_ptr<const IndexPlan> get_plan();
+	std::shared_ptr<const IndexPlan> build_plan();
+	bool plan_walk(const IndexPlan& plan, engine::Document& doc, MsgPack& data, const Fields& fields);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);
@@ -723,8 +741,11 @@ class Schema {
 	 * Auxiliar functions for index fields in doc.
 	 */
 
-	void index_item(engine::Document& doc, const MsgPack& item, size_t pos);
+	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into map_values.
+	void index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos);
 	void store_item(const MsgPack& value, MsgPack& data);
+	// The stored form of one value of a field of `type`.
+	static MsgPack stored_value(FieldType type, const MsgPack& value);
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);
@@ -970,6 +991,16 @@ class Schema {
 	dynamic_spc_t get_dynamic_subproperties(const MsgPack& properties, std::string_view full_name) const;
 
 public:
+	// How many documents this thread's Schema::index walked by the plan and by the general walk.
+	struct WalkCounts {
+		std::uint64_t plan = 0;
+		std::uint64_t general = 0;
+	};
+	static WalkCounts& walk_counts() noexcept {
+		static thread_local WalkCounts counts;
+		return counts;
+	}
+
 	Schema(std::shared_ptr<const MsgPack> s, std::unique_ptr<MsgPack> m, std::string o);
 
 	Schema() = delete;
