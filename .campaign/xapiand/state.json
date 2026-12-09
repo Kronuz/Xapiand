@@ -46317,6 +46317,8 @@
     "strata-parallel-ingest": {
       "accepted": {},
       "after": [],
+      "base": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
+      "branch": "quest/xapiand/strata-parallel-ingest",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -46348,6 +46350,7 @@
           "weakened": []
         }
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-parallel-ingest",
       "landed": [],
       "lenses": [
         "correctness",
@@ -46359,9 +46362,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-09T04:57:34"
+      "updated": "2026-12-09T04:57:52",
+      "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {
       "accepted": {},
