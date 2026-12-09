@@ -9813,6 +9813,21 @@
         "todo": "fc14fcae"
       },
       "text": "to do, critical path first:\ntodo: answer memory-floor (its journal waits on the lead: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2; it asks: Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.; new): `campaign status memory-floor`, answer it (`campaign message memory-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T18:28:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T18:28:22",
+      "by": "campaign",
+      "closed": "resumed speed-floor's contributor on its finished indexing-profile jobs",
+      "id": "msg-756",
+      "settles": {
+        "todo": "edfd2d01"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-161727-fb167e, which passed 2 h ago; new): `campaign status speed-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
