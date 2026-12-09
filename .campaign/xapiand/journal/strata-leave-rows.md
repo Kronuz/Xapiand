@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 261208-203716-a1ce3d (A2, A3), 13 mutants (Evidence), 261208-203831-d12f31 (A5 suite), probe 261208-203837-c9addf (CI flake at main)
+State: waiting on jobs 13 mutants (Evidence), 261208-203831-d12f31 (A5 suite)
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,8 +44,8 @@ history of this file).
 | Criterion | Evidence |
 |---|---|
 | A1 | D191 (Xapiand PLAN.md, Xapiand:c4b3ff040): docs/design/leave-rows.md accepted |
-| A2 | tests 261208-203716-a1ce3d; fails-without: skip-learners 261208-203730-7cb0eb, retire-past-bound 261208-203735-5fecf2, delete-past-bound 261208-203739-d8280d, split-ignores-cursor 261208-203743-7e7726, last-incarnation 261208-203748-25ef5b, retired-gets-row 261208-203752-1a8168, ack-any-incarnation 261208-203756-1b2e70, remove-with-rows 261208-203801-5517fd, removal-over-dropped 261208-203806-0429b1, create-long-path 261208-203811-29f850, bounded-scan-overlay 261208-203815-27aad1, leave-incarnation-zero 261208-203820-4e5118 (all pending) |
-| A3 | tests 261208-203716-a1ce3d; fails-without page-inclusive 261208-203824-c496a8 (pending) |
+| A2 | tests 261208-203716-a1ce3d (passed); fails-without: skip-learners 261208-203730-7cb0eb, retire-past-bound 261208-203735-5fecf2, delete-past-bound 261208-203739-d8280d, split-ignores-cursor 261208-203743-7e7726, last-incarnation 261208-203748-25ef5b, retired-gets-row 261208-203752-1a8168, ack-any-incarnation 261208-203756-1b2e70, remove-with-rows 261208-203801-5517fd, removal-over-dropped 261208-203806-0429b1, create-long-path 261208-203811-29f850, bounded-scan-overlay 261208-203815-27aad1, leave-incarnation-zero 261208-203820-4e5118 (all pending) |
+| A3 | tests 261208-203716-a1ce3d (passed); fails-without page-inclusive 261208-203824-c496a8 (pending) |
 | A4 | blocked: T2b's files are outside the set (Blocked on) |
 | A5 | suite 261208-203831-d12f31 (pending); [ci] the push of strata:6b129f24 |
 | A6 | docs/mechanisms/leave-rows.md at strata:6b129f24, costs from strict job 261207-020828-ddb27e |
@@ -55,7 +55,9 @@ group_catalog_attach ("five groups opened while the first wrote: 5, 0 writes"). 
 the branch changes no group code or test (its diff is placement, test/placement and docs). The
 test races its writer thread against five pins and needs at least one write committed before
 they open, so a fast open or a slow first commit on a loaded runner fails it. Probe at strata
-main 3d4700ae: 261208-203837-c9addf. The test is test/group/group_catalog_test.cc, outside this
+main 3d4700ae, 261208-203837-c9addf: 0 failures in 4 x 300 parallel runs on the Mac, so it is
+not reproduced here; the attribution rests on the diff (no group code) and the race's shape, not
+on a failing run at main. The test is test/group/group_catalog_test.cc, outside this
 set: the lead's (hunt).
 
 ## Result
