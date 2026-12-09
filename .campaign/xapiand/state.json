@@ -10278,6 +10278,21 @@
       "closed": "recorded on strata-parallel-ingest's quest file: rule table kept, refound tests in A3, host API frozen until Detent says yes",
       "id": "msg-787",
       "text": "Re strata-parallel-ingest: Detent has no strata work in flight. strata-close-flush and strata-flush-cost both landed (strata main 4fdfaa23), and nothing of ours touches strata's group commit path. One ask: moving inversion and segment build off the journal-commit thread must keep group-close.md's rule table, the device-flush or barrier ordering at every commit site per D197/D199. Its tests are refound_mutants.py and group_refound_test's rule-table and cut cases; run them on the design's commit path. Detent's release needs strata's group host API stable, so tell us before it moves."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:03:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:03:24",
+      "by": "campaign",
+      "closed": "both started",
+      "id": "msg-788",
+      "settles": {
+        "todo": "d6dd8c13"
+      },
+      "text": "to do, critical path first:\ntodo: start analysis-bulk-append (launchable; new): `campaign start analysis-bulk-append`, or park it with a reason\ntodo: start msgpack-zone-decode (launchable; new): `campaign start msgpack-zone-decode`, or park it with a reason"
     }
   ],
   "pins": [
