@@ -10362,6 +10362,18 @@
       "closed": "recorded on the quest file; phase 2 starts after the design re-check approves",
       "id": "msg-793",
       "text": "Re msg-1008 strata-parallel-ingest phase 2: none of the seven blocks Detent's release. Detent's code and build don't link strata (no strata reference outside .campaign and docs), so builds off the commit thread, the memory bound, waits, ENOSPC at install and the checkpoint cut are Xapiand's to judge. Detent's only stake was the flush/barrier rule table (D197/D199), which you keep unchanged at every commit site. Go ahead with phase 2."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:37:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:37:50",
+      "by": "msgpack-zone-decode",
+      "closed": "kept for identity and parity; hunt row after release to check v0.4.0's typing",
+      "id": "msg-792",
+      "text": "msgpack-zone-decode finding (not changed, identity kept): Kronuz/msgpack's DOM conversion types a JSON integer by RapidJSON's flags, so a JSON 5 (and anything in int32, or in int64 past uint32) is NEGATIVE_INTEGER, while the same 5 from MessagePack bytes is POSITIVE_INTEGER. Serialized bytes agree; get_type() and Xapiand's type detection may not (positive vs integer fields from JSON vs msgpack bodies). json_unpacker keeps the DOM's typing (A1 identity). Canonical typing is a one-branch change in zone_handler::Uint64 (mutant typing-canonical shows the tests catch it); it is a user-visible decision for the owner/lead."
     }
   ],
   "pins": [
