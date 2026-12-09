@@ -127,9 +127,32 @@ match_all, in 7 shapes: windows, counts, sorted, collapsed, descending; placemen
 either round after doing its work; a shard with both replicas lost, named; a down node asked
 last).
 
+## The RPC binding
+
+`src/cluster/search_host.{h,cc}` is the server's side: in an open cluster `DatabaseHandler::match` hands a search
+to `cluster::fan_out` instead of `search_batched` (a closed cluster of one has no records and searches its own
+shards). The shards are the root's record (`Server::shards`); a part names each shard's group, incarnation, number,
+count and index, and its holder opens `index/.__k` (one shard: `index`) from its pool with the request's flags.
+
+| Piece | How |
+|---|---|
+| Who serves | the coordinator's own parts in process (`ServerNodes`), the same function a peer runs; a peer's over the shard RPC's `stats` and `search_partial` (node.cc), handed to the server's `SearchParts` (`PoolParts`, on an HTTP reactor) through `Server::set_searches` |
+| Query | the coordinator's prepared `engine::Query` tree, never the DSL: schema, more-like-this and the expansions' limits are resolved once, and every node searches the one query. An append chain is encoded as a list, not nested |
+| Callbacks | range sources, the sorter and the aggregation spy as `name()` and `serialize()`, rebuilt from fixed prototypes (`MultipleValueRange`, `MultipleValueGE`, `MultipleValueLE`, `GeoSpatialRange`, `Multi_MultiValueKeyMaker`, `AggregationMatchSpy`); another name is a 400 |
+| Answer | hits with their keys, the estimate, the top weight, the spy's `serialize_results()`, and each hit's document (data, the `_id` and version slots) read from the snapshot that searched |
+| Documents | `cluster::search` keys each part's documents by the hit's id in the whole search and hands them on with the merged hits (`FanoutResult::documents`); the view reads them instead of opening the shard |
+| Errors | a `bad_request` answer (the engine's syntax or invalid, a malformed part) ends the search as a 400; any other failure is the replica's |
+| Partial | a failed shard is named in `_shards` (`total`, `successful`, `failed`: index, shard, node, reason); a whole answer carries no `_shards`, as one node's |
+
+Evidence: `tests/cluster/test_search.cc` checks each merged hit's document is the one its shard read;
+`tests/cluster/test_cluster_process.py` `fanout` compares search (sorted, relevance, a window, a partial term,
+descending), count and every aggregation kind from each of 3 nodes, over 5 shards at one and at two copies, with a
+closed cluster of one holding the same shards.
+
 ## Not yet
 
-- The RPC binding of `Nodes` (`stats` and `search_partial` over `src/cluster/rpc*`): the stats
-  envelope carries the query, not only its terms, and answers the expansions; `search_partial`
-  carries the finished statistics and the spy's serialized form.
+- Each part reads its hits' documents before the merge picks the window: up to parts x (offset + limit) reads where
+  a fetch round after the merge reads only the window.
+- `?volatile` opens each part writable and linearizable as the view does: a follower asked first refuses and the
+  shard moves to its next replica; leader-first order for those parts is not built.
 - Fan-out trees, cached statistics, threshold sharing and hedging follow the release (D10).
