@@ -106,3 +106,74 @@ Scripts are in `.scratch/xapiand/review-cluster-security/`: `run.sh` and
 - The cluster sanitizer runs, TSan, and the Linux and FreeBSD platforms: CI's.
 - Certificate expiry was shown by the dates, not by running past them (no clock fault injection).
 - This review ran as a subagent, not as a session titled `xapiand · reviewer cluster security`.
+
+## Re-check (Commit: Xapiand:d4cc5cb14)
+
+Commit: Xapiand:d4cc5cb14
+Verdict: CHANGES. S1 is fixed. A new defect in the fix's saved list, S7, blocks. S2 stays open
+and is the owner's call (implement M8, or defer it to a named quest or gate).
+Date: 2026-12-08
+
+Scope: `git diff 15960319e..d4cc5cb14 -- src tests docs`, the S1 part only (commit b18b34377 and
+its test fix 33f8fcfb5). Round 55's create_step and its kill-during-create test are out of scope.
+`src/cluster` is the same at e30bc9d48 and d4cc5cb14, so a probe run at e30bc9d48 holds for this
+code.
+
+### Evidence
+
+- Job 261208-000350-8be45b (my `run.sh` at Xapiand:e30bc9d48) passed.
+  - The removed node 3 is closed after 0 bytes by node 1, by node 2, and by node 2 restarted
+    after the removal. That last case is the one that failed at 15960319e.
+  - A self-signed stranger gets `unknown ca`.
+  - `fuzz_rpc_methods` ran 9,439,680 runs in 20 min, with the new `x` key in the seed, and did not
+    crash.
+- Still queued at d4cc5cb14, not yet read by me:
+  - 261208-021242-a62bb3: the process cases, `removed` among them.
+  - The fails-without mutants s1-start-unremoved (261208-021242-b0325c) and s1-apply-known-only
+    (261208-021242-e49975).
+  - S1 closes on their passing. Their shape matches what the fix needs: `test_removed` covers a
+    member down at the removal, and one restarted alone with no root to ask
+    (`tests/cluster/test_cluster_process.py:1285-1382`).
+
+### The lead's questions
+
+1. **Decoding.** The wire list is safe; the `removed` file is not, which is S7.
+   - The wire list `x` is decoded under `strictly()`. It must hold nonzero u64s in strictly
+     ascending order (`rpc_methods.cc:420-425`), inside the 16 MiB envelope. It is a required key,
+     which is fine before the release.
+   - The `removed` file is decoded with `std::stoull` per line (`identity.cc:124-130`), which
+     accepts `3x` as 3, `-1` as 2^64-1, and leading spaces. A non-digit line throws
+     `invalid_argument("stoull")`. `manager.cc:1016-1018` catches it and exits EX_CONFIG with the
+     bare message "stoull", which names no file. That is no crash.
+   - A torn write cannot happen: `publish` is crash-whole by rename. A flipped digit, though, is
+     accepted silently, since nothing checksums the file.
+2. **Start order.** No start serves before the saved removals apply.
+   - `Node::start` calls `pins.remove(node)` for each saved id before the HostTransport is built
+     from those pins (`node.cc:79-84`, then `:101`). A founder opening its port builds a new Node
+     through the same `start`.
+   - One window is left, and the mechanism note documents it. A member that crashed after
+     applying a retirement and before `save_removed` ran (it runs on the writer thread,
+     `node.cc:281-295`) trusts that node on first use until its first directory applies. The
+     apply then calls `remove_node`, which closes the link through the pins' removal epoch.
+     Acceptable.
+3. **Only growth.** The list only grows. A stale directory cannot un-retire a node, and neither
+   can a stale root record.
+   - `retired_` is a set that is only inserted into (`membership_node.cc:773-781`).
+   - `fetch` applies only a newer version (`:721`).
+   - Retired is terminal at the root: `prepare_record` refuses a retired record
+     (`membership_root.cc:131-133`), `prepare_admit` refuses a retired key (`:168-183`), and no
+     command deletes a node record.
+   - `route()` calls `admit_node`, which lifts a removal, but only for directory members, and a
+     retired node is never a member (`membership_root.cc:98-100`). The exception is S7's bogus id.
+4. **Rejoin with a new identity.** Yes, a node re-added with a new identity still joins. A new key
+   gets `next_node`, which only grows, so it never reuses the retired id
+   (`membership_root.cc:145,193-194`). The old key is refused `retired`. The `leave` case covers an
+   emptied directory joining as a new id. A removal reaches the same admit path.
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| S1 | no | defect | Fixed at d4cc5cb14: every member refuses a retired node, including one that restarted after the retirement and one restarted alone. It closes once a62bb3 and the two mutants pass at d4cc5cb14. | 261208-000350-8be45b; `node.cc:79-84`; `membership_node.cc:773-781` | Done |
+| S7 | yes | defect | The saved `removed` list is trusted as if the root had written it, and the node serves it on. `load_removed` accepts a flipped digit (`identity.cc:124-130`, `stoull`, no checksum). `Membership` seeds `retired_` from the file (`membership_node.cc:100`) and answers every `directory` fetch with that set (`:177`), not with the root's list. If a byte flip in the root leader's file turns into the id of a live member, every node that fetches from the leader removes that member from its pins (`:773-779`). Their `directory_` already holds the member, so `route()` never admits it again (`:760-762`), and the member stays cut off from all of them until its member entry changes. The flipped node itself re-admits the member at its first apply, which hides the fault locally. A non-digit flip stops the start with the bare message "stoull". | Code reading at d4cc5cb14 (not run): `identity.cc:124-130`, `membership_node.cc:100,177,760-779` | Serve the root's retired list only: the leader's `root_->retired()`, and a follower's last applied `answer.retired`. Use the saved file only for this node's own pins. Parse it with `from_chars` per whole line and add a checksum line (like delete intents' seal), so a damaged file is refused naming it, or ignored in favor of the next directory. Test: start the root leader with `removed` naming a live member, and check that every other member keeps that member linked and serving; a mutant serving the saved set fails it. Also check that a line like `3x` or a bad checksum is refused naming `removed` |
+| S2 | yes | gap | Unchanged: no certificate renewal (M8). This is the owner's call: implement it, or record a decision moving M8 to a named quest or gate. | as above | as above |
