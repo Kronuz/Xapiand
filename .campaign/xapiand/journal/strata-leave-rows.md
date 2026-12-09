@@ -1,6 +1,6 @@
 # strata-leave-rows: journal
 
-State: waiting on jobs 13 mutants (Evidence), 261208-203831-d12f31 (A5 suite)
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,32 +9,28 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-T2a merged with strata main 3d4700ae (strata:df796711; journal pin 804b671): root.hh's
-create_namespace keeps the bound and the path limit and takes main's attributes last;
-replace_attributes beside delete_namespace; main's attribute tests in root_group_test.cc pass the
-bound and no_members. Cost table from the strict job's medians (strata:6b129f24). Round at
-strata:6b129f24: A2, A3 tests and mutants, A5 suite.
+T2b (A4) built at strata:b5de3a5f, docs at strata:4545f12d, after the lead widened the set
+(Xapiand:7b860f9e3): group.hh tracks the membership in force at the applied index
+(entry::membership; Configuration entries, capture, adopt, founding seed, damaged reset, the
+re-found's base re-encoded with the target's founding membership); bundle version 2 carries it.
+Tests: voters_test `membership`, refound_test `codec` (bundle_codec) and `membership`; seven
+mutants in test/group/mutants.py. Round 3 at strata:4545f12d, behind probe 261208-205121-0a2dce.
 
 ## Next
 
-1. When the round's jobs pass, the lead reviews T2a; A4 waits on the file set (Blocked on).
-2. T2b (Q2's group side) once the lead adds group.hh, bundle.hh, test/group and
-   docs/mechanisms/replication-group.md to the set.
+1. When round 3 passes, the lead reviews T2a + T2b (correctness, then landing).
 
 ## Blocked on
 
-- Lead: A4 (T2b). A4 is a job criterion, but its code (the applied-membership tracker in
-  group.hh, bundle v2 in bundle.hh, A4's test in test/group) is outside this quest's file set.
-  strata-close-mode (7c6f95e2) and strata-refound-build (3d4700ae) have landed, so the quest's
-  ruling ("the lead adds those files to the set then") applies. Options: (a) add
-  include/strata/group/group.hh, include/strata/group/bundle.hh, test/group/** and
-  docs/mechanisms/replication-group.md to the set and resume T2b here (one strata pin, as the
-  quest intends); (b) land T2a with A4 moved to a follow-up quest (two pins: Xapiand's T4 rf-3
-  half waits on the second). Recommendation: (a).
+Nothing. Xapiand migrates its callers at its pin bump: create_namespace takes a command_bound
+(before settings_version; attributes stay last), delete_namespace takes the drop memberships, the
+bound and a cursor (membership_root.cc:560, 572); its drop reads entry::membership.
 
-Xapiand migrates its callers at its pin bump: create_namespace takes a command_bound (before
-settings_version; attributes stay last), delete_namespace takes the drop memberships, the bound
-and a cursor (membership_root.cc:560, 572).
+## Messages
+
+- Lead, 2026-12-08 (widened set, build A4): merged Xapiand master into the journal branch
+  (Xapiand:96fe7526e); A4 built (strata:b5de3a5f, 4545f12d); round 3 queued; group_catalog_attach
+  left alone (hunt row).
 
 ## Evidence
 
