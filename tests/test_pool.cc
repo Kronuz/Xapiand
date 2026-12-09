@@ -3082,8 +3082,8 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 	std::filesystem::remove_all(path);
 }
 
-// The catalog's commit chore (a demotion's engine commit) does not unlink a freed volume, so it keeps the mark: the
-// next request commit runs the group's checkpoint, which does.
+// The catalog's commit chore of an open group commits nothing, so a freed volume keeps its mark: the next request
+// commit runs the group's checkpoint, which unlinks it.
 void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 	using A = PoolTestAccess;
 	Watchdog watchdog("the catalog's commit keeps a freed volume owed", 60s);
@@ -3107,11 +3107,52 @@ void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 		}
 		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
 		A::commit_blocking(shard.endpoint());
-		CHECK_TRUE(shard.endpoint().is_modified());                 // the engine's commit unlinked nothing
+		CHECK_TRUE(shard.endpoint().is_modified());                 // the chore unlinked nothing
 		CHECK_EQ(files_named(path, "vol-"), before + 1);
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
 	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// The catalog's commit chore makes no bare engine commit of an open group: the group's checkpoint takes the lease the
+// chore holds, so the chore schedules commit_group, which then commits through the checkpoint.
+void test_a_groups_catalog_commit_schedules_commit_group() {
+	using A = PoolTestAccess;
+	Watchdog watchdog("a group's catalog commit schedules commit_group", 60s);
+	const auto journal = fresh("journal_catalog_commit");
+	const auto path = fresh("group_catalog_commit");
+	std::vector<std::string> scheduled;
+	ShardEndpoint::schedule_group_commit = [&](const Endpoint& endpoint) {
+		scheduled.push_back(endpoint.path);
+		return true;
+	};
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		Shard shard(pin(pool, path), WRITE);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		engine::sync_wait(shard.add_document(make("Kb", "b")));
+		REQUIRE(shard.endpoint().is_modified());
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		const auto revision = shard.endpoint().get_revision();
+		const auto checkpointed = group->checkpointed.load();
+		A::commit_blocking(shard.endpoint());
+		CHECK_EQ(shard.endpoint().get_revision(), revision);   // no bare engine commit
+		CHECK_TRUE(shard.endpoint().is_modified());
+		CHECK_EQ(group->checkpointed.load(), checkpointed);
+		CHECK_EQ(scheduled.size(), 1u);
+		CHECK_TRUE(!scheduled.empty() && scheduled.front() == shard.endpoint().path);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));        // the scheduled commit: the autocommit's, commit_group
+		CHECK_GT(shard.endpoint().get_revision(), revision);
+		CHECK_GT(group->checkpointed.load(), checkpointed);
+		CHECK_FALSE(shard.endpoint().is_modified());
+	}
+	ShardEndpoint::schedule_group_commit = nullptr;
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
 }
@@ -3724,6 +3765,7 @@ int main(int argc, char** argv) {
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
 		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
 		{"test_the_catalogs_commit_keeps_a_freed_volume_owed", test_the_catalogs_commit_keeps_a_freed_volume_owed},
+		{"test_a_groups_catalog_commit_schedules_commit_group", test_a_groups_catalog_commit_schedules_commit_group},
 		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
 		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},

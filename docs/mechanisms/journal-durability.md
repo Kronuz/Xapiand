@@ -135,10 +135,13 @@ directory and index (strata's group-catalog, D169):
 6. **Commit.** A request's commit (`COMMIT`, a RESTORE's closing commit, the autocommit) awaits the group's
    checkpoint (`commit_group`): its bundle covers what the writes before it applied, and the group truncates its
    log behind it; the engine's view is then refreshed past anything applied since the capture. The catalog's
-   commit hook stays a plain strata commit (D169: its chore holds the index's lease, which the checkpoint takes).
+   commit hook commits nothing while the group is open: its chore holds the index's lease, which the checkpoint
+   takes (D169), so it schedules commit_group through the autocommit and returns. A bound close of an uncommitted
+   group is refused for that pass and closes on a later one. At shutdown and in a replace, the group's close
+   commits. An index with no open group keeps x-pool D7's plain strata commit.
 7. **Close.** Every catalog close runs `close_payload` before the index's close: the group checkpoints until
    its bundle covers what it committed, and the process keeps its closed record, so a reopen resumes its term
-   with no election. The catalog's commit hook stays a plain strata commit.
+   with no election.
 
 ## The replica list
 

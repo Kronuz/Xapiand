@@ -534,6 +534,13 @@ ShardEndpoint::commit_blocking()
 {
 	L_CALL("ShardEndpoint::commit_blocking()");
 
+	if (group_chores_) {
+		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released.
+		if (modified.load()) {
+			(void)(schedule_group_commit ? schedule_group_commit(*this) : XapiandManager::schedule_autocommit(*this));
+		}
+		return;
+	}
 	if (!modified.load()) {
 		// Nothing applied since the last commit: no revision (C25). A finished merge's output is all
 		// the index has to sync, which its commit does without a new revision.

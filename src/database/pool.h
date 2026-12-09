@@ -344,8 +344,12 @@ private:
 
 	// The catalog's commit chore (x-pool D7, C24): runs with no pin held, under the chore's lease, at the bound
 	// close, at shutdown, in a replace close and in a demotion that only syncs a merge's output. With nothing
-	// applied since the last commit it makes no revision (C25).
+	// applied since the last commit it makes no revision (C25). An open group's index commits nothing here: its
+	// checkpoint takes the lease this chore holds (D169), so the chore schedules commit_group, and the group's close
+	// commits at shutdown and in a replace (docs/mechanisms/journal-durability.md, "Commit").
 	void commit_blocking();
+	// How commit_blocking schedules an open group's commit: the autocommit when empty (tests replace it).
+	static inline std::function<bool(const Endpoint&)> schedule_group_commit;
 
 	// A worker's writes on the engine, under the turn or with no pin (commit_blocking, a RESTORE's apply slice):
 	// the engine's chores run inline and blocking is allowed while it lives; it restores the entry's chores on every
