@@ -9843,6 +9843,21 @@
         "todo": "330106c6"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 0 min ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T19:37:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T19:37:30",
+      "by": "campaign",
+      "closed": "speed-floor parked until cluster; engine-alone tool fails to build against the journal pin",
+      "id": "msg-758",
+      "settles": {
+        "todo": "85c1f3a4"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 63 min ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
