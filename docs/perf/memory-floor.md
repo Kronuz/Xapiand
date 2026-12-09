@@ -139,9 +139,25 @@ In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `sr
 
 ## Open
 
-1. The snapshot rows stopped the server at each 12 MiB step, which lets S's spike run higher (163-212 MiB
-   footprint) than in the plain rows; two rows that take their first snapshot only from 120 and 140 MiB up
-   (261208-172943-7113ff C-logs, 261208-172946-d5ee2d C-wiki) give the undisturbed peak's composition.
+1. **The undisturbed peak has the same composition.** Two rows took their first snapshot only from 120 MiB (C-logs)
+   and 140 MiB (C-wiki) footprint up, at most two each (261208-172943-7113ff, 261208-172946-d5ee2d; MiB live):
+
+   | Mechanism | C-logs S | C-wiki S | C-wiki X |
+   |---|---|---|---|
+   | StrataDocument's reservations and growth | 50.9 | 62.3 | - |
+   | A msgpack zone per parsed object | 33.8 | 35.0 | - |
+   | A msgpack zone per other body | 33.9 | 33.9 | 54.9 |
+   | `engine::Document`'s field table | 23.9 | 19.6 | - |
+   | msgpack's per-map key index | 11.2 | 9.0 | 0.0 |
+   | Xapian's document and inverter | - | - | 47.9 |
+   | Thread stacks and pools | 10.7 | 10.7 | 26.6 |
+   | Other (consensus, write buffer and the rest) | 20.4 | 27.1 | 8.6 |
+   | **Total live** | **184.9** | **197.7** | **138.0** |
+
+   Those are the second snapshots (3.4 s and 2.7 s into the load): the first stop, at 0.66-0.70 s, landed after the
+   start's burst was freed (25.2 and 19.6 MiB live at a 127 and 157 MB footprint, with 85 MiB of `MALLOC_SMALL`
+   dirty and empty on C-logs), and the next burst came in its place. The site ranking stands. The empty dirty
+   pages show that a burst's footprint outlives its bytes for a while: the fix is fewer bytes per burst.
 2. Linux (cgroup `memory.peak`) is not measured here; A2 measures both.
 3. The lite snapshots name sites by symbol (Release without debug info); lines come from the source at the
    measured commits, each a single definition.
