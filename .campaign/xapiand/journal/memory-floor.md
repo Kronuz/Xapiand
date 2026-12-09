@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: blocked on lead: A1 attribution in docs/perf/memory-floor.md; widen the file set for A2
+State: waiting on jobs 261208-180126-e9d38d 261208-180143-05319b 261208-180149-fba765 261208-180151-7dbc9d 261208-180314-0d16e1 261208-180315-a260c0 261208-180317-5b1814
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,24 +9,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-A1 done: docs/perf/memory-floor.md attributes S's peak. Tooling in the home's `.scratch/xapiand/memory-floor/`
-(`capture.py` wrapper: phys_footprint timeline, `MallocStackLogging=lite` snapshots with the server stopped;
-`run.sh` drives speed-floor's `closing_floor.py` at Xapiand:37f4fec42; `sites.py`, `classes.py` group sites).
+A2 round 1 (lead's step, file set widened at Xapiand:6e8c8db69; master merged at d6fc06a3d):
+- c1 Xapiand:515107216: StrataDocument's fixed first reserves (192 terms, 1 KiB bytes, 64 fields, 128 positions)
+  removed; vectors grow from what the document adds. Mutant `mutant/memory-floor/c1-reserves` (158c98935).
+- c2 Xapiand:2f002d1c9: engine::Document's deque + unordered_map -> a vector found by name compare up to 16
+  fields, an open-addressing id table past that. Mutant `mutant/memory-floor/c2-field-table` (cbc3b25d2).
+- tests/test_memory_floor.cc: heap bytes a log line's StrataDocument holds (<= 4 KiB; ~11 KiB with the reserves),
+  Document's own field-table bytes (<= 512 B; ~4.5 KiB with deque + map), field ids past the table threshold.
+- Tooling (home `.scratch/xapiand/memory-floor/`): `build.sh NAME [TEST...]` (Release LTO xapiand into bins/NAME,
+  tests in a CI-flag build), `ab.sh CORPUS LIMIT ROUNDS A B PORT` (run.sh plain, A/B interleaved, ab_summary.py:
+  vmmap footprint peak, lifetime max, docs/s, B/A of medians).
 
-Findings: X's real peak footprint is 126-144 MiB (dry run's 79.9 MB was sampled before X's peak); S/X is
-1.05-1.08 on C-logs and 1.32-1.44 on C-wiki (3 strict rounds each). S's peak is a spike 0.5-0.75 s into the
-load: the four requests' 4,000 documents parsed and prepared at once, at 48-53 KiB live per document, from
-fixed-size per-document allocations (StrataDocument reserves, an empty `prepared` MsgPack's 8 KiB zone per
-admitted object, a zone per parsed object, engine::Document's deque and map, msgpack's key index).
+Jobs: builds base 261208-180126-e9d38d, c1 261208-180143-05319b (+tests), c2 261208-180314-0d16e1 (+tests);
+rows base/c1 logs 261208-180149-fba765, wiki 261208-180151-7dbc9d; rows c1/c2 logs 261208-180315-a260c0, wiki
+261208-180317-5b1814. Snapshot rows 261208-172943-7113ff, 261208-172946-d5ee2d (Open 1) still pending.
 
 ## Next
 
-1. Lead: widen the file set to src/engine/strata/document.{cc,h}, src/engine/document.{cc,h},
-   src/database/handler.cc, src/server/search_views.cc (A2 fixes 1-4, 6); Kronuz/msgpack is a library change
-   (fixes 3, 5) if wanted.
-2. Lead: the quest's Outcome cites X at 79.9 MB; the measured bar is 126-144 MiB (see doc). Restate if needed.
-3. Undisturbed near-peak snapshot rows 261208-172943-7113ff (C-logs), 261208-172946-d5ee2d (C-wiki), queued
-   behind other quests' exclusive holds: fold their composition into the doc's "Open 1" when they finish.
+1. Read the rows; record each change in docs/perf/memory-floor.md (footprint and docs/s per corpus, spread,
+   losses as losses). A loser is reverted; stop at the third loser in a row.
+2. If c1 loses on C-wiki (2x growth past 256 terms holds more than the old 192->384), try sizing by the
+   document's need (a seal call after the prepare is a handler.cc change: next round).
+3. Evidence round: State ready for review, then `--fails-without --for A2` at the two mutants
+   (build.sh - memory_floor), `campaign verify memory-floor --for A2`.
+4. Fold the two snapshot rows into Open 1 when they finish.
 
 ## Blocked on
 
