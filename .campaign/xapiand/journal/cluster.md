@@ -44,6 +44,20 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
     with Retry-After, or a redirect to this node) and changes nothing. Its only effect is availability in that race:
     no id, document or state differs, so no value check can fail; killing it needs a fault seam that finishes an
     election inside `read_applied`, which no test host has.
+- Lead's row (Detent's review, quest Xapiand:8e8327d35), read, not built: the catalog's commit chore is NOT routed by
+  round 70's GroupChores. `h.commit` (pool.cc:835) -> `commit_blocking` (shard.cc:533) -> `do_commit` (shard.cc:689)
+  -> `eng.commit` with the group open; GroupChores (shard.cc:499) only moves where the engine's chores run. The
+  request path already orders it (`commit`, shard.cc:618: `group_ ? commit_group() : do_commit()`). Two findings
+  that make it more than a one-line route: (1) `test_the_catalogs_commit_keeps_a_freed_volume_owed`
+  (test_pool.cc:3087) asserts the bare engine commit as the design (x-pool D7: the catalog's commit unlinks no freed
+  volume, the next request's checkpoint does); routing through `commit_group` flips it. (2) A SIGKILL test cannot
+  fail without the fix: the page cache keeps an unflushed journal row; the crash test needs a power-loss cut (faultlab's
+  sync fault, as `test_the_id_counter_persists_replays_and_advances`, or harness/power_loss_check.sh). Plan, next
+  contributor: route `commit_blocking` through `commit_group` when `group_` is open (under its try-locked turn,
+  sync_wait on the worker as now); rewrite test 3087 to assert the chore's checkpoint unlinks the volume; the crash
+  test: LOGGED group, writes, `commit_blocking`, then a faultlab cut dropping unsynced journal bytes, reopen: every
+  acknowledged document reads back and the open is not refused; it must fail at the bare commit. Not folded into
+  this round's chain: I stopped at my context budget (see State).
 - Iteration ~/.scratch/xapiand/cluster-r73/iter.sh (cluster_search_*, fanout x2, multishard, checklist 3), slot
   xapiand-cluster-r72: job 261208-231020-7cb84c at Xapiand:2bbd20a5d.
 
