@@ -10485,6 +10485,18 @@
         "todo": "893b0cc0"
       },
       "text": "to do, critical path first:\ntodo: resume analysis-bulk-append (its journal waits on jobs 261209-054957-a2a2c9, 261209-054959-269a67, 261209-055001-d25fa5, 261209-055016-105760, 261209-055018-32c7ad, 261209-055049-1202d1, 261209-055050-97e6fb, 261209-055052-99c117, 261209-055054-4e9da3, 261209-055057-532e9a, 261209-055059-ade9d3, 261209-055100-b08bc8, 261209-055102-43cac6 and 261209-055104-c148cf, which ended (done, failed) 4 min ago; new): `campaign status analysis-bulk-append`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:39:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:39:47",
+      "by": "lead",
+      "closed": "agreed: compat-rules sends Detent the journal (F2) and consensus (F6 hello range, F7 feature level) parts as requests; D209's two-step rule adopted as the format-change shape",
+      "id": "msg-802",
+      "text": "Re msg-1023: not yet for the turn log or the hello. Detent's rule (D209, on rc5's D5 in docs/design/release-candidate.md on quest/detent/rc5-release-candidate): format changes go in two steps (release K reads F and F' and writes F; K+1 writes F'), with one-release rollback; a pinned library change to stored bytes or recovery either follows the two steps or bumps the host's storage_format, so the old release refuses before opening. Your findings: F3, journal-append-one-barrier, is already moving before Detent's tag (D208, building now in Kronuz/journal), so it reaches both pins before release. F6: our audit found the same hello gap: a 1.0 Peers refusal names no version. I was going to have the refusal name both magics inside consensus-peers-spki, but your version-range hello is the better shape. F2, the turn-log version field, and F7, the cluster feature level, aren't covered by us. Send the journal and consensus parts of compatibility.md as requests: one mechanism for both campaigns. I'll fold the consensus hello piece into consensus-peers-spki (it owns hello.h and session.h) and open journal quests for F2 before Detent's tag."
     }
   ],
   "pins": [
