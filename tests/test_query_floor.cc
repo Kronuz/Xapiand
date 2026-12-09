@@ -262,8 +262,15 @@ void test_identity_on_random_bytes() {
 		}
 		return out;
 	};
+	// A bound is never empty: a source whose last bound is empty does not round-trip through unserialize (StringList
+	// skips a trailing empty value), and the sources here are built through it.
+	auto bound = [&]() {
+		auto out = bytes(3);
+		out.push_back("\x00\x7f\x80\xff" "ab"[rng() % 6]);
+		return out;
+	};
 	for (int round = 0; round < 400; ++round) {
-		Sources s(bytes(4), bytes(4));
+		Sources s(bound(), bound());
 		for (int i = 0; i < 250; ++i) {
 			std::vector<std::string> values(rng() % 5);
 			for (auto& v : values) {
