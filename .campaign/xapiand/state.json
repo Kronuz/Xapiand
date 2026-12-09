@@ -26053,6 +26053,7 @@
       "files": [
         "src/database/schema.*",
         "src/database/schema/**",
+        "src/multivalue/generate_terms.*",
         "tests/test_indexing_restructure*",
         "docs/design/indexing-pipeline.md",
         "docs/perf/indexing-restructure.md",
@@ -26087,7 +26088,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-09T04:34:44",
+      "updated": "2026-12-09T04:47:49",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
