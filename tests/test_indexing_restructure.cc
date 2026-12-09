@@ -41,6 +41,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,7 +59,19 @@
 
 namespace {
 
-const std::filesystem::path tests_dir = std::filesystem::path(__FILE__).parent_path();
+// The edge fixture and the golden digests, as raw strings: included, so no path to them is needed at run time.
+constexpr std::string_view edges_ndjson =
+#include "test_indexing_restructure_edges.inc"
+;
+constexpr std::string_view golden_edges =
+#include "test_indexing_restructure_edges.golden.inc"
+;
+constexpr std::string_view golden_logs =
+#include "test_indexing_restructure_logs.golden.inc"
+;
+constexpr std::string_view golden_wiki =
+#include "test_indexing_restructure_wiki.golden.inc"
+;
 
 // FNV-1a, 64 bits: a stable digest across platforms and runs.
 struct Fnv {
@@ -236,14 +249,15 @@ MsgPack parse_json(std::string_view line) {
 // each line names its id.
 struct Corpus {
 	std::string name;
-	std::string path;
+	std::string path;            // its NDJSON file, or empty for `text`
+	std::string_view text;
 	MsgPack schema;
 	bool has_schema = true;
 	std::string id_field;   // the line's key whose string is `_id` (C-wiki); empty: a UUID per line (C-logs)
 };
 
 Corpus logs_corpus(std::string path) {
-	return Corpus{"logs", std::move(path), MsgPack({
+	return Corpus{"logs", std::move(path), {}, MsgPack({
 		{"@timestamp", MsgPack({{"_type", "date"}})},
 		{"clientip", MsgPack({{"_type", "keyword"}})},
 		{"request", MsgPack({{"_type", "text"}})},
@@ -255,7 +269,7 @@ Corpus logs_corpus(std::string path) {
 }
 
 Corpus wiki_corpus(std::string path) {
-	return Corpus{"wiki", std::move(path), MsgPack({
+	return Corpus{"wiki", std::move(path), {}, MsgPack({
 		{"text", MsgPack({{"_type", "text"}})},
 		{"sort_field", MsgPack({{"_type", "integer"}})},
 		{"id", MsgPack({{"_type", "keyword"}, {"_index", "none"}})},
@@ -265,7 +279,17 @@ Corpus wiki_corpus(std::string path) {
 // The documents of a corpus, each with its `_id` set last as the harness's bulk sets it.
 std::vector<MsgPack> load_documents(const Corpus& corpus, Fnv& input) {
 	std::vector<MsgPack> docs;
-	std::ifstream in(corpus.path);
+	std::ifstream file;
+	std::istringstream text{std::string(corpus.text)};
+	if (!corpus.path.empty()) {
+		file.open(corpus.path);
+		if (!file) {
+			std::fprintf(stderr, "  FAIL: cannot read %s\n", corpus.path.c_str());
+			++testh::failures;
+			return docs;
+		}
+	}
+	std::istream& in = corpus.path.empty() ? static_cast<std::istream&>(text) : file;
 	std::string line;
 	std::size_t n = 0;
 	while (std::getline(in, line)) {
@@ -297,13 +321,13 @@ struct Golden {
 	std::vector<std::string> lines;
 };
 
-std::filesystem::path golden_path(const std::string& name) {
-	return tests_dir / ("test_indexing_restructure_" + name + ".golden");
+std::string golden_name(const std::string& name) {
+	return "test_indexing_restructure_" + name + ".golden.inc";
 }
 
 Golden read_golden(const std::string& name) {
 	Golden g;
-	std::ifstream in(golden_path(name));
+	std::istringstream in{std::string(name == "edges" ? golden_edges : name == "logs" ? golden_logs : golden_wiki)};
 	std::string line;
 	while (std::getline(in, line)) {
 		if (line.rfind("# input ", 0) == 0) {
@@ -324,6 +348,7 @@ Golden read_golden(const std::string& name) {
 void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	Fnv input;
 	auto docs = load_documents(corpus, input);
+	REQUIRE(!docs.empty());
 	Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
 	std::vector<std::string> lines;
 	Fnv all, terms, data;
@@ -356,12 +381,13 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 
 	if (getenv_str("XAPIAND_IR_RECORD") == "1") {
 		const auto out_dir = getenv_str("XAPIAND_IR_OUT");
-		const auto path = out_dir.empty() ? golden_path(corpus.name) : std::filesystem::path(out_dir) / golden_path(corpus.name).filename();
+		const auto path = std::filesystem::path(out_dir.empty() ? "." : out_dir) / golden_name(corpus.name);
 		std::ofstream out(path);
-		out << "# " << corpus.name << ": digests of each " << (chunk == 1 ? "document" : std::to_string(chunk) + " documents")
+		out << "R\"GOLDEN(\n# " << corpus.name << ": digests of each " << (chunk == 1 ? "document" : std::to_string(chunk) + " documents")
 		    << " (end, all, terms, stored record), from tests/test_indexing_restructure.cc\n";
 		out << "# input " << hex(input.h) << " docs " << docs.size() << "\n";
 		for (const auto& l : lines) { out << l << "\n"; }
+		out << ")GOLDEN\"\n";
 		std::printf("%s: recorded %s\n", corpus.name.c_str(), path.c_str());
 		return;
 	}
@@ -406,7 +432,7 @@ void test_edges() {
 	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
 		return;
 	}
-	Corpus edges{"edges", (tests_dir / "test_indexing_restructure_edges.ndjson").string(), MsgPack(), false, ""};
+	Corpus edges{"edges", "", edges_ndjson, MsgPack(), false, ""};
 	run_corpus(edges, 1);
 }
 

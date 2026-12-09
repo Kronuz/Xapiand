@@ -1,3 +1,4 @@
+R"NDJSON(
 {"_id": 1, "name": "Alice Smith", "age": 30, "tags": ["a", "b"], "nested": {"x": 1, "y": "two words"}}
 {"_id": 2, "name": "Bob", "age": null, "tags": [], "nested": {"x": 2}}
 {"_id": 3, "name": "Carol", "age": 41, "tags": ["c"], "nested": {"x": 3, "y": "three"}}
@@ -28,3 +29,4 @@
 {"_id": 28, "kw2": {"_type": "array/keyword", "_value": ["p", "q"]}}
 {"_id": 29, "body": ["array", "of text", "values"]}
 {"_id": 30, "obj_with_value": {"_value": {"inner": 1}}}
+)NDJSON"
