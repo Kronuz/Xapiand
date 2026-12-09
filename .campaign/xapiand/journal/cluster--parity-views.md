@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: ready for review
+State: waiting on jobs 261209-034904-5e432d 261209-034905-e7d50e 261209-034906-17f976 261209-034907-5d8f08 261209-034909-098cc2 261209-034910-f9ead7 261209-034911-aa78b0 261209-034912-c982ab 261209-034914-b366ca 261209-034915-ab2a63 261209-034916-064bcb 261209-034917-46b315 261209-034919-73b961 261209-034920-1c39cc (the evidence round at Xapiand:58e6481fc)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -212,9 +212,9 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
 
 ## Next
 
-1. Evidence round at this commit (the State's): iter9.sh `--for A1,A2,A3,A5`, and each mutant below
-   `--fails-without` through ~/.scratch/xapiand/cluster-pv/mrun.sh CASE, all in slot xapiand-cluster-pv with --build.
-2. Cite the ids in Evidence, set State "waiting on jobs", then "ready to merge" once they pass.
+1. Evidence round queued at Xapiand:58e6481fc (State's ids; mutants at refs mutant/xapiand/cluster-pv-*, cases through
+   ~/.scratch/xapiand/cluster-pv/mrun.sh). Read each: the suite job passes, each mutant prints a FAIL line.
+2. Then State "ready to merge". A mutant that passes: its test misses the defect; strengthen the test, one round.
 3. Mutants (~/.scratch/xapiand/cluster-pv/mutant.sh REPO BASE REF FILE SED MSG, refs mutant/xapiand/cluster-pv-*), sed -E
    on the evidence head, each must print a FAIL line:
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
@@ -259,7 +259,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261209-034904-5e432d (suite at Xapiand:58e6481fc); fails-without: F1 261209-034905-e7d50e, F2 261209-034906-17f976, F2f 261209-034907-5d8f08, F2l 261209-034909-098cc2, F2r 261209-034910-f9ead7, F3 261209-034911-aa78b0, F5 261209-034912-c982ab, F6 261209-034914-b366ca, FS 261209-034919-73b961, FL 261209-034920-1c39cc |
+| A2 | 261209-034904-5e432d; fails-without RB 261209-034916-064bcb |
+| A3 | 261209-034904-5e432d; fails-without S8 261209-034915-ab2a63 |
+| A5 | 261209-034904-5e432d; fails-without RBs 261209-034917-46b315 |
 
 Probes (no criterion): iteration 6 261209-031546-c57d73 (failed: route bounds, pool F6 test keys, foreign race; read in
 round 4); iteration 7 261209-032303-38dbb9 (failed: foreign race before its fix, F6 test's second case; read in round 4); iteration 8
