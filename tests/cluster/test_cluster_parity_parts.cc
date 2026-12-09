@@ -23,7 +23,7 @@
 // What a node serves for a stale map (src/cluster/search_host.cc, PoolShards; src/server/search_views.cc,
 // relayed_shard): a search part's ask names a group and incarnation, and a node whose replica at that path is gone
 // (deleted), of another incarnation, or of another group (deleted and created again) answers that it does not hold it,
-// never another copy; a relayed request naming a group its record lacks is refused, and creates nothing.
+// never another copy; a relayed request naming a group its record lacks is refused, and creates or writes nothing.
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -230,11 +230,56 @@ void stale_relays_create_nothing() {
 	}
 }
 
+// A relay naming a group the serving node's record lacks, at an index this node holds (deleted and created again, the
+// relay naming the deleted group): refused 503, nothing written, deleted or set. The document views take shard 0 of a
+// one-shard index, and the metadata views the index shard, without asking the relay's group, so this refusal is the one
+// before anything opens (resolve_index_endpoints). A closed cluster of one's views read no record (Server::shards
+// answers none), so the group misses the record here as a stale map's does at an open node.
+void stale_relays_write_nothing() {
+	REQUIRE(call("PUT", "/ps/1?commit", R"({"x": 1})") / 100 == 2);
+	const auto deleted = marker_of("ps");
+	REQUIRE(deleted.has_value());
+	REQUIRE(call("DELETE", "/ps/") / 100 == 2);
+	REQUIRE(call("PUT", "/ps/2?commit", R"({"x": 2})") / 100 == 2);
+	const auto current = marker_of("ps");
+	REQUIRE(current.has_value());
+	CHECK_NE(current->group, deleted->group);
+
+	cluster::rpc::Relayed relay;
+	relay.content_type = "application/json";
+	relay.group = deleted->group;
+	relay.incarnation = deleted->incarnation;
+	const struct {
+		const char* verb;
+		const char* path;
+		const char* body;
+	} writes[] = {
+		{"PUT", "/ps/3", R"({"x": 3})"},   // a document's write
+		{"DELETE", "/ps/2", ""},           // a document's delete
+		{"PUT", "/ps/:stale", R"("v")"},   // a metadata write
+	};
+	for (const auto& w : writes) {
+		relay.verb = w.verb;
+		relay.path = w.path;
+		relay.query = "commit";
+		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, w.body));
+		CHECK_FALSE(served.failure.has_value());
+		if (served.answer.status != 503) {
+			std::fprintf(stderr, "  %s %s relayed to a deleted group answered %d\n", w.verb, w.path, served.answer.status);
+		}
+		CHECK_EQ(served.answer.status, 503);
+	}
+	CHECK_EQ(call("GET", "/ps/3"), 404);         // not written
+	CHECK_EQ(call("GET", "/ps/2"), 200);         // not deleted
+	CHECK_EQ(call("GET", "/ps/:stale"), 404);    // not set
+}
+
 void test_a_stale_ask_or_relay_is_refused() {
 	RunningNode node("parity_parts_data");
 	REQUIRE(node.ready());
 	stale_asks_answer_does_not_hold();
 	stale_relays_create_nothing();
+	stale_relays_write_nothing();
 }
 
 }  // namespace

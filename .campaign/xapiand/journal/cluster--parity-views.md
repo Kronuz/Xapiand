@@ -1,6 +1,6 @@
 # cluster--parity-views: journal
 
-State: waiting on jobs 261209-034904-5e432d 261209-034905-e7d50e 261209-034906-17f976 261209-034907-5d8f08 261209-034909-098cc2 261209-034910-f9ead7 261209-034911-aa78b0 261209-034912-c982ab 261209-034914-b366ca 261209-034915-ab2a63 261209-034916-064bcb 261209-034917-46b315 261209-034919-73b961 261209-034920-1c39cc (the evidence round at Xapiand:58e6481fc)
+State: working: the two surviving mutants (F2l, F2r), a test each (round 5)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -210,6 +210,24 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
      `.xapiand/indexes` (node-local); search_views and handler.cc:1148 pass creates. Lead ruled option (a)
      (schemas_lru.* joined the set): save_shared resolves with creates=true; round 3's found fix stays.
 
+Round 5 (2026-12-09, contributor parity-views, fifth session): the evidence round at Xapiand:58e6481fc passed
+(suite 261209-034904-5e432d; 11 of 13 mutants FAIL) but F2l (261209-034909-098cc2) and F2r (261209-034910-f9ead7)
+survived. Both fixes are reachable, so each gets a test (option (a)), not a removal:
+- F2l: the parity delete passes at the mutant because its re-create at node1 does not meet a stale `placed_` there
+  (node1 coordinated, or did not lead the root, in that run). New unit test tests/cluster/test_cluster_parity_placement.cc
+  (`cluster_parity_placement`): a lone root voter's records, a ShardMap at its leader places `d` (record present, so
+  placed), the record is dropped as another node's coordinator does (RootRecords::drop_index, the placement RPC's
+  drop: this map hears nothing), and a second place must record `d` again with new groups (unfounded: no replica
+  answers founds here). At the mutant the second place answers `placed` from `placed_` and no record exists.
+- F2r: cluster_parity_parts's stale relay names an index with no record, so at the mutant F2f still refuses it (the
+  `.__N` open founds nothing, 503). The guard (search_views.cc resolve_index_endpoints, `(void)relayed_shard`) is
+  the only check for the views that never ask the relay's group: document_shard returns 0 for a one-shard index and
+  the id's shard for an id (search_views.cc document_shard), and the metadata and database views route by
+  `index_shard`. New case `stale_relays_write_nothing`: `ps` created, deleted, created again; relays naming the deleted
+  group (PUT /ps/3, DELETE /ps/2, PUT /ps/:stale) answer 503 and nothing is written, deleted or set (GET 404, 200,
+  404). At the mutant each is served on the current index.
+- Iteration probe: ~/.scratch/xapiand/cluster-pv/probe_f2.sh (both tests at the head, then each mutant in place).
+
 ## Next
 
 1. Evidence round queued at Xapiand:58e6481fc (State's ids; mutants at refs mutant/xapiand/cluster-pv-*, cases through
@@ -220,8 +238,8 @@ Round 4 (2026-12-09, contributor parity-views, fourth session):
    F1 src/database/handler.cc `/^DatabaseHandler::get_term_statistics/,/^}/s/fan_out_server\(endpoints\)\)/static_cast<cluster::Server*>(nullptr))/` -> parity views
    F2 src/database/index_delete.cc `s/found = co_await drop_elsewhere\(intent.path\);/found = false;/` -> parity delete
    F2f src/database/pool.cc `s/if \(placed && \(sharded/if (false \&\& (sharded/` -> xapiand_test_pool test_an_open_founds_only_what_the_record_names
-   F2l src/cluster/shard_map.cc `s/if \(!leads\(\) && placed_.contains\(index\)\) \{/if (placed_.contains(index)) {/` -> parity delete (d52 at node1)
-   F2r src/server/search_views.cc `s/\(void\)relayed_shard\(request, \*recorded\);/;/` -> cluster_parity_parts
+   F2l src/cluster/shard_map.cc `s/if \(!leads\(\) && placed_.contains\(index\)\) \{/if (placed_.contains(index)) {/` -> cluster_parity_placement (round 5; was parity delete)
+   F2r src/server/search_views.cc `s/\(void\)relayed_shard\(request, \*recorded\);/;/` -> cluster_parity_parts (stale_relays_write_nothing, round 5)
    F3 src/server/search_views.cc `s/if \(!shard \|\| hreq == nullptr \|\| relayed\(\*hreq\)\) \{/if (!shard || hreq == nullptr || relayed(*hreq) || hreq->body_stream != nullptr) {/` -> parity blob
    F5 src/server/search_views.cc `/^write_metadata_view\(Request/,/^}/s/DB_OPEN \| DB_WRITABLE \| /DB_OPEN | /` -> parity views
    F6 src/database/shard.cc `s/group_->group.applied\(\) <= group_->checkpointed.load\(std::memory_order_acquire\)/false/` -> xapiand_test_pool test_a_groups_merge_output

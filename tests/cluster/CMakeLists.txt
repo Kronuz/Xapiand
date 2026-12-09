@@ -91,6 +91,14 @@ foreach(c place join leave restart install drop read patterns attributes changes
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# The create's coordinator at the root's leader after a delete it did not coordinate (src/cluster/shard_map.cc, place).
+add_executable(xapiand_cluster_test_parity_placement test_cluster_parity_placement.cc)
+target_include_directories(xapiand_cluster_test_parity_placement PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_parity_placement PRIVATE xapiand_cluster_server xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_parity_placement)
+add_test(NAME cluster_parity_placement COMMAND xapiand_cluster_test_parity_placement)
+set_tests_properties(cluster_parity_placement PROPERTIES TIMEOUT 120)
+
 # The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND)
@@ -164,7 +172,7 @@ set_tests_properties(cluster_parity_parts PROPERTIES TIMEOUT 120)
 
 # Under TSan, calls libcrypto makes into intercepted functions are not reported (B9): its lock-free
 # state is invisible to TSan. Our code, OpenSSL's callbacks into it included, still reports.
-foreach(t rpc rpc_methods route membership node server shard_map search parity_parts)
+foreach(t rpc rpc_methods route membership node server shard_map search parity_parts parity_placement)
 	target_sources(xapiand_cluster_test_${t} PRIVATE tsan_suppressions.cc)
 endforeach()
 
