@@ -14,11 +14,13 @@ Phase 1 (S2 in schema files). Design re-check folded in: R2, R3 text fixes and R
 
 ## Next
 
-1. Identity harness (tests/test_indexing_restructure.cc, .sh, _edges.ndjson at Xapiand:6d4c2c989): job
-   261209-051231-bdc732 records the golden digests at the base twice; commit them as
-   tests/test_indexing_restructure_{edges,logs,wiki}.golden.
-2. `IndexPlan`/`IndexScratch`, then S2's steps 1-7, each green on the identity test with a mutant, measured
-   under `strict` (CPU-s/1k, A/A beside A/B) in docs/perf/indexing-restructure.md.
+1. Job 261209-052138-049332 (at Xapiand:6b89126fb, base src): records the edges' golden (commit it as
+   tests/test_indexing_restructure_edges.golden.inc) and keeps the bench A binary in
+   .scratch/xapiand/indexing-restructure/bin/base.
+2. S2 step 1 (written, uncommitted until the golden lands): `IndexPlan` (src/database/schema/plan.*), the plan
+   walk for root scalar fields, `_id` and `_version`; `index_item` takes its specification; `stored_value`
+   shared with `store_item`. Then its identity job, its mutant, and the strict A/B bench.
+3. Steps 1b (packed stored bytes, flat values, root spec in the plan), 2-7.
 
 ## Blocked on
 
@@ -39,6 +41,10 @@ Jobs examined: 261209-044306-ed4241 (mine, passed: allocation sites, C-logs 465/
 the profile's 466 and 505). speed-floor's engine-alone job 261208-182859-7ff98d failed to build (prospect_engine.cc
 against completion's new `PosixIO` constructor), so the profile's engine-alone row is still missing; the design
 does not depend on it.
+
+Pending or done for phase 1: 261209-051231-bdc732 (done: C-logs and C-wiki goldens at the base, two runs equal;
+its edges ran over zero documents, fixed by embedding the fixture), 261209-052138-049332 (base record and bench A
+binary, at Xapiand:6b89126fb).
 
 ## Result
 
