@@ -1,9 +1,47 @@
 # cluster: journal
 
-State: ready for review: round 76 final chain at Xapiand:5245b707c (code 7b3ccdd1b, Doing 76), waiting on jobs 261209-051655-ee44f5 261209-051712-443d9a 261209-051714-e1eb29 261209-051717-88e3a4 261209-051719-be6ddb 261209-051722-7f6199 261209-051724-8816e8 261209-051726-afcda8 261209-051728-00d542 261209-051729-216621 261209-051731-dfdff4 261209-051733-000d1b 261209-051735-558e79 261209-051737-cf4fd5 261209-051738-18a4c8 261209-051740-40cffb 261209-051741-a750b7 261209-051751-b60ed5 261209-051753-848a7f 261209-051755-f078a5 261209-051756-5947a0 261209-051759-34cb61 261209-051800-001e78.
+State: ready for review: round 77 at Xapiand:b6ca98c2d (the re-admission fix and async_check rows, Doing 77); its chain is queued next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-09 (77, contributor 77: the replay's 33 of 40, async_check).
+- Round 76's chain at Xapiand:5245b707c (code 7b3ccdd1b): passed build 261209-051655-ee44f5, multishard
+  261209-051714-e1eb29, schema rows 261209-051717-88e3a4, fan-out 261209-051722-7f6199, rpc 261209-051726-afcda8,
+  m9 261209-051737-cf4fd5, ready_term 261209-051738-18a4c8, commit row 261209-051740-40cffb, no-walk
+  261209-051800-001e78; the three fails-without exited 8 as required (rf-unclamped 261209-051753-848a7f,
+  s7-serves-saved 261209-051755-f078a5, ready-point-once 261209-051756-5947a0). Failed: routing 261209-051712-443d9a
+  and S7 261209-051735-558e79 (async_check, below), the cluster gate 261209-051759-34cb61 (replay, below). Still
+  queued at the old code, replaced by this round's reruns: be6ddb, 8816e8, 00d542, 216621, dfdff4, 000d1b, a750b7,
+  b60ed5.
+- Gate replay root cause (run dir ~/.scratch/campaign/jobs/slots/xapiand-cluster/build/cluster/run-10797): the
+  index cluster_replay has 5 shards at one copy, node1 holding .__3, node2 .__1/.__4, node3 .__2/.__5; node2 counted
+  33 = 40 less .__3's documents, which are on disk at node1 (node1 and node3 count 40). node1 died as the root leader
+  in [failover]: node2's keepalive missed and its transport link ended, so node2's `LeaderHints` marked node1 gone.
+  After node1's restart, node3 led the root (its liveness table moved node1 up, so node3 heard it), but node2 neither
+  led the root nor routed a write to node1: nothing at node2 cleared the mark. Since parity-views' F4 fix the shard
+  map's `up` is `hints_.reachable`, and `slots_of` fails a slot whose every replica is down without asking it ("node
+  down"), so node2's searches skipped .__3 for good. node2's log shows no node1 transition at all; node3's shows
+  node1 down -> up at each re-admission (05:37:06, 05:37:09).
+- Fix (Xapiand:b6ca98c2d): `Membership::on_readmitted`, fired when an applied directory names another admitted boot
+  of a member (the root leader admitted its new process); `Node` wires it to `hints_.heard`. routed-write.md's
+  Reachability table has the row; distributed-search.md "Failures" names it.
+- Class (a sticky unreachable mark that only contact clears, read by a consumer that skips the node without
+  contacting it), every consumer checked: (1) `cluster::search`'s slots (`slots_of`, F4): fixed, row
+  cluster_process_restarted's counts at each node; (2) `index_delete`'s drop_elsewhere (`Server::up` -> "it is down",
+  refuses the delete): fixed by the same event, row: the same test's DELETE at the bystander and no shard left;
+  (3) `route_write`'s `first_target` falls back to the preferred leader when no replica is pickable, so it contacts
+  the node and hears it (no skip for good); `untried` skips only after a first target; (4) `replica_order` only
+  orders. Residual, stated in routed-write.md: a Control link that ends while the node runs on (no restart) still
+  clears only by an answer from it.
+- Test: tests/cluster/test_cluster_process.py `restarted` (cluster_process_restarted): 3 nodes, a 5-shard index at
+  one copy, 40 documents; the root leader (holding shards) killed -9, the survivors elect, it restarts and is
+  admitted again; each node counts 40 (the bystander is the one that fails without the fix) and a DELETE at the
+  bystander drops every shard. Mutant `readmitted-unheard` (harness/cluster/replica_list_mutants.sh) drops the
+  wiring line and runs it.
+- async_check: StreamedBody's three lock sections are `queued(mutex_)` with their own row (3); its two
+  `weak.lock()` calls in serve_forward_write's streamed callbacks a row (2, std::weak_ptr, no lock); handler.cc's
+  lock_shard count 26 -> 25 (the job's "shrunk" line). Local run `harness/async_check.sh`: unclassified 0, exit 0.
 
 2026-12-09 (76, contributor 76: the final evidence chain).
 - msg-16 (lead, the replicas clamp): (75) is ruled (a) by the lead; the clamp is built at Xapiand:5cf8889c2 (Doing 75):
