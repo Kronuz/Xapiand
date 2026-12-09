@@ -26036,6 +26036,39 @@
       "title": "strata's basic_index: mechanisms with their own state become member classes (index-restructure's step 2)",
       "updated": "2026-11-24T02:59:59"
     },
+    "indexing-restructure": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/schema.*",
+        "src/database/schema/**",
+        "tests/test_indexing_restructure*",
+        "docs/design/indexing-pipeline.md",
+        "docs/perf/indexing-restructure.md",
+        "docs/mechanisms/indexing-pipeline.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Indexing is our specialty: restructure the per-document pipeline",
+      "updated": "2026-12-09T04:34:19"
+    },
     "install-own-files": {
       "accepted": {},
       "after": [],
