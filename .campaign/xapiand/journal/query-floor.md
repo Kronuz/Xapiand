@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: ready for review
+State: waiting on jobs 261208-190748-0a3188 261208-190800-b62a87
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,22 +38,17 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. When 94a771 passes: identity at change 1 holds. If it fails, read its `--output-on-failure` lines ("mismatch on
-   value <hex>"): a real mismatch blocks A2.
-2. Read the profile from 77a703 (`$Q/profile/logs/S/r92.sample.txt`, under
-   `prospect::exhaustive_search::scan`): the share in `MultipleValueRange::accept` against
-   `values_plugin::column::cursor::advance` / `packed_values::at`, scoring (`conjunction_scorer::score`, A1's), and
-   the scan itself. If accept is small, A2 has reached its file set's floor. Stop and report: what is left is outside
-   src/multivalue/range.* (the column reads in prospect; the source leading the conjunction because its cost, the
-   column's document count, is at least the term cover's; the counts' scoring, A1, search.cc after cluster). If
-   accept is still large, one more experiment within range.*, rounds e3 against e1 the same way.
-3. Close A2: commit State "ready for review" at the head, then:
-   - mutant `--fails-without --for A2` at Xapiand:e29dcf133 (local branch `query-floor-mutant-lt`, the head's
-     range.cc with `start <= value` turned to `start < value`; rebuild it on the head if the head's range.cc
-     changes). The command is in this commit's history: `--fresh --build "cmake ... -B $Q/build-test-<c9> ... &&
-     ninja ... xapiand_test_query_floor"`, then `ctest ... -R '^test_query_floor$'`.
-   - the identity job `--for A2` the same way, at the head.
-4. A4's final table is one `exclusive` run at the end of the quest, not this step.
+1. A2's evidence: the identity job 261208-190748-0a3188 (`--for A2`, at Xapiand:2e9c1bb5b, fresh, Debug) must
+   pass. The mutant 261208-190800-b62a87 (`--for A2 --fails-without`, at Xapiand:e29dcf133, local branch
+   `query-floor-mutant-lt`, the head's range.cc with `start <= value` turned to `start < value`) must fail with
+   "mismatch on value" lines. If the mutant job is skipped because the identity job failed, read 0a3188's
+   `--output-on-failure` output first. 261208-190751-ee7890 was cancelled: it would have shared `$Q/deps` with
+   0a3188 at the same time.
+2. A2 is done after that. A1 (counts compute no scores, search.cc) waits for cluster to land and the lead to widen
+   the file set; A3 and A4 are the lead's to schedule. A4's final table is one `exclusive` run.
+3. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor holds the build directories
+   (`build`, `build-test*`, `deps`), binaries, data, `round.sh`, `profile.sh` and `compare.py`. Keep them until the
+   quest lands; then remove them.
 
 ## Blocked on
 
@@ -63,7 +58,7 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending: identity 261208-182653-94a771 (probe, change 1 + test fix); `--for A2` jobs after State ready for review (Next 3) |
+| A2 | identity 261208-190748-0a3188 (pending); fails-without at mutant e29dcf133: 261208-190800-b62a87 (pending); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
 
 ## Result
 
