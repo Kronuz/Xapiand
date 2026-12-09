@@ -38,6 +38,7 @@
 #include "completion/asio_completion.h"   // for kronuz::journal::AsioCompletionDriver
 #include "completion/native_completion.h" // for kronuz::journal::NativeCompletionQueue
 #include "completion/posix.h"             // for kronuz::journal::PosixIO
+#include "engine/sync.h"                  // for engine::BlockingAllowed
 #include "journal/host.h"                 // for kronuz::journal::Host
 #include "strata/group/group.hh"          // for strata::group::loop
 #include "thread.hh"                      // for set_thread_name
@@ -70,7 +71,9 @@ struct Groups::Loop {
 	std::map<GroupId, std::set<NodeId>> gates;
 };
 
-// A task scheduler driven by a thread of its own, named `name`, until it goes.
+// A task scheduler driven by a thread of its own, named `name`, until it goes. It is a device lane, as the work
+// pool's workers are: strata applies, syncs, checkpoints and installs its groups' indexes there, and an install's
+// abandon_merges waits there for the merges in flight (WorkGroup::wait), so its waits are no engine violation.
 struct Groups::Chore {
 	task::blocking_scheduler scheduler;
 	std::atomic<bool> quit{false};
@@ -80,6 +83,7 @@ struct Groups::Chore {
 	explicit Chore(std::string name)
 		: thread([this, name = std::move(name)] {
 			  set_thread_name(name);
+			  const engine::BlockingAllowed lane("a group's chore is a device lane");
 			  scheduler.drive([this] { return quit.load(); }, [] { return true; });
 		  }) {
 		std::promise<void> driving;

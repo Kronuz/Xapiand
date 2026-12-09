@@ -920,6 +920,31 @@ ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std
 }
 
 
+task::scheduler_ref
+ShardGroup::chore() const
+{
+	return groups->chore(marker.group);
+}
+
+
+namespace {
+
+task::task<bool>
+call(std::function<void()> fn)
+{
+	fn();
+	co_return true;
+}
+
+}  // namespace
+
+
+task::task<void>
+GroupChores::run(engine::ChoreClass, std::function<void()> fn)
+{
+	(void)co_await within(call(std::move(fn)));
+}
+
 void
 ShardGroup::stored()
 {

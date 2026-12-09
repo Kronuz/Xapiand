@@ -370,6 +370,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
 			group_->group.open_blocking();
+			group_chores_on();
 			group_->stored();
 			if (DatabasePool::create_step) {
 				DatabasePool::create_step("row", path);
@@ -462,6 +463,7 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 	} catch (...) {
 		// The damage, or a failed checkpoint: the refusal below is the open's answer.
 	}
+	group_chores_off();
 	group_.reset();
 	throw engine::Error(engine::errc::corrupt, "The index " + to_string() + " refuses to open: " + reason);
 }
@@ -477,8 +479,46 @@ ShardEndpoint::close_group()
 	}
 	auto& group = group_->group;
 	group_->closing();
+	struct Off {
+		ShardEndpoint& entry;
+		~Off() { entry.group_chores_off(); }
+	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
 	group.close_blocking();
 	database_pool.keep_closed(group.id(), group.closed_record());
+}
+
+
+engine::Chores&
+ShardEndpoint::index_chores() noexcept
+{
+	return group_chores_ ? static_cast<engine::Chores&>(*group_chores_) : *chores;
+}
+
+
+template <typename T>
+task::task<T>
+ShardEndpoint::outside_view(task::task<T> t)
+{
+	if (group_chores_) {
+		co_return co_await group_chores_->within(std::move(t));
+	}
+	co_return co_await std::move(t);
+}
+
+
+void
+ShardEndpoint::group_chores_on()
+{
+	group_chores_ = std::make_unique<GroupChores>(group_->chore());
+	engine_->use_chores(group_chores_.get());
+}
+
+
+void
+ShardEndpoint::group_chores_off() noexcept
+{
+	engine_->use_chores(chores.get());
+	group_chores_.reset();
 }
 
 
@@ -493,7 +533,7 @@ ShardEndpoint::InlineEngine::InlineEngine(ShardEndpoint& entry, const char* why)
 
 ShardEndpoint::InlineEngine::~InlineEngine()
 {
-	entry_.engine_->use_chores(entry_.chores.get());
+	entry_.engine_->use_chores(&entry_.index_chores());
 	engines_inline_.fetch_sub(1, std::memory_order_relaxed);
 }
 
@@ -645,7 +685,7 @@ ShardEndpoint::settle_merges(int flags)
 
 	auto turn_ = co_await take_turn(flags);
 	bool pending = false;
-	co_await chores->run(engine::ChoreClass::flush, [this, &pending] {
+	co_await index_chores().run(engine::ChoreClass::flush, [this, &pending] {
 		index_->check_in();   // publishes the merges that finished
 		if (index_->merge_output_unsynced()) {
 			index_->commit();   // nothing else is uncommitted: no revision (C25)
@@ -1186,7 +1226,7 @@ Shard::written_key(const std::string& term)
 {
 	co_await ready();
 	auto turn = co_await endpoint().take_turn(flags, cancel);
-	co_return co_await endpoint().engine().written_key(term);
+	co_return co_await endpoint().outside_view(endpoint().engine().written_key(term));
 }
 
 
@@ -1196,7 +1236,7 @@ Shard::written_load()
 	co_await ready();
 	auto turn = co_await endpoint().take_turn(flags, cancel);
 	auto& entry = endpoint();
-	co_return std::make_pair(co_await entry.engine().written_count(), entry.id_high_);
+	co_return std::make_pair(co_await entry.outside_view(entry.engine().written_count()), entry.id_high_);
 }
 
 
@@ -1209,7 +1249,7 @@ Shard::written_keys(const std::vector<std::string>& terms)
 	std::vector<engine::docid> dids;
 	dids.reserve(terms.size());
 	for (const auto& term : terms) {
-		dids.push_back(co_await eng.written_key(term));
+		dids.push_back(co_await endpoint().outside_view(eng.written_key(term)));
 	}
 	co_return dids;
 }

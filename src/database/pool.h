@@ -84,6 +84,7 @@ namespace cluster { class Groups; }
 struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
+class GroupChores;
 struct ShardGroupState;
 class ReplicaList;
 
@@ -194,7 +195,17 @@ class ShardEndpoint : public Endpoint
 	// Every write on the index takes this turn: a write's proposal and revision update, a refresh,
 	// a commit. A turn is held only under a pin, so with no pin it is free (the catalog's commit chore).
 	task::async_mutex turn;
-	std::unique_ptr<engine::Chores> chores;  // an IndexChores
+	std::unique_ptr<engine::Chores> chores;  // an IndexChores: the device chores while no group is open
+	// While the group is open, the engine's chores and the turn's reads outside a view run on the group's chore
+	// (journal-durability.md "Who writes the index"): a replica's apply runs there in no turn.
+	std::unique_ptr<GroupChores> group_chores_;
+	engine::Chores& index_chores() noexcept;
+	// Awaits `t`, a read of the index outside a view, where index_chores() run: on the group's chore, else here.
+	template <typename T>
+	task::task<T> outside_view(task::task<T> t);
+	// The open group's chores take the engine's (after its open), and hand them back (after its close).
+	void group_chores_on();
+	void group_chores_off() noexcept;
 
 	// The engine shard over the catalog's index and its views' handle, made by the open and never replaced: a
 	// fenced index is replaced by the catalog with a new entry (x-pool D2).

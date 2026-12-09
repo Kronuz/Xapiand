@@ -82,6 +82,7 @@
 #include "node.h"
 #include "reactor.h"
 #include "faultlab/faultfs.h"
+#include "strata/core/owner.hh"   // for strata::lease_scope, strata::detail::off_owner_changes
 #include "task.hh"
 #include "utype.hh"
 #include "work_pool.hh"
@@ -638,6 +639,110 @@ void test_a_lone_voter_reads_its_writes() {
 	}
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
+}
+
+// Holds the group's chore with the index's write lease, as a replica's apply does in no turn, until released.
+class HoldChore {
+public:
+	HoldChore(ShardGroup& group, prospect::index& index) {
+		task::spawn(group.chore(), hold(index, holding_, release_.get_future()));
+		holding_.get_future().wait();
+	}
+	~HoldChore() { release(); }
+	void release() {
+		if (!released_) {
+			released_ = true;
+			release_.set_value();
+		}
+	}
+
+private:
+	static task::task<void> hold(prospect::index& index, std::promise<void>& holding, std::future<void> released) {
+		const strata::lease_scope lease(index.lease());
+		holding.set_value();
+		released.wait();
+		co_return;
+	}
+	std::promise<void> holding_, release_;
+	bool released_ = false;
+};
+
+// Each use of a group's index outside a view (journal-durability.md "Who writes the index"): a replica's apply holds
+// the index's write lease on the group's chore in no turn, so each runs behind it on that chore, never beside it on
+// another thread ("a writer call while another thread holds the index's write lease", strata's owner.hh). The ops
+// run while a stand-in apply holds the chore: none may end before its release, none may break the lease, and each
+// answers as the index holds.
+void test_a_group_index_is_used_on_its_chore() {
+	Watchdog watchdog("the group's index is used on its chore");
+	const auto journal = fresh("journal_chore");
+	const auto path = fresh("group_chore");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		auto entry = pin(pool, path);
+		auto* group = A::group(entry.entry());
+		REQUIRE(group != nullptr);
+		Shard shard = use(entry, WRITE);
+		auto& breaks = strata::detail::off_owner_changes();
+		strata::detail::abort_on_owner_break().store(false);
+		int written = 0;
+		engine::docid last = 0;
+		const auto behind = [&](const char* what, const std::function<void()>& op) {
+			last = engine::sync_wait(shard.add_document(make("K" + std::to_string(++written), "v"))).did;   // leaves it dirty
+			const auto before = breaks.load();
+			HoldChore hold(*group, A::index(entry.entry()));
+			Running running(op);
+			std::this_thread::sleep_for(150ms);
+			const bool beside = running.done();
+			hold.release();
+			running.join();
+			std::fprintf(stderr, "  %s: %s, %llu lease breaks\n", what, beside ? "ran beside the apply" : "waited behind it",
+						 static_cast<unsigned long long>(breaks.load() - before));
+			CHECK_FALSE(beside);
+			CHECK_EQ(breaks.load(), before);
+			CHECK_FALSE(running.threw());
+		};
+		std::string data;
+		behind("a read's refresh", [&] { data = engine::sync_wait(shard.get_view(last))->data(); });
+		CHECK_EQ(data, "v");
+		engine::docid did = 0;
+		behind("written_key", [&] { did = engine::sync_wait(shard.written_key("K2")); });
+		CHECK_EQ(did, last);
+		std::pair<engine::doccount, std::uint64_t> load{};
+		behind("written_load", [&] { load = engine::sync_wait(shard.written_load()); });
+		CHECK_EQ(load.first, 3u);
+		behind("settle_merges", [&] { (void)engine::sync_wait(entry.entry().settle_merges(WRITE)); });
+		engine::CheckResult checked;
+		behind("the integrity check", [&] { checked = engine::sync_wait(shard.check()); });
+		CHECK_EQ(checked.errors, 0u);
+		strata::detail::abort_on_owner_break().store(true);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// A group's chore is a device lane: an install's abandon_merges joins the merges in flight there (WorkGroup::wait,
+// whose block guard is engine::check_may_block), as strata applies and syncs there; no violation is counted.
+void test_a_group_chore_may_wait_for_work() {
+	Watchdog watchdog("a group's chore may wait");
+	const auto journal = fresh("journal_lane");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		const auto before = engine::blocking_violations();
+		std::promise<void> waited;
+		task::spawn(journal_host.chore(1), [](WorkPool& work, std::promise<void>& done) -> task::task<void> {
+			WorkGroup merges(work);
+			merges.wait();
+			done.set_value();
+			co_return;
+		}(pool.work_pool(), waited));
+		waited.get_future().wait();
+		CHECK_EQ(engine::blocking_violations(), before);
+	}
+	std::filesystem::remove_all(journal);
 }
 
 // A refresh in flight leaves the shard dirty until its view is published, so a read that finds it clean (with no
@@ -3578,6 +3683,8 @@ int main(int argc, char** argv) {
 		{"test_an_index_without_its_journal_refuses_and_keeps_its_volumes", test_an_index_without_its_journal_refuses_and_keeps_its_volumes},
 		{"test_a_damaged_volume_refuses_its_index", test_a_damaged_volume_refuses_its_index},
 		{"test_another_spelling_of_the_journal_is_refused", test_another_spelling_of_the_journal_is_refused},
+		{"test_a_group_index_is_used_on_its_chore", test_a_group_index_is_used_on_its_chore},
+		{"test_a_group_chore_may_wait_for_work", test_a_group_chore_may_wait_for_work},
 		{"test_overlapping_checkpoints_cut_the_log_count_once", test_overlapping_checkpoints_cut_the_log_count_once},
 		{"test_only_a_passing_refusal_is_busy", test_only_a_passing_refusal_is_busy},
 		{"test_an_index_older_than_its_journal_refuses", test_an_index_older_than_its_journal_refuses},

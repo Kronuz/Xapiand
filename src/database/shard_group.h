@@ -27,10 +27,12 @@
 #include <cstddef>                 // for std::size_t
 #include <functional>              // for std::function
 #include <cstdint>                 // for std::uint64_t
+#include <exception>               // for std::exception_ptr, std::rethrow_exception
 #include <map>                     // for std::map
 #include <memory>                  // for std::unique_ptr
 #include <mutex>                   // for std::mutex
 #include <optional>                // for std::optional
+#include <stdexcept>               // for std::logic_error
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <thread>                  // for std::thread
@@ -39,6 +41,7 @@
 
 #include "completion/posix.h"      // for kronuz::journal::PosixIOOptions
 #include "database/command.h"      // for Command
+#include "engine/chores.h"         // for engine::Chores, engine::ChoreClass
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::errc
 #include "engine/shard.h"          // for engine::PreparedWrite
@@ -271,6 +274,44 @@ struct ShardGroup {
 	// Blocks the calling thread until the abort of each chunked command `ids` names is placed (D12, A9): the leader's
 	// ready point ends what its term's earlier proposers left open, so their files are freed.
 	void abort_open(const std::vector<std::uint64_t>& ids);
+
+	// The group's chore: the one thread that applies, installs and checkpoints the index.
+	task::scheduler_ref chore() const;
+};
+
+// The chores of an index whose group is open (journal-durability.md "Who writes the index"): each runs on the
+// group's chore, so the host's writer calls (a refresh, a reclaim, a commit, a check) and its reads outside a view
+// never overlap an apply there, which at a replica that does not lead no turn holds off.
+class GroupChores final : public engine::Chores {
+public:
+	explicit GroupChores(task::scheduler_ref chore) noexcept : chore_(chore) { }
+
+	task::task<void> run(engine::ChoreClass cls, std::function<void()> fn) override;
+
+	// Awaits `t` on the group's chore; resumes on the caller's scheduler, with its result or its throw.
+	template <typename T>
+	task::task<T> within(task::task<T> t) {
+		const auto home = task::current();
+		if (!home) {
+			throw std::logic_error("a group's chore resumes its awaiter on a scheduler: await it from one");
+		}
+		std::optional<T> out;
+		std::exception_ptr failed;
+		co_await task::schedule_on{chore_};
+		try {
+			out.emplace(co_await std::move(t));
+		} catch (...) {
+			failed = std::current_exception();
+		}
+		co_await task::schedule_on{home};
+		if (failed) {
+			std::rethrow_exception(failed);
+		}
+		co_return std::move(*out);
+	}
+
+private:
+	task::scheduler_ref chore_;
 };
 
 // What a proposer holds (T1, docs/mechanisms/journal-durability.md "Who writes the index"): the shard's turn (a

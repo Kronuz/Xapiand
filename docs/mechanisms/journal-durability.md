@@ -207,21 +207,28 @@ or a second path naming a group already listed, is left out and printed.
 
 ## Who writes the index
 
-The shard's turn (`ShardEndpoint::turn`) is the index's one writer: strata lets a thread read the index outside a
-view (`find_key`, the buffers, the field table) only while no other thread writes it (x-pool D5). Every path that
-reads or writes the index outside a view runs in the turn, or on the group's chore while a turn's holder awaits it:
+The shard's turn (`ShardEndpoint::turn`) orders the host's users of the index among themselves: strata lets a thread
+read the index outside a view (`find_key`, the buffers, the field table) only while no other thread writes it (x-pool
+D5), and lets one thread at a time hold its write lease. A replica's apply is no turn's: a replica that does not lead
+applies its leader's entries whenever they commit. So while the group is open, every host use of the index outside a
+view runs on the group's chore, the thread that applies, installs and checkpoints it: the engine's chores and the
+turn's reads go through `GroupChores` (`ShardEndpoint::index_chores`, `outside_view`), which run them there between
+the chore's items, and the turn's holder awaits them.
 
 | Path | Thread | Held off by |
 |---|---|---|
-| prepare, `written_key`, `written_count`, a refresh before a read, a transaction, a commit without a group, the check-in at a turn's end | the holder's, or an index chore | the turn |
-| a command's apply | the group's chore | `quorum`: its proposer, in the turn, awaits it; `none`: the turn's next holder awaits it first (`caught_up`) |
-| a checkpoint: its capture, `sync_and_commit`, `on_checkpoint` (the engine's refresh) | the group's chore | the turn, held by the checkpoint's caller: a COMMIT, a pressed proposer in the turn, or a proposer at a full log (a pinned one takes it) |
-| the catalog's commit hook | a catalog worker | no pin, so no turn; strata's lease holds the group's writes off |
-| the open's catch-up, the close's checkpoint | the group's chore | nothing else holds the index then (before the open answers, after the last pin) |
+| a command's apply, an install, a checkpoint (its capture, `sync_and_commit`, `on_checkpoint`), the open's catch-up, the close's checkpoint | the group's chore | the chore: one item at a time, no lease held across a suspension |
+| the engine's chores (a read's refresh, a reclaim, a commit, a check, a transaction), `settle_merges`, `written_key`, `written_count` | the group's chore, awaited in the turn | the chore, between its items; the turn among the host's users |
+| prepare | the turn's holder | the turn and the ready point: a write prepares only at a leader past its ready point, whose applies are its own proposals, each awaited in the turn (`quorum`) or by the turn's next holder (`none`, `caught_up`) |
+| the check-in at a turn's end; the catalog's commit, demotion and wake | the turn's holder; a catalog worker | strata's `chore_scope`: it takes the lease only when free, and an apply waits for it |
+| a merge | a work pool worker | nothing: it holds no lease (`off_owner_scope`); a refresh or a check-in publishes it |
+| the index's close, after the group's close | an index chore (`IndexChores`) | no pin: the group's chores were handed back at its close |
 | a read through a view | any | nothing: views are published (D5) |
 
-A checkpoint thus runs only for a pinned task in the turn: none starts in the background, so the catalog never
-closes or demotes an index under one, and the close waits for nothing of its own.
+The group's chore is a device lane, as the work pool's workers are: strata syncs there, and an install's
+`abandon_merges` waits there for the merges in flight (`WorkGroup::wait`), so `cluster::Groups` lets its chore threads
+block (`engine::BlockingAllowed` for their life). A checkpoint runs only for a pinned task in the turn: none starts in
+the background, so the catalog never closes or demotes an index under one, and the close waits for nothing of its own.
 
 ## The log's bound
 
