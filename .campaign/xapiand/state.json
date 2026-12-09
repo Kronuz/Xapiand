@@ -10008,6 +10008,19 @@
         "todo": "5eef9490"
       },
       "text": "to do, critical path first:\ntodo: land strata-leave-rows (nothing keeps it from landing; new): `campaign land strata-leave-rows`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T23:24:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T23:24:30",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-768",
+      "notice": "skill landed 82787eadac218006dc378317f20b475c4f5595c3",
+      "text": "campaign skill: 3 commits landed on agent-campaign's main, not installed here yet: agent-campaign:e8b2ff7 Record a landing on a release branch or tag; agent-campaign:f725aef Give each release test its own file set; agent-campaign:82787ea Lint the release test"
     }
   ],
   "pins": [
