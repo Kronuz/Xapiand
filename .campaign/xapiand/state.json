@@ -29800,7 +29800,36 @@
         "src/engine/document.cc",
         "src/engine/document.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-08T22:49:05",
+          "ci": {
+            "carried": true,
+            "commit": "890cefca90db5c1282ce3e10055556e6da1b47cc",
+            "runs": [
+              48210410105
+            ]
+          },
+          "commit": "255eab75074821fdf66be423d294ae21813b284d",
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "9a1e666c1e447b77656a582f95a00dcda9b5fc79",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261208-215356-49ad0f",
+              "level": "light",
+              "seconds": 871.5,
+              "state": "done",
+              "what": "memory-floor check build-test at 9a1e666c1e44"
+            }
+          ],
+          "final": false,
+          "from": "96f59605189a47b08ba0bc94c0f7d5e231ff11d2",
+          "reason": "A2's two document fixes measured (peak 29% smaller on C-logs, 16% on C-wiki, docs/s within noise; job 261208-212522-3b5ded), fails-without 3c0baf and fd5465, build-test 49ad0f; May land early allows A1's attribution and each fix with its evidence",
+          "tested": "255eab75074821fdf66be423d294ae21813b284d"
+        }
+      ],
       "lenses": [],
       "messages": [
         {
@@ -29823,7 +29852,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-08T22:48:15",
+      "updated": "2026-12-08T22:49:05",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
