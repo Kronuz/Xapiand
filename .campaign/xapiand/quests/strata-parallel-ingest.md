@@ -30,3 +30,5 @@ The design once reviewed. Behavior-preserving refactors of JC's apply path with 
 ## Tasks
 
 T0 design (strong tier, high effort); then implementation by the design's phases.
+
+- Lead (2026-12-09, from Detent's lead, msg-787): the new path keeps docs/mechanisms/group-close.md's rule table (the device flush or barrier ordering at every commit site, D197/D199); A3's evidence includes refound_mutants.py and group_refound_test's rule-table and cut cases run on the new commit path. The group host API stays stable for Detent's release: any change waits for Detent's yes.
