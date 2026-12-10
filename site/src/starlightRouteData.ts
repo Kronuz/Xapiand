@@ -30,6 +30,7 @@ export const onRequest = defineRouteMiddleware((context) => {
 		copyright: `© ${new Date().getFullYear()} Germán Méndez Bravo (Kronuz) and © 2015-2020 Dubalu LLC`,
 		copyrightHref: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/copyright/`,
 		copyrightSuffix: '. Released under the MIT License.',
+		statsNotice: true,
 	};
 	context.locals.starlightRoute.head.push({ tag: 'script', content: readerPreferences });
 	const route = context.locals.starlightRoute;

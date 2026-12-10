@@ -111,6 +111,8 @@ export default defineConfig({
       // and mobile TOC); replaces the former TableOfContents/MobileTableOfContents overrides.
       routeMiddleware: './src/starlightRouteData.ts',
       components: {
+        // Starlight's head plus the anonymous page-view beacon.
+        Head: './src/components/Head.astro',
         // Site title/logo, plus the top-level Docs / Help / About nav (Jekyll header).
         SiteTitle: './src/components/SiteTitle.astro',
         // Header social bar, plus a version pill (the built release) and a live CI badge,

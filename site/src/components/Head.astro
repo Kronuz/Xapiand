@@ -1,0 +1,13 @@
+---
+// Starlight's <head> plus the anonymous page-view beacon from Kronuz Discussions; its
+// STATS.md covers what is counted. These docs count in the kronuz.com tenant, next to the
+// blog, as the /Xapiand/ section.
+import Default from '@astrojs/starlight/components/Head.astro';
+import PageViews from '@kronuz/discussions/astro/page-views';
+
+const STATS_BACKEND = 'https://comments.kronuz.com/kronuz';
+const { entry, id } = Astro.locals.starlightRoute;
+---
+
+<Default />
+{id !== '404' && <PageViews backend={STATS_BACKEND} title={entry?.data?.title} />}
