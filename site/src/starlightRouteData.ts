@@ -20,6 +20,10 @@
 
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import { readerPreferences } from '@kronuz/starlight-core/lib/readerPreferences.mjs';
+import { REPO_URL } from './consts';
+
+// The header pill names the Xapiand release the docs describe; the badge is that branch's CI.
+const version = import.meta.env.PUBLIC_XAPIAND_VERSION;
 
 // Lead the "On this page" list with the page title instead of Starlight's generic
 // "Overview". Mutating route.toc here covers both the desktop right-sidebar TOC and the
@@ -31,6 +35,10 @@ export const onRequest = defineRouteMiddleware((context) => {
 		copyrightHref: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/copyright/`,
 		copyrightSuffix: '. Released under the MIT License.',
 		statsNotice: true,
+	};
+	(context.locals as typeof context.locals & { kzHeader?: unknown }).kzHeader = {
+		pill: { label: `v${version}`, title: `Xapiand v${version}`, href: `${REPO_URL}/releases/tag/v${version}` },
+		badge: { workflow: 'ci.yml', branch: 'master', title: 'CI status' },
 	};
 	context.locals.starlightRoute.head.push({ tag: 'script', content: readerPreferences });
 	const route = context.locals.starlightRoute;

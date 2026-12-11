@@ -114,21 +114,21 @@ export default defineConfig({
         // Starlight's head plus the anonymous page-view beacon.
         Head: './src/components/Head.astro',
         // Site title/logo, plus the top-level Docs / Help / About nav (Jekyll header).
-        SiteTitle: './src/components/SiteTitle.astro',
+        SiteTitle: '@kronuz/starlight-core/components/DocsSiteTitle.astro',
         // Header social bar, plus a version pill (the built release) and a live CI badge,
         // so the page always shows which Xapiand version it documents.
-        SocialIcons: './src/components/SocialIcons.astro',
+        SocialIcons: '@kronuz/starlight-core/components/DocsSocialIcons.astro',
         // The footer keeps author-only edit links; the title row holds only the title.
-        PageTitle: './src/components/PageTitle.astro',
+        PageTitle: '@kronuz/starlight-core/components/DocsPageTitle.astro',
         EditLink: '@kronuz/starlight-core/components/EditLink.astro',
         Search: '@kronuz/starlight-core/components/Search.astro',
         ThemeSelect: '@kronuz/starlight-core/components/DocsThemeSelect.astro',
         MarkdownContent: '@kronuz/starlight-core/components/DocsMarkdownContent.astro',
         // Server-rendered sidebar: clickable group headers, chevron-only toggle, groups
         // stay expanded when they contain the current page.
-        Sidebar: './src/components/Sidebar.astro',
+        Sidebar: '@kronuz/starlight-core/components/DocsSidebar.astro',
         // Prev/next pager shows each destination's real title, not its "Overview" label.
-        Pagination: './src/components/Pagination.astro',
+        Pagination: '@kronuz/starlight-core/components/DocsPagination.astro',
         // Page footer with a site-wide copyright line (like the blog), kept on every page.
         Footer: '@kronuz/starlight-core/components/Footer.astro',
       },
