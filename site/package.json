@@ -19,7 +19,7 @@
     "@astrojs/starlight": "^0.41.3",
     "@kronuz/discussions": "github:Kronuz/discussions#6d4da1f",
     "@kronuz/starlight-core": "github:Kronuz/starlight-core#f53e792",
-    "astro": "^7.3.2",
+    "astro": "^7.5.1",
     "js-yaml": "^4.3.2",
     "rehype-external-links": "^3.0.0",
     "sharp": "^0.35.5"
