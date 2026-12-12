@@ -93,7 +93,6 @@ export default defineConfig({
       // @kronuz/starlight-core; the header pill names the release, the badge its CI.
       plugins: kronuzDocs({
         discussions: { backend: 'https://comments.kronuz.com/kronuz' },
-        footer: { license: { name: 'MIT License', href: '/Xapiand/copyright/' } },
         header: {
           pill: { label: `v${VERSION}`, title: `Xapiand v${VERSION}`, href: `${REPO_URL}/releases/tag/v${VERSION}` },
           badge: { workflow: 'ci.yml', branch: 'master', title: 'CI status' },
