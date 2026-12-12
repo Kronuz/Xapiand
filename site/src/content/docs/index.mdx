@@ -4,6 +4,8 @@ description: Search and Storage Server
 template: splash
 ---
 
+import Feature from '@kronuz/starlight-core/components/Feature.astro';
+import Features from '@kronuz/starlight-core/components/Features.astro';
 import OSDetect from '@kronuz/starlight-core/components/OSDetect.astro';
 
 <div class="kz-home">
@@ -12,23 +14,17 @@ import OSDetect from '@kronuz/starlight-core/components/OSDetect.astro';
 
 <div class="kz-lede">Xapiand is a <em>fast</em>, <em>simple</em> and <em>modern</em> search and storage server built for the cloud.</div>
 
-<div class="kz-features">
-	<div class="kz-feature">
-		<h2>🍼 Simple</h2>
+<Features>
+	<Feature title="🍼 Simple" href="/Xapiand/quickstart/" link="Quick-start">
 		<p>A straightforward <em>RESTful API</em>, <em>JSON</em> document oriented, with no need for upfront schema definition.</p>
-		<a href="/Xapiand/quickstart/">Quick-start →</a>
-	</div>
-	<div class="kz-feature">
-		<h2>😎 Modern</h2>
+	</Feature>
+	<Feature title="😎 Modern" href="/Xapiand/welcome/" link="Getting Started">
 		<p><em>Real Time Search</em> and data <em>Storage</em>, with <em>Multi&#8209;Tenant</em> indexes that nest and a search that spans many of them.</p>
-		<a href="/Xapiand/welcome/">Getting Started →</a>
-	</div>
-	<div class="kz-feature">
-		<h2>🚀 Fast</h2>
+	</Feature>
+	<Feature title="🚀 Fast" href="/Xapiand/architecture/" link="Architecture">
 		<p>Xapiand is <em>fast</em>, it searches with <a href="https://github.com/Kronuz/strata">strata</a>, its own MIT&#8209;licensed search engine.</p>
-		<a href="/Xapiand/architecture/">Architecture →</a>
-	</div>
-</div>
+	</Feature>
+</Features>
 
 <div class="kz-quickstart">
 <div class="kz-qs-inner">
@@ -73,22 +69,16 @@ docker run -p 8880:8880 --rm \
 </div>
 </div>
 
-<div class="kz-features">
-	<div class="kz-feature">
-		<h2>🍂 Lightweight</h2>
+<Features>
+	<Feature title="🍂 Lightweight" href="/Xapiand/options/" link="Options">
 		<p>Written in modern <em>C++</em>, it runs as <em>one process</em>: the server, the search engine and the storage, with no separate services to run.</p>
-		<a href="/Xapiand/options/">Options →</a>
-	</div>
-	<div class="kz-feature">
-		<h2>⚖️ Sharded</h2>
+	</Feature>
+	<Feature title="⚖️ Sharded" href="/Xapiand/basics/#shard" link="Shards">
 		<p>Splits each index into <em>Shards</em> on a single <em>Node</em>, keeps a <em>Write&#8209;Ahead Log</em> for recovery, and serves <em>HTTPS</em>.</p>
-		<a href="/Xapiand/basics/#shard">Shards →</a>
-	</div>
-	<div class="kz-feature">
-		<h2>🌎 Geo-spatial</h2>
+	</Feature>
+	<Feature title="🌎 Geo-spatial" href="/Xapiand/tutorials/spatial-search/" link="Spatial Search">
 		<p>The integrated hierarchical triangular mesh combines <em>Geolocation</em> with <em>Full&#8209;text Search</em> and <em>Analytics</em>.</p>
-		<a href="/Xapiand/tutorials/spatial-search/">Spatial Search →</a>
-	</div>
-</div>
+	</Feature>
+</Features>
 
 </div>
