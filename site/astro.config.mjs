@@ -28,17 +28,11 @@ import starlight from '@astrojs/starlight';
 // fallback line) so it always matches the tag, with no second place to bump.
 const cmake = fs.readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8');
 const versionMatch = cmake.match(/set\s*\(\s*PACKAGE_VERSION\s+"([^"$]+)"\s*\)/);
-process.env.PUBLIC_XAPIAND_VERSION = versionMatch ? versionMatch[1] : 'dev';
+const VERSION = versionMatch ? versionMatch[1] : 'dev';
 
-import { kronuzDark, kronuzLight } from '@kronuz/starlight-core/styles/themes.mjs';
+import { docsMarkdown, kronuzDocs } from '@kronuz/starlight-core/lib/kronuzDocs.mjs';
 import { sidebar } from './src/lib/sidebar.mjs';
-import { restLangs } from '@kronuz/starlight-core/plugins/rest-lang.mjs';
-import remarkAnsi from '@kronuz/starlight-core/plugins/remark-ansi.mjs';
-import remarkHints from '@kronuz/starlight-core/plugins/remark-hints.mjs';
-import remarkD2 from '@kronuz/starlight-core/plugins/remark-d2.mjs';
-import { pluginRestCurl } from '@kronuz/starlight-core/plugins/ec-rest-curl.mjs';
 import { SITE_TITLE, SITE_DESCRIPTION, REPO_URL } from './src/consts';
-import rehypeExternalLinks from 'rehype-external-links';
 
 // Xapiand documentation, on Astro + Starlight (Kronuz theme), a migration of the
 // former Jekyll site. Search is Starlight's built-in Pagefind (local, static, no
@@ -46,18 +40,6 @@ import rehypeExternalLinks from 'rehype-external-links';
 export default defineConfig({
   site: 'https://kronuz.com',
   base: '/Xapiand',
-  // The six Jekyll hint styles (tip/info/caution/warning/unimplemented/construction) are
-  // rendered as custom `:::hint{.type}` asides by the shared plugin and CSS.
-  markdown: {
-    // remarkD2 turns ```d2 fences into themed (light+dark) diagrams at build time
-    // by shelling out to the d2 CLI through the shared plugin.
-    remarkPlugins: [remarkAnsi, remarkHints, remarkD2],
-    // Open external (http/https) links in a new tab; internal links are relative,
-    // so they're untouched and keep navigating in place.
-    rehypePlugins: [
-      [rehypeExternalLinks, { target: '_blank', rel: ['noopener', 'noreferrer'], protocols: ['http', 'https'] }],
-    ],
-  },
   // The Jekyll site served a /tutorials/ index; keep that URL working
   // (external/bookmarked links) by redirecting to its Astro equivalent.
   redirects: {
@@ -72,13 +54,14 @@ export default defineConfig({
       allowedHosts: true,
     },
   },
+  // ANSI blocks, hints, D2 diagrams, and external links in a new tab.
+  markdown: docsMarkdown,
   integrations: [
     starlight({
       title: SITE_TITLE,
       description: SITE_DESCRIPTION,
       logo: { light: './src/assets/logo-light.svg', dark: './src/assets/logo-dark.svg', alt: 'Xapiand' },
       favicon: '/favicon.svg',
-      customCss: ['@kronuz/starlight-core/styles/docs.css', '@kronuz/starlight-core/styles/footer.css'],
       // The landing page uses the Jekyll site's typefaces (Lato body, Montserrat
       // display) so it reads like the old home; load them the same way Jekyll did.
       head: [
@@ -100,38 +83,26 @@ export default defineConfig({
       editLink: {
         baseUrl: `${REPO_URL}/edit/master/site/`,
       },
-      expressiveCode: { themes: [kronuzDark, kronuzLight], shiki: { langs: restLangs }, plugins: [pluginRestCurl()] },
       social: [
         { icon: 'github', label: 'GitHub', href: REPO_URL },
       ],
       // The full curated nav, transformed 1:1 from the Jekyll _data/docs.yaml by
       // scripts/gen-sidebar.mjs. Top groups start expanded (collapsed: false).
       sidebar,
-      // Relabel the "On this page" #_top entry to the page title (covers both the desktop
-      // and mobile TOC); replaces the former TableOfContents/MobileTableOfContents overrides.
-      routeMiddleware: './src/starlightRouteData.ts',
-      components: {
-        // Starlight's head plus the anonymous page-view beacon.
-        Head: './src/components/Head.astro',
-        // Site title/logo, plus the top-level Docs / Help / About nav (Jekyll header).
-        SiteTitle: '@kronuz/starlight-core/components/DocsSiteTitle.astro',
-        // Header social bar, plus a version pill (the built release) and a live CI badge,
-        // so the page always shows which Xapiand version it documents.
-        SocialIcons: '@kronuz/starlight-core/components/DocsSocialIcons.astro',
-        // The footer keeps author-only edit links; the title row holds only the title.
-        PageTitle: '@kronuz/starlight-core/components/DocsPageTitle.astro',
-        EditLink: '@kronuz/starlight-core/components/EditLink.astro',
-        Search: '@kronuz/starlight-core/components/Search.astro',
-        ThemeSelect: '@kronuz/starlight-core/components/DocsThemeSelect.astro',
-        MarkdownContent: '@kronuz/starlight-core/components/DocsMarkdownContent.astro',
-        // Server-rendered sidebar: clickable group headers, chevron-only toggle, groups
-        // stay expanded when they contain the current page.
-        Sidebar: '@kronuz/starlight-core/components/DocsSidebar.astro',
-        // Prev/next pager shows each destination's real title, not its "Overview" label.
-        Pagination: '@kronuz/starlight-core/components/DocsPagination.astro',
-        // Page footer with a site-wide copyright line (like the blog), kept on every page.
-        Footer: '@kronuz/starlight-core/components/Footer.astro',
-      },
+      // The docs components, Markdown setup, and route middleware live in
+      // @kronuz/starlight-core; the header pill names the release, the badge its CI.
+      plugins: kronuzDocs({
+        discussions: { backend: 'https://comments.kronuz.com/kronuz' },
+        footer: {
+          copyright: `© ${new Date().getFullYear()} Germán Méndez Bravo (Kronuz) and © 2015-2020 Dubalu LLC`,
+          copyrightHref: '/Xapiand/copyright/',
+          copyrightSuffix: '. Released under the MIT License.',
+        },
+        header: {
+          pill: { label: `v${VERSION}`, title: `Xapiand v${VERSION}`, href: `${REPO_URL}/releases/tag/v${VERSION}` },
+          badge: { workflow: 'ci.yml', branch: 'master', title: 'CI status' },
+        },
+      }),
     }),
   ],
 });
