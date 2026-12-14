@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 78 at Xapiand:6c0818c78: the cluster delete as a committed intent, Doing 78).
+State: waiting on jobs 261214-010045-2b9a02 261214-010045-f26f21 261214-010045-61ca46 261214-010046-fb08d1 261214-010046-c2ae99 261214-010046-63f8c4 261214-010046-0d8cd1 261214-010047-055f5c 261214-010047-654336 261214-010047-b97224 261214-010047-6754ed 261214-010048-b704a3 261214-010048-2b2aed 261214-010048-5af132 261214-010048-39a8b9 261214-010049-b1d904 261214-010049-92b2a2 261214-010049-8b6058 261214-010049-d224f3 261214-010056-56742e 261214-010057-cff653 261214-010058-1e646b 261214-010050-c2428a 261214-010050-fed500 (round 78 at Xapiand:03a06a5d8, code 6c0818c78: the cluster delete as a committed intent, Doing 78).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -32,6 +32,16 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (aborted) and test_restore_stream (test_restore_stream.cc:476), plus TSan's cluster_route_gone/bounds; master is
   green (49020592123): they came with the parity-views merge, not this round. Next contributor step after this
   chain: root-cause them (src/more_like_this.cc is outside the file set).
+- Chain at Xapiand:03a06a5d8 (code 6c0818c78), one call (`campaign job rerun` of round 77's set): build
+  261214-010045-2b9a02; routing 261214-010045-f26f21, multishard 261214-010045-61ca46, schema rows
+  261214-010046-fb08d1, crash loop 261214-010046-c2ae99, fan-out 261214-010046-63f8c4, rpc 261214-010046-0d8cd1,
+  parity (views, delete and the four delete rows, parts, placement) 261214-010047-055f5c, placement set
+  261214-010047-654336, every cluster test 261214-010047-b97224, node/root cases 261214-010047-6754ed, admission
+  261214-010048-b704a3, S7 set 261214-010048-2b2aed, m9 261214-010048-5af132, ready_term 261214-010048-39a8b9, group
+  host 261214-010049-b1d904, commit row 261214-010049-92b2a2, TSan x3 261214-010049-8b6058, restarted + paused
+  261214-010049-d224f3. Fails-without: drop-before-commit 261214-010056-56742e (A1), gate-across-ask
+  261214-010057-cff653 (A1), probe-unheard 261214-010058-1e646b (A3, never ran in round 77). Gates: cluster
+  261214-010050-c2428a, no-walk 261214-010050-fed500. Lead: the correctness lens again (R1, R2, N4).
 - Tests: tests/cluster/test_cluster_parity.py rows delete_down, delete_refused, delete_twice, delete_writers
   (ctest cluster_parity_delete_*). Mutants (harness/cluster/replica_list_mutants.sh): drop-before-commit
   (fails delete_refused), gate-across-ask (fails delete_twice, delete_writers).
