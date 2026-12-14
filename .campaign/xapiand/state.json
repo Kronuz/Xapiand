@@ -18943,6 +18943,56 @@
       "updated": "2026-11-20T03:37:32",
       "worktree": ""
     },
+    "consensus-spki-pin": {
+      "accepted": {},
+      "after": [
+        "cluster"
+      ],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:ThreadSanitizer",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        },
+        {
+          "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+          "level": "light",
+          "minutes": 90,
+          "name": "cluster"
+        }
+      ],
+      "consumes": [
+        "consensus:rpc-lane"
+      ],
+      "files": [
+        "CMakeLists.txt",
+        "cmake/**",
+        "src/cluster/**",
+        "tests/cluster/**",
+        "harness/cluster/**",
+        "docs/mechanisms/shard-rpc.md",
+        "docs/design/transport-security.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand on consensus's SPKI peer identity",
+      "updated": "2026-12-14T13:16:41"
+    },
     "control-plane-wallclock": {
       "accepted": {},
       "after": [],
