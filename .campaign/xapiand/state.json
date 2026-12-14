@@ -10293,6 +10293,1456 @@
         "todo": "d6dd8c13"
       },
       "text": "to do, critical path first:\ntodo: start analysis-bulk-append (launchable; new): `campaign start analysis-bulk-append`, or park it with a reason\ntodo: start msgpack-zone-decode (launchable; new): `campaign start msgpack-zone-decode`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:13:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:13:11",
+      "by": "campaign",
+      "closed": "task merged by hand at 7b3ccdd1b; task record closed",
+      "id": "msg-790",
+      "settles": {
+        "todo": "4e917774"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster's task parity-views (its jobs ended: waiting on jobs 261209-043229-9238d0 261209-043230-aaef19 261209-043231-994a3b 261209-043232-618dff 261209-043234-28de18 261209-043235-ece945 261209-043236-4f86af 261209-043237-302dc1 261209-043239-dc10a6 261209-043240-72f33a 261209-043241-0d097f 261209-043242-84fcad 261209-043243-3a1130 261209-043245-d8e9f5 (round 5's evidence round at Xapiand:b06e58892); new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:30:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:30:09",
+      "by": "campaign",
+      "closed": "file sets fixed for msgpack-zone-decode and analysis-bulk-append to the repos' real layouts",
+      "id": "msg-791",
+      "settles": {
+        "todo": "20cf74af"
+      },
+      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:10:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:10:33",
+      "by": "msgpack-zone-decode",
+      "closed": "file set fixed to msgpack's real layout; answered as msgpack-zone-decode msg-1",
+      "id": "msg-789",
+      "text": "msgpack-zone-decode: the file set (include/**, src/**, test/**, docs/**, bench/**) misses Kronuz/msgpack's layout: the code is at the root. Needed: msgpack_*.h, xchange/rapidjson.hpp, CMakeLists.txt, fuzz/**, benchmarks/**, README.md, CHANGELOG.md (plus test/**, docs/**). Recommend: campaign set msgpack-zone-decode files='msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,docs/**'. Until then I work in test/** and docs/** only."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:31:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:31:07",
+      "by": "campaign",
+      "closed": "done",
+      "id": "msg-791",
+      "settles": {
+        "todo": "13b88b81"
+      },
+      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:40:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:40:25",
+      "by": "lead",
+      "closed": "recorded on the quest file; phase 2 starts after the design re-check approves",
+      "id": "msg-793",
+      "text": "Re msg-1008 strata-parallel-ingest phase 2: none of the seven blocks Detent's release. Detent's code and build don't link strata (no strata reference outside .campaign and docs), so builds off the commit thread, the memory bound, waits, ENOSPC at install and the checkpoint cut are Xapiand's to judge. Detent's only stake was the flush/barrier rule table (D197/D199), which you keep unchanged at every commit site. Go ahead with phase 2."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T05:37:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T05:37:50",
+      "by": "msgpack-zone-decode",
+      "closed": "kept for identity and parity; hunt row after release to check v0.4.0's typing",
+      "id": "msg-792",
+      "text": "msgpack-zone-decode finding (not changed, identity kept): Kronuz/msgpack's DOM conversion types a JSON integer by RapidJSON's flags, so a JSON 5 (and anything in int32, or in int64 past uint32) is NEGATIVE_INTEGER, while the same 5 from MessagePack bytes is POSITIVE_INTEGER. Serialized bytes agree; get_type() and Xapiand's type detection may not (positive vs integer fields from JSON vs msgpack bodies). json_unpacker keeps the DOM's typing (A1 identity). Canonical typing is a one-branch change in zone_handler::Uint64 (mutant typing-canonical shows the tests catch it); it is a user-visible decision for the owner/lead."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T06:41:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T06:41:56",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: slot-pins landed upstream; chains keep --fresh until it's installed",
+      "id": "msg-794",
+      "notice": "skill landed b6214bf0a1f985a2a6b24e15422abdf49f892a5c",
+      "text": "campaign skill: 10 commits landed on agent-campaign's main, not installed here yet: agent-campaign:f717aaa Keep a slot job on its own FetchContent pins; agent-campaign:35b1277 Merge branch 'main' into quest/campaign-v3/slot-pins; agent-campaign:432f013 Remove FetchContent overrides from a slot's caches, not empty them; agent-campaign:6ea7f3b Rewrite a slot's cache byte for byte, property comments included; agent-campaign:a063861 Type the text cache test's byte helper; agent-campaign:08b58b6 Drop P5's check that the reconfigured cache lacks the entry; agent-campaign:6139277 Read a slot's cache in CMake's lines; fail a job whose removal fails; agent-campaign:c3a6b90 Restore the slot tree's mode before tearDown removes the store; agent-campaign:c2f3896 Write str or bytes through one atomic_write; agent-campaign:b6214bf Merge branch 'main' into quest/campaign-v3/slot-pins"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:06:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:06:12",
+      "by": "campaign",
+      "closed": "fresh contributor resumes msgpack-zone-decode with those jobs and msg-2",
+      "id": "msg-795",
+      "settles": {
+        "todo": "847dc2fd"
+      },
+      "text": "to do, critical path first:\ntodo: resume msgpack-zone-decode (its journal waits on jobs 261209-053650-c0582e, 261209-053655-fadb08, 261209-053656-aa6d6d, 261209-053658-f3c00d, 261209-053659-1a3417, 261209-053701-c2de06, 261209-053702-01f4e9, 261209-053703-79321b, 261209-053727-669fa4 and 261209-053728-519307, which passed 2 min ago; new): `campaign status msgpack-zone-decode`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:12:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:12:22",
+      "by": "lead",
+      "closed": "noted; hunt row: rerun found put + crash loop on a branch before the journal pin moves",
+      "id": "msg-796",
+      "text": "Detent's owner moved journal-append-one-barrier before Detent's release 1 tag (D208): an owned journal's append becomes durable on one barrier, and recovery accepts a batch only when whole (header and checksum), so the manifest stops naming each batch. Greenfield, no old-format reading. Your cluster found's put (0.53 ms, msg-913, job 261207-143746-fbaa2b) is its reference. Starting now in Kronuz/journal; you hear before the pin moves."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:17:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:17:02",
+      "by": "campaign detent",
+      "closed": "cluster stays on its pin; bump on a branch when Detent lands it (hunt row, Detent told)",
+      "id": "msg-797",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-peers-spki"
+      },
+      "text": "detent:consensus-peers-spki started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:17:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:17:22",
+      "by": "lead",
+      "closed": "acknowledged: key_pin (SPKI SHA-256) replaces certificate_fingerprint; covered by the hunt row",
+      "id": "msg-798",
+      "text": "Re msg-1018: agreed. When consensus-peers-spki lands, I'll send its contract diff: Peers pins by key_pin (SPKI SHA-256) instead of certificate_fingerprint, which goes. That covers what a Peers or rpc-lane caller sets up for peer identity. Bump on your branch whenever suits."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:28:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:28:18",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "installed; noted",
+      "id": "msg-799",
+      "notice": "skill installed b6214bf0a1f985a2a6b24e15422abdf49f892a5c",
+      "text": "campaign skill: agent-campaign:b6214bf installed here, 10 commits: agent-campaign:f717aaa Keep a slot job on its own FetchContent pins; agent-campaign:35b1277 Merge branch 'main' into quest/campaign-v3/slot-pins; agent-campaign:432f013 Remove FetchContent overrides from a slot's caches, not empty them; agent-campaign:6ea7f3b Rewrite a slot's cache byte for byte, property comments included; agent-campaign:a063861 Type the text cache test's byte helper; agent-campaign:08b58b6 Drop P5's check that the reconfigured cache lacks the entry; agent-campaign:6139277 Read a slot's cache in CMake's lines; fail a job whose removal fails; agent-campaign:c3a6b90 Restore the slot tree's mode before tearDown removes the store; agent-campaign:c2f3896 Write str or bytes through one atomic_write; agent-campaign:b6214bf Merge branch 'main' into quest/campaign-v3/slot-pins"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:28:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:28:23",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: slot jobs keep their own pins; --fresh only past an exit-125 unprepared slot",
+      "id": "msg-800",
+      "origin": "campaign-v3",
+      "text": "campaign skill installed at agent-campaign:b6214bf (slot-pins). A slot job now builds against its own commit's FetchContent pins: before each job the runner removes earlier jobs' FETCHCONTENT_SOURCE_DIR_*, FULLY_DISCONNECTED, UPDATES_DISCONNECTED and TRY_FIND_PACKAGE_MODE entries from every build tree's CMakeCache.txt, so a pin change rebuilds only what changed. Detent: the --fresh workaround for stale pins is no longer needed. New failure mode: if a slot build tree's cache can't be rewritten (e.g. not writable), the job ends unprepared at 125 with the reason named, never runs on a half-cleared slot, and counts as no result; submit with --fresh to get past it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:30:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:30:59",
+      "by": "campaign",
+      "closed": "fresh contributor resumes analysis-bulk-append with those jobs and the red CI",
+      "id": "msg-801",
+      "settles": {
+        "todo": "893b0cc0"
+      },
+      "text": "to do, critical path first:\ntodo: resume analysis-bulk-append (its journal waits on jobs 261209-054957-a2a2c9, 261209-054959-269a67, 261209-055001-d25fa5, 261209-055016-105760, 261209-055018-32c7ad, 261209-055049-1202d1, 261209-055050-97e6fb, 261209-055052-99c117, 261209-055054-4e9da3, 261209-055057-532e9a, 261209-055059-ade9d3, 261209-055100-b08bc8, 261209-055102-43cac6 and 261209-055104-c148cf, which ended (done, failed) 4 min ago; new): `campaign status analysis-bulk-append`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-09T07:39:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-09T07:39:47",
+      "by": "lead",
+      "closed": "agreed: compat-rules sends Detent the journal (F2) and consensus (F6 hello range, F7 feature level) parts as requests; D209's two-step rule adopted as the format-change shape",
+      "id": "msg-802",
+      "text": "Re msg-1023: not yet for the turn log or the hello. Detent's rule (D209, on rc5's D5 in docs/design/release-candidate.md on quest/detent/rc5-release-candidate): format changes go in two steps (release K reads F and F' and writes F; K+1 writes F'), with one-release rollback; a pinned library change to stored bytes or recovery either follows the two steps or bumps the host's storage_format, so the old release refuses before opening. Your findings: F3, journal-append-one-barrier, is already moving before Detent's tag (D208, building now in Kronuz/journal), so it reaches both pins before release. F6: our audit found the same hello gap: a 1.0 Peers refusal names no version. I was going to have the refusal name both magics inside consensus-peers-spki, but your version-range hello is the better shape. F2, the turn-log version field, and F7, the cluster feature level, aren't covered by us. Send the journal and consensus parts of compatibility.md as requests: one mechanism for both campaigns. I'll fold the consensus hello piece into consensus-peers-spki (it owns hello.h and session.h) and open journal quests for F2 before Detent's tag."
+    },
+    {
+      "announced": {
+        "at": "2026-12-13T21:45:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-13T21:45:39",
+      "by": "campaign detent",
+      "closed": "noted: cluster stays on its consensus pin; the rpc-lane and key_pin changes are taken in one branch bump with the cluster suite (hunt row), and compat-rules folds them in",
+      "id": "msg-982",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-append-answer-overlap"
+      },
+      "text": "detent:consensus-append-answer-overlap started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "at": "2026-12-09T08:02:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-803"
+    },
+    {
+      "at": "2026-12-09T08:17:56",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-804"
+    },
+    {
+      "at": "2026-12-09T08:44:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-805"
+    },
+    {
+      "at": "2026-12-09T09:10:38",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-806"
+    },
+    {
+      "at": "2026-12-09T09:42:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-807"
+    },
+    {
+      "at": "2026-12-09T10:13:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-808"
+    },
+    {
+      "at": "2026-12-09T10:24:18",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-809"
+    },
+    {
+      "at": "2026-12-09T10:35:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-810"
+    },
+    {
+      "at": "2026-12-09T11:06:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-811"
+    },
+    {
+      "at": "2026-12-09T11:38:12",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-812"
+    },
+    {
+      "at": "2026-12-09T12:09:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-813"
+    },
+    {
+      "at": "2026-12-09T12:41:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-814"
+    },
+    {
+      "at": "2026-12-09T13:12:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-815"
+    },
+    {
+      "at": "2026-12-09T13:44:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-816"
+    },
+    {
+      "at": "2026-12-09T14:15:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-817"
+    },
+    {
+      "at": "2026-12-09T14:47:23",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-818"
+    },
+    {
+      "at": "2026-12-09T15:18:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-819"
+    },
+    {
+      "at": "2026-12-09T15:50:22",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-820"
+    },
+    {
+      "at": "2026-12-09T16:21:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-821"
+    },
+    {
+      "at": "2026-12-09T16:53:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-822"
+    },
+    {
+      "at": "2026-12-09T17:24:57",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-823"
+    },
+    {
+      "at": "2026-12-09T17:56:30",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-824"
+    },
+    {
+      "at": "2026-12-09T18:28:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-825"
+    },
+    {
+      "at": "2026-12-09T18:59:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-826"
+    },
+    {
+      "at": "2026-12-09T19:30:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-827"
+    },
+    {
+      "at": "2026-12-09T20:02:23",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-828"
+    },
+    {
+      "at": "2026-12-09T20:34:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-829"
+    },
+    {
+      "at": "2026-12-09T21:05:49",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-830"
+    },
+    {
+      "at": "2026-12-09T21:57:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-831"
+    },
+    {
+      "at": "2026-12-09T22:50:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-832"
+    },
+    {
+      "at": "2026-12-09T23:43:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-833"
+    },
+    {
+      "at": "2026-12-10T01:00:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-834"
+    },
+    {
+      "at": "2026-12-10T03:49:02",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-835"
+    },
+    {
+      "at": "2026-12-10T04:14:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-836"
+    },
+    {
+      "at": "2026-12-10T05:15:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-837"
+    },
+    {
+      "at": "2026-12-10T06:16:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-838"
+    },
+    {
+      "at": "2026-12-10T07:27:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-839"
+    },
+    {
+      "at": "2026-12-10T08:19:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-840"
+    },
+    {
+      "at": "2026-12-10T09:00:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-841"
+    },
+    {
+      "at": "2026-12-10T09:39:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-842"
+    },
+    {
+      "at": "2026-12-10T10:10:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-843"
+    },
+    {
+      "at": "2026-12-10T10:41:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-844"
+    },
+    {
+      "at": "2026-12-10T11:17:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-845"
+    },
+    {
+      "at": "2026-12-10T11:55:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-846"
+    },
+    {
+      "at": "2026-12-10T12:49:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-847"
+    },
+    {
+      "at": "2026-12-10T13:21:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-848"
+    },
+    {
+      "at": "2026-12-10T14:02:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-849"
+    },
+    {
+      "at": "2026-12-10T14:53:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-850"
+    },
+    {
+      "at": "2026-12-10T15:31:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-851"
+    },
+    {
+      "at": "2026-12-10T15:49:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-852"
+    },
+    {
+      "at": "2026-12-10T16:20:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-853"
+    },
+    {
+      "at": "2026-12-10T16:52:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-854"
+    },
+    {
+      "at": "2026-12-10T17:24:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-855"
+    },
+    {
+      "at": "2026-12-10T17:55:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-856"
+    },
+    {
+      "at": "2026-12-10T18:59:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-857"
+    },
+    {
+      "at": "2026-12-10T19:54:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-858"
+    },
+    {
+      "at": "2026-12-10T20:27:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-859"
+    },
+    {
+      "at": "2026-12-10T20:48:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-860"
+    },
+    {
+      "at": "2026-12-10T21:20:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-861"
+    },
+    {
+      "at": "2026-12-10T22:02:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-862"
+    },
+    {
+      "at": "2026-12-10T22:47:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-863"
+    },
+    {
+      "at": "2026-12-10T23:53:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-864"
+    },
+    {
+      "at": "2026-12-11T00:05:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-865"
+    },
+    {
+      "at": "2026-12-11T00:37:30",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-866"
+    },
+    {
+      "at": "2026-12-11T01:39:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-867"
+    },
+    {
+      "at": "2026-12-11T02:11:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-868"
+    },
+    {
+      "at": "2026-12-11T02:54:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-869"
+    },
+    {
+      "at": "2026-12-11T03:27:57",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-870"
+    },
+    {
+      "at": "2026-12-11T03:58:59",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-871"
+    },
+    {
+      "at": "2026-12-11T04:31:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-872"
+    },
+    {
+      "at": "2026-12-11T05:02:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-873"
+    },
+    {
+      "at": "2026-12-11T05:48:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-874"
+    },
+    {
+      "at": "2026-12-11T06:20:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-875"
+    },
+    {
+      "at": "2026-12-11T07:03:02",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-876"
+    },
+    {
+      "at": "2026-12-11T07:56:27",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-877"
+    },
+    {
+      "at": "2026-12-11T08:13:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-878"
+    },
+    {
+      "at": "2026-12-11T09:05:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-879"
+    },
+    {
+      "at": "2026-12-11T09:33:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-880"
+    },
+    {
+      "at": "2026-12-11T10:05:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-881"
+    },
+    {
+      "at": "2026-12-11T10:44:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-882"
+    },
+    {
+      "at": "2026-12-11T11:34:14",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-883"
+    },
+    {
+      "at": "2026-12-11T12:08:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-884"
+    },
+    {
+      "at": "2026-12-11T12:46:15",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-885"
+    },
+    {
+      "at": "2026-12-11T13:21:08",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-886"
+    },
+    {
+      "at": "2026-12-11T13:56:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-887"
+    },
+    {
+      "at": "2026-12-11T14:33:47",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-888"
+    },
+    {
+      "at": "2026-12-11T15:08:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-889"
+    },
+    {
+      "at": "2026-12-11T15:45:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-890"
+    },
+    {
+      "at": "2026-12-11T16:19:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-891"
+    },
+    {
+      "at": "2026-12-11T16:56:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-892"
+    },
+    {
+      "at": "2026-12-11T17:36:22",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-893"
+    },
+    {
+      "at": "2026-12-11T17:48:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-894"
+    },
+    {
+      "at": "2026-12-11T18:14:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-895"
+    },
+    {
+      "at": "2026-12-11T18:43:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-896"
+    },
+    {
+      "at": "2026-12-11T19:06:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-897"
+    },
+    {
+      "at": "2026-12-11T19:36:43",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-898"
+    },
+    {
+      "at": "2026-12-11T20:13:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-899"
+    },
+    {
+      "at": "2026-12-11T20:55:57",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-900"
+    },
+    {
+      "at": "2026-12-11T21:37:45",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-901"
+    },
+    {
+      "at": "2026-12-11T22:12:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-902"
+    },
+    {
+      "at": "2026-12-11T22:51:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-903"
+    },
+    {
+      "at": "2026-12-11T23:21:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-904"
+    },
+    {
+      "at": "2026-12-11T23:47:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-905"
+    },
+    {
+      "at": "2026-12-12T00:19:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-906"
+    },
+    {
+      "at": "2026-12-12T01:04:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-907"
+    },
+    {
+      "at": "2026-12-12T01:35:30",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-908"
+    },
+    {
+      "at": "2026-12-12T02:06:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-909"
+    },
+    {
+      "at": "2026-12-12T02:53:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-910"
+    },
+    {
+      "at": "2026-12-12T03:01:12",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-911"
+    },
+    {
+      "at": "2026-12-12T03:35:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-912"
+    },
+    {
+      "at": "2026-12-12T04:16:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-913"
+    },
+    {
+      "at": "2026-12-12T04:40:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-914"
+    },
+    {
+      "at": "2026-12-12T05:34:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-915"
+    },
+    {
+      "at": "2026-12-12T06:12:27",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-916"
+    },
+    {
+      "at": "2026-12-12T06:50:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-917"
+    },
+    {
+      "at": "2026-12-12T07:24:59",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-918"
+    },
+    {
+      "at": "2026-12-12T07:57:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-919"
+    },
+    {
+      "at": "2026-12-12T08:22:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-920"
+    },
+    {
+      "at": "2026-12-12T09:02:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-921"
+    },
+    {
+      "at": "2026-12-12T09:37:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-922"
+    },
+    {
+      "at": "2026-12-12T09:39:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-923"
+    },
+    {
+      "at": "2026-12-12T10:12:47",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-924"
+    },
+    {
+      "at": "2026-12-12T10:44:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-925"
+    },
+    {
+      "at": "2026-12-12T11:23:33",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-926"
+    },
+    {
+      "at": "2026-12-12T11:57:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-927"
+    },
+    {
+      "at": "2026-12-12T12:25:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-928"
+    },
+    {
+      "at": "2026-12-12T13:06:57",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-929"
+    },
+    {
+      "at": "2026-12-12T13:48:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-930"
+    },
+    {
+      "at": "2026-12-12T14:18:56",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-931"
+    },
+    {
+      "at": "2026-12-12T14:58:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-932"
+    },
+    {
+      "at": "2026-12-12T15:28:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-933"
+    },
+    {
+      "at": "2026-12-12T16:15:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-934"
+    },
+    {
+      "at": "2026-12-12T16:48:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-935"
+    },
+    {
+      "at": "2026-12-12T17:20:18",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-936"
+    },
+    {
+      "at": "2026-12-12T17:50:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-937"
+    },
+    {
+      "at": "2026-12-12T18:21:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-938"
+    },
+    {
+      "at": "2026-12-12T18:56:18",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-939"
+    },
+    {
+      "at": "2026-12-12T19:27:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-940"
+    },
+    {
+      "at": "2026-12-12T20:07:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-941"
+    },
+    {
+      "at": "2026-12-12T20:34:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-942"
+    },
+    {
+      "at": "2026-12-12T21:41:27",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-943"
+    },
+    {
+      "at": "2026-12-12T22:00:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-944"
+    },
+    {
+      "at": "2026-12-12T22:44:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-945"
+    },
+    {
+      "at": "2026-12-12T23:25:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-946"
+    },
+    {
+      "at": "2026-12-12T23:57:57",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-947"
+    },
+    {
+      "at": "2026-12-13T00:37:12",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-948"
+    },
+    {
+      "at": "2026-12-13T01:10:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-949"
+    },
+    {
+      "at": "2026-12-13T01:55:36",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-950"
+    },
+    {
+      "at": "2026-12-13T02:27:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-951"
+    },
+    {
+      "at": "2026-12-13T03:03:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-952"
+    },
+    {
+      "at": "2026-12-13T03:39:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-953"
+    },
+    {
+      "at": "2026-12-13T04:10:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-954"
+    },
+    {
+      "at": "2026-12-13T04:58:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-955"
+    },
+    {
+      "at": "2026-12-13T05:29:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-956"
+    },
+    {
+      "at": "2026-12-13T06:15:59",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-957"
+    },
+    {
+      "at": "2026-12-13T07:14:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-958"
+    },
+    {
+      "at": "2026-12-13T07:39:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-959"
+    },
+    {
+      "at": "2026-12-13T08:35:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-960"
+    },
+    {
+      "at": "2026-12-13T09:24:48",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-961"
+    },
+    {
+      "at": "2026-12-13T10:41:59",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-962"
+    },
+    {
+      "at": "2026-12-13T11:36:21",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-963"
+    },
+    {
+      "at": "2026-12-13T12:03:16",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-964"
+    },
+    {
+      "at": "2026-12-13T13:03:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-965"
+    },
+    {
+      "at": "2026-12-13T13:37:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-966"
+    },
+    {
+      "at": "2026-12-13T14:22:06",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-967"
+    },
+    {
+      "at": "2026-12-13T14:46:38",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-968"
+    },
+    {
+      "at": "2026-12-13T15:21:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-969"
+    },
+    {
+      "at": "2026-12-13T16:39:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-970"
+    },
+    {
+      "at": "2026-12-13T17:09:09",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-971"
+    },
+    {
+      "at": "2026-12-13T17:49:14",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-972"
+    },
+    {
+      "at": "2026-12-13T18:11:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-973"
+    },
+    {
+      "at": "2026-12-13T18:44:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-974"
+    },
+    {
+      "at": "2026-12-13T19:40:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-975"
+    },
+    {
+      "at": "2026-12-13T19:58:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-976"
+    },
+    {
+      "at": "2026-12-13T20:29:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-977"
+    },
+    {
+      "at": "2026-12-13T21:03:15",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-978"
+    },
+    {
+      "at": "2026-12-13T21:36:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-979"
+    },
+    {
+      "at": "2026-12-13T21:37:59",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-980"
+    },
+    {
+      "at": "2026-12-13T21:39:14",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-981"
+    },
+    {
+      "at": "2026-12-13T22:09:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-985"
+    },
+    {
+      "at": "2026-12-13T22:52:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-986"
+    },
+    {
+      "at": "2026-12-13T23:31:08",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-987"
+    },
+    {
+      "at": "2026-12-13T23:31:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-988"
+    },
+    {
+      "at": "2026-12-14T00:12:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-989"
+    },
+    {
+      "at": "2026-12-14T00:13:37",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-990"
+    },
+    {
+      "announced": {
+        "at": "2026-12-13T21:47:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-13T21:47:09",
+      "by": "campaign detent",
+      "closed": "noted: cluster stays on its consensus pin; the rpc-lane and key_pin changes are taken in one branch bump with the cluster suite (hunt row), and compat-rules folds them in",
+      "id": "msg-983",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-completion-asio"
+      },
+      "text": "detent:consensus-completion-asio started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-13T21:47:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-13T21:47:56",
+      "by": "lead",
+      "closed": "noted: cluster stays on its consensus pin; the rpc-lane and key_pin changes are taken in one branch bump with the cluster suite (hunt row), and compat-rules folds them in",
+      "id": "msg-984",
+      "text": "Detent lead: consensus-peers-spki (consensus:6a6f679, in review) changes consensus transport::Peers authentication, which xapiand:cluster consumes (consensus:transport/rpc-lane): Peers pins voters by key_pin (SHA-256 of the DER SPKI); certificate_fingerprint is removed. New API: PeerOptions::pins[node] = transport::key_pin(X509*) or key_pin(EVP_PKEY*). A renewed certificate on the same key keeps its pin. I'll tell you when it lands and Detent's pin moves. Also: consensus main fails consensus_completion_asio 60/60 on macOS x86_64 (quest consensus-completion-asio fixes it)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T00:51:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T00:51:28",
+      "by": "campaign",
+      "closed": "quota outage Dec 9-13; every quest resumed 2026-12-14",
+      "id": "msg-991",
+      "settles": {
+        "todo": "5010e6d5"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261209-064223-745f02, 261209-064223-78f47a, 261209-064224-bc69c2, 261209-064224-f39059, 261209-064225-031728, 261209-064225-6b3349, 261209-064226-2a3851, 261209-064226-a2d8c8, 261209-064227-d181d4, 261209-064227-d8d4c7, 261209-064228-4bbf67, 261209-064228-7199fe, 261209-064229-39f552, 261209-064229-91970f, 261209-064229-fba2ac, 261209-064230-3d8235, 261209-064230-897e1d, 261209-064231-c84991, 261209-064237-f92cf6, 261209-064239-3f9802 and 261209-064241-5dc399, which ended (cancelled, done) 114 h ago; listed 113 h): `campaign status cluster`, read them, or park it with a reason\ntodo: resume compat-rules (nothing moved it for 113 h: working; listed 112 h): `campaign status compat-rules`, or park it with a reason\ntodo: resume analysis-bulk-append (its journal waits on jobs 261209-074302-f0e0f9 and 261209-074307-d8062e, which passed 113 h ago; listed 110 h): `campaign status analysis-bulk-append`, read them, or park it with a reason\ntodo: resume indexing-restructure (its journal waits on jobs 261209-063845-0ef8e6, 261209-063851-62e1b6, 261209-063909-aa35cf, 261209-063910-e9e764, 261209-063912-bc452d, 261209-064727-d92707, 261209-064730-111ca9, 261209-064732-de27d7, 261209-064739-c755e6 and 261209-064741-b77cf5, which ended (done, failed) 112 h ago; listed 112 h): `campaign status indexing-restructure`, read them, or park it with a reason\ntodo: resume msgpack-zone-decode (its journal waits on jobs 261209-071633-54ac23, 261209-071708-661ffb and 261209-071709-e5b1b7, which passed 113 h ago; listed 3 h): `campaign status msgpack-zone-decode`, read them, or park it with a reason\ntodo: resume strata-parallel-ingest (nothing moved it for 114 h: compile round 3 (strata:d6fb6b4f); waiting on job 261209-071237-15b358; listed 113 h): `campaign status strata-parallel-ingest`, or park it with a reason\ntodo: resume clean-close (nothing moved it for 141 h: idle: A1-A4 met at Xapiand:25a342d42 (code = 36871b732); the stop gap is diagnosed (cluster's stop, not clean-close's; probe 261208-031003-a25017). Lands after cluster; CI fails three cluster tests (Findings); listed 55 h): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T01:01:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T01:01:59",
+      "by": "lead",
+      "closed": "Detent opened journal-compat and consensus-compat (D210); send the approved R1/R2 text after compat-rules' review",
+      "id": "msg-992",
+      "text": "Detent lead, re R1/R2 (msg-1210): recorded as the mechanism of journal-compat (R1, Kronuz/journal) and consensus-compat (R2, Kronuz/consensus), per Detent D210 (4); both treat the text as a draft until your review approves, and start after journal-append-one-barrier and consensus-peers-spki land. Send the approved or changed text when it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T02:03:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T02:03:33",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted",
+      "id": "msg-993",
+      "notice": "skill landed f3e61558691e3da056e1f13b85ffc23fe448eec2",
+      "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:3dd1bbe Start clears a park; set refuses a branchless resume; agent-campaign:d3244ba Mutant: start keeps the park; agent-campaign:5a129c1 Revert \"Mutant: start keeps the park\"; agent-campaign:f3e6155 Start drops the park's reason too"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T02:33:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T02:33:07",
+      "by": "campaign",
+      "closed": "parked on the owner's Q1-Q5 (A5)",
+      "id": "msg-994",
+      "settles": {
+        "todo": "3bd84329"
+      },
+      "text": "to do, critical path first:\ntodo: finish compat-rules (nothing moved it for 76 min: ready for review; to land: criteria without evidence at c0ffd7d3e7e1: A5 (A5: nothing cited proves it; `campaign status compat-rules` lists them); new): `campaign status compat-rules`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T02:43:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T02:43:34",
+      "by": "campaign",
+      "closed": "design check sent to the contributor by SendMessage (approved with O6 scope and O7 reads-never-write); it is building",
+      "id": "msg-996",
+      "settles": {
+        "todo": "46923beb"
+      },
+      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: design check of the lifecycle table (docs/mechanisms/zone-decode.md at msgpack:d26cc5e); it asks: Nothing.; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-14T02:38:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-995"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T07:09:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T07:09:02",
+      "by": "campaign-v3 lead",
+      "closed": "noted: until worker-watchdog lands, the lead runs 'campaign worker' when jobs sit queued 10+ min with nothing running and no holds",
+      "id": "msg-997",
+      "text": "Re msg-534: thanks, confirmed and not yet explained. worker.log has nothing in the 02:52-07:06 gap, and wait does call ensure_worker every tick; ensure_worker trusts the heartbeat file's age alone and a declining worker exits silently, so that's the first suspect, and your waits overrunning --timeout says they blocked outside their tick. Quest worker-watchdog (high risk, after slot-deadlock) finds the cause and makes status show the worker's state, wait restart a dead one, and --timeout hold. Until it lands: if status shows jobs queued and nothing running for 10+ min with no holds, run `campaign worker` (it exits at once if a live one exists)."
     }
   ],
   "pins": [
@@ -10561,23 +12011,64 @@
       ],
       "consumes": [],
       "files": [
-        "include/**",
-        "src/**",
+        "analysis.hh",
+        "cjk/**",
+        "CMakeLists.txt",
+        "fuzz/**",
+        "bench/**",
         "test/**",
         "docs/**",
-        "bench/**"
+        "tools/**",
+        "README.md",
+        "AGENTS.md"
       ],
       "journal": "../Xapiand-wt/xapiand/analysis-bulk-append",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-14T02:40:04",
+          "ci": {
+            "carried": true,
+            "commit": "a488ba4d22714a1af2fd9efaec25977d6365b3fe",
+            "runs": [
+              48339774992
+            ]
+          },
+          "commit": "0596b78a2cae873dbd634baadec830dc65d7c853",
+          "criteria": {
+            "A1": "261214-005510-619611 (passed at a488ba4d2271; only 1 merge from main since, none touching its files), 261214-005509-68bdba, 261214-005509-8b939f",
+            "A2": "261214-005510-619611 (passed at a488ba4d2271; only 1 merge from main since, none touching its files), 261214-005509-c054b1",
+            "A3": "261214-005509-6b21b3; fails without: 261209-055049-1202d1, 261209-055050-97e6fb, 261209-055052-99c117, 261209-055054-4e9da3, 261209-055057-532e9a, 261209-055100-b08bc8, 261209-055102-43cac6, 261209-055104-c148cf, 261209-074307-d8062e",
+            "A4": "[artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (0.383, 2.61x on Xapiand's configuration; 0.750, 1.33x on English); the rerun 261214-005509-c054b1 at the current toolchain confirms it (0.355, 2.82x; 0.766, 1.31x), within run-to-run spread"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "a488ba4d22714a1af2fd9efaec25977d6365b3fe",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-005510-619611",
+              "level": "light",
+              "seconds": 10.0,
+              "state": "done",
+              "what": "analysis-bulk-append check build-test at a488ba4d2271"
+            }
+          ],
+          "final": true,
+          "from": "2ba7f777b038b18e21ca4ed1971a612cc3f852c1",
+          "reason": "",
+          "tested": "0596b78a2cae873dbd634baadec830dc65d7c853"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/analysis",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Tokenize into a caller's reused buffer, appending in bulk",
-      "updated": "2026-12-09T05:03:49",
+      "updated": "2026-12-14T02:40:07",
       "worktree": "../analysis-wt/xapiand/analysis-bulk-append"
     },
     "architecture-book": {
@@ -13636,7 +15127,10 @@
         "src/server/http_*.cc",
         "src/database/schemas_lru.*",
         "src/metrics.h",
-        "src/metrics.cc"
+        "src/metrics.cc",
+        "src/database/index_delete.h",
+        "src/database/index_delete.cc",
+        "src/more_like_this.cc"
       ],
       "history": [
         {
@@ -14064,6 +15558,8 @@
             "tests/cluster/test_route.cc",
             "src/database/schemas_lru.*"
           ],
+          "reason": "merged by hand into quest/xapiand/cluster at Xapiand:7b3ccdd1b (task merge counted superseded iteration probes, msg-343 to campaign-v3); its evidence round at b06e58892 is green and cited in the quest journal",
+          "status": "dropped",
           "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
         },
         "search": {
@@ -14110,7 +15606,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T03:25:19",
+      "updated": "2026-12-14T01:04:41",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -15293,6 +16789,172 @@
       "status": "landed",
       "title": "Compact buffer maps into eight-byte slots",
       "updated": "2026-11-08T15:39:26"
+    },
+    "compat-rules": {
+      "accepted": {
+        "design": {
+          "at": "2026-12-14T01:18:40",
+          "base": "821b6be61ce387bbfbebe5ab64209c04d70dba9b",
+          "blobs": {
+            "docs/design/compatibility.md": "100644:f9ce0223406621bdd71299686d6437cb5a7cd4cd"
+          },
+          "by": "review",
+          "commit": "c0ffd7d3e7e13d3e8a3a0d1248ed9291548f6da7",
+          "criteria": "df112da862453623",
+          "diffs": {
+            "docs/design/compatibility.md": "3bd622b36b112b8f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "4af2bb20d2d106e1e71d50f1ff54eebc48a10f3e",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        },
+        "durability": {
+          "at": "2026-12-14T01:18:42",
+          "base": "821b6be61ce387bbfbebe5ab64209c04d70dba9b",
+          "blobs": {
+            "docs/design/compatibility.md": "100644:f9ce0223406621bdd71299686d6437cb5a7cd4cd"
+          },
+          "by": "review",
+          "commit": "c0ffd7d3e7e13d3e8a3a0d1248ed9291548f6da7",
+          "criteria": "df112da862453623",
+          "diffs": {
+            "docs/design/compatibility.md": "3bd622b36b112b8f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b9ddb558be166b7d84bb764808ac8fcf899e35bc",
+          "reviewed": "c0ffd7d3e7e13d3e8a3a0d1248ed9291548f6da7",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [],
+      "base": "089ef42679841e35c0b2be10dbdecc7dae179003",
+      "branch": "quest/xapiand/compat-rules",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/compatibility.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "parked": "2026-12-14T02:33:33",
+      "provides": [],
+      "question": "Owner answers compat-rules Q1-Q5: analysis markers, indexing O1/O2, _ngram, XAPIAND_* aliases, gossip beside multicast (defaults posted 2026-12-14)",
+      "reason": "A5 needs the owner's answers to Q1-Q5",
+      "repo": ".",
+      "risk": "high",
+      "status": "blocked",
+      "title": "One major version: every persisted and wire format evolves additively after 1.0",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-14T02:33:33",
+      "worktree": "../Xapiand-wt/xapiand/compat-rules"
+    },
+    "compat-strata": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/core/format.hh",
+        "include/strata/core/files.hh",
+        "include/strata/core/manifest_log.hh",
+        "include/strata/group/bundle.hh",
+        "include/strata/group/install.hh",
+        "include/strata/group/refound_marker.hh",
+        "include/strata/placement/records.hh",
+        "include/strata/placement/root.hh",
+        "tests/compat/**",
+        "docs/PLAN.md",
+        "docs/design/peer-transport.md",
+        "docs/mechanisms/compatibility.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "compat-rules",
+        "strata-parallel-ingest"
+      ],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata formats and commands keep one major's window",
+      "updated": "2026-12-14T01:19:01"
+    },
+    "compat-xapiand": {
+      "accepted": {},
+      "after": [
+        "compat-strata"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/levels.h",
+        "src/cluster/tokens.h",
+        "src/cluster/tokens.cc",
+        "src/cluster/membership_admission.h",
+        "src/cluster/membership_admission.cc",
+        "src/cluster/membership_root.cc",
+        "src/database/data.h",
+        "src/database/data.cc",
+        "src/database/command.cc",
+        "src/database/replica_list.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "tests/compat/**",
+        "tests/test_routing_golden.cc",
+        "docs/design/cluster-release.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness",
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "compat-rules",
+        "cluster"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand's records, cluster level and routing keep one major's window",
+      "updated": "2026-12-14T01:19:03"
     },
     "completion-cl-2": {
       "accepted": {},
@@ -22061,7 +23723,13 @@
       "accepted": {},
       "after": [
         "sortable-encoding",
-        "cluster-gate"
+        "cluster-gate",
+        "compat-rules",
+        "compat-strata",
+        "compat-xapiand",
+        "indexing-restructure",
+        "strata-parallel-ingest",
+        "clean-close"
       ],
       "checks": [
         {
@@ -22283,7 +23951,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-08T10:59:50"
+      "updated": "2026-12-14T01:19:22"
     },
     "format13": {
       "accepted": {},
@@ -26118,7 +27786,9 @@
         "tests/test_indexing_restructure*",
         "docs/design/indexing-pipeline.md",
         "docs/perf/indexing-restructure.md",
-        "docs/mechanisms/indexing-pipeline.md"
+        "docs/mechanisms/indexing-pipeline.md",
+        "src/serialize_exact.h",
+        "src/serialize_exact.cc"
       ],
       "history": [
         {
@@ -26149,7 +27819,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-09T04:47:49",
+      "updated": "2026-12-14T01:40:09",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
@@ -31070,11 +32740,22 @@
       ],
       "consumes": [],
       "files": [
-        "include/**",
-        "src/**",
+        "msgpack_*.h",
+        "msgpack_*.cc",
+        "msgpack.h",
+        "msgpack.hpp",
+        "msgpack/**",
+        "likely.h",
+        "xchange/**",
+        "CMakeLists.txt",
+        "fuzz/**",
+        "benchmarks/**",
         "test/**",
         "docs/**",
-        "bench/**"
+        "examples/**",
+        "ARCHITECTURE.md",
+        "README.md",
+        "CHANGELOG.md"
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
       "landed": [],
@@ -31084,9 +32765,9 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/msgpack",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-09T05:03:36",
+      "updated": "2026-12-14T00:55:27",
       "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
     },
     "multicast-seeds": {
@@ -38853,7 +40534,8 @@
         "release-rows",
         "format-freeze",
         "more-like-this",
-        "cluster-gate"
+        "cluster-gate",
+        "compat-rules"
       ],
       "checks": [
         {
@@ -38999,6 +40681,7 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "question": "the product name (Stratad 2.0 recommended, Xapiand 2.0 fallback; D201 held)",
       "reason": "owner: the product name, after a trademark search (PLAN open question 1)",
       "repo": ".",
       "risk": "critical",
@@ -39007,7 +40690,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-08T10:59:56"
+      "updated": "2026-12-09T07:39:21"
     },
     "release-rows": {
       "accepted": {},
@@ -46410,7 +48093,28 @@
       "updated": "2026-11-20T05:27:06"
     },
     "strata-parallel-ingest": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-09T05:47:00",
+          "base": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
+          "blobs": {
+            "docs/design/parallel-ingest.md": "100644:197950faec79928994fb3b47c8102fc6bbf83cfd",
+            "docs/perf/parallel-ingest.md": "100644:920f712a470033e3a5a0e64414e2bcf94e09e30e"
+          },
+          "by": "review",
+          "commit": "5e3e950d7529eaee14a39622300916dc5263fd9f",
+          "criteria": "8ec445fb2dc38c61",
+          "diffs": {
+            "docs/design/parallel-ingest.md": "be7da12496433916",
+            "docs/perf/parallel-ingest.md": "ad008f92341cd3d4"
+          },
+          "findings": {},
+          "note": "",
+          "review": "38dac3a72062d506f9e4294689956d993a88eca4",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
       "branch": "quest/xapiand/strata-parallel-ingest",
@@ -46424,8 +48128,14 @@
       ],
       "consumes": [],
       "files": [
+        "include/strata/core/**",
+        "include/strata/group/group.hh",
+        "src/core/**",
+        "CMakeLists.txt",
+        "test/**",
         "docs/design/parallel-ingest.md",
-        "docs/perf/parallel-ingest.md"
+        "docs/perf/parallel-ingest.md",
+        "docs/mechanisms/parallel-ingest.md"
       ],
       "history": [
         {
@@ -46459,7 +48169,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-09T04:57:52",
+      "updated": "2026-12-09T06:13:00",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {

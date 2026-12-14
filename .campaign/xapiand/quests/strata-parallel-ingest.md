@@ -32,3 +32,4 @@ The design once reviewed. Behavior-preserving refactors of JC's apply path with 
 T0 design (strong tier, high effort); then implementation by the design's phases.
 
 - Lead (2026-12-09, from Detent's lead, msg-787): the new path keeps docs/mechanisms/group-close.md's rule table (the device flush or barrier ordering at every commit site, D197/D199); A3's evidence includes refound_mutants.py and group_refound_test's rule-table and cut cases run on the new commit path. The group host API stays stable for Detent's release: any change waits for Detent's yes.
+- Lead (2026-12-09, msg-793): Detent's lead cleared phase 2. Detent doesn't link strata; its only stake is the flush/barrier rule table, which the design keeps at every commit site. The seven host-observable changes are Xapiand's to judge.
