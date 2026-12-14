@@ -25,7 +25,11 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. Review (lead). Round 2's jobs all passed; CI green at msgpack:32385e1 (linux-tsan fixed).
+1. Review (lead). Round 2's jobs all passed at msgpack:32385e1, CI green there (linux-tsan fixed). The head
+   msgpack:8611958 changes only docs/perf/zone-decode.md, yet `campaign brief` says every job "ran other code"
+   (round 1 carried the same file's docs-only change): a tool finding for the lead. If the lead wants jobs at
+   8611958 instead: `campaign job rerun 261209-071620-f4831e 261209-071631-9e268c 261209-071633-54ac23
+   261209-071708-661ffb 261209-071709-e5b1b7` (about 45 min of machine, two strict).
 
 ## Callers and migration
 
