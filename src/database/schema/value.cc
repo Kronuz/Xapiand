@@ -665,8 +665,12 @@ Schema::stored_value(FieldType type, const MsgPack& value)
 std::string
 Schema::stored_datetime(const MsgPack& value)
 {
-	// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it.
-	return Datetime::iso8601(Datetime::DatetimeParser(value.is_map() ? Cast::cast(value) : value));
+	// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it; any other value in place
+	// (a conditional of the two would copy it).
+	if (value.is_map()) {
+		return Datetime::iso8601(Datetime::DatetimeParser(Cast::cast(value)));
+	}
+	return Datetime::iso8601(Datetime::DatetimeParser(value));
 }
 
 
