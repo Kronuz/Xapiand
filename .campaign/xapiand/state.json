@@ -16705,9 +16705,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-09T07:39:49",
+      "updated": "2026-12-14T01:00:36",
       "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
     "completion-cl-2": {
