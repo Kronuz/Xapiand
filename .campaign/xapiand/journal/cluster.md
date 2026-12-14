@@ -1,9 +1,46 @@
 # cluster: journal
 
-State: waiting on jobs 261214-010045-2b9a02 261214-010045-f26f21 261214-010045-61ca46 261214-010046-fb08d1 261214-010046-c2ae99 261214-010046-63f8c4 261214-010046-0d8cd1 261214-010047-055f5c 261214-010047-654336 261214-010047-b97224 261214-010047-6754ed 261214-010048-b704a3 261214-010048-2b2aed 261214-010048-5af132 261214-010048-39a8b9 261214-010049-b1d904 261214-010049-92b2a2 261214-010049-8b6058 261214-010049-d224f3 261214-010056-56742e 261214-010057-cff653 261214-010058-1e646b 261214-010050-c2428a 261214-010050-fed500 (round 78 at Xapiand:03a06a5d8, code 6c0818c78: the cluster delete as a committed intent, Doing 78).
+State: ready for review (round 79 at Xapiand:75bcbb52c: the start's leaves end at the server's stop, RESTORE opens at its first document, test_route's TSan races; Doing 79).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (79, contributor 79: routing's "it stops", CI's red rows).
+- Round 78's chain at Xapiand:03a06a5d8 (code 6c0818c78), cited before the head moved: passed build 2b9a02,
+  multishard 61ca46, schema rows fb08d1, fan-out 63f8c4, rpc 0d8cd1, m9 5af132, commit row 92b2a2, cluster gate
+  261214-010050-c2428a, no-walk 261214-010050-fed500; failed routing 261214-010045-f26f21 (below); still queued or
+  running then: c2ae99, 055f5c, 654336, b97224, 6754ed, b704a3, 2b2aed, 39a8b9, b1d904, 8b6058, d224f3, 56742e,
+  cff653, 1e646b (all 261214-0100xx-).
+- Root cause of f26f21 ("another founder runs / FAIL: it stops", other.log): SIGTERM at 02:59:49, "This node did
+  not leave every deleted index" at 03:00:18, killed at the test's 30 s. `index_delete::reconcile` (round 78) is a
+  detached control-loop task retrying each second for 30 s, and the shutdown drains detached tasks to its
+  deadline. A cluster of one has no cluster port, so `Server::tombstones()` (via `serving()`, null when closed)
+  answered nullopt every time: every lone founder spent 30 s from its start retrying, and a stop in that window
+  waited for it. Not the probe: `Node::stop` cancels its timer and a lone founder marks no node, so no ping flies.
+  Same cause on CI: test_node's shutdown cases ("1 tasks of the index registry did not end", run 49249806152).
+- Fix (Xapiand:75bcbb52c): `Server::stopping()`, a token `Server::stop()` requests first, before it stops the
+  node and its probe; reconcile checks it each attempt and sleeps on it (`task::sleep_for(1 s, token)`), so one
+  stop ends both loops. A running closed cluster of one answers `tombstones()` empty (`closed_one()`): its
+  deletes are its own, no tombstone names it. Tests: test_index_delete_node `test_a_cluster_of_one_has_no_leaves`
+  and `test_the_leaves_end_at_the_server_stop` (reconcile on the control loop < 3 s; without the fix ~30 s);
+  cluster_process_three bounds the founder's stop at 15 s. Mutant
+  `mutant/xapiand/cluster-r79-leaves-unstopped` (Xapiand:fc1e2cc40, the four files at round 78).
+- CI (run 48327358954 and 49249806152 at 7aa6767ce), each root-caused:
+  - test_restore_stream node_arrays (red since round 75, run 48272205025): a real defect. An empty msgpack array is
+    the body's one object (`[]`); the branch's RESTORE resolves with `creates`, which places the index at the
+    root and a closed cluster founds it, so an empty RESTORE made an empty index and DUMP answered `200 []`
+    where master answers 404. Fix: the open (and the place) waits for the first batch holding a document; its
+    settings stay the body's first object's.
+  - cluster_route_bounds/gone under TSan: test defects. The main thread read `world.served`/`streamed` (and
+    `versions`) without the mutex the groups' loops write them under; serve_stream read `leader` unlocked.
+    Class swept: every World read in test_route.cc goes through locked accessors.
+  - test_node (new in 49249806152): the reconcile cause above.
+  - ASan+UBSan unit row: the runner's disk ("final link failed: No space left on device"), infrastructure.
+  - test_more_like_this ("terminate called after throwing engine::Error", 3.6 s, Linux only): NOT root-caused.
+    Probe 261214-031851-fa9dc6 at the round 78 code: macOS passes "OK: 547 checks"; its lldb step hung (probe
+    invalid). Linux aborts with no FAIL line printed, so the throw escapes main or the node thread (whose lambda
+    catches SystemExit only), likely at the start or the stop. Broke between e62e51a7a (green) and 30de17ba9: the
+    parity-views merge (0f78b2892 changed expansion_query to `rebuild_top`) or round 77. Next: a Linux trace.
 
 2026-12-09 (78, contributor 78: the cluster delete as a committed intent, R1 and R2).
 - Round 77's chain cancelled at Xapiand:c8cf81d6b (lead's order), except what had ended: the cluster gate
