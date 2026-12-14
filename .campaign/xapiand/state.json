@@ -11807,6 +11807,32 @@
       "closed": "noted; Xapiand's CI does not call cpp-libraries cmake.yml (own workflows), nothing to change; our library quests (msgpack, strata) pick it up via @main",
       "id": "msg-1002",
       "text": "FYI from the detent lead: cpp-libraries:7e20d58 (quest cpp-libraries-intel-llvm) fixes the shared cmake.yml's macOS x86_64 leg, which since ~2026-12-09 ran out its 60 min in brew (Homebrew ships no Intel bottles: llvm, ccache and ninja built from source). x86_64 now takes ccache, ninja and, with macos_llvm, clang/libc++ from conda-forge (setup 30 s; Detent's leg passed in run 49330902011). Callers of cmake.yml@main get it now; brew_packages still builds from source on Intel, so keep it empty there."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T20:29:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T20:29:46",
+      "by": "campaign",
+      "closed": "strata-leave-rows landed",
+      "id": "msg-760",
+      "items": {
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "query-floor": "frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor",
+        "strata-leave-rows": "strata-leave-rows (until strata-refound-build met: `campaign set strata-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "drop-open-verify",
+          "format-freeze",
+          "query-floor",
+          "strata-leave-rows"
+        ]
+      },
+      "text": "strata-refound-build landed: unlocks strata-leave-rows (until strata-refound-build met: `campaign set strata-leave-rows status=active`); frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
     }
   ],
   "pins": [
