@@ -54,16 +54,15 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      STRATA_GROUP_BUILDS=1 261214-145802-a57c29 (1-17), 261214-145805-802bf4 (18-33) (A3,
      reclaim-unordered and queue-unordered expected to survive: see the hunt row below);
      prospect 261214-145809-956464 (A3); TSan 261214-145815-97cf5f (A4); 29 mutants
-     --fails-without --after f893a3, A2: sealed-bits-live 342ac9, sealed-dead-live fc5aa3,
-     sealed-meta-live 7447ea, meta-since-dropped-early bbd6e6, deletes-untagged 31a596,
-     sealed-fields-live 68e4a6, sealed-scalars-live 972078, deleted-since-cleared cdb287,
-     meta-since-cleared eb3a8e, applied-since-reset 58c2c3, stale-seal-written 2ec4ce,
-     install-seal-late 646b1a, install-meta-unlisted 8da41a; A4: rule1-off 9036fb,
-     deferred-dropped 8870b0, deferred-at-freeze 33f044, rule2-off ba2721, freeze-always f75e06,
-     stall-at-L 17fefe, stall-off ec3382, retry-new-id b0b864, leftover-kept 792127,
-     notifier-kept e6af4b, failure-ignored 187bbc, reservation-kept 42bb17, build-self-wait
-     6ab403, close-refuses-workers 9c4f60, jc-waits-group 4033f4, install-on-completion 76f2bc
-     (all ids 261214-1458xx/1459xx/1500xx as listed by `campaign job list --quest`).
+     --fails-without --after 261214-145746-f893a3, A2: sealed-bits-live 261214-145923-342ac9, sealed-dead-live 261214-145926-fc5aa3,
+     sealed-meta-live 261214-145929-7447ea, meta-since-dropped-early 261214-145932-bbd6e6, deletes-untagged 261214-145935-31a596,
+     sealed-fields-live 261214-145939-68e4a6, sealed-scalars-live 261214-145942-972078, deleted-since-cleared 261214-145945-cdb287,
+     meta-since-cleared 261214-145948-eb3a8e, applied-since-reset 261214-145953-58c2c3, stale-seal-written 261214-145957-2ec4ce,
+     install-seal-late 261214-150000-646b1a, install-meta-unlisted 261214-150003-8da41a; A4: rule1-off 261214-145833-9036fb,
+     deferred-dropped 261214-145836-8870b0, deferred-at-freeze 261214-145839-33f044, rule2-off 261214-145842-ba2721, freeze-always 261214-145845-f75e06,
+     stall-at-L 261214-145848-17fefe, stall-off 261214-145851-ec3382, retry-new-id 261214-145855-b0b864, leftover-kept 261214-145858-792127,
+     notifier-kept 261214-145901-e6af4b, failure-ignored 261214-145904-187bbc, reservation-kept 261214-145907-42bb17, build-self-wait
+     261214-145910-6ab403, close-refuses-workers 261214-145913-9c4f60, jc-waits-group 261214-145916-4033f4, install-on-completion 261214-145920-76f2bc
      Next: read f893a3. If identity still differs, its explain lines name the file and field.
    - Refound hunt row (Detent msg-1012): the manifest edit's sync is File::sync_data, which
      faultlab models as an ordering point on macOS plain (F_BARRIERFSYNC) and as persisting
