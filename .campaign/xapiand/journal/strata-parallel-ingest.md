@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: phase 3 (the sealed commit) in progress; jobs at strata:75fb1900 pending: gate 261214-090955-dc1af1, refound mutants 261214-091015-3a6ee6 and 261214-091017-d916bd, prospect 261214-091027-7a36c5
+State: phase 3 round 1 (sealed commit) at strata:HEAD compiling: job 261214-092226-9da51e; phases 1-2 jobs at strata:75fb1900 pending (Evidence)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,19 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-2. Phase 3 round 1 committed (strata:5b25e2da code; mutants, mechanism note, lone-voter-builds
+   ctest after). seal()/commit_sealed() in index_commit.hh over a `seal_state` (snapshot of the
+   seal table); tags on deleted_since_ (freeze number) and meta_since_ (freezes_+1); installs hand
+   sealed segments to pending seals (index_flush.hh take()); rule 5 by `edits_`; rule 6 gate in
+   publish_merges; rule 7 `build_cut_view`. Group: item 1 capture+seal, item 2 complete_work ->
+   sync_and_commit(b, sealed); one-item form when pin_wanted or release_owed. Identity test seals
+   at random entries (completed 0-5 entries later, or covered by a bare commit). New mutants
+   (parallel_ingest_mutants.py): sealed-bits-live, sealed-dead-live, sealed-meta-live,
+   meta-untagged, deletes-untagged, sealed-scalars-live, deleted-since-cleared,
+   meta-since-cleared, applied-since-reset, stale-seal-written, install-seal-late. Still to do:
+   post_seal_writes for fields, attributes and a forced rollover; crash_after_sealed_edit;
+   build_enospc through the group; rule 7 reader case (supersede_frozen); refound mutants and
+   group_crash_lone_voter_builds on the new path; A5.
 -1. Round 6 (strata:75fb1900) proven: targeted 261214-071518-b04ab8, TSan 261214-071520-5f5d5c, 14
    mutants killed (build-self-wait by its hang; its script returned 124, which reads as a job
    timeout: the hang now exits 3). Pending at strata:75fb1900 (phases 1-2, the lead's order):
@@ -93,7 +106,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | pending: job 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A2 | phase 3 pending: 261214-092226-9da51e (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | pending at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
