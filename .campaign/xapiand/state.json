@@ -47154,7 +47154,7 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [
         "strata-close-mode"
       ],
@@ -47167,7 +47167,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-08T07:36:16"
+      "updated": "2026-12-14T12:32:58"
     },
     "strata-close-mode": {
       "accepted": {
