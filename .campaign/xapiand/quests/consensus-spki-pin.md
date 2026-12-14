@@ -5,7 +5,10 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand pins consensus at Detent's consensus-peers-spki landing (consensus:a02f17ee or later on main) and its cluster
+authenticates peers by the SPKI of their certificate, through consensus's changed rpc-lane, with every cluster
+test, gate and the transport-security design matching. The pin moves on the quest branch only: master keeps the
+old pin until this quest's suite and gates pass (the pin-bump rule). Recorded in hunt.md (msg-797).
 
 ## Acceptance criteria
 
@@ -14,23 +17,27 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 The cluster suite and both cluster gates (3 and 5 nodes) pass at the new pin: the `cluster` check and the
+  suite job, `--for A1`.
+- A2 A node whose certificate's SPKI is not the one its membership records is refused at the hello, and an
+  honest node with a renewed certificate of the same key joins: a cluster_process test each, with a
+  `--fails-without` job at the old pin for the first.
+- A3 [ci] CI is green at the landed commit on every platform, sanitizers included.
+- A4 [artifact] docs/design/transport-security.md and docs/mechanisms/shard-rpc.md state the peer identity as built.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes consensus:rpc-lane as changed by detent:consensus-peers-spki. Provides no new contract; the cluster's
+peer identity becomes the certificate's SPKI. The hello stays inside compat-rules' D4 negotiation.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-14): starts after cluster lands, so cluster's evidence is not invalidated mid-review.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: it changes the wire.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor: implementation, strong tier, high effort.
