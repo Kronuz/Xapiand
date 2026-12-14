@@ -16762,6 +16762,48 @@
       "updated": "2026-12-14T01:18:42",
       "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
+    "compat-strata": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/core/format.hh",
+        "include/strata/core/files.hh",
+        "include/strata/core/manifest_log.hh",
+        "include/strata/group/bundle.hh",
+        "include/strata/group/install.hh",
+        "include/strata/group/refound_marker.hh",
+        "include/strata/placement/records.hh",
+        "include/strata/placement/root.hh",
+        "tests/compat/**",
+        "docs/PLAN.md",
+        "docs/design/peer-transport.md",
+        "docs/mechanisms/compatibility.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "compat-rules",
+        "strata-parallel-ingest"
+      ],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata formats and commands keep one major's window",
+      "updated": "2026-12-14T01:19:01"
+    },
     "completion-cl-2": {
       "accepted": {},
       "after": [],
