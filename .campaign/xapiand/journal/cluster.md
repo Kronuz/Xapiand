@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 80 at code Xapiand:d4f376b0e; Doing 80).
+State: waiting on jobs 261214-081748-119be9 261214-081748-082c8f 261214-081748-5d0078 261214-081748-f1222c 261214-081749-557136 261214-081749-7a614c 261214-081749-b40c54 261214-081749-0ebb1c 261214-081750-ef479d 261214-081750-7b6de3 261214-081750-d4db7b 261214-081750-00338e 261214-081750-cb013a 261214-081751-34e100 261214-081751-f3110f 261214-081751-da9e4b 261214-081751-bca9e8 261214-081752-9cc0f7 261214-081752-4384c7 261214-081800-906ee1 261214-081801-f26d67 261214-081822-4948af 261214-081752-bd7164 261214-081752-f98541 (round 80 at Xapiand:61ed6f909, code d4f376b0e; Doing 80).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -33,6 +33,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (index_delete.cc) and the metadata keys (search_views.cc), the only other two in src. Proof is Linux: CI's unit
   and TSan rows at this head. If it still aborts, next is a top-level catch printing the error and the case in
   tests/test_more_like_this.cc, which is outside the file set (Blocked on, then).
+- Chain at Xapiand:61ed6f909 (one `campaign job rerun` of round 79's set, gates last): build 119be9, routing 082c8f,
+  multishard 5d0078, schema rows f1222c, crash loop 557136, fan-out 7a614c, rpc b40c54, parity 0ebb1c, placement
+  ef479d, every cluster test 7b6de3, node/root d4db7b, admission 00338e, S7 cb013a, m9 34e100, ready_term f3110f,
+  group host da9e4b, commit row bca9e8, TSan rpc x3 9cc0f7, restarted + paused 4384c7; gates cluster bd7164,
+  no-walk f98541. New: reconcile + restore_stream + more_like_this in the build's slot 906ee1, TSan cluster_route x3
+  with its own configured directory f26d67, fails-without `mutant/xapiand/cluster-r80-restore-opens-empty`
+  (Xapiand:3fd8a4e5e, round 79's open_for skip removed) 4948af (all 261214-0817xx/0818xx-). Linux: CI at this head.
+  The correctness re-check of the delete gets diff 75bcbb52c..d4f376b0e.
 
 2026-12-14 (79, contributor 79: routing's "it stops", CI's red rows).
 - Round 78's chain at Xapiand:03a06a5d8 (code 6c0818c78), cited before the head moved: passed build 2b9a02,
