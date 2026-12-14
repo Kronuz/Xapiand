@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,12 +23,12 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
 
 ## Next
 
-1. Read probes 261214-025234-a7ca41 (Release build + ctest) and 261214-025234-caca15 (TSan threads + decode) at
-   msgpack:1a7ce33; fix compile/test failures (probes, not evidence).
-2. Then: State ready for review; regenerate mutants (`test/zone_mutants.py REPO HEAD`); evidence: verify A1,
-   the 10 mutants (o2 also under TSan), ASan+UBSan, fuzz, A2's strict reruns; rerun the reviewer's probes
-   261214-023645-7452e0 / -023646-6433bd / -023648-b54ac2 at the head; fill the first-write count and
-   A2 numbers into docs.
+1. Round 3 evidence at msgpack:0b22e88 (code 1a7ce33 plus the corpus harness's write paths). Probes passed at
+   1a7ce33: Release build + ctest 261214-025234-a7ca41, TSan zone_threads + zone_decode 261214-025234-caca15.
+   Harness probe 261214-072245-bcf269 (build + builtin + C-logs 1 round). Mutants regenerated at 0b22e88
+   (`test/zone_mutants.py`): o1 8f620f5, o2 8fff701, o3 8a6be0f, o4 063e893, o5 d3d4430, typing bc1a1db, depth
+   b08f9ca, o6 bb16647, o7 01969fc, pack-recurses 6834ff3.
+2. Then: fill A2's numbers and the first-write cost into docs/perf/zone-decode.md; State ready for review.
 
 ## Callers and migration
 
