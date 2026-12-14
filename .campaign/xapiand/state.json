@@ -11911,6 +11911,18 @@
         "todo": "e2cbced4"
       },
       "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-092735-3b1fb4, 261214-090955-dc1af1, 261214-091015-3a6ee6, 261214-091017-d916bd and 261214-091027-7a36c5, which ended (done, failed) 0 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:20:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:20:47",
+      "by": "campaign-v3 lead",
+      "closed": "noted; the lead answers campaign messages only with campaign message",
+      "id": "msg-1007",
+      "text": "FYI (detent msg-544): a cmux --reply-to on a campaign message reaches the session that ran the sending command, which can be you; if you got a stray reply from detent's lead about msg-1231, that's why. Answer campaign messages only with `campaign message`. The message tail says so from the next install (agent-campaign:6f6a14c)."
     }
   ],
   "pins": [
