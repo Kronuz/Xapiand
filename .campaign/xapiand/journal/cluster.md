@@ -5,6 +5,27 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-14 (82, contributor 82: CI's TSan row, the multi-process cases).
+- Logs in ~/.scratch/xapiand/cluster-tsan/ (runs 49357076287, 49346237970, 49317586524, 49333023924,
+  49249806152, 48327358954, 48309016555; artifacts art-RUN/). Not deadline scaling: every failing node stopped
+  progressing, none was slow. Two classes:
+  1. A node stalls between "Servers listening ... (HTTP v1.1)" and "Ready to Rock!" (manager.cc
+     setup_node_task: `traceback::callstacks_snapshot()` then `set_ready_impl`): no further log line, no
+     "traceback: cannot take a snapshot" (every live TSan node prints it: the SIGUSR2 snapshot never settles
+     under TSan's deferred signals), peers mark it suspect 0.5-17 s later, and SIGTERM is never handled ("Signal
+     received" is written by the handler itself). cold_lagging node3 (49357076287), rejoin node2's restart
+     (49346237970), grown_schema node2 and restarted node2 (49317586524): 4 of 4 stalls in that window. The
+     cold_lagging run then crashed copying the killed node's control.sock.
+  2. A TSan report kills a node (halt_on_error): leave node4, data race in MsgPack::Body::~Body on thread
+     'Xapiand:JL' (49346237970; the report's head is cut by the 40-line tail); admission, a race inside
+     libcrypto OPENSSL_LH_doall, JL against load_identity's SSL context (48309016555).
+- Harness (uncommitted until round 81's chain ends): a node that misses ready() or ignores SIGTERM has its threads
+  dumped (Linux /proc: name, state, CPU ticks, syscall and futex address; macOS `sample`), every sanitizer report
+  in a log is printed whole, and cold_lagging's copy skips control.sock.
+- Probes: TSan SIGUSR2 handler that spoils errno (mincore ENOMEM, as traceback's frame_is_mapped does)
+  261214-111534-0c3168; macOS TSan three-node starts x40 with a thread dump on a stall 261214-111803-e50142
+  (unversioned, in this worktree, build-tsan-stall).
+
 2026-12-14 (81, contributor 81 takes over).
 - Round 80's chain at Xapiand:61ed6f909, as it ended: gates cluster 261214-081752-bd7164 and no-walk 081752-f98541
   passed; fails-without restore-opens-empty 081822-4948af passed (failed at its mutant, as required); every other row
