@@ -23,6 +23,7 @@ inside it.
 | 1b: plan coverage on the raw keys (vs 1c) | Xapiand:554bbae40 | 261214-005849-24a288 | 0.955 | 0.927 | 0.918 | 0.903 |
 | 1 + 1c + 1b (vs base) | Xapiand:554bbae40 | 261214-005849-ff35f1 | 0.658 | 0.559 | 0.812 | 0.760 |
 | 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
+| 1e: scalars read in place (vs 1b, 1d reverted) | Xapiand:a0d88027d | 261214-071349-71964c | 0.784 | 0.685 | 0.963 | 0.928 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
 
@@ -30,6 +31,12 @@ The 1c, 1b and cumulative rows are 3-round runs on arms 261214-005848-d0014c (1c
 each with its own A/A: 1.020-1.035 for 1c, 0.920-0.955 for 1b, 0.894-0.948 for the cumulative row. 1c is below
 its band on both corpora. 1b is inside its wide band on C-logs and below it on C-wiki, so it stays by the rule.
 The cumulative gain stands well outside any band: `Schema::index` 0.559 on C-logs and 0.760 on C-wiki.
+
+Step 1e is a 5-round run on arms 261214-071340-241734 (A/A 1.040-1.043 on C-logs, 1.007-1.008 on C-wiki): C-logs
+`Schema::index` falls by 31%, C-wiki's by 7%, both outside their bands, so it stays. Its profile
+(261214-071352-ec7247, .scratch/xapiand/indexing-restructure/profile-r4/) puts `MsgPack` construction and release
+at 10.9% of `Schema::index` on C-logs (37.2% before) and 2.5% on C-wiki (12.3%); `engine::Document::field` at 11.3%
+and 1.8%, a quarter of it allocation; the engine document's terms and values at 29.7% and 41.7%.
 
 Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
 slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
