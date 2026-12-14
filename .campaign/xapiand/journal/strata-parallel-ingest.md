@@ -55,8 +55,11 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    held-cut: held-moves-head; checkpoint-cut 16: two-devices-unflushed; release-cut:
    release-moves-head, install-unflushed, activation-unflushed, activation-unordered);
    prospect_integration.sh vs main (the inverting path).
-4. Still to write: the mutant "JC waits through WorkGroup::wait" (`build_group_->wait()` in
-   `drain_builds`); the rule 3 mutant (install on completion); build installs as their own chore
+4. Drafted, uncommitted in the strata worktree (test/parallel_ingest_mutants.py; commit once the
+   12 mutant jobs end, since it names their script): jc-waits-group (`build_group_->wait()` in
+   `settle_builds(all)`, killed by xapiand_binding's guard count) and install-on-completion
+   (rule 3; may survive, since installs sort `segs_` by id: a survivor means rule 3 needs its
+   reason or a test). Still to write: build installs as their own chore
    items (today at the next flush point or checkpoint); A3's crash cases.
 5. prospect: its tuple buffer's flush must be safe beside reads of the frozen buffer
    (`drain_for_flush` at the freeze); TSan in prospect.
