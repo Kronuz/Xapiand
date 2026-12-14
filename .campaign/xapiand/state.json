@@ -23619,7 +23619,8 @@
     "format-freeze": {
       "accepted": {},
       "after": [
-        "compat-rules"
+        "compat-strata",
+        "compat-xapiand"
       ],
       "checks": [
         {
@@ -23841,7 +23842,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-09T07:39:03"
+      "updated": "2026-12-14T01:19:06"
     },
     "format13": {
       "accepted": {},
