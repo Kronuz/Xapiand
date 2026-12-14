@@ -14845,7 +14845,7 @@
       "lenses": [
         "design"
       ],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [],
       "provides": [],
       "reason": "after release (D196)",
@@ -14856,7 +14856,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-14T13:23:21"
+      "updated": "2026-12-14T13:23:59"
     },
     "cluster": {
       "accepted": {
