@@ -32510,9 +32510,9 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/msgpack",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-09T05:30:21",
+      "updated": "2026-12-14T00:55:27",
       "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
     },
     "multicast-seeds": {
