@@ -17187,7 +17187,11 @@
         "tests/compat/**",
         "tests/test_routing_golden.cc",
         "docs/design/cluster-release.md",
-        "CMakeLists.txt"
+        "CMakeLists.txt",
+        "src/database/schema/**",
+        "src/stopper.*",
+        "src/server/search_views.cc",
+        "src/server/http_utils.h"
       ],
       "landed": [],
       "lenses": [
@@ -17204,7 +17208,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Xapiand's records, cluster level and routing keep one major's window",
-      "updated": "2026-12-14T01:19:03"
+      "updated": "2026-12-14T13:35:14"
     },
     "completion-cl-2": {
       "accepted": {},
