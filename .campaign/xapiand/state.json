@@ -12005,6 +12005,12 @@
         "todo": "49ecc4bd"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-130310-5a2db0, 261214-130318-67d4c4, 261214-130328-c49036 and 261214-130335-3296ec, which passed 2 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-14T14:28:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1015"
     }
   ],
   "pins": [
@@ -28119,7 +28125,9 @@
     },
     "indexing-restructure": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "cluster"
+      ],
       "base": "10b5bdd28e3cd04c0f720f3ec5749af780dcae1b",
       "branch": "quest/xapiand/indexing-restructure",
       "checks": [
@@ -28173,7 +28181,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-14T07:29:23",
+      "updated": "2026-12-14T14:28:51",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
