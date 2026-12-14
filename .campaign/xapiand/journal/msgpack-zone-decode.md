@@ -23,29 +23,16 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
 
 ## Next
 
-1. Round 3 evidence at msgpack:0b22e88 (code 1a7ce33 plus the corpus harness's write paths). Probes passed at
-   1a7ce33: Release build + ctest 261214-025234-a7ca41, TSan zone_threads + zone_decode 261214-025234-caca15.
-   Harness probe 261214-072245-bcf269 (build + builtin + C-logs 1 round). Mutants regenerated at 0b22e88
-   (`test/zone_mutants.py`): o1 8f620f5, o2 8fff701, o3 8a6be0f, o4 063e893, o5 d3d4430, typing bc1a1db, depth
-   b08f9ca, o6 bb16647, o7 01969fc, pack-recurses 6834ff3.
-   Pending at 0b22e88 (pushed): build-test 261214-072656-b7cf9a (A1); strict A/B with write paths C-logs
-   261214-072659-15b654, C-wiki 261214-072704-ed2de5 (A2, A4); ASan+UBSan ctest 261214-072708-25fc1b; json fuzz
-   600 s 261214-072711-e7d77f (A3); the A/B, sanitizer and fuzz jobs carry `--inputs` over code paths, so a
-   docs-only commit keeps them.
-   Mutants, `--fails-without`, ctest zone_(decode|alloc): o1 261214-072721-6ddb67, o2 -072725-4d9d62, o3
-   -072728-599594, o4 -072731-3c86f9, o5 -072734-828c40, typing -072737-437c83, depth -072740-934eb8, o6
-   -072742-660404, o7 -072745-fc30f6, pack-recurses -072748-312aea; under TSan zone_(threads|decode): o2
-   261214-072751-267760, o7 -072754-2ee4cf.
-   Reviewer's probes (run.sh): at the head debug 261214-072800-415350, asan -072802-104d2b, tsan -072804-336167
-   (must pass); at the reviewed msgpack:8611958 debug 261214-072805-a97677, asan -072807-ef1fb7, tsan
-   -072809-e588a8 (must fail: F1-F3 on record).
-   As of 08:05: the C-logs A/B built (the write-path harness compiles against both checkouts) and waits for its
-   strict slot; everything else queued behind the shared queue.
-2. When they finish: read the A/B logs (`campaign job log`): after/after+view allocations near 286x / 94x of
-   before, the write rows' "written digests: one" and "a view's first write: +N allocations/doc, +T ns/doc";
-   zone_alloc's printed first-write count is in build-test's log. Fill docs/perf/zone-decode.md (Results table
-   with the write rows, first-write cost, jobs at 0b22e88), commit, push; Evidence table with every id above;
-   each mutant's failing CHECK from its log; State ready for review (correctness lens re-checks F1-F3).
+1. Review (correctness lens re-checks F1-F3) once the pending jobs pass; all at msgpack:932fcd0 unless named.
+   Head msgpack:e013b05 changes only docs/perf/zone-decode.md (round 2's docs-only-head finding may recur; the
+   A/B, ASan and fuzz reruns carry `--inputs` over code paths).
+   Pending: build-test 261214-100030-7da63b (A1); TSan zone_(threads|decode) 261214-100038-7eb3f2; o4 mutant
+   776b71c plain 261214-100040-f80e10 and TSan 261214-100041-8918dc; A/B reruns C-logs 261214-100044-574080,
+   C-wiki 261214-100045-ac4573; ASan+UBSan 261214-100044-5d5188; fuzz 261214-100044-a019be; reviewer probes at
+   the head debug 261214-100045-70444a, asan -81220e, tsan -3252e3 (must pass), at msgpack:8611958 debug
+   261214-072805-a97677, asan -072807-ef1fb7, tsan -072809-e588a8 (must fail); mutants under TSan o2
+   261214-072751-267760, o7 261214-072754-2ee4cf.
+2. If o4 still survives: the test misses a shared zone with room; read its log before changing anything.
 
 ## Callers and migration
 
@@ -92,18 +79,24 @@ Nothing.
   different type; convert/object/object_with_zone<MsgPack> build from `msgpack::object`). Xapiand:c7df11189's
   workaround (`pk.pack(msgpack::object(value))`) can return to `pk.pack(value)` once the pin moves.
 
+- Lead (round 3 evidence, o4 survived): o4's test used a small value that fits a static zone's first chunk, so
+  nothing stayed live. Fixed in msgpack:932fcd0: zone_alloc_test frees a second value past a chunk and checks
+  every block it took goes and the first stays intact; zone_threads_test unserializes with the default zone on
+  eight threads (a shared zone is a TSan race). Class: the default-zone rule (O4) has one entry point
+  (`unserialize` without a zone); both tests cover it. o4 rerun plain and under TSan; docs filled (A4).
+
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 2 at msgpack:32385e1: build-test 261209-071620-f4831e passed, 16/16 (incl. the pack test); mutant pack-recurses 261209-071629-68bbf1 failed as it must, in test_pack_writes_serialize (zone_decode_test.cc:304: the self-recursion is UB, and clang drops the loop's serialize too). Round 1 at 499b960: 261209-053650-c0582e passed, 16/16 |
-| A2 | at 32385e1, strict: 261209-071708-661ffb (C-logs, 12.011 -> 0.042 allocations/doc, 286x), 261209-071709-e5b1b7 (C-wiki, 14.321 -> 0.153, 94x); one digest, 0 of 250,000 differ. Round 1 at 499b960 gave the same counts (261209-053713-146c3f, 261209-053714-fc5c81). Per-node test: msgpack_zone_alloc in build-test 261209-071620-f4831e; mutant o5 261209-053701-c2de06 (failed as it must) |
-| A3 | at 32385e1: ASan+UBSan ctest 261209-071631-9e268c passed, 12/12 (the corpus A/B now off under ASan, R7); json fuzz 600 s 261209-071633-54ac23 passed (2,815,959 runs, 0 crashes). Round 1 at 499b960: ASan+UBSan 261209-053727-669fa4 passed 13/13; fuzz 261209-053728-519307 passed (2,603,981 runs, 0 crashes). Mutants, each failed on its own CHECK: o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b |
-| A4 | [artifact] docs/perf/zone-decode.md (msgpack:8611958), from strict jobs 261209-071708-661ffb and 261209-071709-e5b1b7: C-logs 2,359.9 -> 369.7 ns/doc (6.38x), C-wiki 5,126.2 -> 2,511.0 (2.04x); round 1's 5.72x and 2.18x cited for the spread |
+| A1 | build-test 261214-072656-b7cf9a passed at msgpack:0b22e88 (17/17); at 932fcd0 (O4 tests) 261214-100030-7da63b pending |
+| A2 | strict A/B with write paths at 0b22e88: C-logs 261214-072659-15b654 (12.011 -> 0.042 allocations/doc, 286x; view 1.042, 11.5x), C-wiki 261214-072704-ed2de5 (14.321 -> 0.153, 93.6x; view 1.153, 12.4x); one digest per corpus, one written digest, 0 of 250,000 differ. First write: +24.0 / +18.0 allocations, +5.5 / +4.3 us per document over after+view; after+write 1.3x / 1.5x fewer allocations than before+write, 1.03x faster. Reruns at 932fcd0: 261214-100044-574080, 261214-100045-ac4573 |
+| A3 | at 0b22e88: ASan+UBSan ctest 261214-072708-25fc1b passed; json fuzz 600 s 261214-072711-e7d77f passed. Mutants (`--fails-without`, at 0b22e88's mutant commits), each failing: o1 261214-072721-6ddb67 (zone_decode_test.cc:206 !watch.expired()), o2 -072725-4d9d62 (zone_alloc_test.cc:132 after == before + 1), o3 -072728-599594 (zone_decode_test.cc:256), o5 -072734-828c40 (zone_alloc_test.cc:113 small_count == 0), typing -072737-437c83, depth -072740-934eb8 (zone_decode_test.cc:184), o6 -072742-660404 (zone_decode segfaults: the shared tree written in place), o7 -072745-fc30f6 (zone_decode_test.cc:471 bytes(root) == root_bytes), pack-recurses -072748-312aea (zone_decode_test.cc:306). o4 survived 261214-072731-3c86f9 (exit 0): new tests at 932fcd0, mutant 776b71c pending (Next). Reruns at 932fcd0 and TSan jobs: Next |
+| A4 | [artifact] docs/perf/zone-decode.md (msgpack:e013b05), from strict jobs 261214-072659-15b654 and 261214-072704-ed2de5: C-logs 2,721.9 -> 375.2 ns/doc (7.25x), C-wiki 4,824.8 -> 2,510.0 (1.92x); write paths and rounds 1-2 cited for the spread |
 
 ## Result
 
-Kronuz/msgpack at 8611958 (quest branch, pushed; code at 32385e1). Every MsgPack is a tree in a zone it shares (root header in the
+Kronuz/msgpack at e013b05 (quest branch, pushed; code at 932fcd0, round 3: views read-only, first write copies, reads never write). Every MsgPack is a tree in a zone it shares (root header in the
 zone, `_base` gone); `MsgPack(zone, root)`; `unserialize(..., zone = own)`; `json_unpacker` (SAX into a zone,
 reused, depth limit) and the DOM adaptor through one `zone_handler`. Strict A/B against b7fc78c on speed-floor's
 corpora: decode 286x / 94x fewer allocations per document, 5.7-6.4x / 2.0-2.2x faster, identical objects (one digest,
