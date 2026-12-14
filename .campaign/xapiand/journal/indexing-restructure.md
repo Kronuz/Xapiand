@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: working
+State: waiting on jobs 261214-130310-5a2db0 261214-130318-67d4c4 261214-130328-c49036 261214-130335-3296ec
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -76,9 +76,13 @@ Session 3 (2026-12-14, contributor taking over):
   would be a larger step, not taken now.
 
 1. Never chain a bench after a mutant: a kill exits 1 and skips what follows.
-2. Step 1g (date parsed once): in plan_walk a stored date is parsed by `stored_datetime` (value.cc:666) and again
-   by `Serialize::datetime(value, tm)` in index_item (value.cc:356). Profile-r4 puts both at 3.9% of
-   Schema::index on C-logs, 0 on C-wiki: at most ~2-3% on C-logs. Weigh against step 2-7 work before doing it.
+- Step 1g (Xapiand:b61e1d3a5): profile-r4 shows stored_datetime's cost is not a second parse (DatetimeParser
+  2.9% of it) but a copy: `value.is_map() ? Cast::cast(value) : value` yields a MsgPack prvalue, so every stored
+  date copied its value (71% of stored_datetime, ~2.8% of Schema::index on C-logs). Now parsed in place. Bytes
+  unchanged by construction; the identity test is its proof (no behavior to mutate).
+2. Read step 1g: identity 261214-130310-5a2db0, arms r5 261214-130318-67d4c4, A/B 1e vs 1g 261214-130328-c49036 (5
+   rounds), profile 261214-130335-3296ec (profile-r6/). Keep if below the A/A band on C-logs with C-wiki inside;
+   else revert b61e1d3a5. Write its row in docs/perf/indexing-restructure.md.
 3. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed).
 4. Evidence at the head when phase 1 is done: identity (`--for A2`), mutants (`--fails-without`), and
    `campaign verify` for the suite. Design review: confirm D1 with the uncompleted mutant and the coverage
@@ -93,7 +97,7 @@ Nothing. Owner decisions O1 and O2 do not block phase 1.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | pending at the head: nothing. Session 3 read: step 1f A/B 261214-112339-e4d3da (reverted), arms r4 261214-112338-921f03, profile 261214-112340-ba70d9; mutants 261214-112334-879cfc (table-unfilled), 261214-112336-9d1f6c (float-as-integer), killed; step 1f identity 261214-083215-85082d and field table test 261214-083216-0be3b8; 1e identity 261214-071332-90ef1b, arms r3 261214-071340-241734, A/B 261214-071349-71964c (kept), profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-013521-0260c0 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
+| A2 | pending at the head: step 1g identity 261214-130310-5a2db0, arms r5 261214-130318-67d4c4, A/B 261214-130328-c49036, profile 261214-130335-3296ec. Session 3 read: step 1f A/B 261214-112339-e4d3da (reverted), arms r4 261214-112338-921f03, profile 261214-112340-ba70d9; mutants 261214-112334-879cfc (table-unfilled), 261214-112336-9d1f6c (float-as-integer), killed; step 1f identity 261214-083215-85082d and field table test 261214-083216-0be3b8; 1e identity 261214-071332-90ef1b, arms r3 261214-071340-241734, A/B 261214-071349-71964c (kept), profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-013521-0260c0 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
