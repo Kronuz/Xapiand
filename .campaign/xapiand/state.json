@@ -23619,8 +23619,14 @@
     "format-freeze": {
       "accepted": {},
       "after": [
+        "sortable-encoding",
+        "cluster-gate",
+        "compat-rules",
         "compat-strata",
-        "compat-xapiand"
+        "compat-xapiand",
+        "indexing-restructure",
+        "strata-parallel-ingest",
+        "clean-close"
       ],
       "checks": [
         {
@@ -23842,7 +23848,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-14T01:19:06"
+      "updated": "2026-12-14T01:19:22"
     },
     "format13": {
       "accepted": {},
