@@ -15143,7 +15143,8 @@
         "src/metrics.cc",
         "src/database/index_delete.h",
         "src/database/index_delete.cc",
-        "src/more_like_this.cc"
+        "src/more_like_this.cc",
+        "tests/test_more_like_this.cc"
       ],
       "history": [
         {
@@ -15619,7 +15620,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-14T01:04:41",
+      "updated": "2026-12-14T08:22:02",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
