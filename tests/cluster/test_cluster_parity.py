@@ -548,9 +548,14 @@ def main() -> int:
         cases[case](binary, root)
     finally:
         if t.FAILURES:
+            for threads in t.HUNG:
+                print(f"--- threads of {threads}")
             for log in sorted(root.glob("*.log")):
+                text = log.read_text(errors="replace")
+                for report in t.sanitizer_reports(text):
+                    print(f"--- {log.name}: a sanitizer report\n{report}")
                 print(f"--- {log.name} (last 40 lines)")
-                print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+                print("\n".join(text.splitlines()[-40:]))
         if "CLUSTER_PROCESS_KEEP" not in os.environ:
             shutil.rmtree(root, ignore_errors=True)
     if t.FAILURES:
