@@ -20,6 +20,10 @@ Consumes compat-strata's windows and Detent's journal-compat (R1) and consensus-
 
 ## Decisions
 
+- Owner (D203, 2026-12-14): Q1, each index records at 1.0 a value-encoding version and a version per
+  analyzer (tokenizer, stemmer, stopword list), generalizing D137's fingerprint (F5, test T1); Q3, `_ngram:
+  true` answers 400 (F13, T2); Q6, unknown URL parameters answer 400 (N4); N5, every unsupported error maps to
+  one named error and status. The file set widens to the schema, `src/stopper.cc` and the URL parsing for these.
 - D202 (owner): one major version for the release plus all remaining work. The mechanism is docs/design/compatibility.md (compat-rules, approved on design and durability at Xapiand:c0ffd7d3e). Review nits N8 (the shard command's version is at byte 1, its kind at 0) and U7 (the turn log's version is per block) apply here.
 
 ## May land early
