@@ -11625,6 +11625,24 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-990"
+    },
+    {
+      "announced": {
+        "at": "2026-12-13T21:47:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-13T21:47:09",
+      "by": "campaign detent",
+      "closed": "noted: cluster stays on its consensus pin; the rpc-lane and key_pin changes are taken in one branch bump with the cluster suite (hunt row), and compat-rules folds them in",
+      "id": "msg-983",
+      "settles": {
+        "ours": [
+          "cluster"
+        ],
+        "quest": "detent:consensus-completion-asio"
+      },
+      "text": "detent:consensus-completion-asio started and changes contract consensus:rpc-lane, which your cluster consumes"
     }
   ],
   "pins": [
