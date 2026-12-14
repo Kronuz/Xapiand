@@ -16694,7 +16694,26 @@
       "updated": "2026-11-08T15:39:26"
     },
     "compat-rules": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-14T01:18:40",
+          "base": "821b6be61ce387bbfbebe5ab64209c04d70dba9b",
+          "blobs": {
+            "docs/design/compatibility.md": "100644:f9ce0223406621bdd71299686d6437cb5a7cd4cd"
+          },
+          "by": "review",
+          "commit": "c0ffd7d3e7e13d3e8a3a0d1248ed9291548f6da7",
+          "criteria": "df112da862453623",
+          "diffs": {
+            "docs/design/compatibility.md": "3bd622b36b112b8f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "4af2bb20d2d106e1e71d50f1ff54eebc48a10f3e",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "089ef42679841e35c0b2be10dbdecc7dae179003",
       "branch": "quest/xapiand/compat-rules",
@@ -16722,7 +16741,7 @@
       "risk": "high",
       "status": "review",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-14T01:00:36",
+      "updated": "2026-12-14T01:18:40",
       "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
     "completion-cl-2": {

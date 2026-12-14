@@ -86,3 +86,22 @@ No probe jobs and no script directory: reading settled every question below.
   constraints or owner calls, and the lead copies them.
 - This review ran as a subagent of the lead's session, not a session titled
   `xapiand · reviewer compat-rules design`.
+
+## Re-check (Commit: Xapiand:c0ffd7d3e)
+
+Commit: Xapiand:c0ffd7d3e
+Verdict: APPROVE
+Date: 2026-12-14
+
+Scope: D1 and D2 from round 1, and anything the revision (d3ea5f44d, "fold in review round 1")
+breaks. I read the whole revised design and diffed it against 83ba99668. No probe jobs: reading
+settled both findings.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| D1 | no | gap | **Closed.** One mechanism is named: the host owns the level (Xapiand's cluster record; Detent's authority state), and consensus carries none, only R2 item 5's write-version knob. R2 says it replaces consensus-compat A1's longer hello and unknown flag bits and A2's per-group level. Its item 4 and D4 keep `wire_min`, `rpc_min` and `Versions::min` at release 1's for the major, whatever D5 allows. R2's tests assert the reverse of A1. | design c0ffd7d3e :214-220, :239-242, :310-311, :661-700 | none |
+| D2 | no | defect | **Closed.** D3 now checks the level on every path that opens a group: (1) `seen_level`, a synced node-state file checked before any group opens; (2) leader admission and join; (3) `cold_check` with the presented `max_level` and a `refused` answer, so a refused voter neither opens the root group nor stands for election; (4) salvage, which takes the highest level among the copies and the salvager's `seen_level`. The one residue (a salvage that loses a raise when every node that saw it is gone) is stated, ends in F8's fence and not divergence, and is in the model's invariant. T2 gains the three-voter cold start, and the model adds cold start and salvage. | design :146-177, :345-363, :554-555 | none |
+| N1-N7 | no | nit | Round 1's notes are folded in: citations corrected, F9 freezes `numeric_id` and `MAX_NUMERIC_ID` with edge vectors, compat-strata's numbering order is stated, compat-xapiand runs before `cluster-gate`, fragment types are closed within a version, compat-xapiand owns the node-state files, and the `N`-writes-`D` premise gets a unit test. | design :71-73, :413-417, :585, :588, :297, :187-188 | none |
+| N8 | no | nit | New and minor: D1's envelope row "strata group, placement and Xapiand records: the magic and version bytes at offset 0" is wrong for the Xapiand shard command, which reads its kind at byte 0 and its version at byte 1. F9's edge vectors (leading zeros, a negative) are string forms, but `numeric_id` classifies the serialized `N` key, so T5 must name which form each vector is. | Xapiand c4c152363 `src/database/command.cc:318-322`, `src/database/handler.cc:144-151`; design :61, :413-417 | Say "the leading kind and version bytes (shard command: kind at 0, version at 1)". T5 lists each vector's raw and serialized key. |
+
+Not run: no probe jobs. The model's cold-start and salvage cases are compat-xapiand's to run.
