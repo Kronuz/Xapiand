@@ -23,7 +23,7 @@ The owner: Q1-Q6 (F5, F12, F13, F15, F18, N4) for A5. The design's other parts d
 | A2 | `docs/design/compatibility.md`: D1 (window rule); Findings F1, F2, F4, F5; Records (F10); F16 |
 | A3 | `docs/design/compatibility.md`: D3, D4; "Settled from code" F6, F7, F8, F9 |
 | A4 | `docs/design/compatibility.md`: Findings F3, F11, F14, F15, F17, F18, F19, F20; Implementation table |
-| A5 | pending owner: Q1-Q5 in `docs/design/compatibility.md` "Owner's decisions" |
+| A5 | D203 |
 
 No jobs: a reading design; every claim cites file:line at the commits in the design's header.
 

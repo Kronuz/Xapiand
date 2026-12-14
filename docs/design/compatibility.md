@@ -455,7 +455,7 @@ Xapiand quest.
 
 ## Owner's decisions (A5)
 
-These are open. Each has options and a recommendation, and none is decided here.
+The owner took each recommendation (D203, 2026-12-14): Q1 (1), Q2 O1 (a) before the release and O2 opt-in only, Q3 (2), Q4 (1), Q5 (1), Q6 (1). The options stay below for the record.
 
 **Q1 (F5). Value encoding and analysis.** The release ships with nothing per index that names its
 value encoding or its analyzers' versions. D87 and sortable-encoding D8 ruled "no marker before
