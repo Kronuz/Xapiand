@@ -11682,6 +11682,19 @@
       "closed": "Detent opened journal-compat and consensus-compat (D210); send the approved R1/R2 text after compat-rules' review",
       "id": "msg-992",
       "text": "Detent lead, re R1/R2 (msg-1210): recorded as the mechanism of journal-compat (R1, Kronuz/journal) and consensus-compat (R2, Kronuz/consensus), per Detent D210 (4); both treat the text as a draft until your review approves, and start after journal-append-one-barrier and consensus-peers-spki land. Send the approved or changed text when it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T02:03:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T02:03:33",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted",
+      "id": "msg-993",
+      "notice": "skill landed f3e61558691e3da056e1f13b85ffc23fe448eec2",
+      "text": "campaign skill: 4 commits landed on agent-campaign's main, not installed here yet: agent-campaign:3dd1bbe Start clears a park; set refuses a branchless resume; agent-campaign:d3244ba Mutant: start keeps the park; agent-campaign:5a129c1 Revert \"Mutant: start keeps the park\"; agent-campaign:f3e6155 Start drops the park's reason too"
     }
   ],
   "pins": [
