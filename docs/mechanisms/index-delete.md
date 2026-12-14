@@ -49,7 +49,9 @@ docs/design/shard-group-host/routed-write.md, "The cluster delete"):
    it holds no gate while it asks.
 4. A holder that was down leaves at its next start (`index_delete::reconcile`, the root's `tombstones` op), and
    one that meets the tombstone in a request leaves then. A start finishes a `leave.` intent's local steps only;
-   the record is the root's.
+   the record is the root's. The start retries each second for 30 s while the root does not answer, and the
+   cluster server's stop ends the retries at once (`Server::stopping()`, requested by the `Server::stop()` that
+   stops the node and its reachability probe); a cluster of one has no tombstone to leave, so its start ends at its first read.
 
 A second DELETE that finds the tombstone asks its holders again and answers `404`. Without a cluster port (a
 cluster of one whose port is closed) and for the node's own indexes (`.xapiand/...`) the delete runs whole on this

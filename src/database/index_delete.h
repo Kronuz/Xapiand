@@ -134,7 +134,7 @@ void met(DatabasePool& pool, const std::string& path, const std::vector<std::uin
 task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);
 
 // A start's leaves: every index whose tombstone names this node, retried each second for 30 s while the root does not
-// answer or a leave fails.
+// answer or a leave fails, and never past the cluster server's stop.
 task::task<void> reconcile(DatabasePool& pool);
 
 // A delete a start found pending: its index's path and shard keys, as its intent recorded them. `leave`: a holder's

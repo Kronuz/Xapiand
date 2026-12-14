@@ -2229,9 +2229,24 @@ restore_database_view(Request& request)
 		auto take = [&](std::vector<MsgPack>& batch) -> task::task<void> {
 			if (routed) {
 				co_await restore_routed(request, query_field, recorded, batch, *routed);
-			} else {
+			} else if (indexer) {
 				co_await indexer->index(batch);
 			}
+		};
+		// The index opens (and a create places it) at the first batch that holds a document: an empty array holds
+		// none, and a restore that writes nothing creates nothing. Its settings are the body's first object's.
+		std::optional<MsgPack> first;
+		auto open_for = [&](std::vector<MsgPack>& batch) -> task::task<void> {
+			if (indexer || routed || batch.empty()) {
+				co_return;
+			}
+			if (std::none_of(batch.begin(), batch.end(), [](const MsgPack& obj) { return !obj.is_array() || !obj.empty(); })) {
+				if (!first) {
+					first = batch.front();
+				}
+				co_return;
+			}
+			co_await open_indexer(first ? *first : batch.front());
 		};
 
 		if (request.mode == Request::Mode::STREAM_MSGPACK || request.mode == Request::Mode::STREAM_NDJSON) {
@@ -2239,9 +2254,7 @@ restore_database_view(Request& request)
 			std::vector<MsgPack> batch;
 			bool more = co_await request.next_batch(batch);
 			while (more) {
-				if (!indexer && !routed) {
-					co_await open_indexer(batch.front());
-				}
+				co_await open_for(batch);
 				// The next chunk is read and parsed while this batch is prepared and applied. Both start light: the
 				// rearm is here, before the children start, since the join goes on in its last child's lane.
 				std::vector<MsgPack> next;
@@ -2263,7 +2276,7 @@ restore_database_view(Request& request)
 				batch.push_back(std::move(obj));
 			}
 			if (!batch.empty()) {
-				co_await open_indexer(batch.front());
+				co_await open_for(batch);
 				co_await take(batch);
 			}
 		}

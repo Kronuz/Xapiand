@@ -118,6 +118,7 @@ class FakeGroup final : public cluster::LocalWrites {
 			bytes += chunk.size();
 		}
 		Served s;
+		std::lock_guard hold(world_.mutex);
 		if (world_.leader != self_ || request.streamed != body->length()) {
 			s.failure = status(rpc::Status::not_leader);
 		} else {
@@ -193,6 +194,20 @@ struct Cluster {
 	std::uint64_t applies() {
 		std::lock_guard hold(world.mutex);
 		return world.applies;
+	}
+	// What the groups' loops write, read under the mutex they write it under: the serve() and serve_stream() calls
+	// `node`'s group took, a path's version.
+	int served(NodeId node) {
+		std::lock_guard hold(world.mutex);
+		return world.served[node];
+	}
+	int streamed(NodeId node) {
+		std::lock_guard hold(world.mutex);
+		return world.streamed[node];
+	}
+	std::uint64_t version(const std::string& path) {
+		std::lock_guard hold(world.mutex);
+		return world.versions[path];
 	}
 	~Cluster() {
 		for (auto& h : hosts)
@@ -277,7 +292,7 @@ void test_stale() {
 	CHECK_EQ(r.forwards, 1u);
 	CHECK(served_by(r, 3));
 	CHECK_EQ(c.applies(), 5u);
-	CHECK_EQ(c.world.versions["/idx/doc"], 5u);
+	CHECK_EQ(c.version("/idx/doc"), 5u);
 }
 
 void test_election() {
@@ -291,7 +306,7 @@ void test_election() {
 	CHECK(r.retry_after == cluster::retry_after);
 	CHECK(r.served.failure && r.served.failure->status == rpc::Status::not_leader);
 	CHECK_EQ(c.applies(), 0u);
-	CHECK_EQ(c.world.served[1], 0);
+	CHECK_EQ(c.served(1), 0);
 	// A redirect with no hint (a replica that has not heard a leader): the next untried replica, which leads.
 	c.set(2, {{1, 0}, {3, 0}});
 	c.hints[0]->learn(group, incarnation, 3);
@@ -343,8 +358,8 @@ void test_unknown() {
 	CHECK(!r.retry_after);
 	CHECK_EQ(r.forwards, 1u);
 	CHECK_EQ(c.applies(), 1u);
-	CHECK_EQ(c.world.served[2], 1);
-	CHECK_EQ(c.world.served[3], 0);
+	CHECK_EQ(c.served(2), 1);
+	CHECK_EQ(c.served(3), 0);
 	// The client retries at the version it sent: the write applied once, so the retry conflicts.
 	{
 		std::lock_guard hold(c.world.mutex);
@@ -385,12 +400,12 @@ void test_gone() {
 	CHECK_EQ(r.status, 201);
 	CHECK_EQ(r.forwards, 2u);
 	CHECK(served_by(r, 2));
-	CHECK_EQ(c.world.served[3], 1);
+	CHECK_EQ(c.served(3), 1);
 	CHECK(c.hints[0]->reachable(2));
 	// Heard again: the hint goes first.
 	r = c.write(1, 1);
 	CHECK_EQ(r.forwards, 1u);
-	CHECK_EQ(c.world.served[3], 1);
+	CHECK_EQ(c.served(3), 1);
 	// Both other replicas gone and no hint: the receiving node asks itself, then follows its redirect.
 	c.hints[0]->forget(group, incarnation);
 	c.hints[0]->gone(2);
@@ -398,8 +413,8 @@ void test_gone() {
 	r = c.write(1, 2);
 	CHECK_EQ(r.status, 201);
 	CHECK_EQ(r.forwards, 1u);
-	CHECK_EQ(c.world.served[1], 1);
-	CHECK_EQ(c.world.served[3], 1);
+	CHECK_EQ(c.served(1), 1);
+	CHECK_EQ(c.served(3), 1);
 	CHECK(!c.hints[0]->reachable(3));
 }
 
@@ -429,7 +444,7 @@ void test_bounds() {
 	REQUIRE(o->wait());
 	REQUIRE(o->failure.has_value());
 	CHECK(o->failure->status == rpc::Status::bad_request);
-	CHECK_EQ(c.world.served[2], 0);
+	CHECK_EQ(c.served(2), 0);
 	// A body past the buffered bound that its sender streams: the leader's view reads it whole.
 	Chunks blob(4096, 1000);
 	auto s = c.stream(1, blob);
@@ -437,8 +452,8 @@ void test_bounds() {
 	CHECK_EQ(s->status, 201);
 	CHECK_EQ(s->forwards, 1u);
 	CHECK_EQ(s->served.body, std::string("node 2 streamed 4096 bytes"));
-	CHECK_EQ(c.world.streamed[2], 1);
-	CHECK_EQ(c.world.served[2], 0);
+	CHECK_EQ(c.streamed(2), 1);
+	CHECK_EQ(c.served(2), 0);
 	// A streamed length the call's own contradicts: refused before the group.
 	relayed.hops = 1;
 	relayed.streamed = 4096;
@@ -451,7 +466,7 @@ void test_bounds() {
 	REQUIRE(m->wait());
 	REQUIRE(m->failure.has_value());
 	CHECK(m->failure->status == rpc::Status::bad_request);
-	CHECK_EQ(c.world.streamed[2], 1);
+	CHECK_EQ(c.streamed(2), 1);
 	// The hint table's bound: the lowest group goes first.
 	LeaderHints small(2);
 	small.learn(1, 1, 5);

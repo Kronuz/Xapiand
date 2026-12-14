@@ -27,6 +27,7 @@
 // - A schema load, and a settings load, that read before a delete and insert after it cache nothing (F4).
 // - A kill -9 at each step of a delete leaves it whole after the restart: no documents, no settings, a recreate
 //   typed anew, no intent left (F3).
+// - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -47,6 +48,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "cluster/server.h"
 #include "database/index_delete.h"
 #include "database/pool.h"
 #include "database/schemas_lru.h"
@@ -420,6 +422,32 @@ const char* const crash_dir = "index_delete_crash_data";
 	std::_Exit(testh::failures == 0 ? 0 : 1);
 }
 
+// ---- The start's leaves ----
+
+// A reconcile run on the control loop, as the start runs it: the seconds until no detached task is left.
+double reconcile_seconds() {
+	auto& pool = *XapiandManager::manager()->database_pool;
+	const auto began = std::chrono::steady_clock::now();
+	pool.run_detached(index_delete::reconcile(pool));
+	CHECK(eventually([&] { return pool.detached() == 0; }, 40s));
+	return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+}
+
+// A cluster of one deletes its own indexes and holds no tombstone: its leaves end at once, never retried for 30 s.
+void test_a_cluster_of_one_has_no_leaves() {
+	const auto seconds = reconcile_seconds();
+	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
+	CHECK(seconds < 3.0);
+}
+
+// The cluster server's stop ends the leaves' retries at once: a node's stop never waits 30 s on a root that is gone.
+void test_the_leaves_end_at_the_server_stop() {
+	XapiandManager::manager()->cluster_server->stop();
+	const auto seconds = reconcile_seconds();
+	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
+	CHECK(seconds < 3.0);
+}
+
 template <typename F>
 int run_child(F&& body, std::chrono::seconds limit = 120s) {
 	std::fflush(nullptr);
@@ -492,6 +520,8 @@ int main(int argc, char** argv) {
 		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
 		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
+		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
+		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {

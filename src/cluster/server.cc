@@ -128,6 +128,7 @@ struct Server::Impl {
 	std::optional<membership::AdmissionOutcome> admission;
 	std::unique_ptr<ControlSocket> control;
 	bool started = false;
+	task::cancel_source stopped;  // requested by stop(): the waits of the server's callers end
 	// M6: `node leave` callers waiting for this node's retirement, answered once; the list is the
 	// home loop's (the leave's answer and on_retired both run there).
 	struct Waiter {
@@ -621,6 +622,12 @@ struct Server::Impl {
 		return hold.owns_lock() && cluster && cluster->running() && !cluster->closed() ? cluster.get() : nullptr;
 	}
 
+	// A running cluster of one with its port closed, under the same try-lock as serving().
+	bool closed_one() {
+		std::shared_lock hold(swap, std::try_to_lock);
+		return hold.owns_lock() && cluster && cluster->running() && cluster->closed();
+	}
+
 	void replace_marker() {
 		const auto open = state / "open";
 		std::ofstream out(open, std::ios::trunc);
@@ -678,6 +685,7 @@ void Server::start() {
 
 void Server::stop() {
 	auto& i = *impl_;
+	i.stopped.request(task::cancel_reason::shutdown);
 	if (i.control)
 		i.control->stop();  // no route runs after: the socket's thread is joined
 	std::unique_lock hold(i.swap);
@@ -685,6 +693,8 @@ void Server::stop() {
 		i.cluster->stop();
 	i.running = nullptr;
 }
+
+task::cancel_token Server::stopping() const noexcept { return impl_->stopped.token(); }
 
 std::uint64_t Server::node() const noexcept { return impl_->identity.node; }
 std::array<char, 16> Server::cluster() const noexcept { return impl_->identity.cluster; }
@@ -774,8 +784,11 @@ task::task<bool> Server::drop_record(std::string index) {
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
 	Node* node = impl_->serving();
-	if (node == nullptr)
+	if (node == nullptr) {
+		if (impl_->closed_one())
+			co_return std::optional<std::vector<std::string>>(std::in_place);
 		co_return std::nullopt;
+	}
 	co_return co_await node->shard_map().tombstones(node->shard_map().self());
 }
 

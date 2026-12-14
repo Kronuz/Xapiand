@@ -567,7 +567,11 @@ def test_three(binary: str, root: Path) -> None:
         check(other.ready(), "another founder runs")
         m = CLUSTER_ID.search(other.text())
         other_id = m.group(1) if m else "?"
-        check(other.stop() == 0, "it stops")
+        # Stopped at once: its start's leaves (a cluster of one has none) never hold the stop.
+        asked = time.monotonic()
+        code = other.stop()
+        took = time.monotonic() - asked
+        check(code == 0 and took < 15.0, f"it stops, exit 0 within 15 s ({code}, {took:.1f} s)")
         other = Process(
             binary, root, "other", ["--no-multicast", "--seed", f"127.0.0.1:{port1}"], token=token, http=other.http
         )

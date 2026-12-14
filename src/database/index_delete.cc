@@ -726,9 +726,10 @@ index_delete::reconcile(DatabasePool& pool)
 	if (server == nullptr) {
 		co_return;
 	}
-	for (int attempt = 0; attempt < 30; ++attempt) {
-		if (attempt != 0) {
-			co_await task::sleep_for(std::chrono::seconds(1));
+	const auto stopping = server->stopping();   // the server's stop ends the retries at once
+	for (int attempt = 0; attempt < 30 && !stopping.requested(); ++attempt) {
+		if (attempt != 0 && !co_await task::sleep_for(std::chrono::seconds(1), stopping)) {
+			break;
 		}
 		auto paths = co_await server->tombstones();
 		if (!paths) {

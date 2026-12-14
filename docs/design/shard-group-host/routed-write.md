@@ -178,7 +178,7 @@ holder takes its own remove gate for its local drop only, and acks with no gate 
 | tombstoned (H), h dropped | h acks: replaces the tombstone at its stamp with H less h | commits | a conflict: h reads again and acks again while the tombstone names it | tombstoned (H less h) |
 | tombstoned (empty) | the last ack | h erases the record (`drop_index`); a node that finds an empty tombstone erases it too | nothing | gone |
 | tombstoned (H) | h is down | nothing | h's replicas stay on its disk; h leaves at its next start (below) | tombstoned (H) |
-| tombstoned (H) | h starts | answers h the paths whose tombstone names h (`tombstones` placement op) | h leaves each, retried each second for 30 s while the root does not answer | tombstoned (H less h) |
+| tombstoned (H) | h starts | answers h the paths whose tombstone names h (`tombstones` placement op) | h leaves each, retried each second for 30 s while the root does not answer, never past the server's stop | tombstoned (H less h) |
 | tombstoned (H) | a request at node n meets it (pass_gates) | nothing | n in H: n leaves (detached); a write: nudges H, waits for gone | unchanged, or less n |
 | tombstoned (H) | h crashes during its leave | nothing | its leave intent finishes the local steps at start, never touching the record (N4), then the start's `tombstones` acks | tombstoned (H less h) |
 | gone | a create or a write of the path | records new groups | founds them | re-created |

@@ -41,6 +41,7 @@
 #include "cluster/search_parts.h"    // for SearchParts, Asked
 #include "cluster/shard_map_view.h"  // for IndexRecords
 #include "cluster/write_route.h"     // for LocalWrites, Routed, rpc::Relayed
+#include "task.hh"                   // for task::cancel_token
 
 namespace cluster {
 
@@ -127,6 +128,8 @@ class Server {
 	// From a thread that is none of the cluster's loops (the server's main thread).
 	void start();
 	void stop();  // idempotent
+	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
+	task::cancel_token stopping() const noexcept;
 
 	std::uint64_t node() const noexcept;
 	std::array<char, 16> cluster() const noexcept;  // the cluster's id, as its markers name it
@@ -172,7 +175,8 @@ class Server {
 	// cluster port.
 	task::task<bool> drop_record(std::string index);
 	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,
-	// src/cluster/tombstone.h); nullopt when the root did not answer, or with no cluster port.
+	// src/cluster/tombstone.h); none with no cluster port (a cluster of one deletes its own indexes, no tombstone);
+	// nullopt when the root did not answer or no node runs.
 	task::task<std::optional<std::vector<std::string>>> tombstones();
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'
