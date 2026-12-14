@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-071338-9c8182 261214-083215-85082d 261214-083216-0be3b8 261214-083217-08084e 261214-083218-cc6f26 261214-083219-41de60 261214-083220-8ef186
+State: waiting on jobs 261214-112334-879cfc 261214-112336-9d1f6c 261214-112338-921f03 261214-112339-e4d3da 261214-112340-ba70d9
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -59,11 +59,17 @@ Session 3 (2026-12-14, contributor taking over):
   too. Test tests/test_indexing_restructure_fields.cc (own target, so the arms harness is unchanged); mutant
   `table-unfilled`.
 
-1. Read mutant 261214-071338-9c8182 (float-as-integer: FAIL lines in test_exact_reads_a_value_as_its_type).
-2. Read step 1f: identity 261214-083215-85082d, field table test 261214-083216-0be3b8, mutant table-unfilled
-   261214-083217-08084e (must FAIL), arms r4 261214-083218-cc6f26, A/B 1e vs 1f 261214-083219-41de60 (5 rounds),
-   profile 261214-083220-8ef186 (profile-r5/). Keep 1f if it beats 1e by the rule; write its row; tell the lead
-   so memory-floor can go on.
+- Step 1f read: identity 261214-083215-85082d and field table test 261214-083216-0be3b8 passed. Mutants killed
+  as plain probes: table-unfilled 261214-083217-08084e (145 FAIL lines, test_indexing_restructure_fields.cc:48/51),
+  float-as-integer 261214-071338-9c8182 (FAIL at test_node.cc:3597 and :3647). 08084e's exit 1 skipped the arms,
+  A/B and profile chained after it (cc6f26, 41de60, 8ef186).
+- Resubmitted: mutants with `--for A2 --fails-without` (261214-112334-879cfc table-unfilled, 261214-112336-9d1f6c
+  float-as-integer); arms r4 261214-112338-921f03 with nothing before it; A/B 261214-112339-e4d3da and profile
+  261214-112340-ba70d9 only after the arms.
+
+1. Read the A/B 1e vs 1f 261214-112339-e4d3da (5 rounds) and profile 261214-112340-ba70d9 (profile-r5/). Keep 1f
+   if it beats 1e by the rule, else revert 4bda3e434; write its row; tell the lead so memory-floor can go on.
+2. Never chain a bench after a mutant: a kill exits 1 and skips what follows.
 3. Step 1g by the 1f profile, inside the set: the date parsed twice in plan_walk (`stored_datetime`, then
    `Serialize::datetime` in index_item), `field_name` strings built per term.
 4. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed).
@@ -80,7 +86,7 @@ Nothing. Owner decisions O1 and O2 do not block phase 1.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | pending (session 3): step 1f identity 261214-083215-85082d, field table test 261214-083216-0be3b8, mutant table-unfilled 261214-083217-08084e, arms r4 261214-083218-cc6f26, A/B 1e vs 1f 261214-083219-41de60, profile 261214-083220-8ef186; mutant float-as-integer 261214-071338-9c8182. Read: 1e identity at head 261214-071332-90ef1b (passed), arms r3 261214-071340-241734, A/B 1b vs 1e 261214-071349-71964c (kept), profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-013521-0260c0 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
+| A2 | pending (session 3): mutants 261214-112334-879cfc (table-unfilled), 261214-112336-9d1f6c (float-as-integer); arms r4 261214-112338-921f03, A/B 1e vs 1f 261214-112339-e4d3da, profile 261214-112340-ba70d9. Read: step 1f identity 261214-083215-85082d and field table test 261214-083216-0be3b8 (passed); probe kills 261214-083217-08084e, 261214-071338-9c8182; skipped 261214-083218-cc6f26, 261214-083219-41de60, 261214-083220-8ef186. Read: 1e identity at head 261214-071332-90ef1b (passed), arms r3 261214-071340-241734, A/B 1b vs 1e 261214-071349-71964c (kept), profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-013521-0260c0 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
