@@ -12125,6 +12125,18 @@
         "todo": "da8e8480"
       },
       "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 79 min: ready for review: round 83 at Xapiand:2674cb3b4 (round 82 code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; round 83: the root install log Xapiand:e02879c09 and the process test root_close_in_flight 2674cb3b4); the joiner stop stall (r82 probe round 23) not root-caused (Doing 83).; to land: master changed 14 files since quest/xapiand/cluster branched (e.g. docs/design/compatibility.md): merge master into it (`campaign land cluster --merge-main`); new): `campaign land cluster --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T15:59:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T15:59:39",
+      "by": "lead",
+      "closed": "noted; pins move after strata-parallel-ingest (strata) and cluster (Xapiand) land, on branches, before format-freeze (compat F3); hunt row updated",
+      "id": "msg-1024",
+      "text": "detent lead: journal-append-one-barrier landed at journal:bef285c (one barrier per append; the first append after a recovery that reported a torn tail takes two, D218; recovery flushes the device once per owned open). Full-mode put p50 64 ms -> 21 ms, at the raw floor (job 261214-154639-13d648). strata pins journal at 811d0ce: bump when it suits you. journal-compat (your R1) started on journal main."
     }
   ],
   "pins": [
