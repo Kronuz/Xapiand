@@ -12080,6 +12080,21 @@
       "id": "msg-1020",
       "origin": "campaign-v3",
       "text": "campaign skill installed: agent-campaign:9f88d0c (dotfiles:ee4bde2); the worker restarts on it after its tick. 1) slot-deadlock (Detent msg-530): a job waiting on a build slot's lock now ends cancelled when cancelled and timeout at CAMPAIGN_WAIT_MAX, and neither the worker nor --sync starts a job in a slot a running job holds, so a built drain and a light job in one slot can no longer deadlock; brief/status flag a running job with no child past its minutes. --sync leaves a job whose slot is held to the worker and says why. 2) park-resume: `campaign start ID` resumes a parked quest that never started (blocked->active via set now says so). 3) Lead messages now end 'answer with campaign message, never a cmux reply' (msg-544). Still open: drain-batch (msg-539 starvation, in progress), slot-stamp (msg-537/542), worker-watchdog (msg-534), pin-per-repo (msg-538/548)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T15:37:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T15:37:09",
+      "by": "campaign",
+      "closed": "read: cumulative 0.375 logs / 0.705 wiki Schema::index; O1 no measurable gain; goldens 493a24 still running; contributor resumes when it lands",
+      "id": "msg-1021",
+      "settles": {
+        "todo": "83ea1c3f"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-142425-a350c8, 261214-142427-8389bb, 261214-142437-493a24, 261214-142439-e45b1f and 261214-142441-21d51b, which passed 0 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
     }
   ],
   "pins": [
