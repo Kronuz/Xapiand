@@ -25,6 +25,7 @@ inside it.
 | 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
 | 1e: scalars read in place (vs 1b, 1d reverted) | Xapiand:a0d88027d | 261214-071349-71964c | 0.784 | 0.685 | 0.963 | 0.928 |
 | 1f: planned documents reserve their engine fields (vs 1e), **reverted** | Xapiand:4bda3e434 | 261214-112339-e4d3da | 1.052 | 1.025 | 1.018 | 1.000 |
+| 1g: the stored date read in place (vs 1e, 1f reverted) | Xapiand:b61e1d3a5 | 261214-130328-c49036 | 0.960 | 0.950 | 0.989 | 0.992 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
 
@@ -45,6 +46,12 @@ profile-r5/) shows the allocation gone from `engine::Document::field` (11.3% of 
 6.5% at 1f), but a reserved table hashes every name from the first field on, where 1e compares the first 16
 linearly: the hash is a quarter of what remains. What is left is the lookup by name per term, which only
 precomputed field references would remove.
+
+Step 1g is a 5-round run on arms 261214-130318-67d4c4 (A/A 1.029 / 1.025 on C-logs, 0.956 / 0.954 on C-wiki):
+C-logs `Schema::index` falls by 5% and its prepare by 4%, both below the band; C-wiki is inside it, so it stays.
+Its identity run (261214-130310-5a2db0) passed. Its profile (261214-130335-3296ec, profile-r6/) shows the copy
+gone: `Schema::stored_datetime` holds 78 C-logs samples in 20 s, against 272 at 1e (profile-r4), and none of them
+is `MsgPack::Body`'s copy or release, which were 71% of it; what remains is the parser and the ISO formatter.
 
 Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
 slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
