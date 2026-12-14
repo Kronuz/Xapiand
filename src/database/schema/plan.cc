@@ -191,16 +191,10 @@ Schema::build_plan()
 }
 
 
-namespace {
-
-const MsgPack nil_version = MsgPack::NIL();
-
-}  // namespace
-
-
 // Whether the plan covers the document whole, decided on its raw keys before any root work: every key is a comment,
 // `_id` with a scalar, or a planned field with a scalar, and no stored key repeats. Records the walk order: the
-// object's keys, then `_id` when it has none, then `_version` (null), as the general walk appends them.
+// object's keys, then `_id` when it has none, as the general walk appends them. The general walk's `_version` (null)
+// stores nothing and indexes nothing (D203 O1), so the plan only requires it in the schema.
 bool
 Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 {
@@ -248,10 +242,7 @@ Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 			return false;
 		}
 	}
-	if (!has_id && !add(plan.id, nullptr)) {
-		return false;
-	}
-	return add(plan.version, &nil_version);
+	return has_id || add(plan.id, nullptr);
 }
 
 

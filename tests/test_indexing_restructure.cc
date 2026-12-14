@@ -23,7 +23,8 @@
 // The indexing restructure's identity harness (docs/design/indexing-pipeline.md, "Proof per phase"). Each document
 // goes through a RESTORE's prepare (Schema::index, then the record as finish_prepared sets it) on a schema that
 // evolves as the rounds' does, and its engine document's bytes are digested: the whole serialization, its terms,
-// and its stored record. The digests are compared with golden ones captured from the walk at the branch base.
+// and its stored record. The digests are compared with golden ones captured from the walk at the branch base, its
+// records without `_version` (D203 O1: the record no longer carries it; older code's is erased before the digest).
 //
 // The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
 // NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
@@ -131,6 +132,10 @@ struct DocDigest {
 	std::uint64_t data = 0;
 };
 
+// Whether prepare erases `_version` from the record, so older code digests as O1's does; the bench leaves each arm's
+// record as its code makes it.
+bool erase_version = true;
+
 // A RESTORE's prepare of one plain object, as handler.cc's prepare_plain and finish_prepared make it.
 std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, DatabaseHandler& placement, MsgPack body, std::size_t seq, double& index_cpu) {
 	MsgPack document_id;
@@ -157,6 +162,9 @@ std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, Datab
 		return engine::sync_wait(schema.index(body, document_id, placement, data, seq));
 	}();
 	auto& doc = std::get<1>(prepared);
+	if (erase_version) {
+		std::get<2>(prepared).erase(VERSION_FIELD_NAME);
+	}
 	data.set_obj(std::get<2>(prepared), false);
 	data.flush();
 	auto serialized = data.serialize();
@@ -455,6 +463,7 @@ void test_corpora() {
 	}
 	const auto bench = std::atoi(getenv_str("XAPIAND_IR_BENCH").c_str());
 	if (bench > 0) {
+		erase_version = false;
 		const auto only = getenv_str("XAPIAND_IR_CORPUS");   // logs or wiki: bench that corpus alone (profiles)
 		if (only.empty() || only == "logs") { bench_corpus(logs_corpus(logs), bench); }
 		if (only.empty() || only == "wiki") { bench_corpus(wiki_corpus(wiki), bench); }

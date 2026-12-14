@@ -386,7 +386,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		} else {
 			++walk_counts().general;
 			auto data_ptr = &data_obj.emplace();
-			index_fields(properties, doc, data_ptr, fields);
+			index_fields(properties, doc, data_ptr, fields, version_field);   // the record never carries `_version`
 		}
 
 		for (const auto& elem : map_values) {
@@ -840,11 +840,17 @@ Schema::index_array(const MsgPack*& parent_properties, const MsgPack& array, Msg
 
 
 void
-Schema::index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields)
+Schema::index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields, const Field* unstored)
 {
 	L_CALL("Schema::index_fields({}, <doc>, {}, <Fields>)", properties->to_string(), data->to_string());
 
 	for (const auto& field : fields) {
+		if (&field == unstored) {
+			MsgPack discarded;
+			MsgPack* discarded_ptr = &discarded;
+			index_new_object(properties, *field.second, discarded_ptr, doc, field.first);
+			continue;
+		}
 		index_new_object(properties, *field.second, data, doc, field.first);
 	}
 
