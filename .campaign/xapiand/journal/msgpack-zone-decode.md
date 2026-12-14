@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: blocked on lead: design check of the lifecycle table (docs/mechanisms/zone-decode.md at msgpack:d26cc5e)
+State: working
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,34 +9,26 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 3: correctness review CHANGES (F1-F3 blocking, one cause: values over a shared zone were mutable and
-aliased). Design written first, at msgpack:d26cc5e (docs/mechanisms/zone-decode.md: The model, Ownership rules
-O1-O7, Lifecycle of a value, of a batch zone, first-write cost). Reviewer's probes 261214-023645-7452e0 (debug),
--023646-6433bd (ASan), -023648-b54ac2 (TSan) were still queued when the design was written.
+Round 3 code at msgpack:1a7ce33, design approved by the lead with two changes (msg: O6 moves only this value's
+bodies; O7 never writes or copies on a read). O7 as built: a repeated key on a view folds in entries of the
+value's own and its ancestors' entries move there too (path copy of entry arrays, only on repeated keys), so
+`serialize`/`to_string`/`hash` of a view equal the owned value's; the shared tree is never written (R9).
+Found while building: `hash()` made temporary bodies outside the index, which a fold could not repoint; it now
+hashes the index (XOR, order-free; same value).
 
-Design: a value over a caller's zone is a view, read-only; the first write through any node copies the whole
-tree into a zone of the value's own (O3's deep copy), repoints every body reachable through the indexes, and the
-value is owned from then on (O6). A map index meeting a repeated key folds it in the tree, so on a view that is a
-write and copies first (O7; found while designing: `_init_map` rewrites the tree on a read). The root header is a
-body member (`Body::_root`), owned or view, so making a value writes nothing into the zone (O2). Each body
-carries its kind (children inherit it); a body the copy does not reach (moved out of its index) has its write
-refused. `unserialize(bytes)` is owned; `unserialize(bytes, zone)` and `MsgPack(zone, root)` are views.
-
-Class (F1-F3 share it): every transition that writes the tree or the zone through a view. Members: `_assignment`
-(incl. key rename), put/insert/push_back/erase/clear/update (msgpack_modify.h, each behind its `_const` check),
-`_reserve_*` (msgpack_init.h:369/390/415), `_init_map`'s repeated-key fold (msgpack_init.h:60-70), making a value
-(header). One test per transition planned.
+Class swept (writes through a view): `_assignment` (+ key rename), `_initializer`, `_erase` x3, `_clear`,
+`_append`, `_put` x3, `_emplace`, `_insert`, `update`, `reserve`, `+= -= *= /=` (number and string) each call
+`_writable()`; `_init_<type>` x10, `_deinitialize`, `_reserve_*` x3 refuse a view (throw), so a missed path is
+loud. Test per path: `test_write_paths` (25), plus two views of one root, held nodes, repeated keys, threads.
 
 ## Next
 
-1. On the lead's design pass: implement in msgpack_class.h (Body::_root, kind, detach/repoint), msgpack_ctor.h,
-   msgpack_init.h, msgpack_modify.h, msgpack_serialize.h (unserialize overloads); tests: zone_decode_test
-   (two views over one root with the review's alias_stale_capacity sequence; erase and set while a root is kept;
-   repeated key; a held child node writes the copy; one test per transition of the class), zone_alloc_test (a view:
-   1 allocation, zone's next byte unchanged; first-write cost), new zone_threads_test (TSan, N threads each a view
-   over its own root); mutants o2-header-in-zone, o6-write-in-place, o7-fold-in-place in test/zone_mutants.py.
-2. Rerun: build-test, ASan+UBSan, fuzz, the 7 old mutants whose code moves, A2's strict A/B; reviewer's probes.
-3. F5 into the callers list; F6 (constrain object_with_zone<GenericValue> to UTF8) in the same round.
+1. Read probes 261214-025234-a7ca41 (Release build + ctest) and 261214-025234-caca15 (TSan threads + decode) at
+   msgpack:1a7ce33; fix compile/test failures (probes, not evidence).
+2. Then: State ready for review; regenerate mutants (`test/zone_mutants.py REPO HEAD`); evidence: verify A1,
+   the 10 mutants (o2 also under TSan), ASan+UBSan, fuzz, A2's strict reruns; rerun the reviewer's probes
+   261214-023645-7452e0 / -023646-6433bd / -023648-b54ac2 at the head; fill the first-write count and
+   A2 numbers into docs.
 
 ## Callers and migration
 
@@ -122,3 +114,8 @@ Open: Xapiand's migration (callers list above, phase 4); the integer typing find
 - R8. Copy on write copies the whole tree, not the reached path: the tree's objects point into each other's
   arrays, so a path copy rewrites every ancestor too; the whole copy is O3's existing deep copy, one zone, paid
   once per value, and documents are small (0.5 KB records).
+- R9. O7's fold copies the entry arrays along the path to the root (not the trees under them): a fold only in
+  the map's own entries would leave the parent's tree pointing at the unfolded map, so the view's serialize
+  would differ from an owned value's. Costs two allocations per container on the path, only for repeated keys.
+- R10. F6 (DOM adaptor templated on Encoding with a char handler) left as is: only UTF-8 is used, and a
+  non-UTF-8 DOM failing to compile is louder than the old byte copy.
