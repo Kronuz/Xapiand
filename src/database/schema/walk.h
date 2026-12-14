@@ -63,6 +63,7 @@
 #include "random.hh"                              // for random_int
 #include "reserved/schema.h"                      // for RESERVED_
 #include "script.h"                               // for Script
+#include "serialize_exact.h"                      // for exact_unchanged
 #include "serialize_list.h"                       // for StringList
 #include "split.h"                                // for Split
 #include "stopper.h"                              // for stopWordsFingerprint, checkStopWords
@@ -416,34 +417,5 @@ Schema::dispatch_set_default_spc(MsgPack& mut_properties)
 		case _.fhh(VERSION_FIELD_NAME):
 			set_default_spc_version(mut_properties);
 			break;
-	}
-}
-
-
-// Whether Serialize::exact gives `value` itself for a field of `type` (D92): a number already of the field's kind,
-// or a string for a string type. The walks read such a value in place; a copy costs a MsgPack and its zone.
-inline bool
-exact_unchanged(FieldType type, const MsgPack& value)
-{
-	switch (type) {
-		case FieldType::integer:
-		case FieldType::positive:
-		case FieldType::floating:
-			switch (value.get_type()) {
-				case MsgPack::Type::NEGATIVE_INTEGER:
-					return type != FieldType::positive || value.i64() >= 0;
-				case MsgPack::Type::POSITIVE_INTEGER:
-					return type != FieldType::integer || value.u64() <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-				case MsgPack::Type::FLOAT:
-					return type == FieldType::floating && !std::isnan(value.f64());
-				default:
-					return false;
-			}
-		case FieldType::keyword:
-		case FieldType::text:
-		case FieldType::uuid:
-			return value.is_string();
-		default:
-			return true;
 	}
 }

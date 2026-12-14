@@ -33,9 +33,10 @@ between `plan_covers` and `plan_walk`.
 
 A scalar is read in place. Every `MsgPack` built, copied or default-constructed allocates a body, an object and a
 zone with its 8 KB chunk, so the walks build one only to hold a converted value: `index_item` keeps an optional
-holder for a cast map or a number `Serialize::exact` changes, and `exact_unchanged` (walk.h) names the values exact
-gives back as they are (a number already of the field's kind, a string for a string type; D92), which are read
-directly. `Schema::index` builds the id and version holders only for the general walk, takes the stored object
+holder for a cast map or a number `Serialize::exact` changes, and `exact_unchanged` (src/serialize_exact.h) names
+the values exact gives back as they are (a number already of the field's kind, a string for a string type; D92),
+which are read directly. It is exact's own identity check, inline: `Serialize::exact` returns the value when it
+holds. `Schema::index` builds the id and version holders only for the general walk, takes the stored object
 from `plan_walk`'s return, and converts the id only when exact would change it. A date's stored ISO 8601 text is
 packed as a string (`stored_datetime`), not through a `MsgPack`.
 
@@ -58,8 +59,8 @@ that would write the schema leaves no plan for the snapshot (checked after the b
 
 ## Proof
 
-`test_exact_unchanged` checks, over a table of types and values, that exact gives back every value
-`exact_unchanged` reads in place, with the same type and bytes. tests/test_indexing_restructure.cc indexes the edge fixture and the speed-floor corpora (C-logs 200k, C-wiki 50k) as
+`exact_unchanged` is proven with `Serialize::exact` by test_node's D92 table
+(`test_exact_reads_a_value_as_its_type`). tests/test_indexing_restructure.cc indexes the edge fixture and the speed-floor corpora (C-logs 200k, C-wiki 50k) as
 a `RESTORE` prepares them, and compares each document's engine bytes (digests of the serialization, the terms and
 the stored record) with golden files captured from the general walk at the branch base. It asserts that every
 corpus document that leaves the schema unchanged takes the plan walk (`Schema::walk_counts`).
