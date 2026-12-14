@@ -29,6 +29,21 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    generation and fields; the retry's digests). Probe 261214-143854-645c54 at strata:a80fab51
    (explain output plus seal prints) pending: root cause from it, then the fixes, a test and a
    mutant for the install, then the batch below (Next -4).
+   - apply_atomic install, root cause (by reading; the probe's digests confirm): not a failed
+     attempt's leftover. The seal shares meta_ only when meta_since_ names a key, else the
+     rollover writes m_.metadata; install() set meta_ to the source's and cleared meta_since_, so
+     its rollover wrote the old head's metadata. The twin itself was wrong (live digest != its
+     reopen), so every N failed. Fix strata:208bb6d3: install lists every key that differs from
+     the head. Test parallel_ingest_test install_metadata; mutant install-meta-unlisted. Class
+     (a sealed field replaced wholesale outside its change list): install's metadata is the only
+     one (fields: whole table in state_now and the rollover is forced; segments: fresh ids, read
+     by dead counts; pins: drop_pins_ sealed; attributes untouched as on main; open() and the
+     apply rollback keep meta_since_ consistent).
+   - Refound hunt row (Detent msg-1012): the manifest edit's sync is File::sync_data, which
+     faultlab models as an ordering point on macOS plain (F_BARRIERFSYNC) and as persisting
+     everywhere else, so no cut keeps a removal and loses the edit that dropped it: both mutants
+     look equivalent at head. Probe 261214-144903-f827fa (strata:208bb6d3): mid-cut 4 with the
+     edit synced by File::sync instead, alone and under each mutant, both paths.
 
 -4. Round 7 (new contributor, 2026-12-14), strata:8e6c386c. Lead's results at phases 1-2 and fixes:
    - Gate 261214-090955-dc1af1 at strata:75fb1900: apply_atomic (commit alloc N=21, 85-114: the
@@ -181,7 +196,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | probe 261214-143854-645c54 at strata:a80fab51 (where identity differs). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A2 | probe 261214-143854-645c54 at strata:a80fab51 (where identity differs); refound probe 261214-144903-f827fa at strata:208bb6d3. phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | pending at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
