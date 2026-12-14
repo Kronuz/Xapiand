@@ -19,8 +19,15 @@ inside it.
 |---|---|---|---|---|---|---|
 | base | Xapiand:6b89126fb | - | 0.0403 | 0.0288 | 0.0609 | 0.0403 |
 | 1: the field plan, root scalar fields (vs base) | Xapiand:5a56d8657 | 261209-053152-a431fb | 0.765 | 0.689 | 0.914 | 0.874 |
+| 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
+
+Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
+slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
+read 0.968 / 0.952 on C-logs with an A/A of 1.071 from one slow A round, and does not count. A flat value list
+over a byte arena, as the design has it, is not this step's per-value `std::string`; it waits for a profile that
+shows the values' `std::set` nodes.
 
 Steps 1c (Xapiand:db98b58b0, the stored object packed once) and 1b (Xapiand:6c8c405fe, coverage on the raw keys)
 were benched at their commits (261209-053157-243ca5, 261209-053201-9a58ec) and read as a prepare regression on
