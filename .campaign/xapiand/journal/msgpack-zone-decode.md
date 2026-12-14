@@ -23,10 +23,17 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
 
 ## Next
 
-1. Fix round for the re-check's F7 and F8 at msgpack:3696eb9. Probe 261214-122453-a303ac (Release zone tests +
-   ASan zone_decode, slot zone-decode-probe). When it passes: State ready for review; regenerate mutants at the
-   head; evidence: verify A1; ASan+UBSan ctest; TSan zone_(threads|decode); every mutant incl. f7-source-dropped
-   (under ASan) and f8-null-walk; C-logs A/B; the r3 probes (run.sh debug|asan, own slot, no --after).
+1. Review (correctness lens re-checks F7, F8) once these pass, at msgpack:38e58a0 (pushed) unless named. Probe
+   261214-122547-58c0ab passed (Release zone tests + ASan zone_decode); 261214-122453-a303ac failed only on the
+   first-write bound (7 with the hold's finalizer array; raised at 38e58a0).
+   Pending: build-test 261214-122833-f85c02 (A1); TSan zone_(threads|decode) 261214-122846-0432f7; ASan+UBSan
+   ctest 261214-122917-661037; fuzz 261214-122917-d51bfa; C-logs A/B 261214-122917-f47d58 (A2/A4: the hold costs
+   nothing on the read path); mutants at 38e58a0 (`--fails-without`): o1 261214-122848-8607fe, o2 -122850-473da4,
+   o3 -122852-f7e687, o4 -122853-f98daf, o5 -122855-86259c, typing -122857-b98bf1, depth -122859-69b903, o6
+   -122900-703452, o7 -122902-b6ed90, f8-null-walk -122904-10fd9a, pack-recurses -122906-abc390; under TSan o2
+   -122908-8cbe66, o4 -122910-e8772a, o7 -122911-bbf0e3; f7-source-dropped under ASan -122913-4d8e49. Reviewer's
+   r3 probes (slot zone-decode-review-r3): debug 261214-122919-422a3a, asan 261214-122920-0ab8a5 (view_outlives_zone
+   expected to fail by design, R13).
 2. Hunt note (F9, non-blocking, pre-existing): a view's first write deep-copies recursively
    (`object_with_zone<msgpack::object>`, msgpack/object.hpp:315); a ~100,000-deep tree from msgpack bytes
    overflows the stack there, as O3's copy and `pack` do; JSON is capped by `json_unpacker(max_depth)`. Noted in
