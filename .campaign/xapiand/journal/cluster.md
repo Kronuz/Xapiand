@@ -51,6 +51,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
      `xapiand cluster status`/control socket), SIGTERM node1, SIGCONT node2 300 ms later; node1 exits 0 in 15 s.
      Mutant: forget before close in Group::close. Then the shard-close twin.
   2. Read the round 82 chain (ids below); fix what fails.
+- Round 82 chain at Xapiand:eab0348a2 (one `campaign job rerun` of round 81's set, gates last): build 123116-401754,
+  routing + async_check 123117-aea261, index_delete_node (N9 test) + restore_stream + mlt 123117-1eb303, TSan route
+  123117-0405fe, parity 123117-960edc, crash loop 123118-894d87, fan-out 123118-152b80, multishard 123118-1ef08a,
+  schema record 123118-e49e45; gates cluster 123118-bb9f38, no-walk 123119-26de72; test_pool 123127-fc11dd (slot r72,
+  after the build); fails-without n9-path-resolve 123128-be18dd (A15, slot mutant); probe: stall_probe x40 macOS TSan
+  at the head 123128-e2f2c0 (unversioned, worktree) (all 261214-). CI: run 49385839701 at Xapiand:eab0348a2. Pushed.
+  The mutant branch stays local (pushed by mistake, deleted from origin at once).
 
 2026-12-14 (82, contributor 82: CI's TSan row, the multi-process cases).
 - Logs in ~/.scratch/xapiand/cluster-tsan/ (runs 49357076287, 49346237970, 49317586524, 49333023924,
@@ -3509,6 +3516,14 @@ Estimate: step 1 alone is a multi-round mechanism (high risk: durability, instal
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
+  a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
+  1. strata: a closing group's checkpoint answers `Busy` at once (the close goes on; the log stands, the reopen
+     replays it). Recommended: a stop never waits on a peer.
+  2. strata: close(mode, token) observing the host's stop token.
+  3. cluster: a shorter root snapshot_timeout (a timeout, not a mechanism; rejected).
+  Needs a strata change and pin move: the lead's (the quest stays on its consensus pin).
 
 Nothing open. (75) was ruled (a) by the lead and built at Xapiand:5cf8889c2 (msg-16, Doing 76). The entries below
 are answered or closed, kept for the record.
