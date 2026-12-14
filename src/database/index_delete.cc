@@ -23,6 +23,7 @@
 #include "database/index_delete.h"
 
 #include <algorithm>                       // for std::find, std::sort, std::unique
+#include <charconv>                        // for std::from_chars
 #include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
@@ -290,8 +291,9 @@ std::string
 encode(const index_delete::Intent& intent)
 {
 	std::string content = intent.path + "\n";
-	for (const auto& key : intent.keys) {
-		content += key + "\n";
+	for (std::size_t k = 0; k < intent.keys.size(); ++k) {
+		const auto group = k < intent.groups.size() ? intent.groups[k] : 0;
+		content += intent.keys[k] + (group != 0 ? strings::format("\t{:x}", group) : std::string()) + "\n";
 	}
 	return content + seal(content);
 }
@@ -315,7 +317,21 @@ decode(std::string_view bytes)
 		if (line.empty()) {
 			return std::nullopt;
 		}
-		(first ? intent.path : intent.keys.emplace_back()) = std::string(line);
+		if (first) {
+			intent.path = std::string(line);
+		} else {
+			// A key, then its group after a tab when the drop is keyed by it.
+			const auto tab = line.rfind('\t');
+			intent.keys.emplace_back(line.substr(0, tab));
+			std::uint64_t group = 0;
+			if (tab != std::string_view::npos) {
+				const auto hex = line.substr(tab + 1);
+				if (std::from_chars(hex.data(), hex.data() + hex.size(), group, 16).ec != std::errc{}) {
+					return std::nullopt;
+				}
+			}
+			intent.groups.push_back(group);
+		}
 		body.remove_prefix(end + 1);
 	}
 	return intent;
@@ -360,9 +376,10 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	bool found = false;
 	bool dropping = false;
 	std::exception_ptr cancelled;   // before any drop: the delete leaves nothing, its intent included
-	for (const auto& key : intent.keys) {
+	for (std::size_t k = 0; k < intent.keys.size(); ++k) {
+		const auto& key = intent.keys[k];
 		try {
-			co_await pool.drop_local(Endpoint(key), dropping ? task::cancel_token{} : cancel);
+			co_await pool.drop_local(Endpoint(key), dropping ? task::cancel_token{} : cancel, k < intent.groups.size() ? intent.groups[k] : 0);
 			found = true;
 		} catch (const engine::Error& error) {
 			if (error.kind != engine::errc::not_found) { throw; }
@@ -521,16 +538,24 @@ unanswered(const std::string& path, std::string_view what)
 
 // The local half of a delete: its gate, its intent, each replica of the index's shards, its settings documents and
 // caches. `leave`: a holder's, which leaves the record to the root's tombstone.
+// `groups`, one per key, keys the drop: a replica of another group there is left alone (0: any).
+task::task<bool>
+drop_holding(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, std::vector<std::uint64_t> groups, bool leave, task::cancel_token cancel)
+{
+	index_delete::Intent intent;
+	intent.path = path;
+	intent.keys = std::move(keys);
+	intent.groups = std::move(groups);
+	intent.leave = leave;
+	co_await in_chore(pool, [&] { intent.file = index_delete::write_intent(pool.dropped_directory(), intent); });
+	co_return co_await finish_holding(pool, intent, std::move(cancel));
+}
+
 task::task<bool>
 drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, bool leave, task::cancel_token cancel)
 {
 	auto gate = co_await pool.gates().remove(path);
-	index_delete::Intent intent;
-	intent.path = path;
-	intent.keys = std::move(keys);
-	intent.leave = leave;
-	co_await in_chore(pool, [&] { intent.file = index_delete::write_intent(pool.dropped_directory(), intent); });
-	co_return co_await finish_holding(pool, intent, std::move(cancel));
+	co_return co_await drop_holding(pool, path, std::move(keys), {}, leave, std::move(cancel));
 }
 
 // The shard paths of `record`'s index at `path`: the index itself for one shard, `.__N` for each of more.
@@ -546,43 +571,53 @@ shard_keys(const std::string& path, const strata::placement::namespace_record& r
 }
 
 // This node's leave of `path`'s tombstone: its replicas of the record's groups, then its ack, which erases the record
-// when it is the last. False when the tombstone does not name this node (left already, or no delete).
+// when it is the last. Its drop runs under its own remove gate, at the record read under it: while that tombstone names
+// this node nothing erases it, so the path is not created again, and a second leave here reads it without this node.
+// The ack and the erase are replaces at the stamp read, with no gate held. False when the tombstone does not name
+// this node (left already, or no delete).
 task::task<bool>
 leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
 {
 	const NodeId self = server.node();
 	for (int attempt = 0; attempt < 16; ++attempt) {
-		auto read = co_await server.read(path);
-		if (!read || read->outcome == cluster::membership::RootRead::Outcome::unknown) {
-			unanswered(path, "the leave");
-		}
-		if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
-			co_return false;
-		}
-		auto holders = cluster::tombstone_holders(read->record->attributes);
-		if (!holders) {
-			co_return false;
-		}
-		const bool mine = std::find(holders->begin(), holders->end(), self) != holders->end();
-		if (mine) {
-			co_await drop_here(pool, path, shard_keys(path, *read->record), true, {});
-			holders->erase(std::find(holders->begin(), holders->end(), self));
-		}
-		if (holders->empty()) {
-			if (!co_await server.drop_record(path)) {
-				unanswered(path, "the erase of the tombstone");
+		std::optional<cluster::membership::RootRead> read;
+		std::vector<NodeId> holders;
+		bool mine = false;
+		{
+			auto gate = co_await pool.gates().remove(path);
+			read = co_await server.read(path);
+			if (!read || read->outcome == cluster::membership::RootRead::Outcome::unknown) {
+				unanswered(path, "the leave");
 			}
-			co_return mine;
+			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
+				co_return false;
+			}
+			auto named = cluster::tombstone_holders(read->record->attributes);
+			if (!named) {
+				co_return false;
+			}
+			holders = std::move(*named);
+			mine = std::find(holders.begin(), holders.end(), self) != holders.end();
+			if (mine) {
+				std::vector<std::uint64_t> groups;
+				for (const auto& shard : read->record->shards) {
+					groups.push_back(shard.group);
+				}
+				co_await drop_holding(pool, path, shard_keys(path, *read->record), std::move(groups), true, {});
+				holders.erase(std::find(holders.begin(), holders.end(), self));
+			}
 		}
-		if (!mine) {
+		if (!mine && !holders.empty()) {
 			co_return false;
 		}
-		auto acked = co_await server.replace_attributes(path, stamp_of(*read), cluster::tombstone(std::move(*holders)));
+		co_await at("acking");
+		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
+		auto acked = co_await server.replace_attributes(path, stamp_of(*read), cluster::tombstone(std::move(holders)));
 		if (!acked || acked->outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 			unanswered(path, "the leave's ack");
 		}
 		if (acked->outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
-			co_return true;
+			co_return mine;
 		}
 	}
 	throw engine::Error(engine::errc::not_available, strings::format("The leave of index {} kept conflicting at the root", repr(path)));
@@ -630,6 +665,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 {
 	L_CALL("index_delete::run({})", repr(path));
 
+	bool recorded_elsewhere = false;   // a cluster read no record: the record a create makes meanwhile is not erased here
 	if (auto* server = cluster_of(path)) {
 		bool own = false;   // no cluster port (this node is its own root), or no record: only what this node holds
 		for (int attempt = 0; attempt < 16 && !own; ++attempt) {
@@ -646,6 +682,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 			}
 			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
 				own = true;
+				recorded_elsewhere = true;
 				break;
 			}
 			if (auto holders = cluster::tombstone_holders(read->record->attributes)) {
@@ -677,7 +714,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 		}
 		keys.push_back(endpoint.path);
 	}
-	co_return co_await drop_here(pool, path, std::move(keys), false, std::move(cancel));
+	co_return co_await drop_here(pool, path, std::move(keys), recorded_elsewhere, std::move(cancel));
 }
 
 

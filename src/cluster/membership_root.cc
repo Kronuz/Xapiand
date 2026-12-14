@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::any_of, std::max, std::replace, std::sort
 #include <fstream>    // for std::ifstream
+#include <map>        // for std::map
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
 #include <type_traits>  // for std::is_void_v
@@ -263,10 +264,91 @@ std::optional<sp::node_record> record_of(const sp::view& v, NodeId node, Departu
 	return cur->record;
 }
 
+// Each node's change of groups and leaderships, as strata's delete_namespace counts them.
+using LoadDelta = std::map<NodeId, std::pair<std::int64_t, std::int64_t>>;
+
+// The record at `key`, read at `version`, erased in `c`; its members' loads counted into `delta`.
+void erase_into(std::string key, std::uint64_t version, const sp::namespace_record& record, LoadDelta& delta, sp::command& c) {
+	c.writes.push_back({sp::write::erase, std::move(key), version, {}});
+	for (const auto& shard : record.shards) {
+		for (std::size_t i = 0; i < shard.members.size(); ++i) {
+			auto& d = delta[shard.members[i].node];
+			--d.first;
+			d.second -= i == 0;
+		}
+	}
+}
+
+// The loads `delta` changes, written once each in `c`.
+void loads_into(const sp::view& v, const LoadDelta& delta, sp::command& c) {
+	for (const auto& [id, d] : delta) {
+		if (d.first == 0 && d.second == 0) {
+			continue;
+		}
+		const auto l = v.load(id);
+		if (!l) {
+			throw sp::corrupt_record("cluster: a member without a load record");
+		}
+		auto r = l->record;
+		r.groups = std::uint64_t(std::int64_t(r.groups) + d.first);
+		r.leaders = std::uint64_t(std::int64_t(r.leaders) + d.second);
+		c.writes.push_back({sp::write::put, sp::load_key(id), l->version, sp::encode(r)});
+	}
+}
+
+// The erase of `path`'s tombstone at the stamp its last holder read (the delete's erase): refused at any other stamp.
+sg::prepared prepare_erase_at(const sp::view& v, const std::string& path, sp::namespace_stamp read) {
+	const auto cur = v.namespace_at(path);
+	if (!cur || cur->record.shards.empty() || cur->stamp() != read || !cluster::tombstoned(cur->record.attributes)) {
+		strata::verdict verdict;
+		verdict.result = strata::verdict::version_conflict;
+		verdict.current_version = cur ? cur->version : 0;
+		return sg::prepared{{}, false, verdict};
+	}
+	sp::command c;
+	LoadDelta delta;
+	erase_into(sp::namespace_key(path), cur->version, cur->record, delta, c);
+	loads_into(v, delta, c);
+	return {sp::encode(c), false, std::nullopt};  // the caller's condition, as replace_attributes
+}
+
+// `node` retired in one command with its acks: every tombstone naming it names it no more, and each it empties is
+// erased, so a removed holder never keeps a path deleted (R5).
 sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, Departure& decided) {
 	n.state = sp::node_state::retired;
 	decided = {DepartureState::retired, 0, {}};
-	return sp::update_node(v, node, std::move(n));
+	const auto cur = v.node(node);
+	if (!cur) {
+		return sp::update_node(v, node, std::move(n));  // refused there
+	}
+	const auto d = v.directory();
+	n.directory_version = (d ? d->version : 0) + 1;
+	sp::command c;
+	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(d ? d->record : sp::directory_record{})});
+	c.writes.push_back({sp::write::put, sp::node_key(node), cur->version, sp::encode(n)});
+	LoadDelta delta;
+	v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t version, std::string_view value) {
+		sp::namespace_record record;
+		try {
+			record = sp::decode_namespace(value);
+		} catch (const sp::corrupt_record&) {
+			return;
+		}
+		auto holders = cluster::tombstone_holders(record.attributes);
+		const auto it = holders ? std::find(holders->begin(), holders->end(), node) : std::vector<std::uint64_t>::iterator{};
+		if (!holders || it == holders->end()) {
+			return;
+		}
+		holders->erase(it);
+		if (holders->empty()) {
+			erase_into(std::string(key), version, record, delta, c);
+		} else {
+			record.attributes = cluster::tombstone(std::move(*holders));
+			c.writes.push_back({sp::write::put, std::string(key), version, sp::encode(record)});
+		}
+	});
+	loads_into(v, delta, c);
+	return {sp::encode(c), true, std::nullopt};
 }
 
 // M6's check and mark, one command over the view with the pending commands, so two leaves see
@@ -713,7 +795,11 @@ struct RootRecords::Group {
 		}
 		// Refused at prepare, or at apply (the caller's condition, `proposal(c, false)`): either is a conflict once the
 		// record is read at another stamp. Still at the caller's stamp, nothing was decided.
-		const auto o = co_await submit([&](const sp::view& v) { return sp::replace_attributes(v, path, read, attributes); });
+		// A tombstone with no holders is never stored: its replace is the record's erase, at the same stamp.
+		const bool erase = attributes == cluster::tombstone({});
+		const auto o = co_await submit([&](const sp::view& v) {
+			return erase ? prepare_erase_at(v, path, read) : sp::replace_attributes(v, path, read, attributes);
+		});
 		auto current = co_await index_at(std::move(path));
 		if (current.outcome == RootRead::Outcome::unknown) {
 			co_return AttributesAnswer{};

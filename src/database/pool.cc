@@ -1760,7 +1760,7 @@ DatabasePool::drop_record(const std::string& index)
 
 
 task::task<void>
-DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel)
+DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel, std::uint64_t only_group)
 {
 	const std::string key = endpoint.path;
 	if (!groups_ || index_io_) {
@@ -1772,6 +1772,10 @@ DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel)
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs its group");
 	}
 	const auto group = shard_group->marker.group;
+	if (only_group != 0 && group != only_group) {
+		// Another incarnation's replica at the key: the delete's groups are gone from here already.
+		throw engine::Error(engine::errc::not_found, "The index " + repr(key) + " holds another group than the deleted one");
+	}
 	{
 		std::lock_guard<std::mutex> lk(drops_mtx_);
 		drops_.emplace(key, group);

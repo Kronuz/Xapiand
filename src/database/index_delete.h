@@ -113,7 +113,7 @@ private:
 namespace index_delete {
 
 // Test seam: awaited at each step of a delete (`intent`, `shard` after each shard's drop, `dropped`, `settings`,
-// `forgotten`, `removed`); a crash test kills the process there.
+// `forgotten`, `removed`; a leave's `acking`, after its gate is released); a crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
 // Deletes the index at `path` whole. With a cluster port it is a committed intent (docs/design/shard-group-host/
@@ -142,6 +142,7 @@ task::task<void> reconcile(DatabasePool& pool);
 struct Intent {
 	std::string path;
 	std::vector<std::string> keys;
+	std::vector<std::uint64_t> groups;   // per key, the group its drop is keyed by (a leave's); 0: any
 	std::string file;
 	bool leave = false;
 };
