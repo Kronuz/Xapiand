@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: ready for review
+State: waiting on jobs 261214-072656-b7cf9a 261214-072659-15b654 261214-072704-ed2de5 261214-072708-25fc1b 261214-072711-e7d77f (and the mutants and review probes under Next)
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,6 +28,17 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
    Harness probe 261214-072245-bcf269 (build + builtin + C-logs 1 round). Mutants regenerated at 0b22e88
    (`test/zone_mutants.py`): o1 8f620f5, o2 8fff701, o3 8a6be0f, o4 063e893, o5 d3d4430, typing bc1a1db, depth
    b08f9ca, o6 bb16647, o7 01969fc, pack-recurses 6834ff3.
+   Pending at 0b22e88 (pushed): build-test 261214-072656-b7cf9a (A1); strict A/B with write paths C-logs
+   261214-072659-15b654, C-wiki 261214-072704-ed2de5 (A2, A4); ASan+UBSan ctest 261214-072708-25fc1b; json fuzz
+   600 s 261214-072711-e7d77f (A3); the A/B, sanitizer and fuzz jobs carry `--inputs` over code paths, so a
+   docs-only commit keeps them.
+   Mutants, `--fails-without`, ctest zone_(decode|alloc): o1 261214-072721-6ddb67, o2 -072725-4d9d62, o3
+   -072728-599594, o4 -072731-3c86f9, o5 -072734-828c40, typing -072737-437c83, depth -072740-934eb8, o6
+   -072742-660404, o7 -072745-fc30f6, pack-recurses -072748-312aea; under TSan zone_(threads|decode): o2
+   261214-072751-267760, o7 -072754-2ee4cf.
+   Reviewer's probes (run.sh): at the head debug 261214-072800-415350, asan -072802-104d2b, tsan -072804-336167
+   (must pass); at the reviewed msgpack:8611958 debug 261214-072805-a97677, asan -072807-ef1fb7, tsan
+   -072809-e588a8 (must fail: F1-F3 on record).
 2. Then: fill A2's numbers and the first-write cost into docs/perf/zone-decode.md; State ready for review.
 
 ## Callers and migration
