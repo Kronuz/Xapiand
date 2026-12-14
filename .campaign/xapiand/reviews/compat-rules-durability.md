@@ -63,3 +63,25 @@ No probe jobs and no script directory: each question was settled by reading the 
   for repair). T2's tree hash covers it.
 - This review ran as a subagent of the lead's session, not a session titled
   `xapiand · reviewer compat-rules durability`.
+
+## Re-check (Commit: Xapiand:c0ffd7d3e)
+
+Commit: Xapiand:c0ffd7d3e
+Verdict: APPROVE
+Date: 2026-12-14
+
+Scope: U1, U2 and U3 from round 1, and anything the revision (d3ea5f44d) breaks. I read the whole
+revised design against 83ba99668 and checked its new citations: journal c0e0e75 `journal.h:283-295`
+(manifest and header decoded before the truncate at :336-339), `host_table.h:86`, :194, :222, and
+`framing.h:224`; Xapiand c4c152363 `replica_list.cc:367`. No probe jobs.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| U1 | no | gap | **Closed.** Records lists the `Journal` (KRNZJMC, KNZJDTA, KTB, KRNZART), the `Host` (RJHL, RJGT) and the framing, each with D1's rule judged before any truncate, replay or rollover. R1 is widened to all four formats. Its item 2 asks `recover` to judge versions, a batch past the frontier included, before the truncate, and to let the caller refuse the frontier's identity first, which is the replica list's `:367` hole. F3's attribution is corrected to the `Journal`. T2 and R1's tests carry one fixture per format, `STRLOG02` mid-log included (U4). | design c0ffd7d3e :253, :293-296, :437-450, :602-657, :547-550 | none |
+| U2 | no | gap | **Closed.** D2 gains W1 (append only at a stream's declared version; roll an older stream over first; continue a newer one with K's F' encoder, never rolled back), W2 (a modified record keeps the version it read with every field, or the change is refused by name) and W3 (new bytes at the write version, capped by the level). D2 step 1 now says "reads F'" includes encoding F', which W1 and W2 need. W2's exemption from D3's writer cap is sound: the record's version is at most the active level, which every member reads. T3 gains the PREV-modifies, HEAD-rereads round trip. | design :87-112, :293, :562-564; R1 item 5 :637-639 | none |
+| U3 | no | gap | **Closed.** D1 freezes each format's envelope (family, version, their check, and the offsets and geometry that locate them) in a per-format table. R1 item 1 names the turn log's: sectors with their trailer, the block size, and header bytes 0-35, with the count at 56 free to move. T2's `RFTW0003` fixture moves the count. | design :49-64, :610-620, :551-552 | none |
+| U5 | no | gap | **Closed.** The replica-list row now follows W1: roll over to a checkpoint at the writer's version before the first append, never older batches under a newer frontier. | design :293 | none |
+| U6 | no | nit | **Closed.** F4 and D1's envelope table say the segment's CRCs stand for the Data record's own check. | design :62, :254 | none |
+| U7 | no | nit | New and minor: W1's "continue a newer stream at the declared version" applies to the turn log per block, because each block header declares its version. R1 item 5 could say so, so that journal does not read W1 as "roll the host log over", which a shared host log cannot do per group. | design :97-105, :637-639; journal `turn_log_format.h:112-118` | One clause in R1 item 5: for the turn log, the declared version is the block's. |
+
+Not run: no crash model. Each fix's proof is the T2 or T3 case it names, run by the implementing quests.
