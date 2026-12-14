@@ -67,8 +67,17 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - Refound hunt row (Detent msg-1012): the manifest edit's sync is File::sync_data, which
      faultlab models as an ordering point on macOS plain (F_BARRIERFSYNC) and as persisting
      everywhere else, so no cut keeps a removal and loses the edit that dropped it: both mutants
-     look equivalent at head. Probe 261214-144903-f827fa (strata:208bb6d3): mid-cut 4 with the
-     edit synced by File::sync instead, alone and under each mutant, both paths.
+     look equivalent at mid-cut. But a rollover's new head is a rename made durable by
+     sync_dir, a plain macOS fsync that orders nothing: there only order_reclaim's point orders
+     the head ahead of the dropped segment's removal. New case `roll-cut [N]` (refound_test.cc:
+     mid_cut with the retiring commit forced to roll over via index_test_access; ctest
+     group_refound_roll-cut and group_refound_builds_roll-cut in CMakeLists.txt). Uncommitted
+     in the worktree (a code commit would void round 8's evidence at strata:705d774a); the same
+     change is local branch probe/spi-roll-cut strata:d3694ab6 (never pushed). Probe
+     261214-150210-1b066a at it: roll-cut 4 passes on both paths, and under each mutant fails?
+     Probe f827fa (edit synced by File::sync) cancelled, superseded. If killed: commit the case on
+     the quest branch after round 8's jobs end, point both mutants' case at `roll-cut 4` in
+     refound_mutants.py, and queue --fails-without per mutant and path (4 jobs).
 
 -4. Round 7 (new contributor, 2026-12-14), strata:8e6c386c. Lead's results at phases 1-2 and fixes:
    - Gate 261214-090955-dc1af1 at strata:75fb1900: apply_atomic (commit alloc N=21, 85-114: the
@@ -221,7 +230,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound probe 261214-144903-f827fa at strata:208bb6d3. phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A2 | round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound roll-cut probe 261214-150210-1b066a at strata:d3694ab6 (probe branch). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | round 8 at strata:705d774a: gate 261214-145829-6d0a7a; refound halves 261214-145802-a57c29, 261214-145805-802bf4; prospect 261214-145809-956464. Earlier, at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | round 8 at strata:705d774a: TSan 261214-145815-97cf5f; 16 mutants (Next -5). Earlier, at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
