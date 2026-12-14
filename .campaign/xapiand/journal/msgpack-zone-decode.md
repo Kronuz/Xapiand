@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: ready for review
+State: blocked on lead: design check of the lifecycle table (docs/mechanisms/zone-decode.md at msgpack:d26cc5e)
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,27 +9,34 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 2 at msgpack:32385e1. Round 1's jobs all passed (A1 ctest 16/16; ASan+UBSan ctest 13/13, the three
-operator-new tests are not built under ASan; json fuzz 600 s, 2,603,981 runs, no crash; each of the 7 mutants
-failed on its own CHECK). Round 2: the pack<MsgPack> fix (msg-2) with its test and mutant pack-recurses
-(mutant/msgpack-zone-decode/pack-recurses, d4a1e61); CI linux-tsan's link failure fixed
-(msgpack_zone_decode_corpus replaces operator new, which TSan's static runtime defines: now under the
-allocation tests' sanitizer guard).
+Round 3: correctness review CHANGES (F1-F3 blocking, one cause: values over a shared zone were mutable and
+aliased). Design written first, at msgpack:d26cc5e (docs/mechanisms/zone-decode.md: The model, Ownership rules
+O1-O7, Lifecycle of a value, of a batch zone, first-write cost). Reviewer's probes 261214-023645-7452e0 (debug),
+-023646-6433bd (ASan), -023648-b54ac2 (TSan) were still queued when the design was written.
 
-Design (docs/mechanisms/zone-decode.md): every MsgPack is (shared zone, object in it); a root's header lives in
-the zone, so `Body::_base` (a make_shared object per root) is gone. One way to make a value from decoded objects:
-`MsgPack(std::shared_ptr<msgpack::zone>, const msgpack::object& root)`. `unserialize(..., zone = make_shared<zone>())`
-is that constructor over `msgpack::unpack(*zone, ...)`: the owned value is the default zone. JSON:
-`msgpack_wrapper::zone_handler` (SAX -> zone) used by `json_unpacker` (text, reused Reader + stack, max_depth) and
-by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the same handler): one builder.
+Design: a value over a caller's zone is a view, read-only; the first write through any node copies the whole
+tree into a zone of the value's own (O3's deep copy), repoints every body reachable through the indexes, and the
+value is owned from then on (O6). A map index meeting a repeated key folds it in the tree, so on a view that is a
+write and copies first (O7; found while designing: `_init_map` rewrites the tree on a read). The root header is a
+body member (`Body::_root`), owned or view, so making a value writes nothing into the zone (O2). Each body
+carries its kind (children inherit it); a body the copy does not reach (moved out of its index) has its write
+refused. `unserialize(bytes)` is owned; `unserialize(bytes, zone)` and `MsgPack(zone, root)` are views.
+
+Class (F1-F3 share it): every transition that writes the tree or the zone through a view. Members: `_assignment`
+(incl. key rename), put/insert/push_back/erase/clear/update (msgpack_modify.h, each behind its `_const` check),
+`_reserve_*` (msgpack_init.h:369/390/415), `_init_map`'s repeated-key fold (msgpack_init.h:60-70), making a value
+(header). One test per transition planned.
 
 ## Next
 
-1. Review (lead). Round 2's jobs all passed at msgpack:32385e1, CI green there (linux-tsan fixed). The head
-   msgpack:8611958 changes only docs/perf/zone-decode.md, yet `campaign brief` says every job "ran other code"
-   (round 1 carried the same file's docs-only change): a tool finding for the lead. If the lead wants jobs at
-   8611958 instead: `campaign job rerun 261209-071620-f4831e 261209-071631-9e268c 261209-071633-54ac23
-   261209-071708-661ffb 261209-071709-e5b1b7` (about 45 min of machine, two strict).
+1. On the lead's design pass: implement in msgpack_class.h (Body::_root, kind, detach/repoint), msgpack_ctor.h,
+   msgpack_init.h, msgpack_modify.h, msgpack_serialize.h (unserialize overloads); tests: zone_decode_test
+   (two views over one root with the review's alias_stale_capacity sequence; erase and set while a root is kept;
+   repeated key; a held child node writes the copy; one test per transition of the class), zone_alloc_test (a view:
+   1 allocation, zone's next byte unchanged; first-write cost), new zone_threads_test (TSan, N threads each a view
+   over its own root); mutants o2-header-in-zone, o6-write-in-place, o7-fold-in-place in test/zone_mutants.py.
+2. Rerun: build-test, ASan+UBSan, fuzz, the 7 old mutants whose code moves, A2's strict A/B; reviewer's probes.
+3. F5 into the callers list; F6 (constrain object_with_zone<GenericValue> to UTF8) in the same round.
 
 ## Callers and migration
 
@@ -49,6 +56,9 @@ Xapiand's own commits (indexing-restructure phase 4, cluster's files; not edited
   keep a DOM; unchanged (the adaptor gives the same objects).
 - `MsgPack::unserialize` callers (data.cc:631, shard.cc:250/299, schemas_lru.cc:250/517, handler.cc:931/3560,
   search_views.cc:1175/1183/1936/2088, processor.cc:780, aggregations.cc:449-450): unchanged; may pass a zone.
+- F5 (review): json_load's depth pre-scan refuses with ClientError "nested too deeply" before parsing;
+  `json_unpacker(MAX_JSON_DEPTH)` refuses with kParseErrorTermination at the bracket: phase 4 maps Termination to
+  the depth error to keep the message.
 - Tests with `json_load` + `MsgPack(doc)` helpers (tests/test_serialize_validation_*.cc, test_node.cc,
   test_coverage_*.cc, test_loop_yield.cc, test_endpoint_uuid.cc, test_restore_stream.cc, test_geo_correctness.cc,
   test_text.cc): unchanged.
@@ -58,6 +68,9 @@ Xapiand's own commits (indexing-restructure phase 4, cluster's files; not edited
 Nothing.
 
 ## Messages
+
+- Review (correctness, CHANGES, F1-F6) and the lead's round 3 direction: design at msgpack:d26cc5e, code after
+  the design check (Doing, Next).
 
 - msg-1 (lead: file set now the repository's real layout): taken; the code is committed at msgpack:be670d6.
 - msg-2 (lead: pk.pack(MsgPack) packs nothing): reproduced by reading, fixed at msgpack:32385e1. pack<MsgPack>
@@ -91,11 +104,11 @@ Open: Xapiand's migration (callers list above, phase 4); the integer typing find
 
 ## Rulings I made
 
-- R1. Every value is a view: the root's header lives in the zone, `_base` removed. One shape for owned and
+- R1. (superseded by round 3's design: views read-only, header in the body) Every value is a view: the root's header lives in the zone, `_base` removed. One shape for owned and
   borrowed values; saves an allocation per value (unserialize 4, was 5).
 - R2. The view takes `const msgpack::object& root` by value-copy of the 24-byte header into the zone, not a
   reference: the caller keeps roots by value (a batch's vector) and never places them.
-- R3. Views are writable; the zone has one writer at a time (as a MsgPack tree always had). Read-only views were
+- R3. (superseded by round 3: views are read-only, copy on first write) Views are writable; the zone has one writer at a time (as a MsgPack tree always had). Read-only views were
   the alternative; rejected as a new flag and rule where the existing one covers it (O3: copy to edit elsewhere).
 - R4. Integers keep the DOM conversion's typing (a JSON 5 is NEGATIVE_INTEGER): identity is the criterion. The
   canonical typing (5 is POSITIVE_INTEGER, as MessagePack input gives) is a user-visible change for Xapiand's
@@ -106,3 +119,6 @@ Open: Xapiand's migration (callers list above, phase 4); the integer typing find
   copy and nothing packs a MsgPackOld.
 - R7. msgpack_zone_decode_corpus joins the operator-new tests' sanitizer guard (one rule for every binary that
   replaces operator new); the zone identity under ASan stays covered by msgpack_zone_decode and the json fuzz.
+- R8. Copy on write copies the whole tree, not the reached path: the tree's objects point into each other's
+  arrays, so a path copy rewrites every ancestor too; the whole copy is O3's existing deep copy, one zone, paid
+  once per value, and documents are small (0.5 KB records).
