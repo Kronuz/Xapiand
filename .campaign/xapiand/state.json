@@ -12011,6 +12011,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1015"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:28:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:28:46",
+      "by": "campaign",
+      "closed": "answered as msg-1 to indexing-restructure: (a), widened when cluster lands; after=cluster",
+      "id": "msg-1016",
+      "settles": {
+        "todo": "51de4ef3"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: file set for D203 O1's dump and O2 (Blocked on); waiting on jobs 261214-142425-a350c8 261214-142427-8389bb 261214-142437-493a24 261214-142439-e45b1f 261214-142441-21d51b; it asks: - **File set for D203 O1 and O2** (lead). In the set: O1's schema side (done). Outside it: 1. O1 dumps and exports: src/database/handler.cc `_dump_document` and `dump_page` (the CLI `--dump` uses the same path). Today a dump writes the stored record raw, so under O1 it loses `_version`; it must inj\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
     }
   ],
   "pins": [
