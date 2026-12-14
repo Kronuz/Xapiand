@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-024031-418d3d (targeted, A2), 261214-024042-8d38cc (TSan, A4), the 12 mutant jobs below (A4), 261214-024137-6d158c (build-test gate); round 5 at strata:7f44a505
+State: ready for review: round 6 (strata:75fb1900)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
