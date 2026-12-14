@@ -32231,9 +32231,7 @@
         "docs/perf/memory-floor.md",
         "tests/test_memory_floor*.cc",
         "src/engine/strata/document.cc",
-        "src/engine/strata/document.h",
-        "src/engine/document.cc",
-        "src/engine/document.h"
+        "src/engine/strata/document.h"
       ],
       "landed": [
         {
@@ -32291,7 +32289,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-08T22:50:20",
+      "updated": "2026-12-14T07:29:16",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
