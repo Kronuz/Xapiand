@@ -31,6 +31,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
       refound_mutants.py with STRATA_GROUP_BUILDS=1 at the head (as 261214-091015-3a6ee6/d916bd);
       ctest group_crash_lone_voter and group_crash_lone_voter_builds (A3, new in CMakeLists);
       prospect_integration.sh at the head; then `campaign verify`.
+   Head strata:3d8bb227 (mutant anchors for freeze-always and jc-waits-group follow the seal
+   bound). Pre-existing, the lead's: test/manifest_log_mutants.py's INDEX names index.hh, but its
+   anchors live in index_commit.hh since the split, so those mutants print DOES NOT APPLY (not
+   checked on main by a job yet).
    c. Still to write for phase 3: crash_after_sealed_edit (A3); build_enospc through the group's two
       items (the stall between them, resume, the seal completing after the retry); a rule 7 case
       on an inverting layout (only inverting layouts publish the cut; kv is live_reads, so the
