@@ -11942,6 +11942,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1009"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:32:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:32:29",
+      "by": "campaign",
+      "closed": "landed",
+      "id": "msg-1010",
+      "settles": {
+        "todo": "f9103b2c"
+      },
+      "text": "to do, critical path first:\ntodo: land compat-rules (nothing keeps it from landing; new): `campaign land compat-rules`"
     }
   ],
   "pins": [
