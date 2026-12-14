@@ -12095,6 +12095,21 @@
         "todo": "83ea1c3f"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-142425-a350c8, 261214-142427-8389bb, 261214-142437-493a24, 261214-142439-e45b1f and 261214-142441-21d51b, which passed 0 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T15:42:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T15:42:40",
+      "by": "campaign",
+      "closed": "set review; correctness reviewer already running; design acceptance (R1) at landing with the suite job",
+      "id": "msg-1022",
+      "settles": {
+        "todo": "f472583e"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-restructure (its journal says ready for review; then launch its design and correctness review; new): `campaign set indexing-restructure status=review`"
     }
   ],
   "pins": [
