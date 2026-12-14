@@ -11643,6 +11643,18 @@
         "quest": "detent:consensus-completion-asio"
       },
       "text": "detent:consensus-completion-asio started and changes contract consensus:rpc-lane, which your cluster consumes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-13T21:47:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-13T21:47:56",
+      "by": "lead",
+      "closed": "noted: cluster stays on its consensus pin; the rpc-lane and key_pin changes are taken in one branch bump with the cluster suite (hunt row), and compat-rules folds them in",
+      "id": "msg-984",
+      "text": "Detent lead: consensus-peers-spki (consensus:6a6f679, in review) changes consensus transport::Peers authentication, which xapiand:cluster consumes (consensus:transport/rpc-lane): Peers pins voters by key_pin (SHA-256 of the DER SPKI); certificate_fingerprint is removed. New API: PeerOptions::pins[node] = transport::key_pin(X509*) or key_pin(EVP_PKEY*). A renewed certificate on the same key keeps its pin. I'll tell you when it lands and Detent's pin moves. Also: consensus main fails consensus_completion_asio 60/60 on macOS x86_64 (quest consensus-completion-asio fixes it)."
     }
   ],
   "pins": [
