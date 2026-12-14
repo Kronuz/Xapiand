@@ -56,7 +56,17 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - 73eaf6 (strata:9c8f8f1a): one compile error left, undo_step::prev_dirty dropped by phase 3
      though segment_dirty restores it (and its positional init fed the bool into prev_tag);
      restored, strata:7aa4af4b. Mechanism note updated, strata:0301e8a9.
-   Next: read 6304e6; then one call: gate (`campaign verify`), refound halves (=1),
+   Next: read 6304e6 (queued 30+ min under a strict bench). If green: commit State "ready for
+   review" at the head, then in one call: `campaign verify strata-parallel-ingest` (gate);
+   refound halves with --env STRATA_GROUP_BUILDS=1, own slot xapiand-spi (cmds as 3a6ee6/d916bd;
+   reclaim-unordered/queue-unordered are pre-existing survivors, expect them); prospect
+   (cmd and refs as 7a36c5, own slot xapiand-spi-prospect); TSan (--build as 5f5d5c, own slot
+   xapiand-spi-tsan); every `test/parallel_ingest_mutants.py build --list` mutant as
+   --fails-without, slot xapiand-spi3, --after 6304e6: seal-table ones (sealed-*, meta-since-*,
+   deletes-untagged, deleted-since-cleared, applied-since-reset, stale-seal-written,
+   install-seal-late) --for A2, the rest --for A4 (leftover-kept, notifier-kept new). Then
+   State "waiting on jobs ...". Still owed in phase 3: crash_after_sealed_edit by name; a rule 7
+   reader case (needs an inverting layout); then A5. then one call: gate (`campaign verify`), refound halves (=1),
    prospect, TSan, mutants at the head.
 
 -3. Next, in order (strata:5ba7c342 pushed):
