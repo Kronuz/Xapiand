@@ -127,7 +127,12 @@ class Server {
 
 	// From a thread that is none of the cluster's loops (the server's main thread).
 	void start();
-	void stop();  // idempotent
+	void stop();  // quiesce(), then unbind(); idempotent
+	// The process stop's halves (docs/mechanisms/shard-groups.md, "The process stop"): quiesce() stops membership and
+	// closes the root, after which no node runs (root reads answer unknown); the transport still carries the shard
+	// groups the pool hosts, so their closes end, until unbind() drains and unbinds it. Each idempotent.
+	void quiesce();
+	void unbind();
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 
@@ -160,20 +165,19 @@ class Server {
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
 	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
 	task::task<std::vector<ShardReplicas>> shards(std::string index);
+	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
+	// present, absent, unknown (the root did not answer, or no node runs: starting, being replaced, stopped), or
+	// closed (this node is its own root, a cluster of one with its port closed: no read is made).
 	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
-	// version, from the shard map's cache or the root (present, or unknown: absent or unanswered); nullopt with no
-	// cluster port (a cluster of one keeps its schemas in its shards' metadata).
-	task::task<std::optional<membership::RootRead>> record(std::string index);
+	// version, from the shard map's cache or the root (a closed cluster of one keeps its schemas in its shards'
+	// metadata).
+	task::task<membership::RootRead> record(std::string index);
 	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
-	// routed to the root's leader; nullopt with no cluster port.
-	task::task<std::optional<membership::AttributesAnswer>> replace_attributes(std::string index,
+	// routed to the root's leader; unknown when no open node runs.
+	task::task<membership::AttributesAnswer> replace_attributes(std::string index,
 		strata::placement::namespace_stamp read, std::string attributes);
-	// From any thread once started: `index`'s record read at the root's leader, never a cache (present with its
-	// version, absent, or unknown); nullopt with no cluster port.
-	task::task<std::optional<membership::RootRead>> read(std::string index);
-	// From any thread once started: `index`'s record erased at the root; false when the root did not answer or with no
-	// cluster port.
-	task::task<bool> drop_record(std::string index);
+	// From any thread once started: `index`'s record read at the root's leader, never a cache.
+	task::task<membership::RootRead> read(std::string index);
 	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,
 	// src/cluster/tombstone.h); none with no cluster port (a cluster of one deletes its own indexes, no tombstone);
 	// nullopt when the root did not answer or no node runs.

@@ -2914,7 +2914,11 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 			continue;
 		}
 		const auto read = co_await server->record(path);
-		const auto holders = read && read->record ? cluster::tombstone_holders(read->record->attributes) : std::nullopt;
+		if (writes && read.outcome == cluster::membership::RootRead::Outcome::unknown) {
+			// No answer cannot tell a tombstone from none: a write waits for the root; a read touches nothing.
+			throw engine::Error(engine::errc::not_available, strings::format("The root did not answer the record of index {}: the write waits for it", repr(path)));
+		}
+		const auto holders = read.outcome == cluster::membership::RootRead::Outcome::present ? cluster::tombstone_holders(read.record->attributes) : std::nullopt;
 		if (!holders) {
 			continue;
 		}

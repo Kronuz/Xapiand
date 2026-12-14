@@ -545,11 +545,11 @@ struct Server::Impl {
 			if (!attributes)
 				throw std::runtime_error("the schema of " + path + " could not be read to move it");
 			const auto stamped = co_await map.stamped(path);
-			if (!stamped)
+			if (stamped.outcome != membership::RootRead::Outcome::present)
 				throw std::runtime_error("the root did not answer the record of " + path);
-			if (stamped->record.attributes == *attributes || tombstoned(stamped->record.attributes))
+			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
 				continue;   // the same, or a delete's tombstone, which no schema replaces
-			const auto a = co_await map.replace_attributes(path, stamped->stamp(), std::move(*attributes));
+			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes));
 			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
 				throw std::runtime_error("the root did not take the schema of " + path);
 		}
@@ -632,7 +632,8 @@ struct Server::Impl {
 		return closed ? nullptr : node;
 	}
 
-	// The running node under that try-lock, null when none; `closed`: a cluster of one with its port closed.
+	// The running node under that try-lock, null when none (starting, being replaced, stopped); `closed`: a cluster
+	// of one with its port closed, its own root. A root read answers closed, or unknown with no node.
 	Node* running_node(bool& closed) {
 		std::shared_lock hold(swap, std::try_to_lock);
 		Node* node = hold.owns_lock() && cluster && cluster->running() ? cluster.get() : nullptr;
@@ -696,14 +697,26 @@ void Server::start() {
 }
 
 void Server::stop() {
+	quiesce();
+	unbind();
+}
+
+void Server::quiesce() {
 	auto& i = *impl_;
 	i.stopped.request(task::cancel_reason::shutdown);
 	if (i.control)
 		i.control->stop();  // no route runs after: the socket's thread is joined
 	std::unique_lock hold(i.swap);
 	if (i.cluster)
-		i.cluster->stop();
+		i.cluster->quiesce();
 	i.running = nullptr;
+}
+
+void Server::unbind() {
+	auto& i = *impl_;
+	std::unique_lock hold(i.swap);
+	if (i.cluster)
+		i.cluster->unbind();
 }
 
 task::cancel_token Server::stopping() const noexcept { return impl_->stopped.token(); }
@@ -758,40 +771,33 @@ task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc:
 	co_return co_await node->route_stream(std::move(shard), std::move(request), body);
 }
 
-task::task<std::optional<membership::RootRead>> Server::record(std::string index) {
-	Node* node = impl_->serving();
+task::task<membership::RootRead> Server::record(std::string index) {
+	bool closed = false;
+	Node* node = impl_->running_node(closed);
+	if (closed)
+		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (node == nullptr)
-		co_return std::nullopt;
-	auto stamped = co_await node->shard_map().stamped(std::move(index));
-	membership::RootRead out;
-	if (stamped) {
-		out.outcome = membership::RootRead::Outcome::present;
-		out.record = std::move(stamped->record);
-		out.version = stamped->version;
-	}
-	co_return out;
+		co_return membership::RootRead{};
+	co_return co_await node->shard_map().stamped(std::move(index));
 }
 
-task::task<std::optional<membership::AttributesAnswer>> Server::replace_attributes(std::string index,
+task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,
 	strata::placement::namespace_stamp read, std::string attributes) {
-	Node* node = impl_->serving();
-	if (node == nullptr)
-		co_return std::nullopt;
+	bool closed = false;
+	Node* node = impl_->running_node(closed);
+	if (node == nullptr || closed)
+		co_return membership::AttributesAnswer{};
 	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes));
 }
 
-task::task<std::optional<membership::RootRead>> Server::read(std::string index) {
-	Node* node = impl_->serving();
+task::task<membership::RootRead> Server::read(std::string index) {
+	bool closed = false;
+	Node* node = impl_->running_node(closed);
+	if (closed)
+		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (node == nullptr)
-		co_return std::nullopt;
+		co_return membership::RootRead{};
 	co_return co_await node->shard_map().read(std::move(index));
-}
-
-task::task<bool> Server::drop_record(std::string index) {
-	Node* node = impl_->serving();
-	if (node == nullptr)
-		co_return false;
-	co_return co_await node->shard_map().drop(std::move(index));
 }
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones() {

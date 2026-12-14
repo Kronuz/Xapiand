@@ -459,12 +459,13 @@ void Node::open_host() {
 }
 
 void Node::stop() {
-	if (!running_) {
-		if (transport_)
-			groups_.unbind();  // a start that failed before its loops' work began
-		root_.reset();
+	quiesce();
+	unbind();
+}
+
+void Node::quiesce() {
+	if (!running_)
 		return;
-	}
 	at_home([this] {
 		*probe_alive_ = false;
 		probe_timer_->cancel();
@@ -480,6 +481,20 @@ void Node::stop() {
 	}
 	if (root_)
 		root_->close();  // on the loops, which still run
+	running_ = false;
+	quiesced_ = true;
+}
+
+void Node::unbind() {
+	if (running_)
+		return;  // quiesce() first
+	if (!quiesced_) {
+		if (transport_)
+			groups_.unbind();  // a start that failed before its loops' work began
+		root_.reset();
+		return;
+	}
+	quiesced_ = false;
 	transport_->stop();
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
 		for (int i = 0; ![&] {
@@ -505,7 +520,6 @@ void Node::stop() {
 			asio::post(groups_.io(k), [&p] { p.set_value(); });
 			p.get_future().get();
 		}
-	running_ = false;
 	seeds_.reset();
 	shard_map_.reset();
 	joins_.reset();

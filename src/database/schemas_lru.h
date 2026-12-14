@@ -53,8 +53,8 @@ class DatabaseHandler;
 class SchemaRecords {
 public:
 	struct Record {
-		// local: no running cluster node, or a node-local index: the shards' metadata holds the schema. unknown: the
-		// root did not answer, or holds no record of the index.
+		// local: a cluster of one with its port closed, or a node-local index: the shards' metadata holds the schema.
+		// unknown: the root did not answer (or no node runs), or holds no record of the index.
 		enum class State : std::uint8_t { local, present, unknown };
 		State state = State::local;
 		std::uint64_t group = 0;

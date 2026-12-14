@@ -29,6 +29,7 @@
 //   typed anew, no intent left (F3).
 // - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
 // - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
+// - A DELETE after the cluster server's stop answers 503 and touches nothing (N13).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -593,6 +594,87 @@ int run_child(F&& body, std::chrono::seconds limit = 120s) {
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+// ---- N13 ----
+
+// Whether `index` keeps its shard files (an engine directory under it).
+bool has_files(const std::string& index) {
+	std::error_code ec;
+	if (std::filesystem::is_directory(index, ec)) {
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(index, ec)) {
+			if (entry.path().filename() == "strata") {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// The delete intents left in the pool's dropped directory.
+int intents_left() {
+	const auto dropped = XapiandManager::manager()->database_pool->dropped_directory();
+	std::error_code ec;
+	int n = 0;
+	if (std::filesystem::is_directory(dropped, ec)) {
+		for (const auto& entry : std::filesystem::directory_iterator(dropped, ec)) {
+			if (index_delete::intent_file(entry.path().filename().string())) {
+				std::fprintf(stderr, "  an intent left: %s\n", entry.path().filename().c_str());
+				++n;
+			}
+		}
+	}
+	return n;
+}
+
+// An open cluster's DELETE after the cluster server's stop (as join() stops it before the HTTP drain) reads the root
+// as unknown, never as its own root: it answers 503 and touches nothing. The shard files stay with no intent, and
+// after a restart the record and the documents read. A delete that takes no answer for "own root" drops the files and
+// leaves an intent whose replay erases the record.
+void test_a_delete_after_the_cluster_stop_touches_nothing() {
+	const char* dir = "index_delete_stopped_data";
+	const int first = run_child([&] {
+		RunningNode node(dir, false, 1, true);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		CHECK(XapiandManager::manager()->cluster_server->port() != 0);
+		write_old("late");
+		CHECK(has_files("late"));
+		XapiandManager::manager()->cluster_server->stop();
+		const auto deleted = call("DELETE", "/late/");
+		std::fprintf(stderr, "  the DELETE after the stop: %d %s\n", deleted.status, deleted.body.substr(0, 200).c_str());
+		CHECK_EQ(deleted.status, 503);
+		CHECK(has_files("late"));
+		CHECK_EQ(intents_left(), 0);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);   // no teardown: the data stays as the DELETE left it
+	});
+	if (first != 0) {
+		std::fprintf(stderr, "  the first child ended with %d\n", first);
+	}
+	CHECK_EQ(first, 0);
+	const int second = run_child([&] {
+		RunningNode node(dir, true, 1, true);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		Response doc;
+		CHECK(eventually([&] { doc = call("GET", "/late/1"); return doc.status == 200; }, 20s));
+		show("the document after the restart", doc);
+		const auto count = call("GET", "/late/:count");
+		show("the count after the restart", count);
+		CHECK_EQ(count.status, 200);
+		CHECK(count.body.find("\"total\":3") != std::string::npos || count.body.find("\"total\": 3") != std::string::npos);
+		CHECK_EQ(intents_left(), 0);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);
+	});
+	if (second != 0) {
+		std::fprintf(stderr, "  the restart's child ended with %d\n", second);
+	}
+	CHECK_EQ(second, 0);
+	std::filesystem::remove_all(dir);
+}
+
 void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
 	for (const char* step : {"intent", "shard", "dropped", "settings", "forgotten", "removed", "(none)"}) {
 		const int killed = run_child([&] { crash_child(step); });
@@ -643,6 +725,7 @@ int main(int argc, char** argv) {
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
+		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {

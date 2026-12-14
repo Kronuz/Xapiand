@@ -382,38 +382,39 @@ void test_attributes() {
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	REQUIRE(root.create("s", 2, 1));
 	const auto first = root.await(map.stamped("s"));
-	REQUIRE(first);
-	CHECK_GT(first->version, 0u);
-	CHECK(first->record.attributes.empty());
-	const auto applied = root.await(map.replace_attributes("s", first->stamp(), "A"));
+	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
+	CHECK_GT(first.version, 0u);
+	CHECK(first.record->attributes.empty());
+	const auto applied = root.await(map.replace_attributes("s", first.stamp(), "A"));
 	CHECK(applied.outcome == Outcome::applied);
 	REQUIRE(applied.current.record);
 	CHECK_EQ(applied.current.record->attributes, std::string("A"));
-	CHECK_GT(applied.current.version, first->version);
-	CHECK(applied.current.record->shards == first->record.shards);  // only the attributes change
-	const auto stale = root.await(map.replace_attributes("s", first->stamp(), "B"));
+	CHECK_GT(applied.current.version, first.version);
+	CHECK(applied.current.record->shards == first.record->shards);  // only the attributes change
+	const auto stale = root.await(map.replace_attributes("s", first.stamp(), "B"));
 	CHECK(stale.outcome == Outcome::conflict);
 	REQUIRE(stale.current.record);
 	CHECK_EQ(stale.current.record->attributes, std::string("A"));
 	CHECK_EQ(stale.current.version, applied.current.version);
 	const auto now = root.await(map.stamped("s"));
-	REQUIRE(now);
-	CHECK_EQ(now->version, applied.current.version);
-	CHECK_EQ(now->record.attributes, std::string("A"));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(now.version, applied.current.version);
+	CHECK_EQ(now.record->attributes, std::string("A"));
 
 	// Another incarnation: dropped and created again, with no attributes and another group.
 	CHECK(root.await(map.drop("s")));
 	REQUIRE(root.create("s", 2, 1));
 	const auto again = root.await(map.stamped("s"));
-	REQUIRE(again);
-	CHECK(again->record.attributes.empty());
-	CHECK_NE(again->stamp().group, first->stamp().group);
-	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first->stamp().group, again->version}, "C"));
+	REQUIRE(again.outcome == membership::RootRead::Outcome::present);
+	CHECK(again.record->attributes.empty());
+	CHECK_NE(again.stamp().group, first.stamp().group);
+	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first.stamp().group, again.version}, "C"));
 	CHECK(old.outcome == Outcome::conflict);
 	REQUIRE(old.current.record);
 	CHECK(old.current.record->attributes.empty());
-	CHECK(root.await(map.replace_attributes("s", again->stamp(), "C")).outcome == Outcome::applied);
-	CHECK(root.await(map.replace_attributes("missing", again->stamp(), "C")).outcome == Outcome::conflict);
+	CHECK(root.await(map.replace_attributes("s", again.stamp(), "C")).outcome == Outcome::applied);
+	CHECK(root.await(map.replace_attributes("missing", again.stamp(), "C")).outcome == Outcome::conflict);
+	CHECK(root.await(map.stamped("missing")).outcome == membership::RootRead::Outcome::absent);   // absent, not unknown
 	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
 }
 

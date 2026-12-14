@@ -50,6 +50,17 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
   resend. `Groups::keep` stores closed groups in bulk. Each costs Groups' `GroupTable` entry and
   the transport's.
 
+### The process stop
+
+A group closes while the transport carries it, then is forgotten: strata's close checkpoints, consensus refuses a
+checkpoint past a leader's install flight (`Busy`) until the flight's answer arrives, so a group whose transport is
+cut first waits out the install timeout (60 s). The root's `Group::close` and the shard's `close_group` close first,
+then forget. At the process stop `XapiandManager::join` keeps that order for every group: `cluster::Server::quiesce`
+stops membership and the seeds and closes the root (no node runs after: a root read answers unknown), the HTTP side
+drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only then `Server::unbind` drains
+the transport and unbinds it. `Server::stop` (a test, the closed cluster of one's swap to an open port) runs both
+halves at once; at the swap the shard groups stay open and the next node's transport binds them.
+
 ## The shard map
 
 The root group holds one `strata::placement` namespace record per index (`P` + path): its `rf`, and per

@@ -125,9 +125,9 @@
 namespace {
 
 // A cluster's schemas in the root's index records (docs/design/shard-group-host/schema-record.md). A node-local index,
-// or a cluster of one (no cluster port), keeps its schema in its shards' metadata; once a node served its cluster port,
-// a node that no longer serves it (stopping) answers unknown, never the shards' metadata. A cluster of one's first token
-// holds its metadata saves, moves its schemas into the records (cluster::SchemaMoves) and reads the records after.
+// or a cluster of one whose root read answers closed (no cluster port), keeps its schema in its shards' metadata; no
+// running node (stopping) answers unknown, never the shards' metadata. A cluster of one's first token holds its
+// metadata saves, moves its schemas into the records (cluster::SchemaMoves) and reads the records after.
 class ClusterSchemas final : public SchemaRecords, public cluster::SchemaMoves {
 public:
 	ClusterSchemas(cluster::Server& server, SchemasLRU& schemas, DatabasePool& pool) : server_(server), schemas_(schemas), pool_(pool) { }
@@ -141,14 +141,9 @@ public:
 			out.state = writable ? Record::State::unknown : Record::State::local;
 			co_return out;
 		}
-		auto r = co_await server_.record(std::move(index));
-		if (r) {
-			served_.store(true, std::memory_order_release);
-			co_return of(*r);
-		}
-		if (served_.load(std::memory_order_acquire) || mode_.load() == Mode::grown) {
-			out.state = Record::State::unknown;
-			co_return out;
+		const auto r = co_await server_.record(std::move(index));
+		if (r.outcome != cluster::membership::RootRead::Outcome::closed) {
+			co_return of(r);   // present, or unknown: absent, unanswered, or no node running
 		}
 		if (writable) {
 			// Counted before the mode is read again: hold() sees this save, or this save sees the hold.
@@ -164,14 +159,11 @@ public:
 
 	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
 		Replaced out;
-		auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes));
-		if (!a) {
-			co_return out;
-		}
+		const auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes));
 		using Outcome = cluster::membership::AttributesAnswer::Outcome;
-		out.outcome = a->outcome == Outcome::applied ? Replaced::Outcome::applied
-			: a->outcome == Outcome::conflict ? Replaced::Outcome::conflict : Replaced::Outcome::unknown;
-		out.current = of(a->current);
+		out.outcome = a.outcome == Outcome::applied ? Replaced::Outcome::applied
+			: a.outcome == Outcome::conflict ? Replaced::Outcome::conflict : Replaced::Outcome::unknown;
+		out.current = of(a.current);
 		co_return out;
 	}
 
@@ -259,7 +251,6 @@ private:
 	cluster::Server& server_;
 	SchemasLRU& schemas_;
 	DatabasePool& pool_;
-	std::atomic<bool> served_{false};
 	std::atomic<Mode> mode_{Mode::closed};
 	std::atomic<std::size_t> saving_{0};
 	std::atomic<task::cancel_source*> drained_{nullptr};  // hold()'s wake, owned by whoever exchanges it out
@@ -1447,13 +1438,14 @@ XapiandManager::join()
 	const auto deadline = (asked != 0 ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(asked)) : std::chrono::steady_clock::now()) +
 		shutdown_write_bound;
 
-	// The cluster side stops first: no keepalive or announcement goes out while the HTTP side drains. It goes with
-	// the manager, so a drain's create or delete finds the root unanswered rather than gone.
+	// The cluster side quiesces first: no keepalive or announcement goes out while the HTTP side drains, and a
+	// drain's create or delete reads the root as unknown (503), never as its own. Its transport carries the shard
+	// groups until they close (Stop 3): a leader's install flight gets its answer.
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
 		cluster_server->set_searches(nullptr);
-		cluster_server->stop();
+		cluster_server->quiesce();
 	}
 
 	// The control loop has stopped (break_loop). The tasks that wait end now: the housekeeping, the shutdown
@@ -1573,6 +1565,11 @@ XapiandManager::join()
 				break;
 			}
 		}
+	}
+
+	// The shard groups closed: the cluster's transport drains and unbinds.
+	if (cluster_server && !abandoned_) {
+		cluster_server->unbind();
 	}
 
 	////////////////////////////////////////////////////////////////////

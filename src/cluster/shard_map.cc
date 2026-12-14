@@ -419,31 +419,32 @@ ShardMap::record(std::string index) const
 }
 
 
-task::task<std::optional<ShardMap::Stamped>>
+task::task<membership::RootRead>
 ShardMap::stamped(std::string index) const
 {
 	const auto* self = this;
-	co_return co_await task::await_asio<void(std::optional<Stamped>)>([&](auto done) {
+	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
 		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
 			if (!self->leads()) {
 				if (const auto it = self->cache_.find(index); it != self->cache_.end() && it->second->second.version != 0) {
 					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
-					done(std::optional(it->second->second));
+					const auto& kept = it->second->second;
+					done(membership::RootRead{membership::RootRead::Outcome::present, 0, kept.record, kept.version});
 					return;
 				}
 			}
 			const auto generation = self->generation_;
 			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
 						 [self, index, generation, done = std::move(done)](Answer a) mutable {
-							 auto r = decoded(a);
-							 if (!r) {
-								 done(std::nullopt);
-								 return;
+							 auto r = read_of(a);
+							 if (!self->leads()) {   // what the root answered replaces what the cache holds
+								 if (r.outcome == membership::RootRead::Outcome::present) {
+									 self->keep(index, *r.record, r.version, generation);
+								 } else if (r.outcome == membership::RootRead::Outcome::absent) {
+									 self->forget(index);
+								 }
 							 }
-							 if (!self->leads()) {
-								 self->keep(index, *r, a->version, generation);
-							 }
-							 done(std::optional(Stamped{std::move(*r), a->version}));
+							 done(std::move(r));
 						 });
 		});
 	});
@@ -598,6 +599,7 @@ ShardMap::read_index(const std::string& index)
 		case Outcome::absent:
 			return {RecordRead::Outcome::absent, r.index, {}};
 		case Outcome::unknown:
+		case Outcome::closed:
 			break;
 	}
 	return {};

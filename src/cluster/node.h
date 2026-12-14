@@ -127,10 +127,13 @@ class Node {
 	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
 	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
-	// From a thread that is none of its loops: membership and the seeds stop first, so no step
-	// runs after, then the root closes, the transport drains and unbinds from the groups, which run
-	// on. Idempotent.
+	// From a thread that is none of its loops: quiesce(), then unbind(). Idempotent.
 	void stop();
+	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
+	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). Idempotent.
+	void quiesce();
+	// The transport drains and unbinds from the groups, which run on, and the node's parts go. Idempotent.
+	void unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
@@ -233,7 +236,7 @@ class Node {
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
-	bool started_ = false, running_ = false;
+	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
 };
 
 } // namespace cluster

@@ -79,13 +79,17 @@ struct RootSnapshot {
 };
 
 // A root read that tells absent from unknown (shard-group-host R1, D8): the record present or absent
-// at root index `index`, or unknown (no leader, past its deadline, a corrupt record), which changes nothing.
+// at root index `index`, or unknown (no leader, past its deadline, a corrupt record, no running node), which changes
+// nothing. closed: no read was made, this node is its own root (a cluster of one with its port closed); only
+// cluster::Server's reads answer it.
 struct RootRead {
-	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, closed };
 	Outcome outcome = Outcome::unknown;
-	std::uint64_t index = 0;                                // present, absent: the root index read at
+	std::uint64_t index = 0;                                // present, absent: the root index read at; 0 from a cache
 	std::optional<strata::placement::namespace_record> record;  // present's
 	std::uint64_t version = 0;                              // present's: the record's version
+	// present's: the stamp an attributes replace is conditioned on (R-P2b), the first shard's group and the version.
+	strata::placement::namespace_stamp stamp() const { return {record->shards.empty() ? 0 : record->shards.front().group, version}; }
 	bool operator==(const RootRead&) const = default;
 };
 

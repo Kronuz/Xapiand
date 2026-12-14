@@ -107,15 +107,10 @@ public:
 	// creates. nullopt when the root did not commit it (no leader, no active node).
 	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
 	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
-	// A record with its version: the stamp an attributes replace is conditioned on (R-P2b). The cache answers when it
-	// holds the record with a known version; a record kept from a create (version unknown) is read again.
-	struct Stamped {
-		strata::placement::namespace_record record;
-		std::uint64_t version = 0;
-		strata::placement::namespace_stamp stamp() const { return {record.shards.empty() ? 0 : record.shards.front().group, version}; }
-		bool operator==(const Stamped&) const = default;
-	};
-	task::task<std::optional<Stamped>> stamped(std::string index) const;
+	// A record with its version, the stamp an attributes replace is conditioned on (R-P2b): present, absent or
+	// unknown, as read(). The cache answers present when it holds the record with a known version (root index 0); a
+	// record kept from a create (version unknown) is read again.
+	task::task<membership::RootRead> stamped(std::string index) const;
 	// Replaces `index`'s attributes at `read` (strata::placement::replace_attributes): the answer names the record as
 	// read after it, which is kept here; unknown forgets the index.
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index, strata::placement::namespace_stamp read,
@@ -202,6 +197,10 @@ private:
 	Remote remote_;
 	std::size_t capacity_;
 	// The home loop's: most recently used first.
+	struct Stamped {
+		strata::placement::namespace_record record;
+		std::uint64_t version = 0;
+	};
 	mutable std::list<std::pair<std::string, Stamped>> lru_;  // version 0: kept from a create, version unknown
 	mutable std::unordered_map<std::string, decltype(lru_)::iterator> cache_;
 	mutable std::uint64_t generation_ = 0;  // moves with each drop, so an answer older than it is not kept

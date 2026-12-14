@@ -198,6 +198,7 @@ the tombstone's at its stamp, can act on a record or replica made after the dele
 | node remove / retire | every tombstone naming the node | the retire's own root command strips the node from each and erases each it empties: no tombstone names a retired node |
 | re-create | the path | the root refuses it while a tombstone is there; once erased, new groups (group ids never reused) |
 | a delete that reads no record (N9) | none | answers 404 and touches nothing: no second read, no drop, no intent (no record, no stamp, no step) |
+| the root read itself (N13) | per its state | `Server::read` answers one of four: present and absent (as above); unknown (no leader, no answer, or no node runs: starting, being replaced, stopped) answers 503 before any step, coordinator or relayed: no gate, no drop, no intent; closed (a cluster of one with its port closed, named by the server, never inferred from no answer) runs the node's own delete by path with an `index.` intent |
 
 | From | Event | Root does | Nodes do | To |
 |---|---|---|---|---|
@@ -229,6 +230,9 @@ holds its remove gate across the nudges) fails `writers` and `twice`. Every step
 killed, the DELETE answers 204, `node remove` retires it, and a create and a write of the path land within 15 s);
 test_index_delete_node `test_a_stale_leave_keeps_a_recreated_index` (two leaves at the last holder paused at their
 acks; the first erases, a write re-creates the index, the second's ack conflicts and the new record and document
-stay); test_index_delete `test_a_keyed_drop_leaves_another_group` and `test_a_leave_intent_keeps_its_groups`.
+stay); test_index_delete `test_a_keyed_drop_leaves_another_group` and `test_a_leave_intent_keeps_its_groups`. The root
+read's states: test_index_delete_node `test_a_delete_after_the_cluster_stop_touches_nothing` (an open node's DELETE
+after `cluster_server->stop()` answers 503, the shard files stay with no intent, and the documents read after a
+restart); mutant `unavailable-as-own` (no running node answers closed) fails it.
 Mutants: `no-ack-on-remove` (the retire strips no tombstone) fails `removed`; `by-path` (the last leave erases by
 path, and a drop takes any group at the key) fails the stale leave and the keyed drop.

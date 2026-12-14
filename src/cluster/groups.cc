@@ -287,7 +287,8 @@ void Groups::options(ct::HostTransportOptions& t) {
 		if (colon == std::string_view::npos || std::from_chars(name.data(), name.data() + colon, group).ptr != name.data() + colon) {
 			return std::nullopt;
 		}
-		// Held through the read, so forget() waits for it before the group can close.
+		// Held through the read, so forget() (after the group's close) waits for it before the serve goes; a read
+		// during the close is answered by strata's serve, which answers nothing once closed.
 		std::lock_guard hold(serves_mutex_);
 		const auto it = serves_.find(group);
 		return it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));

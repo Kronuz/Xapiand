@@ -524,12 +524,6 @@ holders_of(const strata::placement::namespace_record& record)
 	return out;
 }
 
-strata::placement::namespace_stamp
-stamp_of(const cluster::membership::RootRead& read)
-{
-	return {read.record->shards.empty() ? 0 : read.record->shards.front().group, read.version};
-}
-
 [[noreturn]] void
 unanswered(const std::string& path, std::string_view what)
 {
@@ -580,19 +574,19 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
 {
 	const NodeId self = server.node();
 	for (int attempt = 0; attempt < 16; ++attempt) {
-		std::optional<cluster::membership::RootRead> read;
+		cluster::membership::RootRead read;
 		std::vector<NodeId> holders;
 		bool mine = false;
 		{
 			auto gate = co_await pool.gates().remove(path);
 			read = co_await server.read(path);
-			if (!read || read->outcome == cluster::membership::RootRead::Outcome::unknown) {
+			if (read.outcome == cluster::membership::RootRead::Outcome::unknown) {
 				unanswered(path, "the leave");
 			}
-			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
-				co_return false;
+			if (read.outcome != cluster::membership::RootRead::Outcome::present) {
+				co_return false;   // absent, or closed: a cluster of one holds no tombstone
 			}
-			auto named = cluster::tombstone_holders(read->record->attributes);
+			auto named = cluster::tombstone_holders(read.record->attributes);
 			if (!named) {
 				co_return false;
 			}
@@ -600,10 +594,10 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
 			mine = std::find(holders.begin(), holders.end(), self) != holders.end();
 			if (mine) {
 				std::vector<std::uint64_t> groups;
-				for (const auto& shard : read->record->shards) {
+				for (const auto& shard : read.record->shards) {
 					groups.push_back(shard.group);
 				}
-				co_await drop_holding(pool, path, shard_keys(path, *read->record), std::move(groups), true, {});
+				co_await drop_holding(pool, path, shard_keys(path, *read.record), std::move(groups), true, {});
 				holders.erase(std::find(holders.begin(), holders.end(), self));
 			}
 		}
@@ -612,11 +606,11 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
 		}
 		co_await at("acking");
 		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
-		auto acked = co_await server.replace_attributes(path, stamp_of(*read), cluster::tombstone(std::move(holders)));
-		if (!acked || acked->outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
+		auto acked = co_await server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)));
+		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 			unanswered(path, "the leave's ack");
 		}
-		if (acked->outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
+		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
 			co_return mine;
 		}
 	}
@@ -666,33 +660,34 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 	L_CALL("index_delete::run({})", repr(path));
 
 	if (auto* server = cluster_of(path)) {
-		bool own = false;   // no cluster port: this node is its own root and holds every replica
+		using Outcome = cluster::membership::RootRead::Outcome;
+		bool own = false;   // closed: this node is its own root and holds every replica
 		for (int attempt = 0; attempt < 16 && !own; ++attempt) {
 			auto read = co_await server->read(path);
-			if (!read) {
+			if (read.outcome == Outcome::closed) {
 				own = true;
 				break;
+			}
+			if (read.outcome == Outcome::unknown) {
+				unanswered(path, "the delete: nothing is deleted");   // before any step: no gate, drop or intent
 			}
 			if (!coordinator) {
 				co_return co_await leave(pool, *server, path);
 			}
-			if (read->outcome == cluster::membership::RootRead::Outcome::unknown) {
-				unanswered(path, "the delete: nothing is deleted");
-			}
-			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
+			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
 				co_return false;   // no record, no stamp, no step: 404, and a create made meanwhile keeps everything
 			}
-			if (auto holders = cluster::tombstone_holders(read->record->attributes)) {
+			if (auto holders = cluster::tombstone_holders(read.record->attributes)) {
 				co_await nudge(pool, *server, path, *holders);   // deleted already: its holders are asked again
 				co_return false;
 			}
-			const auto holders = holders_of(*read->record);
-			auto committed = co_await server->replace_attributes(path, stamp_of(*read), cluster::tombstone(holders));
-			if (!committed || committed->outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
+			const auto holders = holders_of(*read.record);
+			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders));
+			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
 			}
-			if (committed->outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
+			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
 				continue;
 			}
 			co_await at("committed");
@@ -749,9 +744,9 @@ index_delete::gone(DatabasePool& pool, const std::string& path, const std::vecto
 		co_return true;
 	}
 	co_await nudge(pool, *server, path, holders);   // each holder answers, or its ask passes its deadline
-	auto read = co_await server->read(path);
-	co_return read && (read->outcome == cluster::membership::RootRead::Outcome::absent ||
-					   (read->outcome == cluster::membership::RootRead::Outcome::present && !cluster::tombstoned(read->record->attributes)));
+	const auto read = co_await server->read(path);
+	co_return read.outcome == cluster::membership::RootRead::Outcome::absent ||
+		(read.outcome == cluster::membership::RootRead::Outcome::present && !cluster::tombstoned(read.record->attributes));
 }
 
 
