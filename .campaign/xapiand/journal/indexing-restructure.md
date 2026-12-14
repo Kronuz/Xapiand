@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: blocked on lead: file set for D203 O1's dump and O2 (Blocked on); waiting on jobs 261214-142425-a350c8 261214-142427-8389bb 261214-142437-493a24 261214-142439-e45b1f 261214-142441-21d51b
+State: waiting on jobs 261214-142425-a350c8 261214-142427-8389bb 261214-142437-493a24 261214-142439-e45b1f 261214-142441-21d51b
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -93,9 +93,10 @@ Session 3 (2026-12-14, contributor taking over):
    261214-142437-493a24 (copy .scratch/xapiand/indexing-restructure/golden-o1/a/*.inc into tests/, commit); A/Bs
    base vs 1g 261214-142439-e45b1f (cumulative row) and 1g vs O1 261214-142441-21d51b (O1's Schema::index share; its
    turn and JC share, E5 and E8, needs shard.cc and shard_group.cc). Write both rows.
-3. With the file set widened: O1's dump and export (`_dump_document` injects `_version` last), O2
+3. When cluster lands and the lead widens the set (msg-1): O1's dump and export (`_dump_document` injects `_version` last), O2
    (`refresh=false` on RESTORE skips the closing commit), one live-node test tests/test_indexing_restructure_http.py
-   (read and dump order; RESTORE searchable on answer with and without the parameter), a mutant each.
+   (written: tests/test_indexing_restructure_live.py, renamed to _http.py then), a mutant each. O1's schema side and
+   item 1 land together.
 4. Evidence at the head: identity (`--for A2`), mutants uncompleted, wrong-prefix, float-as-integer,
    version-stored-general, version-stored-plan (`--for A2 --fails-without`), `campaign verify`. Design review: only
    R1 blocks (last round); its text fix is at indexing-pipeline.md:274 and :313, its seam test is phase 4's (lead
@@ -104,19 +105,18 @@ Session 3 (2026-12-14, contributor taking over):
 
 ## Blocked on
 
-- **File set for D203 O1 and O2** (lead). In the set: O1's schema side (done). Outside it:
-  1. O1 dumps and exports: src/database/handler.cc `_dump_document` and `dump_page` (the CLI `--dump` uses the same
-     path). Today a dump writes the stored record raw, so under O1 it loses `_version`; it must inject it last from
-     the document's DB_SLOT_VERSION, as reads do (search_views.cc:1943, :2097).
-  2. O1's win in the turn and on JC: src/database/shard.cc `finalise_write` (the `_version` find is dead) and
-     src/database/shard_group.cc's restamp (the record's unpack and repack, E8, is dead when no `_version`).
-  3. O2: src/server/search_views.cc `write_levels` and `restore_database_view` (an explicit `refresh=false` on
-     RESTORE skips the closing commit; no parameter keeps it).
-  compat-xapiand's set holds handler.* and search_views.cc. Options: (a) widen this quest by those five files and
-  sequence it with compat-xapiand; (b) move items 1 and 3 to compat-xapiand, item 2 to phase 4 (S3, the same lines).
-  Recommend (a) for items 1 and 3 (small, one live-node test proves both), item 2 with phase 4's S3.
-- **Design review R1** (lead): fixed in text; its test is phase 4's seam test by the lead's ruling. Accept with
-  `--confirm R1=` the suite job at the head, or keep the design lens open until phase 4.
+Nothing now. Items 1 and 3 of D203 wait for cluster's landing (msg-1); the quest lands after cluster.
+
+## Messages
+
+- msg-1 (lead, D203 file set, option (a)): done what can be done before cluster lands. Items 1 (dumps and exports
+  inject `_version` last) and 3 (`refresh=false` on RESTORE) stay in this quest for when handler.* and
+  search_views.cc come to it; item 2 is phase 4's S3. Their live-node test is written,
+  tests/test_indexing_restructure_live.py: a read and a dump of a document naming `_version` first and of one naming
+  none, both at version 1 and after a second RESTORE at version 2, `_version` last; RESTORE without the parameter
+  searchable on its answer; with `refresh=false` none searchable on its answer, then all by the autocommit with no
+  commit asked; an unknown refresh level 400. It sits outside ctest's `test_*_http.py` glob until the code lands, so
+  the suite stays green. R1: left to the lead's `--confirm R1=` at landing.
 
 ## Evidence
 
@@ -164,5 +164,7 @@ to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x g
 - 1g kept on its 5-round A/B (C-logs below its band, C-wiki inside).
 - O1: `_version` is still walked (its schema entry and any terms or values stay byte-identical); only the record
   drops it. The plan still requires `_version` in the schema, so a planned document never changes it.
+- The live-node test's `refresh=false` rule: answered before searchable, then visible through the autocommit
+  (the restore indexer opens with autocommit disabled today, so item 3 must schedule it), as the design's O2 states.
 - The identity goldens become the base's records with `_version` erased (MsgPack erase keeps key order), recorded
   at the base with the head harness; the record test, not the identity test, proves O1 itself.
