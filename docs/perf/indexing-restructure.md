@@ -24,6 +24,7 @@ inside it.
 | 1 + 1c + 1b (vs base) | Xapiand:554bbae40 | 261214-005849-ff35f1 | 0.658 | 0.559 | 0.812 | 0.760 |
 | 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
 | 1e: scalars read in place (vs 1b, 1d reverted) | Xapiand:a0d88027d | 261214-071349-71964c | 0.784 | 0.685 | 0.963 | 0.928 |
+| 1f: planned documents reserve their engine fields (vs 1e), **reverted** | Xapiand:4bda3e434 | 261214-112339-e4d3da | 1.052 | 1.025 | 1.018 | 1.000 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
 
@@ -37,6 +38,13 @@ Step 1e is a 5-round run on arms 261214-071340-241734 (A/A 1.040-1.043 on C-logs
 (261214-071352-ec7247, .scratch/xapiand/indexing-restructure/profile-r4/) puts `MsgPack` construction and release
 at 10.9% of `Schema::index` on C-logs (37.2% before) and 2.5% on C-wiki (12.3%); `engine::Document::field` at 11.3%
 and 1.8%, a quarter of it allocation; the engine document's terms and values at 29.7% and 41.7%.
+
+Step 1f's loss: a 5-round run on arms 261214-112338-921f03 (A/A 0.993-0.996 on C-logs, 0.952-0.953 on C-wiki) is
+2.5-5% slower on C-logs and inside the band on C-wiki, so it was reverted. Its profile (261214-112340-ba70d9,
+profile-r5/) shows the allocation gone from `engine::Document::field` (11.3% of `Schema::index` on C-logs at 1e,
+6.5% at 1f), but a reserved table hashes every name from the first field on, where 1e compares the first 16
+linearly: the hash is a quarter of what remains. What is left is the lookup by name per term, which only
+precomputed field references would remove.
 
 Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
 slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)

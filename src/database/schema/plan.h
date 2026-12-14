@@ -25,9 +25,7 @@
 
 #pragma once
 
-#include <atomic>                                 // for std::atomic
 #include <cstddef>                                // for std::size_t
-#include <cstdint>                                // for std::uint32_t
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <unordered_map>                          // for std::unordered_map
@@ -58,7 +56,6 @@ struct IndexPlan : SchemaCache {
 	std::unordered_set<std::string> root_ignored;
 	required_spc_t spc_id;                        // get_data_id() on the snapshot
 	bool usable = false;                          // the root is one the plan walk can take documents of
-	mutable std::atomic<std::uint32_t> doc_fields{0};   // the most engine fields a planned document declared
 
 	IndexPlan() : SchemaCache(Kind::plan) { }
 

@@ -119,14 +119,6 @@ public:
 	// The field of this name, declared by the first call; a later call with a wider kind widens it.
 	FieldRef field(std::string_view name, FieldKind kind = FieldKind::terms);
 
-	// Makes room for `n` fields, so declaring up to `n` allocates only their names.
-	void reserve_fields(std::size_t n);
-
-	// The number of fields declared.
-	std::size_t field_count() const noexcept {
-		return fields_.size();
-	}
-
 	// Adds wdf_inc to the within-document frequency of the term under the field, creating the
 	// term if needed. The term may be empty: it marks that the document has the field.
 	void add_term(FieldRef field, std::string_view term, termcount wdf_inc = 1) {
