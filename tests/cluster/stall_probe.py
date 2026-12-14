@@ -2,7 +2,8 @@
 # Copyright © 2026 Germán Méndez Bravo (Kronuz)
 # SPDX-License-Identifier: MIT
 """A probe, not a ctest: start a three-node cluster ROUNDS times, stop it, and stop at the first node that misses
-GET / in 60 s or SIGTERM in 30 s, with its threads dumped (test_cluster_process.hung) and every log kept. Every
+GET / in 60 s or takes over 10 s to end after SIGTERM, with its threads dumped (test_cluster_process.hung, 5 s
+after SIGTERM, while the stop still waits) and every log kept. Every
 fourth round sends each node SIGUSR1 (a callstack dump: SIGUSR2 to every thread) at 20 Hz for 10 s first.
 
   stall_probe.py XAPIAND_BINARY ROUNDS OUT_DIR
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +30,29 @@ def storm(nodes: list[h.Process], seconds: float) -> None:
             if n.process.poll() is None:
                 n.process.send_signal(signal.SIGUSR1)
         time.sleep(0.05)
+
+
+def stopped(n: h.Process) -> bool:
+    """SIGTERM, then True if the node ends within 10 s; one still running at 5 s has its threads taken then."""
+    if n.process.poll() is not None:
+        return True
+    n.process.send_signal(signal.SIGTERM)
+    try:
+        n.process.wait(5.0)
+        return True
+    except subprocess.TimeoutExpired:
+        h.hung(n, "still running 5 s after SIGTERM")
+    try:
+        n.process.wait(5.0)
+        return True
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        n.process.wait(20.0)  # one SIGTERM only: a second is an insistence, which cuts the stop short
+    except subprocess.TimeoutExpired:
+        n.process.kill()
+        n.process.wait()
+    return False
 
 
 def round_ok(binary: str, root: Path, r: int) -> bool:
@@ -54,7 +79,7 @@ def round_ok(binary: str, root: Path, r: int) -> bool:
             ok = all(n.ready(30.0) for n in nodes)
     finally:
         for n in nodes:
-            if n.stop(30.0) is None:
+            if not stopped(n):
                 ok = False
     return ok
 

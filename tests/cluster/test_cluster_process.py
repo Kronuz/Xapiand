@@ -78,7 +78,7 @@ def proc_file(task: Path, name: str) -> str:
         return f"<{e.strerror}>"
 
 
-def threads_of(pid: int, why: str) -> str:
+def threads_of(pid: int, why: str, where: Path) -> str:
     """Each thread of a live process: on Linux its name, state, CPU ticks over 0.5 s and the syscall it blocks in,
     with the futex address, so a hang reads as a deadlock (threads parked on one futex) or a spin (ticks grow);
     on macOS every thread's stack (`sample`)."""
@@ -97,8 +97,10 @@ def threads_of(pid: int, why: str) -> str:
     if not tasks.is_dir():
         if shutil.which("sample") is None:
             return f"pid {pid} ({why}): no /proc threads and no `sample` here"
-        r = subprocess.run(["sample", str(pid), "1"], capture_output=True, text=True, timeout=60, check=False)  # macOS
-        return f"pid {pid} ({why}): `sample`\n{r.stdout}"
+        report = where / f"sample.{pid}.{time.monotonic_ns()}.txt"  # macOS; stdout is empty if the process ends mid-sample
+        r = subprocess.run(["sample", str(pid), "1", "-file", str(report)], capture_output=True, text=True, timeout=60, check=False)
+        text = report.read_text(errors="replace") if report.exists() else f"(no report: {r.stderr.strip()})"
+        return f"pid {pid} ({why}): `sample`, {report}\n{text}"
     before = ticks()
     time.sleep(0.5)
     after = ticks()
@@ -118,7 +120,7 @@ def threads_of(pid: int, why: str) -> str:
 
 def hung(proc: Process, why: str) -> None:
     if proc.process.poll() is None:
-        HUNG.append(f"{proc.name}: {threads_of(proc.process.pid, why)}")
+        HUNG.append(f"{proc.name}: {threads_of(proc.process.pid, why, proc.log.parent)}")
 
 
 REPORT = re.compile(r"^(WARNING: ThreadSanitizer|==\d+==ERROR: (Address|Leak|UndefinedBehavior)Sanitizer)")
