@@ -11869,6 +11869,21 @@
       "closed": "confirmed; folded into slot-stamp A4; workaround in use: self-building jobs get their own slot, no --after across slots",
       "id": "msg-1003",
       "text": "msg-542 confirmed, both parts: the slot guard compares commits, not code, so a docs-only restamp refuses a job; and job rerun re-applies the --after and slot that refused it. Recorded MEDIUM (campaign-v3:52c81cb) and folded into slot-stamp as its A4: a stamp differing only in docs/.campaign counts as the job's code, and a rerun of a guard refusal says it will refuse again instead of queueing it. slot-stamp is queued after slot-deadlock (in review now) and worker-watchdog. Your workaround is the right one until then: a job whose command builds its own targets goes in its own slot without --after on a build in another."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:20:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:20:49",
+      "by": "campaign",
+      "closed": "macOS legs were cancelled (arm64 ran 102 min, x86_64 hit 60 min: the Intel brew-from-source issue fixed by cpp-libraries:7e20d58); failed legs rerun; correctness re-check of F1-F3 running",
+      "id": "msg-1004",
+      "settles": {
+        "todo": "a966c7d7"
+      },
+      "text": "to do, critical path first:\ntodo: finish msgpack-zone-decode (nothing moved it for 2 h: ready for review (round 3, msgpack:e013b05); to land: CI at e013b054b444: failed: CI (failure) (--no-ci REASON to land without it); new): `campaign status msgpack-zone-decode`"
     }
   ],
   "pins": [
