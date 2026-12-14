@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-131754-73eaf6 (round 7 targeted at strata:9c8f8f1a: phase 3 compile, apply_atomic, group_footprint, post_seal_writes, seal_enospc)
+State: waiting on jobs 261214-133507-6304e6 (round 7 targeted at strata:0301e8a9)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -53,7 +53,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - Not done here: a rule 7 reader case needs an inverting layout, which strata's tests lack
      (prospect has it: prospect_integration). crash_after_sealed_edit: covered only as far as
      group_crash_lone_voter_builds crashes between items 1 and 2; a named case is still owed.
-   Next: read 73eaf6; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
+   - 73eaf6 (strata:9c8f8f1a): one compile error left, undo_step::prev_dirty dropped by phase 3
+     though segment_dirty restores it (and its positional init fed the bool into prev_tag);
+     restored, strata:7aa4af4b. Mechanism note updated, strata:0301e8a9.
+   Next: read 6304e6; then one call: gate (`campaign verify`), refound halves (=1),
    prospect, TSan, mutants at the head.
 
 -3. Next, in order (strata:5ba7c342 pushed):
