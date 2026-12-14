@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-092735-3b1fb4 (phase 3 round 1b targeted, strata:5ba7c342), 261214-090955-dc1af1 (gate at 75fb1900), 261214-091015-3a6ee6 and 261214-091017-d916bd (refound mutants at 75fb1900), 261214-091027-7a36c5 (prospect at 75fb1900)
+State: waiting on jobs 261214-130729-8c097a (targeted at strata:8e6c386c: phase 3 compile, apply_atomic, group_footprint), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +21,32 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-4. Round 7 (new contributor, 2026-12-14), strata:8e6c386c. Lead's results at phases 1-2 and fixes:
+   - Gate 261214-090955-dc1af1 at strata:75fb1900: apply_atomic (commit alloc N=21, 85-114: the
+     retry's create hit EEXIST) and group_footprint (closed group 2180 B > 2128) failed.
+     apply_atomic root cause: since phase 1 the freeze takes the ids and a rerun reuses them; base
+     took `next_segment++` per flush attempt, so a leftover never mattered. Only flush_*'s ENOSPC
+     path removed files; a create that fails may leave its name (N=21) and failures after the
+     writes (streamed_segment, j.files) left the files (N=85-114). Fix strata:5e83a6fb:
+     discard_outputs() (segment and spill names of the job's ids) best effort in run_build's catch
+     and, durably, before each rerun (clear_attempt: await_build's and settle_builds' resume).
+     Class = reruns of a failed build: both transitions tested by value (parallel_ingest_test
+     build_leftover for the writer's rerun, build_enospc leaves a name at the stall); mutant
+     leftover-kept. group_footprint: the group's `built_` handle kept the index's build_signal past
+     close_index; fix strata:2cef753c (tear_down clears and drops it after chore_idle); mutant
+     notifier-kept (group_footprint_test).
+   - Phase 3 compile (261214-092735-3b1fb4): `sealed_segment` used in entry_of's declaration before
+     its definition; forward-declared (strata:5e83a6fb). The kv_test/operation errors were cascades.
+   - prospect 261214-091027-7a36c5: prospect@3e7e1e6c pins completion d8b538c6, older than strata's
+     journal needs (no IO::flush_device). Pre-existing (prospect's pins lag strata main's); the
+     script now hands strata's fetched deps to prospect (FETCHCONTENT_SOURCE_DIR_*), strata:8e6c386c.
+   - refound half 1 3a6ee6: reclaim-unordered, queue-unordered survive mid-cut 4 under builds.
+     Probe at main pending (261214-130735-4f5726).
+   - parallel_ingest_mutants.py applied a file's second edit on the original text (sealed-fields-live
+     lost its first edit); fixed in strata:5e83a6fb.
+   Next: read 8c097a; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
+   prospect, TSan, mutants at the head.
 
 -3. Next, in order (strata:5ba7c342 pushed):
    a. Read 261214-092735-3b1fb4 (first compile of phase 3: expect compile errors; -k 0 lists
