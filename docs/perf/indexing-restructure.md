@@ -26,6 +26,8 @@ inside it.
 | 1e: scalars read in place (vs 1b, 1d reverted) | Xapiand:a0d88027d | 261214-071349-71964c | 0.784 | 0.685 | 0.963 | 0.928 |
 | 1f: planned documents reserve their engine fields (vs 1e), **reverted** | Xapiand:4bda3e434 | 261214-112339-e4d3da | 1.052 | 1.025 | 1.018 | 1.000 |
 | 1g: the stored date read in place (vs 1e, 1f reverted) | Xapiand:b61e1d3a5 | 261214-130328-c49036 | 0.960 | 0.950 | 0.989 | 0.992 |
+| 1 to 1g (vs base) | Xapiand:b61e1d3a5 | 261214-142439-e45b1f | 0.513 | 0.375 | 0.783 | 0.705 |
+| O1: the record without `_version` (vs 1g) | Xapiand:e6471ddd0 | 261214-142441-21d51b | - | 1.001 | - | 0.989 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
 
@@ -52,6 +54,16 @@ C-logs `Schema::index` falls by 5% and its prepare by 4%, both below the band; C
 Its identity run (261214-130310-5a2db0) passed. Its profile (261214-130335-3296ec, profile-r6/) shows the copy
 gone: `Schema::stored_datetime` holds 78 C-logs samples in 20 s, against 272 at 1e (profile-r4), and none of them
 is `MsgPack::Body`'s copy or release, which were 71% of it; what remains is the parser and the ISO formatter.
+
+The cumulative row (5 rounds, arms r6 261214-142427-8389bb, A/A within 1.2%): phase 1 so far cuts `Schema::index`
+by 62.5% on C-logs and 29.5% on C-wiki, the prepare by 48.7% and 21.7%. C-logs meets A2's half; C-wiki's remaining
+cost is term generation, phase 3's with analysis-bulk-append.
+
+O1 (D203) shows no measurable gain in `Schema::index`: 1.001 on C-logs and 0.989 on C-wiki, inside A/As of 1.017 and
+1.029. The walk still walks `_version` for its schema; only the stored null goes. Its gain is in the turn and on JC
+(E5's `_version` find and E8's record rewrite), which phase 4's S3 removes in shard.cc and shard_group.cc. Its
+identity goldens were re-recorded at the base with `_version` erased (261214-142437-493a24, two runs equal): every
+terms digest is unchanged, and only the stored records differ.
 
 Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
 slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
