@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: waiting on jobs 261209-071633-54ac23 261209-071708-661ffb 261209-071709-e5b1b7
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,7 +25,7 @@ by the DOM adaptor `object_with_zone<GenericValue>` (now `Accept()` into the sam
 
 ## Next
 
-1. Read round 2's jobs (State); if the A2 reruns move, update docs/perf/zone-decode.md to their numbers; State ready for review.
+1. Review (lead). Round 2's jobs all passed; CI green at msgpack:32385e1 (linux-tsan fixed).
 
 ## Callers and migration
 
@@ -71,16 +71,16 @@ Nothing.
 | Criterion | Evidence |
 |---|---|
 | A1 | round 2 at msgpack:32385e1: build-test 261209-071620-f4831e passed, 16/16 (incl. the pack test); mutant pack-recurses 261209-071629-68bbf1 failed as it must, in test_pack_writes_serialize (zone_decode_test.cc:304: the self-recursion is UB, and clang drops the loop's serialize too). Round 1 at 499b960: 261209-053650-c0582e passed, 16/16 |
-| A2 | strict reruns at 32385e1: 261209-071708-661ffb (C-logs), 261209-071709-e5b1b7 (C-wiki) (pending). Round 1 at 499b960: 261209-053713-146c3f (C-logs, 12.011 -> 0.042 allocations/doc, 286x), 261209-053714-fc5c81 (C-wiki, 14.321 -> 0.153, 94x). Per-node test: msgpack_zone_alloc in build-test; mutant o5 261209-053701-c2de06 (failed as it must) |
-| A3 | at 32385e1: ASan+UBSan ctest 261209-071631-9e268c passed, 12/12 (the corpus A/B now off under ASan, R7); json fuzz 600 s 261209-071633-54ac23 (pending). Round 1 at 499b960: ASan+UBSan 261209-053727-669fa4 passed 13/13; fuzz 261209-053728-519307 passed (2,603,981 runs, 0 crashes). Mutants, each failed on its own CHECK: o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b |
-| A4 | [artifact] docs/perf/zone-decode.md (msgpack:f7f7403), from round 1's strict jobs 261209-053713-146c3f and 261209-053714-fc5c81: C-logs 2,132.9 -> 372.6 ns/doc (5.72x), C-wiki 5,221.3 -> 2,394.4 (2.18x); the round 2 reruns above refresh it if they move |
+| A2 | at 32385e1, strict: 261209-071708-661ffb (C-logs, 12.011 -> 0.042 allocations/doc, 286x), 261209-071709-e5b1b7 (C-wiki, 14.321 -> 0.153, 94x); one digest, 0 of 250,000 differ. Round 1 at 499b960 gave the same counts (261209-053713-146c3f, 261209-053714-fc5c81). Per-node test: msgpack_zone_alloc in build-test 261209-071620-f4831e; mutant o5 261209-053701-c2de06 (failed as it must) |
+| A3 | at 32385e1: ASan+UBSan ctest 261209-071631-9e268c passed, 12/12 (the corpus A/B now off under ASan, R7); json fuzz 600 s 261209-071633-54ac23 passed (2,815,959 runs, 0 crashes). Round 1 at 499b960: ASan+UBSan 261209-053727-669fa4 passed 13/13; fuzz 261209-053728-519307 passed (2,603,981 runs, 0 crashes). Mutants, each failed on its own CHECK: o1 261209-053655-fadb08, o2 261209-053656-aa6d6d, o3 261209-053658-f3c00d, o4 261209-053659-1a3417, o5 261209-053701-c2de06, typing 261209-053702-01f4e9, depth 261209-053703-79321b |
+| A4 | [artifact] docs/perf/zone-decode.md (msgpack:8611958), from strict jobs 261209-071708-661ffb and 261209-071709-e5b1b7: C-logs 2,359.9 -> 369.7 ns/doc (6.38x), C-wiki 5,126.2 -> 2,511.0 (2.04x); round 1's 5.72x and 2.18x cited for the spread |
 
 ## Result
 
-Kronuz/msgpack at 32385e1 (quest branch, pushed). Every MsgPack is a tree in a zone it shares (root header in the
+Kronuz/msgpack at 8611958 (quest branch, pushed; code at 32385e1). Every MsgPack is a tree in a zone it shares (root header in the
 zone, `_base` gone); `MsgPack(zone, root)`; `unserialize(..., zone = own)`; `json_unpacker` (SAX into a zone,
 reused, depth limit) and the DOM adaptor through one `zone_handler`. Strict A/B against b7fc78c on speed-floor's
-corpora: decode 286x / 94x fewer allocations per document, 5.7x / 2.2x faster, identical objects (one digest,
+corpora: decode 286x / 94x fewer allocations per document, 5.7-6.4x / 2.0-2.2x faster, identical objects (one digest,
 0 of 250,000 documents differ from the frozen DOM conversion). `MsgPack(Document)` unchanged in allocations
 (12.011) and within its runs' spread in time. Docs: docs/mechanisms/zone-decode.md, docs/perf/zone-decode.md.
 Open: Xapiand's migration (callers list above, phase 4); the integer typing finding (msg-792).
