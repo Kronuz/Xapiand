@@ -47224,7 +47224,9 @@
     },
     "strata-close-join-now": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "strata-parallel-ingest"
+      ],
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -47248,15 +47250,12 @@
         "strata-close-mode"
       ],
       "provides": [],
-      "reason": "after release (D196)",
+      "reason": "",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "until": [
-        "release"
-      ],
-      "updated": "2026-12-14T12:32:58"
+      "updated": "2026-12-14T13:23:03"
     },
     "strata-close-mode": {
       "accepted": {
