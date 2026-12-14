@@ -785,8 +785,10 @@ void test_a_group_chore_may_wait_for_work() {
 		const auto before = engine::blocking_violations();
 		std::promise<void> waited;
 		task::spawn(journal_host.chore(1), [](WorkPool& work, std::promise<void>& done) -> task::task<void> {
-			WorkGroup merges(work);
-			merges.wait();
+			{
+				WorkGroup merges(work);  // ends (its destructor waits on the pool) before the test frees the pool
+				merges.wait();
+			}
 			done.set_value();
 			co_return;
 		}(pool.work_pool(), waited));
