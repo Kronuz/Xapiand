@@ -552,11 +552,11 @@ struct RootRecords::Group {
 		groups.store(id, incarnation, open_frame(), [g](std::string_view name) { return g->serve(name); });
 	}
 
-	// The transport stops carrying it, then it closes at a checkpoint; `erase` then deletes its
-	// journal rows, so another incarnation can open here later.
+	// It closes at a checkpoint, then the transport stops carrying it; `erase` then deletes its
+	// journal rows, so another incarnation can open here later. The transport carries the close: a
+	// checkpoint refused behind a learner's install flight waits for that flight's answer.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
-		groups.forget(id);
 		std::exception_ptr failed;
 		try {
 			co_await group->close();
@@ -564,6 +564,7 @@ struct RootRecords::Group {
 			failed = std::current_exception();
 		}
 		co_await task::schedule_on{loop->scheduler()};
+		groups.forget(id);
 		if (erase) {
 			groups.erase(id);
 		}
@@ -1223,7 +1224,7 @@ void RootRecords::join(std::uint64_t incarnation) {
 	});
 }
 
-// The replica leaves this node: the transport stops carrying it, it closes and its journal rows
+// The replica leaves this node: it closes, the transport stops carrying it and its journal rows
 // go, then its directory, the incarnation first, so a crash before the end reopens it and drops
 // it again.
 void RootRecords::drop() {

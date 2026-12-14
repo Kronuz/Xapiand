@@ -258,8 +258,8 @@ struct ShardGroup {
 			   prospect::index& index, std::size_t log_bytes);
 	~ShardGroup();
 
-	// Blocks the calling thread: once open, the transport stores it and serves its installs (D6); before its close, it
-	// stays stored closed, and a frame for it wakes it.
+	// Blocks the calling thread: once open, the transport stores it and serves its installs (D6); after its close, it
+	// stays stored closed, and a frame for it wakes it. The close runs before closing(): the transport carries its frames.
 	void stored();
 	void closing();
 

@@ -458,10 +458,13 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 	}
 	L_ERR("The index {} refuses to open: {}", repr(to_string()), reason);
 	try {
-		group_->closing();
 		group_->group.close_blocking();
 	} catch (...) {
 		// The damage, or a failed checkpoint: the refusal below is the open's answer.
+	}
+	try {
+		group_->closing();  // after the close, which the transport carries (cluster-membership.md, "A group's close")
+	} catch (...) {
 	}
 	group_chores_off();
 	group_.reset();
@@ -478,10 +481,15 @@ ShardEndpoint::close_group()
 		return;
 	}
 	auto& group = group_->group;
-	group_->closing();
 	struct Off {
 		ShardEndpoint& entry;
-		~Off() { entry.group_chores_off(); }
+		~Off() {
+			try {
+				entry.group_->closing();  // after the close, which the transport carries
+			} catch (...) {
+			}
+			entry.group_chores_off();
+		}
 	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
 	group.close_blocking();
 	database_pool.keep_closed(group.id(), group.closed_record());

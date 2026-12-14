@@ -100,7 +100,7 @@ which every node record write bumps, is the directory's version. Members are the
 | `open()` | once the loops and `Groups` run, before the cluster port serves: the group recovers what its journal holds and elects itself; the transport stores it and serves its installs; the records are read once, so the first tick answers from them |
 | `record(node)` | prepared at the leader through `strata::group::writer` from the records plus its own pending commands: a new node at its own id, the directory's counter moved past it, with a zero load record; a known one updated in place; a retired one refused; an unchanged one skipped. A full log takes a checkpoint and one more try |
 | every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version |
-| `close()` | while the loops run: the refresh timer goes on the home loop, the transport forgets the group, which closes at a checkpoint covering everything committed, then its index |
+| `close()` | while the loops run: the refresh timer goes on the home loop, the group closes at a checkpoint covering everything committed, then the transport forgets it, then its index. The transport carries the close: a checkpoint consensus refuses behind a learner's install flight (`Busy`) waits for that flight's answer, which comes only as a frame, so forgetting first left the close waiting for the flight's 60 s timeout, then the next flight's |
 
 Root's calls answer from that copy on the home loop, so a tick never waits on the group.
 
@@ -375,7 +375,7 @@ one step of `plan(nullptr, root_voters(usable), report, nodes_of(view, liveness,
 (`change_membership` or `transfer_leadership`). The keepalive table gives the liveness: down nodes
 by when last heard, and none known up until three intervals past the election. The directory
 answer carries the recorded `root` list; a node named in it with no replica opens one on the writer
-thread, and a node holding one it is not named by drops it there (forget, close, journal rows
+thread, and a node holding one it is not named by drops it there (close, forget, journal rows
 deleted, then the directory, incarnation first). `leader()` is the leader's node, mapped through
 the membership. A leave or remove is refused `root` only for a cluster of one, and a leaving node
 is drained only once the recorded root no longer names it.

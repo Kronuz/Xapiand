@@ -142,10 +142,10 @@ class Groups {
 	// From a thread that is none of the loops: a stored group that is not open is no longer stored (a joined replica
 	// that leaves before its install opened it, D5); an open one is left as it is.
 	void unkeep(GroupId group);
-	// On the group's loop, before it closes: it stays stored, its fetches answer none, and its next
-	// frame wakes it (D6).
+	// On the group's loop, once it closed: it stays stored, its fetches answer none, and its next
+	// frame wakes it (D6). A close needs the transport: a checkpoint refused behind an install flight waits for its answer.
 	void closing(GroupId group);
-	// On the group's loop, before it closes: its frames are refused and its fetches answer none.
+	// On the group's loop, once it closed: its frames are refused and its fetches answer none.
 	void forget(GroupId group);
 	// Whether `group` is stored, open or closed; and how many are, per loop summed.
 	bool stored(GroupId group);
