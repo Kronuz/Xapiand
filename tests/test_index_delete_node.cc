@@ -530,6 +530,43 @@ void test_a_stale_leave_keeps_a_recreated_index() {
 	CHECK(got.body.find("\"user\"") != std::string::npos);
 }
 
+// ---- N9 ----
+
+// A cluster DELETE whose root read finds no record answers 404 and touches nothing (no record, no stamp, no step).
+// Paused after that read, a create makes the index: the DELETE then answers 404, and the new record, its replica and
+// its document stay. A DELETE that falls back to resolving the path drops the create's replica.
+void test_an_absent_delete_keeps_a_create_made_meanwhile() {
+	auto* manager = XapiandManager::manager().get();
+	CHECK(manager->cluster_server->port() != 0);   // an open cluster: the root's record decides
+	task::event absent_at, absent_go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "absent") {
+			absent_at.set();
+			co_await absent_go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/meanwhile/"); });
+	const bool paused = eventually([&] { return absent_at.is_set(); });
+	CHECK(paused);
+	if (paused) {
+		check_recreated("meanwhile");
+	}
+	absent_go.set();
+	deleter.join();
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 404);
+	XapiandManager::invalidate_settings("meanwhile");
+	const auto doc = call("GET", "/meanwhile/1");
+	show("the created document", doc);
+	CHECK_EQ(doc.status, 200);
+	const auto got = call("GET", "/meanwhile/");
+	show("the created settings", got);
+	CHECK_EQ(got.status, 200);
+	CHECK(got.body.find("\"user\"") != std::string::npos);
+}
+
 template <typename F>
 int run_child(F&& body, std::chrono::seconds limit = 120s) {
 	std::fflush(nullptr);
@@ -605,6 +642,7 @@ int main(int argc, char** argv) {
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
+		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {

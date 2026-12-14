@@ -197,7 +197,7 @@ the tombstone's at its stamp, can act on a record or replica made after the dele
 | a recovered `leave.` intent | its replicas | the groups the intent recorded with its keys |
 | node remove / retire | every tombstone naming the node | the retire's own root command strips the node from each and erases each it empties: no tombstone names a retired node |
 | re-create | the path | the root refuses it while a tombstone is there; once erased, new groups (group ids never reused) |
-| a delete that reads no record (N9) | this node's replicas | local steps only: the record is not erased by path |
+| a delete that reads no record (N9) | none | answers 404 and touches nothing: no second read, no drop, no intent (no record, no stamp, no step) |
 
 | From | Event | Root does | Nodes do | To |
 |---|---|---|---|---|

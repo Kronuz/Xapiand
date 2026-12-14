@@ -552,10 +552,10 @@ drop_holding(DatabasePool& pool, const std::string& path, std::vector<std::strin
 }
 
 task::task<bool>
-drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, bool leave, task::cancel_token cancel)
+drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel)
 {
 	auto gate = co_await pool.gates().remove(path);
-	co_return co_await drop_holding(pool, path, std::move(keys), {}, leave, std::move(cancel));
+	co_return co_await drop_holding(pool, path, std::move(keys), {}, false, std::move(cancel));
 }
 
 // The shard paths of `record`'s index at `path`: the index itself for one shard, `.__N` for each of more.
@@ -665,9 +665,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 {
 	L_CALL("index_delete::run({})", repr(path));
 
-	bool recorded_elsewhere = false;   // a cluster read no record: the record a create makes meanwhile is not erased here
 	if (auto* server = cluster_of(path)) {
-		bool own = false;   // no cluster port (this node is its own root), or no record: only what this node holds
+		bool own = false;   // no cluster port: this node is its own root and holds every replica
 		for (int attempt = 0; attempt < 16 && !own; ++attempt) {
 			auto read = co_await server->read(path);
 			if (!read) {
@@ -681,9 +680,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 				unanswered(path, "the delete: nothing is deleted");
 			}
 			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
-				own = true;
-				recorded_elsewhere = true;
-				break;
+				co_await at("absent");
+				co_return false;   // no record, no stamp, no step: 404, and a create made meanwhile keeps everything
 			}
 			if (auto holders = cluster::tombstone_holders(read->record->attributes)) {
 				co_await nudge(pool, *server, path, *holders);   // deleted already: its holders are asked again
@@ -714,7 +712,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 		}
 		keys.push_back(endpoint.path);
 	}
-	co_return co_await drop_here(pool, path, std::move(keys), recorded_elsewhere, std::move(cancel));
+	co_return co_await drop_here(pool, path, std::move(keys), std::move(cancel));
 }
 
 

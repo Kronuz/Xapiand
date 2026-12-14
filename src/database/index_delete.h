@@ -113,14 +113,16 @@ private:
 namespace index_delete {
 
 // Test seam: awaited at each step of a delete (`intent`, `shard` after each shard's drop, `dropped`, `settings`,
-// `forgotten`, `removed`; a leave's `acking`, after its gate is released); a crash test kills the process there.
+// `forgotten`, `removed`; a leave's `acking`, after its gate is released; `absent`, a cluster delete that read no
+// record, before it answers); a crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
 // Deletes the index at `path` whole. With a cluster port it is a committed intent (docs/design/shard-group-host/
 // routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each holder named
 // leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to leave (a
-// relayed DELETE): false when the tombstone does not name it. A root that does not answer raises not_available before
-// anything is dropped. Otherwise (no cluster port, a node-local index, no record) it holds the index's gate: its shards,
+// relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and touches
+// nothing (N9). A root that does not answer raises not_available before anything is dropped. Otherwise (no cluster
+// port, a node-local index) it holds the index's gate: its shards,
 // its record, its settings documents, then what the process caches of it, between a synced intent written before and
 // removed after; false when nothing of it was there; a shard on another node raises ClientError.
 task::task<bool> run(DatabasePool& pool, const std::string& path, task::cancel_token cancel = {}, bool coordinator = true);
