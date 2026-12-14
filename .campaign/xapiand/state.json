@@ -14845,7 +14845,7 @@
       "lenses": [
         "design"
       ],
-      "milestone": "Phase 8",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "reason": "after release (D196)",
@@ -14856,7 +14856,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-08T07:36:22"
+      "updated": "2026-12-14T13:23:21"
     },
     "cluster": {
       "accepted": {
