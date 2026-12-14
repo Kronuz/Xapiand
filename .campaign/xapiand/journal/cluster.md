@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 99e0d9 83ff4b 04e52a 22bec4 4d3ca0 3dbc3f 8514a1 eda276 3207a8 8e30cc 815dc0 f5e88f ca5c83 026bea (round 81 at Xapiand:3cbd59751, all 261214-1058xx-; Doing 81).
+State: ready for review: correctness re-check of R5/R6, diff 61ed6f909..3cbd59751 (code; later commits are journal); round 81's chain still running (Doing 81 ids: 83ff4b running, 22bec4 3dbc3f 4d3ca0 8514a1 eda276 3207a8 026bea queued; done 99e0d9 04e52a 8e30cc 815dc0 f5e88f ca5c83). Round 82 code waits uncommitted for that chain (Doing 82).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,45 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Harness (uncommitted until round 81's chain ends): a node that misses ready() or ignores SIGTERM has its threads
   dumped (Linux /proc: name, state, CPU ticks, syscall and futex address; macOS `sample`), every sanitizer report
   in a log is printed whole, and cold_lagging's copy skips control.sock.
+- Probe results. 0c3168 (errno spoil, macOS clang TSan): no report, no hang; untestable on macOS, the errno line is
+  dropped. e50142 (three-node starts on macOS TSan, d1f8993e3 + the uncommitted harness): a stall at round 19 of
+  40 (rounds 0, 4, 8, 12, 16 survived a 10 s SIGUSR1 storm). Not the startup window: node1, the founder and root
+  leader, stopped right after nodes 2 and 3 were admitted, logged "Signal received: term" and never ended; its
+  `sample` (~/.scratch/xapiand/cluster-tsan/stall19-sample.txt): main thread XapiandManager::join ->
+  cluster::Server::stop -> Node::stop (node.cc:478) -> RootRecords::close (membership_root.cc:1380)
+  -> blocking(g->loop, g->close()) -> future::get, while every other thread idles (JL/JB in kevent, chores JC00-02
+  in their cond wait, workers parked): a lost completion in the root group's close (strata group::close:
+  checkpoints lock, checkpoint_held loop, driver close, on_chore release_pins_held, leave). One chore sample
+  shows install_released -> release_superseded -> commit: the root had a snapshot install to a learner in
+  flight. Not root-caused.
+- Why CI's stalled nodes never print "Signal received" (hypothesis, one check named in Next): libstdc++'s
+  std::future::get waits on a raw futex syscall, which TSan does not intercept, so TSan defers SIGTERM to that
+  thread forever; libc++ (macOS) waits in pthread_cond_wait, an intercepted blocking call, so it prints. A control
+  loop parked in a `blocking()`/future wait on a root-group task (membership_root.cc blocking(), replica(),
+  close(); node.cc:485/502) fits all four CI stalls: no further log, no SIGTERM, peers' pings stop.
+- CI at Xapiand:70802a621 (run 49366837417, the mlt fix's head): the TSan row's ctest passed 217 of 217 (every
+  cluster_process case included); its test_pool step then failed, a TSan race: test_a_group_chore_may_wait_for_work
+  set its promise while the WorkGroup was alive, the main thread freed the pool, ~WorkGroup read it on 'JC02'. Fix
+  (uncommitted): the WorkGroup's scope ends before the promise is set. Class: a test signalling before its
+  pool-referencing locals end; test_pool.cc's only WorkGroup local. ASan row: the runner's disk filled at link
+  (infra).
+- Uncommitted (saved: ~/.scratch/xapiand/cluster-tsan/r82-uncommitted.patch, r82-stall_probe.py):
+  tests/cluster/test_cluster_process.py (thread dump on a missed ready()/SIGTERM, whole sanitizer reports,
+  cold_lagging's copy skips control.sock), tests/test_pool.cc (the race), tests/cluster/stall_probe.py (new).
+- Not pushed: a push would cancel CI run 49366837417 still building its last row.
+- Next, precisely:
+  1. When round 81's chain ends: read it; commit the three files (one commit each: harness diagnostics,
+     test_pool race, stall probe); `campaign job rerun` what that invalidates (test_pool's job, the process
+     cases' jobs), gates last; push; read the TSan row at the head (<= 3 polls, 240 s apart).
+  2. Root-cause the root close hang on macOS: rerun `tests/cluster/stall_probe.py build-tsan-stall/bin/xapiand 40
+     OUT` (unversioned probe, this worktree; build-tsan-stall is built) with `CLUSTER_PROCESS_ARGS=-vvv` until
+     it stalls; find which await in strata group::close (.deps/strata-src/include/strata/group/group.hh:382) or
+     consensus Driver::closing (driver.h:503) never resumes; the close forgets the group in the transport first
+     (membership_root.cc Group::close: groups.forget(id)), so a completion that comes through the transport (a
+     learner's install release) is the first suspect. Then a process test: stop the root leader right after
+     two joiners are admitted, every node exits 0 in 30 s, x20.
+  3. On the next CI stall, the harness's thread dump decides the futex hypothesis: the main thread in futex
+     (202) with no ticks. If so the same lost completion, at startup, is the cause.
 - Probes: TSan SIGUSR2 handler that spoils errno (mincore ENOMEM, as traceback's frame_is_mapped does)
   261214-111534-0c3168; macOS TSan three-node starts x40 with a thread dump on a stall 261214-111803-e50142
   (unversioned, in this worktree, build-tsan-stall).
