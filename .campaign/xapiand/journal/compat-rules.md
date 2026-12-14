@@ -1,6 +1,6 @@
 # compat-rules: journal
 
-State: ready for review
+State: working
 Quest: .campaign/xapiand/quests/compat-rules.md (the lead's; never edit it)
 
 ## Doing
