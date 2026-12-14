@@ -22,6 +22,9 @@ No format, wire or API change unless the design names it. Formats stay open unti
 
 ## Decisions
 
+- Owner (D203, 2026-12-14, Q2): O1, stop storing `_version`, lands before the release. O2, one commit
+  per RESTORE, only as an opt-in parameter (`refresh=false`); the default keeps "a RESTORE answer means its
+  documents are searchable".
 D200 (the owner: as soon as possible), D198 (the floor), D196 (release scope).
 
 ## May land early

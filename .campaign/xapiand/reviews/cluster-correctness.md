@@ -189,3 +189,124 @@ All jobs ran in slot `review-cluster`, ASSERTS RelWithDebInfo. Scripts are in
 - R1 and R2 with 2-copy indexes, and a delete racing a create. The fix's test should cover both.
 - The `writers` case's "no pre-delete document returns" row is moot at this head: the delete failed (R2), so its
   documents rightly stay.
+
+## Second re-check (Commit: Xapiand:75bcbb52c)
+
+Commit: Xapiand:75bcbb52cb4d0a64dd68d80e9aa595d1a8ab8540
+Verdict: CHANGES
+Date: 2026-12-14
+
+A scoped re-check of R1, R2 and N4 under the committed-intent model, the delete mechanism as a whole, and the diff from
+Xapiand:6c0818c78 to Xapiand:75bcbb52c. The probes ran at 6c0818c78. The later diff leaves `leave`, `nudge`, `gone`,
+`run` and `pass_gates` as they were, so the probes still apply. Design: routed-write.md "The cluster delete"
+(Xapiand:c4c152363). Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+### Evidence I relied on
+
+- None of round 78's evidence finished. Parity 261214-010047-055f5c timed out (exit 124) during
+  `delete_refused`, after placement and views passed; the worker was down. The cluster tests (b97224) and both mutants
+  (56742e, cff653) were cancelled. The gate check `cluster` 261214-010050-c2428a and `no-walk` fed500 passed. The
+  `delete_*` rows and the mutants drop-before-commit and gate-across-ask are still unproven. The rerun
+  261214-070659-4cc398 is queued.
+- At 901fa9ad4, whose code equals 75bcbb52c, round 79's 261214-070713-61440f fails `test_restore_stream`
+  (3 checks at test_restore_stream.cc:476), and TSan `cluster_route` 261214-070716-1d23ee fails (R7).
+
+### What I checked myself
+
+`probe_delete_race.py` (the old-model version is kept as `probe_delete_race_7b3ccdd1b.py`) ran in slot `review-cluster`
+(ASSERTS RelWithDebInfo), with 3 nodes and 5-shard indexes at one copy:
+
+- Job 261214-011258-5ffdf6 ran every case:
+  - `down`: the DELETE with node3 down answers 204 in 5.0 s, and no pre-delete document reads anywhere.
+  - `twice`: 204 and 404 in 0.1 s, then gone everywhere and re-created.
+  - `writers`: three rounds answer 204 in 0.1 s. In each, every write begun after the tombstone and acked reads back
+    (546, 520 and 571 of them), counts agree and a later write lands.
+  - `stale`: three rounds on a 1-shard index, with 8 writers at its holder and 2 at each other node. 1031, 1005 and
+    1680 acked writes read back, and counts agree.
+  - `never`: shown below. `removed`: fails (R5).
+- Job 261214-074152-2576cf reran `down` (checked by group) and `never` after fixing the probe:
+  - `down`: no live node keeps a deleted group. Node3 started again reads no pre-delete document and drops its
+    deleted groups, and the path is re-created.
+  - `never`, with node3 killed for good: a read answers deleted, the pattern count answers 200 `{"total":0}`, and a
+    create answers 503 in 0.0 s. A write answers 503 in 0.0 s at node1 and 5.0 s at node2 (N8), the same after 35 s.
+    Five writes to another index at node1, while 6 writes wait on the tombstone, take 0.01 to 0.04 s.
+  - Every write waiting on a tombstone awaits the holders' RPC answers and never blocks the reactor. Code:
+    `gone`, index_delete.cc:708-719, and `nudge`, :592-620.
+- Two failed checks are faults in my probe, root-caused:
+  1. 5ffdf6 `down` "node3 drops its replicas": every `x5` directory on the three nodes was born at 07:35:05, when node3
+     started. That is a new index made by the probe's own write at node3 (its relayed leg answered 503 from a stale
+     cached tombstone, N7). The group-aware recheck passes.
+  2. 2576cf `never` TimeoutError: the probe's `y1` was a 5-shard index with `.__3` on the dead node3. The node1 log
+     shows that write at 30004 ms, while the six `x5` writes answered at once.
+- Code read: `index_delete.cc` (`run`, `leave`, `nudge`, `met`, `gone`, `reconcile`, `finish`), `tombstone.h`,
+  `pass_gates`/`resolve_index_endpoints` (search_views.cc:2871-2980), `ShardMap::read`/`stamped`/`replace_attributes`/
+  `changed`, `RootRecords::create`/`paths`/`tombstones`/`drop_index`, `DatabasePool::drop_local`/`drop_record`/
+  `register_indexes`, and the 6c0818c78..75bcbb52c diff (the `stopping()` token, a closed one's empty `tombstones()`,
+  RESTORE's `open_for`, test_route's locked counters).
+
+### R1, R2, N4
+
+| ID | State | Where |
+|---|---|---|
+| R1 | closed in code; proof pending | Nothing is dropped before the root's compare-and-set commits (`run` index_delete.cc:656-664), and an unknown or failed commit answers 503 first (:657-658). `down` and `never` answer 204 with nothing readable after. The `delete_refused` row and mutant drop-before-commit have not run (055f5c timed out, 56742e cancelled). |
+| R2 | closed in code; proof pending | The coordinator holds no gate (`run` :633-666). A holder holds only its own remove gate, across local steps only (`drop_here` :524-534, released before the ack). A write checks tombstones before taking any gate (search_views.cc pass_gates). `twice` answers in 0.1 s, 6 writer rounds answer in 0.1 s, and nothing deadlocks. Mutant gate-across-ask has not run (cff653 cancelled). |
+| N4 | closed | A `leave.` intent finishes local steps only (`finish_holding` :381 skips `drop_record`), and the start's `reconcile` acks. The cluster coordinator writes no intent. Code only: no crash-at-step run of a leave. |
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence |
+|---|---|---|---|---|
+| R5 | yes | defect | **A removed holder holds the path's tombstone for good: the name can never be created again.** With node3 killed, the DELETE answers 204. `node remove 3` then answers "node 3 retired" (exit 0). A create of the path still answers 503 "being deleted" after 31.3 s, and every write too. A retired node never acks, and nothing strips it from tombstones. routed-write.md "Limits" names this and points at D7's leave rows and strata-leave-rows (D192). D192's text does not cover it, and no owner Decision defers it. Fix options: (a) the retire acks for the removed node: the root's `tombstones(node)` scan already lists its paths, so strip it from each and erase the empty ones in the retire. Test: this probe case as a `cluster_parity` row (fails at this head). (b) The owner records a deferral naming its carrier quest. | 261214-011258-5ffdf6 `removed` |
+| R6 | yes | gap | **A stale leave can erase a re-created record, or drop a re-created replica at the same path.** Leaves at one node are not deduplicated: the coordinator's inline leave, a relayed DELETE, `met`, `reconcile`, and every local write's `gone` → `nudge` inline leave (:597-604). Two leaves at the last holder can both read the tombstone naming it alone. The first drops and erases. The second then runs `drop_here` and `server.drop_record(path)` (:571-575), an unconditional `delete_namespace` with no stamp (membership_root.cc:632-636). Its `drop_local` drops whatever group sits at the key (pool.cc `drop_local` takes `pinned.entry().group()` with no check against the tombstoned record's groups), although the design says "the record names the groups". A create that lands in between loses its record and acked writes. Six racing rounds did not hit it: a relayed leave's `gates.pass` and the writers' `gone` waits narrow the window. But a writer whose cache already reads absent creates without waiting, so the window stays open. The ack (a compare-and-set) is safe. | code; not reproduced in 5ffdf6 `writers` ×3, `stale` ×3 |
+| R7 | yes | gap | **At this commit the diff's own tests fail:** `test_restore_stream` (3 checks at :476, the RESTORE `open_for` change) and TSan `cluster_route`. Round 80 (Xapiand:d4f376b0e) is outside this re-check. | 261214-070713-61440f, 261214-070716-1d23ee (at 901fa9ad4, same code) |
+| N7 | no | nit | A write can re-create the path and still answer 503. Node3's write right after its start passed `gone` and created the index (directories born at 07:35:05 on all nodes). Its relayed leg met a stale cached tombstone at the leader's node, and the `relay` branch of pass_gates answered "being deleted". A retry lands. | 5ffdf6 `down` |
+| N8 | no | nit | A node that still counts a dead holder as up waits out the 5 s nudge on every write to the tombstoned path, and on the DELETE itself: 5.0 s each, as F4 was for searches. | 2576cf `never`, node2 |
+| N9 | no | nit | A cluster DELETE that reads the record absent takes the node-local path (`own`, `run` :647-649). Then `resolve_index_endpoints` may find a record created in between and drop only local replicas, or answer 400 for remote shards. This race with a create is narrow. | code |
+
+R6 fix: erase only at the stamp read. Either add a root op that removes the acking holder and erases an emptied
+tombstone in one submit, or a compare-and-delete. Then drop only replicas whose marker's group is one the tombstoned
+record names. Test: a deterministic interleaving through `index_delete::step`. Two leaves run at the last holder; the
+first erases, a create re-founds the path, and the second must leave the new record and replica alone. It fails at
+this head.
+
+### Not run
+
+- Round 78's suite rows and mutants: none finished; the lead's rerun 4cc398 is queued.
+- A crash at each step of a leave (N4 is code-read only).
+- 2-copy indexes, a holder partitioned (up but unanswering) through the delete, and a write that lands in a slow
+  holder's old replica after a 204 sent on the 5 s deadline.
+- TSan, ASan and Linux: CI's.
+
+## Third re-check (Commit: Xapiand:3cbd59751)
+
+Commit: Xapiand:3cbd59751d72
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| R5 | no | defect | **Closed.** `prepare_retired` (membership_root.cc:317-352) strips the retired node from every tombstone and erases each one it empties, in the retire's own command. That command is versioned and `leader_chose`, so a concurrent ack or erase makes strata prepare it again: no ack is lost and no tombstone comes back. Evidence: my `removed` case at this head, 261214-120601-8b52b5 (DELETE 204 in 5.0 s, retire, then a create 204 in 0.1 s and a write lands). The same case at Xapiand:75bcbb52c, 261214-120604-53b456, fails: the create answers 503 "being deleted" after 31.4 s. Suite row `cluster_parity_delete_removed` passes in 261214-105838-4d3ca0. Mutant no-ack-on-remove 261214-105849-026bea fails that row, as required. |
+| R6 | no | defect | **Closed.** `leave` (index_delete.cc:579-624) takes this node's remove gate, reads the root under it, and drops only while the tombstone at that stamp names this node. Only one ack can remove this node, so the path cannot be re-created during the drop. The drop is keyed by the record's groups (`drop_local` `only_group`, pool.cc:1775). The ack and the erase are both one replace at the stamp read (`prepare_erase_at` :299-313, checking the stamp and the tombstone). A stale ack or erase conflicts, and the retry reads again under the gate. The gate covers a root read only, and the root never waits on index gates, so no cycle (R2). Evidence: `test_a_stale_leave_keeps_a_recreated_index` and `test_a_keyed_drop_leaves_another_group` pass at this head (261214-105837-04e52a, -83ff4b). Mutant by-path fails both (261214-105847-f5e88f, 261214-105848-ca5c83). My `writers` ×3 and `stale` ×3 rounds pass in 8b52b5: every write acked after the tombstone reads back, and the counts agree (1058 to 1060 on the stale 1-shard index). |
+| R7 | no | gap | **Closed at this head.** `test_restore_stream` passes in 261214-105837-04e52a. TSan `cluster_route` ×3 passes in 261214-105838-22bec4. |
+| N9 | yes | defect | **A DELETE that reads no record still drops replicas by path.** Upgraded from a nit: it is the one step left in the class this round sweeps. `run` reads the root and gets absent (index_delete.cc:683-686). It then calls `resolve_index_endpoints` (:707), which asks `cluster_server->shards` again (manager.cc:1727). A create that commits between the two reads gives every recorded shard. If every shard is local, `drop_here` drops each one with `only_group` 0 (any group). The local `leave.` intent it writes has no groups, so a crash replays the same unkeyed drop at the next start. The record stays and names groups this node no longer holds, so the create's acked writes are lost. If some shard is remote, the DELETE answers 400. The routed-write.md row "a delete that reads no record (N9)" keys only the record ("not erased by path"), not the replicas. Probe `probe_n9_race.py` 261214-121008-37e83a, 200 rounds of a create raced by a DELETE at each node: every DELETE read the record (204/404), so the window was never reached. This is shown by code, not reproduced. Fix options: (a) take the remove gate and resolve with no root read (orphaned local directories only), and re-run the cluster path when a record appears; (b) key the drop by the local markers' groups that no root record names; (c) answer 404 when the root has no record and leave orphans to the start's sweep. Test: a step seam between the absent read and the resolve (e.g. `at("absent")`). There, a write creates the index on this node; on release, the record, the replica and the document must stay. It fails at this head. |
+| N7 | no | nit | Stands as in the second re-check (pass_gates' `relay` branch, unchanged). |
+| N8 | no | nit | Stands. node2 answers a write on the tombstoned path in 5.0 s, at once and after 35 s (261214-122409-e70a85). |
+| N10 | no | nit | `node remove --force` on a live holder that is mid-leave can strip and erase the tombstone while that node drops under its gate. Its replica drops are group-keyed, but its node-local `.xapiand/indexes` settings document and its caches are dropped by path (`finish_holding` :413-428), so a re-create landing in that window loses them on that node. Needs `--force` on an up node. Options: the retire refuses while the node runs a leave, or the settings delete checks the record. |
+| N11 | no | gap | The read under the gate has no mutant of its own. by-path fails because of its erase, and only_group also guards replicas. Only the read keeps the by-path settings delete and cache forgets off a re-created index. A `read-before-gate` mutant against a two-leave test would cover it: the second leave blocks on the gate, the first erases, a write re-creates, and the new settings must stay. |
+| N12 | no | nit | Graceful `node leave` → `prepare_retire` waits on `held` (:395), whose load counts a tombstoned record's members. A node that has acked stays held until the last holder erases the record, or until a down holder is removed. Code only, not run. Nothing moves a tombstoned record's members at this head (the repair pass plans only the root, :939-960). If a mover is added (group-heal), it must skip tombstoned records, or it founds deleted groups on nodes the tombstone does not name. |
+
+**Every step's key, against the code.**
+
+| Step | Code | Holds |
+|---|---|---|
+| commit | `run` :688-700, replace at `stamp_of(read)`, holders = the record's members | yes |
+| a holder's drop | `leave` :585-608, gate, root read, named, `drop_holding` with the record's groups | yes (N10 with `--force`) |
+| ack / erase | :612-620 → `replace_attributes` :796-814, `prepare_erase_at` | yes |
+| second leave | the gate orders it; if not named it drops nothing; a stale ack conflicts and the retry reads again | yes |
+| reconcile | `tombstones(node)` → `leave` | yes |
+| recovered `leave.` intent | `decode` :317-333, groups per key; the intent is removed before the ack, so while it exists the tombstone names this node | yes for leaves; N9's intent carries no groups |
+| retire | `prepare_retired` | yes |
+| re-create | the root refuses it while a tombstone exists; group ids are never reused | yes |
+| N9 | `run` :683-717 | **no** (N9) |
+
+**Not run.** A crash at each step of a leave (N4 code-read). 2-copy indexes. A holder that is up but partitioned. TSan, ASan and Linux are CI's. The `cluster_process` TSan flake and the RootRecords::close hang are outside this re-check; neither touches the delete's steps. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. Probe fixes: `never` now picks a 1-shard `y` index with no replica on node3. The old `y1` timeout (8b52b5) was the second re-check's probe fault, root-caused there. At Xapiand:75bcbb52c, 53b456's DELETE answered 503 in 5.0 s ("did not answer the leave's ack") where 5ffdf6 answered 204. That is the old code, recorded only.

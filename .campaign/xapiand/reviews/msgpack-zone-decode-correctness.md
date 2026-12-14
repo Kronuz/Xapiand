@@ -60,3 +60,60 @@ Answered without a finding:
 - All three probe jobs (261214-023645-7452e0, 261214-023646-6433bd, 261214-023648-b54ac2) were queued at handback. F1-F3 rest on the code at the cited lines. Their probes must run, and each one that fails stays blocking until its fix's test passes. If alias_stale_capacity passes, F1 must be re-examined before it is dropped.
 - No Xapiand build against msgpack:8611958. The API answer rests on the grep and on the change being private plus defaulted parameters.
 - No platform other than this macOS host. Sanitizer and Linux results are CI's.
+
+## Re-check
+
+Commit: msgpack:932fcd0
+Verdict: CHANGES
+Date: 2026-12-14
+
+Scope: msgpack:8611958..msgpack:e013b05 (code head msgpack:932fcd0; msgpack:e013b05 adds docs/perf only). Round 3
+implements views (O2, O6, O7 in docs/mechanisms/zone-decode.md).
+
+Evidence I relied on: my round-2 probes pass at the head (debug 261214-100045-70444a, asan 261214-100045-81220e,
+tsan 261214-100045-3252e3) and fail at 8611958; build-test 261214-100248-66fb12; the ASan+UBSan and fuzz jobs
+(261214-100044-5d5188, 261214-100044-a019be); TSan zone tests 261214-121154-835a53 (261214-120535-e26a74 failed on a
+slot move without running and is superseded); the mutants o1-o7, typing, depth and pack-recurses; the A/B jobs.
+
+Probes this round: `.scratch/xapiand/review-msgpack-zone-decode/r3/` (probe3.cc, CMakeLists.txt, `run.sh debug|asan`),
+jobs 261214-121848-6493ed (debug) and 261214-121850-414467 (asan, ASan+UBSan). Each scenario is its own process.
+
+Answers:
+
+1. F1-F3 are closed in code (rows below). Every write path calls `_writable()` before it touches the tree, and the
+   helpers it reaches refuse a view, so a missed path fails loudly instead of writing the shared tree.
+2. Paths the earlier probes did not reach. These pass, with values compared against an owned twin, the root's bytes
+   and another view (debug and asan):
+   - copy and assignment of a folded view, and of a node of it (copy_of_folded_view);
+   - moving a view with a node held across the move (move_view_then_write);
+   - a nested node's first write after a fold, at depth 3 and under an array parent, which is the array branch of
+     `_own_entries` that the tests do not write after (fold_deep_then_sibling_write, fold_in_array_then_write);
+   - renaming a key of a folded map (fold_then_rename_key);
+   - a view that outlives the caller's zone handle: the zone stays, and the first write releases it
+     (view_outlives_zone);
+   - JSON at depth 200, the deepest node writing first (depth_json_limit).
+
+   Two of these paths fail: F7 (the view holds its zone's last reference) and F8 (a child moved out of its parent).
+   Depth over msgpack bytes is F9.
+3. The tests check values, not only crashes. zone_decode_test compares `to_string()` and `serialize()` against an
+   owned twin on 25 write paths, and checks the root's, another view's and the next document's bytes. O7 also
+   compares `hash()`, and zone_threads_test compares each thread's reads with the owned value. The o6 mutant's
+   segfault (261214-072742-660404) is adequate. It is F1's own overflow, reached by test_two_views_one_root, which
+   runs first. Where the overflow does not fault, the same test's `bytes(root) == root_bytes` CHECK fails by value,
+   and so do test_write_paths' 25 root checks, because the mutant writes the root's entries in place.
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| F1 | no | defect | Closed. A view's first write copies its own tree (`_writable`, msgpack_init.h:586-608) before every write path: msgpack_modify.h:132, 157, 198, 248, 289, 319, 345, 403, 460, 486 and 726; msgpack_ctor.h:103 and 125; msgpack_arithmetic.h:77-261; msgpack_convert.h:99. `_deinitialize`, `_init_*` and `_reserve_*` throw on a view (msgpack_init.h:193-455), so two values never share a writable tree or a stale `_capacity`. alias_stale_capacity passes at the head and fails at 8611958. test_two_views_one_root is the fails-without test (o6). |
+| F2 | no | defect | Closed. Writes land in the value's own zone (F1), and a fold during a read uses entries of the value's own (msgpack_init.h:62-70, `_own_entries` :482). Kept roots read as decoded: alias_root_erase, alias_two_views_erase and alias_two_views_set pass at the head, and test_write_paths checks the root's bytes on every path. |
+| F3 | no | gap | Closed. The root header is a member of the body (msgpack_class.h:585, `_obj(&_root)` :614). Making a view writes nothing to the zone: threads_make_values passes under TSan (261214-100045-3252e3), zone_threads_test covers it, and the o2 mutant is killed. |
+| F4 | no | gap | Closed. No per-value header goes into the zone (F3), and edits go to the value's own zone, so a batch zone no longer keeps a view's edit garbage. |
+| F5 | no | nit | Unchanged: Xapiand phase 4 maps kParseErrorTermination to the "nested too deeply" error. |
+| F6 | no | nit | Unchanged: `object_with_zone<GenericValue<Encoding,...>>` with a UTF-8-only handler. |
+| F7 | yes | defect | Use-after-free at a view's first write when the view holds the last reference to its zone. The note's "held by views only" state is exactly this. `_writable` repoints every body's `_zone` to the copy, and its `source` handle (msgpack_init.h:601) dies at return, which frees the shared zone. The write then reads its argument from freed memory. `view["copy"] = view["orig"].str_view()` fails in `_assignment` (msgpack_ctor.h:126, after `_writable` at :125). `view.put(view.at("name").str_view(), 7)` fails in `_put`'s `map.find(key)` (msgpack_modify.h:351, after :345). A `str_view()` read before the write and used after it dangles too. All three are ASan heap-use-after-free in 261214-121850-414467 (sole_holder_assign_strview, sole_holder_put_key, sole_holder_read_then_write). They pass silently in debug, and on an owned value nothing read is freed by a write. Fix options: (a) the root body keeps the source zone until the value dies, which restores owned-value pointer stability; the lifecycle table's "-1 shared zone reference" becomes "kept until the value drops". (b) Keep the source alive only for the writing call, and document that a first write invalidates every pointer read from a view. (b) fixes the first two scenarios, not the third. I recommend (a). Test: the three scenarios in zone_decode_test, run under its ASan job. |
+| F8 | yes | defect | The documented refusal for a child moved out of its parent's index ("its write is refused (`msgpack::const_error`)", mechanisms note, after the lifecycle table) is a null dereference. `MsgPack c = std::move(view["m"])` leaves a null body in the parent's index. `_plan_copy` dereferences it (msgpack_init.h:547; `_commit_copy` :575 likewise), so `c["x"] = 2` crashes (moved_child_write: exit 139 in debug, UBSan null reference in asan). A write through the root after the move crashes too (moved_child_root_write_view), while the same sequence on an owned value succeeds (moved_child_root_write_owned). The orphaned case, with the root dropped, is refused as documented (moved_child_root_dropped passes). Fix: skip null bodies in `_plan_copy` and `_commit_copy`, so that the moved-out child reaches the refusal at msgpack_init.h:605 and the root's write matches the owned twin. Another option is to state that moving a node out of its parent is unsupported for both kinds; that narrows behavior and is the owner's call. Test: moved_child_write expects `const_error`, and moved_child_root_write_view matches the owned twin. |
+| F9 | no | gap | Depth: a view's first write deep-copies with recursion per level (`object_with_zone<msgpack::object>`, msgpack/object.hpp:315). msgpack bytes have no depth limit, so a 100,000-deep array overflows the stack at the view's first write, while the owned value's write succeeds (depth_msgpack_bytes, ASan stack-overflow in 261214-121850-414467; 10,000 deep passes). This is not new: `pack<msgpack::object>` and the O3 copy recurse the same way, and before this quest `unserialize` copied at decode. JSON is capped by `json_unpacker(max_depth)`, and depth_json_limit passes at 200. Worth a line in the note. |
+
+Not run: TSan on the new probes (none is concurrent); Linux and other platforms (CI); a Xapiand build against
+msgpack:932fcd0. I did not check whether the o6 mutant job (at msgpack:bb16647) still counts at the head; that is the
+tool's call.

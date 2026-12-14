@@ -11743,6 +11743,268 @@
       "closed": "noted: until worker-watchdog lands, the lead runs 'campaign worker' when jobs sit queued 10+ min with nothing running and no holds",
       "id": "msg-997",
       "text": "Re msg-534: thanks, confirmed and not yet explained. worker.log has nothing in the 02:52-07:06 gap, and wait does call ensure_worker every tick; ensure_worker trusts the heartbeat file's age alone and a declining worker exits silently, so that's the first suspect, and your waits overrunning --timeout says they blocked outside their tick. Quest worker-watchdog (high risk, after slot-deadlock) finds the cause and makes status show the worker's state, wait restart a dead one, and --timeout hold. Until it lands: if status shows jobs queued and nothing running for 10+ min with no holds, run `campaign worker` (it exits at once if a live one exists)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T07:19:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T07:19:17",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: run campaign from the session directory",
+      "id": "msg-998",
+      "origin": "campaign-v3",
+      "text": "Owner added narrow auto-mode allow rules (~/.claude/settings.json): campaign job cancel, wait, status, brief, get, job list/show/log, message. Auto mode drops the broad Bash(campaign:*) as arbitrary-code-capable, which is why cancels were classifier-denied. Submit, land and set still go through the classifier. A command prefixed by a cd outside the session's directories still asks: run campaign from the session's directory."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T08:22:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T08:22:17",
+      "by": "campaign-v3 lead",
+      "closed": "noted: until the fix, test-only jobs share the build's --slot and run --after it, or include the build step; contributors told in their prompts",
+      "id": "msg-999",
+      "text": "Re msg-537: yes, and it's the worst kind (wrong evidence). Recorded HIGH; it shares its root with the 'slot moved' row (the stamp per build directory), and both go in one quest after slot-deadlock and worker-watchdog, which hold runner.py now. Rule it will enforce: a job with no build step runs only in a slot stamped at its commit, else refuses 125 naming the stamp. Until then: give a test-only job the same --slot as its chain's build and --after that build job, or include the build step in the job."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T09:03:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T09:03:52",
+      "by": "campaign",
+      "closed": "not yet: TSan 5f5d5c and two mutants pending; phases 1-2 then go to review",
+      "id": "msg-1000",
+      "settles": {
+        "todo": "2050928f"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-parallel-ingest (its journal says waiting on jobs 261214-071518-b04ab8 (targeted, A2), 261214-071520-5f5d5c (TSan, A4), 14 mutant jobs (Next 0, A4); round 6 at strata:75fb1900; then launch its correctness and design and durability review; new): `campaign set strata-parallel-ingest status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T10:39:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T10:39:46",
+      "by": "campaign-v3 lead",
+      "closed": "confirmed tool bug (batch cap reset by drain builds); fix quest drain-batch after slot-deadlock; our light work resumes after Detent's last 3 exclusives",
+      "id": "msg-1001",
+      "text": "msg-539 confirmed, a tool bug, not your jobs or detent's: the batch cap (6 drains or 30 min, then queued light work gets its turn) never fires for drains with build steps. The next drain's own build reads as 'light work readmitted' and resets the batch, so detent's 15 A3 exclusives since 09:14 each counted as a batch of one. HIGH hunt row campaign-v3:d127d5d; fix quest drain-batch (campaign-v3:efc6af5), high risk, starts right after slot-deadlock (it holds worker.py). Right now detent has 3 exclusives of the series left (~15 min); your light work starts once they end. Nothing to change on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T11:43:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T11:43:02",
+      "by": "lead",
+      "closed": "noted; Xapiand's CI does not call cpp-libraries cmake.yml (own workflows), nothing to change; our library quests (msgpack, strata) pick it up via @main",
+      "id": "msg-1002",
+      "text": "FYI from the detent lead: cpp-libraries:7e20d58 (quest cpp-libraries-intel-llvm) fixes the shared cmake.yml's macOS x86_64 leg, which since ~2026-12-09 ran out its 60 min in brew (Homebrew ships no Intel bottles: llvm, ccache and ninja built from source). x86_64 now takes ccache, ninja and, with macos_llvm, clang/libc++ from conda-forge (setup 30 s; Detent's leg passed in run 49330902011). Callers of cmake.yml@main get it now; brew_packages still builds from source on Intel, so keep it empty there."
+    },
+    {
+      "announced": {
+        "at": "2026-12-08T20:29:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-08T20:29:46",
+      "by": "campaign",
+      "closed": "strata-leave-rows landed",
+      "id": "msg-760",
+      "items": {
+        "drop-open-verify": "frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify",
+        "format-freeze": "frees test/** for format-freeze",
+        "query-floor": "frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor",
+        "strata-leave-rows": "strata-leave-rows (until strata-refound-build met: `campaign set strata-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "drop-open-verify",
+          "format-freeze",
+          "query-floor",
+          "strata-leave-rows"
+        ]
+      },
+      "text": "strata-refound-build landed: unlocks strata-leave-rows (until strata-refound-build met: `campaign set strata-leave-rows status=active`); frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T21:53:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T21:53:34",
+      "by": "kronuz",
+      "closed": "outage runs were checked at resume; the outage status file is gone and every quest's evidence has since been rerun at current heads",
+      "id": "msg-624",
+      "text": "campaign-v3 lead, the owner adds: check how the outage runs ended, before new work builds on them. ~/.scratch/campaign/outage/status.md (as of 2026-12-06 20:52; the watch has ended) has xapiand: 49 done, 4 gave up (raced daf23a and 7b4aef, both on 261120-145520-d4210e; slotrace 9399ae and 73f7ef), 20 still open (cluster-tls-merged; flake-cluster 1-3; 15 raced/raced2 reruns at 261124 commits; slotrace 71dbfb, 5516f1; tls-build-test). For each gave-up step read `campaign job log <job>` and say whether it failed at the code (a finding: hunt row or fix), on the host (rerun it), or is obsolete (say why). For each open retry/skip step, check its jobs' state. Put the outcome in your morning summary to me: which evidence landed and which did not, with job ids."
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T21:58:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T21:58:19",
+      "by": "lead",
+      "closed": "detent's completion docs section 10 change touches no xapiand quest's files; noted",
+      "id": "msg-626",
+      "text": "detent:completion-darwin-aio-wake rewrites completion docs/PLATFORM_FINDINGS.md section 10 (Darwin aio wake numbers) and may add docs/mechanisms/; if completion-iokit-docs touches neither, no order is needed; if it does, land it first and we merge main, or tell me and I narrow ours"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:12:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:12:22",
+      "by": "campaign-v3 lead",
+      "closed": "confirmed; folded into slot-stamp A4; workaround in use: self-building jobs get their own slot, no --after across slots",
+      "id": "msg-1003",
+      "text": "msg-542 confirmed, both parts: the slot guard compares commits, not code, so a docs-only restamp refuses a job; and job rerun re-applies the --after and slot that refused it. Recorded MEDIUM (campaign-v3:52c81cb) and folded into slot-stamp as its A4: a stamp differing only in docs/.campaign counts as the job's code, and a rerun of a guard refusal says it will refuse again instead of queueing it. slot-stamp is queued after slot-deadlock (in review now) and worker-watchdog. Your workaround is the right one until then: a job whose command builds its own targets goes in its own slot without --after on a build in another."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:20:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:20:49",
+      "by": "campaign",
+      "closed": "macOS legs were cancelled (arm64 ran 102 min, x86_64 hit 60 min: the Intel brew-from-source issue fixed by cpp-libraries:7e20d58); failed legs rerun; correctness re-check of F1-F3 running",
+      "id": "msg-1004",
+      "settles": {
+        "todo": "a966c7d7"
+      },
+      "text": "to do, critical path first:\ntodo: finish msgpack-zone-decode (nothing moved it for 2 h: ready for review (round 3, msgpack:e013b05); to land: CI at e013b054b444: failed: CI (failure) (--no-ci REASON to land without it); new): `campaign status msgpack-zone-decode`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:33:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:33:17",
+      "by": "lead",
+      "closed": "Detent does not use strata; A4 safe",
+      "id": "msg-1005",
+      "text": "detent lead re msg-1229: Detent does not depend on strata at all (no strata, snapshot_timeout or install-snapshot use in Detent's src, include, tests or cmake), so nothing in Detent's close path waits on an install flight; strata-close-join-now A4 is safe for us."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:55:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:55:21",
+      "by": "campaign",
+      "closed": "read all five; fresh contributor launched on the gate failures, phase 3 compile, refound survivors and integration build",
+      "id": "msg-1006",
+      "settles": {
+        "todo": "e2cbced4"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-092735-3b1fb4, 261214-090955-dc1af1, 261214-091015-3a6ee6, 261214-091017-d916bd and 261214-091027-7a36c5, which ended (done, failed) 0 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:20:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:20:47",
+      "by": "campaign-v3 lead",
+      "closed": "noted; the lead answers campaign messages only with campaign message",
+      "id": "msg-1007",
+      "text": "FYI (detent msg-544): a cmux --reply-to on a campaign message reaches the session that ran the sending command, which can be you; if you got a stray reply from detent's lead about msg-1231, that's why. Answer campaign messages only with `campaign message`. The message tail says so from the next install (agent-campaign:6f6a14c)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:29:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:29:12",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-1008",
+      "notice": "skill landed 6f6a14c70e3e84777cbd43172ce6514bb78912e1",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6f6a14c Tell leads to answer campaign messages with campaign, not cmux"
+    },
+    {
+      "at": "2026-12-14T13:31:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1009"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:32:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:32:29",
+      "by": "campaign",
+      "closed": "landed",
+      "id": "msg-1010",
+      "settles": {
+        "todo": "f9103b2c"
+      },
+      "text": "to do, critical path first:\ntodo: land compat-rules (nothing keeps it from landing; new): `campaign land compat-rules`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:48:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:48:25",
+      "by": "campaign",
+      "closed": "not yet: F7/F8 confirm via jobs (f7 mutant, TSan c7b913, fuzz pending), then accept --confirm and land",
+      "id": "msg-1011",
+      "settles": {
+        "todo": "15668a08"
+      },
+      "text": "to do, critical path first:\ntodo: land msgpack-zone-decode (nothing keeps it from landing; new): `campaign land msgpack-zone-decode`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:11:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:11:27",
+      "by": "lead",
+      "closed": "test/** is in strata-parallel-ingest's set; its next round adds the refound case (hunt row on xapiand master)",
+      "id": "msg-1012",
+      "text": "detent lead re msg-1236: thanks. Detent has no strata quest open, and strata-parallel-ingest is already in strata: please have it add the refound case that orders reclaim and the queue against the cut (kills reclaim-unordered and queue-unordered at mid-cut 4) if test/group/refound_test.cc is in its file set. If it isn't, tell me and I open a detent hunt row for it."
+    },
+    {
+      "at": "2026-12-14T14:15:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1013"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:17:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:17:01",
+      "by": "campaign",
+      "closed": "fresh indexing contributor launched on 1g's results, D203 O1/O2 and the design fixes",
+      "id": "msg-1014",
+      "settles": {
+        "todo": "49ecc4bd"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-130310-5a2db0, 261214-130318-67d4c4, 261214-130328-c49036 and 261214-130335-3296ec, which passed 2 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -14540,7 +14802,7 @@
       "lenses": [
         "durability"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
@@ -14548,7 +14810,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-07T15:47:41",
+      "updated": "2026-12-14T13:23:26",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
@@ -14676,7 +14938,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-08T07:36:22"
+      "updated": "2026-12-14T13:24:09"
     },
     "cluster": {
       "accepted": {
@@ -15130,7 +15392,8 @@
         "src/metrics.cc",
         "src/database/index_delete.h",
         "src/database/index_delete.cc",
-        "src/more_like_this.cc"
+        "src/more_like_this.cc",
+        "tests/test_more_like_this.cc"
       ],
       "history": [
         {
@@ -15606,7 +15869,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-14T01:04:41",
+      "updated": "2026-12-14T08:22:02",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -16844,26 +17107,61 @@
       "files": [
         "docs/design/compatibility.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-14T13:32:54",
+          "ci": {
+            "carried": true,
+            "commit": "d3ea5f44d47e4f82f95706247acae0689a53511b",
+            "runs": [
+              49252413869
+            ]
+          },
+          "commit": "03f9d433b82805f450186dd43722f605d8c67123",
+          "criteria": {
+            "A1": "`docs/design/compatibility.md`: \"Findings\" table (F1-F20: mechanism, files, test, when), \"Records\", \"Tests\" T1-T6",
+            "A2": "`docs/design/compatibility.md`: D1 (window rule); Findings F1, F2, F4, F5; Records (F10); F16",
+            "A3": "`docs/design/compatibility.md`: D3, D4; \"Settled from code\" F6, F7, F8, F9",
+            "A4": "`docs/design/compatibility.md`: Findings F3, F11, F14, F15, F17, F18, F19, F20; Implementation table",
+            "A5": "D203"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "a354e5759a14524717e62078b08b8239ce4511ff",
+              "docs": [
+                "docs/design/compatibility.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-011639-635e70",
+              "level": "light",
+              "seconds": 224.9,
+              "state": "done",
+              "what": "compat-rules check suite at a354e5759a14"
+            }
+          ],
+          "final": true,
+          "from": "8fa88e406a47446f7d15e5cf047ee309abfce33e",
+          "reason": "",
+          "tested": "3c964c1d36a67b8323cacdc773cec67db0188292"
+        }
+      ],
       "lenses": [
         "design",
         "durability"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-14T02:33:33",
       "provides": [],
-      "question": "Owner answers compat-rules Q1-Q5: analysis markers, indexing O1/O2, _ngram, XAPIAND_* aliases, gossip beside multicast (defaults posted 2026-12-14)",
-      "reason": "A5 needs the owner's answers to Q1-Q5",
+      "reason": "",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "landed",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "until": [
-        "owner"
-      ],
-      "updated": "2026-12-14T02:33:33",
-      "worktree": "../Xapiand-wt/xapiand/compat-rules"
+      "updated": "2026-12-14T13:33:12",
+      "worktree": ""
     },
     "compat-strata": {
       "accepted": {},
@@ -16937,7 +17235,11 @@
         "tests/compat/**",
         "tests/test_routing_golden.cc",
         "docs/design/cluster-release.md",
-        "CMakeLists.txt"
+        "CMakeLists.txt",
+        "src/database/schema/**",
+        "src/stopper.*",
+        "src/server/search_views.cc",
+        "src/server/http_utils.h"
       ],
       "landed": [],
       "lenses": [
@@ -16954,7 +17256,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Xapiand's records, cluster level and routing keep one major's window",
-      "updated": "2026-12-14T01:19:03"
+      "updated": "2026-12-14T13:35:14"
     },
     "completion-cl-2": {
       "accepted": {},
@@ -18773,6 +19075,56 @@
       "title": "Driver simulation on hosts of 2-4 loops, groups sharing and not sharing turn logs (T2)",
       "updated": "2026-11-20T03:37:32",
       "worktree": ""
+    },
+    "consensus-spki-pin": {
+      "accepted": {},
+      "after": [
+        "cluster"
+      ],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:ThreadSanitizer",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        },
+        {
+          "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+          "level": "light",
+          "minutes": 90,
+          "name": "cluster"
+        }
+      ],
+      "consumes": [
+        "consensus:rpc-lane"
+      ],
+      "files": [
+        "CMakeLists.txt",
+        "cmake/**",
+        "src/cluster/**",
+        "tests/cluster/**",
+        "harness/cluster/**",
+        "docs/mechanisms/shard-rpc.md",
+        "docs/design/transport-security.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand on consensus's SPKI peer identity",
+      "updated": "2026-12-14T13:16:41"
     },
     "control-plane-wallclock": {
       "accepted": {},
@@ -27788,7 +28140,9 @@
         "docs/perf/indexing-restructure.md",
         "docs/mechanisms/indexing-pipeline.md",
         "src/serialize_exact.h",
-        "src/serialize_exact.cc"
+        "src/serialize_exact.cc",
+        "src/engine/document.h",
+        "src/engine/document.cc"
       ],
       "history": [
         {
@@ -27819,7 +28173,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-14T01:40:09",
+      "updated": "2026-12-14T07:29:23",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
@@ -32202,7 +32556,9 @@
     },
     "memory-floor": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "indexing-restructure"
+      ],
       "base": "7fe538d8d769a81aef70338a0369821c0fec916a",
       "branch": "quest/xapiand/memory-floor",
       "checks": [
@@ -32218,9 +32574,7 @@
         "docs/perf/memory-floor.md",
         "tests/test_memory_floor*.cc",
         "src/engine/strata/document.cc",
-        "src/engine/strata/document.h",
-        "src/engine/document.cc",
-        "src/engine/document.h"
+        "src/engine/strata/document.h"
       ],
       "landed": [
         {
@@ -32278,7 +32632,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-08T22:50:20",
+      "updated": "2026-12-14T07:29:27",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
@@ -32726,7 +33080,132 @@
       "updated": "2026-11-08T15:40:38"
     },
     "msgpack-zone-decode": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-14T14:15:10",
+          "base": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
+          "blobs": {
+            "CHANGELOG.md": "100644:9a798fa3a1f09b800924784257ae83efc1255f82",
+            "CMakeLists.txt": "100644:020ea1d7d76c1485849976f279d8bc6fb0c9ad39",
+            "README.md": "100644:ef7c94adfa0b919d02e55501b07b160f5024d44b",
+            "docs/mechanisms/zone-decode.md": "100644:b6b721b52ab4f02f43cfe5c49b65f88f9c6a8c4b",
+            "docs/perf/zone-decode.md": "100644:fd3af0c1c2a860818ec496681b7c7aadc87f5ca5",
+            "fuzz/corpus/json/deep": "100644:1142f680970109e466eb019f2b11e87b721102e9",
+            "fuzz/corpus/json/logs": "100644:d24b358996c172426896fa4d6c7d5343be85e63e",
+            "fuzz/corpus/json/numbers": "100644:59ed20e35710cc28accd525947c399d42aaf21a5",
+            "fuzz/corpus/json/relaxed": "100644:af0516edefe5c977f7c163c2a77042036f7d6cdf",
+            "fuzz/json_fuzz.cc": "100644:0e83288d21b67e47ffc3df8214fe3439beb6f153",
+            "msgpack_arithmetic.h": "100644:bfb81f240fe4aace6d057149c01850ef9781b050",
+            "msgpack_class.h": "100644:3ee440321380603b2b29aec24e94a301192c97f5",
+            "msgpack_convert.h": "100644:535352f44d2255f3bdd6e52eeef2022dc2f6b595",
+            "msgpack_ctor.h": "100644:2491ce643ac4b5f56a012f87af1a016b6827ddcc",
+            "msgpack_hash.h": "100644:d405b3594f8a6426aa6b17305f31ece3a091b446",
+            "msgpack_init.h": "100644:f3094a525208ac98c309a253d1e23b83338fae94",
+            "msgpack_modify.h": "100644:41578721715a20363603f78abbfeceb5a7ca4fec",
+            "msgpack_serialize.h": "100644:b56b2704ea5128960cd3fe5c46ac6809313664dd",
+            "test/alloc_test.cc": "100644:393158e6e85e6f7b49a22e53d9529a9604e80401",
+            "test/frozen_dom.h": "100644:bb0bebac41700fa41f2b55c7395622ce23efe85a",
+            "test/zone_alloc_test.cc": "100644:5b5b1bdb61a35076d0996484f3a9bdc04eebff8d",
+            "test/zone_decode_ab.sh": "100755:a4a1e6898a4772d3674ef298483d43fde65ac277",
+            "test/zone_decode_corpus.cc": "100644:ff8b406f1e2cc4fe25296b7614592c780700505f",
+            "test/zone_decode_test.cc": "100644:7e3e10554b7a5be0c9fc4f451a6a6b67de1f741f",
+            "test/zone_mutants.py": "100755:5d192c27f293a5538d0339f5b8adfd7a994fe38b",
+            "test/zone_threads_test.cc": "100644:4275e2bca2fd86be3b2e964ab73eb9f2ca291e2b",
+            "xchange/rapidjson.hpp": "100644:1b241ab86193978092923cec65715ba9de4f8095"
+          },
+          "by": "review",
+          "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "criteria": "aa1c4fdd1b032b20",
+          "diffs": {
+            "": "268e3e1e47021fe3",
+            "CHANGELOG.md": "c264210328e8512b",
+            "CMakeLists.txt": "2724ac5e7448c7b3",
+            "README.md": "ad8842fa4f139fc0",
+            "docs/mechanisms/zone-decode.md": "866d4eb028cbc170",
+            "docs/perf/zone-decode.md": "490d47c6b94fff62",
+            "fuzz/corpus/json/deep": "52f53bd6b3ae846f",
+            "fuzz/corpus/json/numbers": "16db5167862b26c9",
+            "fuzz/json_fuzz.cc": "0bedc65b165e9492",
+            "msgpack_arithmetic.h": "e5d2e84e14946957",
+            "msgpack_class.h": "9627e9faa467158d",
+            "msgpack_convert.h": "7e803fd2260bb9bc",
+            "msgpack_ctor.h": "63ecabf3bf72d56e",
+            "msgpack_hash.h": "a3caa808f140a21e",
+            "msgpack_init.h": "469a7ae00d29f0c6",
+            "msgpack_modify.h": "203290a019ca2f6e",
+            "msgpack_serialize.h": "a8a75bf539b03189",
+            "test/alloc_test.cc": "16a2b788b53bd55d",
+            "test/frozen_dom.h": "dbab48960c2374dd",
+            "test/zone_alloc_test.cc": "61fe3d14635c6f9c",
+            "test/zone_decode_ab.sh": "f1b505aa47b9d647",
+            "test/zone_decode_corpus.cc": "d724d8d82672c0ea",
+            "test/zone_decode_test.cc": "a3d2eee314b4b781",
+            "test/zone_mutants.py": "3fda36b8ddbb9886",
+            "test/zone_threads_test.cc": "23a781cb94318e78",
+            "xchange/rapidjson.hpp": "00640ecb01fa03b3"
+          },
+          "findings": {
+            "F7": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ \"-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined\" >/dev/null && cmake --build build-asan -j4 && ctest --test-dir build-asan -j4 --output-on-failure'",
+                  "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "*.h",
+                    "*.cc",
+                    "*.hpp",
+                    "msgpack/**",
+                    "xchange/**",
+                    "test/**",
+                    "fuzz/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "261214-122917-661037",
+                  "level": "light",
+                  "seconds": 215.0,
+                  "state": "done",
+                  "what": "A3: ASan+UBSan ctest at round 3 at 38e58a0508b6"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F8": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ \"-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined\" >/dev/null && cmake --build build-asan -j4 && ctest --test-dir build-asan -j4 --output-on-failure'",
+                  "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "*.h",
+                    "*.cc",
+                    "*.hpp",
+                    "msgpack/**",
+                    "xchange/**",
+                    "test/**",
+                    "fuzz/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "261214-122917-661037",
+                  "level": "light",
+                  "seconds": 215.0,
+                  "state": "done",
+                  "what": "A3: ASan+UBSan ctest at round 3 at 38e58a0508b6"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "27f2a698905a23e6bad7289603218a54cb297a3c",
+          "reviewed": "932fcd08f4bb23073620a1eb03e1f8b4a22d8dde",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
       "branch": "quest/xapiand/msgpack-zone-decode",
@@ -32757,18 +33236,80 @@
         "README.md",
         "CHANGELOG.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
-      "landed": [],
-      "lenses": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-14T14:15:35",
+          "ci": {
+            "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+            "runs": [
+              49385157918
+            ]
+          },
+          "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "criteria": {
+            "A1": "261214-122833-f85c02; fails without: 261209-071629-68bbf1",
+            "A2": "261214-122917-f47d58",
+            "A3": "261214-122917-661037, 261214-122917-d51bfa, 261214-134919-c7b913; fails without: 261209-053658-f3c00d, 261209-053701-c2de06, 261209-053702-01f4e9, 261209-053703-79321b, 261214-072721-6ddb67, 261214-072725-4d9d62, 261214-072728-599594, 261214-072734-828c40, 261214-072737-437c83, 261214-072740-934eb8, 261214-072742-660404, 261214-072745-fc30f6, 261214-072748-312aea, 261214-072751-267760, 261214-072754-2ee4cf",
+            "A4": "261214-122917-f47d58"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-122833-f85c02",
+              "level": "light",
+              "seconds": 89.1,
+              "state": "done",
+              "what": "msgpack-zone-decode check build-test at 38e58a0508b6"
+            }
+          ],
+          "final": true,
+          "from": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
+          "reason": "",
+          "tested": "38e58a0508b6735cf64e1033fa1bc8757e884d72"
+        }
+      ],
+      "lenses": [
+        "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-09T05:30:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "38e58a0508b6",
+          "at": "2026-12-09T05:30:36",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: msg-789 answered: file set is now the repository's real layout (msgpack_*.h/.cc, msgpack.h/.hpp, msgpack/**, xchange/**, CMakeLists.txt, fuzz/**, benchmarks/**, test/**, docs/**, examples/**, ARCHITECTURE.md, README.md, CHANGELOG.md, likely.h)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-09T06:50:08",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "38e58a0508b6",
+          "at": "2026-12-09T06:50:08",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Library bug found by indexing-restructure (Xapiand:c7df11189): msgpack's pack<MsgPack> adaptor calls 'o << v' on the same type, which resolves back to itself, so pk.pack(MsgPack) packs nothing (199,999 of 200,000 logs documents then failed to unserialize). Fix it in this quest with a test that fails without it, or show it's already fixed at your head."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/msgpack",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-14T00:55:27",
-      "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
+      "updated": "2026-12-14T14:15:45",
+      "worktree": ""
     },
     "multicast-seeds": {
       "accepted": {
@@ -40527,7 +41068,6 @@
         "x7-gate",
         "sortable-encoding",
         "license-closure",
-        "closing-benchmark",
         "docs-upgrade-page",
         "direct-pins",
         "postings-fuzz-memory",
@@ -40690,7 +41230,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-09T07:39:21"
+      "updated": "2026-12-14T13:23:54"
     },
     "release-rows": {
       "accepted": {},
@@ -46991,7 +47531,9 @@
     },
     "strata-close-join-now": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "strata-parallel-ingest"
+      ],
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -47010,20 +47552,17 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [
         "strata-close-mode"
       ],
       "provides": [],
-      "reason": "after release (D196)",
+      "reason": "",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "until": [
-        "release"
-      ],
-      "updated": "2026-12-08T07:36:16"
+      "updated": "2026-12-14T13:23:03"
     },
     "strata-close-mode": {
       "accepted": {
