@@ -12110,6 +12110,21 @@
         "todo": "f472583e"
       },
       "text": "to do, critical path first:\ntodo: review indexing-restructure (its journal says ready for review; then launch its design and correctness review; new): `campaign set indexing-restructure status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T15:58:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T15:58:29",
+      "by": "campaign",
+      "closed": "not landing: correctness fourth re-check is CHANGES (N13); a contributor is on round 84 (tri-state root read, N15)",
+      "id": "msg-1023",
+      "settles": {
+        "todo": "da8e8480"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 79 min: ready for review: round 83 at Xapiand:2674cb3b4 (round 82 code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; round 83: the root install log Xapiand:e02879c09 and the process test root_close_in_flight 2674cb3b4); the joiner stop stall (r82 probe round 23) not root-caused (Doing 83).; to land: master changed 14 files since quest/xapiand/cluster branched (e.g. docs/design/compatibility.md): merge master into it (`campaign land cluster --merge-main`); new): `campaign land cluster --merge-main`"
     }
   ],
   "pins": [
