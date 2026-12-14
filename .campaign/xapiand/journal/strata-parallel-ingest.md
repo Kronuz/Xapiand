@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: compile round 4 (strata:6df6acc9); waiting on job 261214-005404-8ec652
+State: ready for review: round 5 (strata:7f44a505)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
