@@ -11833,6 +11833,18 @@
         ]
       },
       "text": "strata-refound-build landed: unlocks strata-leave-rows (until strata-refound-build met: `campaign set strata-leave-rows status=active`); frees src/multivalue/range.cc, src/multivalue/range.h, tests/test_query_floor*.cc, docs/perf/query-floor.md for query-floor; frees src/engine/strata/shard.cc, src/engine/strata/shard.h, tests/test_engine_strata*.cc, CMakeLists.txt, docs/dev/strata-fields.md for drop-open-verify; frees test/** for format-freeze"
+    },
+    {
+      "announced": {
+        "at": "2026-12-06T21:53:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-06T21:53:34",
+      "by": "kronuz",
+      "closed": "outage runs were checked at resume; the outage status file is gone and every quest's evidence has since been rerun at current heads",
+      "id": "msg-624",
+      "text": "campaign-v3 lead, the owner adds: check how the outage runs ended, before new work builds on them. ~/.scratch/campaign/outage/status.md (as of 2026-12-06 20:52; the watch has ended) has xapiand: 49 done, 4 gave up (raced daf23a and 7b4aef, both on 261120-145520-d4210e; slotrace 9399ae and 73f7ef), 20 still open (cluster-tls-merged; flake-cluster 1-3; 15 raced/raced2 reruns at 261124 commits; slotrace 71dbfb, 5516f1; tls-build-test). For each gave-up step read `campaign job log <job>` and say whether it failed at the code (a finding: hunt row or fix), on the host (rerun it), or is obsolete (say why). For each open retry/skip step, check its jobs' state. Put the outcome in your morning summary to me: which evidence landed and which did not, with job ids."
     }
   ],
   "pins": [
