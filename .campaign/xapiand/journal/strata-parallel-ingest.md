@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review: round 6 (strata:75fb1900)
+State: waiting on jobs 261214-071518-b04ab8 (targeted, A2), 261214-071520-5f5d5c (TSan, A4), 14 mutant jobs (Next 0, A4); round 6 at strata:75fb1900
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,20 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+0. Round 6 at strata:75fb1900. Round 5 (261214-024031-418d3d): no hang; six of seven passed
+   (memory_bound and write_buffer included); flush_memory failed at :536 because the check raced
+   the probe (`entered` bumps before the worker's close() probe counts `refused`). The test now
+   waits on a flag set after the probe. Round 5's TSan and mutants were skipped. Jobs:
+   targeted 261214-071518-b04ab8; TSan 261214-071520-5f5d5c; --fails-without (A4): rule1-off
+   261214-071522-5e8441, deferred-dropped 261214-071525-e78d3d, deferred-at-freeze
+   261214-071528-2a54f8, rule2-off 261214-071530-2c5074, freeze-always 261214-071533-6fe203,
+   stall-at-L 261214-071536-666c46, stall-off 261214-071539-a13eb8, retry-new-id
+   261214-071541-075ecb, failure-ignored 261214-071545-0b3a89, reservation-kept
+   261214-071548-5f547b, build-self-wait 261214-071552-23330f, close-refuses-workers
+   261214-071555-cb2700, jc-waits-group 261214-071559-2adf85, install-on-completion
+   261214-071602-0d6009 (a survivor means rule 3 needs its reason or a test). Gate
+   261214-024137-6d158c ran at strata:7f44a505; rerun `campaign verify` at the new head once
+   the targeted run passes.
 1. Round 5 at strata:7f44a505 (round 4, 261214-005404-8ec652 at strata:6df6acc9, hit its deadline:
    group_refound, group_refound_builds_rule-table, digest_streams, ingest_identity passed;
    parallel_ingest, write_buffer failed; flush_memory hung). Fixed:
@@ -73,9 +87,9 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | pending: job 261214-024031-418d3d (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) and gate 261214-024137-6d158c at strata:7f44a505 |
+| A2 | pending: job 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | not started (phase 3) |
-| A4 | pending at strata:7f44a505: TSan 261214-024042-8d38cc; 12 --fails-without mutant jobs (Next 2) |
+| A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
 
 No jobs run. The JC split comes from the indexing profile's existing `sample` outputs
