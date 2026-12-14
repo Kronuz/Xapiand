@@ -3037,18 +3037,21 @@ def test_placement(binary: str, root: Path) -> None:
             node.stop()
 
 
+ROUNDS = 12
+
+
 def test_root_close_in_flight(binary: str, root: Path) -> None:
     """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
     token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
     replica installs that checkpoint once the root grows to three. The joiner node1 reports an install under way to
     is stopped (SIGSTOP); if node1 still reports it 0.5 s later, node1 gets SIGTERM and the joiner resumes 300 ms
-    after (else the round starts over, up to 5 times). The close's checkpoint, refused behind the flight, waits for
+    after (else the round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for
     the flight's answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at
     the install's 60 s timeout."""
     held = False
     joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
     under_way = re.compile(r"cluster: root install under way to node ([\d, ]+)")
-    for attempt in range(5):
+    for attempt in range(ROUNDS):
         at = root / f"try{attempt}"
         port1 = free_port()
         one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
@@ -3080,6 +3083,8 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
             last = max(i for i, line in enumerate(lines) if under_way.search(line))
             if any("no root install under way" in line for line in lines[last:]):
                 continue  # the install ended before its learner stopped: no flight to hold
+            # A root write after the flight's bundle: the close's checkpoint is a fresh one, past that bundle.
+            one.create("--ttl", "never")
             held = True
             began = time.monotonic()
             one.process.send_signal(signal.SIGTERM)
@@ -3096,7 +3101,7 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
             for n in nodes:
                 n.process.send_signal(signal.SIGCONT)
                 n.stop()
-    check(held, "node1 stopped with a root install in flight (one of 5 rounds)")
+    check(held, f"node1 stopped with a root install in flight (one of {ROUNDS} rounds)")
 
 
 def main() -> int:
