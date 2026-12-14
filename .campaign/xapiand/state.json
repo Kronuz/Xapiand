@@ -11884,6 +11884,18 @@
         "todo": "a966c7d7"
       },
       "text": "to do, critical path first:\ntodo: finish msgpack-zone-decode (nothing moved it for 2 h: ready for review (round 3, msgpack:e013b05); to land: CI at e013b054b444: failed: CI (failure) (--no-ci REASON to land without it); new): `campaign status msgpack-zone-decode`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:33:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:33:17",
+      "by": "lead",
+      "closed": "Detent does not use strata; A4 safe",
+      "id": "msg-1005",
+      "text": "detent lead re msg-1229: Detent does not depend on strata at all (no strata, snapshot_timeout or install-snapshot use in Detent's src, include, tests or cmake), so nothing in Detent's close path waits on an install flight; strata-close-join-now A4 is safe for us."
     }
   ],
   "pins": [
