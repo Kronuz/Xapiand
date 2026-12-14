@@ -16804,6 +16804,55 @@
       "title": "strata formats and commands keep one major's window",
       "updated": "2026-12-14T01:19:01"
     },
+    "compat-xapiand": {
+      "accepted": {},
+      "after": [
+        "compat-strata"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/levels.h",
+        "src/cluster/tokens.h",
+        "src/cluster/tokens.cc",
+        "src/cluster/membership_admission.h",
+        "src/cluster/membership_admission.cc",
+        "src/cluster/membership_root.cc",
+        "src/database/data.h",
+        "src/database/data.cc",
+        "src/database/command.cc",
+        "src/database/replica_list.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "tests/compat/**",
+        "tests/test_routing_golden.cc",
+        "docs/design/cluster-release.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness",
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "compat-rules",
+        "cluster"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand's records, cluster level and routing keep one major's window",
+      "updated": "2026-12-14T01:19:03"
+    },
     "completion-cl-2": {
       "accepted": {},
       "after": [],
