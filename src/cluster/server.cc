@@ -21,6 +21,7 @@
  */
 
 #include "cluster/server.h"
+#include "cluster/tombstone.h"   // for cluster::tombstoned
 
 #include <algorithm>    // for std::count, std::find_if
 #include <atomic>       // for std::atomic
@@ -536,8 +537,8 @@ struct Server::Impl {
 			const auto stamped = co_await map.stamped(path);
 			if (!stamped)
 				throw std::runtime_error("the root did not answer the record of " + path);
-			if (stamped->record.attributes == *attributes)
-				continue;
+			if (stamped->record.attributes == *attributes || tombstoned(stamped->record.attributes))
+				continue;   // the same, or a delete's tombstone, which no schema replaces
 			const auto a = co_await map.replace_attributes(path, stamped->stamp(), std::move(*attributes));
 			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
 				throw std::runtime_error("the root did not take the schema of " + path);
@@ -755,6 +756,27 @@ task::task<std::optional<membership::AttributesAnswer>> Server::replace_attribut
 	if (node == nullptr)
 		co_return std::nullopt;
 	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes));
+}
+
+task::task<std::optional<membership::RootRead>> Server::read(std::string index) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::nullopt;
+	co_return co_await node->shard_map().read(std::move(index));
+}
+
+task::task<bool> Server::drop_record(std::string index) {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return false;
+	co_return co_await node->shard_map().drop(std::move(index));
+}
+
+task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
+	Node* node = impl_->serving();
+	if (node == nullptr)
+		co_return std::nullopt;
+	co_return co_await node->shard_map().tombstones(node->shard_map().self());
 }
 
 std::uint64_t Server::root_asks() const noexcept {

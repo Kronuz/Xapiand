@@ -22,6 +22,7 @@
 
 #include "database/index_delete.h"
 
+#include <algorithm>                       // for std::find, std::sort, std::unique
 #include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
@@ -33,6 +34,7 @@
 #include <utility>                         // for std::exchange, std::move
 
 #include "cluster/server.h"                // for cluster::Server
+#include "cluster/tombstone.h"             // for cluster::tombstone, cluster::tombstone_holders
 #include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
 #include "crc32c/crc32c.hh"                // for kronuz::crc32c::crc32c
 #include "database/handler.h"              // for DatabaseHandler
@@ -242,7 +244,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::string_view intent_prefix = "index.";
+constexpr std::string_view intent_prefix = "index.";   // a delete by a node that is its own root (no cluster port)
+constexpr std::string_view leave_prefix = "leave.";    // a holder's leave of a tombstoned index (the cluster delete)
 constexpr std::string_view intent_seal = "crc32c ";   // the last line: the CRC-32C of the bytes before it
 constexpr std::size_t intent_seal_size = intent_seal.size() + 8 + 1;
 
@@ -265,15 +268,15 @@ sync_directory(const fs::path& dir)
 	with_io(dir, [](kronuz::journal::PosixIO& io) { io.sync_directory(); });
 }
 
-// The intent's file name: the path's FNV-1a hash, so a name of any length fits.
+// The intent's file name: its kind's prefix and the path's FNV-1a hash, so a name of any length fits.
 std::string
-intent_name(std::string_view path)
+intent_name(std::string_view path, bool leave)
 {
 	std::uint64_t h = 0xcbf29ce484222325ULL;
 	for (const unsigned char c : path) {
 		h = (h ^ c) * 0x100000001b3ULL;
 	}
-	return strings::format("{}{:016x}", intent_prefix, h);
+	return strings::format("{}{:016x}", leave ? leave_prefix : intent_prefix, h);
 }
 
 std::string
@@ -346,72 +349,16 @@ in_chore(DatabasePool& pool, F fn)
 	co_await chores.run(engine::ChoreClass::query, std::move(fn));
 }
 
-// Every other node the root's record of `path` names drops its replicas, through a relayed DELETE (forward_write to
-// that node, served there by `run` with no coordinator). True when the root records the index. A node the directory
-// holds down, or one that does not answer 2xx or 404, raises not_available: the record stays for the retry.
+// The delete past its intent: this node's shards, then the record (a node that is its own root: `index.` intents),
+// then the settings documents, then the caches, then the intent. A holder's leave (`leave.`) never touches the record:
+// the root's tombstone holds it. Every step takes "not found" as done, so a start runs it again after a crash
+// anywhere. `cancel` ends only the first drop's wait for its pin, and then the delete leaves nothing behind.
 task::task<bool>
-drop_elsewhere(const std::string& path)
-{
-	auto* server = XapiandManager::manager(true)->cluster_server.get();
-	if (server == nullptr || node_local(path)) {
-		co_return false;
-	}
-	const auto home = task::current();
-	const auto shards = co_await server->shards(path);
-	std::set<cluster::NodeId> nodes;
-	for (const auto& shard : shards) {
-		nodes.insert(shard.replicas.begin(), shard.replicas.end());
-	}
-	nodes.erase(server->node());
-	cluster::rpc::Relayed relay;
-	relay.verb = "DELETE";
-	relay.path = "/" + path + "/";
-	for (const auto node : nodes) {
-		std::string failed;
-		if (!server->up(node)) {
-			failed = "it is down";
-		} else {
-			auto asked = co_await server->ask(node, cluster::rpc::Method::forward_write, relay.encode(), cluster::rpc::Clock::now() + std::chrono::seconds(30));
-			if (asked.failure) {
-				failed = asked.failure->message();
-			} else {
-				const auto status = cluster::rpc::Answer::decode(asked.envelope).status;
-				if (status >= 300 && status != 404) {
-					failed = strings::format("it answered {}", status);
-				}
-			}
-		}
-		if (!failed.empty()) {
-			co_await task::schedule_on{home};
-			throw engine::Error(engine::errc::not_available, strings::format("Node {} did not drop its replicas of index {} ({}): it is not deleted", node, repr(path), failed));
-		}
-	}
-	co_await task::schedule_on{home};
-	co_return !shards.empty();
-}
-
-// The delete past its intent: the other nodes' replicas (a coordinator's), then this node's shards, then the record
-// (a coordinator's), then the settings documents, then the caches, then the intent. Every step takes "not found" as
-// done, so a start runs it again after a crash anywhere. `cancel` ends only the first drop's wait for its pin, and then
-// the delete leaves nothing behind.
-task::task<bool>
-finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, bool coordinator)
+finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel)
 {
 	co_await at("intent");
 	bool found = false;
-	if (coordinator) {
-		std::exception_ptr refused;
-		try {
-			found = co_await drop_elsewhere(intent.path);
-		} catch (...) {
-			refused = std::current_exception();
-		}
-		if (refused) {
-			co_await in_chore(pool, [&] { remove_intent(intent.file); });   // nothing here was dropped yet
-			std::rethrow_exception(refused);
-		}
-	}
-	bool dropping = found;
+	bool dropping = false;
 	std::exception_ptr cancelled;   // before any drop: the delete leaves nothing, its intent included
 	for (const auto& key : intent.keys) {
 		try {
@@ -431,7 +378,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 		co_await in_chore(pool, [&] { remove_intent(intent.file); });
 		std::rethrow_exception(cancelled);
 	}
-	if (coordinator) {
+	if (!intent.leave) {
 		co_await pool.drop_record(intent.path);
 	}
 	co_await at("dropped");
@@ -465,7 +412,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 bool
 index_delete::intent_file(std::string_view name) noexcept
 {
-	return name.starts_with(intent_prefix);
+	return name.starts_with(intent_prefix) || name.starts_with(leave_prefix);
 }
 
 
@@ -477,7 +424,7 @@ index_delete::write_intent(const std::string& dropped, const Intent& intent)
 		fs::create_directories(dir);
 		sync_directory(dir.parent_path());
 	}
-	const auto name = intent_name(intent.path);
+	const auto name = intent_name(intent.path, intent.leave);
 	const auto tmp = name + ".tmp";
 	const auto content = encode(intent);
 	with_io(dir, [&](kronuz::journal::PosixIO& io) {
@@ -525,10 +472,157 @@ index_delete::intents(const std::string& dropped)
 			continue;
 		}
 		intent->file = file;
+		intent->leave = name.starts_with(leave_prefix);
 		found.push_back(std::move(*intent));
 	}
 	return found;
 }
+
+
+namespace {
+
+using NodeId = std::uint64_t;
+
+constexpr auto nudge_deadline = std::chrono::seconds(5);
+
+cluster::Server*
+cluster_of(const std::string& path)
+{
+	auto* server = XapiandManager::manager(true)->cluster_server.get();
+	return server != nullptr && !node_local(path) ? server : nullptr;
+}
+
+// Every member of every shard the record names: the nodes that may hold its replicas.
+std::vector<NodeId>
+holders_of(const strata::placement::namespace_record& record)
+{
+	std::vector<NodeId> out;
+	for (const auto& shard : record.shards) {
+		for (const auto& member : shard.members) {
+			out.push_back(member.node);
+		}
+	}
+	std::sort(out.begin(), out.end());
+	out.erase(std::unique(out.begin(), out.end()), out.end());
+	return out;
+}
+
+strata::placement::namespace_stamp
+stamp_of(const cluster::membership::RootRead& read)
+{
+	return {read.record->shards.empty() ? 0 : read.record->shards.front().group, read.version};
+}
+
+[[noreturn]] void
+unanswered(const std::string& path, std::string_view what)
+{
+	throw engine::Error(engine::errc::not_available, strings::format("The root did not answer {} of index {}", what, repr(path)));
+}
+
+// The local half of a delete: its gate, its intent, each replica of the index's shards, its settings documents and
+// caches. `leave`: a holder's, which leaves the record to the root's tombstone.
+task::task<bool>
+drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, bool leave, task::cancel_token cancel)
+{
+	auto gate = co_await pool.gates().remove(path);
+	index_delete::Intent intent;
+	intent.path = path;
+	intent.keys = std::move(keys);
+	intent.leave = leave;
+	co_await in_chore(pool, [&] { intent.file = index_delete::write_intent(pool.dropped_directory(), intent); });
+	co_return co_await finish_holding(pool, intent, std::move(cancel));
+}
+
+// The shard paths of `record`'s index at `path`: the index itself for one shard, `.__N` for each of more.
+std::vector<std::string>
+shard_keys(const std::string& path, const strata::placement::namespace_record& record)
+{
+	std::vector<std::string> keys;
+	const auto n = record.shards.size();
+	for (std::size_t i = 1; i <= n; ++i) {
+		keys.push_back(n == 1 ? path : strings::format("{}/.__{}", path, i));
+	}
+	return keys;
+}
+
+// This node's leave of `path`'s tombstone: its replicas of the record's groups, then its ack, which erases the record
+// when it is the last. False when the tombstone does not name this node (left already, or no delete).
+task::task<bool>
+leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
+{
+	const NodeId self = server.node();
+	for (int attempt = 0; attempt < 16; ++attempt) {
+		auto read = co_await server.read(path);
+		if (!read || read->outcome == cluster::membership::RootRead::Outcome::unknown) {
+			unanswered(path, "the leave");
+		}
+		if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
+			co_return false;
+		}
+		auto holders = cluster::tombstone_holders(read->record->attributes);
+		if (!holders) {
+			co_return false;
+		}
+		const bool mine = std::find(holders->begin(), holders->end(), self) != holders->end();
+		if (mine) {
+			co_await drop_here(pool, path, shard_keys(path, *read->record), true, {});
+			holders->erase(std::find(holders->begin(), holders->end(), self));
+		}
+		if (holders->empty()) {
+			if (!co_await server.drop_record(path)) {
+				unanswered(path, "the erase of the tombstone");
+			}
+			co_return mine;
+		}
+		if (!mine) {
+			co_return false;
+		}
+		auto acked = co_await server.replace_attributes(path, stamp_of(*read), cluster::tombstone(std::move(*holders)));
+		if (!acked || acked->outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
+			unanswered(path, "the leave's ack");
+		}
+		if (acked->outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
+			co_return true;
+		}
+	}
+	throw engine::Error(engine::errc::not_available, strings::format("The leave of index {} kept conflicting at the root", repr(path)));
+}
+
+// Each holder asked to leave at once, this node inline, no gate held; each answers or passes the deadline.
+task::task<void>
+nudge(DatabasePool& pool, cluster::Server& server, const std::string& path, const std::vector<NodeId>& holders)
+{
+	std::vector<task::task<void>> asks;
+	for (const auto node : holders) {
+		if (node == server.node()) {
+			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
+				try {
+					co_await leave(pool, server, path);
+				} catch (const std::exception& exc) {
+					L_INFO("This node's leave of index {} did not finish: {}", repr(path), exc.what());
+				}
+			}(pool, server, path));
+		} else if (server.up(node)) {
+			asks.push_back([](cluster::Server& server, NodeId node, std::string path) -> task::task<void> {
+				cluster::rpc::Relayed relay;
+				relay.verb = "DELETE";
+				relay.path = "/" + path + "/";
+				const auto home = task::current();
+				auto asked = co_await server.ask(node, cluster::rpc::Method::forward_write, relay.encode(), cluster::rpc::Clock::now() + nudge_deadline);
+				co_await task::schedule_on{home};
+				if (asked.failure) {
+					L_INFO("Node {} did not leave index {} when asked ({}): it leaves at its next start or request", node, repr(path), asked.failure->message());
+				}
+			}(server, node, path));
+		}
+	}
+	co_await task::when_all(std::move(asks));
+}
+
+std::mutex leaving_mtx;
+std::set<std::string, std::less<>> leaving;   // the paths a detached leave runs for, under leaving_mtx
+
+}  // namespace
 
 
 task::task<bool>
@@ -536,26 +630,134 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 {
 	L_CALL("index_delete::run({})", repr(path));
 
-	auto gate = co_await pool.gates().remove(path);
-	Intent intent;
-	intent.path = path;
+	if (auto* server = cluster_of(path)) {
+		bool own = false;   // no cluster port (this node is its own root), or no record: only what this node holds
+		for (int attempt = 0; attempt < 16 && !own; ++attempt) {
+			auto read = co_await server->read(path);
+			if (!read) {
+				own = true;
+				break;
+			}
+			if (!coordinator) {
+				co_return co_await leave(pool, *server, path);
+			}
+			if (read->outcome == cluster::membership::RootRead::Outcome::unknown) {
+				unanswered(path, "the delete: nothing is deleted");
+			}
+			if (read->outcome == cluster::membership::RootRead::Outcome::absent) {
+				own = true;
+				break;
+			}
+			if (auto holders = cluster::tombstone_holders(read->record->attributes)) {
+				co_await nudge(pool, *server, path, *holders);   // deleted already: its holders are asked again
+				co_return false;
+			}
+			const auto holders = holders_of(*read->record);
+			auto committed = co_await server->replace_attributes(path, stamp_of(*read), cluster::tombstone(holders));
+			if (!committed || committed->outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
+				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
+			}
+			if (committed->outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
+				continue;
+			}
+			co_await at("committed");
+			co_await nudge(pool, *server, path, holders);
+			co_return true;
+		}
+		if (!own) {
+			throw engine::Error(engine::errc::not_available, strings::format("The delete of index {} kept conflicting at the root: nothing is deleted", repr(path)));
+		}
+	}
+
+	std::vector<std::string> keys;
 	for (const auto& endpoint : co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false)) {
 		if (!endpoint.is_local()) {
 			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));
 		}
-		intent.keys.push_back(endpoint.path);
+		keys.push_back(endpoint.path);
 	}
-	co_await in_chore(pool, [&] { intent.file = write_intent(pool.dropped_directory(), intent); });
-	co_return co_await finish_holding(pool, intent, std::move(cancel), coordinator);
+	co_return co_await drop_here(pool, path, std::move(keys), false, std::move(cancel));
+}
+
+
+void
+index_delete::met(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders)
+{
+	auto* server = cluster_of(path);
+	if (server == nullptr || std::find(holders.begin(), holders.end(), server->node()) == holders.end()) {
+		return;
+	}
+	{
+		std::lock_guard<std::mutex> lk(leaving_mtx);
+		if (!leaving.insert(path).second) {
+			return;
+		}
+	}
+	pool.run_detached([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
+		try {
+			co_await leave(pool, server, path);
+		} catch (const std::exception& exc) {
+			L_INFO("This node's leave of index {} did not finish: {}", repr(path), exc.what());
+		}
+		std::lock_guard<std::mutex> lk(leaving_mtx);
+		leaving.erase(path);
+	}(pool, *server, path));
+}
+
+
+task::task<bool>
+index_delete::gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders)
+{
+	auto* server = cluster_of(path);
+	if (server == nullptr) {
+		co_return true;
+	}
+	co_await nudge(pool, *server, path, holders);   // each holder answers, or its ask passes its deadline
+	auto read = co_await server->read(path);
+	co_return read && (read->outcome == cluster::membership::RootRead::Outcome::absent ||
+					   (read->outcome == cluster::membership::RootRead::Outcome::present && !cluster::tombstoned(read->record->attributes)));
+}
+
+
+task::task<void>
+index_delete::reconcile(DatabasePool& pool)
+{
+	auto* server = XapiandManager::manager(true)->cluster_server.get();
+	if (server == nullptr) {
+		co_return;
+	}
+	for (int attempt = 0; attempt < 30; ++attempt) {
+		if (attempt != 0) {
+			co_await task::sleep_for(std::chrono::seconds(1));
+		}
+		auto paths = co_await server->tombstones();
+		if (!paths) {
+			continue;
+		}
+		bool all = true;
+		for (const auto& path : *paths) {
+			try {
+				co_await leave(pool, *server, path);
+				L_INFO("Left the deleted index {}", repr(path));
+			} catch (const std::exception& exc) {
+				all = false;
+				L_INFO("The leave of the deleted index {} did not finish: {}", repr(path), exc.what());
+			}
+		}
+		if (all) {
+			co_return;
+		}
+	}
+	L_WARNING("This node did not leave every deleted index it holds: its next start, or a request that meets one, leaves it");
 }
 
 
 task::task<void>
 index_delete::finish(DatabasePool& pool, IndexGates::hold gate, Intent intent)
 {
-	L_INFO("Finishing the delete of the index {}", repr(intent.path));
+	L_INFO("Finishing the {} of the index {}", intent.leave ? "leave" : "delete", repr(intent.path));
 	try {
-		co_await finish_holding(pool, intent, {}, true);
+		co_await finish_holding(pool, intent, {});
 	} catch (...) {
 		L_EXC("The delete of the index {} did not finish: its intent stays for the next start", repr(intent.path));
 	}

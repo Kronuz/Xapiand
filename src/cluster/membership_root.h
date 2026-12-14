@@ -195,8 +195,11 @@ class RootRecords final : public Root {
 	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
 	void index_at(std::string path, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
-	// `limit` of them (0: all).
+	// `limit` of them (0: all); a tombstoned one (its delete dropping its replicas) is none.
 	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);
+	// The paths whose tombstone (a delete dropping its replicas, src/cluster/tombstone.h) names `node` among the
+	// holders that have not acked; nullopt when this node does not lead or cannot read.
+	void tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done);
 	// Deletes the record at `path` (strata::placement's delete_namespace): true once none is there.
 	void drop_index(std::string path, std::function<void(bool)> done);
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);

@@ -204,9 +204,9 @@ struct DirectoryAnswer {
 // (docs/mechanisms/shard-groups.md, "The shard map from any node"). A node that does not lead
 // answers not_leader naming the leader it knows.
 struct PlacementRequest {
-	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3, attributes = 4 };
+	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3, attributes = 4, tombstones = 5 };
 	Op op = Op::record;
-	std::string path;              // record, create, drop and attributes: the index; paths: the prefix
+	std::string path;              // record, create, drop and attributes: the index; paths: the prefix (live indexes)
 	std::uint64_t shards = 0;      // create's
 	std::uint32_t rf = 0;          // create's
 	std::uint64_t limit = 0;       // paths': at most this many, 0 for all
@@ -215,6 +215,7 @@ struct PlacementRequest {
 	std::uint64_t version = 0;
 	std::uint64_t group = 0;
 	std::string attributes;
+	std::uint64_t node = 0;        // tombstones': the paths whose tombstone names this holder
 	std::string encode() const;
 	static PlacementRequest decode(std::string_view bytes);
 	bool operator==(const PlacementRequest&) const = default;

@@ -165,6 +165,15 @@ class Server {
 	// routed to the root's leader; nullopt with no cluster port.
 	task::task<std::optional<membership::AttributesAnswer>> replace_attributes(std::string index,
 		strata::placement::namespace_stamp read, std::string attributes);
+	// From any thread once started: `index`'s record read at the root's leader, never a cache (present with its
+	// version, absent, or unknown); nullopt with no cluster port.
+	task::task<std::optional<membership::RootRead>> read(std::string index);
+	// From any thread once started: `index`'s record erased at the root; false when the root did not answer or with no
+	// cluster port.
+	task::task<bool> drop_record(std::string index);
+	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,
+	// src/cluster/tombstone.h); nullopt when the root did not answer, or with no cluster port.
+	task::task<std::optional<std::vector<std::string>>> tombstones();
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'
 	// `xapiand_cluster_root_asks_total`), 0 while no node runs.

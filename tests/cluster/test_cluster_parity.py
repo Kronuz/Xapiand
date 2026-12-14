@@ -14,6 +14,15 @@ Cases:
   delete  DELETE /i/ at one node, on a 5-shard index at one and two copies and a 1-shard index: every node answers
           solo's answer for a deleted index, no node keeps a shard directory, a re-create at a follower and at the root's
           leader lands placed as asked and counts 0, and no deleted document returns.
+  delete_down     a holder killed, DELETE at another node: 204 within 10 s, the live nodes answer the deleted index at
+                  once and keep no directory of it, a write answers 503 while the tombstone stays; the killed node drops
+                  its replicas once it starts again, and the path is created anew.
+  delete_refused  two of three nodes killed (the root has no quorum), DELETE at the third: 503 within 10 s, and once
+                  they return every node counts every document.
+  delete_twice    one index deleted at two nodes at once: 204 and 404 (or 204) within 10 s, then gone everywhere.
+  delete_writers  a DELETE while every node writes: 204 within 10 s, no pre-delete document returns, every write acked
+                  after the 204 reads back everywhere, and no shard directory of the deleted groups is left.
+  (docs/design/shard-group-host/routed-write.md, "The cluster delete".)
 """
 
 from __future__ import annotations
@@ -25,6 +34,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -80,10 +90,11 @@ def cluster3(binary: str, root: Path) -> tuple[list[t.Process], t.Process, bytes
     m = t.CLUSTER_ID.search(one.text())
     cluster = bytes.fromhex(m.group(1)) if m else b""
     token = one.create("--uses", "2")
+    one.args = ["--cluster-port", str(port1), "--no-multicast"]  # type: ignore[attr-defined]
     for i in (2, 3):
-        nodes.append(t.Process(binary, root, f"node{i}",
-                               ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"],
-                               token=token))
+        args = ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+        nodes.append(t.Process(binary, root, f"node{i}", args, token=token))
+        nodes[-1].args = args  # type: ignore[attr-defined]
     for p in nodes[1:]:
         check(p.ready(), f"{p.name} joins")
     check(t.root_grown(nodes, 3, 60.0), "the root has three voters")
@@ -264,6 +275,171 @@ def test_delete(binary: str, root: Path) -> None:
             p.stop()
 
 
+def restart(binary: str, root: Path, p: t.Process) -> t.Process:
+    """`p` started again on its data, ports and flags (a member: no token)."""
+    again = t.Process(binary, root, p.name, p.args, http=p.http)  # type: ignore[attr-defined]
+    again.args = p.args  # type: ignore[attr-defined]
+    return again
+
+
+def deleted_answer(solo: t.Process, index: str) -> object:
+    """Solo's /:count answer for `index` once it is deleted."""
+    st, said = t.landed(partial(t.http_put, solo.http, f"/{index}/d0", '{"x": 0}'))
+    check(200 <= st < 300 and call(solo.http, "DELETE", f"/{index}/")[0] == 204, f"{index}: solo deletes it too")
+    return total(solo, index)
+
+
+def fill(nodes: list[t.Process], index: str, n: int) -> None:
+    for k in range(n):
+        st, said = t.landed(partial(t.http_put, nodes[k % 3].http, f"/{index}/d{k}", json.dumps({"x": k})))
+        check(200 <= st < 300, f"{index}: PUT d{k} ({st} {said[:150]})")
+    check(t.until(lambda: all(total(p, index) == n for p in nodes), 15.0, 0.25),
+          f"{index}: every node counts {n} ({[total(p, index) for p in nodes]})")
+
+
+def timed_delete(p: t.Process, index: str) -> tuple[int, str, float]:
+    t0 = time.monotonic()
+    st, text = call(p.http, "DELETE", f"/{index}/", timeout=90.0)
+    return st, text[:200], time.monotonic() - t0
+
+
+def test_delete_down(binary: str, root: Path) -> None:
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "x5", 5, 1)
+        fill(nodes, "x5", 20)
+        gone = deleted_answer(solo, "x5")
+        held = holders(nodes, "x5")
+        check("node3" in held, f"x5: node3 holds a shard ({held})")
+        nodes[2].process.kill()
+        nodes[2].process.wait()
+        st, text, took = timed_delete(nodes[1], "x5")
+        check(st == 204 and took < 10.0, f"down: DELETE at node2 with node3 down answers 204 within 10 s ({st} in {took:.1f} s: {text})")
+        live = nodes[:2]
+        for p in live:
+            check(t.until(lambda p=p: total(p, "x5") == gone, 2.0, 0.1),
+                  f"down: {p.name} answers the deleted index as solo at once ({total(p, 'x5')} vs {gone})")
+        check(t.until(lambda: not holders(live, "x5"), 10.0, 0.25), f"down: no live node keeps a directory ({holders(live, 'x5')})")
+        check((nodes[2].data / "x5").exists() and any((nodes[2].data / "x5").iterdir()), "down: node3's replicas stay while it is down")
+        t0 = time.monotonic()
+        st, _, said = t.http_put(nodes[0].http, "/x5/early", '{"x": 1}', timeout=30.0)
+        took = time.monotonic() - t0
+        check(st == 503 and took < 10.0, f"down: a write while node3 holds the tombstone answers 503 within 10 s ({st} in {took:.1f} s: {said[:150]})")
+        nodes[2] = restart(binary, root, nodes[2])
+        check(nodes[2].ready(), "down: node3 starts again")
+        check(t.until(lambda: not holders(nodes, "x5"), 20.0, 0.25), f"down: node3 drops its replicas once back ({holders(nodes, 'x5')})")
+        for p in nodes:
+            check(t.until(lambda p=p: total(p, "x5") == gone, 10.0, 0.25), f"down: {p.name} answers it as solo ({total(p, 'x5')})")
+        create(nodes, cluster, nodes[2], "x5", 5, 1)  # the path is free again
+        st, said = t.landed(partial(t.http_put, nodes[0].http, "/x5/z1", '{"x": 99}'), 15.0)
+        check(200 <= st < 300, f"down: a write into the re-created index lands ({st} {said[:150]})")
+        check(t.until(lambda: all(total(p, "x5") == 1 for p in nodes), 15.0, 0.25),
+              f"down: every node counts 1, no deleted document back ({[total(p, 'x5') for p in nodes]})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
+def test_delete_refused(binary: str, root: Path) -> None:
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "r5", 5, 1)
+        fill(nodes, "r5", 20)
+        for p in nodes[1:]:
+            p.process.kill()
+            p.process.wait()
+        st, text, took = timed_delete(nodes[0], "r5")
+        check(st == 503 and took < 10.0, f"refused: DELETE with the root short of a quorum answers 503 within 10 s ({st} in {took:.1f} s: {text})")
+        for i in (1, 2):
+            nodes[i] = restart(binary, root, nodes[i])
+            check(nodes[i].ready(), f"refused: {nodes[i].name} starts again")
+        check(t.until(lambda: all(total(p, "r5") == 20 for p in nodes), 30.0, 0.5),
+              f"refused: every node counts every document, nothing dropped ({[total(p, 'r5') for p in nodes]})")
+        missing = [f"{p.name}:d{k}" for p in nodes for k in range(20) if call(p.http, "GET", f"/r5/d{k}")[0] != 200]
+        check(not missing, f"refused: every document reads back at every node (missing {missing[:10]})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
+def test_delete_twice(binary: str, root: Path) -> None:
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "c5", 5, 1)
+        fill(nodes, "c5", 12)
+        gone = deleted_answer(solo, "c5")
+        answers: dict[str, tuple[int, str, float]] = {}
+        threads = [threading.Thread(target=lambda p=p: answers.__setitem__(p.name, timed_delete(p, "c5"))) for p in nodes[:2]]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        statuses = sorted(a[0] for a in answers.values())
+        took = max(a[2] for a in answers.values())
+        check(statuses in ([204, 204], [204, 404]) and took < 10.0,
+              f"twice: two DELETEs at once answer 204 and 404 or 204 within 10 s ({sorted(answers.items())})")
+        for p in nodes:
+            check(t.until(lambda p=p: total(p, "c5") == gone, 10.0, 0.25), f"twice: {p.name} answers it as solo ({total(p, 'c5')})")
+        check(t.until(lambda: not holders(nodes, "c5"), 10.0, 0.25), f"twice: no node keeps a directory ({holders(nodes, 'c5')})")
+        create(nodes, cluster, nodes[2], "c5", 5, 1)
+        st, said = t.landed(partial(t.http_put, nodes[0].http, "/c5/z1", '{"x": 99}'), 15.0)
+        check(200 <= st < 300, f"twice: a write into the re-created index lands ({st} {said[:150]})")
+        check(t.until(lambda: all(total(p, "c5") == 1 for p in nodes), 15.0, 0.25),
+              f"twice: every node counts 1 ({[total(p, 'c5') for p in nodes]})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
+def test_delete_writers(binary: str, root: Path) -> None:
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "w5", 5, 1)
+        fill(nodes, "w5", 10)
+        stop = threading.Event()
+        acked: list[tuple[str, float]] = []  # (id, when its request started)
+        lock = threading.Lock()
+
+        def writer(i: int, p: t.Process) -> None:
+            n = 0
+            while not stop.is_set():
+                doc = f"n{i}_{n}"
+                n += 1
+                t0 = time.monotonic()
+                st, _, _ = t.http_put(p.http, f"/w5/{doc}", json.dumps({"x": n}), timeout=60.0)
+                if 200 <= st < 300:
+                    with lock:
+                        acked.append((doc, t0))
+                time.sleep(0.02)
+
+        threads = [threading.Thread(target=writer, args=(i, p)) for i, p in enumerate(nodes)]
+        for th in threads:
+            th.start()
+        time.sleep(1.0)
+        st, text, took = timed_delete(nodes[1], "w5")
+        deleted_at = time.monotonic()
+        check(st == 204 and took < 10.0, f"writers: DELETE at node2 under writers answers 204 within 10 s ({st} in {took:.1f} s: {text})")
+        time.sleep(4.0)
+        stop.set()
+        for th in threads:
+            th.join()
+        after = [doc for doc, t0 in acked if t0 > deleted_at]
+        check(bool(after), f"writers: writes begun after the 204 land ({len(after)} of {len(acked)} acked)")
+        check(t.until(lambda: len({str(total(p, "w5")) for p in nodes}) == 1, 20.0, 0.5),
+              f"writers: every node counts alike ({[total(p, 'w5') for p in nodes]})")
+        back = [f"{p.name}:d{k}" for p in nodes for k in range(10) if call(p.http, "GET", f"/w5/d{k}")[0] == 200]
+        check(not back, f"writers: no pre-delete document returns ({back[:10]})")
+        lost = [f"{p.name}:{doc}" for p in nodes for doc in after if call(p.http, "GET", f"/w5/{doc}")[0] != 200]
+        check(not lost, f"writers: every write acked after the 204 reads back everywhere (missing {len(lost)}: {lost[:10]})")
+        markers = t.shard_markers(nodes, "w5")
+        plain = [p.name for p in nodes if (p.data / "w5" / "group").exists()]
+        check(not (markers and plain), f"writers: no shard directory of the deleted groups beside the new index "
+                                       f"({sorted(markers)} and plain at {plain})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
 def blob_call(port: int, method: str, path: str, body: bytes | None = None, timeout: float = 120.0) -> tuple[int, bytes]:
     """A stored blob's PUT (sent whole, Content-Length set) or GET, as bytes; status 0 when the connection broke."""
     headers = {"Accept": "application/octet-stream"}
@@ -328,7 +504,8 @@ def test_blob(binary: str, root: Path) -> None:
 
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {"views": test_views, "delete": test_delete, "blob": test_blob}
+    cases = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
+             "delete_refused": test_delete_refused, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers}
     root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
     print(case, flush=True)
     try:

@@ -458,13 +458,16 @@ std::string PlacementRequest::encode() const {
 		m["g"] = group;
 		m["a"] = attributes;
 	}
+	if (op == Op::tombstones) {
+		m["n"] = node;
+	}
 	return m.serialize();
 }
 PlacementRequest PlacementRequest::decode(std::string_view bytes) {
 	return strictly([&] {
 		const auto m = root(bytes);
 		PlacementRequest r;
-		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::attributes)));
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::tombstones)));
 		r.path = str(at(m, "p"));
 		r.shards = u64(at(m, "s"));
 		r.rf = std::uint32_t(u64(at(m, "r"), std::numeric_limits<std::uint32_t>::max()));
@@ -473,6 +476,9 @@ PlacementRequest PlacementRequest::decode(std::string_view bytes) {
 			r.version = u64(at(m, "v"));
 			r.group = u64(at(m, "g"));
 			r.attributes = str(at(m, "a"));
+		}
+		if (r.op == Op::tombstones) {
+			r.node = u64(at(m, "n"));
 		}
 		return r;
 	});

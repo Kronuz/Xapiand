@@ -45,7 +45,20 @@ run_process() {   # CASE: test_cluster_process.py's case through ctest, so a fai
 	ctest --test-dir "$build" -R "^cluster_process_$1\$" --output-on-failure
 }
 
+run_parity() {   # CASE: test_cluster_parity.py's case through ctest
+	cmake --build "$build" -j4 --target xapiand >"$root/.scratch/mutant.log" 2>&1 || { grep -m5 -A3 "error:" "$root/.scratch/mutant.log"; tail -5 "$root/.scratch/mutant.log"; exit 126; }
+	ctest --test-dir "$build" -R "^cluster_parity_$1\$" --output-on-failure
+}
+
 case $name in
+	drop-before-commit)         # the cluster delete drops this node's replicas before its tombstone commits (R1)
+		mutate src/database/index_delete.cc 's/(\tif \(auto\* server = cluster_of\(path\)\) \{\n)/$1\t\t{ std::vector<std::string> keys; for (const auto& endpoint : co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false)) { keys.push_back(endpoint.path); } co_await drop_here(pool, path, std::move(keys), true, {}); }\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		run_parity delete_refused
+		;;
+	gate-across-ask)            # the coordinator holds its remove gate across the nudges to the holders (R2)
+		mutate src/database/index_delete.cc 's/(\t\t\tco_await at\("committed"\);\n)/$1\t\t\tauto held = co_await pool.gates().remove(path);\n/' 'IMPOSSIBLE-TEXT-NEVER-PRESENT'
+		run_parity '(delete_twice|delete_writers)'
+		;;
 	create-resume-no-strata)   # a create's retry over a listed marker (killed past its `put pending`) never makes `strata`
 		mutate src/database/pool.cc 's/\t\t\tcreate_index_directory\(\(std::filesystem::path\(path\) \/ "strata"\)\.string\(\), path, directory_ops\);\n(\t\t\tmarker = m;)/$1/' $'directory_ops);\n\t\t\tmarker = m;'
 		run test_node kill_at_each_create_step

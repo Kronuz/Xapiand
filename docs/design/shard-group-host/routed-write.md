@@ -164,7 +164,7 @@ holder takes its own remove gate for its local drop only, and acks with no gate 
 | State (root) | What every node answers | Writes | A create of the path |
 |---|---|---|---|
 | live | the index | served | answers the record (as today) |
-| tombstoned (holders H) | a read: as solo for a deleted index (not found: `:count` 0, a document 404); a pattern skips it | wait up to 5 s for `gone`, nudging H; then 503 naming H | refused at the root (`create_index` answers none) |
+| tombstoned (holders H) | a read: as solo for a deleted index (not found: `:count` 0, a document 404); a pattern skips it | nudge H and wait for their answers (5 s each at most); still tombstoned: 503 | refused at the root (`create_index` answers none) |
 | gone (no record) | as solo for a deleted index | create the index again | founds new groups |
 | re-created | the new index | served | answers the new record |
 

@@ -26,6 +26,8 @@
 // index's writes, the durable intent a start finishes, and the routine the view and the start both run.
 
 #include <atomic>               // for std::atomic
+#include <chrono>               // for std::chrono::milliseconds
+#include <cstdint>              // for std::uint64_t
 #include <cstddef>              // for std::size_t
 #include <functional>           // for std::function, std::less
 #include <map>                  // for std::map
@@ -114,19 +116,34 @@ namespace index_delete {
 // `forgotten`, `removed`); a crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
-// Deletes the index at `path` whole, holding its gate: its shards, then its settings documents, then what the
-// process caches of it, between a synced intent written before and removed after. False when nothing of it was
-// there. A shard on another node raises ClientError. In a cluster the receiving node coordinates: every other node
-// the root's record names drops its replicas first (a relayed DELETE, run here with `coordinator` false: no record,
-// no relays), then this node's, then the record goes; a node that does not answer raises not_available, the record
-// kept, so a retry finishes the delete.
+// Deletes the index at `path` whole. With a cluster port it is a committed intent (docs/design/shard-group-host/
+// routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each holder named
+// leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to leave (a
+// relayed DELETE): false when the tombstone does not name it. A root that does not answer raises not_available before
+// anything is dropped. Otherwise (no cluster port, a node-local index, no record) it holds the index's gate: its shards,
+// its record, its settings documents, then what the process caches of it, between a synced intent written before and
+// removed after; false when nothing of it was there; a shard on another node raises ClientError.
 task::task<bool> run(DatabasePool& pool, const std::string& path, task::cancel_token cancel = {}, bool coordinator = true);
 
-// A delete a start found pending: its index's path and shard keys, as its intent recorded them.
+// A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
+// leave per path at a time.
+void met(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);
+
+// Asks `path`'s tombstone `holders` to leave and waits for their answers (each within the nudge's 5 s), then reads the
+// record: true once the tombstone is gone. It never sleeps: a request's reactor has no timers.
+task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);
+
+// A start's leaves: every index whose tombstone names this node, retried each second for 30 s while the root does not
+// answer or a leave fails.
+task::task<void> reconcile(DatabasePool& pool);
+
+// A delete a start found pending: its index's path and shard keys, as its intent recorded them. `leave`: a holder's
+// leave of a tombstoned index, which never touches the record.
 struct Intent {
 	std::string path;
 	std::vector<std::string> keys;
 	std::string file;
+	bool leave = false;
 };
 
 // Writes the intent before anything of its index is deleted, as strata's files are written under the flush mode: the
@@ -143,7 +160,8 @@ inline std::function<void(kronuz::journal::PosixIO& io)> intent_io;
 // Whether `name`, a file in the deleted indexes' directory, is an intent's.
 bool intent_file(std::string_view name) noexcept;
 
-// Finishes a delete a start found pending, holding its gate (claimed before anything was served).
+// Finishes a delete a start found pending, holding its gate (claimed before anything was served): a leave's local steps
+// only, the record left to the root's tombstone (the start's `reconcile` acks it).
 task::task<void> finish(DatabasePool& pool, IndexGates::hold gate, Intent intent);
 
 }  // namespace index_delete

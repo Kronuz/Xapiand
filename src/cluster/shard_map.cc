@@ -33,6 +33,7 @@
 #include <asio/steady_timer.hpp>
 
 #include "cluster/replica_calls.h"  // for ReplicaCalls
+#include "cluster/tombstone.h"      // for cluster::tombstoned
 
 #include "task_asio.hh"  // for task::await_asio
 
@@ -242,6 +243,15 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 		case rpc::PlacementRequest::Op::paths:
 			root->paths(std::move(request.path), std::size_t(request.limit), [root, done = std::move(done)](std::vector<std::string> paths) {
 				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)});
+			});
+			break;
+		case rpc::PlacementRequest::Op::tombstones:
+			root->tombstones(NodeId(request.node), [root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
+				if (!paths) {
+					done(std::nullopt);
+					return;
+				}
+				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)});
 			});
 			break;
 		case rpc::PlacementRequest::Op::drop:
@@ -480,7 +490,18 @@ ShardMap::read(std::string index) const
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
 		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
-			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0}, [done = std::move(done)](Answer a) mutable { done(read_of(a)); });
+			const auto generation = self->generation_;
+			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0}, [self, index, generation, done = std::move(done)](Answer a) mutable {
+				auto r = read_of(a);
+				if (!self->leads()) {   // what the root answered replaces what the cache holds
+					if (r.outcome == membership::RootRead::Outcome::present) {
+						self->keep(index, *r.record, r.version, generation);
+					} else if (r.outcome == membership::RootRead::Outcome::absent) {
+						self->forget(index);
+					}
+				}
+				done(std::move(r));
+			});
 		});
 	});
 }
@@ -521,6 +542,24 @@ ShardMap::drop(std::string index) const
 }
 
 
+task::task<std::optional<std::vector<std::string>>>
+ShardMap::tombstones(NodeId node) const
+{
+	const auto* self = this;
+	co_return co_await task::await_asio<void(std::optional<std::vector<std::string>>)>([&](auto done) {
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::tombstones, {}, 0, 0};
+		request.node = node;
+		self->lookup(std::move(request), [done = std::move(done)](Answer a) mutable {
+			std::optional<std::vector<std::string>> out;
+			if (a) {
+				out = std::move(a->paths);
+			}
+			done(std::move(out));
+		});
+	});
+}
+
+
 ShardMap::Answer
 ShardMap::blocking(rpc::PlacementRequest request) const
 {
@@ -552,6 +591,9 @@ ShardMap::read_index(const std::string& index)
 	const auto r = read_of(blocking({rpc::PlacementRequest::Op::record, index, 0, 0}));
 	switch (r.outcome) {
 		case Outcome::present:
+			if (tombstoned(r.record->attributes)) {
+				return {RecordRead::Outcome::deleted, r.index, {}};
+			}
 			return {RecordRead::Outcome::present, r.index, foundings_of(*r.record, self_)};
 		case Outcome::absent:
 			return {RecordRead::Outcome::absent, r.index, {}};
@@ -586,7 +628,7 @@ task::task<std::vector<ShardReplicas>>
 ShardMap::shards(std::string_view index) const
 {
 	const auto r = co_await record(std::string(index));
-	co_return r ? replicas_of(*r) : std::vector<ShardReplicas>{};
+	co_return r && !tombstoned(r->attributes) ? replicas_of(*r) : std::vector<ShardReplicas>{};
 }
 
 

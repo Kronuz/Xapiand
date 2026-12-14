@@ -45,6 +45,7 @@
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
 #include "cluster/fan_out.h"               // for cluster::HitDocument
 #include "cluster/server.h"                 // for cluster::ServerMember
+#include "cluster/tombstone.h"              // for cluster::tombstone_holders
 #include "database/handler.h"               // for DatabaseHandler, DocIndexer
 #include "database/wide_search.h"           // for wide_search::resolve
 #include "engine/host_asio.h"               // for engine::AsioHost
@@ -54,7 +55,7 @@
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
 #include "database/schema.h"                // for Schema
-#include "database/index_delete.h"           // for index_delete::run, IndexGates
+#include "database/index_delete.h"           // for index_delete::run, index_delete::met, index_delete::gone, IndexGates
 #include "endpoint.h"                       // for Endpoints, Endpoint
 #include "epoch.hh"                         // for epoch::now
 #include "error.hh"                         // for error:name, error::description
@@ -2870,10 +2871,11 @@ url_resolve(Request& request)
 // The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
 // holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
 // gates are taken in path order, so two requests cannot wait on each other's.
-static task::task<void>
+static task::task<std::vector<std::string>>
 pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 {
-	auto& gates = XapiandManager::manager(true)->database_pool->gates();
+	auto& pool = *XapiandManager::manager(true)->database_pool;
+	auto& gates = pool.gates();
 	std::vector<std::string> paths;
 	for (const auto& name : names) {
 		std::string path(unsharded_path(Endpoint(name).path).first);
@@ -2883,6 +2885,34 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 	}
 	std::sort(paths.begin(), paths.end());
 	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+	// A tombstoned index (its delete committed, its holders leaving: docs/design/shard-group-host/routed-write.md, "The
+	// cluster delete") answers as deleted; a write waits for the tombstone to go, before it holds any gate here. A holder
+	// asked to leave (a relayed DELETE) meets its own tombstone.
+	auto* server = XapiandManager::manager(true)->cluster_server.get();
+	const bool relay = request.http_req != nullptr && relayed(*request.http_req);   // its sender waited already
+	const bool asked_to_leave = relay && request.method == HTTP_DELETE;
+	std::vector<std::string> deleted;   // a read's tombstoned paths: absent, as solo answers a deleted index
+	for (const auto& path : paths) {
+		if (server == nullptr || asked_to_leave) {
+			break;
+		}
+		if (node_local(path)) {
+			continue;
+		}
+		const auto read = co_await server->record(path);
+		const auto holders = read && read->record ? cluster::tombstone_holders(read->record->attributes) : std::nullopt;
+		if (!holders) {
+			continue;
+		}
+		index_delete::met(pool, path, *holders);
+		if (!writes) {
+			deleted.push_back(path);
+			continue;
+		}
+		if (relay || !co_await index_delete::gone(pool, path, *holders)) {
+			throw engine::Error(engine::errc::not_available, strings::format("Index {} is being deleted: its holders have not dropped their replicas yet", repr(path)));
+		}
+	}
 	for (auto& path : paths) {
 		if (!writes) {
 			co_await gates.pass(path);
@@ -2896,6 +2926,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 			request.gate_holds.push_back(co_await gates.write(std::move(path)));
 		}
 	}
+	co_return deleted;
 }
 
 
@@ -2906,7 +2937,19 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 
 	auto paths = co_await expand_paths(request, query_field.patterns);
 	const bool writable = query_field.writable || creates;
-	co_await pass_gates(request, paths, writable);
+	const auto deleted = co_await pass_gates(request, paths, writable);
+	if (!deleted.empty()) {
+		std::erase_if(paths, [&](const std::string& name) {
+			return std::find(deleted.begin(), deleted.end(), unsharded_path(Endpoint(name).path).first) != deleted.end();
+		});
+		if (paths.empty()) {
+			if (query_field.patterns) {
+				static_cast<std::vector<Endpoint>&>(request.endpoints).clear();   // a search or a count found nothing
+				co_return 0;
+			}
+			throw engine::Error(engine::errc::not_found, "No such database: " + deleted.front());
+		}
+	}
 	// A relay names a group its sender placed: the serving node never places again, it serves that shard or refuses.
 	if (request.http_req != nullptr && relayed_group(*request.http_req) != 0) {
 		creates = false;

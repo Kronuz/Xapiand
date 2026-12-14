@@ -93,7 +93,7 @@ struct Founding {
 // what this node founds of it, or absent, each at the root index read; unknown (no leader, no answer,
 // a corrupt record) changes nothing.
 struct RecordRead {
-	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, deleted };   // deleted: a tombstone (absent's answers)
 	Outcome outcome = Outcome::unknown;
 	std::uint64_t index = 0;      // present, absent: the root index read at
 	std::vector<Founding> shards;  // present's, in shard order

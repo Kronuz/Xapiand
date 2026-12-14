@@ -96,6 +96,8 @@
 #include "cluster/replica_calls.h"               // for cluster::ReplicaCalls
 #include "cluster/search_host.h"                 // for cluster::PoolParts
 #include "cluster/server.h"                      // for cluster::Server
+#include "cluster/tombstone.h"                   // for cluster::tombstoned
+#include "database/index_delete.h"               // for index_delete::reconcile
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
 #include "shutdown_wait.h"                       // for shutdown_wait::wait
@@ -243,7 +245,9 @@ private:
 	static Record of(const cluster::membership::RootRead& r) {
 		Record out;
 		out.state = Record::State::unknown;
-		if (r.outcome == cluster::membership::RootRead::Outcome::present && r.record && !r.record->shards.empty()) {
+		// A tombstone (the index's delete dropping its replicas) holds no schema: unknown, as no answer.
+		if (r.outcome == cluster::membership::RootRead::Outcome::present && r.record && !r.record->shards.empty() &&
+			!cluster::tombstoned(r.record->attributes)) {
 			out.state = Record::State::present;
 			out.group = r.record->shards.front().group;
 			out.version = r.version;
@@ -1205,6 +1209,8 @@ XapiandManager::setup_node_task()
 {
 	try {
 		co_await register_indexes();
+		// The deletes committed while this node was away: it leaves each index whose tombstone names it.
+		database_pool->run_detached(index_delete::reconcile(*database_pool));
 		make_servers();
 
 		// Once all threads have started, get a callstacks snapshot:

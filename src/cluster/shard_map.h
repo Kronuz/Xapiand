@@ -121,10 +121,14 @@ public:
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index, strata::placement::namespace_stamp read,
 																std::string attributes) const;
 	// The record read at the root leader, never the cache: present or absent at a root index, or
-	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan).
+	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan). The cache takes
+	// what it answers.
 	task::task<membership::RootRead> read(std::string index) const;
 	// Deletes an index's record and forgets it here: true once none is left.
 	task::task<bool> drop(std::string index) const;
+	// The paths whose tombstone names `node` among its holders (src/cluster/tombstone.h); nullopt when the root did not
+	// answer.
+	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) const;
 
 	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
 	// recorded with one shard at rf 1 until the write path places its shards (B4).

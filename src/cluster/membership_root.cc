@@ -34,6 +34,7 @@
 
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
+#include "cluster/tombstone.h"        // for cluster::tombstoned, cluster::tombstone_holders
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
 #include "strata/group/submit.hh"     // for strata::group::writer
 #include "strata/placement/repair.hh" // for strata::placement::drain
@@ -620,7 +621,11 @@ struct RootRecords::Group {
 		if (o == Outcome::failed) {
 			co_return std::nullopt;
 		}
-		co_return (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
+		auto r = (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
+		if (r && cluster::tombstoned(r->attributes)) {
+			co_return std::nullopt;  // its delete still drops its replicas: no create until it is gone
+		}
+		co_return r;
 	}
 
 	// True once no record is at `path`: deleted now, or none was there.
@@ -651,8 +656,8 @@ struct RootRecords::Group {
 		}
 		auto found = co_await applied([&](const sp::view& v) {
 			std::vector<std::string> out;
-			v.scan(from, to, [&](std::string_view key, std::uint64_t, std::string_view) {
-				if (auto p = sp::path_of(key)) {
+			v.scan(from, to, [&](std::string_view key, std::uint64_t, std::string_view value) {
+				if (auto p = sp::path_of(key); p && !deleted(value)) {
 					out.push_back(std::move(*p));
 				}
 			});
@@ -666,6 +671,36 @@ struct RootRecords::Group {
 			found->resize(limit);
 		}
 		co_return std::move(*found);
+	}
+
+	// Whether a namespace record's bytes hold a tombstone (a delete dropping its replicas); corrupt bytes are kept.
+	static bool deleted(std::string_view value) {
+		try {
+			return cluster::tombstoned(sp::decode_namespace(value).attributes);
+		} catch (const sp::corrupt_record&) {
+			return false;
+		}
+	}
+
+	// The paths whose tombstone names `node` among its holders, sorted.
+	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) {
+		co_return co_await applied([&](const sp::view& v) {
+			std::vector<std::string> out;
+			v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
+				std::optional<std::vector<std::uint64_t>> holders;
+				try {
+					holders = cluster::tombstone_holders(sp::decode_namespace(value).attributes);
+				} catch (const sp::corrupt_record&) {
+				}
+				if (holders && std::find(holders->begin(), holders->end(), node) != holders->end()) {
+					if (auto p = sp::path_of(key)) {
+						out.push_back(std::move(*p));
+					}
+				}
+			});
+			std::sort(out.begin(), out.end());
+			return out;
+		});
 	}
 
 	task::task<bool> replace_index(std::string path, sp::namespace_record next) {
@@ -1212,6 +1247,10 @@ void RootRecords::drop_index(std::string path, std::function<void(bool)> done) {
 		refresh();
 		done(ok);
 	});
+}
+
+void RootRecords::tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [node](Group& g) { return g.tombstones(node); }, std::move(done));
 }
 
 void RootRecords::paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done) {

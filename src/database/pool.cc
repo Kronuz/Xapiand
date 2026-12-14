@@ -1060,7 +1060,7 @@ DatabasePool::found(const std::string& path)
 		std::optional<std::vector<cluster::Founding>> foundings;
 		if (sharded) {
 			auto read = records->read_index(index);
-			if (read.outcome == cluster::RecordRead::Outcome::absent) {
+			if (read.outcome == cluster::RecordRead::Outcome::absent || read.outcome == cluster::RecordRead::Outcome::deleted) {
 				throw engine::Error(engine::errc::not_available, "The root holds no record of index " + repr(index) + ", which its shard " + repr(path) + " needs: it is not created");
 			}
 			if (read.outcome == cluster::RecordRead::Outcome::present) {
@@ -1941,7 +1941,8 @@ DatabasePool::register_indexes()
 			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
 		}
 		if (!records->record_index(index)) {
-			all = false;
+			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.
+			all = all && records->read_index(index).outcome == cluster::RecordRead::Outcome::deleted;
 			continue;
 		}
 		L_INFO("Index {} registered with the root", repr(index));
