@@ -12039,6 +12039,21 @@
       "id": "msg-1017",
       "notice": "skill landed 9f88d0cbc248f104e92e79b6b6a527bb49550fd8",
       "text": "campaign skill: 7 commits landed on agent-campaign's main, not installed here yet: agent-campaign:6089842 Start a slot job only when no running job holds its slot; agent-campaign:1897340 Fail the replayed wait by assertion, not by a timeout error; agent-campaign:9ad97ee Merge branch 'main' into quest/campaign-v3/slot-deadlock; agent-campaign:df8a718 Keep slot_lock's (slot, beat) call shape; cancel and limit are optional; agent-campaign:5693cb6 Give the plan's slot test four light slots on any host; agent-campaign:fd7265f Close review F1, F3, F4: the worker's claim test, a true --sync note, host.md; agent-campaign:9f88d0c Merge main into quest/campaign-v3/slot-deadlock"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:59:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:59:45",
+      "by": "campaign",
+      "closed": "waiting for the contributor's report and round 8's batch (gate, refound, TSan, mutants) before launching reviews",
+      "id": "msg-1018",
+      "settles": {
+        "todo": "0bc8d26e"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-parallel-ingest (its journal says ready for review (round 8 at strata:705d774a: covered-seal serial model, install metadata); then launch its correctness and design and durability review; new): `campaign set strata-parallel-ingest status=review`"
     }
   ],
   "pins": [
