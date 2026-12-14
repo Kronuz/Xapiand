@@ -33059,7 +33059,132 @@
       "updated": "2026-11-08T15:40:38"
     },
     "msgpack-zone-decode": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-14T14:15:10",
+          "base": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
+          "blobs": {
+            "CHANGELOG.md": "100644:9a798fa3a1f09b800924784257ae83efc1255f82",
+            "CMakeLists.txt": "100644:020ea1d7d76c1485849976f279d8bc6fb0c9ad39",
+            "README.md": "100644:ef7c94adfa0b919d02e55501b07b160f5024d44b",
+            "docs/mechanisms/zone-decode.md": "100644:b6b721b52ab4f02f43cfe5c49b65f88f9c6a8c4b",
+            "docs/perf/zone-decode.md": "100644:fd3af0c1c2a860818ec496681b7c7aadc87f5ca5",
+            "fuzz/corpus/json/deep": "100644:1142f680970109e466eb019f2b11e87b721102e9",
+            "fuzz/corpus/json/logs": "100644:d24b358996c172426896fa4d6c7d5343be85e63e",
+            "fuzz/corpus/json/numbers": "100644:59ed20e35710cc28accd525947c399d42aaf21a5",
+            "fuzz/corpus/json/relaxed": "100644:af0516edefe5c977f7c163c2a77042036f7d6cdf",
+            "fuzz/json_fuzz.cc": "100644:0e83288d21b67e47ffc3df8214fe3439beb6f153",
+            "msgpack_arithmetic.h": "100644:bfb81f240fe4aace6d057149c01850ef9781b050",
+            "msgpack_class.h": "100644:3ee440321380603b2b29aec24e94a301192c97f5",
+            "msgpack_convert.h": "100644:535352f44d2255f3bdd6e52eeef2022dc2f6b595",
+            "msgpack_ctor.h": "100644:2491ce643ac4b5f56a012f87af1a016b6827ddcc",
+            "msgpack_hash.h": "100644:d405b3594f8a6426aa6b17305f31ece3a091b446",
+            "msgpack_init.h": "100644:f3094a525208ac98c309a253d1e23b83338fae94",
+            "msgpack_modify.h": "100644:41578721715a20363603f78abbfeceb5a7ca4fec",
+            "msgpack_serialize.h": "100644:b56b2704ea5128960cd3fe5c46ac6809313664dd",
+            "test/alloc_test.cc": "100644:393158e6e85e6f7b49a22e53d9529a9604e80401",
+            "test/frozen_dom.h": "100644:bb0bebac41700fa41f2b55c7395622ce23efe85a",
+            "test/zone_alloc_test.cc": "100644:5b5b1bdb61a35076d0996484f3a9bdc04eebff8d",
+            "test/zone_decode_ab.sh": "100755:a4a1e6898a4772d3674ef298483d43fde65ac277",
+            "test/zone_decode_corpus.cc": "100644:ff8b406f1e2cc4fe25296b7614592c780700505f",
+            "test/zone_decode_test.cc": "100644:7e3e10554b7a5be0c9fc4f451a6a6b67de1f741f",
+            "test/zone_mutants.py": "100755:5d192c27f293a5538d0339f5b8adfd7a994fe38b",
+            "test/zone_threads_test.cc": "100644:4275e2bca2fd86be3b2e964ab73eb9f2ca291e2b",
+            "xchange/rapidjson.hpp": "100644:1b241ab86193978092923cec65715ba9de4f8095"
+          },
+          "by": "review",
+          "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "criteria": "aa1c4fdd1b032b20",
+          "diffs": {
+            "": "268e3e1e47021fe3",
+            "CHANGELOG.md": "c264210328e8512b",
+            "CMakeLists.txt": "2724ac5e7448c7b3",
+            "README.md": "ad8842fa4f139fc0",
+            "docs/mechanisms/zone-decode.md": "866d4eb028cbc170",
+            "docs/perf/zone-decode.md": "490d47c6b94fff62",
+            "fuzz/corpus/json/deep": "52f53bd6b3ae846f",
+            "fuzz/corpus/json/numbers": "16db5167862b26c9",
+            "fuzz/json_fuzz.cc": "0bedc65b165e9492",
+            "msgpack_arithmetic.h": "e5d2e84e14946957",
+            "msgpack_class.h": "9627e9faa467158d",
+            "msgpack_convert.h": "7e803fd2260bb9bc",
+            "msgpack_ctor.h": "63ecabf3bf72d56e",
+            "msgpack_hash.h": "a3caa808f140a21e",
+            "msgpack_init.h": "469a7ae00d29f0c6",
+            "msgpack_modify.h": "203290a019ca2f6e",
+            "msgpack_serialize.h": "a8a75bf539b03189",
+            "test/alloc_test.cc": "16a2b788b53bd55d",
+            "test/frozen_dom.h": "dbab48960c2374dd",
+            "test/zone_alloc_test.cc": "61fe3d14635c6f9c",
+            "test/zone_decode_ab.sh": "f1b505aa47b9d647",
+            "test/zone_decode_corpus.cc": "d724d8d82672c0ea",
+            "test/zone_decode_test.cc": "a3d2eee314b4b781",
+            "test/zone_mutants.py": "3fda36b8ddbb9886",
+            "test/zone_threads_test.cc": "23a781cb94318e78",
+            "xchange/rapidjson.hpp": "00640ecb01fa03b3"
+          },
+          "findings": {
+            "F7": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ \"-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined\" >/dev/null && cmake --build build-asan -j4 && ctest --test-dir build-asan -j4 --output-on-failure'",
+                  "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "*.h",
+                    "*.cc",
+                    "*.hpp",
+                    "msgpack/**",
+                    "xchange/**",
+                    "test/**",
+                    "fuzz/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "261214-122917-661037",
+                  "level": "light",
+                  "seconds": 215.0,
+                  "state": "done",
+                  "what": "A3: ASan+UBSan ctest at round 3 at 38e58a0508b6"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F8": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ \"-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined\" >/dev/null && cmake --build build-asan -j4 && ctest --test-dir build-asan -j4 --output-on-failure'",
+                  "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "*.h",
+                    "*.cc",
+                    "*.hpp",
+                    "msgpack/**",
+                    "xchange/**",
+                    "test/**",
+                    "fuzz/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "261214-122917-661037",
+                  "level": "light",
+                  "seconds": 215.0,
+                  "state": "done",
+                  "what": "A3: ASan+UBSan ctest at round 3 at 38e58a0508b6"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "27f2a698905a23e6bad7289603218a54cb297a3c",
+          "reviewed": "932fcd08f4bb23073620a1eb03e1f8b4a22d8dde",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
       "branch": "quest/xapiand/msgpack-zone-decode",
@@ -33092,7 +33217,9 @@
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -33100,7 +33227,7 @@
       "risk": "normal",
       "status": "review",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-14T00:55:27",
+      "updated": "2026-12-14T14:15:10",
       "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
     },
     "multicast-seeds": {
