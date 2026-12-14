@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review: round 5 (strata:7f44a505)
+State: waiting on jobs 261214-024031-418d3d (targeted, A2), 261214-024042-8d38cc (TSan, A4), the 12 mutant jobs below (A4), 261214-024137-6d158c (build-test gate); round 5 at strata:7f44a505
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,27 +22,44 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
-1. Job 261214-005404-8ec652 (round 4 at strata:6df6acc9: the six targets that instantiate the
-   changed headers, -k 0; their tests, group_refound_builds_rule-table, and ingest_identity and
-   digest_streams vs strata:4fdfaa23): fix what it shows. Round 3 (261209-071237-15b358,
-   strata:d6fb6b4f) compiled every changed header; its one error was the test's `access` alias
-   colliding with POSIX access(), renamed at strata:6df6acc9. After green: then the full
-   ctest (round 2's full build, 261209-064202-5db0c2, ran 25 of 265 steps in 8 minutes on the busy
-   host and was cancelled for the targeted one). Round 1 (261209-061235-0b681a, strata:997a682a) failed to compile: const lane pin,
-   apply_pending's freeze number in index_merge.hh; fixed at strata:6650e43a with the two tests
-   that reached install_flushed. Never commit strata code while a job is queued uncited.
-2. Once green: one `--fails-without` job per mutant (rule1-off, deferred-dropped,
-   deferred-at-freeze, rule2-off, freeze-always, stall-at-L, stall-off, retry-new-id,
-   failure-ignored); prospect_integration.sh vs main (the inverting path).
-3. Written, unrun: `threaded` (real workers, reads of frozen buffers while they build; run it
-   under TSan: a `-fsanitize=thread` build of parallel_ingest_test) and `xapiand_binding` (counting
-   block_guard, merges holding the workers, guard 0). Still to write: the mutant "JC waits through
-   WorkGroup::wait" (call `build_group_->wait()` in `drain_builds`); the
-   rule 3 mutant (install on completion); group-level tests: refound_mutants.py and
-   group_refound_test's cases on the new path; build installs as their own chore items (today
-   they install at the next flush point or checkpoint).
-4. prospect: its tuple buffer's flush must be safe beside reads of the frozen buffer
-   (`drain_for_flush` is called at the freeze when the inverter has it); TSan in prospect.
+1. Round 5 at strata:7f44a505 (round 4, 261214-005404-8ec652 at strata:6df6acc9, hit its deadline:
+   group_refound, group_refound_builds_rule-table, digest_streams, ingest_identity passed;
+   parallel_ingest, write_buffer failed; flush_memory hung). Fixed:
+   - flush_memory hang: `lifetime_rule_in_the_flush` probes `clear_buffer()` from inside the
+     build; `clear_buffer()` called `drop_builds()` first, which waits on the running build, its
+     own. Class (a call from inside a build that waits for builds or changes what they read):
+     `close()`, `clear_buffer()`, `flush()` (refresh, commit), `rotate()`, `drain_builds()`,
+     `install_built()`: each refuses on a thread `build_mark` marks (the build's and its runs').
+     Same class, writer side: `close()` refused a worker's pinned buffer at its top; it now waits
+     (`end_merges`). Tests: flush_memory `lifetime_rule_in_the_flush` (hangs without),
+     `close_awaits_a_worker_build` (new); mutants build-self-wait, close-refuses-workers.
+   - memory_bound: not rule 4. T was taken as 600 payload bytes; the lane charges an opened chunk
+     whole (4 KiB past the first, = L at this share): peak 11984 = 2L + 3792. The test checks
+     rule 4 itself (every accepted apply starts below 2L), T measured per apply, T at most one
+     chunk + 2 KiB, peak < 2L + T. Design rule 4 now defines T in accounted bytes. The bound
+     stands.
+   - write_buffer WB-16 (lines 380/385/414): expected the install's key scan, which rule 1
+     replaces: pending 2 / 3 after the apply, renamed at install (dead 0), applied at the next
+     freeze (dead 2 / 3 after refresh).
+   - rotate() vs refresh(): stated in the design ("The group's driver") and mechanism note.
+2. Jobs at strata:7f44a505: 261214-024031-418d3d targeted (six targets, ctest --timeout 120, identity
+   vs strata:4fdfaa23); 261214-024042-8d38cc TSan (parallel_ingest_test incl. `threaded`,
+   flush_memory_test); --fails-without, A4: rule1-off 261214-024054-ca1dfd, deferred-dropped
+   261214-024057-4be6df, deferred-at-freeze 261214-024100-f1a206, rule2-off 261214-024102-2a4254,
+   freeze-always 261214-024105-81cc5d, stall-at-L 261214-024108-ce2717, stall-off
+   261214-024111-797d5c, retry-new-id 261214-024114-c8dd49, failure-ignored 261214-024117-38a057,
+   reservation-kept 261214-024120-2ae435, build-self-wait 261214-024123-4e2240,
+   close-refuses-workers 261214-024126-5b08e1; build-test gate 261214-024137-6d158c.
+3. After green: refound_mutants.py under STRATA_GROUP_BUILDS=1 for the mutants the six
+   builds cases kill (rule-table: one-device-unbarriered, one-device-flushed, full-flushed;
+   held-cut: held-moves-head; checkpoint-cut 16: two-devices-unflushed; release-cut:
+   release-moves-head, install-unflushed, activation-unflushed, activation-unordered);
+   prospect_integration.sh vs main (the inverting path).
+4. Still to write: the mutant "JC waits through WorkGroup::wait" (`build_group_->wait()` in
+   `drain_builds`); the rule 3 mutant (install on completion); build installs as their own chore
+   items (today at the next flush point or checkpoint); A3's crash cases.
+5. prospect: its tuple buffer's flush must be safe beside reads of the frozen buffer
+   (`drain_for_flush` at the freeze); TSan in prospect.
 
 ## Blocked on
 
@@ -53,9 +70,9 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | pending: job 261214-005404-8ec652 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:6df6acc9 |
+| A2 | pending: job 261214-024031-418d3d (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) and gate 261214-024137-6d158c at strata:7f44a505 |
 | A3 | not started (phase 3) |
-| A4 | not started (phase 2) |
+| A4 | pending at strata:7f44a505: TSan 261214-024042-8d38cc; 12 --fails-without mutant jobs (Next 2) |
 | A5 | not started (phase 4) |
 
 No jobs run. The JC split comes from the indexing profile's existing `sample` outputs
@@ -106,8 +123,13 @@ Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 - The group tests take the new path under STRATA_GROUP_BUILDS=1 (strata:d6fb6b4f): a held-builds
   executor (writer claims every build) and a 2 KiB buffer share; ctest runs rule-table, held-cut,
   checkpoint-cut, close-cut, running-cut and release-cut that way.
-- Observed, not changed: `rotate()` no longer publishes or runs `maybe_merge()` as `refresh()` did
-  at each flush_owed; merges publish and start at checkpoints (rule 7). For the correctness review.
+- `rotate()` publishes no view and schedules no merge, unlike the `refresh()` it replaces (round 5,
+  design "The group's driver"): a publish there is no cut (rule 7), a merge publish could fall
+  between a seal and its complete (rule 6); merges start at each checkpoint's `commit()`, at most
+  one checkpoint interval later, unseen by searchers until then. For the correctness review.
+- Calls from inside a build refuse (`build_mark`, a thread-local keyed by the index's build
+  signal, which moves with the index) rather than detect self-waits at each wait.
+- memory_bound's T is measured, not assumed: the design's T is the transaction's accounted bytes.
 
 - Builds get their own executor group per index, flush class, `per_group` wide (one under
   Xapiand), not the merges' group: by arithmetic the shared lane would cap at 61k / 24k, below JC.
