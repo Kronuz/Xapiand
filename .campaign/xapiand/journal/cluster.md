@@ -5,6 +5,25 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
 
+2026-12-14 (80, contributor 80: round 79's failures).
+- Round 79's chain at Xapiand:901fa9ad4 (code 75bcbb52c), cited before the head moves: passed build 9a0153,
+  multishard 11baea, schema rows ea0608, crash loop 624116, fan-out cfc2c3, rpc 391f3b, node/root 5a2ccf, m9 89f9e4,
+  ready_term 1f9115, commit row eac68f, TSan rpc 742da7, restarted + paused cebffd, cluster gate 211999, no-walk
+  72aee6, fails-without leaves-unstopped 6cb700 (failed at its mutant, as required); failed routing 94bc2d, placement
+  795229, S7 4c45a8 (async_check only: every ctest in them passed), restore_stream 61440f, TSan route 1d23ee
+  (never ran); still queued: parity 4cc398, every cluster test 5e119c, admission c0f123, group host 6724f1;
+  cancelled: restore_stream fails-without 3da033 (all 261214-07xxxx-).
+- async_check (94bc2d, 795229, 4c45a8, CI): round 79's `closed_one()` was a third `shared_lock hold(swap,
+  std::try_to_lock)`. Fix: one helper, `Impl::running_node(bool& closed)`, holds the try-lock once; `serving()` and
+  `tombstones()` read it. The row's two hits stand (place_index, running_node); no new row. Local strict --owed run:
+  unclassified 0, exit 0.
+- restore_stream 61440f: not the fix. The job ran in slot xapiand-cluster with no build step, while the build
+  9a0153 ran in slot xapiand-cluster-r72: that slot's build-ninja (search_views.cc.o of Dec 9 00:12) predates
+  round 79, so the test ran without its fix (and its more_like_this "pass" is the old binary's). Its rerun builds in
+  its own job.
+- TSan route 1d23ee: its build step only built `build-cluster-tsan-a5`, a directory no job in that slot had
+  configured. Its rerun configures its own directory (`build-cluster-tsan-route`) first.
+
 2026-12-14 (79, contributor 79: routing's "it stops", CI's red rows).
 - Round 78's chain at Xapiand:03a06a5d8 (code 6c0818c78), cited before the head moved: passed build 2b9a02,
   multishard 61ca46, schema rows fb08d1, fan-out 63f8c4, rpc 0d8cd1, m9 5af132, commit row 92b2a2, cluster gate
