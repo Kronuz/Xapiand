@@ -225,4 +225,10 @@ three nodes down: 503 within 10 s, and every document reads back once they retur
 204 and 404 within 10 s, the index gone everywhere) and `writers` (a DELETE while every node writes: 204 within
 10 s, no pre-delete document returns, every write acked after the 204 reads back everywhere). Mutants:
 `drop-before-commit` (C runs its own leave before the tombstone commits) fails `refused`; `gate-across-ask` (C
-holds its remove gate across the nudges) fails `writers` and `twice`.
+holds its remove gate across the nudges) fails `writers` and `twice`. Every step's key: `cluster_parity` delete `removed` (a holder
+killed, the DELETE answers 204, `node remove` retires it, and a create and a write of the path land within 15 s);
+test_index_delete_node `test_a_stale_leave_keeps_a_recreated_index` (two leaves at the last holder paused at their
+acks; the first erases, a write re-creates the index, the second's ack conflicts and the new record and document
+stay); test_index_delete `test_a_keyed_drop_leaves_another_group` and `test_a_leave_intent_keeps_its_groups`.
+Mutants: `no-ack-on-remove` (the retire strips no tombstone) fails `removed`; `by-path` (the last leave erases by
+path, and a drop takes any group at the key) fails the stale leave and the keyed drop.

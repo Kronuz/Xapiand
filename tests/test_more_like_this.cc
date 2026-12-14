@@ -44,6 +44,7 @@
 #include "database/handler.h"
 #include "database/utils.h"
 #include "endpoint.h"
+#include "engine/error.h"
 #include "engine/sync.h"
 #include "manager.h"
 #include "more_like_this.h"
@@ -85,7 +86,12 @@ public:
 		thread_ = std::thread([this] {
 			try {
 				XapiandManager::manager()->run();
-			} catch (const SystemExit&) { }
+			} catch (const SystemExit&) {
+			} catch (const engine::Error& e) {
+				std::fprintf(stderr, "FAIL: the node's run threw engine::Error %s: %s\n", engine::to_string(e.kind), e.reason().c_str());
+			} catch (const std::exception& e) {
+				std::fprintf(stderr, "FAIL: the node's run threw %s\n", e.what());
+			}
 			exited_ = true;
 		});
 		const auto end = std::chrono::steady_clock::now() + 30s;
@@ -516,17 +522,36 @@ static void test_similar_unknown_field(RunningNode& node) {
 	CHECK_TRUE((sorted(ids_of(handler, nullptr, {"t:xylophone"}, &known)) == std::vector<std::string>{"d4", "d5"}));
 }
 
+namespace {
+
+// Runs one case: an error escaping it is a failure that names the case and the error.
+void guarded(const char* name, void (*fn)(RunningNode&), RunningNode& node) {
+	std::fprintf(stderr, "case %s\n", name);
+	try {
+		fn(node);
+	} catch (const engine::Error& e) {
+		++testh::failures;
+		std::fprintf(stderr, "FAIL: %s threw engine::Error %s: %s\n", name, engine::to_string(e.kind), e.reason().c_str());
+	} catch (const std::exception& e) {
+		++testh::failures;
+		std::fprintf(stderr, "FAIL: %s threw %s\n", name, e.what());
+	}
+}
+
+}  // namespace
+
 int main() {
 	{
 		RunningNode node;
-		test_terms_equal_indexing(node);
-		test_statistics_across_documents(node);
-		test_document_cap(node);
-		test_info_terms(node);
-		test_more_like_this_dsl(node);
-		test_nearest_and_fuzzy(node);
-		test_liked_terms_cap(node);
-		test_similar_unknown_field(node);
+		guarded("test_terms_equal_indexing", test_terms_equal_indexing, node);
+		guarded("test_statistics_across_documents", test_statistics_across_documents, node);
+		guarded("test_document_cap", test_document_cap, node);
+		guarded("test_info_terms", test_info_terms, node);
+		guarded("test_more_like_this_dsl", test_more_like_this_dsl, node);
+		guarded("test_nearest_and_fuzzy", test_nearest_and_fuzzy, node);
+		guarded("test_liked_terms_cap", test_liked_terms_cap, node);
+		guarded("test_similar_unknown_field", test_similar_unknown_field, node);
+		std::fprintf(stderr, "case (the node's stop)\n");
 	}
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
