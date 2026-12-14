@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review (round 8 at strata:705d774a: covered-seal serial model, install metadata)
+State: waiting on jobs 261214-145746-f893a3 (targeted) and round 8's batch at strata:705d774a (Next -5)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -49,6 +49,22 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      (file, byte, manifest generation and fields); strata:b6d40b4d stops a run at its first
      difference, since the CHECK cap (30) ended the test inside identity and the cases after it
      (post_seal_writes, build_enospc, seal_enospc, threaded, xapiand_binding...) never ran in 6304e6.
+   - Round 8 batch at strata:705d774a (one call): targeted 261214-145746-f893a3 (A2, slot
+     xapiand-spi3); gate build-test 261214-145829-6d0a7a; refound halves under
+     STRATA_GROUP_BUILDS=1 261214-145802-a57c29 (1-17), 261214-145805-802bf4 (18-33) (A3,
+     reclaim-unordered and queue-unordered expected to survive: see the hunt row below);
+     prospect 261214-145809-956464 (A3); TSan 261214-145815-97cf5f (A4); 29 mutants
+     --fails-without --after f893a3, A2: sealed-bits-live 342ac9, sealed-dead-live fc5aa3,
+     sealed-meta-live 7447ea, meta-since-dropped-early bbd6e6, deletes-untagged 31a596,
+     sealed-fields-live 68e4a6, sealed-scalars-live 972078, deleted-since-cleared cdb287,
+     meta-since-cleared eb3a8e, applied-since-reset 58c2c3, stale-seal-written 2ec4ce,
+     install-seal-late 646b1a, install-meta-unlisted 8da41a; A4: rule1-off 9036fb,
+     deferred-dropped 8870b0, deferred-at-freeze 33f044, rule2-off ba2721, freeze-always f75e06,
+     stall-at-L 17fefe, stall-off ec3382, retry-new-id b0b864, leftover-kept 792127,
+     notifier-kept e6af4b, failure-ignored 187bbc, reservation-kept 42bb17, build-self-wait
+     6ab403, close-refuses-workers 9c4f60, jc-waits-group 4033f4, install-on-completion 76f2bc
+     (all ids 261214-1458xx/1459xx/1500xx as listed by `campaign job list --quest`).
+     Next: read f893a3. If identity still differs, its explain lines name the file and field.
    - Refound hunt row (Detent msg-1012): the manifest edit's sync is File::sync_data, which
      faultlab models as an ordering point on macOS plain (F_BARRIERFSYNC) and as persisting
      everywhere else, so no cut keeps a removal and loses the edit that dropped it: both mutants
@@ -206,9 +222,9 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | probe 261214-143854-645c54 at strata:a80fab51 (where identity differs); refound probe 261214-144903-f827fa at strata:208bb6d3. phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
-| A3 | pending at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
-| A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
+| A2 | round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound probe 261214-144903-f827fa at strata:208bb6d3. phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A3 | round 8 at strata:705d774a: gate 261214-145829-6d0a7a; refound halves 261214-145802-a57c29, 261214-145805-802bf4; prospect 261214-145809-956464. Earlier, at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
+| A4 | round 8 at strata:705d774a: TSan 261214-145815-97cf5f; 16 mutants (Next -5). Earlier, at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
 
 No jobs run. The JC split comes from the indexing profile's existing `sample` outputs
