@@ -15,7 +15,7 @@ Code is cited at these commits, each checked for this design:
 - journal main `c0e0e75`, the turn log unchanged at the cluster branch's pin `a2f10bfd`.
 - consensus `f6bc2785` (the cluster branch's and strata main's pin), and `6a6f679`
   (consensus-peers-spki, in review; msg-984).
-- Detent `docs/design/release-candidate.md` D5 and D9 on `quest/detent/rc5-release-candidate`.
+- Detent `docs/design/release-candidate.md` D5 and D9 on `quest/detent/rc5-release-candidate`, and its quest files `consensus-compat.md` and `journal-compat.md`.
 
 ## Decisions
 
@@ -43,12 +43,34 @@ The magic and the version are separate fields even where today's bytes join them
 change no byte: `RFTW0002` is family `RFTW`, version 2; `DTHL0003` is `DTHL`, version 3;
 `STGBND\0\2` is `STGBND`, version 2. strata's segments already work this way
 (`include/strata/core/format.hh:72-79`, `:266-276`, `:410-420`), and so does its manifest log,
-which already reads two versions (`manifest_log.hh:370-373`, `:794`). This design extends that
+which already reads two versions (`manifest_log.hh:371-374`, `:793`). This design extends that
 shape to every other format.
 
-Kinds are additive: section kinds, structure bits, codecs, locator types and command kinds take
-new numbers and never renumber (format.hh:117, :149-155 already state it for strata). A reader
-refuses a kind it lacks as unsupported (format.hh:418-419 does).
+**The envelope is frozen for the major.** For each format, these are fixed: the family, the
+version, the check that covers them, and everything a reader uses to find them. That includes
+offsets, sector and block geometry, and any field a reader matches before it reads the version. A
+later version may change anything after the envelope, never the envelope itself. Otherwise a 1.0
+reader would see a newer version as damage or a gap. The envelopes:
+
+| Format | Envelope frozen for the major |
+|---|---|
+| strata segment | bytes 0-15: magic, version, CRC-32C of bytes 0-11 (format.hh:80, already frozen) |
+| journal framing: the turn log `RFTW`, strata's manifest log `STRLOG`, every framed stream | 512-byte sectors with 504 data bytes and the trailer (the segment's low 32 bits, then a CRC-32C over the data, the 64-bit segment and the sector index); the block size a stream opens with; the block header's first 36 bytes: magic (8), identity (16), segment (8), block (4) (`turn_log_format.h:112-118`; `framing.h:44`, `:224`) |
+| Journal (manifest, data file, batch, artifact) and Host (layout, group table) | the 8-byte magic at offset 0 of each file, and the batch header's 4-byte magic, each with the check the format runs on its header (`journal.h:505-509`, `artifact.h:83-85`, `host_table.h:86`) |
+| node hello | all 180 bytes (F6) |
+| strata group, placement and Xapiand records | the magic and version bytes at offset 0 (Records) |
+| Data record | byte 0. The stored field sits under the segment's CRCs, which stand for the record's own check, so a flipped header byte reads as unsupported, not corrupt |
+
+format-freeze A1 lists each format's envelope beside its window.
+
+Most kinds are additive: section kinds, structure bits, codecs, locator types, command kinds, write
+kinds, key families and record formats take new numbers and never renumber (format.hh:121 and
+:149-155 already state it for strata). A reader refuses a kind it lacks as unsupported
+(format.hh:418-419 does).
+
+Some enumerations are closed within a version instead: the framing's fragment types and reserved
+bytes, and the hello's flag bits. A new value of one of these means a new version. So under a known
+version, an unknown value is corrupt, not unsupported.
 
 *Alternatives.* One N − 1 window, strata's `docs/PLAN.md:22-25` ("readers keep the previous
 version for one major release, and merges rewrite old segments forward"), loses: merges never
@@ -62,12 +84,32 @@ indexes from the previous major and refuses older ones. Neither ever reads unkno
 
 A format change from F to F' spans two releases:
 
-1. Release K reads F and F' and writes F.
+1. Release K reads F and F' and writes F. "Reads F'" includes encoding F', which K uses only to
+   continue or modify bytes that are already F' (W1, W2).
 2. Release K+1 writes F' and still reads F.
 
 One-release rollback follows: K reads what K+1 wrote. A rollback past the window refuses as D1's
 unsupported, with the bytes unchanged. A change to how recovery *interprets* existing bytes
 counts as a format change too, as journal-append-one-barrier does (it stops naming batches).
+
+Three rules say what a writer does with bytes another release wrote:
+
+- **W1. Streams.** A stream declares its version at its head: a manifest log's snapshot
+  (`decode_edit` decodes every edit under it, manifest_log.hh:840), or a Journal's frontier and
+  checkpoint (the replica list decodes its tail under the frontier's identity, replica_list.cc:355-367).
+  A writer appends only records of the declared version.
+  - If the declared version is older than the writer's write version, the writer first rolls the
+    stream over (a new snapshot or checkpoint) at its own version. strata's `pre_term_version`
+    rollover already does this (manifest_log.hh:371-374), and W1 makes it the rule.
+  - If the declared version is newer, which happens after a rollback, the writer continues at the
+    declared version with its F' encoder. It never rolls a newer stream back to an older version.
+- **W2. Records.** A writer that modifies an existing record keeps the version it read and carries
+  every field it decoded. If the change cannot be expressed at that version, it refuses by name. It
+  never writes the record back at a lower version. This covers every decode, modify and encode: the
+  cluster record (tokens.cc:74-75 always encodes `record_version`), admission records, namespace
+  attributes (F9's table) and Data records.
+- **W3. New bytes.** A new record, stream or segment is written at the writer's write version,
+  capped by D3's level when it is replicated.
 
 This is Detent's D5 table as written, applied to every Xapiand surface. One clarification
 for a host without a storage stamp: Detent's alternative for pinned libraries ("or bumps
@@ -101,26 +143,49 @@ format. At 1.0 it has one row.
 - Each node's `max_level` and `write_level` are fields of its admission record, the node record's
   attributes (`src/cluster/membership_admission.h:46-58`). That record gains a format byte (F10).
 
-**Admission refuses.** Every process start is admitted by a root-leader command
-(`membership_admission.h:72-76`; consensus `docs/mechanisms/hello.md`, "The boot check"). The
-booting build presents its two levels:
+**Every path that opens a group checks the level.** A build whose `max_level` is below the level
+exits before it opens any group, the root's included, with one message:
 
-- If `max_level < active`, the leader refuses with a reason the node reports before opening any
-  group: `cluster level error: the cluster is at level A; this build reads levels up to M; run a
-  release that reads level A (nothing was changed)`.
-- Otherwise the leader records both levels in the admission record.
+`cluster level error: the cluster is at level A; this build reads levels up to M; run a release
+that reads level A (nothing was changed)`
 
-A joiner is checked the same way. Under D2, rollback by one release always passes this check,
-because K's `max_level` is at least K+1's `write_level`.
+The paths:
+
+1. **The local check, first.** Each node keeps `seen_level`, the highest level it has applied or
+   heard. It is a node-state file: one versioned integer, synced, raised and never lowered. It is
+   also the level in the node's own copy of the directory when it is a root voter. At start, before
+   any group opens, a `max_level` below `seen_level` exits with the message. This covers a rollback
+   that never reaches a leader.
+2. **Admission by the root leader**, the three steps (`membership_admission.h:72-76`), and a join.
+   The booting build presents its two levels. The leader refuses a `max_level` below the active
+   level with the same message. Otherwise it records both levels in the admission record.
+3. **The cold check.** With no root leader, root voters admit each other against their own copies
+   and then open the root group (`membership_admission.h:78-81`, `cold_check`; cluster-membership.md
+   on the cluster branch, :165-172). `cold_check` gains the presented `max_level` and a `refused`
+   answer for a voter whose `max_level` is below its copy's level. A voter that is refused exits with
+   the message, and never opens the root group or stands for election.
+4. **Root salvage** (M9) never lowers the level. The rebuilt cluster record takes the highest level
+   among the copies it reads and the salvaging node's `seen_level`. Every surviving node also keeps
+   refusing by its own `seen_level` (path 1).
+
+There is one residue. If the salvage loses a raise, and the only nodes that saw it are gone, a node
+below the lost level can be admitted. It then meets the newer bytes as F8's fence, visible and not
+divergent. This is the same loss of knowledge a salvage already accepts for refreshes and joins
+(cluster-membership.md :165-167).
+
+Under D2, rollback by one release always passes these checks, because K's `max_level` is at least
+K+1's `write_level`.
 
 **Raises are automatic and monotonic.** The root leader raises the active level to the minimum
 `write_level` over every node record that is not retired, whenever that minimum is above the
 active level. It writes the directory record with the expected version it read.
 
 Every node change rewrites the directory record (strata `docs/mechanisms/placement-root.md:76`;
-`include/strata/placement/root.hh:291`, `:306` set `directory_version` from it). So the raise
-conflicts with any join, admission or node update committed after its read, and the leader
-re-reads. The invariant "every non-retired member's `max_level` ≥ active" therefore holds at every
+`include/strata/placement/root.hh:253-258` `touch_directory`, `:291`, `:306`; Xapiand's
+`update_node`, `membership_root.cc:148-149`, `:201-202`, `:778`). So the raise conflicts with any
+join, admission, retirement or node update committed after its read, and the leader re-reads.
+compat-xapiand tests this premise: a unit test asserts that every command writing an `N` key also
+writes `D`. The invariant "every non-retired member's `max_level` ≥ active" therefore holds at every
 committed version of `D`. The level is never lowered. A node that is down still counts by its
 record, so the level waits for it, or for its removal.
 
@@ -137,7 +202,7 @@ A library change that writes a new replicated version brings that knob with it. 
 level's storage, admission and raise.
 
 **Readers keep refusing.** The level makes D1's refusal unreachable in a correct cluster. The
-refusal makes a bug visible instead of divergent (D5).
+refusal makes a bug visible instead of divergent (F8).
 
 *Alternatives.*
 
@@ -146,6 +211,13 @@ refusal makes a bug visible instead of divergent (D5).
 - A level owned by strata's root (a field of `D` or `S`) lost: the level gates Xapiand's own
   formats too, and admission is Xapiand's (M1). strata, as a library, takes write versions from
   its host, as journal and consensus do from Detent.
+- A feature level inside consensus, per group, lost. That is Detent's consensus-compat A2:
+  "the group records a durable feature level", and a member below it refuses. Xapiand would then
+  hold one level per group beside its cluster level, two mechanisms for one question, and the
+  per-group level could disagree with the cluster's.
+  - **One mechanism:** the host owns the level. That is Xapiand's cluster record here, and Detent's
+    own authority-group state for Detent.
+  - consensus carries no level, only a write-version knob for the entries it authors (R2).
 - Advertising the level in `keepalive` (the audit's F7 sketch) lost: the admission record is
   durable and is already read where the decision is made.
 - Skipping the level and relying on the one-release skew rule lost: the skew rule alone lets a
@@ -156,13 +228,18 @@ refusal makes a bug visible instead of divergent (D5).
 The wire needs no level, because each connection negotiates:
 
 - The node hello carries `wire_min..wire_max` and `rpc_min..rpc_max`, and a disjoint wire range is
-  refused (consensus `node_hello.h:27-28`, `:143-150`).
+  refused (consensus `node_hello.h:27-28`, `:146-150`).
 - The RPC lane runs at `min(max_a, max_b)` (`:154-157`).
 - Xapiand's service carries a version per call, and a server outside its range answers
   `version_refused` with its range (`src/cluster/rpc.h:61-66`, `:76` on the cluster branch).
 
 The rule for every wire message after 1.0: a change raises the range's `max`, and the build keeps
 encoding and decoding every version down to 1.0's for the major.
+
+So `wire_min`, `rpc_min` and `Versions::min` stay at release 1's for the whole major. Detent's D5
+relaxes this for a voter peer protocol whose voters restart together ("a mixed group refuses at
+the hello"). Xapiand restarts nodes one at a time, so that relaxation does not apply to any library
+Xapiand pins.
 
 ## Findings: mechanism, files, test, when
 
@@ -172,21 +249,21 @@ work and needs no code at 1.0 beyond what the row says. The tests are defined un
 | F | Mechanism or constraint | Repository: files | Test | When |
 |---|---|---|---|---|
 | F1 | strata's formats get release numbers. `format::min_read_version`, the files family's version, and every other strata format's `min_read` are 1.0's numbers for the whole major (D1). Later changes add kinds or bits and keep every decoder back to 1.0 (D2), and a replicated one writes under D3. The rule replaces strata `docs/PLAN.md:22-25`'s N − 1 for the major. format-freeze's "pre-freeze with an upgrade path" option is allowed only for a path that reads in place. Xapiand pins the strata that has them. | strata: `include/strata/core/format.hh`, `include/strata/core/files.hh`, `include/strata/core/manifest_log.hh`, `docs/PLAN.md`, `tests/compat/**`. Xapiand: `CMakeLists.txt` pin | T1 (segment, manifest log), T3 | Before |
-| F2 | Turn log: `RFTW` is the family and `0002` the version (D1). A sector that passes its CRC (the CRC covers the segment number, so it is the current one), with a matching identity, the `RFTW` family and an unknown version, is unsupported before recovery writes anything, never a gap. A malformed header under a known version on a current sector is corrupt (R1 asks journal's owner to confirm, against `gap(true, ...)` at :467-469). Decoders are kept for the major. rocksdb-parity's tasks 3, 5 and 14 land later as versions 3 and up, under D2. The lead reconciles rocksdb-parity's landed record with the code (absent at `c0e0e75`). | journal (Detent's): `include/journal/turn_log_format.h:110`, `:448-453`, `:467-469`, its tests. Xapiand: pin | T2 (turn log), T4 | Before (R1) |
-| F3 | journal-append-one-barrier is in Xapiand's journal pin before the release (Detent D208 Q3b lands it before Detent's tag), so 1.0's turn log is already one-barrier and no rollback truncates. The pin bump runs with its found-put and crash-loop checks on a branch, and `format-freeze` follows it. | Xapiand: `CMakeLists.txt` (journal, consensus, strata pins) | the cluster suite at the bumped pin, T3 | Before |
-| F4 | Data record: header byte `0x11` is version 1. A header byte that is not `0x11`, or a locator type that is not one of the six (`src/database/data.cc:329-347`), is unsupported. Any other parse failure is a named corrupt error. Neither ever clears the locators (`data.cc:411-447` clears them today). The v1 decoder is kept for the major. A new version writes under D2 and D3, since the record is replicated inside stored fields. | Xapiand: `src/database/data.h:39-44`, `src/database/data.cc`, `tests/` | T1 (Data record), T2 (future header and future locator type answer the error through GET) | Before |
+| F2 | Turn log: `RFTW` is the family and `0002` the version (D1). A sector that passes its CRC (the CRC covers the segment number, so it is the current one), with a matching identity, the `RFTW` family and an unknown version, is unsupported before recovery writes anything, never a gap. Fragment types and reserved bytes are closed within a version (D1), so under a known version an unknown one on a current sector is corrupt, not a gap (`:467-469` reads it as a gap today). The envelope (D1's table) is frozen, so an `RFTW0003` block with its header laid out differently past the envelope still reaches the version check. Decoders are kept for the major. rocksdb-parity's tasks 3, 5 and 14 land later as versions 3 and up, under D2. The lead reconciles rocksdb-parity's landed record with the code (absent at `c0e0e75`). | journal (Detent's): `include/journal/turn_log_format.h:110`, `:448-453`, `:467-469`, its tests. Xapiand: pin | T2 (turn log, with the count moved past the envelope), T4 | Before (R1) |
+| F3 | journal-append-one-barrier is in Xapiand's journal pin before the release (Detent D208 Q3b lands it before Detent's tag). The truncation it guards is `Journal::recover`'s, not the turn log's: recover truncates the data file past the manifest's frontier (`journal.h:336-339`), and the replica list runs on that `Journal`. So 1.0's Journal is already one-barrier, and no rollback truncates. Later changes follow U1's rule in R1. The pin bump runs with its found-put and crash-loop checks on a branch, and `format-freeze` follows it. | Xapiand: `CMakeLists.txt` (journal, consensus, strata pins) | the cluster suite at the bumped pin, T3 | Before |
+| F4 | Data record: header byte `0x11` is version 1; the segment's CRCs stand for its own check (D1). A header byte that is not `0x11`, or a locator type that is not one of the six (`src/database/data.cc:329-347`), is unsupported. Any other parse failure is a named corrupt error. Neither ever clears the locators (`data.cc:411-447` clears them today). The v1 decoder is kept for the major. A new version writes under D2 and D3, since the record is replicated inside stored fields. | Xapiand: `src/database/data.h:39-44`, `src/database/data.cc`, `tests/` | T1 (Data record), T2 (future header and future locator type answer the error through GET) | Before |
 | F5 | The owner's: Q1 | Xapiand (if (1)): schema metadata, `src/stopper.cc` | T1 (marker) | Before, if (1) |
 | F6 | The hello: settled under "Settled from code". | consensus: `include/consensus/transport/node_hello.h`, `docs/mechanisms/hello.md`, tests (R2). strata: `docs/design/peer-transport.md` D6 note | T2 (hello), T4 | Before (R2) |
-| F7 | The cluster level (D3). | Xapiand: `src/cluster/levels.h` (new), `src/cluster/tokens.{h,cc}`, `src/cluster/membership_admission.{h,cc}`, `src/cluster/membership_root.cc`, `tests/` | T2 (admission refusal), T4 | Before |
+| F7 | The cluster level (D3). | Xapiand: `src/cluster/levels.h` (new), `src/cluster/tokens.{h,cc}`, `src/cluster/membership_admission.{h,cc}`, `src/cluster/membership_root.cc`, `tests/` | T2 (admission refusal; cold start), T3 (round trip), T4 | Before |
 | F8 | Unknown root or group commands fence: settled under "Settled from code". | strata: `include/strata/placement/records.hh`, `include/strata/placement/root.hh`. Xapiand: `src/database/command.cc` | T2 (root, shard) | Before |
-| F9 | Id routing is frozen: settled under "Settled from code". | Xapiand: `src/database/handler.{h,cc}`, `src/database/utils.cc`, `tests/` | T5 | Before (golden vectors); constraint (table) |
-| F10 | Every single-version decoder follows D1 and is kept for the major. The list is under "Records". | strata, Xapiand: listed there | T1 and T2 per record | Before |
+| F9 | Id routing is frozen: settled under "Settled from code". | Xapiand: `src/database/handler.{h,cc}`, `src/database/utils.cc`, `tests/` | T5 (with `numeric_id`'s edges) | Before (golden vectors); constraint (table) |
+| F10 | Every single-version decoder follows D1 and is kept for the major, and every writer follows W1-W3. The list is under "Records", the journal's formats included. | strata, journal, Xapiand: listed there | T1 and T2 per record; T3's round trip | Before |
 | F11 | `format-freeze` comes after every release quest that changes bytes: the implementation quests below; indexing-restructure (S3 locators, O1); strata-parallel-ingest, if it takes option (a); clean-close (D186's journal table record); the journal and consensus pin bump with append-one-barrier and consensus-peers-spki; and consensus-append-answer-overlap and consensus-completion-asio if either changes rpc-lane or DTC2 bytes (msg-984). A quest that may slip takes a form with no byte change, or lands later under D2 and D3. | lead: `campaign set format-freeze after=...` | none: an ordering | Before |
 | F12 | The owner's: Q2 | Xapiand | indexing-restructure's | Before |
 | F13 | The owner's: Q3 | Xapiand | T2 (if refused: `_ngram: true` answers 400) | Before |
 | F14 | phase5 constraint: new grammar only under new parser flags, or where today's parse answers 400. New analyzers and languages only under new names. Default tokenizers, served stemmers and built-in stopword lists are frozen at 1.0, unless Q1 (1) gives them a marker value. relevance-feedback is a new parameter. | `quests/phase5.md` (the lead copies it in) | phase5's: each change keeps a 1.0 query and analysis corpus byte-identical (T1's corpus) | Constraint |
 | F15 | The owner's: Q4 | Xapiand: config and aliases | T6 | Before |
-| F16 | Journals replay across versions: settled under "Settled from code". | journal, consensus (R1, R2); Xapiand: `src/database/replica_list.cc` | T1 (each journal), T3 | Before (version fields), then constraint |
+| F16 | Journals replay across versions: settled under "Settled from code". | journal, consensus (R1, R2); Xapiand: `src/database/replica_list.cc` | T1 (each journal), T2 (each journal format), T3 | Before (version fields), then constraint |
 | F17 | API tokens arrive opt-in for the whole major. Authentication stays off by default, and the loopback and the 0600 socket stay token-free. Tokens change the cluster record, so their writer waits for D3's level. | `quests/` for D154, D157, D159 | the token quest's: an unconfigured node answers as 1.0 did | Constraint |
 | F18 | The owner's: Q5 | strata `docs/PLAN.md` Track D | track-d's | Constraint |
 | F19 | JSON versus MessagePack integer typing is settled before the release, by the hunt row's parity check against v0.4.0, then inference is frozen: a later change to inferred types is a new schema keyword. | Kronuz/msgpack, Xapiand schema (the hunt row's) | the row's parity test, kept in the suite | Before |
@@ -213,8 +290,11 @@ The audit's nits, folded in:
 | Xapiand shard command | `VERSION` 1; unknown is `errc::corrupt` (`src/database/command.cc:51`, `:320-322`, `:350`) | unknown version or kind unsupported (F8) |
 | Xapiand cluster record | `record_version` 2, exact, as a `runtime_error` (`src/cluster/tokens.cc:38`, `:99-104`) | version 3 with the level (D3); unknown unsupported |
 | admission record | four u64s, no version; short reads as none; a decode and re-encode drops trailing bytes (`membership_admission.cc:38-47`; `membership_root.cc:770-778`) | a format byte, then the fields and both levels; unknown unsupported. Never "trailing bytes ignored", since an older node's rewrite would drop them |
-| replica list | journal identity `XRPL` 2; another format throws `Damaged` with "`xapiand replicas rebuild`" (`src/database/replica_list.cc:48`, `:349-355`) | identity family `XRPL` with a version window: older versions read and are rewritten at the next checkpoint; newer ones unsupported. `rebuild` stays for damage |
-| node-state files | plain text, some CRC-sealed, unversioned (`identity.cc:113-402`, per the audit; not re-read here) | format-freeze A1 lists each one with its rule. A change is two-step, or adds a new file |
+| replica list | journal identity `XRPL` 2; another format throws `Damaged` with "`xapiand replicas rebuild`" (`src/database/replica_list.cc:48`, `:349-355`); with no checkpoint, the identity is judged only after `Journal::recover` returns (`:367`), after recover's truncation | identity family `XRPL` with a window, judged before recover truncates (R1 item 2). An older version reads, and under W1 the list rolls over to a new checkpoint at the writer's version before its first append; it never appends older batches under a newer frontier. A newer version is unsupported. `rebuild` stays for damage |
+| Journal (journal) | manifest `KRNZJMC1`/`2`, data `KNZJDTA1`/`2`, batch `KTB1`, artifacts `KRNZART1`/`2` and the seal (`journal.h:505-509`, `artifact.h:83-85`); a newer magic is `Corruption` ("invalid batch magic", "journal identity or header mismatch"); `recover` truncates past the frontier (`journal.h:336-339`) | family and version read apart, an unknown version unsupported before any truncate or replay (R1 item 2) |
+| Host (journal) | layout `RJHL0001`, group table `RJGT0001` (`host_table.h:86`), refused as "foreign host layout" or "foreign group table" `Corruption` (`:194`, `:222`); Xapiand's shard groups and strata's turn sealer run on it | the same (R1 item 3). Detent's `detent-on-drivers` plans a layout change after release 1, which comes under D2 |
+| journal framing | a block's magic is compared whole in `shaped` (`framing.h:224`), and a mismatch reads as a torn tail, which strata's manifest log drops before its rollover (`docs/mechanisms/manifest-log-file.md`, step 5) | the block's family and version are read before the tail rule, so an unknown version anywhere in the log, even mid-log, is unsupported before any rollover (R1 item 4; strata's `STRLOG` family in compat-strata) |
+| node-state files | plain text, some CRC-sealed, unversioned (`identity.cc:113-402`, per the audit; not re-read here) | compat-xapiand owns their rule, with a T1 fixture per file: each file stays as 1.0 writes it for the major, and a change adds a new file, which an older build ignores. The new `seen_level` (D3) is one integer behind a version line |
 
 ## Settled from code
 
@@ -227,14 +307,15 @@ a longer hello. It would read the extension as a frame length.
 Accepting a hello of 180 bytes or more (the audit's option b) is impossible without changing 1.0's
 reader to read a length first. That is a new hello, which is how strata's own design shaped it:
 `DTHL0002` with a length at offset 8 (`docs/design/peer-transport.md:548-549`, PT-R4). consensus
-built the fixed 180 bytes instead.
+built the fixed 180 bytes instead. For the same reason, consensus-compat A1's "accept a longer
+hello and unknown flag bits" cannot be built compatibly with 1.0's reader, and R2 replaces it.
 
 Settled:
 
 1. `DTHL0003` and its 180 bytes are permanent for the major, every field included. The version
    range a later release needs is already there: `wire_min..wire_max` and `rpc_min..rpc_max`
    (`node_hello.h:27-28`, `:86-89`).
-2. Flag bits stay reserved: `decode_node_hello` refuses them (`:107-108`), and the dialer sends
+2. Flag bits stay reserved: `decode_node_hello` refuses them (`:106-107`), and the dialer sends
    first, so it cannot know whether its peer reads a new bit.
 3. Anything a later release adds to the handshake goes in a frame sent after the hellos, and only
    when the negotiated wire version is at least the one that defines it.
@@ -261,17 +342,25 @@ D3 settles it.
   records. The write carries the directory record's expected version, and every join, admission
   and node update rewrites that record, so a raise and a change of membership never both commit
   on the same read.
-- **Refusal.** A build below the active level is refused at admission, before it opens a group,
-  with a message that names both levels.
+- **Refusal.** A build below the level exits before it opens any group, with a message that names
+  both levels. The check runs on every path: its own `seen_level`, a leader's admission, a join,
+  and the cold check. Salvage never lowers the level (D3).
 - **Rollback.** A one-release rollback passes the check by construction (D2).
-- **Test (T2).** A node built with `max_level = 1` is refused against a cluster record at level 2,
-  and its directory is unchanged.
+- **Test (T2).**
+  - A node built with `max_level = 1` is refused against a cluster record at level 2, and its
+    directory is unchanged.
+  - A three-voter cold start, with one voter built below its copy's level: that voter exits, naming
+    both levels, and opens no group. The other two elect a leader.
 - **Mixed-version test (T4).** Two nodes at `write_level = 2` and one at 1 keep the level at 1 and
   write level-1 bytes. Once the third upgrades, the level becomes 2.
 
-The implementing quest also writes the raise as an executable model: raise, join, admission and
-rollback interleaved, with the invariant `min max_level ≥ active` at every committed directory
-version. It is submitted as a job, as the design method asks of a protocol.
+The implementing quest also writes the raise as an executable model, submitted as a job, as the
+design method asks of a protocol. It interleaves raise, join, admission, cold start, root salvage
+and rollback. Its invariants:
+
+- `min max_level ≥ active` at every committed directory version.
+- No node below the highest level ever committed opens a group, except the salvage residue D3
+  names, which must end in a fence and never in divergence.
 
 ### F8. Unknown commands fence, never no-op
 
@@ -321,9 +410,11 @@ change to the hash, the prefix or the Kronuz/hashes pin would pass them.
 
 Settled:
 
-1. All four are frozen at 1.0: `ID_BUCKETS`, `DOCUMENT_ID_TERM_PREFIX`, fnv1ah64 and the modulo.
-   T5 pins them with golden literals: numeric and string ids, to bucket, to shard for n = 1, 2, 3,
-   5 and 1024.
+1. These are frozen at 1.0: `ID_BUCKETS`, `DOCUMENT_ID_TERM_PREFIX`, fnv1ah64, the modulo,
+   `numeric_id`'s classification of which keys are numeric ids, and `MAX_NUMERIC_ID`
+   (`handler.cc:144-151`; `handler.h:102`). T5 pins them with golden literals. It maps numeric and string
+   ids to a bucket, then to a shard for n = 1, 2, 3, 5 and 1024. The ids include the edges: `"0"`,
+   leading zeros, `MAX_NUMERIC_ID` and one past it, and a negative.
 2. A later per-index bucket table lives in the index's namespace attributes. When the table is
    absent, the computed default `bucket % n_shards` applies, so 1.0 indexes route unchanged.
    `id_shard` and `next_auto_id` read the table through one function.
@@ -344,11 +435,19 @@ So a later build meets 1.0's journal records whenever an upgrade follows anythin
 close.
 
 Settled: forward, every journal replays every version in its window, which starts at 1.0's for the
-major. That covers the turn log (F2), consensus storage (whose `RFTINIT1`/`RFTINIT2` and batch
-magics already coexist: `include/consensus/storage.h:41-48`), the replica list's journal and
-strata's manifest log. Backward, D2's two steps apply, and past the window the format's own
-version refuses before recovery writes anything (D1). Xapiand has no host storage stamp, and it
-needs none (D2).
+major. That covers every format the journal persists for Xapiand:
+
+- the turn log (F2);
+- the `Journal` under the replica list, and the `Host` under shard groups and strata's turn sealer
+  (Records);
+- the framing under strata's manifest log;
+- consensus storage, whose `RFTINIT1`/`RFTINIT2` and batch magics already coexist
+  (`include/consensus/storage.h:41-48`).
+
+Backward, D2's two steps and W1-W2 apply, and past the window the format's own version refuses
+before recovery truncates, replays or rolls over anything (D1). `Journal::recover` decodes its
+manifest and file header before it truncates (`journal.h:336-339`), so the refusal fits there.
+Xapiand has no host storage stamp, and it needs none (D2).
 
 "Restart 1.0 to drain" is not offered. It fails exactly when the old binary cannot run, and it
 turns an upgrade into an operator procedure. The cluster-release.md row is corrected by the
@@ -445,15 +544,24 @@ in the shape of Detent's D9.
   - shard command version 2;
   - Data record header and locator type;
   - cluster record v4 and admission format;
-  - replica-list identity;
-  - hello `DTHL0004`;
-  - a node below the active level, the F7 test.
+  - replica-list identity, judged before the `Journal` truncates, with no checkpoint;
+  - the journal's own formats, one fixture each: `KRNZJMC3`, `KNZJDTA3`, a `KTB2` batch past the
+    frontier, `RJHL0002`, `RJGT0002`, and an `STRLOG02` block in the middle of a manifest log
+    (U4: not only at block 0);
+  - turn-log `RFTW0003` with its header laid out differently past the envelope (the count moved):
+    unsupported, never a gap;
+  - hello `DTHL0004`, a 181-byte hello and an unknown flag bit, each refused by name;
+  - a node below the active level, and a three-voter cold start with one voter below its copy's
+    level (the F7 tests).
 - **T3. The cross-version job.** `tests/compat/cross_version.sh PREV HEAD`, submitted with
   `--ref PREV=<tag>`, as Detent's D9 does:
   - forward: HEAD on PREV's fixtures and a PREV node directory left by a kill -9 mid-ingest, the
     F16 case, reaches the same state;
   - backward: PREV on HEAD's fixtures, the one-release rollback, reaches the same state or refuses
     by name with the directory unchanged;
+  - round trip (W1, W2): PREV appends to and modifies HEAD's fixtures, then HEAD reopens them and
+    reads every record and field it wrote. The fixtures are a manifest log, the replica list, a
+    cluster record with a later-level field, an admission record and a Data record;
   - no acknowledged write is lost in either direction.
 - **T4. The mixed-version cluster test.** Three nodes, two at HEAD and one at PREV, in a rolling
   upgrade under ingest:
@@ -474,10 +582,10 @@ each format's window from them.
 
 | Quest | Repository | File set | Covers | Order |
 |---|---|---|---|---|
-| compat-strata | Kronuz/strata | `include/strata/core/format.hh`, `files.hh`, `manifest_log.hh`, `include/strata/group/bundle.hh`, `install.hh`, `refound_marker.hh`, `include/strata/placement/records.hh`, `root.hh`, `tests/compat/**`, `docs/PLAN.md` (the window line), `docs/design/peer-transport.md` (D6 note), `docs/mechanisms/compatibility.md` (new) | F1, F8 strata side, F10 strata records, T1 and T2 for strata | First; its release numbers are set with format-freeze A3's numbering |
-| compat-journal (Detent's, R1) | Kronuz/journal | `include/journal/turn_log_format.h`, its tests and docs | F2, F16 turn log | Parallel; Xapiand's pin moves with F3's |
-| compat-consensus (Detent's, R2) | Kronuz/consensus | `include/consensus/transport/node_hello.h`, `links.h`, `docs/mechanisms/hello.md`, the replicated-entry encoders, tests | F6, F16 storage, the write-version knob | Parallel |
-| compat-xapiand | Xapiand | `src/cluster/levels.h` (new), `src/cluster/tokens.{h,cc}`, `src/cluster/membership_admission.{h,cc}`, `src/cluster/membership_root.cc`, `src/database/data.{h,cc}`, `src/database/command.cc`, `src/database/replica_list.cc`, `src/database/handler.{h,cc}` (comments only), the unsupported error mapping (N5), `tests/compat/**`, `tests/test_routing_golden.cc` (new), `docs/design/cluster-release.md` (the F16 row), `CMakeLists.txt` (pins) | F4, F7, F8 Xapiand side, F9, F10 Xapiand records, F16, N5, T3, T4, T5 | After cluster lands (it holds `src/cluster/**`) and after compat-strata; the pins come with compat-journal, compat-consensus and F3 |
+| compat-strata | Kronuz/strata | `include/strata/core/format.hh`, `files.hh`, `manifest_log.hh`, `include/strata/group/bundle.hh`, `install.hh`, `refound_marker.hh`, `include/strata/placement/records.hh`, `root.hh`, `tests/compat/**`, `docs/PLAN.md` (the window line), `docs/design/peer-transport.md` (D6 note), `docs/mechanisms/compatibility.md` (new) | F1, F8 strata side, F10 strata records, W1 for the manifest log, the `STRLOG` framing family, T1 and T2 for strata | First. It builds the window with today's pre-freeze numbers as both ends, and format-freeze A3 then writes the release numbers into those constants |
+| compat-journal (Detent's journal-compat, widened by R1) | Kronuz/journal | `include/journal/turn_log_format.h`, `journal.h`, `artifact.h`, `host_table.h`, `framing.h`, its tests and docs | F2, F3, F16, U1's formats, the envelopes | Parallel; Xapiand's pin moves with F3's |
+| compat-consensus (Detent's consensus-compat, rewritten by R2) | Kronuz/consensus | `include/consensus/transport/node_hello.h`, `links.h`, `docs/mechanisms/hello.md`, the replicated-entry encoders, tests | F6, F16 storage, the write-version knob; no feature level | Parallel |
+| compat-xapiand | Xapiand | `src/cluster/levels.h` (new), `src/cluster/tokens.{h,cc}`, `src/cluster/membership_admission.{h,cc}`, `src/cluster/membership_root.cc`, `src/database/data.{h,cc}`, `src/database/command.cc`, `src/database/replica_list.cc`, `src/database/handler.{h,cc}` (comments only), the node-state files and `seen_level`, the unsupported error mapping (N5), `tests/compat/**`, `tests/test_routing_golden.cc` (new), the level model, `docs/design/cluster-release.md` (the F16 row), `CMakeLists.txt` (pins) | F4, F7 on every admission path, F8 Xapiand side, F9, F10 Xapiand records, W2 for Xapiand's records, F16, the node-state files, N5, T3, T4, T5 | After cluster lands (it holds `src/cluster/**`) and after compat-strata, and before `cluster-gate`, so the gate measures the admission the release ships. The pins come with compat-journal, compat-consensus and F3 |
 
 These are not quests, but they also come before `format-freeze`:
 
@@ -488,50 +596,108 @@ These are not quests, but they also come before `format-freeze`:
 
 ## Requests to Detent's lead
 
-**R1, Kronuz/journal (F2, F3, F16).**
+Detent's lead has ruled that these texts are the mechanism once approved (2026-12-14 decisions in
+consensus-compat and journal-compat), so they say what each quest builds and what they replace.
 
-> Xapiand's D202 is your D209. For the turn log, Xapiand asks for the following:
+**R1, Kronuz/journal (F2, F3, F16; journal-compat widened to every format).**
+
+> Xapiand's D202 is your D209. Xapiand persists through the turn log, the `Journal` (its replica
+> list), the `Host` (its shard groups, and strata's turn sealer) and the framing (strata's manifest
+> log). Each follows one rule: the family and the version are read apart, and an unknown version
+> is refused as a named "unsupported" error, naming the version found and the window read, before
+> anything is truncated, replayed or rolled over. Today each reads as `Corruption` or as a gap.
 >
-> 1. Read `RFTW0002` as family `RFTW`, version 2. A current sector (CRC good, identity and
->    segment matching) whose family matches and whose version is outside the build's window is
->    refused as a named "unsupported" error, naming the version and the window, before recovery
->    writes or truncates anything. Today it reads as a gap (`turn_log_format.h:448-453`), so a
->    newer format looks like lost data.
-> 2. Within a known version, decide whether a nonzero reserved byte or an unknown fragment type on
->    a current sector is damage. Today it is a gap (`:467-469`). We think it is damage, because the
->    CRC excludes a tear.
-> 3. Keep every decoder from release 1's version for the major. Any later change to stored bytes,
->    or to how recovery interprets them (rocksdb-parity tasks 3, 5 and 14; durability modes), raises
->    the version under your D5's two steps.
+> 1. **The turn log.** Read `RFTW0002` as family `RFTW`, version 2. On a current sector (CRC good,
+>    identity and segment matching), a matching family with a version outside the window is
+>    unsupported, not a gap (`turn_log_format.h:448-453`).
 >
-> Xapiand has no host storage stamp, so for us the turn log's own version is the stamp: please
+>    The envelope is frozen for the major: 512-byte sectors with 504 data bytes and their trailer;
+>    the block size; and the block header's magic, identity, segment and block fields at offsets
+>    0-35 (`:112-118`). A later version may move anything after them: the epoch, the manifest count
+>    at offset 56, the entries.
+>
+>    Fragment types and the reserved byte are closed within a version. A new one raises the version,
+>    and under a known version an unknown one on a current sector is corrupt, not a gap (`:467-469`).
+> 2. **The `Journal`.** This covers the manifest (`KRNZJMC1`/`2`), the data file (`KNZJDTA1`/`2`),
+>    the batch (`KTB1`) and the artifacts (`KRNZART1`/`2` and the seal) (`journal.h:505-509`,
+>    `artifact.h:83-85`).
+>
+>    `recover` judges every version it meets before it truncates the data file past the frontier
+>    (`journal.h:336-339`). That includes a batch past the frontier.
+>
+>    `recover` also lets its caller refuse the frontier's identity before any truncation (a callback,
+>    or a frontier read with no mutation). The replica list today checks its `XRPL` identity only
+>    after `recover` returns (Xapiand `replica_list.cc:367`).
+> 3. **The `Host`.** This covers the layout `RJHL0001` and the group table `RJGT0001`
+>    (`host_table.h:86`, `:194`, `:222`). Your `detent-on-drivers` layout change then lands under
+>    D5's two steps.
+> 4. **The framing.** A block's family and version are read before the torn-tail rule
+>    (`framing.h:224` compares the whole magic), so an unknown version mid-log is unsupported, never
+>    a dropped tail.
+> 5. **Writers** (Xapiand's W1 and W2). They never append under a newer frontier, checkpoint or
+>    block version. They append at the declared version, or they roll the stream over at their own
+>    version when the declared one is older. They never rewrite newer bytes at a lower version.
+> 6. **Decoders and recovery rules.** Every decoder from release 1's versions is kept for the
+>    major. Any later change to stored bytes, or to how recovery interprets them, raises the
+>    version under D5's two steps. That includes rocksdb-parity tasks 3, 5 and 14, the durability
+>    modes, and one-barrier's batch naming in the `Journal`, whose truncation is the one D5 names.
+>
+> Xapiand has no host storage stamp, so for us each format's own version is the stamp. Please
 > don't take D5's "bump `storage_format`" route for journal changes that Xapiand pins.
-> journal-append-one-barrier before your tag (D208 Q3b) suits us: Xapiand will pin it before its
-> release. A test with an `RFTW0003` sector would prove it: unsupported, and the directory
-> byte-identical.
-
-**R2, Kronuz/consensus (F6, F7, F16).**
-
-> Xapiand's D202 is your D209. For consensus, Xapiand asks for the following:
+> journal-append-one-barrier before your tag (D208 Q3b) suits us, and Xapiand pins it before its
+> release.
 >
-> 1. Declare `DTHL0003` and its 180 bytes permanent for the major. `read_hello` reads exactly 180
->    bytes (`connection.h:136-143`), so no later hello can be longer. Flag bits stay reserved, and
->    later handshake data goes in a frame after the hellos, sent only at a negotiated wire version
->    that defines it.
-> 2. Add `negotiate_wire` beside `negotiate_rpc` and keep it on `Link`, as `rpc` is kept.
-> 3. Decode `DTHL` and the version digits separately, so a `DTHL0004` is refused as an
->    unsupported hello version and not as `Corruption`.
-> 4. After release 1, any DTC2 or rpc-lane byte change raises `wire_max` or `rpc_max`, and the
->    build keeps every older encoder and decoder for the major. consensus-peers-spki (`6a6f679`)
->    grows Append and AppendResponse at wire version 1; that is fine before the tag, and from then
->    on it is the case this rule covers. The same goes for consensus-append-answer-overlap and
->    consensus-completion-asio, if they change rpc-lane bytes.
-> 5. Replicated entry encodings that consensus authors (Configuration and membership entries)
->    take their write version from the host, defaulting to current. Xapiand gates them by its
->    cluster level, since a rolling upgrade cannot coordinate a restart of every voter.
-> 6. Storage keeps every magic from release 1 (`storage.h:41-48` already keeps v1 and v2), and an
->    unknown magic is refused as unsupported.
+> Tests: one fixture per format, each passing its checks and each answering unsupported with the
+> directory byte-identical:
 >
-> Tests: a 1.0 node links to a peer with wire range 1-2 at version 1, and refuses a disjoint range
-> and `DTHL0004` by name. `key_pin` changes nothing in Xapiand's bytes (Xapiand pins by key pin
-> already: `src/cluster/node.cc:87`).
+> - `RFTW0003`, with the count moved past the envelope;
+> - `KRNZJMC3` and `KNZJDTA3`;
+> - a `KTB2` batch past the frontier;
+> - `RJHL0002` and `RJGT0002`;
+> - a newer framing block in the middle of a stream.
+
+**R2, Kronuz/consensus (F6, F7, F16; consensus-compat rewritten).**
+
+> Xapiand's D202 is your D209. The cluster level belongs to the host: Xapiand's cluster record, and
+> for Detent its authority group's own state. consensus carries no feature level. This replaces two
+> of consensus-compat's criteria:
+>
+> - A2's durable per-group feature level: there is none.
+> - A1's "accept a longer hello and unknown flag bits": items 1 and 3 below refuse both.
+>
+> 1. **The hello.** `DTHL0003` and its 180 bytes are permanent for the major. `read_hello` reads
+>    exactly 180 bytes (`connection.h:136-143`), so no later hello can be longer. Flag bits stay
+>    reserved and refused. Later handshake data goes in a frame after the hellos, sent only at a
+>    negotiated wire version that defines it.
+> 2. **Wire negotiation.** Add `negotiate_wire` beside `negotiate_rpc`, and keep its result on
+>    `Link`, as `rpc` is kept.
+> 3. **Refusals by name.** Decode `DTHL` and the version digits apart. A `DTHL0004` is refused as an
+>    unsupported hello version naming both, and a 181-byte hello or an unknown flag bit is refused
+>    by name, never as a bare `Corruption`.
+> 4. **The floor never rises.** After release 1, any DTC2 or rpc-lane byte change raises `wire_max`
+>    or `rpc_max`, and every older encoder and decoder is kept for the major. `wire_min` and
+>    `rpc_min` stay at release 1's for the whole major, whatever D5 allows a voter protocol whose
+>    voters restart together. Xapiand restarts nodes one at a time.
+>
+>    consensus-peers-spki (`6a6f679`) grows Append and AppendResponse at wire version 1. That is fine
+>    before the tag, and from then on it is the case this rule covers. The same goes for
+>    consensus-append-answer-overlap and consensus-completion-asio, if they change rpc-lane or
+>    DTC2 bytes.
+>
+>    Peers' `DTHL0001` is yours: Xapiand does not use Peers. One rule would treat it the same way.
+> 5. **A write-version knob.** The replicated entries consensus authors (Configuration and
+>    membership entries) take their encoding version from the host, defaulting to current. This is
+>    the one knob that replaces a consensus-held level, and Xapiand sets it from its cluster level.
+> 6. **Storage.** Keep every magic from release 1 (`storage.h:41-48` already keeps v1 and v2), and
+>    refuse an unknown one as unsupported before recovery changes a byte.
+>
+> Tests:
+>
+> - A 1.0 node links to a peer with wire range 1-2 at version 1.
+> - A disjoint range, `DTHL0004`, a 181-byte hello and an unknown flag bit are each refused by name.
+>   These assertions are the reverse of consensus-compat A1's today.
+> - A Configuration entry written at a host-set older version is applied identically by a build
+>   that reads both.
+>
+> `key_pin` changes nothing in Xapiand's bytes: Xapiand already pins by key pin
+> (`src/cluster/node.cc:87`).
