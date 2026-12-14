@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: ready for review (round 3, msgpack:e013b05)
+State: fixing F7, F8
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,16 +23,17 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
 
 ## Next
 
-1. Review (correctness lens re-checks F1-F3) once the pending jobs pass; all at msgpack:932fcd0 unless named.
-   Head msgpack:e013b05 changes only docs/perf/zone-decode.md (round 2's docs-only-head finding may recur; the
-   A/B, ASan and fuzz reruns carry `--inputs` over code paths).
-   Pending: build-test 261214-100030-7da63b (A1; the TSan and o4 jobs run --after it), at e013b05 261214-100248-66fb12; TSan zone_(threads|decode) 261214-100038-7eb3f2; o4 mutant
-   776b71c plain 261214-100040-f80e10 and TSan 261214-100041-8918dc; A/B reruns C-logs 261214-100044-574080,
-   C-wiki 261214-100045-ac4573; ASan+UBSan 261214-100044-5d5188; fuzz 261214-100044-a019be; reviewer probes at
-   the head debug 261214-100045-70444a, asan -81220e, tsan -3252e3 (must pass), at msgpack:8611958 debug
-   261214-072805-a97677, asan -072807-ef1fb7, tsan -072809-e588a8 (must fail); mutants under TSan o2
-   261214-072751-267760, o7 261214-072754-2ee4cf.
-2. If o4 still survives: the test misses a shared zone with room; read its log before changing anything.
+1. Fix round for the re-check's F7 and F8 at msgpack:3696eb9. Probe 261214-122453-a303ac (Release zone tests +
+   ASan zone_decode, slot zone-decode-probe). When it passes: State ready for review; regenerate mutants at the
+   head; evidence: verify A1; ASan+UBSan ctest; TSan zone_(threads|decode); every mutant incl. f7-source-dropped
+   (under ASan) and f8-null-walk; C-logs A/B; the r3 probes (run.sh debug|asan, own slot, no --after).
+2. Hunt note (F9, non-blocking, pre-existing): a view's first write deep-copies recursively
+   (`object_with_zone<msgpack::object>`, msgpack/object.hpp:315); a ~100,000-deep tree from msgpack bytes
+   overflows the stack there, as O3's copy and `pack` do; JSON is capped by `json_unpacker(max_depth)`. Noted in
+   docs/mechanisms/zone-decode.md; a depth-bounded copy would fix all three.
+3. Hunt note (F8's class, pre-existing on owned values): `_update_map` and `_update_array` (msgpack_init.h)
+   also dereference index bodies; a child moved out of an owned value's map or array and then an insert or
+   erase that shifts entries would hit the null body. Not reached by the review's sequences; not fixed here.
 
 ## Callers and migration
 
@@ -85,6 +86,11 @@ Nothing.
   eight threads (a shared zone is a TSan race). Class: the default-zone rule (O4) has one entry point
   (`unserialize` without a zone); both tests cover it. o4 rerun plain and under TSan; docs filled (A4).
 
+- Lead (re-check CHANGES, F7, F8, F9): F7 fixed by (a) (R11), F8 by skipping null bodies in the view's walks
+  (R12), at msgpack:3696eb9 with tests test_sole_holder_first_write and test_moved_out_children and mutants
+  f7-source-dropped and f8-null-walk; docs/mechanisms/zone-decode.md's O6, lifecycle and batch tables updated, and
+  a depth line (F9). F9 is a hunt note (Next 2).
+
 ## Evidence
 
 | Criterion | Evidence |
@@ -129,3 +135,13 @@ Open: Xapiand's migration (callers list above, phase 4); the integer typing find
   would differ from an owned value's. Costs two allocations per container on the path, only for repeated keys.
 - R10. F6 (DOM adaptor templated on Encoding with a char handler) left as is: only UTF-8 is used, and a
   non-UTF-8 DOM failing to compile is louder than the old byte copy.
+- R11. F7's fix (a) holds the shared zone in the copy's zone (`zone::allocate<shared_ptr<zone>>`, freed by its
+  finalizer), not in a root-body member: it lives exactly as long as the value's bodies, costs nothing until a
+  first write, and adds no 16 bytes to every node's body on the read path.
+- R12. F8: a null entry's position is found by its key's bytes (`_entry_pos`), checked in `_plan_copy` before
+  any commit, so `_commit_copy` stays noexcept. The class: every walk of an index's child bodies. The view's
+  three (`_plan_copy`, `_commit_copy`, `_own_entries`) skip nulls, each tested in test_moved_out_children (the
+  fold, the root's write, the children's refused writes); the owned walks `_update_map`/`_update_array` are
+  pre-existing (Next 3).
+- R13. The r3 probe view_outlives_zone expects the shared zone freed at the first write; fix (a) keeps it until
+  the value drops, so that one check fails by design. The rule's test is test_sole_holder_first_write.
