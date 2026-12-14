@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-131754-73eaf6 (round 7 targeted at strata:9c8f8f1a: phase 3 compile, apply_atomic, group_footprint, post_seal_writes, seal_enospc), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
+State: waiting on jobs 261214-131754-73eaf6 (round 7 targeted at strata:9c8f8f1a: phase 3 compile, apply_atomic, group_footprint, post_seal_writes, seal_enospc)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -42,7 +42,9 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      journal needs (no IO::flush_device). Pre-existing (prospect's pins lag strata main's); the
      script now hands strata's fetched deps to prospect (FETCHCONTENT_SOURCE_DIR_*), strata:8e6c386c.
    - refound half 1 3a6ee6: reclaim-unordered, queue-unordered survive mid-cut 4 under builds.
-     Probe at main pending (261214-130735-4f5726).
+     Pre-existing: both survive mid-cut 4 at main 4fdfaa23 on the serial path too (probe
+     261214-130735-4f5726: "656 cases: ok ... passes (survives)" for each). For the lead to
+     forward to Detent's refound suite; not this quest's.
    - parallel_ingest_mutants.py applied a file's second edit on the original text (sealed-fields-live
      lost its first edit); fixed in strata:5e83a6fb.
    - post_seal_writes (D1) added, strata:27c471c1; seal_enospc (D6 through item 2: stall, retry
