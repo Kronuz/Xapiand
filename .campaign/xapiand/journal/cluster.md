@@ -1,9 +1,44 @@
 # cluster: journal
 
-State: waiting on jobs 261209-064223-745f02 261209-064223-78f47a 261209-064224-bc69c2 261209-064224-f39059 261209-064225-031728 261209-064225-6b3349 261209-064226-2a3851 261209-064226-a2d8c8 261209-064227-d181d4 261209-064227-d8d4c7 261209-064228-4bbf67 261209-064228-7199fe 261209-064229-39f552 261209-064229-91970f 261209-064229-fba2ac 261209-064230-3d8235 261209-064230-897e1d 261209-064231-c84991 261209-064237-f92cf6 261209-064239-3f9802 261209-064241-5dc399 (round 77 at Xapiand:c8cf81d6b, code c18aa7f1b: the reachability probe, Doing 77).
+State: ready for review (round 78 at Xapiand:6c0818c78: the cluster delete as a committed intent, Doing 78).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-09 (78, contributor 78: the cluster delete as a committed intent, R1 and R2).
+- Round 77's chain cancelled at Xapiand:c8cf81d6b (lead's order), except what had ended: the cluster gate
+  261209-064241-5dc399 passed (exit 0) at c8cf81d6b, so the probe (R3) holds the 3- and 5-node gate; no-walk
+  261209-064241-49cd10 done.
+- Lifecycle table first: Xapiand:c4c152363 (routed-write.md, "The cluster delete: a committed intent"), states
+  live / tombstoned (H) / gone / re-created, each event's root and node actions, what each node answers.
+- Code: the root record's attributes become a tombstone (`src/cluster/tombstone.h`: 0xc1 then the unacked holders,
+  8 B BE) by one compare-and-set at the stamp read; that write is the delete. The coordinator holds no gate: it
+  nudges every up holder at once (relayed DELETE, 5 s), its own leave inline, answers 204. A holder's leave: fresh
+  read, own remove gate only, a `leave.` intent, drops of the record's shard paths, settings docs, caches, intent
+  removed, gate released, then the ack (CAS removing itself; the last erases the record). A tombstone found by a
+  DELETE: nudges, 404. `pass_gates`: a tombstoned index reads as not found; a write nudges and waits <= 5 s for
+  gone, else 503 (a relayed write fails at once). Root: `create_index` refuses a tombstoned path, `paths` skips
+  tombstones, new placement op `tombstones` (5) lists the paths naming a node; the start leaves them
+  (`index_delete::reconcile`, 30 s of retries). `read_index` answers `deleted` (found refuses; register skips it).
+  N4: a recovered `leave.` intent finishes the local steps only, never the record; `index.` intents stay for a node
+  that is its own root (no cluster port, node-local).
+- Code at Xapiand:6c0818c78. `gone()` waits on the nudges' answers and never sleeps: the gate-across-ask mutant's
+  local run showed `task::sleep_until on a scheduler without timers` (500) from a request reactor; delete_down now
+  checks that a write during a held tombstone answers 503 within 10 s.
+- Local runs at the code (build/, quiet light): delete_down, delete_refused, delete_twice, delete_writers and delete
+  pass; mutants fail as required (drop-before-commit: delete_refused counts [12,12,12], documents missing;
+  gate-across-ask: twice and writers time out). async_check: unclassified 0.
+- CI at round 77's head (run 48327358954) and at Xapiand:7b3ccdd1b (48309016555) fails test_more_like_this
+  (aborted) and test_restore_stream (test_restore_stream.cc:476), plus TSan's cluster_route_gone/bounds; master is
+  green (49020592123): they came with the parity-views merge, not this round. Next contributor step after this
+  chain: root-cause them (src/more_like_this.cc is outside the file set).
+- Tests: tests/cluster/test_cluster_parity.py rows delete_down, delete_refused, delete_twice, delete_writers
+  (ctest cluster_parity_delete_*). Mutants (harness/cluster/replica_list_mutants.sh): drop-before-commit
+  (fails delete_refused), gate-across-ask (fails delete_twice, delete_writers).
+- N5 for later: `fan_view` asks the shards one after another (`:info`, COMMIT, DUMP, CHECK take one relay per
+  shard in series); ask them concurrently when it matters.
+- N6 not folded: an idle-progress deadline needs rpc::Call to move its deadline on each push (no such API, client
+  and server sides); not small. Stays attempt + 1 s/MiB (ruling 8).
 
 2026-12-09 (77, contributor 77: the replay's 33 of 40, async_check).
 - Round 76's chain at Xapiand:5245b707c (code 7b3ccdd1b): passed build 261209-051655-ee44f5, multishard
@@ -3666,6 +3701,18 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 78 (contributor 78):
+  - The tombstone lives in the record's attributes (Xapiand's bytes), not strata's leave rows: the leave rows need
+    the strata pin move (91 commits, completion bump, speed gate: D192's planned move), and the lead's (a)-(d)
+    prescribe a tombstone in the record. The doc's Limits name the move: leave rows' `retire` replaces the holder
+    list then (a removed holder never acks until that lands).
+  - A closed cluster of one (no cluster port) and node-local indexes keep the local delete under the gate: no
+    other node exists, so neither R1 nor R2 applies; the record goes last as before.
+  - The coordinator waits for its nudges (5 s each, concurrent) before the 204, so with every holder up the index
+    is gone everywhere at the 204 and a write right after creates it anew; (c) holds since the commit came first.
+  - src/database/index_delete.{h,cc} are outside the file set (already changed on this branch); the lead's
+    assignment names them. Lead: add them to the set.
 
 - Round 77 (contributor 77):
   - The probe's code went in right after its lifecycle table (Xapiand:d4ad4b056) without stopping for the design
