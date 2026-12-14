@@ -183,6 +183,28 @@ holder takes its own remove gate for its local drop only, and acks with no gate 
 | tombstoned (H) | h crashes during its leave | nothing | its leave intent finishes the local steps at start, never touching the record (N4), then the start's `tombstones` acks | tombstoned (H less h) |
 | gone | a create or a write of the path | records new groups | founds them | re-created |
 
+**Every step's key (round 80, R5 and R6).** The class: a delete step that acts by path, or by a holder set other than
+the tombstone's at its stamp, can act on a record or replica made after the delete. Every step names its key:
+
+| Step | Acts on | Keyed by |
+|---|---|---|
+| commit | the record | replace at the stamp read (version and first group) |
+| a holder's drop | its replicas, settings documents, caches | under its own remove gate, the record read again at the root: dropped only while the tombstone at that stamp names this node (no erase can land then, so the path is not re-created), and only a replica whose group the record names |
+| ack | the tombstone | replace at the stamp read, the holders less this node |
+| erase | the record | the last ack: a tombstone with no holders is never stored, its replace at the stamp read is the erase (the root's `replace_attributes`) |
+| a second leave at one node | nothing | the gate orders it after the first; its read finds the tombstone without it, or no tombstone: it drops nothing |
+| reconcile at start | each tombstone naming the node | a leave, keyed as above |
+| a recovered `leave.` intent | its replicas | the groups the intent recorded with its keys |
+| node remove / retire | every tombstone naming the node | the retire's own root command strips the node from each and erases each it empties: no tombstone names a retired node |
+| re-create | the path | the root refuses it while a tombstone is there; once erased, new groups (group ids never reused) |
+| a delete that reads no record (N9) | this node's replicas | local steps only: the record is not erased by path |
+
+| From | Event | Root does | Nodes do | To |
+|---|---|---|---|---|
+| tombstoned (H), h in H | `node remove h` (h down) or `--force` | in the retire's command: each tombstone naming h replaced by H less h; an emptied one erased | nothing | tombstoned (H less h), or gone |
+| tombstoned (H), h dropped and acked or erased | a second leave at h (relayed DELETE, `met`, a write's `gone`, reconcile) | nothing | takes h's gate after the first, reads: not named, drops nothing | unchanged |
+| gone, then re-created | a stale leave at h read the old tombstone before | its ack or erase at the old stamp conflicts | nothing dropped: its drop ran under the gate while the old tombstone named h | re-created |
+
 **What the 204 means.** The delete is committed: no node serves the index again, a refused write never lands in
 it, and its replicas go as each holder leaves. With every holder up, the 204 follows their drops and the record's
 erase, so a write right after it creates the index anew. A holder down holds the path's tombstone until it starts:
@@ -193,9 +215,7 @@ until then a create of the path answers 503 naming it.
 intent's local steps only, never as coordinator, and the record is the root's: the start's `tombstones` read acks
 it. An `index.` intent belongs to a node that is its own root, and finishes as before.
 
-**Limits.** A holder removed (`node remove`) while the tombstone names it never acks, so the path stays tombstoned:
-D7's leave rows, whose `retire` erases a retired node's rows, replace the tombstone's holder list when the strata pin
-moves to strata-leave-rows (D192). A node partitioned through the delete, never restarted and never asked about the
+**Limits.** A node partitioned through the delete, never restarted and never asked about the
 index, leaves when a request at it or a write anywhere meets the tombstone. A stale record cached at a node that is
 no holder routes a write to a dropped group, which refuses it (the replica's open reads the tombstone as no record).
 
