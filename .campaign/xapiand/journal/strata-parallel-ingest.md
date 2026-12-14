@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-131332-27afe1 (round 7 targeted at strata:27c471c1: phase 3 compile, apply_atomic, group_footprint, post_seal_writes), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
+State: waiting on jobs 261214-131754-73eaf6 (round 7 targeted at strata:9c8f8f1a: phase 3 compile, apply_atomic, group_footprint, post_seal_writes, seal_enospc), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -45,8 +45,13 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      Probe at main pending (261214-130735-4f5726).
    - parallel_ingest_mutants.py applied a file's second edit on the original text (sealed-fields-live
      lost its first edit); fixed in strata:5e83a6fb.
-   - post_seal_writes (D1) added, strata:27c471c1 (8c097a cancelled unstarted, superseded by 27afe1).
-   Next: read 27afe1; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
+   - post_seal_writes (D1) added, strata:27c471c1; seal_enospc (D6 through item 2: stall, retry
+     keeps ids, leftover removed, sealed commit = serial) added after it. 8c097a and 27afe1
+     cancelled unstarted, superseded by 73eaf6.
+   - Not done here: a rule 7 reader case needs an inverting layout, which strata's tests lack
+     (prospect has it: prospect_integration). crash_after_sealed_edit: covered only as far as
+     group_crash_lone_voter_builds crashes between items 1 and 2; a named case is still owed.
+   Next: read 73eaf6; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
    prospect, TSan, mutants at the head.
 
 -3. Next, in order (strata:5ba7c342 pushed):
