@@ -14720,7 +14720,7 @@
       "lenses": [
         "durability"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
@@ -14728,7 +14728,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-07T15:47:41",
+      "updated": "2026-12-14T13:23:26",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
