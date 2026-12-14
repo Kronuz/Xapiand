@@ -11923,6 +11923,19 @@
       "closed": "noted; the lead answers campaign messages only with campaign message",
       "id": "msg-1007",
       "text": "FYI (detent msg-544): a cmux --reply-to on a campaign message reaches the session that ran the sending command, which can be you; if you got a stray reply from detent's lead about msg-1231, that's why. Answer campaign messages only with `campaign message`. The message tail says so from the next install (agent-campaign:6f6a14c)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:29:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:29:12",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; installs are campaign-v3's",
+      "id": "msg-1008",
+      "notice": "skill landed 6f6a14c70e3e84777cbd43172ce6514bb78912e1",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6f6a14c Tell leads to answer campaign messages with campaign, not cmux"
     }
   ],
   "pins": [
