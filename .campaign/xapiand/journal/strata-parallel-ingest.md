@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: investigating round 7's two failures (contributor resumed 2026-12-14 afternoon)
+State: ready for review (round 8 at strata:705d774a: covered-seal serial model, install metadata)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -39,6 +39,16 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      one (fields: whole table in state_now and the rollover is forced; segments: fresh ids, read
      by dead counts; pins: drop_pins_ sealed; attributes untouched as on main; open() and the
      apply rollback keep meta_since_ consistent).
+   - Identity, root cause (by reading; probe 645c54 cancelled, the targeted run's explain output
+     replaces it): every run's first failure is "a bare commit over a seal". A seal freezes the
+     active buffer at its entry; the bare commit covering it writes the only edit; the serial run
+     committed only at the bare commit, so its segments did not split at the seal's entry. Not a
+     product bug: the test's serial model. strata:705d774a: at a covered seal the serial run
+     refreshes (flush, no edit), the serial path's form of the same history; every commit still
+     compared byte for byte (design proof plan says so). strata:a80fab51 explains a difference
+     (file, byte, manifest generation and fields); strata:b6d40b4d stops a run at its first
+     difference, since the CHECK cap (30) ended the test inside identity and the cases after it
+     (post_seal_writes, build_enospc, seal_enospc, threaded, xapiand_binding...) never ran in 6304e6.
    - Refound hunt row (Detent msg-1012): the manifest edit's sync is File::sync_data, which
      faultlab models as an ordering point on macOS plain (F_BARRIERFSYNC) and as persisting
      everywhere else, so no cut keeps a removal and loses the edit that dropped it: both mutants
