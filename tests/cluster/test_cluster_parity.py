@@ -340,6 +340,42 @@ def test_delete_down(binary: str, root: Path) -> None:
             p.stop()
 
 
+def test_delete_removed(binary: str, root: Path) -> None:
+    # R5: a holder removed while the tombstone names it is acked by its retire, so the path is created again.
+    import re
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "x5", 5, 1)
+        fill(nodes, "x5", 10)
+        found = re.search(r"joined cluster [0-9a-f]+ as node (\d+)", nodes[2].text())
+        id3 = found.group(1) if found else ""
+        check(bool(id3), f"removed: node3's id ({id3})")
+        nodes[2].process.kill()
+        nodes[2].process.wait()
+        st, text, took = timed_delete(nodes[1], "x5")
+        check(st == 204 and took < 10.0, f"removed: DELETE with node3 down answers 204 within 10 s ({st} in {took:.1f} s: {text})")
+        removed = None
+        for _ in range(20):
+            removed = nodes[0].call("node", "remove", id3)
+            if removed.returncode == 0:
+                break
+            time.sleep(1.0)
+        check(removed is not None and removed.returncode == 0,
+              f"removed: node remove retires node3 ({(removed.stdout + removed.stderr).strip()[:200] if removed else ''})")
+        t0 = time.monotonic()
+        st, said = t.landed(partial(t.http_put, nodes[0].http, "/x5/", json.dumps({"_settings": {"number_of_shards": 5}})), 30.0)
+        took = time.monotonic() - t0
+        check(200 <= st < 300 and took < 15.0, f"removed: the path is created anew once its dead holder is removed ({st} in {took:.1f} s: {said[:150]})")
+        st, said = t.landed(partial(t.http_put, nodes[0].http, "/x5/z1", '{"x": 1}'), 15.0)
+        check(200 <= st < 300, f"removed: a write lands ({st} {said[:150]})")
+        live = nodes[:2]
+        check(t.until(lambda: all(total(p, "x5") == 1 for p in live), 15.0, 0.25),
+              f"removed: every live node counts 1, no deleted document back ({[total(p, 'x5') for p in live]})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
 def test_delete_refused(binary: str, root: Path) -> None:
     nodes, solo, cluster = cluster3(binary, root)
     try:
@@ -505,7 +541,7 @@ def test_blob(binary: str, root: Path) -> None:
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
-             "delete_refused": test_delete_refused, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers}
+             "delete_refused": test_delete_refused, "delete_removed": test_delete_removed, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers}
     root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
     print(case, flush=True)
     try:

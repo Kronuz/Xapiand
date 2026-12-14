@@ -117,7 +117,7 @@ if (Python3_FOUND)
 	set_tests_properties(cluster_process_schema_record PROPERTIES TIMEOUT 300)  # three nodes, two races of schema changes
 	set_tests_properties(cluster_process_grown_schema PROPERTIES TIMEOUT 300)  # a cluster of one grows to three
 	# The v0.4.0 surface on indexes whose shards live on other nodes (test_cluster_parity.py's cases).
-	foreach(c views delete blob delete_down delete_refused delete_twice delete_writers)
+	foreach(c views delete blob delete_down delete_refused delete_removed delete_twice delete_writers)
 		add_test(NAME cluster_parity_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_parity.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_parity_${c} PROPERTIES TIMEOUT 300)
 	endforeach()
