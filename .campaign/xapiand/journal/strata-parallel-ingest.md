@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-133507-6304e6 (round 7 targeted at strata:0301e8a9)
+State: investigating round 7's two failures (contributor resumed 2026-12-14 afternoon)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +21,14 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-5. Round 7 result 261214-133507-6304e6 at strata:0301e8a9: 13 of 15 pass (group_footprint too);
+   parallel_ingest identity fails (first failure per run is always "a bare commit over a seal",
+   later ones follow) and apply_atomic's install sweep fails at every N shown (1-31, then the
+   CHECK cap). strata:a80fab51 makes both tests name the difference (file, byte, manifest
+   generation and fields; the retry's digests). Probe 261214-143854-645c54 at strata:a80fab51
+   (explain output plus seal prints) pending: root cause from it, then the fixes, a test and a
+   mutant for the install, then the batch below (Next -4).
 
 -4. Round 7 (new contributor, 2026-12-14), strata:8e6c386c. Lead's results at phases 1-2 and fixes:
    - Gate 261214-090955-dc1af1 at strata:75fb1900: apply_atomic (commit alloc N=21, 85-114: the
@@ -173,7 +181,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A2 | probe 261214-143854-645c54 at strata:a80fab51 (where identity differs). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | pending at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
