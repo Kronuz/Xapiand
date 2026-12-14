@@ -91,7 +91,7 @@ engine::Document::field(std::string_view name, FieldKind kind)
 		return FieldRef{static_cast<std::uint32_t>(id)};
 	}
 	fields_.push_back(Field{std::string(name), kind, static_cast<std::uint32_t>(id)});
-	if (fields_.size() > linear_fields) {
+	if (!table_.empty() || fields_.size() > linear_fields) {
 		if (table_.size() < fields_.size() * 2) {
 			rebuild(std::max<std::size_t>(table_.size() * 2, 64));
 		} else {
@@ -104,6 +104,22 @@ engine::Document::field(std::string_view name, FieldKind kind)
 		}
 	}
 	return FieldRef{static_cast<std::uint32_t>(id)};
+}
+
+
+void
+engine::Document::reserve_fields(std::size_t n)
+{
+	fields_.reserve(n);
+	if (n > linear_fields) {
+		std::size_t slots = std::max<std::size_t>(table_.size(), 64);
+		while (slots < n * 2) {
+			slots *= 2;
+		}
+		if (slots != table_.size()) {
+			rebuild(slots);
+		}
+	}
 }
 
 

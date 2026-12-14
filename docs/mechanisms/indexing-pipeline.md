@@ -40,6 +40,10 @@ holds. `Schema::index` builds the id and version holders only for the general wa
 from `plan_walk`'s return, and converts the id only when exact would change it. A date's stored ISO 8601 text is
 packed as a string (`stored_datetime`), not through a `MsgPack`.
 
+A planned document reserves its engine fields: the plan keeps the most fields a document of it declared
+(`IndexPlan::doc_fields`), and `Schema::index` calls `engine::Document::reserve_fields` with it before the walk, so the
+document's field vector and its name table are allocated once instead of growing per field.
+
 The emitters are shared: `index_item(doc, spc, item, pos)` takes the specification to index under, so the general
 walk passes its live one and the plan walk passes the plan's. There is one implementation of each type's terms and
 values.

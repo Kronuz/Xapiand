@@ -382,6 +382,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 		if (plan) {
 			++walk_counts().plan;
+			doc.reserve_fields(plan->doc_fields.load(std::memory_order_relaxed));
 			data_obj.emplace(plan_walk(doc, document_id));
 		} else {
 			++walk_counts().general;
@@ -400,6 +401,13 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		}
 
 		// L_INDEX("Indexed schema: " + DIM_GREY + "{}", get_newest_properties().to_string());
+
+		if (plan) {
+			// Later documents of the plan reserve as many fields as the widest one declared.
+			const auto declared = static_cast<std::uint32_t>(doc.field_count());
+			auto seen = plan->doc_fields.load(std::memory_order_relaxed);
+			while (seen < declared && !plan->doc_fields.compare_exchange_weak(seen, declared, std::memory_order_relaxed)) { }
+		}
 
 		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(*data_obj));
 	} catch (...) {

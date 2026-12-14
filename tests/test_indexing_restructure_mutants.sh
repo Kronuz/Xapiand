@@ -1,6 +1,7 @@
 #!/bin/sh
 # Applies one mutant of the field plan to the checkout, builds and runs the test that must FAIL: the identity test,
-# or test_node's D92 table for a mutant of Serialize::exact's identity cases.
+# test_node's D92 table for a mutant of Serialize::exact's identity cases, or the field table test for
+# engine::Document's.
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 # The source is restored on exit; a mutant that does not apply exits 3 with no FAIL line.
 set -eu
@@ -21,6 +22,11 @@ mutants = {
     "float-as-integer": ("src/serialize_exact.h",
         "\t\t\t\t\treturn type == FieldType::floating && !std::isnan(value.f64());\n",
         "\t\t\t\t\treturn !std::isnan(value.f64());\n"),
+    # Reserved fields: a field declared below the linear limit is left out of a reserved table; the field table test
+    # must fail.
+    "table-unfilled": ("src/engine/document.cc",
+        "\tif (!table_.empty() || fields_.size() > linear_fields) {\n",
+        "\tif (fields_.size() > linear_fields) {\n"),
 }
 if name not in mutants:
     print(f"unknown mutant {name}; known: {', '.join(mutants)}", file=sys.stderr)
@@ -37,12 +43,19 @@ print(path)
 PY
 )
 trap 'mv -f "$path.orig" "$path"' EXIT
-if [ "$path" = src/serialize_exact.h ]; then
+run_test() {   # TARGET [ARG]: builds one test target and runs it
 	B=${BUILD:-build}
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
-	cmake --build "$B" --target xapiand_test_node
-	"$(find "$B" -name xapiand_test_node -type f -perm -u+x | head -1)" test_exact_reads_a_value_as_its_type
-else
-	sh tests/test_indexing_restructure.sh build
-	sh tests/test_indexing_restructure.sh check
-fi
+	cmake --build "$B" --target "$1"
+	t=$1
+	shift
+	"$(find "$B" -name "$t" -type f -perm -u+x | head -1)" "$@"
+}
+case "$path" in
+	src/serialize_exact.h) run_test xapiand_test_node test_exact_reads_a_value_as_its_type ;;
+	src/engine/document.cc) run_test xapiand_test_indexing_restructure_fields ;;
+	*)
+		sh tests/test_indexing_restructure.sh build
+		sh tests/test_indexing_restructure.sh check
+		;;
+esac
