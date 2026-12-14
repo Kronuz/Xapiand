@@ -5,7 +5,7 @@ Quest: .campaign/xapiand/quests/compat-rules.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: the design is written, merged with master and committed; it waits for the suite job and the design and durability reviews.
+Nothing: the design is written, merged with master and committed; it waits for the suite job 261214-005923-5cb92b and the design and durability reviews.
 
 ## Next
 
