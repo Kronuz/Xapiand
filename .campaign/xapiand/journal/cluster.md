@@ -1,9 +1,21 @@
 # cluster: journal
 
-State: in progress (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4 unverified, compile probe 261214-091652-e41163 queued; Doing 81).
+State: in progress (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4 unverified; contributor 81 compiling; Doing 81).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (81, contributor 81 takes over).
+- Round 80's chain at Xapiand:61ed6f909, as it ended: gates cluster 261214-081752-bd7164 and no-walk 081752-f98541
+  passed; fails-without restore-opens-empty 081822-4948af passed (failed at its mutant, as required); every other row
+  (119be9, 082c8f, 5d0078, f1222c, 0ebb1c, 557136, 7a614c, b40c54, 00338e, 7b6de3, cb013a, d4db7b, ef479d, 34e100,
+  bca9e8, da9e4b, f3110f, 4384c7, 9cc0f7, 906ee1, f26d67, 7e4122) cancelled when round 81 moved the head (all
+  261214-). The compile probes e41163 and 092159-439c05 were cancelled unrun (the second for the R6 test's commit).
+- R6 step-seam test: test_index_delete_node `test_a_stale_leave_keeps_a_recreated_index`, a node with its cluster
+  port open (the `open` marker written before the start, `--cluster-port` free, `--no-multicast`). The DELETE's own
+  leave pauses at `acking`; a second leave (`index_delete::run(..., coordinator=false)`) reads the same tombstone,
+  drops nothing, pauses at `acking`; the first erases (204), a write re-creates the index; the second's ack must
+  conflict and leave the new record and document.
 
 2026-12-14 (81, contributor 80 continued: msg from the lead, second re-check CHANGES R5 R6).
 - Round 80's chain at Xapiand:61ed6f909 is cited in Doing 80 (still queued then: 119be9 ... f98541, 906ee1, f26d67,

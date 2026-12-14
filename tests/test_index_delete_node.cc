@@ -28,6 +28,7 @@
 // - A kill -9 at each step of a delete leaves it whole after the restart: no documents, no settings, a recreate
 //   typed anew, no intent left (F3).
 // - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
+// - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -37,12 +38,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include <netinet/in.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -67,6 +70,21 @@ namespace {
 
 const test_utils::ReservedPort node_port;
 
+// A free port for a cluster port, released: its acceptor binds without SO_REUSEPORT, beside no reservation.
+int free_port() {
+	const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+	sockaddr_in addr{};
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_ANY);
+	socklen_t len = sizeof(addr);
+	if (fd < 0 || ::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
+		std::fprintf(stderr, "FAIL: no free port\n");
+		std::exit(1);
+	}
+	::close(fd);
+	return ntohs(addr.sin_port);
+}
+
 template <typename F>
 bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
 	const auto end = std::chrono::steady_clock::now() + limit;
@@ -76,10 +94,11 @@ bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
 	return done();
 }
 
-// A node in this process, in the data directory `name` (kept when `keep`), with `shards` shards per new index.
+// A node in this process, in the data directory `name` (kept when `keep`), with `shards` shards per new index; `open`:
+// its cluster port opens at the start (the `open` marker a first `token create` writes), so its deletes leave tombstones.
 class RunningNode {
 public:
-	explicit RunningNode(const std::string& name, bool keep = false, int shards = 1) {
+	explicit RunningNode(const std::string& name, bool keep = false, int shards = 1, bool open = false) {
 		::signal(SIGPIPE, SIG_IGN);
 		// What main() installs: a node takes SIGUSR2 to collect the threads' call stacks.
 		struct sigaction sa;
@@ -97,6 +116,12 @@ public:
 		const auto port = std::to_string(node_port.port());
 		const auto n_shards = std::to_string(shards);
 		std::vector<std::string> args = {"xapiand", "--port", port, "--name", "indexdelete", "-D", root.string(), "--shards", n_shards, "--processors", "1"};
+		if (open) {
+			std::filesystem::create_directories(root / ".xapiand" / "cluster");
+			std::filesystem::permissions(root / ".xapiand" / "cluster", std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+			std::ofstream(root / ".xapiand" / "cluster" / "open");
+			args.insert(args.end(), {"--cluster-port", std::to_string(free_port()), "--no-multicast"});
+		}
 		std::vector<char*> argv;
 		for (auto& arg : args) {
 			argv.push_back(arg.data());
@@ -448,6 +473,63 @@ void test_the_leaves_end_at_the_server_stop() {
 	CHECK(seconds < 3.0);
 }
 
+// ---- R6 ----
+
+// Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
+// its gate released), and a second leave, which then drops nothing and pauses at its ack too. The first erases the
+// record, a write re-creates the index, and the second's ack, at the stamp it read, conflicts: the new record and its
+// replica stay. An erase or a drop by path loses them.
+void test_a_stale_leave_keeps_a_recreated_index() {
+	auto* manager = XapiandManager::manager().get();
+	CHECK(manager->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone its holders leave
+	write_old("again");
+	std::atomic<int> ackings{0};
+	task::event first_at, first_go, second_at, second_go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step != "acking") {
+			co_return;
+		}
+		const int n = ackings++;
+		if (n == 0) {
+			first_at.set();
+			co_await first_go;
+		} else if (n == 1) {
+			second_at.set();
+			co_await second_go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/again/"); });
+	CHECK(eventually([&] { return first_at.is_set(); }));
+	auto& pool = *manager->database_pool;
+	std::atomic<bool> second_ended{false};
+	pool.run_detached([](DatabasePool& pool, std::atomic<bool>& ended) -> task::task<void> {
+		try {
+			co_await index_delete::run(pool, "again", {}, false);
+		} catch (const std::exception& exc) {
+			std::fprintf(stderr, "  the second leave: %s\n", exc.what());
+		}
+		ended = true;
+	}(pool, second_ended));
+	CHECK(eventually([&] { return second_at.is_set(); }));
+	first_go.set();
+	deleter.join();
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	check_recreated("again");
+	second_go.set();
+	CHECK(eventually([&] { return second_ended.load(); }, 20s));
+	index_delete::step = nullptr;
+	XapiandManager::invalidate_settings("again");
+	const auto doc = call("GET", "/again/1");
+	show("the re-created document", doc);
+	CHECK_EQ(doc.status, 200);
+	const auto got = call("GET", "/again/");
+	show("the re-created settings", got);
+	CHECK_EQ(got.status, 200);
+	CHECK(got.body.find("\"user\"") != std::string::npos);
+}
+
 template <typename F>
 int run_child(F&& body, std::chrono::seconds limit = 120s) {
 	std::fflush(nullptr);
@@ -493,10 +575,10 @@ void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
 	std::filesystem::remove_all(crash_dir);
 }
 
-// A node in a child, for a case that runs in it.
-void in_node(void (*fn)(), const char* dir) {
+// A node in a child, for a case that runs in it; `open`: its cluster port open.
+void in_node(void (*fn)(), const char* dir, bool open = false) {
 	const int code = run_child([&] {
-		RunningNode node(dir);
+		RunningNode node(dir, false, 1, open);
 		if (!node.ready()) {
 			std::_Exit(2);
 		}
@@ -522,6 +604,7 @@ int main(int argc, char** argv) {
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
+		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {
