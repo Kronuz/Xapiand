@@ -16782,12 +16782,18 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-14T02:33:33",
       "provides": [],
+      "question": "Owner answers compat-rules Q1-Q5: analysis markers, indexing O1/O2, _ngram, XAPIAND_* aliases, gossip beside multicast (defaults posted 2026-12-14)",
+      "reason": "A5 needs the owner's answers to Q1-Q5",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-14T01:18:42",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-14T02:33:33",
       "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
     "compat-strata": {
