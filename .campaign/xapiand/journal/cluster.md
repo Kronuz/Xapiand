@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261214-070656-9a0153 261214-070657-94bc2d 261214-070657-11baea 261214-070657-ea0608 261214-070658-624116 261214-070658-cfc2c3 261214-070658-391f3b 261214-070659-4cc398 261214-070659-795229 261214-070659-5e119c 261214-070700-5a2ccf 261214-070700-c0f123 261214-070700-4c45a8 261214-070701-89f9e4 261214-070701-1f9115 261214-070701-6724f1 261214-070702-eac68f 261214-070702-742da7 261214-070703-cebffd 261214-070713-61440f 261214-070716-1d23ee 261214-070719-6cb700 261214-070734-3da033 261214-070703-211999 261214-070704-72aee6 (round 79 at Xapiand:901fa9ad4, code 75bcbb52c; Doing 79).
+State: ready for review (round 80 at code Xapiand:d4f376b0e; Doing 80).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -23,6 +23,16 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   its own job.
 - TSan route 1d23ee: its build step only built `build-cluster-tsan-a5`, a directory no job in that slot had
   configured. Its rerun configures its own directory (`build-cluster-tsan-route`) first.
+- test_more_like_this (CI 49317586524 TSan row, 49249806152 unit and TSan rows): "terminate called after throwing
+  an instance of 'engine::Error'", no FAIL line, no what() (engine::Error is no std::exception), Linux (g++-13) only,
+  macOS green at round 78 (probe fa9dc6). The log does not name the throw site. Hypothesis, one experiment: the
+  expansion's only change in the break window (Xapiand:0f78b2892) moved its top into a range-for's range,
+  `for (... : co_await handler.rebuild_top(...))`, a temporary g++ coroutines may not keep alive across the loop;
+  the documents read are then freed memory, and `Liked::add` throws on them. Fix (Xapiand:d4f376b0e): the top is a
+  named local; the class (a co_await as a range-for's range) swept: the node delete's endpoints
+  (index_delete.cc) and the metadata keys (search_views.cc), the only other two in src. Proof is Linux: CI's unit
+  and TSan rows at this head. If it still aborts, next is a top-level catch printing the error and the case in
+  tests/test_more_like_this.cc, which is outside the file set (Blocked on, then).
 
 2026-12-14 (79, contributor 79: routing's "it stops", CI's red rows).
 - Round 78's chain at Xapiand:03a06a5d8 (code 6c0818c78), cited before the head moved: passed build 2b9a02,
