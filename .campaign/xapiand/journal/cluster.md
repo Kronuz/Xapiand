@@ -1,9 +1,39 @@
 # cluster: journal
 
-State: waiting on jobs 261214-081748-119be9 261214-081748-082c8f 261214-081748-5d0078 261214-081748-f1222c 261214-081749-557136 261214-081749-7a614c 261214-081749-b40c54 261214-081749-0ebb1c 261214-081750-ef479d 261214-081750-7b6de3 261214-081750-d4db7b 261214-081750-00338e 261214-081750-cb013a 261214-081751-34e100 261214-081751-f3110f 261214-081751-da9e4b 261214-081751-bca9e8 261214-081752-9cc0f7 261214-081752-4384c7 261214-081800-906ee1 261214-081801-f26d67 261214-081822-4948af 261214-081752-bd7164 261214-081752-f98541 (round 80 at Xapiand:61ed6f909, code d4f376b0e; Doing 80).
+State: in progress (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4 unverified, compile probe 261214-091652-e41163 queued; Doing 81).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (81, contributor 80 continued: msg from the lead, second re-check CHANGES R5 R6).
+- Round 80's chain at Xapiand:61ed6f909 is cited in Doing 80 (still queued then: 119be9 ... f98541, 906ee1, f26d67,
+  4948af); round 81's code changes the delete, so its rerun replaces them.
+- Class (lead's): a delete step acting by path, or by a holder set other than the tombstone's at its stamp. Swept
+  in routed-write.md "Every step's key" (Xapiand:e3f67e4d1): commit, drop, ack, erase, second leave, reconcile,
+  recovered intent, remove/retire, re-create, N9; plus three transition rows.
+- Code (Xapiand:720f9c9a4):
+  - R5: `prepare_retired` (membership_root.cc) builds the retire's command itself: node record, directory, and
+    every tombstone naming the node rewritten without it, or erased (with its members' loads) when emptied.
+  - R6: `leave` takes this node's remove gate, reads the record under it and drops only while the tombstone at that
+    stamp names it, and only replicas of the record's groups (`drop_local(..., only_group)`; a leave intent's key
+    line carries `\t<group hex>`). Ack and erase are one root op: `replace_attributes` with an empty tombstone is
+    `prepare_erase_at` (erase at the stamp read, refused otherwise). Seam `acking` after the gate is released.
+  - N9: a cluster DELETE that reads no record runs local steps only (`leave.` intent), never erasing by path.
+- Test: cluster_parity `delete_removed` (Xapiand:02f74cc5d), the probe's `removed` case.
+- Next, precisely:
+  1. Read the compile probe e41163's log; fix any error.
+  2. R6 step-seam test: needs an open cluster in-process (tombstones exist only with a cluster port); test_index_delete_node
+     runs a closed one. Either open a one-node cluster there (token create opens the port) and drive two leaves
+     (`index_delete::run(..., coordinator=false)` twice) with the first paused at `acking`... no: pause the second at
+     its gate wait is not a seam; pause the FIRST at `acking` (gate released, drop done), start the second (it reads
+     the tombstone still naming this node, drops nothing new), let the first erase, re-create the path and write a
+     document, then release the second: the new record and the document must stay. Mutant: `only_group` ignored and
+     the read before the gate (round 79's order).
+  3. Mutants: `by-path` (leave drops/erases without the stamp: old `drop_record` erase and no group filter) fails the
+     R6 test; `no-ack-on-remove` (prepare_retired back to `sp::update_node`) fails `cluster_parity_delete_removed`.
+  4. Rerun round 80's set (rerun ids in Doing 80) plus 906ee1-style restore run, f26d67, gates last; add the parity
+     row `delete_removed` and the two mutants with --fails-without. Test-only jobs: --slot xapiand-cluster-r72
+     --after the rerun build.
 
 2026-12-14 (80, contributor 80: round 79's failures).
 - Round 79's chain at Xapiand:901fa9ad4 (code 75bcbb52c), cited before the head moves: passed build 9a0153,
