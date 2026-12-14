@@ -1,6 +1,6 @@
 # analysis-bulk-append: journal
 
-State: waiting on jobs 261209-074302-f0e0f9 261209-074307-d8062e
+State: waiting on jobs 261214-005510-619611 261214-005509-68bdba 261214-005509-8b939f 261214-005509-c054b1 261214-005509-6b21b3
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
 Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
 branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
@@ -12,12 +12,20 @@ Round 2 at analysis:a488ba4: CI's linux-tsan link fix (test.cc) and docs/perf/bu
 
 ## Next
 
-1. Round 2 queued: 261209-074302-f0e0f9 (build-test, A1) and 261209-074307-d8062e, the b6 mutant at mutant/analysis-bulk-append/b6-clear-frees (built off a488ba4 by
-   `.scratch/xapiand/analysis-bulk-append/mutants.py WORKTREE a488ba4`), --fails-without --for A3.
-   Digests, the strict A/B and fuzz carry --inputs (analysis.hh, bench/**, fuzz/**, CMakeLists.txt),
-   unchanged since 23cd791, so they keep counting.
-2. Check CI at a488ba4 (linux-tsan was the only red job at 23cd791, run 48316651311).
-3. When every job is green: fill Result, set State "ready for review" at the head.
+1. Read the reruns (they ran at a488ba4 on the 2026-12-09 toolchain fingerprint 94f5788c; the host's
+   is now 36f600fb, same Apple clang 17.0.0, so every job "ran other code" and the tool asked for
+   `campaign job rerun`): 261214-005510-619611 build-test, 261214-005509-68bdba and -8b939f digests,
+   261214-005509-c054b1 strict A/B, 261214-005509-6b21b3 fuzz. If the strict medians move by more
+   than run-to-run spread, add the rerun's medians to docs/perf/bulk-append.md.
+2. CI at a488ba4 (run 48339774992): linux-tsan now green; macos-arm64 failed only because no runner
+   was acquired; its rerun is requested (`gh run rerun --failed`). Confirm it.
+3. When all pass: fill Result, set State "ready for review" at the head.
+
+## Round 2 read
+
+- 261209-074302-f0e0f9 build-test at a488ba4: 2 of 2 tests pass.
+- 261209-074307-d8062e b6 mutant (frees both stores): fails at test.cc:410
+  `CHECK(allocations == before)`, "27 allocations for 126 terms". Counts.
 
 ## Round 1 read (jobs at analysis:23cd791)
 
@@ -66,10 +74,10 @@ its map lines and the "sink's term view" invariant to match the new API. For the
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261209-074302-f0e0f9 (build-test at a488ba4); 261209-054957-a2a2c9 (build-test at 23cd791: ctest, the vectors and sweeps through the buffer); 261209-054959-269a67 (digests of 16 configurations equal to analysis:3f94d05 on C-wiki 50k); 261209-055001-d25fa5 (same, C-logs 200k `request`); callers and migration above |
-| A2 | 261209-055016-105760 (strict A/B, C-wiki 50k, 5 interleaved rounds, fails unless Xapiand's configuration's median after/before <= 0.5); 261209-054957-a2a2c9 (ctest: "No per-token allocation" counts operator new over 3 re-indexings) |
-| A3 | 261209-055018-32c7ad (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-074307-d8062e b6 (rebuilt off a488ba4; 261209-055059-ade9d3 was an equivalent mutant), 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan at the pushed head |
-| A4 | [artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (2.61x on Xapiand's configuration, 1.33x on English) and the digest jobs |
+| A1 | 261214-005510-619611 (build-test at a488ba4: ctest, the vectors and sweeps through the buffer); 261214-005509-68bdba (digests of 16 configurations equal to analysis:3f94d05 on C-wiki 50k); 261214-005509-8b939f (same, C-logs 200k `request`); callers and migration above |
+| A2 | 261214-005509-c054b1 (strict A/B, C-wiki 50k, 5 interleaved rounds, fails unless Xapiand's configuration's median after/before <= 0.5); 261214-005510-619611 (ctest: "No per-token allocation" counts operator new over 3 re-indexings) |
+| A3 | 261214-005509-6b21b3 (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-074307-d8062e b6, 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan and linux-tsan at a488ba4 (run 48339774992) |
+| A4 | [artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (2.61x on Xapiand's configuration, 1.33x on English) and the digest jobs; its rerun 261214-005509-c054b1 checks the numbers hold |
 
 Examined: 261209-052342-c933a2 (probe, ASCII path draft: 8,272 ns/doc, 1.6x); 261209-053634-029724 (probe, fused copy and emit split: 5,102 ns/doc vs 13,262, 2.6x, digests equal, ctest green; C-wiki 5k, light); 261209-053239-744a42 (sample). 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
 13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
