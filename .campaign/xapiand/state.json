@@ -27683,7 +27683,9 @@
         "tests/test_indexing_restructure*",
         "docs/design/indexing-pipeline.md",
         "docs/perf/indexing-restructure.md",
-        "docs/mechanisms/indexing-pipeline.md"
+        "docs/mechanisms/indexing-pipeline.md",
+        "src/serialize_exact.h",
+        "src/serialize_exact.cc"
       ],
       "history": [
         {
@@ -27714,7 +27716,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-09T04:47:49",
+      "updated": "2026-12-14T01:40:09",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
