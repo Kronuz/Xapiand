@@ -11984,6 +11984,12 @@
       "closed": "test/** is in strata-parallel-ingest's set; its next round adds the refound case (hunt row on xapiand master)",
       "id": "msg-1012",
       "text": "detent lead re msg-1236: thanks. Detent has no strata quest open, and strata-parallel-ingest is already in strata: please have it add the refound case that orders reclaim and the queue against the cut (kills reclaim-unordered and queue-unordered at mid-cut 4) if test/group/refound_test.cc is in its file set. If it isn't, tell me and I open a detent hunt row for it."
+    },
+    {
+      "at": "2026-12-14T14:15:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1013"
     }
   ],
   "pins": [
@@ -33215,20 +33221,80 @@
         "README.md",
         "CHANGELOG.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/msgpack-zone-decode",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-14T14:15:35",
+          "ci": {
+            "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+            "runs": [
+              49385157918
+            ]
+          },
+          "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "criteria": {
+            "A1": "261214-122833-f85c02; fails without: 261209-071629-68bbf1",
+            "A2": "261214-122917-f47d58",
+            "A3": "261214-122917-661037, 261214-122917-d51bfa, 261214-134919-c7b913; fails without: 261209-053658-f3c00d, 261209-053701-c2de06, 261209-053702-01f4e9, 261209-053703-79321b, 261214-072721-6ddb67, 261214-072725-4d9d62, 261214-072728-599594, 261214-072734-828c40, 261214-072737-437c83, 261214-072740-934eb8, 261214-072742-660404, 261214-072745-fc30f6, 261214-072748-312aea, 261214-072751-267760, 261214-072754-2ee4cf",
+            "A4": "261214-122917-f47d58"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-122833-f85c02",
+              "level": "light",
+              "seconds": 89.1,
+              "state": "done",
+              "what": "msgpack-zone-decode check build-test at 38e58a0508b6"
+            }
+          ],
+          "final": true,
+          "from": "b7fc78cd4df41df6cedb07c014e4d6a3ffaa2803",
+          "reason": "",
+          "tested": "38e58a0508b6735cf64e1033fa1bc8757e884d72"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-09T05:30:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "38e58a0508b6",
+          "at": "2026-12-09T05:30:36",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: msg-789 answered: file set is now the repository's real layout (msgpack_*.h/.cc, msgpack.h/.hpp, msgpack/**, xchange/**, CMakeLists.txt, fuzz/**, benchmarks/**, test/**, docs/**, examples/**, ARCHITECTURE.md, README.md, CHANGELOG.md, likely.h)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-09T06:50:08",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "38e58a0508b6",
+          "at": "2026-12-09T06:50:08",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Library bug found by indexing-restructure (Xapiand:c7df11189): msgpack's pack<MsgPack> adaptor calls 'o << v' on the same type, which resolves back to itself, so pk.pack(MsgPack) packs nothing (199,999 of 200,000 logs documents then failed to unserialize). Fix it in this quest with a test that fails without it, or show it's already fixed at your head."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/msgpack",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Decode a batch of documents into one zone",
-      "updated": "2026-12-14T14:15:10",
-      "worktree": "../msgpack-wt/xapiand/msgpack-zone-decode"
+      "updated": "2026-12-14T14:15:45",
+      "worktree": ""
     },
     "multicast-seeds": {
       "accepted": {
