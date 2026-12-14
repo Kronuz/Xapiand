@@ -35,6 +35,8 @@ grown_schema   an index created and its schema changed on a cluster of one, then
                the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
+root_close_in_flight  the root leader stops within 15 s while an install of its checkpoint to a learner is in
+               flight: the close waits for the install's answer, which the transport carries through it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -3035,6 +3037,68 @@ def test_placement(binary: str, root: Path) -> None:
             node.stop()
 
 
+def test_root_close_in_flight(binary: str, root: Path) -> None:
+    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
+    token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
+    replica installs that checkpoint once the root grows to three. The joiner node1 reports an install under way to
+    is stopped (SIGSTOP); if node1 still reports it 0.5 s later, node1 gets SIGTERM and the joiner resumes 300 ms
+    after (else the round starts over, up to 5 times). The close's checkpoint, refused behind the flight, waits for
+    the flight's answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at
+    the install's 60 s timeout."""
+    held = False
+    joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
+    under_way = re.compile(r"cluster: root install under way to node ([\d, ]+)")
+    for attempt in range(5):
+        at = root / f"try{attempt}"
+        port1 = free_port()
+        one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+        nodes = [one]
+        try:
+            check(one.ready(), "node1 founds and answers GET /")
+            token = one.create("--ttl", "never")
+            for name in ("node2", "node3"):
+                args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+                nodes.append(Process(binary, at, name, args, token=token))
+            ids: dict[str, Process] = {}
+
+            def flight(ids: dict[str, Process] = ids, nodes: list[Process] = nodes) -> bool:
+                for n in nodes[1:]:
+                    m = joined.search(n.text())
+                    if m:
+                        ids[m.group(1)] = n
+                return bool(under_way.search(nodes[0].text()))
+
+            if not until(flight, 60.0, 0.002):
+                continue
+            m = under_way.search(one.text())
+            target = ids.get(m.group(1).split(", ")[0]) if m else None
+            if target is None:
+                continue
+            target.process.send_signal(signal.SIGSTOP)
+            time.sleep(0.5)
+            lines = one.text().splitlines()
+            last = max(i for i, line in enumerate(lines) if under_way.search(line))
+            if any("no root install under way" in line for line in lines[last:]):
+                continue  # the install ended before its learner stopped: no flight to hold
+            held = True
+            began = time.monotonic()
+            one.process.send_signal(signal.SIGTERM)
+            time.sleep(0.3)
+            target.process.send_signal(signal.SIGCONT)
+            code = one.exited(30.0)
+            took = time.monotonic() - began
+            print(f"root_close_in_flight: attempt {attempt}, {target.name} held, node1 exited {code} in {took:.1f} s")
+            if code is None:
+                hung(one, "still running 30 s after SIGTERM")
+            check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
+            break
+        finally:
+            for n in nodes:
+                n.process.send_signal(signal.SIGCONT)
+                n.stop()
+    check(held, "node1 stopped with a root install in flight (one of 5 rounds)")
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {
@@ -3064,6 +3128,7 @@ def main() -> int:
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "grown_schema": test_grown_schema,
+        "root_close_in_flight": test_root_close_in_flight,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))

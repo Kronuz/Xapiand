@@ -189,6 +189,15 @@ struct Server::Impl {
 				out(ServerOptions::Level::warning, here ? "cluster: boot check refused node " + std::to_string(peer) + " boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason))
 														: "cluster: node " + std::to_string(peer) + " refused this boot " + std::to_string(boot) + ": " + membership::name(membership::BootCheck(reason)));
 		};
+		c.on_installs = [out](const std::vector<NodeId>& nodes) {
+			if (!out)
+				return;
+			std::string at;
+			for (const NodeId n : nodes)
+				at += (at.empty() ? "" : ", ") + std::to_string(n);
+			out(ServerOptions::Level::notice, nodes.empty() ? std::string("cluster: no root install under way")
+														  : "cluster: root install under way to node " + at);
+		};
 		c.on_directory = [out](std::uint64_t version, std::size_t members) {
 			if (out)
 				out(ServerOptions::Level::notice, "cluster: directory version " + std::to_string(version) + ", " + std::to_string(members) + " members");

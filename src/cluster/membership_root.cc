@@ -599,6 +599,13 @@ struct RootRecords::Group {
 				s.peers.push_back(m.node);
 			}
 		}
+		if (s.leader == self) {
+			for (const auto peer : group->installs_needed()) {
+				if (const auto* m = cs::find_member(state->membership, peer)) {
+					s.installing.push_back(m->node);
+				}
+			}
+		}
 		if (local && s.leader != self && group->applied() >= state->committed) {
 			// Asked for, and everything this replica knows committed applied: its own copy, read on
 			// the chore between two entries, answers cold checks (M7).
@@ -623,6 +630,7 @@ struct RootRecords::Group {
 			records.leader = s.leader;
 			records.epoch = group->applied();
 			records.peers = std::move(s.peers);
+			records.installing = std::move(s.installing);
 			s = std::move(records);
 		} catch (const std::exception&) {
 			s.leader = 0;  // not ready to answer from its records yet
@@ -1084,6 +1092,12 @@ void RootRecords::arm() {
 
 void RootRecords::take(RootSnapshot s) {
 	peers_ = s.peers;
+	if (s.installing != installing_) {
+		installing_ = s.installing;
+		if (on_installs) {
+			on_installs(installing_);
+		}
+	}
 	copy_.reset();
 	if (s.local) {
 		copy_ = s.admissions;

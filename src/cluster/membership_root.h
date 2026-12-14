@@ -74,6 +74,7 @@ struct RootSnapshot {
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
 	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
+	std::vector<NodeId> installing;  // at the leader: the nodes its checkpoint is being installed at
 	bool local = false;         // no leader: `admissions` is this replica's own applied copy
 };
 
@@ -165,6 +166,9 @@ class RootRecords final : public Root {
 	// Set before start(), on the home loop: the keepalive table repair reads at the leader; unset,
 	// no repair runs.
 	std::function<strata::placement::liveness()> liveness;
+	// Set before start(), on the home loop: at the leader, the nodes its checkpoint is being installed
+	// at, each time that set changes (empty once the last install ends or the lead is lost).
+	std::function<void(const std::vector<NodeId>&)> on_installs;
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
@@ -267,6 +271,7 @@ class RootRecords final : public Root {
 	std::chrono::milliseconds every_;
 	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
 	RootSnapshot snapshot_;  // the home loop's
+	std::vector<NodeId> installing_;  // the home loop's: the last set on_installs heard
 	std::vector<NodeId> peers_;  // the home loop's, from the last read
 	std::optional<std::map<NodeId, AdmissionRecord>> copy_;  // the home loop's: the local copy, while asked for
 	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked

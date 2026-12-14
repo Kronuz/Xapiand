@@ -219,6 +219,10 @@ void Node::start() {
 			l.full_at = ms(table->elected() + options_.timing.interval * options_.timing.down_after);
 			return l;
 		};
+		root_->on_installs = [this](const std::vector<NodeId>& nodes) {
+			if (on_installs)
+				on_installs(nodes);
+		};
 	}
 	// Liveness as the router hears it: a search skips an unreachable replica and fails a shard with none at once.
 	shard_map_ = std::make_unique<ShardMap>(root_.get(), options_.node, [this](NodeId node) { return hints_.reachable(node); }, home,
