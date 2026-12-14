@@ -1,6 +1,6 @@
 # analysis-bulk-append: journal
 
-State: waiting on jobs 261214-005510-619611 261214-005509-68bdba 261214-005509-8b939f 261214-005509-c054b1 261214-005509-6b21b3
+State: ready for review at analysis:a488ba4
 Quest: .campaign/xapiand/quests/analysis-bulk-append.md (the lead's; never edit it)
 Code: Kronuz/analysis, worktree /Users/kronuz/code/Kronuz/analysis-wt/xapiand/analysis-bulk-append,
 branch quest/xapiand/analysis-bulk-append (base analysis:d72eb65). Before side for A/B jobs:
@@ -12,14 +12,16 @@ Round 2 at analysis:a488ba4: CI's linux-tsan link fix (test.cc) and docs/perf/bu
 
 ## Next
 
-1. Read the reruns (they ran at a488ba4 on the 2026-12-09 toolchain fingerprint 94f5788c; the host's
-   is now 36f600fb, same Apple clang 17.0.0, so every job "ran other code" and the tool asked for
-   `campaign job rerun`): 261214-005510-619611 build-test, 261214-005509-68bdba and -8b939f digests,
-   261214-005509-c054b1 strict A/B, 261214-005509-6b21b3 fuzz. If the strict medians move by more
-   than run-to-run spread, add the rerun's medians to docs/perf/bulk-append.md.
-2. CI at a488ba4 (run 48339774992): linux-tsan now green; macos-arm64 failed only because no runner
-   was acquired; its rerun is requested (`gh run rerun --failed`). Confirm it.
-3. When all pass: fill Result, set State "ready for review" at the head.
+1. None: every criterion has a passing job at analysis:a488ba4 and CI run 48339774992 is green
+   (macos-arm64 rerun passed). Await review.
+
+## Round 3 read (reruns at a488ba4, current toolchain)
+
+- 261214-005510-619611 build-test: 2 of 2 pass.
+- 261214-005509-68bdba, 261214-005509-8b939f: digests equal on C-wiki 50k and C-logs 200k.
+- 261214-005509-c054b1 strict: Xapiand's median 10,371.7 -> 3,681.1 ns/doc, 0.355 (bound 0.5);
+  English 43,542.2 -> 33,333.6, 0.766.
+- 261214-005509-6b21b3 fuzz: 2,819,670 runs in 601 s, no crash.
 
 ## Round 2 read
 
@@ -77,7 +79,7 @@ its map lines and the "sink's term view" invariant to match the new API. For the
 | A1 | 261214-005510-619611 (build-test at a488ba4: ctest, the vectors and sweeps through the buffer); 261214-005509-68bdba (digests of 16 configurations equal to analysis:3f94d05 on C-wiki 50k); 261214-005509-8b939f (same, C-logs 200k `request`); callers and migration above |
 | A2 | 261214-005509-c054b1 (strict A/B, C-wiki 50k, 5 interleaved rounds, fails unless Xapiand's configuration's median after/before <= 0.5); 261214-005510-619611 (ctest: "No per-token allocation" counts operator new over 3 re-indexings) |
 | A3 | 261214-005509-6b21b3 (fuzz_index, ASan+UBSan, Homebrew LLVM, 600 s); mutants B1-B9 (docs/bulk-append.md), each --fails-without at its commit: 261209-055049-1202d1 b1, 261209-055050-97e6fb b2, 261209-055052-99c117 b3, 261209-055054-4e9da3 b4, 261209-055057-532e9a b5, 261209-074307-d8062e b6, 261209-055100-b08bc8 b7, 261209-055102-43cac6 b8, 261209-055104-c148cf b9; CI's linux-asan-ubsan and linux-tsan at a488ba4 (run 48339774992) |
-| A4 | [artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (2.61x on Xapiand's configuration, 1.33x on English) and the digest jobs; its rerun 261214-005509-c054b1 checks the numbers hold |
+| A4 | [artifact] docs/perf/bulk-append.md at analysis:a488ba4, from the strict job 261209-055016-105760 (0.383, 2.61x on Xapiand's configuration; 0.750, 1.33x on English); the rerun 261214-005509-c054b1 at the current toolchain confirms it (0.355, 2.82x; 0.766, 1.31x), within run-to-run spread |
 
 Examined: 261209-052342-c933a2 (probe, ASCII path draft: 8,272 ns/doc, 1.6x); 261209-053634-029724 (probe, fused copy and emit split: 5,102 ns/doc vs 13,262, 2.6x, digests equal, ctest green; C-wiki 5k, light); 261209-053239-744a42 (sample). 9 mutant jobs 261209-055020..055035 cancelled (ran analysis_test directly; replaced by ctest runs whose log has a FAILED line). 261209-051318-94086e (probe, before side at analysis:3f94d05: C-wiki 5k tokenize
 13,262 ns/doc xapiand config, digests recorded); 261209-051658-a170df (probe, first draft without
@@ -86,7 +88,11 @@ draft: word() 48%, libc++ string append + memmove 19%, emit 11%, suffix 5%, infi
 
 ## Result
 
-<pending>
+analysis:a488ba4 on quest/xapiand/analysis-bulk-append (pushed): `index_text(text, term_buffer&)`
+replaces the per-token sink (analysis.hh; tests, bench and fuzz migrated; callers' migrations in the
+table above). Tokenizer CPU per C-wiki document 2.61x-2.82x lower on Xapiand's configuration,
+1.31x-1.33x with an English stemmer; terms byte-identical on both corpora (D202). Design:
+docs/bulk-append.md (rules B1-B9, each with a mutant); numbers: docs/perf/bulk-append.md.
 
 ## Rulings I made
 
