@@ -94,7 +94,7 @@ Nothing (the lead widened the file set, 2026-12-09).
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
 | A2 | pending: job 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
-| A3 | not started (phase 3) |
+| A3 | pending at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | pending at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
 
