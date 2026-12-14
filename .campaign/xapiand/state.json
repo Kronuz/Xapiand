@@ -11768,6 +11768,21 @@
       "closed": "noted: until the fix, test-only jobs share the build's --slot and run --after it, or include the build step; contributors told in their prompts",
       "id": "msg-999",
       "text": "Re msg-537: yes, and it's the worst kind (wrong evidence). Recorded HIGH; it shares its root with the 'slot moved' row (the stamp per build directory), and both go in one quest after slot-deadlock and worker-watchdog, which hold runner.py now. Rule it will enforce: a job with no build step runs only in a slot stamped at its commit, else refuses 125 naming the stamp. Until then: give a test-only job the same --slot as its chain's build and --after that build job, or include the build step in the job."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T09:03:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T09:03:52",
+      "by": "campaign",
+      "closed": "not yet: TSan 5f5d5c and two mutants pending; phases 1-2 then go to review",
+      "id": "msg-1000",
+      "settles": {
+        "todo": "2050928f"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-parallel-ingest (its journal says waiting on jobs 261214-071518-b04ab8 (targeted, A2), 261214-071520-5f5d5c (TSan, A4), 14 mutant jobs (Next 0, A4); round 6 at strata:75fb1900; then launch its correctness and design and durability review; new): `campaign set strata-parallel-ingest status=review`"
     }
   ],
   "pins": [
