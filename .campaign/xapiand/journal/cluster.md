@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 79 at Xapiand:75bcbb52c: the start's leaves end at the server's stop, RESTORE opens at its first document, test_route's TSan races; Doing 79).
+State: waiting on jobs 261214-070656-9a0153 261214-070657-94bc2d 261214-070657-11baea 261214-070657-ea0608 261214-070658-624116 261214-070658-cfc2c3 261214-070658-391f3b 261214-070659-4cc398 261214-070659-795229 261214-070659-5e119c 261214-070700-5a2ccf 261214-070700-c0f123 261214-070700-4c45a8 261214-070701-89f9e4 261214-070701-1f9115 261214-070701-6724f1 261214-070702-eac68f 261214-070702-742da7 261214-070703-cebffd 261214-070713-61440f 261214-070716-1d23ee 261214-070719-6cb700 261214-070734-3da033 261214-070703-211999 261214-070704-72aee6 (round 79 at Xapiand:901fa9ad4, code 75bcbb52c; Doing 79).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -41,6 +41,15 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
     invalid). Linux aborts with no FAIL line printed, so the throw escapes main or the node thread (whose lambda
     catches SystemExit only), likely at the start or the stop. Broke between e62e51a7a (green) and 30de17ba9: the
     parity-views merge (0f78b2892 changed expansion_query to `rebuild_top`) or round 77. Next: a Linux trace.
+- Chain at Xapiand:901fa9ad4 (one `campaign job rerun` of round 78's set, gates last): build 261214-070656-9a0153,
+  routing 070657-94bc2d, multishard 070657-11baea, schema rows 070657-ea0608, crash loop 070658-624116, fan-out
+  070658-cfc2c3, rpc 070658-391f3b, parity 070659-4cc398, placement 070659-795229, every cluster test
+  070659-5e119c, node/root 070700-5a2ccf, admission 070700-c0f123, S7 070700-4c45a8, m9 070701-89f9e4, ready_term
+  070701-1f9115, group host 070701-6724f1, commit row 070702-eac68f, TSan rpc x3 070702-742da7, restarted + paused
+  070703-cebffd; gates cluster 070703-211999, no-walk 070704-72aee6. New: reconcile cases + restore_stream +
+  more_like_this 070713-61440f, TSan cluster_route x3 070716-1d23ee; fails-without leaves-unstopped 070719-6cb700,
+  restore_stream at 7aa6767ce 070734-3da033 (all 261214-). Round 78's fails-without (56742e, cff653, 1e646b) stay
+  at their mutants. The correctness re-check of the delete gets diff 6c0818c78..75bcbb52c.
 
 2026-12-09 (78, contributor 78: the cluster delete as a committed intent, R1 and R2).
 - Round 77's chain cancelled at Xapiand:c8cf81d6b (lead's order), except what had ended: the cluster gate
