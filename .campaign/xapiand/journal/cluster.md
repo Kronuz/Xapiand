@@ -42,7 +42,24 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
      261214-143431-0700ce (TSan learner_stop x30): a stall now carries its stack in the job log and in
      ~/.scratch/xapiand/cluster-tsan/stall-out-r83c/stall.N.*/sample.*.txt. Name the wait from the stack; if it is
      strata's close behind a flight, say so; else root-cause and fix the mechanism.
-  2. Read the round 83 chain (ids in Evidence below once queued).
+  2. Read the round 83 chain (below); the fails-without 1e6c98 counts only if its log shows the "node1 exits 0
+     within 15 s" FAIL (a run where no round held the flight fails on the `held` check instead: not evidence).
+  3. Commit the parity harness's diagnostics (uncommitted, saved ~/.scratch/xapiand/cluster-tsan/
+     r83-parity-hung.patch: test_cluster_parity.py prints HUNG thread dumps and whole sanitizer reports on failure,
+     as test_cluster_process.py does) at the next code round; it was held back so the queued chain stays at its head.
+- Round 83 chain at Xapiand:59437ab3e (`campaign job rerun` of round 82's set, gates last): build 143715-25488f,
+  routing + async_check 143715-db827a, index_delete_node + restore_stream + mlt 143716-f74df0, TSan route
+  143717-a836da, parity 143717-aec44a, crash loop 143718-443684, fan-out 143719-d044d0, multishard 143719-167b0d,
+  schema record 143720-61d810, test_pool 143720-051f7f; gates cluster 143721-7b5fac, no-walk 143721-f9ce20 (passed).
+  New: root_close_in_flight x3 143728-395849 (A10, slot r72 after the build); fails-without forget-first
+  143731-1e6c98 (A10, slot mutant). Probes: TSan stall probe x80 at the head 143427-9a034d (rebuilds
+  build-tsan-stall); TSan learner_stop x30 143431-0700ce (after it) (all 261214-). CI: run 49410674271 at
+  Xapiand:59437ab3e. Pushed.
+- CI run 49385839701 (round 82 head eab0348a2): ASan unit row: the runner's disk filled at link (infra, as before).
+  TSan unit row: 216 of 217; cluster_parity_delete_refused failed: its node2 stalled between "Servers listening" and
+  "Ready to Rock!" and never logged "Signal received" (class 1 of Doing 82, the startup window, Linux); the parity
+  harness printed no thread dump (fixed by Next 3). Its node3's 30 s stop is the harness waiting out node2 first,
+  not a slow stop (node3 got SIGTERM after node2's 30 s).
 
 2026-12-14 (82, contributor 83 takes over: the root close hang, N9).
 - Round 81's chain at Xapiand:3cbd59751 ended green: 99e0d9 83ff4b 04e52a 22bec4 3dbc3f 4d3ca0 8514a1 eda276 3207a8,
