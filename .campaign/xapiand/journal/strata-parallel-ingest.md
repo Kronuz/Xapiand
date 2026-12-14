@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-130729-8c097a (targeted at strata:8e6c386c: phase 3 compile, apply_atomic, group_footprint), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
+State: waiting on jobs 261214-131332-27afe1 (round 7 targeted at strata:27c471c1: phase 3 compile, apply_atomic, group_footprint, post_seal_writes), 261214-130735-4f5726 (probe: refound reclaim-unordered/queue-unordered at main 4fdfaa23)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -45,7 +45,8 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      Probe at main pending (261214-130735-4f5726).
    - parallel_ingest_mutants.py applied a file's second edit on the original text (sealed-fields-live
      lost its first edit); fixed in strata:5e83a6fb.
-   Next: read 8c097a; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
+   - post_seal_writes (D1) added, strata:27c471c1 (8c097a cancelled unstarted, superseded by 27afe1).
+   Next: read 27afe1; fix compile; then one call: gate (`campaign verify`), refound halves (=1),
    prospect, TSan, mutants at the head.
 
 -3. Next, in order (strata:5ba7c342 pushed):
