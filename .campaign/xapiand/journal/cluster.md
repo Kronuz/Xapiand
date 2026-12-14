@@ -1,9 +1,61 @@
 # cluster: journal
 
-State: ready for review: round 83 at Xapiand:2674cb3b4 (round 82 code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; round 83: the root install log Xapiand:e02879c09 and the process test root_close_in_flight 2674cb3b4); the joiner stop stall (r82 probe round 23) not root-caused (Doing 83).
+State: ready for review: round 84 at Xapiand:9e854c3b4 (code Xapiand:1e5cdb702: N13 the root read's four states, N15 quiesce before the drain and unbind after Stop 3, N14 comment); chain queued (Doing 84).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (84, contributor 84: fourth re-check, N13 blocker, N15, N14).
+- N13 (lead's ruling: fix the model). `Server::read` answered nullopt for three states (closed cluster of one, no
+  running node, the swap lock held) and `run` took each for "own root". Now every root read through the server
+  answers a `membership::RootRead` in one of four states: present, absent, unknown (no leader, no answer, a corrupt
+  record, or no running node: starting, being replaced, stopped), closed (this node is its own root, a cluster of
+  one with its port closed, named by `running_node`, never inferred). `ShardMap::stamped` answers a RootRead too
+  (absent told from unknown; the cache answers present at root index 0); `RootRead::stamp()` replaces
+  `Stamped::stamp()` and index_delete's `stamp_of`. `Server::replace_attributes` answers unknown, not nullopt; the
+  unused `Server::drop_record` is deleted. Xapiand:1e5cdb702.
+- The sweep, each caller on present / absent / unknown / closed:
+  1. `index_delete::run` (coordinator or relayed): tombstone at the stamp, or a relayed leave / 404, nothing
+     touched / 503 before any step (no gate, drop or intent; was the own-root drop: N13) / the own delete by path.
+  2. `leave` (relayed DELETE, `met`, `reconcile`, the coordinator's own nudge): drops if named, acks / false /
+     503 / false (a closed cluster holds no tombstone). Was: nullopt 503, safe.
+  3. `index_delete::gone` (a write meeting a tombstone): true unless tombstoned / true / false (503 "being
+     deleted") / false. Was: nullopt false, safe.
+  4. `pass_gates` via `Server::record`: the tombstone check / no tombstone / a write 503 ("the write waits for
+     it"), a read goes on (touches nothing) / no tombstone. Was: nullopt and unknown both "no tombstone", so a write
+     could land in a tombstoned index while the root did not answer.
+  5. `ClusterSchemas::read` via `record`: the record's schema / unknown / unknown / the shards' metadata. Was:
+     nullopt read the metadata unless `served_` or grown (an inference: an open node that never served and then
+     stopped read the metadata); `served_` is deleted.
+  6. `replace_attributes` (run's commit, leave's ack, `ClusterSchemas::replace`): unknown refuses (503 / Replaced
+     unknown), as `!answer` did.
+  7. `move_schemas` via `stamped`: anything but present throws, as before.
+  Unchanged, one meaning each: `tombstones` (closed: none; nullopt: unknown, reconcile retries). `shards` answers
+  empty for absent, unknown and closed alike: it only routes; the pool's open of a shard reads
+  `IndexRecords::read_index`, whose unknown refuses (503). `route`/`route_stream` nullopt = served here (also with
+  no node): not a root read; a write served at a non-leader is refused by its group.
+- Test `test_a_delete_after_the_cluster_stop_touches_nothing` (test_index_delete_node, the reviewer's probe as a
+  test): child 1, open node, write 3 docs, `cluster_server->stop()`, DELETE answers 503, shard files stay, no intent;
+  child 2 restarts on the data: GET /late/1 200 within 20 s, :count total 3, no intent. Locally passes (503 "The
+  root did not answer the delete: nothing is deleted"). Fails without: mutant `mutant/xapiand/cluster-r84-unavailable-as-own`
+  (Xapiand:082b876e6: no running node answers closed) and the test at the reviewed head
+  `mutant/xapiand/cluster-r84-n13-at-eb0db8bbe` (Xapiand:8ed14ff5b, eb0db8bbe + the test file). Both local only.
+  Value tests per transition: run unknown (this test), absent (N9's test), present (parity delete rows), closed
+  (test_index_delete_node's cluster-of-one cases and test_a_delete_killed_at_each_step); stamped absent:
+  `cluster_shard_map_attributes` checks `stamped("missing")` is absent.
+- N15: `Node::stop` splits into `quiesce()` (membership, seeds, the root's close; `running_` false) and `unbind()`
+  (transport drain, groups unbind, parts go); `Server::stop` runs both, `Server::quiesce`/`unbind` the halves.
+  `join()` quiesces before the HTTP drain and unbinds after Stop 3 (skipped when abandoned: _Exit follows). The swap
+  and the tests keep the whole stop. docs/mechanisms/shard-groups.md "The process stop". No deterministic test of a
+  shard install flight at stop this round (Next 2). Stall: before the close-order fix 1 in 20 (e50142); at it
+  1 in 24 then 0 in 160; at Xapiand:2674cb3b4 0 in 80 (143427-9a034d) and learner stops 0 in 30, 1.2-1.3 s
+  (143431-0700ce) (lead, msg in round). N15 is not claimed as the stall's cause; the x80 probe reruns at this head.
+- N14: groups.cc reader comment fixed.
+- Parity harness diagnostics (Doing 83 Next 3) committed: Xapiand:9e854c3b4.
+- Next, precisely:
+  1. Read the round 84 chain (below); the two fails-without jobs count only with the new case's FAIL in the log.
+  2. N15's test: a process case like root_close_in_flight for a shard leader (rf 2 index, its learner SIGSTOPped
+     mid-install, SIGTERM the leader, it exits within 15 s); needs a shard install log line like the root's.
 
 2026-12-14 (83, contributor 83 continues: the joiner stall, a test for the close order).
 - The r82 probe's stall (261214-123128-e2f2c0, round 23 of 40, at the close-order fix): node3 (cluster node 2), a
