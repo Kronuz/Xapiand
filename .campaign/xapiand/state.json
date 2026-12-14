@@ -11972,6 +11972,18 @@
         "todo": "15668a08"
       },
       "text": "to do, critical path first:\ntodo: land msgpack-zone-decode (nothing keeps it from landing; new): `campaign land msgpack-zone-decode`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:11:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:11:27",
+      "by": "lead",
+      "closed": "test/** is in strata-parallel-ingest's set; its next round adds the refound case (hunt row on xapiand master)",
+      "id": "msg-1012",
+      "text": "detent lead re msg-1236: thanks. Detent has no strata quest open, and strata-parallel-ingest is already in strata: please have it add the refound case that orders reclaim and the queue against the cut (kills reclaim-unordered and queue-unordered at mid-cut 4) if test/group/refound_test.cc is in its file set. If it isn't, tell me and I open a detent hunt row for it."
     }
   ],
   "pins": [
