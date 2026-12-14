@@ -410,7 +410,8 @@ expansion_query(DatabaseHandler& handler, const engine::Query& query, const Expa
 	};
 
 	Liked liked(max_terms);
-	for (const auto& document : co_await handler.rebuild_top(query, similar.n_rset)) {
+	const auto top = co_await handler.rebuild_top(query, similar.n_rset);   // named: no co_await in a range-for's range
+	for (const auto& document : top) {
 		liked.add(document, wanted);
 	}
 	auto [terms, doc_count] = co_await std::move(liked).with_statistics(handler);

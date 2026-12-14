@@ -618,14 +618,17 @@ struct Server::Impl {
 	// The running node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
 	// cluster of one's first token) answers null and the request is served here.
 	Node* serving() {
-		std::shared_lock hold(swap, std::try_to_lock);
-		return hold.owns_lock() && cluster && cluster->running() && !cluster->closed() ? cluster.get() : nullptr;
+		bool closed = false;
+		Node* node = running_node(closed);
+		return closed ? nullptr : node;
 	}
 
-	// A running cluster of one with its port closed, under the same try-lock as serving().
-	bool closed_one() {
+	// The running node under that try-lock, null when none; `closed`: a cluster of one with its port closed.
+	Node* running_node(bool& closed) {
 		std::shared_lock hold(swap, std::try_to_lock);
-		return hold.owns_lock() && cluster && cluster->running() && cluster->closed();
+		Node* node = hold.owns_lock() && cluster && cluster->running() ? cluster.get() : nullptr;
+		closed = node != nullptr && node->closed();
+		return node;
 	}
 
 	void replace_marker() {
@@ -783,12 +786,12 @@ task::task<bool> Server::drop_record(std::string index) {
 }
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
-	Node* node = impl_->serving();
-	if (node == nullptr) {
-		if (impl_->closed_one())
-			co_return std::optional<std::vector<std::string>>(std::in_place);
+	bool closed = false;
+	Node* node = impl_->running_node(closed);
+	if (closed)
+		co_return std::optional<std::vector<std::string>>(std::in_place);
+	if (node == nullptr)
 		co_return std::nullopt;
-	}
 	co_return co_await node->shard_map().tombstones(node->shard_map().self());
 }
 

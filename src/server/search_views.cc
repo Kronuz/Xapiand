@@ -1429,7 +1429,8 @@ retrieve_metadata_view(Request& request)
 
 	if (key.empty()) {
 		response_obj = MsgPack::MAP();
-		for (auto& _key : co_await db_handler.get_metadata_keys()) {
+		const auto keys = co_await db_handler.get_metadata_keys();
+		for (const auto& _key : keys) {
 			auto metadata = co_await db_handler.get_metadata(_key);
 			if (!metadata.empty()) {
 				response_obj[_key] = MsgPack::unserialize(metadata);

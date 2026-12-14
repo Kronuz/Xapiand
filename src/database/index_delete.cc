@@ -670,7 +670,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 	}
 
 	std::vector<std::string> keys;
-	for (const auto& endpoint : co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false)) {
+	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false);
+	for (const auto& endpoint : endpoints) {
 		if (!endpoint.is_local()) {
 			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));
 		}
