@@ -11990,6 +11990,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1013"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T14:17:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T14:17:01",
+      "by": "campaign",
+      "closed": "fresh indexing contributor launched on 1g's results, D203 O1/O2 and the design fixes",
+      "id": "msg-1014",
+      "settles": {
+        "todo": "49ecc4bd"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-130310-5a2db0, 261214-130318-67d4c4, 261214-130328-c49036 and 261214-130335-3296ec, which passed 2 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
     }
   ],
   "pins": [
