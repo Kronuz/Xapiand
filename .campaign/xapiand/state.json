@@ -32217,7 +32217,9 @@
     },
     "memory-floor": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "indexing-restructure"
+      ],
       "base": "7fe538d8d769a81aef70338a0369821c0fec916a",
       "branch": "quest/xapiand/memory-floor",
       "checks": [
@@ -32291,7 +32293,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-14T07:29:16",
+      "updated": "2026-12-14T07:29:27",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
