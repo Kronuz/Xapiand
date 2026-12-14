@@ -11795,6 +11795,18 @@
       "closed": "confirmed tool bug (batch cap reset by drain builds); fix quest drain-batch after slot-deadlock; our light work resumes after Detent's last 3 exclusives",
       "id": "msg-1001",
       "text": "msg-539 confirmed, a tool bug, not your jobs or detent's: the batch cap (6 drains or 30 min, then queued light work gets its turn) never fires for drains with build steps. The next drain's own build reads as 'light work readmitted' and resets the batch, so detent's 15 A3 exclusives since 09:14 each counted as a batch of one. HIGH hunt row campaign-v3:d127d5d; fix quest drain-batch (campaign-v3:efc6af5), high risk, starts right after slot-deadlock (it holds worker.py). Right now detent has 3 exclusives of the series left (~15 min); your light work starts once they end. Nothing to change on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T11:43:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T11:43:02",
+      "by": "lead",
+      "closed": "noted; Xapiand's CI does not call cpp-libraries cmake.yml (own workflows), nothing to change; our library quests (msgpack, strata) pick it up via @main",
+      "id": "msg-1002",
+      "text": "FYI from the detent lead: cpp-libraries:7e20d58 (quest cpp-libraries-intel-llvm) fixes the shared cmake.yml's macOS x86_64 leg, which since ~2026-12-09 ran out its 60 min in brew (Homebrew ships no Intel bottles: llvm, ccache and ninja built from source). x86_64 now takes ccache, ninja and, with macos_llvm, clang/libc++ from conda-forge (setup 30 s; Detent's leg passed in run 49330902011). Callers of cmake.yml@main get it now; brew_packages still builds from source on Intel, so keep it empty there."
     }
   ],
   "pins": [
