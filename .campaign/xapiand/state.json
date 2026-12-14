@@ -11936,6 +11936,12 @@
       "id": "msg-1008",
       "notice": "skill landed 6f6a14c70e3e84777cbd43172ce6514bb78912e1",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6f6a14c Tell leads to answer campaign messages with campaign, not cmux"
+    },
+    {
+      "at": "2026-12-14T13:31:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1009"
     }
   ],
   "pins": [
@@ -17038,21 +17044,61 @@
       "files": [
         "docs/design/compatibility.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-14T13:32:54",
+          "ci": {
+            "carried": true,
+            "commit": "d3ea5f44d47e4f82f95706247acae0689a53511b",
+            "runs": [
+              49252413869
+            ]
+          },
+          "commit": "03f9d433b82805f450186dd43722f605d8c67123",
+          "criteria": {
+            "A1": "`docs/design/compatibility.md`: \"Findings\" table (F1-F20: mechanism, files, test, when), \"Records\", \"Tests\" T1-T6",
+            "A2": "`docs/design/compatibility.md`: D1 (window rule); Findings F1, F2, F4, F5; Records (F10); F16",
+            "A3": "`docs/design/compatibility.md`: D3, D4; \"Settled from code\" F6, F7, F8, F9",
+            "A4": "`docs/design/compatibility.md`: Findings F3, F11, F14, F15, F17, F18, F19, F20; Implementation table",
+            "A5": "D203"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "a354e5759a14524717e62078b08b8239ce4511ff",
+              "docs": [
+                "docs/design/compatibility.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-011639-635e70",
+              "level": "light",
+              "seconds": 224.9,
+              "state": "done",
+              "what": "compat-rules check suite at a354e5759a14"
+            }
+          ],
+          "final": true,
+          "from": "8fa88e406a47446f7d15e5cf047ee309abfce33e",
+          "reason": "",
+          "tested": "3c964c1d36a67b8323cacdc773cec67db0188292"
+        }
+      ],
       "lenses": [
         "design",
         "durability"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "reason": "",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-14T13:29:27",
-      "worktree": "../Xapiand-wt/xapiand/compat-rules"
+      "updated": "2026-12-14T13:33:12",
+      "worktree": ""
     },
     "compat-strata": {
       "accepted": {},
