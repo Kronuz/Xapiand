@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: fixing F7, F8
+State: ready for review (F7, F8 at msgpack:38e58a0)
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
