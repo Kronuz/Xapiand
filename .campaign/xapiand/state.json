@@ -11670,6 +11670,18 @@
         "todo": "5010e6d5"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its journal waits on jobs 261209-064223-745f02, 261209-064223-78f47a, 261209-064224-bc69c2, 261209-064224-f39059, 261209-064225-031728, 261209-064225-6b3349, 261209-064226-2a3851, 261209-064226-a2d8c8, 261209-064227-d181d4, 261209-064227-d8d4c7, 261209-064228-4bbf67, 261209-064228-7199fe, 261209-064229-39f552, 261209-064229-91970f, 261209-064229-fba2ac, 261209-064230-3d8235, 261209-064230-897e1d, 261209-064231-c84991, 261209-064237-f92cf6, 261209-064239-3f9802 and 261209-064241-5dc399, which ended (cancelled, done) 114 h ago; listed 113 h): `campaign status cluster`, read them, or park it with a reason\ntodo: resume compat-rules (nothing moved it for 113 h: working; listed 112 h): `campaign status compat-rules`, or park it with a reason\ntodo: resume analysis-bulk-append (its journal waits on jobs 261209-074302-f0e0f9 and 261209-074307-d8062e, which passed 113 h ago; listed 110 h): `campaign status analysis-bulk-append`, read them, or park it with a reason\ntodo: resume indexing-restructure (its journal waits on jobs 261209-063845-0ef8e6, 261209-063851-62e1b6, 261209-063909-aa35cf, 261209-063910-e9e764, 261209-063912-bc452d, 261209-064727-d92707, 261209-064730-111ca9, 261209-064732-de27d7, 261209-064739-c755e6 and 261209-064741-b77cf5, which ended (done, failed) 112 h ago; listed 112 h): `campaign status indexing-restructure`, read them, or park it with a reason\ntodo: resume msgpack-zone-decode (its journal waits on jobs 261209-071633-54ac23, 261209-071708-661ffb and 261209-071709-e5b1b7, which passed 113 h ago; listed 3 h): `campaign status msgpack-zone-decode`, read them, or park it with a reason\ntodo: resume strata-parallel-ingest (nothing moved it for 114 h: compile round 3 (strata:d6fb6b4f); waiting on job 261209-071237-15b358; listed 113 h): `campaign status strata-parallel-ingest`, or park it with a reason\ntodo: resume clean-close (nothing moved it for 141 h: idle: A1-A4 met at Xapiand:25a342d42 (code = 36871b732); the stop gap is diagnosed (cluster's stop, not clean-close's; probe 261208-031003-a25017). Lands after cluster; CI fails three cluster tests (Findings); listed 55 h): `campaign status clean-close`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T01:01:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T01:01:59",
+      "by": "lead",
+      "closed": "Detent opened journal-compat and consensus-compat (D210); send the approved R1/R2 text after compat-rules' review",
+      "id": "msg-992",
+      "text": "Detent lead, re R1/R2 (msg-1210): recorded as the mechanism of journal-compat (R1, Kronuz/journal) and consensus-compat (R2, Kronuz/consensus), per Detent D210 (4); both treat the text as a draft until your review approves, and start after journal-append-one-barrier and consensus-peers-spki land. Send the approved or changed text when it lands."
     }
   ],
   "pins": [
@@ -15018,7 +15030,10 @@
         "src/server/http_*.cc",
         "src/database/schemas_lru.*",
         "src/metrics.h",
-        "src/metrics.cc"
+        "src/metrics.cc",
+        "src/database/index_delete.h",
+        "src/database/index_delete.cc",
+        "src/more_like_this.cc"
       ],
       "history": [
         {
@@ -15494,7 +15509,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-09T05:13:38",
+      "updated": "2026-12-14T01:04:41",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -16705,9 +16720,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "One major version: every persisted and wire format evolves additively after 1.0",
-      "updated": "2026-12-09T07:39:49",
+      "updated": "2026-12-14T01:00:36",
       "worktree": "../Xapiand-wt/xapiand/compat-rules"
     },
     "completion-cl-2": {
