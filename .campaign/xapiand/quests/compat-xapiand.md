@@ -5,32 +5,27 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's own records and its cluster follow compatibility.md. The Data record carries a version and refuses an unknown one, never emptying the document (F4). The cluster record holds the durable level, raised automatically to the lowest write_level of the non-retired nodes and checked on all five paths: seen_level, admission, join, cold_check and salvage (F7, D2). Xapiand-side unknown commands fence (F8). Id routing is frozen as today's hash, with a bucket table (F9). The replica list and cluster record have windows (F10). Journals replay forward across versions (F16).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 N-1 reader and refusal tests for every Xapiand record in the Records table (T3, T4): the tests job
+- A2 A mixed-version cluster test: a 1.0-level cluster takes a newer node; the level rises only when every member supports it; a stale node below the level is refused on each of the five paths, and salvage never lowers it (T5, the level model's cases): a cluster job plus a mutant per path
+- A3 A routing golden test freezes id_bucket and bucket_shard on recorded vectors, raw and serialized keys named (F9, T5): the test plus a mutant
+- A4 The full suite and the cluster gates pass: the build-test job and the cluster gate job
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes compat-strata's windows and Detent's journal-compat (R1) and consensus-compat (R2) through pin bumps. Provides the cluster level to track-d's rolling upgrades.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- D202 (owner): one major version for the release plus all remaining work. The mechanism is docs/design/compatibility.md (compat-rules, approved on design and durability at Xapiand:c0ffd7d3e). Review nits N8 (the shard command's version is at byte 1, its kind at 0) and U7 (the turn log's version is per block) apply here.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: records and the wire.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The implementation (the file set; implementation, strong, high; after cluster lands).
