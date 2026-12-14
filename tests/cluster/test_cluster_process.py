@@ -66,6 +66,73 @@ from functools import partial
 from pathlib import Path
 
 FAILURES: list[str] = []
+HUNG: list[str] = []  # a live process's threads, taken when it misses a deadline (printed on failure)
+SYSCALLS = {0: "read", 1: "write", 7: "poll", 23: "select", 35: "nanosleep", 202: "futex", 232: "epoll_wait",
+            270: "pselect6", 271: "ppoll", 281: "epoll_pwait", 441: "epoll_pwait2"}  # x86_64 Linux
+
+
+def proc_file(task: Path, name: str) -> str:
+    try:
+        return (task / name).read_text().strip()
+    except OSError as e:
+        return f"<{e.strerror}>"
+
+
+def threads_of(pid: int, why: str) -> str:
+    """Each thread of a live process: on Linux its name, state, CPU ticks over 0.5 s and the syscall it blocks in,
+    with the futex address, so a hang reads as a deadlock (threads parked on one futex) or a spin (ticks grow);
+    on macOS every thread's stack (`sample`)."""
+    tasks = Path(f"/proc/{pid}/task")
+
+    def ticks() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for t in tasks.iterdir():
+            try:
+                fields = (t / "stat").read_text().rsplit(")", 1)[1].split()
+                out[t.name] = int(fields[11]) + int(fields[12])
+            except (OSError, IndexError, ValueError):
+                pass
+        return out
+
+    if not tasks.is_dir():
+        if shutil.which("sample") is None:
+            return f"pid {pid} ({why}): no /proc threads and no `sample` here"
+        r = subprocess.run(["sample", str(pid), "1"], capture_output=True, text=True, timeout=60, check=False)  # macOS
+        return f"pid {pid} ({why}): `sample`\n{r.stdout}"
+    before = ticks()
+    time.sleep(0.5)
+    after = ticks()
+    lines = [f"pid {pid} ({why}): {len(after)} threads"]
+    for tid in sorted(after, key=int):
+        read = partial(proc_file, tasks / tid)
+        state = read("stat").rsplit(")", 1)[-1].split()[:1]
+        call = read("syscall").split()
+        name = SYSCALLS.get(int(call[0]), call[0]) if call and call[0].isdigit() else " ".join(call[:1])
+        arg = f" {call[1]}" if name == "futex" and len(call) > 1 else ""
+        lines.append(
+            f"  {tid:>7} {read('comm'):<16} {''.join(state)} +{after[tid] - before.get(tid, after[tid])} ticks"
+            f"  {name}{arg}  wchan {read('wchan')}"
+        )
+    return "\n".join(lines)
+
+
+def hung(proc: Process, why: str) -> None:
+    if proc.process.poll() is None:
+        HUNG.append(f"{proc.name}: {threads_of(proc.process.pid, why)}")
+
+
+REPORT = re.compile(r"^(WARNING: ThreadSanitizer|==\d+==ERROR: (Address|Leak|UndefinedBehavior)Sanitizer)")
+
+
+def sanitizer_reports(text: str) -> list[str]:
+    """Every sanitizer report in a log, whole: from its WARNING/ERROR line to its SUMMARY (200 lines at most)."""
+    reports: list[str] = []
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if REPORT.match(line):
+            end = next((j for j in range(i, min(i + 200, len(lines))) if lines[j].startswith("SUMMARY: ")), i + 199)
+            reports.append("\n".join(lines[i : end + 1]))
+    return reports
 
 
 def check(ok: bool, what: str) -> bool:
@@ -139,7 +206,10 @@ class Process:
             except OSError:
                 return False
 
-        return until(answered, seconds, 0.25) and self.process.poll() is None
+        if until(answered, seconds, 0.25):
+            return self.process.poll() is None
+        hung(self, f"no answer to GET / in {seconds:g} s")
+        return False
 
     def exited(self, seconds: float = 30.0) -> int | None:
         try:
@@ -153,6 +223,7 @@ class Process:
             try:
                 self.process.wait(seconds)
             except subprocess.TimeoutExpired:
+                hung(self, f"still running {seconds:g} s after SIGTERM")
                 self.process.kill()
                 self.process.wait()
                 return None
@@ -1537,7 +1608,7 @@ def test_cold_lagging(binary: str, root: Path) -> None:
         check(root_grown([one, two, three], 3, 60.0), "the root grows to three voters: nodes 2 and 3 promoted")
         check(two.stop() == 0, "node2 stops: its copy misses what follows")
         check(three.stop() == 0, "node3 stops")
-        shutil.copytree(three.data, root / "node3b")
+        shutil.copytree(three.data, root / "node3b", ignore=shutil.ignore_patterns("control.sock"))
         three = start("node3", http=three.http)
         check(three.ready(30.0), "node3 restarts beside node1 alone and answers GET /")
         check(
@@ -2999,9 +3070,14 @@ def main() -> int:
         cases[case](binary, root)
     finally:
         if FAILURES:
+            for threads in HUNG:
+                print(f"--- threads of {threads}")
             for log in sorted(root.glob("*.log")):
+                text = log.read_text(errors="replace")
+                for report in sanitizer_reports(text):
+                    print(f"--- {log.name}: a sanitizer report\n{report}")
                 print(f"--- {log.name} (last 40 lines)")
-                print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+                print("\n".join(text.splitlines()[-40:]))
         if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
             shutil.rmtree(root, ignore_errors=True)
     if FAILURES:
