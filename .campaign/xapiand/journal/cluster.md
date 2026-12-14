@@ -1,9 +1,48 @@
 # cluster: journal
 
-State: ready for review: round 82 at Xapiand:cce0e4e6e (code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; harness 25ae34670, test_pool 3a21a0d7b, probe da23f2819); evidence queued (Doing 82, round 82 chain).
+State: ready for review: round 83 at Xapiand:2674cb3b4 (round 82 code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; round 83: the root install log Xapiand:e02879c09 and the process test root_close_in_flight 2674cb3b4); the joiner stop stall (r82 probe round 23) not root-caused (Doing 83).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (83, contributor 83 continues: the joiner stall, a test for the close order).
+- The r82 probe's stall (261214-123128-e2f2c0, round 23 of 40, at the close-order fix): node3 (cluster node 2), a
+  joiner, took ~29 s to stop: "Is taking too long to start shutting down... ~3005.5ms", then Stop 1 at 13:25:54, clean
+  exit. Its `sample` is empty: the harness sampled at 30 s, as the stop was ending, and `sample` prints nothing to
+  stdout for a process that ends mid-sample (no /tmp report either). So no stack: I cannot name the wait. What the
+  logs bound: the stall is between break_loop and Stop 1, i.e. cluster::Server::stop (Node::stop: membership/seeds,
+  RootRecords::close, transport drain) or the control drain (bounded at 5 s here: 35 s bound minus 2 x 15 s grace).
+  The drain loops in Node::stop throw past 2000 x 5 ms and nothing was thrown. Before SIGTERM both joiners marked
+  themselves up -> suspect -> down: after node1 (root leader) stopped, no root leader was elected, so the joiners'
+  root replicas were most likely still learners (the root grows once their installs end; node1 stopped ~1 s after
+  every node's ready). ~29 s is below the 60 s install timeout and the node is a learner, not a leader with a
+  Sending flight: no evidence it is the strata wait (strata-close-join-now A4). Open.
+- Rate at the fix (9d1f8e498, TSan, macOS): 1 in 24 rounds (e2f2c0); then 0 in 160 (two x80 probes 261214-135351-89bb43,
+  -78acc2, a stop over 10 s counted as a stall, sampled at 5 s). Before the fix (stall19's probe e50142): 1 in 20.
+- Probe diagnostics (Xapiand:72dec4f5e): stall_probe takes the threads 5 s after SIGTERM while the stop waits, counts a
+  stop over 10 s as a stall, sends one SIGTERM only; macOS `sample` writes to a file beside the logs.
+- Learner stop, non-TSan (scratch learner_stop.py: node1 stopped the moment it reports an install, then each joiner
+  stopped and timed): 10 of 10 rounds, every node stops in 0.9-1.1 s. The TSan run is queued (below).
+- A test for round 82's fix (Next 1 of Doing 82, process level): the root leader now logs its checkpoint installs
+  (Xapiand:e02879c09: Group::read takes strata's installs_needed at the leader; each change of the set is logged,
+  "cluster: root install under way to node N" / "no root install under way"; cluster-membership.md's RootRecords
+  table). `cluster_process_root_close_in_flight` (Xapiand:2674cb3b4): node1, token create (cuts the root log), two
+  joiners; the joiner node1 names is SIGSTOPped; if the install still shows 0.5 s later, a token is minted (a root
+  commit past the flight's bundle, so the close takes a fresh checkpoint that consensus refuses `Busy`), SIGTERM
+  node1, SIGCONT the joiner 300 ms later; node1 exits 0 within 15 s. A round whose install ended first starts over (up
+  to 12). With a single joiner the root never grows, so no install: two are needed. Without the minted token the
+  close's checkpoint is not fresh and the mutant passes too (seen locally). Locally (RelWithDebInfo): fix 3 of 3 pass,
+  1.6-1.7 s, held at round 0-1; mutant (the group forgotten before its close) held at round 8: node1's stop took 74 s,
+  main thread in RootRecords::close -> future::get (membership_root.cc:1395), stall19's stack.
+  Mutant branch `mutant/xapiand/cluster-r83-forget-first` (local only).
+- The in-process probes (cfa6ad, 171316, 59e7ce) failed CHECK(flight) because the in-process restart left the root's
+  log whole (installs 0, learners caught up from the log); the process path cuts it. The process test replaces them.
+- Next, precisely:
+  1. Read 261214-143427-9a034d (TSan stall probe x80 at the head, slow stops sampled at 5 s) and
+     261214-143431-0700ce (TSan learner_stop x30): a stall now carries its stack in the job log and in
+     ~/.scratch/xapiand/cluster-tsan/stall-out-r83c/stall.N.*/sample.*.txt. Name the wait from the stack; if it is
+     strata's close behind a flight, say so; else root-cause and fix the mechanism.
+  2. Read the round 83 chain (ids in Evidence below once queued).
 
 2026-12-14 (82, contributor 83 takes over: the root close hang, N9).
 - Round 81's chain at Xapiand:3cbd59751 ended green: 99e0d9 83ff4b 04e52a 22bec4 3dbc3f 4d3ca0 8514a1 eda276 3207a8,
