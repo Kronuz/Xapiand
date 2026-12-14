@@ -51,8 +51,12 @@ Session 3 (2026-12-14, contributor taking over):
    test_exact_reads_a_value_as_its_type), arms 261214-071340-241734, A/B 261214-071349-71964c (1b vs 1e, 5 rounds,
    strict; A/A in its output), profile 261214-071352-ec7247 (profile-r4/). Keep 1e only if it beats 1b by the
    rule; else revert a0d88027d's walk changes (keep exact_unchanged's move). Write 1e's row.
-2. Step 1f by the 1e profile: likely `engine::Document::field` per term (precomputed term names and a FieldRef
-   cache per plan field, generate_terms takes them) and the date parsed twice (stored text and terms).
+2. Step 1f by the 1e profile. Candidates read from profile-r3 (pre-1e): `engine::Document::field` is 8.8% of
+   Schema::index on C-logs (2.0% C-wiki), and a third of it is allocation: every document builds its field table
+   afresh (fields_ grows by doubling, the open-addressing table_ is rebuilt past 16 fields, each Field copies its
+   name). The fix is in src/engine/document.{h,cc}, outside this file set: ask the lead to widen it or hand it to
+   memory-floor. Inside the set: the date parsed twice in plan_walk (`stored_datetime`, then
+   `Serialize::datetime` in index_item; `stored_value` 7.2% on C-logs), and `field_name` strings built per term.
 3. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed).
 4. Evidence at the head when phase 1 is done: identity (`--for A2`), mutants (`--fails-without`), and
    `campaign verify` for the suite. Design review: confirm D1 with the uncompleted mutant and the coverage
