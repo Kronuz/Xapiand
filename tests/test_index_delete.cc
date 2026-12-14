@@ -28,6 +28,8 @@
 // - The journal no longer holds the deleted index's group (Host::delete_group).
 // - A missing index is not found; deleting a parent index leaves a nested one readable; a shard's directories go.
 // - A drop waits for the index's holders, and a request that wants the index after it gets a new one.
+// - A leave's drop keyed by a group leaves a replica of another group at the key; a leave intent keeps each key's
+//   group (R6).
 // - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
 // - A delete's intent is written under the flush mode (full flushes of the file and its directory under
 //   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
@@ -991,6 +993,37 @@ void test_a_drop_waits_for_its_holders() {
 	fs::remove_all(path);
 }
 
+// A leave's drop keyed by the deleted record's group answers not found for a replica of another group at the key,
+// which keeps its documents; keyed by its own group, it drops it (R6: a stale leave never drops a re-created index).
+void test_a_keyed_drop_leaves_another_group() {
+	const auto journal = fresh("journal_keyed");
+	const auto path = fresh("keyed");
+	{
+		Server node(journal);
+		fill(node.pool, path);
+		const auto group = group_of(node.pool, path);
+		CHECK_NE(group, 0u);
+		const auto other = engine::sync_wait([](DatabasePool& pool, std::string path, std::uint64_t only) -> task::task<engine::errc> {
+			try {
+				co_await pool.drop_local(Endpoint(path), {}, only);
+			} catch (const engine::Error& error) {
+				co_return error.kind;
+			}
+			co_return engine::errc::internal;   // dropped
+		}(node.pool, path, group + 1));
+		CHECK(other == engine::errc::not_found);
+		CHECK_TRUE(node.pool.groups()->holds(group));
+		CHECK_EQ(doc_count(node.pool, path), 5u);
+		engine::sync_wait(node.pool.drop_local(Endpoint(path), {}, group));
+		CHECK_FALSE(node.pool.groups()->holds(group));
+		CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
 // `strata` past an index path's first segment is the engine's own directory of the index above it: no index is
 // created there, so a parent's delete never takes a nested index with it (F1). As the first segment it is a name.
 void test_a_nested_strata_index_is_not_created() {
@@ -1352,6 +1385,25 @@ void test_a_torn_intent_is_refused() {
 	CHECK_TRUE(fs::exists(file));   // left as it is
 	put_bytes(file, bytes);
 	CHECK_EQ(index_delete::intents(dropped).size(), 1u);
+	fs::remove_all(dropped);
+}
+
+// A leave intent reads back with each key's group (0: any), so a start's finish drops only the deleted groups.
+void test_a_leave_intent_keeps_its_groups() {
+	const std::string dropped = "index_delete_groups.deleted";
+	fs::remove_all(dropped);
+	index_delete::Intent written{"grouped/index", {"grouped/index/.__0", "grouped/index/.__1"}, {0x1a2b3c4d5e6f7081, 0}};
+	written.leave = true;
+	const auto file = index_delete::write_intent(dropped, written);
+	const auto found = index_delete::intents(dropped);
+	CHECK_EQ(found.size(), 1u);
+	if (found.size() == 1) {
+		CHECK_EQ(found[0].path, written.path);
+		CHECK(found[0].keys == written.keys);
+		CHECK(found[0].groups == written.groups);
+		CHECK_TRUE(found[0].leave);
+		CHECK_EQ(found[0].file, file);
+	}
 	fs::remove_all(dropped);
 }
 
@@ -1752,12 +1804,14 @@ int main(int argc, char** argv) {
 		{"test_deleting_a_parent_keeps_its_nested_index", test_deleting_a_parent_keeps_its_nested_index},
 		{"test_a_sharded_index_leaves_no_directory", test_a_sharded_index_leaves_no_directory},
 		{"test_a_drop_waits_for_its_holders", test_a_drop_waits_for_its_holders},
+		{"test_a_keyed_drop_leaves_another_group", test_a_keyed_drop_leaves_another_group},
 		{"test_a_nested_strata_index_is_not_created", test_a_nested_strata_index_is_not_created},
 		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
 		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
+		{"test_a_leave_intent_keeps_its_groups", test_a_leave_intent_keeps_its_groups},
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
