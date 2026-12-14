@@ -120,11 +120,12 @@ private:
 	std::atomic<bool> exited_{false};
 };
 
+// The index's endpoints, created as a write's request creates it: the root records it first, so its shards open.
 Endpoints
 endpoints_of(const std::string& index)
 {
 	Endpoints endpoints;
-	for (const auto& endpoint : engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true))) {
+	for (const auto& endpoint : engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true, nullptr, true))) {
 		endpoints.add(endpoint);
 	}
 	return endpoints;
