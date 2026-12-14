@@ -11957,6 +11957,21 @@
         "todo": "f9103b2c"
       },
       "text": "to do, critical path first:\ntodo: land compat-rules (nothing keeps it from landing; new): `campaign land compat-rules`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T13:48:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T13:48:25",
+      "by": "campaign",
+      "closed": "not yet: F7/F8 confirm via jobs (f7 mutant, TSan c7b913, fuzz pending), then accept --confirm and land",
+      "id": "msg-1011",
+      "settles": {
+        "todo": "15668a08"
+      },
+      "text": "to do, critical path first:\ntodo: land msgpack-zone-decode (nothing keeps it from landing; new): `campaign land msgpack-zone-decode`"
     }
   ],
   "pins": [
