@@ -5,7 +5,7 @@ Quest: .campaign/xapiand/quests/compat-rules.md (the lead's; never edit it)
 
 ## Doing
 
-Nothing: review round 1 (compat-rules-design.md, compat-rules-durability.md, both CHANGES at 83ba99668) is folded into docs/design/compatibility.md; it waits for re-review.
+Nothing: review round 1 (compat-rules-design.md, compat-rules-durability.md, both CHANGES at 83ba99668) is folded into docs/design/compatibility.md; it waits for re-review and the suite job 261214-011639-635e70 (261214-005923-5cb92b was the previous round's).
 
 ## Next
 
