@@ -26,7 +26,7 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
 1. Review (correctness lens re-checks F1-F3) once the pending jobs pass; all at msgpack:932fcd0 unless named.
    Head msgpack:e013b05 changes only docs/perf/zone-decode.md (round 2's docs-only-head finding may recur; the
    A/B, ASan and fuzz reruns carry `--inputs` over code paths).
-   Pending: build-test 261214-100030-7da63b (A1); TSan zone_(threads|decode) 261214-100038-7eb3f2; o4 mutant
+   Pending: build-test 261214-100030-7da63b (A1; the TSan and o4 jobs run --after it), at e013b05 261214-100248-66fb12; TSan zone_(threads|decode) 261214-100038-7eb3f2; o4 mutant
    776b71c plain 261214-100040-f80e10 and TSan 261214-100041-8918dc; A/B reruns C-logs 261214-100044-574080,
    C-wiki 261214-100045-ac4573; ASan+UBSan 261214-100044-5d5188; fuzz 261214-100044-a019be; reviewer probes at
    the head debug 261214-100045-70444a, asan -81220e, tsan -3252e3 (must pass), at msgpack:8611958 debug
