@@ -1,43 +1,58 @@
 # compat-rules: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/compat-rules.md (the lead's; never edit it)
-
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
-ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Nothing: the design is written and committed; it waits for the design and durability reviews.
 
 ## Next
 
-1. <step>
+1. The lead launches the design and durability reviewers on docs/design/compatibility.md, and forwards R1 and R2 to Detent's lead.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+The owner: Q1-Q6 (F5, F12, F13, F15, F18, N4) for A5. The design's other parts do not wait on them.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | `docs/design/compatibility.md`: "Findings" table (F1-F20: mechanism, files, test, when), "Records", "Tests" T1-T6 |
+| A2 | `docs/design/compatibility.md`: D1 (window rule); Findings F1, F2, F4, F5; Records (F10); F16 |
+| A3 | `docs/design/compatibility.md`: D3, D4; "Settled from code" F6, F7, F8, F9 |
+| A4 | `docs/design/compatibility.md`: Findings F3, F11, F14, F15, F17, F18, F19, F20; Implementation table |
+| A5 | pending owner: Q1-Q5 in `docs/design/compatibility.md` "Owner's decisions" |
+
+No jobs: a reading design; every claim cites file:line at the commits in the design's header.
+
+Messages:
+
+- msg-984 (consensus-peers-spki `6a6f679`; the rpc-lane quests): folded in. `node_hello.h` is
+  unchanged from `f6bc2785` to `6a6f679`, so F6 stands. `6a6f679` grows DTC2 Append (+32 bytes) and
+  AppendResponse (+8) at wire version 1 (codec.h): free before 1.0, named in R2 item 4.
+  consensus-append-answer-overlap and consensus-completion-asio join F11's format-freeze ordering if
+  they change rpc-lane bytes. `key_pin` changes no Xapiand byte (N6).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+docs/design/compatibility.md: one window rule (D1), Detent's two-step adopted (D2), a durable
+cluster level in the cluster record with max/write levels in the admission record (D3), the wire
+negotiated per connection (D4); every audit finding mapped; four implementation quests (strata,
+journal, consensus, Xapiand) before format-freeze; two requests for Detent's lead.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The level lives in Xapiand (cluster record and admission record), not in strata's root records:
+  it gates Xapiand's formats too, and admission is Xapiand's. strata takes write versions from its host.
+- Two numbers per build (max_level; write_level = the previous release's max_level), the level
+  raised automatically to the minimum write_level: keeps D209's one-release rollback after a raise.
+  The raise is serialized by the directory record's expected version (every node change rewrites it).
+- The hello stays DTHL0003, 180 bytes, for the major; extensions go in frames gated by the
+  negotiated wire version. A longer hello is impossible: read_hello reads exactly 180 bytes
+  (consensus connection.h:136-143).
+- No host storage stamp in Xapiand: each format's own version refuses before mutation; R1 asks
+  Detent not to take the "bump storage_format" route for journal changes Xapiand pins.
+- Unsupported is never damage: strata's damage() must never claim the new unsupported errors.
+- The executable model of the level raise is compat-xapiand's: this quest's file set is the design.
