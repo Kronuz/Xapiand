@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-071518-b04ab8 (targeted, A2), 261214-071520-5f5d5c (TSan, A4), 14 mutant jobs (Next 0, A4); round 6 at strata:75fb1900
+State: phase 3 (the sealed commit) in progress; jobs at strata:75fb1900 pending: gate 261214-090955-dc1af1, refound mutants 261214-091015-3a6ee6 and 261214-091017-d916bd, prospect 261214-091027-7a36c5
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,12 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-1. Round 6 (strata:75fb1900) proven: targeted 261214-071518-b04ab8, TSan 261214-071520-5f5d5c, 14
+   mutants killed (build-self-wait by its hang; its script returned 124, which reads as a job
+   timeout: the hang now exits 3). Pending at strata:75fb1900 (phases 1-2, the lead's order):
+   gate 261214-090955-dc1af1; refound_mutants.py with STRATA_GROUP_BUILDS=1, every mutant, in two
+   halves 261214-091015-3a6ee6 (1-17) and 261214-091017-d916bd (18-33); prospect_integration.sh
+   vs strata main 261214-091027-7a36c5. Then phase 3 (seal table, rule 5, post_seal_writes), A5.
 0. Round 6 at strata:75fb1900. Round 5 (261214-024031-418d3d): no hang; six of seven passed
    (memory_bound and write_buffer included); flush_memory failed at :536 because the check raced
    the probe (`entered` bumps before the worker's close() probe counts `refused`). The test now
