@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-005848-d0014c 261214-005848-679be0 261214-005849-24a288 261214-005849-ff35f1 261214-013516-17271e 261214-013521-0260c0 261214-013522-5f0bcd 261214-013530-30b24e 261214-013531-a21b07
+State: waiting on jobs 261214-071332-90ef1b 261214-071338-9c8182 261214-071340-241734 261214-071349-71964c 261214-071352-ec7247
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -33,37 +33,30 @@ superseded, resubmitted on step 1d's binary.
 
 ## Next
 
-Session 2 (2026-12-14):
-- Identity: 261209-063845-0ef8e6 (1b + packing fix, Xapiand:554bbae40) and 261209-064727-d92707 (1d) pass, 19
-  checks; plan walk 199,999 of 200,000 C-logs and 49,999 of 50,000 C-wiki documents, 0 errors.
-- Mutant values-unsorted 261209-064730-111ca9: `FAIL ../tests/test_indexing_restructure.cc:419`, edges chunk 18.
-  Moot: 1d is reverted.
-- 1d **reverted** (Xapiand:597992a6c): 5-round A/B 261214-005902-58aa9f, A/A 0.997-1.008: C-logs prepare 0.994,
-  Schema::index 0.985 (inside the band); C-wiki 1.028 / 1.018 (a loss). The 3-round c755e6 (A/A 1.071) does not
-  count. Row written in docs/perf/indexing-restructure.md.
-- A/Bs 1 vs 1c, 1c vs 1b, base vs 1b never ran (exit 125, slot moved); rerun as 261214-005848-679be0,
-  261214-005849-24a288, 261214-005849-ff35f1 after the arms rebuild 261214-005848-d0014c.
-- Profile: b77cf5 failed (sample(1) backgrounded with -mayDie wrote nothing); script fixed (Xapiand:c6cd22d88),
-  rerun 261214-005903-740ea2 (home .scratch/xapiand/indexing-restructure/profile-r3/; bucket.py there). Schema::index
-  samples: MsgPack construction/copy/release 37.2% C-logs, 12.3% C-wiki (each MsgPack = Body + object + zone with an
-  8 KB chunk); StrataDocument add_term/posting/value 23.7% / 38.4% (memory-floor's files); `engine::Document::field`
-  8.8% / 2.0%; `stored_value` (date text) 7.2% C-logs; C-wiki's GenerateTerms::text is 84% of index_item (tokenizer
-  33%, emit 46%: analysis-bulk-append and phase 3).
-- Step 1e picked by it (Xapiand:a0d88027d): scalars read in place (no MsgPack per value: optional holders,
-  `exact_unchanged` in walk.h, plan_walk returns the stored object, dates packed as text). Test
-  `test_exact_unchanged`, mutant `float-as-integer`.
+Session 3 (2026-12-14, contributor taking over):
+- Merged master (Xapiand:24a9a2ff0, site/ and campaign files only).
+- Reruns read: 1 vs 1c 261214-005848-679be0 (logs prepare 0.888, wiki 0.957; A/A 1.020-1.035), 1c vs 1b
+  261214-005849-24a288 (0.955 inside a 0.923 A/A, wiki 0.918 below 0.955), base vs 1b 261214-005849-ff35f1
+  (0.658 / 0.812; Schema::index 0.559 / 0.760). All kept; rows written in docs/perf/indexing-restructure.md.
+- 1e identity 261214-013516-17271e passed (57 checks; coverage 199,999 / 49,999). Mutant 261214-013521-0260c0
+  failed only the pinning test (exact_unchanged vs Serialize::exact), not the identity: the corpora and edges hold
+  no integral float in an integer field. Arms 261214-013522-5f0bcd failed: the head's harness named
+  `exact_unchanged`, which arm 1b lacks; A/B 30b24e and profile a21b07 skipped.
+- Fixed (Xapiand:d3ace2029): `exact_unchanged` lives in src/serialize_exact.h (inline), and Serialize::exact and
+  exact_number take their identity cases from it: one implementation. The pinning test is gone, so the harness
+  builds at every arm. Mutant float-as-integer now patches serialize_exact.h and runs test_node's D92 table
+  (`test_exact_reads_a_value_as_its_type`: 12.0 as integer gives 12; 1.5 is refused).
 
-1. Read the reruns 679be0 (1 vs 1c), 24a288 (1c vs 1b), ff35f1 (base vs 1b); revert a step whose B/A is not below
-   the A/A band; write their rows.
-2. Read 261214-013516-17271e (1e identity), 261214-013521-0260c0 (mutant float-as-integer must FAIL),
-   261214-013530-30b24e (1b vs 1e A/B, arms r3 built by 261214-013522-5f0bcd), profile 261214-013531-a21b07
-   (profile-r4/). Keep or revert 1e; write its row.
-3. Step 1f by the 1e profile: likely `engine::Document::field` per term (precomputed term names and a FieldRef
+1. Read 261214-071332-90ef1b (identity at head), 261214-071338-9c8182 (mutant: must show FAIL lines in
+   test_exact_reads_a_value_as_its_type), arms 261214-071340-241734, A/B 261214-071349-71964c (1b vs 1e, 5 rounds,
+   strict; A/A in its output), profile 261214-071352-ec7247 (profile-r4/). Keep 1e only if it beats 1b by the
+   rule; else revert a0d88027d's walk changes (keep exact_unchanged's move). Write 1e's row.
+2. Step 1f by the 1e profile: likely `engine::Document::field` per term (precomputed term names and a FieldRef
    cache per plan field, generate_terms takes them) and the date parsed twice (stored text and terms).
-4. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed);
-   `exact_unchanged` restates Serialize::exact's identity cases in schema files because src/serialize_exact.* is
-   outside the file set (it belongs beside `exact_number`; ask to widen the set or to move it in a follow-up).
-5. Evidence at the head when phase 1 is done: identity (`--for A2`), mutants (`--fails-without`). Then steps 2-7.
+3. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed).
+4. Evidence at the head when phase 1 is done: identity (`--for A2`), mutants (`--fails-without`), and
+   `campaign verify` for the suite. Design review: confirm D1 with the uncompleted mutant and the coverage
+   assertion's job; D3/R1 tests belong to phase 4. Then steps 2-7 (D6 (a)).
 
 ## Blocked on
 
@@ -74,7 +67,7 @@ Nothing. Owner decisions O1 and O2 do not block phase 1.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | pending (session 2): step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
+| A2 | pending (session 3): identity at head 261214-071332-90ef1b, mutant float-as-integer 261214-071338-9c8182, arms r3 261214-071340-241734, A/B 1b vs 1e 261214-071349-71964c, profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-013521-0260c0 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-013521-0260c0, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
@@ -105,6 +98,6 @@ to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x g
 - Allocation sites were counted at light level: the interposer distorts timing, not counts. The interposer fix (take
   the `MH_EXECUTE` image) lives in the job's scratch copy; harness/ is not in this file set.
 - 1d reverted on its 5-round A/B (C-wiki loss), per the rule that a step not beating its predecessor goes.
-- Step 1e's `exact_unchanged` restates the identity cases of D92's rule in walk.h (src/serialize_exact.* is not in
-  this file set); `test_exact_unchanged` pins it to Serialize::exact over a value table, so the two cannot drift
-  unseen.
+- `exact_unchanged` is Serialize::exact's own identity check (src/serialize_exact.h, after the lead widened the
+  file set): exact returns the value when it holds, so the two cannot drift; test_node's D92 table proves it.
+- 1c and 1b kept on their reruns: 1c below its band on both corpora, 1b below on C-wiki and inside on C-logs.

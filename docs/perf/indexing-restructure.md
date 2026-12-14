@@ -1,6 +1,6 @@
 # Indexing restructure: measurements
 
-> Status: CURRENT (2026-12-09). Phase 1 (S2) step rows for quest indexing-restructure, and the baseline allocation
+> Status: CURRENT (2026-12-14). Phase 1 (S2) step rows for quest indexing-restructure, and the baseline allocation
 > sites.
 
 ## Phase 1, S2: CPU per document, step by step
@@ -19,9 +19,17 @@ inside it.
 |---|---|---|---|---|---|---|
 | base | Xapiand:6b89126fb | - | 0.0403 | 0.0288 | 0.0609 | 0.0403 |
 | 1: the field plan, root scalar fields (vs base) | Xapiand:5a56d8657 | 261209-053152-a431fb | 0.765 | 0.689 | 0.914 | 0.874 |
+| 1c: the stored object packed once, packing fixed (vs 1) | Xapiand:db98b58b0 + c7df11189 | 261214-005848-679be0 | 0.888 | 0.867 | 0.957 | 0.954 |
+| 1b: plan coverage on the raw keys (vs 1c) | Xapiand:554bbae40 | 261214-005849-24a288 | 0.955 | 0.927 | 0.918 | 0.903 |
+| 1 + 1c + 1b (vs base) | Xapiand:554bbae40 | 261214-005849-ff35f1 | 0.658 | 0.559 | 0.812 | 0.760 |
 | 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
 
 Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
+
+The 1c, 1b and cumulative rows are 3-round runs on arms 261214-005848-d0014c (1c with the packing fix as a patch),
+each with its own A/A: 1.020-1.035 for 1c, 0.920-0.955 for 1b, 0.894-0.948 for the cumulative row. 1c is below
+its band on both corpora. 1b is inside its wide band on C-logs and below it on C-wiki, so it stays by the rule.
+The cumulative gain stands well outside any band: `Schema::index` 0.559 on C-logs and 0.760 on C-wiki.
 
 Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
 slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
