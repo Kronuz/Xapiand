@@ -295,7 +295,9 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 				case FieldType::floating:
 				case FieldType::text:
 				case FieldType::keyword:
-					document_id = Serialize::exact(ID_FIELD_NAME, id_type, document_id);
+					if (!exact_unchanged(id_type, document_id)) {
+						document_id = Serialize::exact(ID_FIELD_NAME, id_type, document_id);
+					}
 					unprefixed_term_id = Serialize::id(spc_id, document_id);
 					break;
 				default:
@@ -347,14 +349,14 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 #endif
 
 		// Add the ID and version fields (the plan walk places `_id` and `_version` itself).
-		MsgPack id_field_obj;
-		MsgPack version_field_obj = MsgPack::NIL();
+		std::optional<MsgPack> id_field_obj;
+		std::optional<MsgPack> version_field_obj;
 		if (!plan) {
 			if (id_field != nullptr && id_field->second != nullptr) {
 				if (id_field->second->is_map()) {
-					id_field_obj = *id_field->second;
-					id_field_obj[RESERVED_VALUE] = document_id;
-					id_field->second = &id_field_obj;
+					auto& obj = id_field_obj.emplace(*id_field->second);
+					obj[RESERVED_VALUE] = document_id;
+					id_field->second = &obj;
 				} else {
 					id_field->second = &document_id;
 				}
@@ -365,25 +367,25 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 			if (version_field != nullptr && version_field->second != nullptr) {
 				if (version_field->second->is_map()) {
-					version_field_obj = *version_field->second;
-					version_field_obj[RESERVED_VALUE] = MsgPack::NIL();
-					version_field->second = &version_field_obj;
+					auto& obj = version_field_obj.emplace(*version_field->second);
+					obj[RESERVED_VALUE] = MsgPack::NIL();
+					version_field->second = &obj;
 				}
 			} else {
-				fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj);
+				fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj.emplace(MsgPack::NIL()));
 				version_field = &fields.back();
 			}
 		}
 
 		engine::Document doc;
-		MsgPack data_obj;
+		std::optional<MsgPack> data_obj;
 
 		if (plan) {
 			++walk_counts().plan;
-			plan_walk(doc, data_obj, document_id);
+			data_obj.emplace(plan_walk(doc, document_id));
 		} else {
 			++walk_counts().general;
-			auto data_ptr = &data_obj;
+			auto data_ptr = &data_obj.emplace();
 			index_fields(properties, doc, data_ptr, fields);
 		}
 
@@ -399,7 +401,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 		// L_INDEX("Indexed schema: " + DIM_GREY + "{}", get_newest_properties().to_string());
 
-		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(data_obj));
+		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(*data_obj));
 	} catch (...) {
 		L_DEBUG("ERROR IN {}: {}", document_id.to_string(), object.to_string());
 		mut_schema.reset();

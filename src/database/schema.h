@@ -672,7 +672,7 @@ class Schema {
 	std::shared_ptr<const IndexPlan> get_plan();
 	std::shared_ptr<const IndexPlan> build_plan();
 	bool plan_covers(const IndexPlan& plan, const MsgPack& object);
-	void plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_id);
+	MsgPack plan_walk(engine::Document& doc, const MsgPack& document_id);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);
@@ -757,6 +757,8 @@ class Schema {
 	void store_item(const MsgPack& value, MsgPack& data);
 	// The stored form of one value of a field of `type`.
 	static MsgPack stored_value(FieldType type, const MsgPack& value);
+	// A date or datetime value's stored form: its ISO 8601 text.
+	static std::string stored_datetime(const MsgPack& value);
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);

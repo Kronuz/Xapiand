@@ -256,11 +256,12 @@ Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 
 
 // The walk of the fields plan_covers recorded: per field in order, its stored value packed and its terms and values
-// emitted through index_item under each emission specification. A null is stored and indexes nothing.
-void
-Schema::plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_id)
+// emitted through index_item under each emission specification. A null is stored and indexes nothing. Returns the
+// stored object.
+MsgPack
+Schema::plan_walk(engine::Document& doc, const MsgPack& document_id)
 {
-	L_CALL("Schema::plan_walk(<doc>, <data>, {})", document_id.to_string());
+	L_CALL("Schema::plan_walk(<doc>, {})", document_id.to_string());
 
 	// The stored object, packed once in walk order: the bytes MsgPack::serialize gives for the tree the general
 	// walk builds by inserts.
@@ -279,8 +280,10 @@ Schema::plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_
 			// Packs the value's msgpack::object: Kronuz/msgpack's pack<MsgPack> adaptor recurses into itself.
 			if (value.is_null() || !stored_differs(field->type)) {
 				pk.pack(msgpack::object(value));
-			} else {
+			} else if (field->type == FieldType::uuid) {
 				pk.pack(msgpack::object(stored_value(field->type, value)));
+			} else {
+				pk.pack(stored_datetime(value));
 			}
 		}
 		if (!value.is_null()) {
@@ -289,7 +292,5 @@ Schema::plan_walk(engine::Document& doc, MsgPack& data, const MsgPack& document_
 			}
 		}
 	}
-	if (planned_stored_ != 0) {
-		data = MsgPack::unserialize(out.bytes);
-	}
+	return planned_stored_ != 0 ? MsgPack::unserialize(out.bytes) : MsgPack();
 }

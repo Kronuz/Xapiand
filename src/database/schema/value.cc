@@ -34,6 +34,7 @@
 #include <functional>                             // for ref, reference_wrapper
 #include <limits>                                 // for std::numeric_limits
 #include <mutex>                                  // for std::mutex
+#include <optional>                               // for std::optional
 #include <ostream>                                // for operator<<, basic_ostream
 #include <memory>                                 // for std::weak_ptr
 #include <set>                                    // for std::set
@@ -245,9 +246,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 	// A number meets its field by the one rule (D92, Serialize::exact); a cast object converts any other value.
 	const auto concrete_type = spc.sep_types[SPC_CONCRETE_TYPE];
 	const bool numeric = concrete_type == FieldType::integer || concrete_type == FieldType::positive || concrete_type == FieldType::floating;
-	MsgPack value_holder;
-	const MsgPack& value = numeric ? value_holder = Serialize::exact(spc.full_meta_name, concrete_type, item)
-		: item.is_map() ? value_holder = Cast::cast(item) : item;
+	std::optional<MsgPack> value_holder;
+	const MsgPack& value = numeric ? (exact_unchanged(concrete_type, item) ? item
+			: value_holder.emplace(Serialize::exact(spc.full_meta_name, concrete_type, item)))
+		: item.is_map() ? value_holder.emplace(Cast::cast(item)) : item;
 
 	switch (concrete_type) {
 		case FieldType::floating: {
@@ -653,11 +655,18 @@ Schema::stored_value(FieldType type, const MsgPack& value)
 			return normalize_uuid(value);
 		case FieldType::date:
 		case FieldType::datetime:
-			// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it.
-			return MsgPack(Datetime::iso8601(Datetime::DatetimeParser(value.is_map() ? Cast::cast(value) : value)));
+			return MsgPack(stored_datetime(value));
 		default:
 			return value;
 	}
+}
+
+
+std::string
+Schema::stored_datetime(const MsgPack& value)
+{
+	// A cast object (`{"_date": ...}`) is read through its cast, as index_item reads it.
+	return Datetime::iso8601(Datetime::DatetimeParser(value.is_map() ? Cast::cast(value) : value));
 }
 
 

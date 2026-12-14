@@ -36,11 +36,13 @@
 #include <time.h>
 
 #include <cinttypes>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -50,6 +52,7 @@
 #include "database/data.h"
 #include "database/handler.h"
 #include "database/schema.h"
+#include "database/schema/walk.h"                // for exact_unchanged
 #include "database/utils.h"
 #include "engine/document.h"
 #include "engine/sync.h"
@@ -57,6 +60,7 @@
 #include "rapidjson/document.h"
 #include "reserved/fields.h"
 #include "reserved/schema.h"
+#include "serialize.h"                           // for Serialize::exact
 
 namespace {
 
@@ -436,6 +440,41 @@ void bench_corpus(const Corpus& corpus, int rounds) {
 	}
 }
 
+// The walks read a scalar in place where exact_unchanged says Serialize::exact gives it unchanged: there, exact must
+// give the value itself, of the same type and bytes.
+void test_exact_unchanged() {
+	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
+		return;
+	}
+	const FieldType types[] = {FieldType::integer, FieldType::positive, FieldType::floating, FieldType::keyword,
+		FieldType::text, FieldType::uuid, FieldType::boolean, FieldType::date};
+	const MsgPack values[] = {MsgPack(-5), MsgPack(5), MsgPack(std::uint64_t{1} << 63), MsgPack(3.0), MsgPack(3.5),
+		MsgPack(std::numeric_limits<double>::quiet_NaN()), MsgPack("12"), MsgPack("x"), MsgPack({{"_float", 3.5}}),
+		MsgPack(true), MsgPack::NIL()};
+	std::size_t in_place = 0;
+	for (const auto type : types) {
+		for (const auto& value : values) {
+			if (!exact_unchanged(type, value)) {
+				continue;
+			}
+			++in_place;
+			bool same = false;
+			try {
+				const auto exact = Serialize::exact("f", type, value);
+				same = exact.get_type() == value.get_type() && exact.serialize() == value.serialize();
+			} catch (const std::exception&) {
+			}
+			if (!same) {
+				std::fprintf(stderr, "  exact_unchanged(%s, %s) holds, but Serialize::exact changes it\n",
+					std::string(enum_name(type)).c_str(), value.to_string().c_str());
+			}
+			CHECK(same);
+		}
+	}
+	// Numbers of the field's kind (9), strings for string types (6), and every value of a type exact keeps (22).
+	CHECK(in_place == 37u);
+}
+
 void test_edges() {
 	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
 		return;
@@ -465,4 +504,4 @@ void test_corpora() {
 
 }  // namespace
 
-TEST_MAIN(test_edges, test_corpora)
+TEST_MAIN(test_exact_unchanged, test_edges, test_corpora)
