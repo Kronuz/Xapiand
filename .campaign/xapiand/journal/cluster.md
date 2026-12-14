@@ -1,9 +1,56 @@
 # cluster: journal
 
-State: ready for review: correctness re-check of R5/R6, diff 61ed6f909..3cbd59751 (code; later commits are journal); round 81's chain still running (Doing 81 ids: 83ff4b running, 22bec4 3dbc3f 4d3ca0 8514a1 eda276 3207a8 026bea queued; done 99e0d9 04e52a 8e30cc 815dc0 f5e88f ca5c83). Round 82 code waits uncommitted for that chain (Doing 82).
+State: ready for review: round 82 at Xapiand:cce0e4e6e (code Xapiand:3d5914139 close order, Xapiand:cce0e4e6e N9; harness 25ae34670, test_pool 3a21a0d7b, probe da23f2819); evidence queued (Doing 82, round 82 chain).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (82, contributor 83 takes over: the root close hang, N9).
+- Round 81's chain at Xapiand:3cbd59751 ended green: 99e0d9 83ff4b 04e52a 22bec4 3dbc3f 4d3ca0 8514a1 eda276 3207a8,
+  gates 8e30cc 815dc0, fails-without f5e88f ca5c83 026bea (failed at their mutants, as required) (all 261214-).
+- Root cause of the stop hang (stall19): strata `group::close` checkpoints until a bundle covers the commit index;
+  consensus refuses a checkpoint past a Sending install flight's bundle (`Busy`, core.h checkpoint_rejection) and
+  strata waits for that flight's release (`release_since`). The root's `Group::close` called `groups.forget(id)`
+  first: `hosted` erased, so the learner's answers were dropped and the group's sends too; the flight ended only at
+  `snapshot_timeout` (60 s, the root's default), then the next flight held the next fresh checkpoint the same way.
+  Evidence: main thread in RootRecords::close -> future::get; JC00 sampled `install_released -> release_superseded`
+  (a flight released during the stall); node1 logged Stop 1 ~74 s after SIGTERM, on its own. A lost wakeup it is
+  not: the completion was refused by the close's own transport cut.
+- Fix (Xapiand:3d5914139): the group closes while the transport carries it, then forget/closing. Class: every close
+  that cut the transport before strata's close: root `Group::close` (node stop, and `drop()`'s close(true)), shard
+  `ShardEndpoint::close_group` (Stop 3, quiescence) and `refuse_opened_group`. All four reordered. Residual, not
+  fixable here: a learner that is dead (not just cut) still holds the close up to one snapshot_timeout per fresh
+  checkpoint; strata's close has no token and always waits on `Busy`. Finding for strata (Blocked on).
+- Test: not yet deterministic. An in-process `root_close_in_flight` (hold node 2's root chore once its replica opens)
+  found no install flight: in-process learners catch up from the log (trace: transfers sent 0, installs 0; probes
+  261214-121901-cfa6ad, -122506-171316, -122704-59e7ce). Saved: ~/.scratch/xapiand/cluster-tsan/r82-close/
+  root_close_in_flight.patch (adds Replica::installing). The process path cuts the root log (token create's
+  closed-to-open swap), so installs happen there: Next 1.
+- clean-close's stop gap (a25017): not this mechanism. That node is a lone voter with no learner, so no flight;
+  its 0.12-0.14 s is Server::stop's own steps (close checkpoint, Close::now, the 5 ms drain polls).
+- Linux hypothesis (futex): mechanism holds, attribution refuted for the startup stalls. No thread masks SIGTERM
+  (no pthread_sigmask in src), so Linux gives it to the main thread; TSan only queues a signal arriving outside a
+  blocking interceptor, and libstdc++'s future::get waits in syscall(SYS_futex), not intercepted, so a main thread
+  parked there never runs the handler. Main-thread future::get sites: Node::at_home (node.h:152), membership_root
+  `blocking()` and RootRecords::close's at_home future, Node::stop's packaged_task loops. None runs in the startup
+  window between "Servers listening" and "Ready to Rock" (housekeeping start, the bounded callstacks_snapshot,
+  Metrics, TcpServer::start: thread launches then a cond wait, intercepted). The stop hang cannot explain a missing
+  "Signal received" (the signal starts the stop). Suspects for the startup class: TSan's pthread_create handshake
+  in TcpServer::start, a main-thread mutex. The harness's /proc dump (25ae34670) decides on the next CI stall.
+- N9 (lead's ruling, msg in this round): a cluster DELETE whose root read finds no record answers 404 and touches
+  nothing (Xapiand:cce0e4e6e): no second resolve, no drop, no intent; seam `absent`; routed-write.md N9 row.
+  Test `test_an_absent_delete_keeps_a_create_made_meanwhile` (test_index_delete_node): a create at the seam keeps
+  record, replica and document; the DELETE answers 404. At 3cbd59751 it fails (no `absent` seam: the pause never
+  comes). Mutant `mutant/xapiand/cluster-r82-n9-path-resolve` (Xapiand:0c6cef4f8): absent falls back to the path
+  resolve and drop.
+- Follow-ups (lead): N10 `node remove --force` mid-leave; N11 a read-before-gate mutant (not added this round).
+- Next, precisely:
+  1. Deterministic hang test, process level: cluster_process case `leader_stop_in_flight`: node1, token create (cuts
+     the root log), start node2 and node3; once node3 is admitted and node1's root names both, SIGSTOP node2 the
+     moment node1 reports an install flight to it (needs a probe of node1's `installs_needed`: e.g. expose it in
+     `xapiand cluster status`/control socket), SIGTERM node1, SIGCONT node2 300 ms later; node1 exits 0 in 15 s.
+     Mutant: forget before close in Group::close. Then the shard-close twin.
+  2. Read the round 82 chain (ids below); fix what fails.
 
 2026-12-14 (82, contributor 82: CI's TSan row, the multi-process cases).
 - Logs in ~/.scratch/xapiand/cluster-tsan/ (runs 49357076287, 49346237970, 49317586524, 49333023924,
