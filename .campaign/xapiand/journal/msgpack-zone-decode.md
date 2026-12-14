@@ -1,6 +1,6 @@
 # msgpack-zone-decode: journal
 
-State: waiting on jobs 261214-072656-b7cf9a 261214-072659-15b654 261214-072704-ed2de5 261214-072708-25fc1b 261214-072711-e7d77f (and the mutants and review probes under Next)
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-zone-decode.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
