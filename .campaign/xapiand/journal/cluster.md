@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4, tests to Xapiand:ab40f3d42; Doing 81).
+State: waiting on jobs 99e0d9 83ff4b 04e52a 22bec4 4d3ca0 3dbc3f 8514a1 eda276 3207a8 8e30cc 815dc0 f5e88f ca5c83 026bea (round 81 at Xapiand:3cbd59751, all 261214-1058xx-; Doing 81).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -33,6 +33,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Same row, not root-caused: a cluster_process case fails under TSan in each run, a different one each time
   (restarted and grown_schema at 54026f18, rejoin and leave at 68de5dade, cold_lagging at fdda0ae11: "node3
   joins" failed). Next round's lead decision: a TSan timing class of the process tests.
+- Chain at Xapiand:3cbd59751 (one `campaign job rerun` of round 80's set, gates last): build 105837-99e0d9,
+  routing + test_index_delete + async_check 105837-83ff4b, test_index_delete_node + restore_stream + more_like_this
+  in the build's slot 105837-04e52a, TSan cluster_route x3 own directory 105838-22bec4, parity (with
+  delete_removed) 105838-4d3ca0, crash loop 105838-3dbc3f, fan-out 105838-8514a1, multishard 105838-eda276, schema
+  record 105839-3207a8; gates cluster 105839-8e30cc, no-walk 105839-815dc0. Fails-without (slot
+  xapiand-cluster-mutant, own build): by-path on test_index_delete_node 105847-f5e88f and on test_index_delete
+  105848-ca5c83 (A15); no-ack-on-remove on cluster_parity_delete_removed 105849-026bea (A1) (all 261214-).
+  Linux: CI at this head. The correctness re-check of R5 and R6 gets diff 61ed6f909..3cbd59751.
 
 2026-12-14 (81, contributor 80 continued: msg from the lead, second re-check CHANGES R5 R6).
 - Round 80's chain at Xapiand:61ed6f909 is cited in Doing 80 (still queued then: 119be9 ... f98541, 906ee1, f26d67,
