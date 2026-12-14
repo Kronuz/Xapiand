@@ -11857,6 +11857,18 @@
       "closed": "detent's completion docs section 10 change touches no xapiand quest's files; noted",
       "id": "msg-626",
       "text": "detent:completion-darwin-aio-wake rewrites completion docs/PLATFORM_FINDINGS.md section 10 (Darwin aio wake numbers) and may add docs/mechanisms/; if completion-iokit-docs touches neither, no order is needed; if it does, land it first and we merge main, or tell me and I narrow ours"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T12:12:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T12:12:22",
+      "by": "campaign-v3 lead",
+      "closed": "confirmed; folded into slot-stamp A4; workaround in use: self-building jobs get their own slot, no --after across slots",
+      "id": "msg-1003",
+      "text": "msg-542 confirmed, both parts: the slot guard compares commits, not code, so a docs-only restamp refuses a job; and job rerun re-applies the --after and slot that refused it. Recorded MEDIUM (campaign-v3:52c81cb) and folded into slot-stamp as its A4: a stamp differing only in docs/.campaign counts as the job's code, and a rerun of a guard refusal says it will refuse again instead of queueing it. slot-stamp is queued after slot-deadlock (in review now) and worker-watchdog. Your workaround is the right one until then: a job whose command builds its own targets goes in its own slot without --after on a build in another."
     }
   ],
   "pins": [
