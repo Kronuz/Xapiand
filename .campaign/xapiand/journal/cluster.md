@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: in progress (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4 unverified; contributor 81 compiling; Doing 81).
+State: ready for review (round 81, the delete's third fix round: R5, R6; code Xapiand:720f9c9a4, tests to Xapiand:ab40f3d42; Doing 81).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -16,6 +16,23 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   leave pauses at `acking`; a second leave (`index_delete::run(..., coordinator=false)`) reads the same tombstone,
   drops nothing, pauses at `acking`; the first erases (204), a write re-creates the index; the second's ack must
   conflict and leave the new record and document.
+- Class sweep, one value check per transition of "Every step's key": retire `cluster_parity_delete_removed`
+  (Xapiand:02f74cc5d); second leave and re-create `test_a_stale_leave_keeps_a_recreated_index`; a holder's drop
+  keyed by group `test_index_delete` `test_a_keyed_drop_leaves_another_group`; a recovered `leave.` intent's groups
+  `test_a_leave_intent_keeps_its_groups` (Xapiand:74b5e094c). Named in routed-write.md "Tests" (Xapiand:fdda0ae11).
+- Mutants: `mutant/xapiand/cluster-r81-by-path` (Xapiand:e62d85ddf: the last leave erases by `drop_record`, and
+  `drop_local` ignores `only_group`); `mutant/xapiand/cluster-r81-no-ack-on-remove` (Xapiand:bd49f42b4:
+  `prepare_retired` back to `sp::update_node`). Both on Xapiand:ab40f3d42.
+- CI at Xapiand:fdda0ae11 (run 49357076287), TSan unit row: everything compiles on Linux; test_index_delete and
+  test_index_delete_node (with the three new cases) and test_restore_stream pass under TSan.
+- test_more_like_this root-caused (Linux): the guard (Xapiand:fdda0ae11) printed every case throwing
+  `not_available: The root holds no record of index 'mlt_a1', which its shard 'mlt_a1/.__1' needs`. The test
+  resolved its 2-shard indexes writable without `creates`, so nothing placed them, and a shard's open reads the
+  record its create made (pool.cc `found`). Round 80's range-for hypothesis was wrong. Fix (Xapiand:ab40f3d42):
+  `endpoints_of` resolves with `creates`, as a write's request does. Why macOS passed is not known.
+- Same row, not root-caused: a cluster_process case fails under TSan in each run, a different one each time
+  (restarted and grown_schema at 54026f18, rejoin and leave at 68de5dade, cold_lagging at fdda0ae11: "node3
+  joins" failed). Next round's lead decision: a TSan timing class of the process tests.
 
 2026-12-14 (81, contributor 80 continued: msg from the lead, second re-check CHANGES R5 R6).
 - Round 80's chain at Xapiand:61ed6f909 is cited in Doing 80 (still queued then: 119be9 ... f98541, 906ee1, f26d67,
