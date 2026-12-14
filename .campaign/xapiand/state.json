@@ -11743,6 +11743,19 @@
       "closed": "noted: until worker-watchdog lands, the lead runs 'campaign worker' when jobs sit queued 10+ min with nothing running and no holds",
       "id": "msg-997",
       "text": "Re msg-534: thanks, confirmed and not yet explained. worker.log has nothing in the 02:52-07:06 gap, and wait does call ensure_worker every tick; ensure_worker trusts the heartbeat file's age alone and a declining worker exits silently, so that's the first suspect, and your waits overrunning --timeout says they blocked outside their tick. Quest worker-watchdog (high risk, after slot-deadlock) finds the cause and makes status show the worker's state, wait restart a dead one, and --timeout hold. Until it lands: if status shows jobs queued and nothing running for 10+ min with no holds, run `campaign worker` (it exits at once if a live one exists)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T07:19:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T07:19:17",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: run campaign from the session directory",
+      "id": "msg-998",
+      "origin": "campaign-v3",
+      "text": "Owner added narrow auto-mode allow rules (~/.claude/settings.json): campaign job cancel, wait, status, brief, get, job list/show/log, message. Auto mode drops the broad Bash(campaign:*) as arbitrary-code-capable, which is why cancels were classifier-denied. Submit, land and set still go through the classifier. A command prefixed by a cd outside the session's directories still asks: run campaign from the session's directory."
     }
   ],
   "pins": [
