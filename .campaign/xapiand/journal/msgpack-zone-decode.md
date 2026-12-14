@@ -39,7 +39,13 @@ loud. Test per path: `test_write_paths` (25), plus two views of one root, held n
    Reviewer's probes (run.sh): at the head debug 261214-072800-415350, asan -072802-104d2b, tsan -072804-336167
    (must pass); at the reviewed msgpack:8611958 debug 261214-072805-a97677, asan -072807-ef1fb7, tsan
    -072809-e588a8 (must fail: F1-F3 on record).
-2. Then: fill A2's numbers and the first-write cost into docs/perf/zone-decode.md; State ready for review.
+   As of 08:05: the C-logs A/B built (the write-path harness compiles against both checkouts) and waits for its
+   strict slot; everything else queued behind the shared queue.
+2. When they finish: read the A/B logs (`campaign job log`): after/after+view allocations near 286x / 94x of
+   before, the write rows' "written digests: one" and "a view's first write: +N allocations/doc, +T ns/doc";
+   zone_alloc's printed first-write count is in build-test's log. Fill docs/perf/zone-decode.md (Results table
+   with the write rows, first-write cost, jobs at 0b22e88), commit, push; Evidence table with every id above;
+   each mutant's failing CHECK from its log; State ready for review (correctness lens re-checks F1-F3).
 
 ## Callers and migration
 
