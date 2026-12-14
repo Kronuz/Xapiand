@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: phase 3 round 1 (sealed commit) at strata:HEAD compiling: job 261214-092735-3b1fb4; phases 1-2 jobs at strata:75fb1900 pending (Evidence)
+State: waiting on jobs 261214-092735-3b1fb4 (phase 3 round 1b targeted, strata:5ba7c342), 261214-090955-dc1af1 (gate at 75fb1900), 261214-091015-3a6ee6 and 261214-091017-d916bd (refound mutants at 75fb1900), 261214-091027-7a36c5 (prospect at 75fb1900)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,22 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-3. Next, in order (strata:5ba7c342 pushed):
+   a. Read 261214-092735-3b1fb4 (first compile of phase 3: expect compile errors; -k 0 lists
+      them all). Fix, commit, cite the new job in Evidence before committing past a pending one.
+   b. Once green at the head: TSan (--build as 261214-071520-5f5d5c's, slot xapiand-spi3, --after
+      the targeted job); every mutant of test/parallel_ingest_mutants.py --list as
+      `--fails-without --for A2` (seal-table ones) or A4, slot xapiand-spi3, --after the targeted job;
+      refound_mutants.py with STRATA_GROUP_BUILDS=1 at the head (as 261214-091015-3a6ee6/d916bd);
+      ctest group_crash_lone_voter and group_crash_lone_voter_builds (A3, new in CMakeLists);
+      prospect_integration.sh at the head; then `campaign verify`.
+   c. Still to write for phase 3: crash_after_sealed_edit (A3); build_enospc through the group's two
+      items (the stall between them, resume, the seal completing after the retry); a rule 7 case
+      on an inverting layout (only inverting layouts publish the cut; kv is live_reads, so the
+      identity test cannot see it); a forced rollover inside a sealed complete.
+   d. A5 (bench/group_ingest.cc per the design's proof plan, C-logs and C-wiki, strict beside
+      A/A) into docs/perf/parallel-ingest.md. Then State "ready for review" (correctness, design,
+      durability; for correctness: rotate() deliberately does not publish).
 -2. Phase 3 round 1 committed (strata:5b25e2da code; mutants, mechanism note, lone-voter-builds
    ctest after). seal()/commit_sealed() in index_commit.hh over a `seal_state` (snapshot of the
    seal table); tags on deleted_since_ (freeze number) and meta_since_ (freezes_+1); installs hand
@@ -149,6 +165,23 @@ C-logs, 19k -> 40k on C-wiki (arithmetic on the profile; A5 measures). Next JC l
 Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
+
+- Phase 3: rule 5 is decided by a count of durable edits (`edits_`), not P_H >= P_b: a commit at
+  the same position after a merge still writes, and any edit written after a seal was sealed
+  after it (a bare commit seals and completes at once; group seals complete in order).
+- Phase 3: nothing is moved out of the live change lists at a seal; entries carry tags, so a
+  complete that throws before its edit is durable restores nothing (the design's "puts what the
+  seal took back" holds trivially). Metadata keys carry their last change's tag; the edit compares
+  every changed key's sealed value with the head's (a first draft filtered by tag and lost keys
+  changed before and after a seal; fixed at strata:5ba7c342).
+- Phase 3: a seal always takes a freeze number of its own, even with an empty active buffer, so
+  changes after it tag above it. Seals live in the index (`seals_`), the group holds the number:
+  sealed segments are released on the writer.
+- Phase 3: live_reads layouts publish the live state at the finish (their views hold the buffers,
+  so the live state is a cut); inverting layouts publish the seal's cut (`build_cut_view`).
+- Phase 3: item 2 goes through `sync_and_commit(b, sealed)`, one commit site, so the refound
+  mutants on `commit_at` and the device settle (close-unbarriered, close-index-unflushed) cover
+  both forms.
 
 - N4 implemented in phase 2 (strata:2d392d71): each build job carries its buffer's storage
   reservation, released at its install; without it a group that rotates between checkpoints
