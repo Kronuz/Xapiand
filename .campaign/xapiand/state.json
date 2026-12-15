@@ -40098,6 +40098,7 @@
         "CMakeLists.txt",
         "include/prospect/**",
         "test/**",
+        "tools/**",
         "docs/mechanisms/**"
       ],
       "journal": "../Xapiand-wt/xapiand/prospect-pins-forward",
@@ -40106,12 +40107,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: phase4-gate is parked until after the release (D39) with its branch kept at prospect:bd21e9f; it merges main when it resumes",
       "repo": "../prospect",
       "risk": "normal",
       "status": "active",
       "title": "prospect builds against current strata, completion and journal",
-      "updated": "2026-12-14T20:41:56",
+      "updated": "2026-12-14T21:33:59",
       "worktree": "../prospect-wt/xapiand/prospect-pins-forward"
     },
     "prospect-pool-reader-transient": {
