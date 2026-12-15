@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review; waiting on jobs of round 9 at strata:0d74c262 (Next -6)
+State: round 10 in progress (Next -7): fixing correctness C1-C4 and durability DU1, DU2, DU6; gate and prospect
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +21,21 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-7. Round 10 (2026-12-14, new contributor), both reviews CHANGES at strata:0d74c262.
+   - C4 fixed, strata:c44b906b: install_built all or nothing. Every allocation first (segment bits
+     aside, seal shares, deleted_since_/segs_/seal segs reserved, renamed pending keys into a new
+     set, ledger nodes allocated, then file_ledger::adopt splices them), then no-throw steps only.
+     Chose the root fix, not a fence: the reservation covers every allocation. landing() builds its
+     cache aside (a partial cache was a second bug of the same class). build_job::out holds
+     shared_ptr (the unique_ptr->shared_ptr move into segs_ allocated a control block).
+     Test: apply_atomic "commit installing held builds" and "... under a pending seal" (the
+     reviewer's probe as durable_case; 568 and 575 allocation points, every one retried to the twin
+     or fenced). Mutants install-unreserved, landings-partial: both killed locally (apply_atomic).
+   - C-N1 fixed, strata:adfec3bd: item 8 in "What a host can observe".
+   - In flight (forks in scratch worktrees ~/.scratch/xapiand/strata-parallel-ingest/wt-*, local
+     branches r10-*, cherry-picked here when done): C1 (wt-c1), C2+C3 (wt-c23), DU1+DU2 (wt-du),
+     gate failures (wt-gate).
 
 -6. Round 9 (2026-12-14, new contributor), lead's three items on round 8:
    - Round 8's seven non-zero mutants are kills for the right reason (logs read): sealed-scalars-live
