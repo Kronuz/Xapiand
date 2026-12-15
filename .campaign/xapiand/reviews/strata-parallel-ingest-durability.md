@@ -173,3 +173,52 @@ Scripts are in `.scratch/xapiand/review-strata-parallel-ingest-durability/` in t
   stricter than ext4's in-order journal).
 - Plain macOS on a bare index is not a discriminating model in parallel_ingest_crash_test (RC1).
 - Session: launched as a subagent of the lead, not a titled session.
+
+## Second re-check (Commit: strata:1f727499)
+
+Commit: strata:1f727499ffce50da155a25481efad6bf4b5900f4
+Verdict: APPROVE
+Date: 2026-12-15
+
+Diffed against strata:3e1fd3c2 (include/strata/core/{index.hh, index_flush.hh, index_open.hh},
+test/apply_atomic_test.cc, test/group/refound_mutants.py, test/parallel_ingest_mutants.py, and
+docs/mechanisms/parallel-ingest.md). I checked the correctness lens's R5 by reading the code
+myself. It holds: neither fix touches disk.
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| DU7 | no | gap | Q1: `seals_.clear()` first changes no flush, name, sync or their order. close() writes everything it writes in `leave()` before any teardown (index_open.hh:92). `seals_` holds `sealed_segment{shared_ptr<open_segment>, deleted_bits, ...}` (index.hh:3090-3095), so clearing it only drops shares. The last share of a record runs `~open_segment`, which unmaps the body and closes `unsynced` (index.hh:1826-1829). That close is completion's `PosixFile` destructor, a bare `::close(fd)` (completion posix_file.h:133), with no sync and no removal. Nothing after the clear reads `seals_`: `drop_builds` removes built files through `j.files` (index_flush.hh:371-376), and `try_finish_close` does not touch seals. Before this round, close() left the seals alive until the destructor, which dropped them as a member after its lease ended. The only difference is when those fds close and on which thread. |
+| DU8 | no | gap | Q2: freeze() creates, renames and syncs nothing before its commit point (index_flush.hh:84-121). The only I/O before it is `await_log()` in `apply_pending` (:130), which waits for journal entries already appended and is idempotent. Segment and spill files are made only by the build (`write_unsynced`/`create_exclusive`, :47, :644), after the freeze has returned. Ids are now taken after `// From here on nothing throws` (:115-118). A throw therefore consumes no id, and the retry's `create_exclusive` cannot meet a file of its own making under that id. Everything after the commit point cannot throw: `new_identity` is arithmetic (:62-70), pushes go into reserved vectors, and `frozen_.push_back` has its reservation (:95). A throw after `apply_pending` leaves the pending deletes applied, tagged `freezes_ + 1`, with `pending` cleared. That is the number the retry takes, and it is a memory state that the next commit writes like any other delete. A file named by no head still comes only from a build or a cut, as before. `open-scan-off` (new in parallel_ingest_mutants.py, RC2's suggestion) is killed, 261215-045348-e59c87: "FAIL: build_enospc_crash: cut at 1, seed 1002: strata: durability failure: faultfs create: File exists". The open's scan therefore still keeps new ids off a cut's leftovers. |
+| DU9 | no | gap | Q3: a failed build's files are still reclaimed, and `build_owned` has no bearing on it. It only gates `detail::owner_only()` in `~open_segment` (index.hh:1827), a diagnostic counter or assert (owner.hh:59-62). `run_build`'s catch clears `j.out`, `j.files` and `j.charges`, then calls `discard_outputs`, which removes `segment_name(id)` and `spill_name(id)` for every id in `j.ids` (index_flush.hh:179-197). The removal goes by the freeze's ids, not by the records, so dropping the records on the worker loses no name. Every build record comes from `streamed_segment` (:20-21, callers :568 and :674), so every one is flagged. `install_built` clears the flag under the lease before the record joins `segs_` (:469). Mutant `build-owned-off` is killed, 261215-045345-845ed9, by apply_atomic's new worker sweep. The gate 261215-045328-d20868 and the targeted job 261215-045330-df87a9 (crash, `build_enospc_crash`, apply_atomic) pass at this commit. |
+| DU6 | closed | gap | Q4: refound half 1 at strata:1f727499 (261215-045335-07d192, exit 0, 17 `KILLED`, 0 `SURVIVES`/`NOT RUN`) kills `close-flush-early` on `checkpoint-cut 16`. The kill has a FAIL line: "FAIL [close cut, two disk, settled, a write, checkpointed, deferred, seed 16]: the close flushes each device 0 times: journal 1, index 0", followed by "KILLED (1): close-flush-early". A3's rerun of half 1 after the mutant's case change is done. The power-cut observability of the lost settle stays a hunt row for the lead, as the re-check said. |
+| DU10 | no | nit | The FAIL line printed for `close-flush-early` catches the mutant's added close-start flush, not its dropped per-checkpoint settle. The settle half's own assertion ("the checkpoint flushes each device once: journal 0, index 1") was shown on checkpoint-cut 16 in 261214-192249-cdc300. The new comment in refound_mutants.py:42-43 ("checkpoint-cut checks each checkpoint's settle") is true of the case but not of the line this run printed. If the lead wants that half pinned on its own, a `commit_at(0)`-only mutant would do it. |
+| RC2 | closed | gap | `open-scan-off` is now in parallel_ingest_mutants.py with `parallel_ingest_crash_test enospc` and is killed (DU8). |
+
+### Evidence I relied on
+
+All at strata:1f727499, read from each job's spec, exit file and log:
+
+- Gate 261215-045328-d20868 (exit 0), targeted 261215-045330-df87a9 (exit 0), and assert-on
+  261215-045337-291f10 (exit 0).
+- Refound half 1, 261215-045335-07d192 (exit 0, all 17 killed, each with a FAIL line).
+- Mutants, each with its FAIL line: 261215-045343-3cbf62 (`freeze-unreserved`, exit 1),
+  261215-045345-845ed9 (`build-owned-off`, exit 1), 261215-045348-e59c87 (`open-scan-off`,
+  exit 1) and 261215-045350-5425f1 (`seals-off-lease`, assert-on, exit 250).
+
+### What I checked myself
+
+By reading at strata:1f727499:
+
+- `close`, the destructor and `try_finish_close`, plus `seal`, `commit_sealed` and
+  `sealed_segment`/`seal_state`.
+- `freeze`, `apply_pending` and `new_identity`.
+- `streamed_segment`, `run_build`, `discard_outputs`, `drop_builds` and `install_built`.
+- The open's name scan and orphan removal (index_open.hh:317-399).
+- completion's `PosixFile` destructor.
+
+I submitted no probes.
+
+### Not run
+
+- Nothing new. The Not run list of the first re-check still holds.
+- Session: launched as a subagent of the lead, not a titled session.
