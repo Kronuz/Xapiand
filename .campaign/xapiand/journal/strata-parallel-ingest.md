@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: round 10 in progress (Next -7): fixing correctness C1-C4 and durability DU1, DU2, DU6; gate and prospect
+State: round 10 in progress, handed back near the token limit (Next -7): C4, C-N1, item 8 fixed at strata:755da92d; item 9 blocked on prospect pins; C1, C2+C3, DU1+DU2 in forks (r10-c1, r10-c23, r10-du); DU6 probes queued
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -69,6 +69,14 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      main 4fdfaa23, expected to pass) and round 9's gate 2fe8c1 (fail at the branch); the gate at the head.
    - Round 9 half 2 261214-180002-9c2eb3 at 0d74c262: all 16 killed. Round 9's queued mutant jobs
      are superseded by c44b906b; `campaign job cancel` was refused by the permission classifier.
+   - Head strata:755da92d (c44b906b C4, adfec3bd C-N1, a8256404 prospect script, 755da92d item 8).
+     Pending: DU6 probes cdc300, 0a2332; item 8 main proof de6641. The three forks were still
+     building/running when I stopped; their commits land on r10-c1, r10-c23, r10-du in
+     ~/.scratch/xapiand/strata-parallel-ingest/wt-{c1,c23,du} (read `git log 0d74c262..r10-X`;
+     their briefs: C1 group build_wait case with kick-lost/park-no-reread mutants and TSan lines;
+     C2 threaded seals + reader thread + inverting build under TSan, C3 supersede_frozen, rule 6
+     case, rule6-gate-off/rule7-live-view; DU1 probe_unsynced + unsynced-reset-all, DU2
+     crash_after_sealed_edit and build_enospc cuts). Remove the four wt-* worktrees after picking.
    - Next, in order: (1) each fork's commits on r10-c1, r10-c23, r10-du, r10-gate (scratch
      worktrees above) cherry-picked here (`git -C <wt> cherry-pick <hash>`; parallel_ingest_mutants.py
      and CMakeLists.txt may conflict: keep every entry); (2) one local build of every target under
