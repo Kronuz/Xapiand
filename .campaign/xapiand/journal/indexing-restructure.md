@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-225153-020e35 261214-225156-f501ff 261214-225159-88cace 261214-225201-809109 261214-225204-a67c26 261214-225207-afdb3b 261214-225209-7843b6 261214-225212-a76467 261214-225214-d80a38 261214-225217-8dfdf3 261214-225329-285f7c 261214-225331-a66ebb 261214-225334-4bb22f
+State: ready to land, phase 1; waiting on jobs 261214-225153-020e35 261214-225156-f501ff 261214-225159-88cace 261214-225201-809109 261214-225204-a67c26 261214-225207-afdb3b 261214-225209-7843b6 261214-225212-a76467 261214-225214-d80a38 261214-225217-8dfdf3 261214-225329-285f7c 261214-225331-a66ebb 261214-225334-4bb22f and CI 49483134336
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -44,9 +44,10 @@ Session 6 (2026-12-14, contributor taking over at Xapiand:4a28d19ef):
   seams.serial defaults true) must fail it. Built and ran locally: passes, 29.3 per object.
 - tests/test_loop_yield.cc and the mutant's handler.h are outside the file set: lead, add tests/test_loop_yield.cc
   (the lead's assignment named this fix).
-1. Evidence at the head (one call): identity, mutants uncompleted, wrong-prefix, float-as-integer,
-   uuid-stored-raw, date-stored-raw, replicas-record-only, shards-unchecked, loop-serial, suite. Push, CI id here,
-   State "ready to land, phase 1".
+- Queued at Xapiand:5b5bebe5f (State commit): identity, the eight mutants, the suite; replicas, shards and keys
+  tests at Xapiand:d339ac9fb (their 4a28d19ef jobs ran other code). Pushed Xapiand:441e32eff, CI 49483134336.
+1. Read the jobs and CI 49483134336; a failure is root-caused before anything is resubmitted. The lead lands phase 1
+   with `land --upto` once the file set holds tests/test_loop_yield.cc.
 
 Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead ruling: O1 split out of phase 1):
 - F1: O1 reverted (Xapiand:4584e4bdd, a revert of e6471ddd0 and 30d089ef0; goldens back to a7a2f2803^'s). src and
