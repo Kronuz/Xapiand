@@ -43,6 +43,15 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
   its own 8 s deadline when the caller passes none (cluster round 93, Doing 93), the same class as
   the DatabaseHandler fallback round 93 removed; every such API takes a required `cluster::WaitBound`
   (`deadline_of(request)` or `cluster::unrequested`), with the call-site table in the mechanism note.
+- A8 (D211) Every wait a request or RPC can reach ends by its WaitBound, cluster or local, with a
+  grep gate defined as in reviews/cluster-design.md "Converge ruling fourth check" W4 (matches event
+  awaits, async_mutex, condition variables, SingleFlight joins, pins, read_applied and driver calls,
+  `now() +` deadlines; excludes only bounded local CPU/I/O holders, each listed). Sites known: IndexGates
+  write/enter/remove/pass (G1: 503 Retry-After past the bound; a cancelled remove decrements removers and
+  removes_, wakes waiters and erases an idle entry under mtx_), nudge's peer ask (N1: min(bound, now + 5 s)),
+  consensus reads via caught_up/read_applied (W1), shared settings loads and save_shards joined with each
+  requester's token (W2, D208's shape), wide_search Pins::take (W3), pool take_turn at min(turn_timeout,
+  bound) with a token at every caller (W4). Each with a fails-without test.
 - A7 [ci] CI green at the landed commit.
 
 ## Contracts
