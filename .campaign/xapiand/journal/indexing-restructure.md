@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-201231-ccf158 261214-201234-6da965 261214-184412-8f46fe
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -32,6 +32,21 @@ The profile script (Xapiand:ef4522391) samples the bench per corpus; its first j
 superseded, resubmitted on step 1d's binary.
 
 ## Next
+
+Session 6 (2026-12-14, contributor taking over at Xapiand:4a28d19ef):
+- CI 49461200987 failed test_loop_yield.cc:742 `chores < on_loop / 5` under ASan and TSan (0.20). Measured
+  locally (Release, 16 cores, 5 children, restore case alone, scratch loopyield/): merge base dce2688f0 on loop
+  539,745 and 539,835, chores 58,566 and 58,601 (0.109); head on loop 339,834, chores 58,576 (0.172); head with
+  seams.serial chores 197,072. CI at the head (ASan/TSan, 1 child): on loop ~357k, chores ~72k. So chores is
+  unchanged and on loop fell 37% (the field plan's prepare): the ratio's denominator is what this quest shrinks.
+  Restated (Xapiand:4ee9b4e56) as a per-object bound on the loop in chores mode: < 60 blocks (29 at 5 children,
+  36 at 1, 98 with every write on the loop, 170 with the prepares too). Mutant `loop-serial` (handler.h
+  seams.serial defaults true) must fail it. Built and ran locally: passes, 29.3 per object.
+- tests/test_loop_yield.cc and the mutant's handler.h are outside the file set: lead, add tests/test_loop_yield.cc
+  (the lead's assignment named this fix).
+1. Evidence at the head (one call): identity, mutants uncompleted, wrong-prefix, float-as-integer,
+   uuid-stored-raw, date-stored-raw, replicas-record-only, shards-unchecked, loop-serial, suite. Push, CI id here,
+   State "ready to land, phase 1".
 
 Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead ruling: O1 split out of phase 1):
 - F1: O1 reverted (Xapiand:4584e4bdd, a revert of e6471ddd0 and 30d089ef0; goldens back to a7a2f2803^'s). src and
