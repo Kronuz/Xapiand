@@ -49,6 +49,9 @@ Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead rul
 - Jobs: arms r7 (base, head harness) 261214-161621-b1c133, then goldens r7 261214-161633-d2ca89 into
   .scratch/xapiand/indexing-restructure/golden-r7; probe identity at head 261214-161637-4583c6 (expected to fail
   on the edges golden; read its plan walk count); probe replicas test 261214-161648-4d5e60.
+- Lead (session 5): do step 1 as soon as goldens r7 lands, in one call, then push. When this session ended, every
+  job (arms, goldens, both probes, the reviewer's F7 probes) was still queued. Step 1 and the push wait for the
+  golden: the edges run in ctest, so a push now turns CI red on the stale golden.
 1. When the goldens agree: copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
    ones), commit, State "ready for review", then in one go: identity `--for A2` (slot xapiand-ir), mutants
    uncompleted, wrong-prefix, float-as-integer, repeat-stored-key, uuid-stored-raw, date-stored-raw,
@@ -177,7 +180,7 @@ to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x g
 
 ## Rulings I made
 
-- F3's fix is in src/index_resolver_lru.{cc,h}, outside the listed file set: the lead assigned it (session 5).
+- F3's fix is in src/index_resolver_lru.{cc,h}; the lead added src/index_resolver_lru.* to the file set (session 5).
   Both settings loads now read the slot each time (one value read on a cache miss) and take the record's
   `_version` first; a record with neither now throws in load_replicas too, as load_settings already did.
 - F6: the fallback is unreachable. A plan needs `_id` in the plan with a concrete type (plannable), and plan->spc_id
