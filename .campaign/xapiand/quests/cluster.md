@@ -236,6 +236,8 @@ new learner only once it is known up after that.
 
 Lead, 2026-12-15 (converge): ruling: Classes per the quest's converge decisions 1-3. The open class is deadline sourcing: every API that waits takes a required cluster::WaitBound naming its time source (deadline_of(request), a fresh request_budget per relayed part, or cluster::unrequested off request paths); no defaulted or self-made bound. Round 93 made DatabaseHandler's bound required (the compiler lists the sites); round 94 closes RESTORE's sites, the relay and the explicit-constructor gap; resolve_index_endpoints' default moves to request-deadline A6 (D204/D205).; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-15 (converge): ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; the only makers are bound_of(request) (a relayed part's serving node uses its own request's deadline), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup (no now + lookup_budget inside a callee; placement via found_replica and create-open via pool found pass the request's bound). WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. resolve_index_endpoints' default moves to request-deadline A6 with these sources. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
