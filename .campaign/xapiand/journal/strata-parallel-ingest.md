@@ -1,6 +1,4 @@
-# strata-parallel-ingest: journal
-
-State: blocked on lead: A5 shows no speedup; the checkpoint's item 2 runs the seal's build on JC (Blocked on). Linux rows 261215-070216-f2ebcd, 261215-070217-d471f7, 261215-070220-dc8341 still running at strata:08cfb269; doc at strata:a3c0505c, pushed.
+State: ready for review at strata:86a2abe8 (round 12, D206 option b; lifecycle table: strata docs/mechanisms/parallel-ingest.md "Item 2's lifecycle").
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +19,32 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-12. Round 12 (2026-12-15, D206 option b). Lifecycle table first: strata
+   docs/mechanisms/parallel-ingest.md "Item 2's lifecycle" (states queued / running / seal_wait /
+   committing x a build ends / a range applies / a call or notice / next checkpoint / close / the
+   seal's build fails / fence or damage / power cut; durability: the seal's cut at P_b, build_owned
+   until install, freeze all or nothing, the lease; bounds: rule 4 at 2L, consensus LogFull, JC
+   never waits on item 2). Mechanism: complete_work calls settle_seal(ix, e, false) (no claim
+   with an executor); a wait answers step::seal_wait; drain() keeps the item at the front
+   (sealing_, sealing_seen_ = the count read before the settle) and runs the range behind it
+   (work::range) until the count moves; calls and notices wait behind it. fence_local keeps the
+   running item (running_item_, which may be the second), not the front; queue removal by item.
+   Class sweep (JC running a build a worker was meant to take): rotate rule 4 (kept: memory
+   bound), drain_builds one-item form (kept: nothing passes D199), flush()/await_build (kept:
+   synchronous callers), settle_builds' retry after resume (kept: once), drop_builds (claims to
+   fail, runs none), freeze/seal (post only). Test executor (group_catalog_borrow.hh): held builds
+   run as their own task on the chore scheduler (the test's worker), not only by the writer.
+   Tests: group_build_wait checkpoint (8 writes apply past item 2 while its seal's build waits
+   queued behind a blocked one; 0 segments built off the worker) and close (close while the
+   build blocks; reopen holds every key at its last version); parallel_ingest_crash past-seal
+   (cut at every mutation from the workers' builds through the sealed and next commit); mutants
+   seal-claims, seal-blocks.
+   - strata:86a2abe8. Local (quiet light, Release): group_build_wait 4 modes pass (checkpoint:
+     8 writes past item 2, 0 segments off the worker; close: 116 of 116 keys at their last
+     version after the reopen); crash_past_seal 21 cut points (before 22, at 18, after 2);
+     parallel_ingest pass; lone voter builds sample (stride 40) ok; refound builds 63 cases ok;
+     mutants seal-claims and seal-blocks killed.
 
 -11. A5 round 2 (2026-12-15, contributor A5), strata:08cfb269.
    - Rejection root-caused (local, quiet light): consensus LogFull (reason 3) refused a proposal on
