@@ -27,6 +27,8 @@ No format, wire or API change unless the design names it. Formats stay open unti
   documents are searchable".
 D200 (the owner: as soon as possible), D198 (the floor), D196 (release scope).
 
+- Lead, 2026-12-15: src/index_resolver_lru.* and tests/test_loop_yield.cc are lent to cluster until it lands (its round 93 makes DatabaseHandler take a required deadline: signature-only edits). Re-add both to this quest's files right after cluster lands, then merge main.
+
 ## May land early
 
 Each phase with its identity test, mutant and measurement. The design doc once its review approves.
