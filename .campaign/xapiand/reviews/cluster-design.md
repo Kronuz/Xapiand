@@ -88,3 +88,81 @@ a job.
 libc++. C2(c)'s race: shown from file:line, not with a run; test 3 is its proof. This file did not exist
 before, so this section starts it. Session: a subagent of the lead, not titled
 `xapiand · reviewer cluster design`.
+
+## Converge ruling check
+
+Commit: Xapiand:4d3372c19 (code at Xapiand:f1e97a1f0; round 94 is uncommitted in the worktree, and I read only its
+deadline.h diff for the intended shape)
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: the ruling of 2026-12-15 (deadline sourcing), against converge decisions 1-3, the twelfth and thirteenth
+re-checks, deadline.h and the DatabaseHandler constructors. Round 94's code is not reviewed here.
+
+**1. Does the one rule end the class? Not as written.** The rule is right in kind: it puts the time source in the
+signature, so the compiler lists the sites. Round 93 shows this works for DatabaseHandler. But the ruling says "every
+API that waits", and at this head several waiting APIs still take no bound and make their own `now + lookup_budget`:
+- `IndexRecords::record_index`, `read_index` and `drop_index` (shard_map.cc:653, :665, :685, each `blocking(...,
+  now + lookup_budget)` plus `late_answer`), and `ShardMap::lookup` (shard_map.cc:300).
+- Two of them run inside a request:
+  - A write's placement (manager.cc:1780, which carries the request's deadline) founds each replica through
+    `found_at`. The RPC is served at manager.cc:306 by `DatabasePool::found_replica`, whose `read_index`
+    (pool.cc:1284) waits a fresh 6 s. The node that serves it can keep working after the requester's deadline has
+    passed. This is R1's serving-node leg (blocking in the thirteenth re-check) on a different call.
+  - A create-open of a missing directory calls `found(path)` (pool.cc:799), which then calls
+    `read_index`/`record_index` (pool.cc:1063, :1071) with a fresh 6 s.
+  - `drop_record` (pool.cc:1763, from index_delete.cc:401) is N-b's class, which the tenth re-check accepted as
+    non-blocking.
+- The other hits are outside the class: the control socket's 5 s (server.cc:371), register_indexes' 30 s at start
+  (manager.cc:1252), the pool's registration read (pool.cc:1951), move_schemas (server.cc:582-588), identity, and the
+  engine's slices. replica_list has no timed wait. schemas_lru.cc:1224 is a debug print.
+- `ShardEndpoint::take_turn` (pool.cc:370) waits `turn_timeout_` on every request's writable checkout. That is a local
+  lock wait answering `busy`, not a cluster time source. The rule should say "every cluster wait" so this wait is not
+  pulled in by accident.
+
+Request-deadline's A4 ("no fixed or fresh bound on any request path", with a grep table) already owns these sites. So
+the fix is the ruling's text, not more cluster rounds: name them as moved to request-deadline, the way the ruling moves
+`resolve_index_endpoints` to A6, or close them in round 94. Otherwise the next re-check finds an instance of "the
+class" that the ruling claims closed, and the converge count runs again.
+
+**2. Moving `resolve_index_endpoints` to request-deadline A6: safe.** I re-read the thirteenth re-check's list of
+callers against the head. Every request-path caller passes a deadline. The callers that pass none resolve a
+node-local `.xapiand/indexes` (manager.cc:1757-1763 never reads the deadline), run only when `own`, or are background
+or command-line work. There is one residual risk: until A6 lands, a new request-path caller compiles without a bound.
+A6's required `WaitBound` closes that. A6 names two sources (`deadline_of(request)`, `unrequested`). It should name
+whatever set this check settles on (item 3).
+
+**3. The three sources: right in principle, but `each` is not "a fresh budget per relayed part".**
+- `deadline_of(request)` and `cluster::unrequested` are the right sources.
+- A fresh `request_budget` per relayed part is sound for a stream with no single client deadline (RESTORE, bulk, N-e):
+  the relayer stops waiting for a part at 8 s, and the client's contract is per part. It is sound only if the node
+  serving that part is bounded by the same part deadline. A relayed part arrives at its serving node as a request of
+  its own (`relayed(*hreq)`). So `deadline_of(request)` at that node already is the part's fresh budget: its arrival
+  plus 8 s, about the relayer's deadline plus transit. Request-deadline's A3 (carrying the forwarder's deadline) later
+  tightens it to the relayer's exact instant.
+- The mechanism at this head, and round 94's documented use of it, is `WaitBound::each(budget)` (deadline.h at head,
+  `each`; round 94's comment: "`each`, a restore's stream"). `each` gives 8 s to each wait from that wait's own start.
+  It is a bound per wait, not per part. A serving part's DocIndexer that waits in sequence (schema read, schema save,
+  placement) can take k x 8 s against a relayer that gave it 8 s, the same work-outlives-requester shape as R1. It is
+  also a fourth source that a call site makes itself: `each` is public with any duration, and the time-point
+  constructor takes any `time_point`, explicit or not. So "no self-made bound" rests on grep, not on the type.
+- Shape I recommend:
+  - The serving side of a relayed part takes `deadline_of(request)`.
+  - restore_routed's per-id reads at the relayer take a time point made once per part (`now + request_budget` where
+    the part starts, the same instant the relay at search_views.cc:2148 uses), not `each`.
+  - `WaitBound`'s constructors become private. The only ways to get one are `bound_of(request)`, one named
+    per-part factory and `cluster::unrequested`. `each` stays internal to `unrequested`.
+
+  Then the compiler, not a grep, enforces "no self-made bound".
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| C1 | yes | design | The ruling claims every waiting API takes a required bound. `IndexRecords::{record_index, read_index, drop_index}` and `ShardMap::lookup` still make a fresh `lookup_budget`. A write's placement reaches `read_index` through `found_replica` (manager.cc:306 → pool.cc:1284), and a create-open reaches it through `found` (pool.cc:799 → :1063/:1071). | shard_map.cc:300, :653, :665, :685; pool.cc:799, :1063, :1071, :1284, :1763; manager.cc:306, :1780 | Amend the ruling: name these sites as moved to request-deadline A4 (with N-b), or close them in round 94. Either way the class's boundary is a list, not "every API". | deadline sourcing | no (pre-existing; the ruling's scope) |
+| C2 | yes | design | "A fresh request_budget per relayed part" is implemented as `WaitBound::each`, which bounds each wait and not the part. A part's sequential waits at its serving node can outlast the relayer's 8 s several times over. `each` and the public time-point constructor also let any site make its own bound, so the rule is not type-enforced. | deadline.h `WaitBound::each` and its constructor (head); round 94's deadline.h comment and search_views.cc restore sites (working tree) | Serving side: `deadline_of(request)` (a relayed part is its own request). Relayer: one time point per part. Make `WaitBound`'s constructors private and offer `bound_of(request)`, one per-part factory and `unrequested`; `each` becomes internal. | deadline sourcing | no (round 94 in progress; R1's suggested fix) |
+| C3 | no | doc | Request-deadline A6 names two sources. The ruling names three. | request-deadline.md:42-45 | Align A6 with the set C2 settles on. | deadline sourcing | no |
+| C4 | no | scope | `take_turn`'s `turn_timeout_` wait on every writable checkout is outside any `WaitBound`. It is a local lock wait answering `busy`, correctly outside the class, but "every API that waits" includes it. | pool.cc:370 | Word the rule as "every cluster wait". | n/a | no |
+
+**Not run.** These are all grep and file:line readings at Xapiand:4d3372c19. I made no process probe of C1's
+placement leg. Its reachability is the call chain cited (manager.cc:1780 → found_at → manager.cc:306 →
+pool.cc:1284), not a run. The ruling's fix is a text change or a move to request-deadline, which needs no run.
+Session: a subagent of the lead, not titled `xapiand · reviewer cluster design`.
