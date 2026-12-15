@@ -1,9 +1,46 @@
 # cluster: journal
 
-State: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI 49622025950).
+State: ready for review (round 96 at Xapiand:de8a7cf38; code Xapiand:ef06dedf2, doc Xapiand:de8a7cf38).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (96, contributor 96: D211's scope, D1 T1 C1 C2 root_close_in_flight E1 RT1).
+- D1 (class, one line: once a delete's drop has begun, its outcome is never 503 and its finish never takes the
+  request's bound). Sites: the drop's first pin (the boundary), a later key's drop_local, the record step, the
+  settings deletion, the caches and the intent removal. `DatabasePool::drop_local` splits into `begin_drop` (the
+  pin, by the bound; the index handed back marked dropping: decided) and `end_drop` (the deletion's own open,
+  unrequested). index_delete.cc: `begin_holding` (first pin; past the deadline or on cancel the intent goes,
+  nothing dropped, 503), `finish_rest` (every later step, `unrequested`, the record step included),
+  `index_delete::drop_here` (public): the rest runs detached via `run_detached` with the gate's exclusive hold moved
+  in; the request waits on a `Finishing` event under a `task::deadline` from its bound: past it 504 "began and did
+  not finish by the request's deadline"; a failed finish answers 504 (an unanswered wait: not_available, busy,
+  timeout, network, cancelled) or 500, intent kept, gate released (`failed_past_drop`). A leave stays inline (its
+  ack follows its drop; G1/N1 own its bound). Doc: index-delete.md "The delete's outcome" with its lifecycle table.
+- Tests: parity_parts `test_a_delete_past_its_deadline_finishes_detached` (the probe's case: drop held at "closed";
+  DELETE answers 504 < 12 s; then GET index 404, no intent, GET doc 404); test_pool
+  `test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing` (T1: a create's open held at the root record; 
+  drop_here with a 1 s bound: not_available < 3 s, no intent, no gate entry, then the index opens, not dropping).
+- Mutants (.scratch/xapiand/cluster-r96/mutant.py in the home, plumbing, never pushed): m5 begin_holding's pin with
+  `unrequested` (T1), Xapiand:a153bd1a7; m6 drop_here's finish awaited inline, not detached (D1), Xapiand:c77e590da;
+  both on Xapiand:de8a7cf38.
+- Local (quiet light, targets built, no errors): T1 "not_available after 1004 ms with the open held", OK; D1 "504
+  after 8005 ms, the drop still held", OK (9 checks); ctest test_index_delete, cluster_route_deadline,
+  root_close_in_flight passed (attempt 0: node2 held, node1 exited 0 in 1.5 s).
+- RT1: routing x20 261215-110023-9d4592 at Xapiand:96f2048c2: 0 of 20 runs failed.
+- C1: test_route.cc's `world.stall` assignment takes `world.mutex`.
+- root_close_in_flight (CI 49622025950 Build + unit log): every attempt is "no install under way in 60 s; joined
+  ['2', '3']": node1 is never signalled, so this is no stop-path miss. node1 reports installs from a 250 ms refresh
+  (RootRecords::take, `installs_needed()`), and a small checkpoint's install ends in milliseconds on that runner, so
+  no sample sees one (TSan's slower run sees it and passes, 9.74 s). Fix (test): node3 is SIGSTOPped as soon as it
+  logs "admitted node": its install cannot end while it is stopped, so node1 reports it; the rest is unchanged.
+- C2 (CI 49622025950 TSan log, cluster_process_three): used1 logged "Servers listening (HTTP)" and never "Ready to
+  Rock" nor "traceback: cannot take a snapshot", so setup_node_task stopped between make_servers and set_ready_impl:
+  `traceback::callstacks_snapshot()` (SIGUSR2 to every thread; TSan defers async signals) or Metrics. Its SIGTERM
+  then logs no "Stop 1": join() drains the control tasks (`drain_control`) to the stop's deadline, and that task never
+  ends. The waiter's SIGTERM shows the same drain, 31 s from the signal to "Stop 1", consistent with a detached
+  `unrequested` 30 s root wait (reconcile) after its root leader was stopped. Not proven: the hung() dump has thread
+  states, no stacks. No fix this round; see Blocked on.
 
 2026-12-15 (95b, contributor 95b-2: the part pins, the class's last sites; narrow).
 - Class (one line): a request's pin waits only to its own deadline; a pin on a request or RPC path never takes
