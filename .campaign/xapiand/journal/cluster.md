@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 97 at code Xapiand:5aeb47510). The lead's round 96 reruns at Xapiand:c004115ab: build 133729-1ca991 passed, cases 133729-c607c7 passed, m5 133740-849218 and m6 133743-9bf954 FAILed as meant; the rest superseded by round 97's set.
+State: waiting on jobs 141042-3479f1 141055-c8f7d8 141057-dbe468 141100-29ec49 141102-100ead 141104-a84081 (round 97 ready for review at Xapiand:2f555d672; code Xapiand:5aeb47510); blocked on lead: the converge item refuses the mutant jobs (m5 rerun, m7, m8) and so the gates (see Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -802,6 +802,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
+- (97) Converge: `campaign job submit`/`rerun` refuse round 97's mutants ("converge cluster: 6 evidence rounds since
+  its last decision"). The class and sites are in Doing 97 (D2: an intent outlives its gate only once a drop began,
+  and never deletes what it does not name). Needs the lead's `campaign converge cluster --ruling ...` (or
+  --extend), then: m5 `campaign job rerun --commit 63fbf82af5e665feb7d0c54a34781d86979d6486 --minutes 120
+  261215-133740-849218`; m7 and m8 as `campaign job submit --quest cluster --for A2 --fails-without --commit <mutant>
+  --slot xapiand-cluster-mutant-r97-mN --minutes 120 --build "<the build>" -- sh -c '<the commands in Evidence>'`;
+  then the gates last.
 - (96, closed in 97: green in CI 49646885605's Unit TSan; its red was a test race, fixed) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
   make_servers and set_ready_impl (no "Ready to Rock", no "cannot take a snapshot" line): candidates
   `traceback::callstacks_snapshot()` (the traceback library: SIGUSR2 to every thread, which TSan defers) or
@@ -1245,6 +1252,19 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 97's set, all 261215-, at Xapiand:2f555d672 (code Xapiand:5aeb47510), slot xapiand-cluster-r97, --minutes 120,
+every test job --after build 141042-3479f1, pending.
+
+| Criterion | Evidence |
+|---|---|
+| A2 | parity_parts (D1, D2 probe case) + T1 + test_pool, test_index_delete, test_index_delete_node (D2 crash/resume, pre-drop) 141055-c8f7d8; E1 found_read_deadline, restore_twice, restore_deadline, create pin 141057-dbe468; C1 route_deadline + root_close_in_flight 141100-29ec49; routing + async_check 141102-100ead; fails-without: NOT QUEUED, the converge item refuses them: m5 (rerun of 133740-849218 at Xapiand:63fbf82af), m7 (Xapiand:ec6ddd424: parity_parts test_a_kept_intent, index_delete_node test_a_resumed_intent), m8 (Xapiand:9bec4fb1b: index_delete_node test_a_failure_before) |
+| A4, A7-A9, A12-A14 | every cluster test 141104-a84081 |
+| A1, A3, A15 | gates not queued (converge item; the lead's `campaign verify cluster`) |
+
+Round 96 reruns at Xapiand:c004115ab (the lead's): build 133729-1ca991 exit 0; cases 133729-c607c7 exit 0; m5
+133740-849218 and m6 133743-9bf954 exit 1 (FAIL, as meant); 3ce072, e8b801, 0cd944, 3d1e94, 0121a5 superseded by
+round 97's set above (same commands at the new code).
 
 Round 96 reruns (the lead's, all 261215-, at Xapiand:c004115ab, pending): build 133729-1ca991; D1/T1 cases 133729-c607c7; E1 133730-3ce072, 133730-e8b801; suite 133731-0cd944; C1 + root_close_in_flight 133731-3d1e94; routing + async_check 133732-0121a5; m5 133740-849218 (Xapiand:a153bd1a7), m6 133743-9bf954 (Xapiand:c77e590da). Probe 133711-a770b9 (reviewer): FAIL (D2).
 
