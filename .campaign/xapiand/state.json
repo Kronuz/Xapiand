@@ -72,10 +72,10 @@
       }
     },
     "strata-parallel-ingest": {
-      "at": 1797350077.6235142,
+      "at": 1797351638.572242,
       "base": {
         "correctness": 3,
-        "design": 3,
+        "design": 4,
         "durability": 3
       },
       "decisions": [
@@ -88,11 +88,16 @@
           "at": "2026-12-15T07:54:44",
           "was": "converge strata-parallel-ingest: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: D206/D207, simplest form of (b): checkpoint_held waits off the chore queue for the build notifier (no lost wakeup), then queues item 2 at the back; item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry and for synchronous callers (the five-site sweep in the design ruling check). build_done is the one trigger for installs and item 2, fired on every build end, failures included. Fence, damage and close reach the waiting item 2 (DR1): a lifecycle table of item 2's states x every event, each cell with a fails-without test. The design's Waits section and D5 items 2-3 restate the bounds (commit latency includes queueing, log lag, bits copies, held merges).; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-15T08:20:47",
+          "was": "converge strata-parallel-ingest: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D206/D207, simplest form of (b). Item 1 hands checkpoint_held the seal's build_job handles; the off-queue wait loops on those handles' atomic states (no lost wakeup), never on the shared builds_finished counter, then queues item 2 at the back; item 2 never claims. The notifier fires from run_build's end, so a seal build JC ran (rule 4, one-item form, resume retry, synchronous callers: the only JC claims) wakes the wait. The wait ignores the cancel_token: a cancel detaches the caller only, the serializer stays held until the seal commits, so at most one seal is pending. Install items and item 2's push are idempotent in either order. Fence, damage and close reach the waiting item 2. The lifecycle table has item 2's states (incl. woken with the seal not ended) x every event (incl. a later build ending first, a seal build ending on JC, cancel, install/push order), each cell with a fails-without test. The earlier round-12 shape (seal_wait, sealing_, work::range, its table and mutants) is removed, not kept beside. The Waits section and D5 items 2-3 restate the bounds, including item 2 queueing behind the chore's ranges.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
       "evidence": 6,
       "ruling": {
-        "text": "D206/D207, simplest form of (b): checkpoint_held waits off the chore queue for the build notifier (no lost wakeup), then queues item 2 at the back; item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry and for synchronous callers (the five-site sweep in the design ruling check). build_done is the one trigger for installs and item 2, fired on every build end, failures included. Fence, damage and close reach the waiting item 2 (DR1): a lifecycle table of item 2's states x every event, each cell with a fails-without test. The design's Waits section and D5 items 2-3 restate the bounds (commit latency includes queueing, log lag, bits copies, held merges)."
+        "text": "D206/D207, simplest form of (b). Item 1 hands checkpoint_held the seal's build_job handles; the off-queue wait loops on those handles' atomic states (no lost wakeup), never on the shared builds_finished counter, then queues item 2 at the back; item 2 never claims. The notifier fires from run_build's end, so a seal build JC ran (rule 4, one-item form, resume retry, synchronous callers: the only JC claims) wakes the wait. The wait ignores the cancel_token: a cancel detaches the caller only, the serializer stays held until the seal commits, so at most one seal is pending. Install items and item 2's push are idempotent in either order. Fence, damage and close reach the waiting item 2. The lifecycle table has item 2's states (incl. woken with the seal not ended) x every event (incl. a later build ending first, a seal build ending on JC, cancel, install/push order), each cell with a fails-without test. The earlier round-12 shape (seal_wait, sealing_, work::range, its table and mutants) is removed, not kept beside. The Waits section and D5 items 2-3 restate the bounds, including item 2 queueing behind the chore's ranges."
       }
     }
   },
@@ -50131,7 +50136,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-15T07:54:44",
+      "updated": "2026-12-15T08:20:47",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {
