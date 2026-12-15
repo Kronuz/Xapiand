@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 130227-bac682 130237-5164fa 130240-8ab3fd 130243-cecf77 130246-91c86c 130302-0695c3 130312-cff9d9 130323-bc0891 130327-608d51 130330-c89859 130333-40df32 (round 96 ready for review at Xapiand:757684371; code Xapiand:ef06dedf2).
+State: waiting on jobs 130227-bac682 130237-5164fa 130240-8ab3fd 130243-cecf77 130246-91c86c 130302-0695c3 130312-cff9d9 130323-bc0891 130327-608d51 130330-c89859 130333-40df32 (round 96 ready for review at Xapiand:757684371; code Xapiand:ef06dedf2; CI 49646885605 at Xapiand:dcc8f3307).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1249,6 +1249,8 @@ raced, rerun it. The new case 110037-8447b3 runs --after the build.
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 96): run 49646885605 at Xapiand:dcc8f3307 (pushed): Unit TSan (C1, C2) and Build + unit
+(root_close_in_flight) must go green; the lead checks it.
 CI (round 95b): run 49622025950 at Xapiand:58c572752 (pushed).
 CI (round 95): run 49606446184 at Xapiand:af2633959 (pushed).
 CI (round 94): run 49586152804 at Xapiand:b72ca422e (pushed; this CI line's commit is not pushed).
