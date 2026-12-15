@@ -68,6 +68,12 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   root_close_in_flight x3 205127-45e3f4, N18 late write x3 205128-53c3fd (A15), R8 probe 205129-177207; gates cluster
   205129-4a3087, no-walk 205130-4e98bc. Fails-without (A2, slot mutant, after -191424-7f4542): bypass-root
   205139-ad1c79, n20-at-030fa919d 205147-509cdb; each counts only with "FAIL test_a_closed_cluster_drain_completes_at_its_own_root".
+- Round 86 chain at Xapiand:a6a28c525 (the same set, `--minutes 60`, gates last), all 261214-: build 211538-415f72,
+  routing + async_check (N19, departure_voters) 211538-68d4ce, reconcile/restore/mlt 211539-565ec6, TSan route x3
+  211539-dc62b5, parity 211540-940d7b, crash loop 211541-75a211, fan-out 211541-1f197d, multishard 211542-b8cc9d,
+  schema record + test_index_delete_node (the N20 case) 211542-5ab5d5, test_pool 211543-fa7c9d, root_close_in_flight
+  x3 211543-b3a6d1, N18 late write x3 211544-252955 (A15), R8 probe 211545-a4ee84; gates cluster 211545-676593,
+  no-walk 211546-824891. Fails-without as above (mutant commits, unchanged): 205139-ad1c79, 205147-509cdb.
 - Next, precisely:
   1. Read the chain and both fails-without logs (the FAIL line of the N20 case); open-from-port -191424-7f4542 too.
   2. Read the R8 probe: each move line followed by "which commits", every copy exit 0.
