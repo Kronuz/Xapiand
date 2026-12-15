@@ -1,9 +1,46 @@
 # cluster: journal
 
-State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); waiting on jobs 261215-071859-4172fa to 261215-071952-dfba3b (Evidence); CI 49574501837 at Xapiand:f9ddcf8b7.
+State: ready for review: round 94 at Xapiand:dff1d7151 (R1: a RESTORE's handlers take a request's bound; N-m, N-n; Doing 94).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (94, contributor 94: the thirteenth re-check's R1, N-m, N-n and RT1; narrow).
+- R1, which bound: per part, `cluster::WaitBound::each(cluster::request_budget)`, not the request's deadline. A
+  RESTORE's stream outlasts any one budget (as a bulk's body does), and each of its parts already took a fresh 8 s at
+  its relay (N-e). So at the receiving node:
+  | Site | Bound |
+  |---|---|
+  | restore_routed's handler (the id lookups' schema reads, multi-shard) | `each(request_budget)`: each wait 8 s from its start, as each part's relay |
+  | the restore's DocIndexer, received from a client (not relayed: a node-local or unclustered index) | `each(request_budget)` |
+  | the restore's DocIndexer serving a relayed part (in place at the holder, or over the RPC) | `bound_of(request)`: the part is one request, bounded by the budget from its arrival, the 8 s its relayer gave it |
+  The relay (:2148) already sends each part with `now + request_budget`; its comment now names the serving node's
+  matching bound. The serving node's bound starts at its arrival, so it ends at most the transit after the relayer's
+  (Relayed carries no deadline; every relayed write is bounded so). An in-place serve (`route_write`'s
+  `local.serve`) has no forward deadline, so there the client waits exactly the serving handler's bound.
+- N-n: `WaitBound`'s time-point constructor is explicit. Views pass `bound_of(request)` (search_views.cc, next to
+  deadline_of); processor.cc:541 and schemas_lru.cc's four handlers wrap their deadline `cluster::WaitBound{deadline}`.
+- N-m: follow_record(_impl) takes the resolve's deadline (manager.cc's two callers pass theirs; test_node.cc's call
+  `now + request_budget`) and its `.xapiand/indexes` handler takes it. index_delete.cc's reserved records and
+  index_resolver_lru.cc's three handlers keep `cluster::unrequested`, each labelled node-local (its schema never asks
+  the root). shard-groups.md says so.
+- Doc: shard-groups.md's WaitBound paragraph (RESTORE per part; node-local handlers; explicit) and Tests
+  (restore_deadline).
+- Test: cluster_process_`restore_deadline`: schema_deadline's setup (now `leaderless_save`, shared), the last call a
+  RESTORE `[{"_id":"r1","late":5}]` at the holder: > 4 s (it reached the save) and < 10 s. The holder's restore
+  routes the 1-shard part to itself in place, so the client's wait is the serving node's save: the serving-node leg.
+- Not tested: restore_routed's id lookup (multi-shard) at a leaderless root. Its record read waits only on a cache
+  miss with the shards cached, which lasts until the next keepalive naming the index (a create's version-0 entry);
+  the reviewer found no deterministic setup either. Fixed by the same bound; the mutant restores both sites.
+- Local (quiet light, full build at dff1d7151's code, no errors): restore_deadline "503 after 7515 ms", OK;
+  schema_deadline "503 after 7513 ms", OK. Mutant r1 (both restore sites back to cluster::unrequested): restore_deadline
+  "503 after 29534 ms", FAIL at the < 10 s check.
+- Mutant r1 (.scratch/xapiand/cluster-r94/mutate.py in the home): mutant/xapiand/cluster-r94-r1 Xapiand:4c97479c0
+  from Xapiand:dff1d7151 (local, never pushed).
+- RT1: round 93's routing jobs (071900-c0d4b7, 071900-588b94) had not run at 36b1b8f69; `campaign job rerun` at this
+  head replaces them, so their counts come from the reruns (Evidence). This round changes no routing code
+  (write_route.cc, shard_map.cc, search.cc untouched). The window is unchanged.
+- Code: Xapiand:dff1d7151. Next: the evidence (Evidence); on a routing failure, the wait that reached 8 s (RT1).
 
 2026-12-15 (93, contributor 93: the twelfth re-check's U1-b, the class; narrow).
 - Class: a callee re-creating a bound when its caller states none (DatabaseHandler::cluster_deadline()'s 30 s
@@ -1095,6 +1132,16 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 94 (contributor 94):
+  - R1: per part, not the request's deadline: a RESTORE's stream outlasts one budget like a bulk's body, and its parts'
+    relays already took a fresh 8 s each (N-e). A relayed part is one request at its serving node: bound_of(request).
+  - The serving node's bound starts at its arrival, not the relayer's send: Relayed carries no deadline, and every
+    relayed write is bounded the same way. Carrying the deadline in the envelope would change every relay; not in
+    this narrow round.
+  - N-m: follow_record takes the resolve's deadline (it runs inside one); index_delete's and index_resolver_lru's
+    `.xapiand/indexes` handlers have no request deadline in scope and keep `unrequested`, labelled node-local.
+  - N-n: explicit constructor plus `bound_of(request)` in search_views.cc, so the 19 view sites stay one call.
 
 - Round 93 (contributor 93):
   - The bound is a type, not a bare time_point: a restore's stream (request or command line) outlasts any one
