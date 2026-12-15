@@ -12152,6 +12152,19 @@
         "todo": "9fda2988"
       },
       "text": "to do, critical path first:\ntodo: review strata-parallel-ingest (its journal says waiting on jobs 261214-145746-f893a3 (targeted) and round 8's batch at strata:705d774a (Next -5); then launch its correctness and design and durability review; new): `campaign set strata-parallel-ingest status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T16:26:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T16:26:39",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: quest-prs landed upstream; install is campaign-v3's",
+      "id": "msg-1026",
+      "notice": "skill landed 0f9e62b54e09ecfd7fc7781aac49c4aa79fab625",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:0f9e62b campaign: land quest-prs (#54)"
     }
   ],
   "pins": [
