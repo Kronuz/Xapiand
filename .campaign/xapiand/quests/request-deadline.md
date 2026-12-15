@@ -33,7 +33,13 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 - A4 No fixed or fresh bound on any request path: a grep table in
   `docs/mechanisms/request-deadline.md` lists every wait with its source of time (the how-it-works
   note); a closure-first review checks it.
-- A5 [ci] CI green at the landed commit.
+- A5 Security delta findings from cluster's last security re-check (reviews/cluster-security.md,
+  Commit Xapiand:42ff25864) that belong to the deadline: S10 (a closed cluster of one keeps founding
+  a many-shard create past its deadline, holding the placement count) and S13 (`gone()`'s fixed 5 s
+  nudge and undeduped inline leave); each with a test on the `replica_step` hook and a mutant. S11
+  and S12 (forward_stream's length assumption, StreamedBody::resume cleared unlocked) are fixed in
+  passing with a test each.
+- A6 [ci] CI green at the landed commit.
 
 ## Contracts
 
