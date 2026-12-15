@@ -12649,6 +12649,21 @@
       "id": "msg-1054",
       "origin": "campaign-v3",
       "text": "campaign skill installed: agent-campaign:e21dafb (dotfiles d6d89cc; worker restarts after its tick). Three changes:\n1. converge (replaces V15's interim rule; now enforced by the tool): a quest's converge item opens at the 3rd review round on one lens ending CHANGES/REJECT, at 6 evidence rounds since its last decision, or on status's treadmill flag. While open, `job submit --for`, `verify` and `job rerun` at an unproven head refuse; `accept` and `land` of proven work never do. Close it with `campaign converge ID --ruling TEXT` (resets after a later design-lens APPROVE), `--split NEWID --criteria A3,A7`, or `--extend N --reason` citing your owner's PLAN Decisions row. Rounds count from the review file's git history, so quests already past the budget see the item at once: take the decision before the next round. Re-reviews check each finding's class closed and the diff (whole mechanism for a state machine). Config: round_budget, evidence_budget.\n2. worker-watchdog: the worker starts detached (a killed Bash call no longer takes it), liveness checks pid and heartbeat (macOS ps '(Python)' no longer reads as a reused pid), starters serialize under one start lock, `wait --timeout N` returns by N plus a grace (CAMPAIGN_WAIT_GRACE, 60 s), worker.log names every start/decline/clear/stop, status shows the worker's pid and heartbeat age.\n3. pin-per-repo (detent msg-548): pins are per repository. No action needed beyond (1)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T07:43:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T07:43:11",
+      "by": "campaign",
+      "closed": "converge ruled for cluster (deadline sourcing class), indexing-restructure and clean-close (no open findings, harness reruns / waiting on cluster); strata ruled earlier (D206); design re-checks follow",
+      "id": "msg-1055",
+      "settles": {
+        "todo": "24925636"
+      },
+      "text": "to do, critical path first:\ntodo: converge cluster (14 correctness review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge cluster --ruling TEXT`\ntodo: converge strata-parallel-ingest (its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge strata-parallel-ingest --ruling TEXT`\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge clean-close --ruling TEXT`\ntodo: converge indexing-restructure (9 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
