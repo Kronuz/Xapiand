@@ -6,6 +6,24 @@
     "FreeBSD"
   ],
   "converge": {
+    "clean-close": {
+      "at": 1797349458.356504,
+      "base": {
+        "design": 0,
+        "durability": 5
+      },
+      "decisions": [
+        {
+          "at": "2026-12-15T07:44:21",
+          "was": "converge clean-close: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates."
+      }
+    },
     "cluster": {
       "at": 1797349419.935387,
       "base": {
@@ -15425,7 +15443,8 @@
       ],
       "landed": [],
       "lenses": [
-        "durability"
+        "durability",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -15435,7 +15454,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-14T13:23:26",
+      "updated": "2026-12-15T07:44:21",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {

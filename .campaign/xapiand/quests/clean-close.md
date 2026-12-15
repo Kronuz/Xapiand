@@ -62,6 +62,8 @@ any shard that is not clean.
   consensus lands. Option 2 is rejected (a per-create cost the many-indexes workload pays on every create);
   option 3 leaves F1's class open for t10's shape. The design re-check runs on Detent's answer.
 
+Lead, 2026-12-15 (converge): ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
