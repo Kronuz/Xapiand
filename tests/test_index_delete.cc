@@ -151,7 +151,7 @@ Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
 }
 
 void drop(DatabasePool& pool, const std::string& path) {
-	engine::sync_wait(pool.drop(Endpoint(path)));
+	engine::sync_wait(pool.drop(Endpoint(path), cluster::unrequested));
 }
 
 template <typename F>
@@ -367,12 +367,12 @@ void test_a_start_keeps_going_past_an_index_removed_by_hand() {
 // The root's records a start's registration writes, by index.
 struct RegisterRecords final : cluster::IndexRecords {
 	std::set<std::string> paths;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index, const cluster::WaitBound&) override {
 		paths.insert(index);
 		return std::vector<cluster::Founding>(1);
 	}
-	cluster::RecordRead read_index(const std::string&) override { return {}; }
-	bool drop_index(const std::string&) override { return true; }
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
@@ -559,12 +559,12 @@ void test_an_uncommitted_join_keeps_until_a_membership_passes_it() {
 struct ReadRecords final : cluster::IndexRecords {
 	cluster::RecordRead answer;
 	int reads = 0;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override { return std::nullopt; }
-	cluster::RecordRead read_index(const std::string&) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override { return std::nullopt; }
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override {
 		++reads;
 		return answer;
 	}
-	bool drop_index(const std::string&) override { return false; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override { return false; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::nullopt; }
 };
 
@@ -1609,7 +1609,7 @@ struct PowerCut {
 struct T1Records final : cluster::IndexRecords {
 	std::uint64_t group = 42;
 	bool recorded = false;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override {
 		recorded = true;
 		cluster::Founding f;
 		f.group = group;
@@ -1619,8 +1619,8 @@ struct T1Records final : cluster::IndexRecords {
 		f.voters = {1};
 		return std::vector<cluster::Founding>{f};
 	}
-	cluster::RecordRead read_index(const std::string&) override { return {}; }
-	bool drop_index(const std::string&) override {
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override {
 		if (recorded) {
 			recorded = false;
 			++group;

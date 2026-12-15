@@ -216,8 +216,8 @@ private:
 
 
 	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
-	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded, std::chrono::steady_clock::time_point deadline);
-	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline);
+	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded, cluster::WaitBound bound);
+	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound);
 	void invalidate_settings_impl(const std::string& uri);
 
 	std::string server_metrics_impl();
@@ -284,16 +284,16 @@ public:
 
 	// `creates`: the request creates the index when it is missing, so a cluster places it at the root first.
 	// `recorded`, when given: the root record's shards the endpoints came from (empty with no record, or no cluster).
-	// `deadline`: the request's (cluster::request_budget from its arrival), which the root's reads and the placement
-	// share; none given, the budget from now.
-	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr, std::chrono::steady_clock::time_point deadline = {}) {
-		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings, creates, recorded, deadline);
+	// `bound`: the caller's (bound_of(request) on a request's path), which the root's reads and the placement share;
+	// none given, cluster::unrequested (request-deadline A6 makes it required).
+	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr, cluster::WaitBound bound = cluster::unrequested) {
+		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings, creates, recorded, bound);
 	}
 
 	// This node's saved settings of `index` follow the root's record of it: `shards` shards of `copies` copies. The
-	// resolve's `deadline` bounds its handler, which never waits on it (`.xapiand/indexes` is node-local).
-	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline) {
-		return manager(true)->follow_record_impl(index, shards, copies, deadline);
+	// resolve's `bound` bounds its handler, which never waits on it (`.xapiand/indexes` is node-local).
+	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound) {
+		return manager(true)->follow_record_impl(index, shards, copies, bound);
 	}
 
 	// Schedules the debounced commit of a shard endpoint's pending writes on the control loop. False when the node

@@ -48,7 +48,7 @@
 #include "database/flags.h"       // for readable_flags
 #include "database/index_delete.h" // for index_delete::intents, index_delete::finish
 #include "database/shard.h"       // for Shard
-#include "cluster/deadline.h"     // for cluster::lookup_budget
+#include "cluster/deadline.h"     // for cluster::WaitBound, cluster::unrequested
 #include "cluster/groups.h"       // for cluster::Groups
 #include "database/shard_group.h" // for GroupMarker, write_marker
 #include "database/utils.h"       // for unsharded_path
@@ -796,7 +796,7 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			// The root records the index; its chain and marker, then its listed entry, then the engine's directory are
 			// made, all before the group's row (D3, L3, C1).
 			try {
-				found(path);
+				found(path, cluster::unrequested);   // BOUND-PENDING: create-open
 			} catch (...) {
 				std::error_code ec;
 				std::filesystem::remove(dir, ec);
@@ -1046,7 +1046,7 @@ struct DatabasePool::Held {
 
 
 GroupMarker
-DatabasePool::found(const std::string& path)
+DatabasePool::found(const std::string& path, const cluster::WaitBound& bound)
 {
 	GroupMarker marker;
 	marker.cluster = LOCAL_CLUSTER;
@@ -1060,7 +1060,7 @@ DatabasePool::found(const std::string& path)
 		const bool sharded = unsharded_path(path).second;
 		std::optional<std::vector<cluster::Founding>> foundings;
 		if (sharded) {
-			auto read = records->read_index(index);
+			auto read = records->read_index(index, bound);
 			if (read.outcome == cluster::RecordRead::Outcome::absent || read.outcome == cluster::RecordRead::Outcome::deleted) {
 				throw engine::Error(engine::errc::not_available, "The root holds no record of index " + repr(index) + ", which its shard " + repr(path) + " needs: it is not created");
 			}
@@ -1068,7 +1068,7 @@ DatabasePool::found(const std::string& path)
 				foundings = std::move(read.shards);
 			}
 		} else {
-			foundings = records->record_index(index);
+			foundings = records->record_index(index, bound);
 		}
 		if (!foundings) {
 			throw engine::Error(engine::errc::not_available, "The root did not record index " + repr(index) + ": it is not created");
@@ -1260,7 +1260,7 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 
 
 task::task<DatabasePool::FoundAnswer>
-DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index)
+DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index, cluster::WaitBound bound)
 {
 	auto* records = this->records();
 	if (!groups_ || !replicas_ || index_io_ || records == nullptr) {
@@ -1281,7 +1281,7 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 		}
 		// R1: only a record read at or past the caller's root index, naming G at its incarnation and this node a voter
 		// of the shard, founds; absent or another placement refuses `record`, and no answer (or a lagging one) `unknown`.
-		const auto read = records->read_index(std::string(unsharded_path(path).first));
+		const auto read = records->read_index(std::string(unsharded_path(path).first), bound);
 		if (read.outcome == cluster::RecordRead::Outcome::unknown || read.index < root_index) {
 			answer = FoundAnswer::unknown;
 			return;
@@ -1733,7 +1733,7 @@ DatabasePool::wake_index(std::string path)
 
 
 task::task<void>
-DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
+DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel)
 {
 	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
 
@@ -1746,7 +1746,7 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 		}
 		missing = std::current_exception();
 	}
-	co_await drop_record(std::string(unsharded_path(endpoint.path).first));
+	co_await drop_record(std::string(unsharded_path(endpoint.path).first), bound);
 	if (missing) {
 		std::rethrow_exception(missing);
 	}
@@ -1754,13 +1754,13 @@ DatabasePool::drop(const Endpoint& endpoint, task::cancel_token cancel)
 
 
 task::task<void>
-DatabasePool::drop_record(const std::string& index)
+DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
 {
 	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
 	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
 		bool dropped = false;
 		IndexChores chores(*work_pool_);
-		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index); });
+		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index, bound); });
 		if (!dropped) {
 			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
 		}
@@ -1948,7 +1948,7 @@ DatabasePool::register_indexes()
 	});
 	std::sort(disk.begin(), disk.end());
 	disk.erase(std::unique(disk.begin(), disk.end()), disk.end());
-	const auto recorded = records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget);
+	const auto recorded = records->index_paths("", 0, cluster::unrequested.deadline());   // the start's registration: no request waits on it
 	if (!recorded) {
 		return false;
 	}
@@ -1960,9 +1960,9 @@ DatabasePool::register_indexes()
 		if (gates_.deleting(index)) {
 			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
 		}
-		if (!records->record_index(index)) {
+		if (!records->record_index(index, cluster::unrequested)) {
 			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.
-			all = all && records->read_index(index).outcome == cluster::RecordRead::Outcome::deleted;
+			all = all && records->read_index(index, cluster::unrequested).outcome == cluster::RecordRead::Outcome::deleted;
 			continue;
 		}
 		L_INFO("Index {} registered with the root", repr(index));

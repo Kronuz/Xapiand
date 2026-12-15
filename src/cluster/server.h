@@ -188,11 +188,11 @@ class Server {
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index,
 		strata::placement::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s record read at the root's leader, never a cache.
-	task::task<membership::RootRead> read(std::string index);
+	task::task<membership::RootRead> read(std::string index, WaitBound bound);
 	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,
 	// src/cluster/tombstone.h); none with no cluster port (a cluster of one deletes its own indexes, no tombstone);
 	// nullopt when the root did not answer or no node runs.
-	task::task<std::optional<std::vector<std::string>>> tombstones();
+	task::task<std::optional<std::vector<std::string>>> tombstones(WaitBound bound);
 	// This node is its own root, a cluster of one with its port closed (node 1 with no `open` marker): the server's
 	// identity, the same before, during and after its stop; false from its first token on. Whether that root can be
 	// read is the reads' answer (closed or unknown), never this.

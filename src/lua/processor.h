@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "config.h"  // for XAPIAND_LUA
 
 #if XAPIAND_LUA
@@ -102,8 +103,8 @@ public:
 
 	// The calling thread's compiled script for `script`; a foreign script's document is read (awaited) on a miss,
 	// and again once a cached one is older than `foreign_revalidation()`, so a rewritten script takes effect. The read's
-	// cluster waits end by `deadline`, the request's.
-	static task::task<std::shared_ptr<Processor>> compile(const Script& script, std::chrono::steady_clock::time_point deadline);
+	// cluster waits end by `bound`, the request's.
+	static task::task<std::shared_ptr<Processor>> compile(const Script& script, cluster::WaitBound bound);
 	// The same for a script with a body of its own: no read, so no wait.
 	static std::shared_ptr<Processor> compile_local(const Script& script);
 

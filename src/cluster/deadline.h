@@ -29,39 +29,62 @@
 #include <chrono>     // for std::chrono::steady_clock, std::chrono::seconds
 #include <cstddef>    // for std::size_t
 
+class Request;   // an HTTP request (src/server/http_utils.h)
+
 namespace cluster {
+
+namespace rpc {
+class ServerCall;   // an RPC's served call (src/cluster/rpc.h)
+}
 
 // A request's deadline at its receiving node, from its arrival: the root reads, the placement, the forwards and the
 // search's asks share it, and past it the request answers. Below a client's 10 s.
 inline constexpr std::chrono::seconds request_budget{8};
-// The bound of the same waits when no request waits on them (a node's own search, a restore from the command line).
-inline constexpr std::chrono::seconds unrequested_budget{30};
-// A root read no request waits on (a node's own, the pool's registration): asked until this passes from its start.
-inline constexpr std::chrono::seconds lookup_budget{6};
 
-// What a DatabaseHandler's cluster waits end by, stated where the handler is made, with no default: a request's
-// deadline (bound_of(request)), a budget from each wait's start (`each`, a restore's stream), or `unrequested`.
+class WaitBound;
+
+}  // namespace cluster
+
+// The bound of an HTTP request's waits: its deadline, request_budget from its arrival (search_views.cc).
+cluster::WaitBound bound_of(const Request& request);
+// The bound of one relayed part, request_budget from now, made once at the relayer where the part starts
+// (search_views.cc).
+cluster::WaitBound part_of(const Request& request);
+
+namespace cluster {
+
+// What a cluster wait ends by, stated by its caller with no default (docs/mechanisms/shard-groups.md, "Where a wait's
+// bound comes from"). Only four makers: bound_of(request), rpc_entry(call), part_of(request) and `unrequested`.
 class WaitBound {
 public:
-	// Explicit: a stray `time_point{}` would be a deadline already passed, never a fallback.
-	explicit constexpr WaitBound(std::chrono::steady_clock::time_point deadline) noexcept : deadline_(deadline) {}
-	// `budget` from each wait's start.
-	static constexpr WaitBound each(std::chrono::steady_clock::duration budget) noexcept {
-		WaitBound bound{std::chrono::steady_clock::time_point{}};
-		bound.budget_ = budget;
-		return bound;
-	}
+	// A fresh request_budget from an RPC's arrival: the bound of the waits it serves.
+	static WaitBound rpc_entry(const rpc::ServerCall& call) noexcept;
+	// Work no request waits on: each wait takes 30 s from its own start.
+	static const WaitBound unrequested;
+
 	std::chrono::steady_clock::time_point deadline() const {
 		return budget_ != std::chrono::steady_clock::duration::zero() ? std::chrono::steady_clock::now() + budget_ : deadline_;
 	}
 
 private:
-	std::chrono::steady_clock::time_point deadline_;
+	friend WaitBound (::bound_of)(const Request& request);
+	friend WaitBound (::part_of)(const Request& request);
+	constexpr explicit WaitBound(std::chrono::steady_clock::time_point deadline) noexcept : deadline_(deadline) {}
+	constexpr explicit WaitBound(std::chrono::steady_clock::duration budget) noexcept : budget_(budget) {}
+
+	std::chrono::steady_clock::time_point deadline_{};
 	std::chrono::steady_clock::duration budget_{};
 };
 
-// Work no request waits on (a node's own, the command line's): each wait takes unrequested_budget from its start.
-inline constexpr WaitBound unrequested = WaitBound::each(unrequested_budget);
+inline constexpr WaitBound WaitBound::unrequested{std::chrono::steady_clock::duration{std::chrono::seconds{30}}};
+
+inline WaitBound
+WaitBound::rpc_entry(const rpc::ServerCall& /*call*/) noexcept
+{
+	return WaitBound{std::chrono::steady_clock::now() + request_budget};
+}
+
+inline constexpr const WaitBound& unrequested = WaitBound::unrequested;
 
 // What the next of `waits` waits in sequence may take of what remains to `deadline`: an equal share, so a wait that
 // never ends leaves the later ones theirs. `deadline` itself once it has passed or for the last wait.

@@ -356,7 +356,7 @@ struct Calls final : cluster::ReplicaCalls {
 		std::lock_guard hold(mutex);
 		next = outcome;
 	}
-	void found(rpc::FoundRequest r, Done done) override {
+	void found(rpc::FoundRequest r, const cluster::WaitBound&, Done done) override {
 		std::lock_guard hold(mutex);
 		founds.push_back(std::move(r));
 		std::thread([done = std::move(done), a = next] { done(a); }).detach();  // answered from another thread

@@ -44,7 +44,7 @@
 
 #include <asio/any_io_executor.hpp>
 
-#include "cluster/deadline.h"           // for lookup_budget
+#include "cluster/deadline.h"           // for WaitBound
 #include "cluster/membership_root.h"     // for RootRecords
 #include "cluster/rpc_methods.h"         // for rpc::PlacementRequest, rpc::PlacementAnswer
 #include "cluster/shard_map_view.h"      // for ShardMapView, ShardReplicas
@@ -101,17 +101,17 @@ public:
 	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
 	void stop() { *alive_ = false; }
 	// The cache's record (a create's too), else the root's answer, kept: present, absent (a tombstone too) or unknown.
-	// The root is asked until `deadline`: a request's, or `lookup_budget` from now for a node's own read.
+	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
 	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
-	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit) const;
+	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit, WaitBound bound) const;
 	bool up(NodeId node) const override { return !up_ || up_(node); }
 
 	// An index's record, placed on the active nodes when it is first created: what a first write
 	// creates. nullopt when the root did not commit it (no leader, no active node).
-	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf) const;
-	task::task<std::optional<strata::placement::namespace_record>> record(std::string index) const;
+	task::task<std::optional<strata::placement::namespace_record>> create(std::string index, std::size_t shards, std::uint32_t rf, WaitBound bound) const;
+	task::task<std::optional<strata::placement::namespace_record>> record(std::string index, WaitBound bound) const;
 	// A record with its version, the stamp an attributes replace is conditioned on (R-P2b): present, absent or
 	// unknown, as read(). The cache answers present when it holds the record with a known version (root index 0); a
 	// record kept from a create (version unknown) is read again.
@@ -123,20 +123,20 @@ public:
 	// The record read at the root leader, never the cache: present or absent at a root index, or
 	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan). The cache takes
 	// what it answers.
-	task::task<membership::RootRead> read(std::string index) const;
+	task::task<membership::RootRead> read(std::string index, WaitBound bound) const;
 	// Deletes an index's record and forgets it here: true once none is left.
-	task::task<bool> drop(std::string index) const;
+	task::task<bool> drop(std::string index, WaitBound bound) const;
 	// The paths whose tombstone names `node` among its holders (src/cluster/tombstone.h); nullopt when the root did not
 	// answer.
-	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) const;
+	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node, WaitBound bound) const;
 
 	// How long a blocked caller waits past its read's end for a home loop that is late to answer.
 	static constexpr std::chrono::seconds late_answer{4};
-	// IndexRecords: the root asked until `lookup_budget` (index_paths: until its deadline) passes. An index the pool
+	// IndexRecords: the root asked until the caller's bound (index_paths: its deadline) passes. An index the pool
 	// creates is recorded with one shard at rf 1 until the write path places its shards (B4).
-	std::optional<std::vector<Founding>> record_index(const std::string& index) override;
-	RecordRead read_index(const std::string& index) override;
-	bool drop_index(const std::string& index) override;
+	std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) override;
+	RecordRead read_index(const std::string& index, const WaitBound& bound) override;
+	bool drop_index(const std::string& index, const WaitBound& bound) override;
 	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) override;
 
 	// Home loop: the root epoch moved from `known` to `epoch` (docs/design/shard-group-host/schema-record.md, "Path
@@ -161,7 +161,7 @@ public:
 	// with `shards` at `rf` (refused when `rf` exceeds `nodes`). Each create calls `found` at each voter of each shard
 	// (`local` for this node), retried until `deadline`. `done` runs on the home loop.
 	void place(std::string index, std::size_t shards, std::uint32_t rf, std::size_t nodes, ReplicaCalls* local,
-			   rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
+			   WaitBound bound, std::function<void(Placement)> done) const;
 
 	// Home loop: a redirect, an unknown group or an incarnation mismatch named `index` stale.
 	void forget(const std::string& index) const;
@@ -176,8 +176,8 @@ private:
 	using Answer = std::optional<rpc::PlacementAnswer>;
 	bool leads() const;
 	// From any thread: the operation at the root leader, asked again while none is known or an ask failed in a way
-	// `again_after` allows, until `lookup_budget` passes; `done` runs on the home loop, nullopt when none answered.
-	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	// `again_after` allows, until `bound`'s deadline; `done` runs on the home loop, nullopt when none answered.
+	void lookup(rpc::PlacementRequest request, const WaitBound& bound, std::function<void(Answer)> done) const;
 	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const;
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
@@ -193,15 +193,15 @@ private:
 	// Home loop, the coordinator's steps 2-3: `found` at every voter of `record`'s shards, read at `root_index`; `done`
 	// once every shard has a quorum of `ok` (a gone voter never holds the write for the deadline), else at the deadline.
 	void found_all(std::string index, const strata::placement::namespace_record& record, std::uint64_t root_index,
-				   ReplicaCalls* local, rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
+				   ReplicaCalls* local, const WaitBound& bound, rpc::Clock::time_point deadline, std::function<void(Placement)> done) const;
 	// Home loop: this node's founds of `calls` from `i` on, one after another in shard order, so a crash leaves the
 	// shards before it whole; `answered(shard, ok)` for each.
 	void found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::FoundRequest>>> calls, std::size_t i,
-					ReplicaCalls* local, rpc::Clock::time_point deadline, std::shared_ptr<const bool> settled,
+					ReplicaCalls* local, const WaitBound& bound, rpc::Clock::time_point deadline, std::shared_ptr<const bool> settled,
 					std::function<void(std::size_t, bool)> answered) const;
-	// Home loop: one voter's `found`, retried with backoff until `deadline` or until `settled` (the write answered: the
+	// Home loop: one voter's `found` (a local one takes `bound`), retried with backoff until `deadline` or until `settled` (the write answered: the
 	// next one calls it again); `answered(ok)` on the home loop.
-	void found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, rpc::Clock::time_point deadline,
+	void found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, const WaitBound& bound, rpc::Clock::time_point deadline,
 				  std::shared_ptr<const bool> settled, std::chrono::milliseconds backoff, std::function<void(bool)> answered) const;
 
 	membership::RootRecords* root_;

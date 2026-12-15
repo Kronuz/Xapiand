@@ -165,11 +165,19 @@ deadline_of(const Request& request)
 	return request.begins + cluster::request_budget;
 }
 
-// The bound of a handler the request makes: its deadline.
-static cluster::WaitBound
+// The bound of the waits the request makes: its deadline. A relayed part's is its own, from its arrival here.
+cluster::WaitBound
 bound_of(const Request& request)
 {
 	return cluster::WaitBound{deadline_of(request)};
+}
+
+// The bound of one part of a stream (a RESTORE's or a bulk's): request_budget from now, made once where the part
+// starts, at the relayer for a relayed part; the stream as a whole outlasts one budget.
+cluster::WaitBound
+part_of(const Request& /*request*/)
+{
+	return cluster::WaitBound{std::chrono::steady_clock::now() + cluster::request_budget};
 }
 
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
@@ -1880,7 +1888,7 @@ delete_database_view(Request& request)
 	auto& pool = *XapiandManager::manager(true)->database_pool;
 	const auto cancel = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
 	const bool coordinator = request.http_req == nullptr || !relayed(*request.http_req);   // a relayed one drops this node's replicas only
-	const bool found = co_await index_delete::run(pool, path, cancel, coordinator);
+	const bool found = co_await index_delete::run(pool, path, bound_of(request), cancel, coordinator);
 	if (!found) {
 		throw engine::Error(engine::errc::not_found, "No such database: " + path);
 	}
@@ -2119,9 +2127,8 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 	const auto n = recorded.size();
 	std::vector<std::vector<std::size_t>> at(n);   // each part's items' positions in `out.items`
 	std::vector<MsgPack> parts(n, MsgPack::ARRAY());
-	// The stream outlasts one budget, so each wait (an id's schema read) takes the budget from its start, as each part's
-	// relay below does.
-	DatabaseHandler handler(request.endpoints, cluster::WaitBound::each(cluster::request_budget), DB_OPEN);
+	// The stream outlasts one budget: the batch's id reads are one part, bounded once here, and each relay below another.
+	DatabaseHandler handler(request.endpoints, part_of(request), DB_OPEN);
 	for (auto& obj : batch) {
 		if (out.skipped < query_field.offset) {
 			++out.skipped;
@@ -2153,9 +2160,9 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 		relay.query = unpaged_query(hreq->query);
 		relay.content_type = std::string(MSGPACK_CONTENT_TYPE);
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		// Each part has its own deadline, the budget from its relay: the whole body may outlast one budget. The serving
-		// node bounds the part by the same budget from its arrival (restore_database_view).
-		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize(), std::chrono::steady_clock::now() + cluster::request_budget);
+		// The part's bound, made once here; the serving node bounds it by the same budget from its arrival
+		// (restore_database_view: a relayed part is one request).
+		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize(), part_of(request).deadline());
 		int status = part.status;
 		auto& served = part.served;
 		MsgPack answer;
@@ -2250,8 +2257,8 @@ restore_database_view(Request& request)
 				co_return;
 			}
 			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
-			// received here outlasts one budget, so each wait takes the budget from its start.
-			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : cluster::WaitBound::each(cluster::request_budget);
+			// received here outlasts one budget, so each batch is a part with its own bound (take() below).
+			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : part_of(request);
 			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
 		};
@@ -2259,6 +2266,9 @@ restore_database_view(Request& request)
 			if (routed) {
 				co_await restore_routed(request, query_field, recorded, batch, *routed);
 			} else if (indexer) {
+				if (request.http_req == nullptr || !relayed(*request.http_req)) {
+					indexer->part(part_of(request));   // a received stream: each batch is a part
+				}
 				co_await indexer->index(batch);
 			}
 		};
@@ -2957,7 +2967,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 			deleted.push_back(path);
 			continue;
 		}
-		if (relay || !co_await index_delete::gone(pool, path, *holders)) {
+		if (relay || !co_await index_delete::gone(pool, path, *holders, bound_of(request))) {
 			throw engine::Error(engine::errc::not_available, strings::format("Index {} is being deleted: its holders have not dropped their replicas yet", repr(path)));
 		}
 	}
@@ -3010,7 +3020,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, deadline_of(request));
+																		   paths.size() == 1 ? recorded : nullptr, bound_of(request));
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
@@ -3023,7 +3033,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		resolved.erase(std::unique(resolved.begin(), resolved.end()), resolved.end());
 		static_cast<std::vector<Endpoint>&>(request.endpoints) = std::move(resolved);
 	} else {
-		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget, deadline_of(request));
+		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget, bound_of(request));
 	}
 	L_HTTP("Endpoint: -> {}", request.endpoints.to_string());
 

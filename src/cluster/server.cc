@@ -572,20 +572,20 @@ struct Server::Impl {
 	static task::task<void> move_schemas(SchemaMoves& moves, const ShardMap& map) {
 		if (!co_await moves.hold())
 			throw std::runtime_error("a schema write in flight did not end; try again");
-		const auto paths = co_await map.paths("", 0);
+		const auto paths = co_await map.paths("", 0, unrequested);   // a closed node's own work: no request waits on it
 		if (!paths)
 			throw std::runtime_error("the root did not list its indexes to move their schemas");
 		for (const auto& path : *paths) {
 			auto attributes = co_await moves.attributes(path);
 			if (!attributes)
 				throw std::runtime_error("the schema of " + path + " could not be read to move it");
-			const auto stamped = co_await map.stamped(path, rpc::Clock::now() + lookup_budget);
+			const auto stamped = co_await map.stamped(path, unrequested.deadline());
 			if (stamped.outcome != membership::RootRead::Outcome::present)
 				throw std::runtime_error("the root did not answer the record of " + path);
 			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
 				continue;   // the same, or a delete's tombstone, which no schema replaces
 			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes),
-				rpc::Clock::now() + lookup_budget);
+				unrequested.deadline());
 			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
 				throw std::runtime_error("the root did not take the schema of " + path);
 		}
@@ -685,8 +685,8 @@ struct Server::Impl {
 			const auto root = i.root(&hold);
 			return root.state != Root::State::unknown ? f(root.node->shard_map()) : fallback;
 		}
-		std::optional<std::vector<Founding>> record_index(const std::string& index) override {
-			auto out = at_node(std::optional<std::vector<Founding>>{}, [&](ShardMap& m) { return m.record_index(index); });
+		std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) override {
+			auto out = at_node(std::optional<std::vector<Founding>>{}, [&](ShardMap& m) { return m.record_index(index, bound); });
 			if (out) {
 				for (auto& f : *out) {
 					f.cluster = i.identity.cluster;
@@ -694,17 +694,17 @@ struct Server::Impl {
 			}
 			return out;
 		}
-		RecordRead read_index(const std::string& index) override {
-			auto out = at_node(RecordRead{}, [&](ShardMap& m) { return m.read_index(index); });
+		RecordRead read_index(const std::string& index, const WaitBound& bound) override {
+			auto out = at_node(RecordRead{}, [&](ShardMap& m) { return m.read_index(index, bound); });
 			for (auto& f : out.shards) {
 				f.cluster = i.identity.cluster;
 			}
 			return out;
 		}
-		bool drop_index(const std::string& index) override {
-			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
+		bool drop_index(const std::string& index, const WaitBound& bound) override {
+			return at_node(false, [&](ShardMap& m) { return m.drop_index(index, bound); });
 		}
-		void place_index(std::string index, std::size_t shards, std::uint32_t rf, rpc::Clock::time_point deadline,
+		void place_index(std::string index, std::size_t shards, std::uint32_t rf, const WaitBound& bound,
 						 std::function<void(Placement)> done) override {
 			// Called on a request's path, maybe a loop: a node being replaced or stopped answers unknown (503) at once.
 			if (i.root().state == Root::State::unknown) {
@@ -713,7 +713,7 @@ struct Server::Impl {
 			}
 			// Resolved again on the home loop, which owns the directory: the closed node's placement is counted there
 			// until its last continuation goes. A node counts itself before its first directory applies.
-			asio::post(i.options.groups->io(0), [this, local = i.replicas.load(), index = std::move(index), shards, rf, deadline, done = std::move(done)]() mutable {
+			asio::post(i.options.groups->io(0), [this, local = i.replicas.load(), index = std::move(index), shards, rf, bound, done = std::move(done)]() mutable {
 				Placing placing;
 				const auto root = i.root(nullptr, &placing);
 				if (root.state == Root::State::unknown) {
@@ -722,7 +722,7 @@ struct Server::Impl {
 				}
 				Node* node = root.node;
 				const auto nodes = std::max<std::size_t>(node->membership().directory().size(), 1);
-				node->shard_map().place(std::move(index), shards, rf, nodes, local, deadline,
+				node->shard_map().place(std::move(index), shards, rf, nodes, local, bound,
 										[placing = std::move(placing), done = std::move(done)](Placement p) { done(std::move(p)); });
 			});
 		}
@@ -905,23 +905,23 @@ task::task<membership::AttributesAnswer> Server::replace_attributes(std::string 
 	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes), deadline);
 }
 
-task::task<membership::RootRead> Server::read(std::string index) {
+task::task<membership::RootRead> Server::read(std::string index, WaitBound bound) {
 	const auto root = impl_->root();
 	if (root.state == Impl::Root::State::own)
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
-	co_return co_await root.node->shard_map().read(std::move(index));
+	co_return co_await root.node->shard_map().read(std::move(index), bound);
 }
 
-task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
+task::task<std::optional<std::vector<std::string>>> Server::tombstones(WaitBound bound) {
 	const auto root = impl_->root();
 	if (root.state == Impl::Root::State::own)
 		co_return std::optional<std::vector<std::string>>(std::in_place);
 	if (root.state == Impl::Root::State::unknown)
 		co_return std::nullopt;
 	auto& map = root.node->shard_map();
-	co_return co_await map.tombstones(map.self());
+	co_return co_await map.tombstones(map.self(), bound);
 }
 
 std::uint64_t Server::root_asks() const noexcept {

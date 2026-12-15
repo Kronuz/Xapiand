@@ -269,8 +269,8 @@ public:
 	using Outcome = cluster::rpc::ReplicaAnswer::Outcome;
 	PoolReplicas(DatabasePool& pool, std::uint64_t self, std::array<char, 16> cluster) : pool_(pool), self_(self), cluster_(cluster) { }
 
-	void found(cluster::rpc::FoundRequest r, Done done) override {
-		pool_.run_detached(answer(found_step(pool_, std::move(r)), std::move(done)));
+	void found(cluster::rpc::FoundRequest r, const cluster::WaitBound& bound, Done done) override {
+		pool_.run_detached(answer(found_step(pool_, std::move(r), bound), std::move(done)));
 	}
 	void join(cluster::rpc::ReplicaJoinRequest r, Done done) override {
 		pool_.run_detached(answer(join_step(pool_, self_, cluster_, std::move(r)), std::move(done)));
@@ -301,9 +301,9 @@ private:
 			done(cluster::ReplicaResult(std::nullopt, failure));
 		}
 	}
-	static task::task<Outcome> found_step(DatabasePool& pool, cluster::rpc::FoundRequest r) {
+	static task::task<Outcome> found_step(DatabasePool& pool, cluster::rpc::FoundRequest r, cluster::WaitBound bound) {
 		using A = DatabasePool::FoundAnswer;
-		switch (co_await pool.found_replica(std::move(r.path), r.group, r.incarnation, r.root_index)) {
+		switch (co_await pool.found_replica(std::move(r.path), r.group, r.incarnation, r.root_index, bound)) {
 			case A::ok: co_return Outcome::ok;
 			case A::path: co_return Outcome::path;
 			case A::held: co_return Outcome::held;
@@ -1698,7 +1698,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 // The node's metadata follows the root's record (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): a
 // count saved for an index the root has since replaced is removed first, so the record's count is saved in its place.
 task::task<void>
-XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline)
+XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound)
 {
 	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
 	if (local.num_shards == shards && local.saved) {
@@ -1710,7 +1710,7 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 			ids.push_back(strings::format("{}/.__{}", index, n));
 		}
 		// The resolve's bound; `.xapiand/indexes` is node-local, so its schema never asks the root.
-		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::WaitBound{deadline}, DB_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), bound, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -1745,13 +1745,11 @@ recorded_shards(cluster::IndexShards read, const std::string& index)
 
 
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, std::chrono::steady_clock::time_point deadline)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
-	if (deadline == std::chrono::steady_clock::time_point{}) {
-		deadline = std::chrono::steady_clock::now() + cluster::request_budget;
-	}
+	const auto deadline = bound.deadline();   // one for the whole resolve
 
 	const auto index = std::string(unsharded_path(endpoint.path).first);
 	auto* records = database_pool ? database_pool->records() : nullptr;
@@ -1763,7 +1761,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 	}
 	if (writable && !recorded.empty()) {
-		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), deadline);
+		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
@@ -1778,7 +1776,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
 		}
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
-			records->place_index(index, shards, rf, deadline, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
+			records->place_index(index, shards, rf, bound, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
 		});
 		if (!placed.clamped.empty()) {
 			L_WARNING("{}", placed.clamped);
@@ -1794,7 +1792,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			// Another node's create may have recorded it first, with its own settings: the record answers.
 			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 			if (!recorded.empty()) {
-				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), deadline);
+				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
 			}
 		}
 	}

@@ -353,7 +353,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				L_ERR("{}", reason);
 				throw engine::Error(engine::errc::corrupt, reason);
 			}
-			marker = database_pool.found(path);
+			marker = database_pool.found(path, cluster::unrequested);   // BOUND-PENDING: create-open
 		}
 		refuse_without_journal(*groups, *marker, directory, index);
 		group_ = std::make_unique<ShardGroup>(*groups, *marker, database_pool.take_closed(marker->group), directory, index, database_pool.log_bytes());

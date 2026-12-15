@@ -31,6 +31,7 @@
 #include <utility>                 // for std::exchange
 #include <vector>                  // for std::vector
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "task.hh"                 // for task::task, task::async_mutex, task::event, task::budget
 
 
@@ -106,6 +107,6 @@ Pins& pins();
 // yields the loop between its slices and ends when its token is cancelled; without one, or for a single name, the
 // names resolve whole, so a client that leaves does not end a commit or a document view. Every name's root reads end
 // by the request's `deadline`.
-task::task<std::vector<Endpoint>> resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget, std::chrono::steady_clock::time_point deadline);
+task::task<std::vector<Endpoint>> resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget, cluster::WaitBound bound);
 
 }  // namespace wide_search

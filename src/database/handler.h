@@ -172,8 +172,10 @@ public:
 	// What this handler's cluster waits (the schema record's read and save, a script's foreign read, the search's
 	// fan-out) end by: its bound's deadline.
 	std::chrono::steady_clock::time_point cluster_deadline() const { return bound_.deadline(); }
-	// The bound its maker stated: a request's deadline, or cluster::unrequested.
+	// The bound its maker stated: a request's deadline, a part's, an RPC's, or cluster::unrequested.
 	const cluster::WaitBound& bound() const { return bound_; }
+	// A stream's next part: its waits end by `bound` from here on.
+	void part(cluster::WaitBound bound) { bound_ = bound; }
 
 	// In an open cluster a search reads each index's shards where they are (cluster-release D10): `hit_documents`, set
 	// before the search, has each part read its hits' documents (data, `_id` and version), which `fanned` then holds
@@ -547,6 +549,8 @@ class DocIndexer {
 	task::task<void> take(std::vector<MsgPack>& batch, bool close);
 
 public:
+	// A stream's next batch, a part with its own bound (RESTORE, docs/mechanisms/shard-groups.md).
+	void part(cluster::WaitBound bound) { db_handler.part(bound); }
 	// The light slices a body chunk gets for its apply, after its objects are taken (D82).
 	static constexpr unsigned STREAM_SLICES = 4;
 	static inline DocIndexerSeams seams;

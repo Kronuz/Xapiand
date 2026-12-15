@@ -41,6 +41,7 @@
 #include <string_view>  // for std::string_view
 #include <vector>       // for std::vector
 
+#include "cluster/deadline.h"   // for WaitBound
 #include "task.hh"      // for task::task
 
 namespace cluster {
@@ -125,19 +126,19 @@ class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
 	// The create's coordinator: records `index` with `shards` at `rf` unless it is recorded (a record answers itself),
-	// then calls `found` at each voter of each shard until `deadline`; `done` runs on another thread. Without a cluster,
+	// then calls `found` at each voter of each shard until `bound`'s deadline (a local found takes `bound`); `done` runs on another thread. Without a cluster,
 	// nothing is placed.
-	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, std::chrono::steady_clock::time_point /*deadline*/,
+	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, const WaitBound& /*bound*/,
 							 std::function<void(Placement)> done) {
 		done({Placement::Outcome::placed, {}});
 	}
 	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node
-	// founds of it.
-	virtual std::optional<std::vector<Founding>> record_index(const std::string& index) = 0;
+	// founds of it. Each of the three asks the root until `bound`'s deadline.
+	virtual std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) = 0;
 	// Reads `index`'s record, never creating it.
-	virtual RecordRead read_index(const std::string& index) = 0;
+	virtual RecordRead read_index(const std::string& index, const WaitBound& bound) = 0;
 	// Deletes `index`'s record: true once none is left.
-	virtual bool drop_index(const std::string& index) = 0;
+	virtual bool drop_index(const std::string& index, const WaitBound& bound) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
 	// root did not answer by `deadline`.
 	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;

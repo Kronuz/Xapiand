@@ -102,13 +102,13 @@ class SchemasLRU {
 
 	task::task<MetadataRead> load_metadata(
 		const std::string& local_schema_path, const Endpoints& endpoints, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline,
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const cluster::WaitBound& bound,
 		const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch);
 	std::optional<MetadataRead> cached_metadata(const std::string& local_schema_path);
 
 	task::task<std::pair<engine::rev, MsgPack>> load_foreign(
 		const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline,
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const cluster::WaitBound& bound,
 		std::uint64_t epoch, const std::string* held);
 	std::optional<std::pair<engine::rev, MsgPack>> cached_foreign(const std::string& foreign_uri);
 
@@ -130,7 +130,7 @@ class SchemasLRU {
 		const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj,
 		const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context,
 		task::budget* budget,   // the caller's: its token ends the schema reads' turn waits
-		std::chrono::steady_clock::time_point deadline,   // the caller's (its fan-out's): the record read ends by it
+		const cluster::WaitBound& bound,   // the caller's (its fan-out's): the record read ends by it
 		const std::shared_ptr<const MsgPack>* base = nullptr);
 
 public:

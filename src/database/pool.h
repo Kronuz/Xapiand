@@ -29,6 +29,7 @@
 // catalog opens, wakes, replaces and closes; a request names an index only through an IndexPin. Nothing in it
 // makes a thread wait for another: a pin is awaited as a task, and a turn is an async mutex with a deadline.
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "config.h"
 
 #include <atomic>               // for std::atomic
@@ -673,8 +674,8 @@ public:
 
 	// Founds the group of the index at `path` (D3, D5, founders at rf 1): the root's record names its group, else the
 	// node picks one; its `pending` entry is durable before the directory chain, and the marker before any row of it.
-	// A marker already there is the answer.
-	GroupMarker found(const std::string& path);
+	// A marker already there is the answer. The root is asked until `bound`'s deadline.
+	GroupMarker found(const std::string& path, const cluster::WaitBound& bound);
 
 	// D5's join on the joiner (docs/design/shard-group-host/join-leave.md, the joiner's table): the replica (G, m) of
 	// `joining` at `path`, its `pending` entry durable before the directory chain and the marker, then stored closed
@@ -685,7 +686,7 @@ public:
 	// `incarnation` at `path`, once the root's record, read at or past `root_index`, names that group and this node a
 	// voter of the shard; else `record`, or `unknown` with no root answer, and nothing is written. A retry answers ok.
 	enum class FoundAnswer { ok, path, held, record, unknown };
-	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index);
+	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index, cluster::WaitBound bound);
 	task::task<JoinAnswer> join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership);
 	// D5's leave (the removed member's table): this node's replica of `group` leaves when it is `member`, as a drop of
 	// its index without the root's record; a stale member or no replica answers done with nothing changed.
@@ -748,13 +749,13 @@ public:
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
 	// only the wait for the first pin: once the close begins, the deletion runs to its end. The root's record goes
 	// after the replica (drop_record).
-	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
+	task::task<void> drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {});
 	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
 	// `only_group` keys it: a replica of another group at the key answers not found.
 	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
-	// a pool with no records. Raises not_available when the root does not answer.
-	task::task<void> drop_record(const std::string& index);
+	// a pool with no records. Raises not_available when the root does not answer by `bound`'s deadline.
+	task::task<void> drop_record(const std::string& index, cluster::WaitBound bound);
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;

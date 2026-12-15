@@ -460,7 +460,7 @@ DatabaseHandler::call_script(const MsgPack& object, const std::string& term_id, 
 	L_INDEX("Script: call({}, {})", doc->to_string(4), old_doc.to_string(4));
 
 	// Compiled and run without a wait between: the processor is this thread's own.
-	auto processor = co_await lua::Processor::compile(script, cluster_deadline());
+	auto processor = co_await lua::Processor::compile(script, bound_);
 	co_await (*processor)(method, *doc, old_doc, script.get_params(), budget);
 	co_return doc;
 #else

@@ -42,7 +42,7 @@ void serve_one(rpc::Service& service, rpc::Method method, std::function<ReplicaC
 			call->fail(rpc::Status::unavailable, "no replicas served yet");
 			return;
 		}
-		act(*target, std::move(*request), [call](ReplicaResult result) {
+		act(*target, std::move(*request), *call, [call](ReplicaResult result) {
 			call->post([call, result] {
 				if (!result.outcome) {
 					call->fail(result.failure, result.failure == rpc::Status::unavailable ? "the replica's step was cancelled" : "the replica's step failed");
@@ -58,11 +58,11 @@ void serve_one(rpc::Service& service, rpc::Method method, std::function<ReplicaC
 
 void serve_replicas(rpc::Service& service, std::function<ReplicaCalls*()> calls) {
 	serve_one<rpc::FoundRequest>(service, rpc::Method::found, calls,
-								 [](ReplicaCalls& c, rpc::FoundRequest r, ReplicaCalls::Done done) { c.found(std::move(r), std::move(done)); });
+								 [](ReplicaCalls& c, rpc::FoundRequest r, const rpc::ServerCall& call, ReplicaCalls::Done done) { c.found(std::move(r), WaitBound::rpc_entry(call), std::move(done)); });
 	serve_one<rpc::ReplicaJoinRequest>(service, rpc::Method::replica_join, calls,
-									   [](ReplicaCalls& c, rpc::ReplicaJoinRequest r, ReplicaCalls::Done done) { c.join(std::move(r), std::move(done)); });
+									   [](ReplicaCalls& c, rpc::ReplicaJoinRequest r, const rpc::ServerCall&, ReplicaCalls::Done done) { c.join(std::move(r), std::move(done)); });
 	serve_one<rpc::LeaveRequest>(service, rpc::Method::leave, std::move(calls),
-								 [](ReplicaCalls& c, rpc::LeaveRequest r, ReplicaCalls::Done done) { c.leave(std::move(r), std::move(done)); });
+								 [](ReplicaCalls& c, rpc::LeaveRequest r, const rpc::ServerCall&, ReplicaCalls::Done done) { c.leave(std::move(r), std::move(done)); });
 }
 
 }  // namespace cluster

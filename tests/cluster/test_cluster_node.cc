@@ -1071,7 +1071,7 @@ void test_placement() {
 	loop.start();
 	Cluster c(false);
 	CHECK(until([&] { return c.formed(); }, 5s));
-	const auto read = [&](Member& m, const std::string& index) { return await(loop, m.node->shard_map().record(index)); };
+	const auto read = [&](Member& m, const std::string& index) { return await(loop, m.node->shard_map().record(index, cluster::unrequested)); };
 	const auto cached = [&](Member& m) { return m.node->at_home([&] { return m.node->shard_map().cached(); }); };
 	// Each node reads `index` as node 1, the root leader, has it; a cache refills within `limit`.
 	const auto agree = [&](std::vector<Member*> nodes, const std::string& index, std::chrono::milliseconds limit = 0ms) {
@@ -1079,13 +1079,13 @@ void test_placement() {
 		bool all = root.has_value();
 		for (auto* m : nodes) {
 			const bool equal = limit > 0ms ? until([&] { return read(*m, index) == root; }, limit) : read(*m, index) == root;
-			all = all && equal && await(loop, m->node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::lookup_budget)) == await(loop, c[1].node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::lookup_budget));
+			all = all && equal && await(loop, m->node->shard_map().shards(index, cluster::rpc::Clock::now() + std::chrono::seconds(6))) == await(loop, c[1].node->shard_map().shards(index, cluster::rpc::Clock::now() + std::chrono::seconds(6)));
 		}
 		return all;
 	};
 
 	// A create from node 2 goes to the root leader; every node then reads the record it placed.
-	const Record a = await(loop, c[2].node->shard_map().create("a", 2, 2));
+	const Record a = await(loop, c[2].node->shard_map().create("a", 2, 2, cluster::unrequested));
 	CHECK(a.has_value());
 	CHECK(agree({&c[2], &c[3]}, "a"));
 	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
@@ -1113,14 +1113,14 @@ void test_placement() {
 	Member fourth;
 	fourth.begin(c.options(4), c.journal(4));
 	CHECK(until([&] { return c[1].members() == 4u && fourth.leader() == 1u; }, 5s));
-	const Record b = await(loop, c[3].node->shard_map().create("b", 4, 1));
+	const Record b = await(loop, c[3].node->shard_map().create("b", 4, 1, cluster::unrequested));
 	CHECK(b.has_value() && nodes_of(*b).contains(4));
 	CHECK(agree({&c[2], &c[3], &fourth}, "b", 3s));
 	CHECK(agree({&fourth}, "a"));
 
 	// A leave: node 4 leaving takes no shard of a later index.
 	CHECK(at_root<bool>(c[1], [&](auto& root, auto done) { root.set_leaving(4, done); }));
-	const Record d = await(loop, c[2].node->shard_map().create("d", 4, 1));
+	const Record d = await(loop, c[2].node->shard_map().create("d", 4, 1, cluster::unrequested));
 	CHECK(d.has_value() && !nodes_of(*d).contains(4));
 	CHECK(agree({&c[2], &c[3], &fourth}, "d", 3s));
 
@@ -1148,15 +1148,15 @@ void test_paths() {
 	CHECK(until([&] { return c.formed(); }, 5s));
 	auto& two = c[2];
 	auto& map = two.node->shard_map();
-	const auto read = [&](const std::string& index) { return await(loop, map.record(index)); };
+	const auto read = [&](const std::string& index) { return await(loop, map.record(index, cluster::unrequested)); };
 	const auto home = [&](auto f) { return two.node->at_home(f); };
 	const auto asked = [&] { return home([&] { return map.asked(); }); };
 	const auto cached = [&] { return home([&] { return map.cached(); }); };
 	const auto drops = [&] { return home([&] { return map.drops(); }); };
 	const auto epoch = [&](Member& m) { return m.node->at_home([&] { return m.node->membership().root_epoch(); }); };
 
-	REQUIRE(await(loop, c[3].node->shard_map().create("x", 1, 1)));
-	REQUIRE(await(loop, c[3].node->shard_map().create("y", 1, 1)));
+	REQUIRE(await(loop, c[3].node->shard_map().create("x", 1, 1, cluster::unrequested)));
+	REQUIRE(await(loop, c[3].node->shard_map().create("y", 1, 1, cluster::unrequested)));
 	// The root's epoch refreshes every 250 ms: past two refreshes it is at or past y's create, and node 2 with it, so
 	// no later change names x or y.
 	std::this_thread::sleep_for(600ms);
@@ -1167,9 +1167,9 @@ void test_paths() {
 	const auto before = drops();
 
 	const auto e = epoch(two);
-	const auto stamp = await(loop, c[3].node->shard_map().stamped("x", cluster::rpc::Clock::now() + cluster::lookup_budget));
+	const auto stamp = await(loop, c[3].node->shard_map().stamped("x", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
 	REQUIRE(stamp.outcome == membership::RootRead::Outcome::present);
-	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome ==
+	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome ==
 		  membership::AttributesAnswer::Outcome::applied);
 	CHECK(until([&] { return epoch(two) > e && cached() == 1u; }, 3s));  // x forgotten, y kept
 	const auto kept = asked();
@@ -1208,7 +1208,7 @@ void test_paths() {
 // voter down, later places of it make no `found` call.
 struct CountedCalls final : cluster::ReplicaCalls {
 	std::atomic<int> founds{0};
-	void found(rpc::FoundRequest, Done done) override {
+	void found(rpc::FoundRequest, const cluster::WaitBound&, Done done) override {
 		++founds;
 		done(rpc::ReplicaAnswer::Outcome::ok);
 	}
@@ -1250,7 +1250,7 @@ void test_placed() {
 
 	const auto e1 = epoch(1), e2 = epoch(2);
 	c.stop(3);
-	REQUIRE(await(loop, c[1].node->shard_map().create("q", 1, 1)));
+	REQUIRE(await(loop, c[1].node->shard_map().create("q", 1, 1, cluster::unrequested)));
 	CHECK(until([&] { return epoch(1) > e1 && epoch(2) > e2; }, 5s));
 	for (int i = 0; i != 3; ++i) {
 		CHECK(place(2, "p") == cluster::Placement::Outcome::placed);

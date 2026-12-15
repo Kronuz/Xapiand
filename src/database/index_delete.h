@@ -37,6 +37,7 @@
 #include <string_view>          // for std::string_view
 #include <vector>               // for std::vector
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "task.hh"              // for task::task, task::event, task::cancel_token
 
 class DatabasePool;
@@ -125,7 +126,7 @@ inline std::function<task::task<void>(std::string_view step)> step;
 // port, a node-local index) it holds the index's gate: its shards,
 // its record, its settings documents, then what the process caches of it, between a synced intent written before and
 // removed after; false when nothing of it was there; a shard on another node raises ClientError.
-task::task<bool> run(DatabasePool& pool, const std::string& path, task::cancel_token cancel = {}, bool coordinator = true);
+task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitBound bound, task::cancel_token cancel = {}, bool coordinator = true);
 
 // A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
 // leave per path at a time.
@@ -133,7 +134,7 @@ void met(DatabasePool& pool, const std::string& path, const std::vector<std::uin
 
 // Asks `path`'s tombstone `holders` to leave and waits for their answers (each within the nudge's 5 s), then reads the
 // record: true once the tombstone is gone. It never sleeps: a request's reactor has no timers.
-task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);
+task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders, cluster::WaitBound bound);
 
 // A start's leaves: every index whose tombstone names this node, retried each second for 30 s while the root does not
 // answer or a leave fails, and never past the cluster server's stop.

@@ -109,8 +109,7 @@ preferred leader first), `indexes(prefix)` the paths, and `up` comes from member
 At the root leader `ShardMap` reads the records. Any other node asks the root leader membership knows by
 the `placement` method (record, paths, create); a node that does not lead answers `not_leader` naming the
 leader it knows, and the asker follows that once. An ask that gets no answer is asked again, after a backoff
-from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the request's deadline (below), or
-within a 6 s budget (`lookup_budget`) for a read no request makes (each ask at most 2 s): a read always, a write (create, drop, attributes) only when the root certainly did not take it
+from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the caller's bound passes (below; each ask at most 2 s): a read always, a write (create, drop, attributes) only when the root certainly did not take it
 (not sent, not started, refused by a node that does not lead), never after a timeout. Only then does the read answer
 unknown: a leader killed or stalled mid-request is not "the root did not answer". Records heard this way are kept in an LRU of at most
 65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
@@ -219,20 +218,38 @@ only replica's, takes the rest). So a hinted node whose connection never comes u
 until its deadline) leaves the next replica its turn, and a forward with no replica after it is never cut short. Past the deadline the write answers 503 with Retry-After when nothing was
 sent, or 504 unknown outcome when a forward was sent; a search answers its `_shards` account. A client sees an answer,
 never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
-from the body, which may outlast one budget. Work no request waits on keeps its own bounds: a node's own root reads
-(`cluster::lookup_budget`, 6 s), elections, reconcile and ticks. A `DatabaseHandler` takes its bound as a constructor
-argument with no default (`cluster::WaitBound`, made from a time point only explicitly), so every maker states its
-source of time: a view passes its request's deadline (`bound_of`); a handler made from another passes that one's (a
-search's other indexes, a restore's placement and commit, the schema helpers' foreign and metadata handlers). A
-RESTORE is a request whose stream outlasts any one budget, so it is bounded as a bulk is, per part: at its receiving
-node each wait (an id's schema read when it splits per shard, a part's relay, the placement and schema save of one
-it serves itself) takes `request_budget` from its start (`WaitBound::each`); a relayed part is one request, which its
-serving node bounds by the budget from its arrival, the one its relayer gave it. A handler of the node-local
-`.xapiand/indexes` never asks the root (`ClusterSchemas::read` answers local at once), so its bound decides nothing:
-inside a resolve it takes the resolve's deadline (`follow_record`), elsewhere `cluster::unrequested`. Work no request
-waits on (the schema move, the command line) passes `cluster::unrequested`: `cluster::unrequested_budget` (30 s) from
-each wait's start. The in-place serve at a leader (no forward) has no request deadline: a
+from the body, which may outlast one budget. Every cluster wait takes a required `cluster::WaitBound` (below,
+"Where a wait's bound comes from"); a local lock wait (`ShardEndpoint::take_turn`'s `busy`) is not a cluster wait.
+The in-place serve at a leader (no forward) has no request deadline: a
 cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
+
+**Where a wait's bound comes from.** `cluster::WaitBound` (src/cluster/deadline.h) has private constructors and four
+makers, so the compiler, not a grep, rejects a bound a site makes itself:
+
+| Maker | Bound | Where |
+|---|---|---|
+| `bound_of(request)` | the request's deadline, `request_budget` from its arrival | an HTTP view; a relayed part at its serving node (it is one request) |
+| `WaitBound::rpc_entry(call)` | `request_budget` from the RPC's arrival; takes the served call, so only an RPC handler makes one | `found` served by RPC (`serve_replicas`): `found_step` -> `found_replica` -> `read_index` |
+| `part_of(request)` | `request_budget` from where the part starts, made once | a RESTORE's batch at its relayer: the id reads, and each shard's relay |
+| `cluster::unrequested` | 30 s from each wait's own start (a private mode: no time point can hold it) | work no request waits on |
+
+| Site | Maker |
+|---|---|
+| search_views.cc views' handlers, resolves (`resolve_index_endpoints`, `wide_search::resolve`), DELETE's `index_delete::run`, `index_delete::gone` | `bound_of(request)` |
+| restore_routed: the batch's id reads; each part's relay | `part_of(request)`, one each |
+| a RESTORE's DocIndexer, relayed part / received stream | `bound_of(request)` / `part_of(request)` per batch (`DocIndexer::part`) |
+| handler.cc: a search's other index, DocIndexer's placement and committer, a script's compile | the making handler's bound |
+| schemas_lru.cc load/save_shared, read/load_metadata, load_foreign, `_update` | the handler's bound |
+| resolve -> `place_index` -> `ShardMap::place`; its local found (`node == self_`) | the resolve's bound (one deadline for the placement's retries) |
+| resolve -> `follow_record` (node-local `.xapiand/indexes`: decides nothing) | the resolve's bound |
+| `found` served by RPC | `rpc_entry(call)` |
+| DELETE inline: `drop_record`, the root read, the tombstone replace, the leave and nudge | `bound_of(request)` |
+| DELETE resumed from its intent (`index_delete::finish`), a holder's detached leave (`met`), the start's reconcile | `cluster::unrequested` |
+| the pool's registration at start (`index_paths`, `record_index`, `read_index`) | `cluster::unrequested` |
+| the closed node's schema move (`move_schemas`), the command line, index_resolver_lru.cc's node-local handlers | `cluster::unrequested` |
+| create-open of a missing directory (pool `found` from the catalog's resolve, shard.cc) | `cluster::unrequested` until the catalog carries the caller's bound (open; journal Blocked on) |
+| `resolve_index_endpoints` with no bound given | `cluster::unrequested` (request-deadline A6 makes it required) |
+
 
 | Answer from the node asked | Hint | Then |
 |---|---|---|

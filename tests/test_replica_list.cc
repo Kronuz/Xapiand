@@ -142,13 +142,13 @@ struct ControlLoop {
 struct Records final : cluster::IndexRecords {
 	std::mutex mtx;
 	std::set<std::string> paths;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index, const cluster::WaitBound&) override {
 		std::lock_guard<std::mutex> lk(mtx);
 		paths.insert(index);
 		return std::vector<cluster::Founding>(1);
 	}
-	cluster::RecordRead read_index(const std::string&) override { return {}; }
-	bool drop_index(const std::string&) override { return true; }
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 

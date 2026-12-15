@@ -76,7 +76,7 @@
 #include "reserved/schema.h"        // for RESERVED_SCHEMA
 #include "xapiand_strings.hh"       // for strings::format
 #include "database/shard.h"
-#include "cluster/deadline.h"       // for cluster::lookup_budget
+#include "cluster/deadline.h"       // for std::chrono::seconds(6)
 #include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
 #include "database/utils.h"
@@ -1674,7 +1674,7 @@ static std::string create_request(int port, const std::string& name) {
 		std::_Exit(2);
 	}
 	auto* records = manager()->database_pool->records();
-	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget) : std::nullopt;
+	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6)) : std::nullopt;
 	if (!recorded) {
 		std::_Exit(3);
 	}
@@ -1720,7 +1720,7 @@ static std::string create_request(int port, const std::string& name) {
 			}
 		}
 	}
-	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget);
+	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
 	if (!after || *after != indexes_on_disk(data)) {
 		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
 		std::_Exit(9);
@@ -1813,7 +1813,7 @@ static std::string create_step_name(std::string_view step, bool sharded) {
 	}
 	const auto port = names_crash_port.port();
 	auto* records = manager()->database_pool->records();
-	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget) : std::nullopt;
+	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6)) : std::nullopt;
 	if (!recorded) {
 		std::_Exit(3);
 	}
@@ -1864,7 +1864,7 @@ static std::string create_step_name(std::string_view step, bool sharded) {
 			}
 		}
 	}
-	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget);
+	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
 	if (!after || *after != indexes_on_disk(data)) {
 		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
 		++failed;
@@ -1921,7 +1921,7 @@ static const char* const register_dir = "node_register_data";
 	if (!node.ready()) {
 		std::_Exit(2);
 	}
-	const auto recorded = manager()->database_pool->records()->index_paths("reg/", 0, std::chrono::steady_clock::now() + cluster::lookup_budget);
+	const auto recorded = manager()->database_pool->records()->index_paths("reg/", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
 	if (!recorded || *recorded != indexes_on_disk(data)) {
 		std::fprintf(stderr, "RECORDS %zu, on disk %zu\n", recorded ? recorded->size() : 0, indexes_on_disk(data).size());
 		std::_Exit(4);
@@ -2503,7 +2503,7 @@ static void create_index(const std::string& name, int shards, const std::string&
 static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	Watchdog watchdog("stale shard count");
 	create_index("stale_count", 3);
-	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, std::chrono::steady_clock::now() + cluster::request_budget));
+	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, cluster::unrequested));
 	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
 	CHECK_EQ(settings.num_shards, 2u);
 	CHECK_EQ(settings.num_replicas_plus_master, 1u);

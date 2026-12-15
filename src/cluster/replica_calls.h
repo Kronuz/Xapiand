@@ -28,6 +28,7 @@
 #include <functional>  // for std::function
 #include <optional>    // for std::optional
 
+#include "cluster/deadline.h"   // for WaitBound
 #include "cluster/rpc_methods.h"  // for rpc::FoundRequest, rpc::ReplicaJoinRequest, rpc::LeaveRequest, rpc::ReplicaAnswer
 
 namespace cluster {
@@ -48,7 +49,8 @@ class ReplicaCalls {
 public:
 	using Done = std::function<void(ReplicaResult)>;
 	virtual ~ReplicaCalls() = default;
-	virtual void found(rpc::FoundRequest request, Done done) = 0;
+	// Its waits end by `bound`: rpc_entry at an RPC, the placing caller's own bound in its process.
+	virtual void found(rpc::FoundRequest request, const WaitBound& bound, Done done) = 0;
 	virtual void join(rpc::ReplicaJoinRequest request, Done done) = 0;
 	virtual void leave(rpc::LeaveRequest request, Done done) = 0;
 };

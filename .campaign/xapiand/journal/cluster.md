@@ -1,9 +1,37 @@
 # cluster: journal
 
-State: ready for review: round 94 at Xapiand:dff1d7151 (R1: a RESTORE's handlers take a request's bound; N-m, N-n; Doing 94); waiting on jobs 261215-081156-ac1c8c to 261215-081223-ab9673 (Evidence); CI 49586152804 at Xapiand:b72ca422e.
+State: in progress: round 95 (the converge ruling "deadline sourcing closes by type"; Doing 95); code uncommitted-then-WIP, local build pending; no evidence queued at this round. Round 94's jobs stand as queued at 5bc65725f (Evidence).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (95, contributor 95: the converge ruling, closes by type; stopped near the token budget, Next precise).
+- WaitBound (src/cluster/deadline.h): constructors private; makers `bound_of(request)`, `part_of(request)` (free
+  functions in search_views.cc, friends), `WaitBound::rpc_entry(const rpc::ServerCall&)` (F1: only an RPC handler holds
+  a ServerCall), and `cluster::unrequested` (a reference to `WaitBound::unrequested`, the private 30 s-per-wait mode).
+  `each`, `lookup_budget` and `unrequested_budget` are gone: no named self-made budget is left.
+- Required bound: `IndexRecords::{record_index, read_index, drop_index}`, `place_index`, `ShardMap::lookup` and its
+  callers `record`, `read`, `create`, `drop`, `tombstones`, `paths`; `Server::read`, `Server::tombstones`;
+  `ReplicaCalls::found(request, bound, done)` (RPC: `rpc_entry(call)` in serve_replicas; local `node == self_`: the
+  placement's bound, carried through place -> found_all -> found_here -> found_at with its one deadline);
+  `DatabasePool::{found, found_replica, drop, drop_record}`; `resolve_index_endpoints` (default `unrequested`, A6),
+  `follow_record`, `wide_search::resolve`, `lua::Processor::compile`, schemas_lru's six helpers; index_delete's run,
+  gone, leave, nudge, drop_here, drop_holding, finish_holding (inline: `bound_of(request)`; resumed `finish`, `met`'s
+  detached leave, reconcile: `unrequested`).
+- RESTORE: restore_routed's id reads take one `part_of(request)` made at the batch's start; each shard's relay its
+  own `part_of(request).deadline()`; the restore's DocIndexer takes `bound_of(request)` when relayed, else
+  `part_of(request)` per batch (`DocIndexer::part`, set before each `index(batch)`).
+- Doc: shard-groups.md "Where a wait's bound comes from": the maker table and the call-site table (E2's 30 s per wait,
+  E3's DELETE inline vs resumed rows, take_turn outside the class).
+- Not done (Next): (1) the local build's result (`.scratch/xapiand/cluster-r95/build.log` in the home) and its fixes;
+  (2) create-open's bound (Blocked on); (3) the tests: a placement whose serving-node read finds no root leader
+  answers by the deadline (in-process, test_route.cc or test_cluster_node.cc, with a fake root that goes leaderless
+  after the record read; fails-without: read_index on a fresh 6 s), and a relayed RESTORE part whose serving node
+  waits twice (schema save, then placement or a second save) answers < 10 s (test_cluster_process.py, from
+  restore_deadline; fails-without: `each` restored at search_views.cc's relayed-part bound); (4) mutants from this
+  head: m1 `each` at the relay site, m2 `now + 6 s` in read_index, plus r1 rerun; (5) the evidence: build
+  --minutes 120 own slot; the cases and mutants --fails-without; `^cluster_` suite; routing x20; reruns of round 94's
+  set (081158-50083f, 081157-4218f0, 081159-f02751, gates last); push; CI id; State "ready for review".
 
 2026-12-15 (94, contributor 94: the thirteenth re-check's R1, N-m, N-n and RT1; narrow).
 - R1, which bound: per part, `cluster::WaitBound::each(cluster::request_budget)`, not the request's deadline. A
@@ -650,6 +678,15 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (95) Create-open's bound: `DatabasePool::found` runs inside strata's catalog `host.resolve(opening)` (pool.cc
+  ~799) and shard.cc's open (~356); `strata::catalog::opening` carries only key, counts, create and io, so the
+  caller's bound cannot reach it. Both pass `cluster::unrequested` (marked `BOUND-PENDING: create-open`), a
+  remaining instance of the class. Options: (a) a per-key "create bound" registry in the pool, set by `pin()` for a
+  create intent and read by `found` (a mechanism: lifecycle table first, per the skill); (b) strata's `opening`
+  gains an opaque caller context (a strata change, another repository); (c) `pin()` records the index at the root with
+  the caller's bound before the catalog opens, so `found` only reads the marker (reorders D3's steps). Recommendation:
+  (b), the one obvious way: the open carries its caller's context; (a) only if strata cannot change now.
 
 - (93) File set: the signature change needs src/index_resolver_lru.cc (3 sites), tests/test_stopword_search.cc (4)
   and tests/test_loop_yield.cc (1), outside the set; edited in the round's commit so the tree builds. The lead widens
