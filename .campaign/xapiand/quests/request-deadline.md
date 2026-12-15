@@ -5,7 +5,12 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Every request carries one deadline from its arrival, and every wait it causes anywhere in the
+cluster takes a share of it sized by the attempts still possible: a schema save during a write, a
+forwarded request at the serving node, a search's statistics and part rounds and fan-out relays.
+A healthy cluster never answers a needless 503, 504 or partial result for time it reserved for a
+retry that cannot happen. Started from cluster's third converge decision (cluster.md) and the
+eleventh re-check (reviews/cluster-correctness.md); split off by D204.
 
 ## Acceptance criteria
 
@@ -14,23 +19,40 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 U1: a write that adds a field saves the schema within the request's deadline (deadline passed
+  through schemas_lru, ClusterSchemas::replace, Server::replace_attributes and
+  ShardMap::replace_attributes into lookup_until); test: replace_attributes with no root leader by
+  t0 + 1 s answers unknown within 1.5 s; a mutant restoring `lookup` fails it.
+- A2 S1: shares count only the attempts still possible (search parts and statistics:
+  `min(2 - attempt, order.size() - at)` plus `later`; write forwards: the targets `untried` can
+  still name); test: a one-replica part needing 700, 1100 and 1500 ms of a 2000 ms budget answers
+  whole each time (the reviewer's probe .scratch/xapiand/review-cluster-correctness/r91_rf1_share.*);
+  a mutant halving the share fails it.
+- A3 N-g, N-h: a forwarded request carries the forwarder's deadline to the serving node, and
+  fan_view shares by the shards still to answer; each with a test and a mutant.
+- A4 No fixed or fresh bound on any request path: a grep table in
+  `docs/mechanisms/request-deadline.md` lists every wait with its source of time (the how-it-works
+  note); a closure-first review checks it.
+- A5 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes cluster's `cluster/deadline.h` (`request_budget`, `share`, `deadline_of`) as landed. Changes
+no wire format: a forwarded deadline travels as remaining milliseconds in the existing RPC header
+field if one exists, else a design note first.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- D204 (lead): split from cluster; U1 and S1 deferred here from cluster's eleventh re-check.
+- N-f (a slow body upload spends the deadline before the view runs) is the owner's call: default,
+  keep arrival-time start; revisit only on the owner's word.
+- The consensus transport's fail-fast on a failed dial is shared with Detent: a message to its lead,
+  not this quest's code.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor, implementation, strong tier, high effort.
