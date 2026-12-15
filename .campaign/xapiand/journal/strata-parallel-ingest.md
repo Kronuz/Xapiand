@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.
+State: round 11 in progress (lead, 2026-12-15): correctness and durability re-checks APPROVE at strata:3e1fd3c2 (accepted); strata CI 49478745457 fails 17 tests on the owner_break assertion (Release jobs compile it out); round 11 fixes it, renames close-flush-early's case to checkpoint-cut 16 for A3, adds open-scan-off. A5 after.
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
