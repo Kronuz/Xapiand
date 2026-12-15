@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: ready for review: round 88 at Xapiand:11e1943a9 (code f9ec62863: second converge decision, ruling 2 detached answers catch all, ruling 1 the root word and counted placements, N26); new cases passed locally; chain, ASan cases and four mutants queued; CI 49491517312 (Doing 88).
+State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs queued (Doing 89).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (89, contributor 89: N29 only, the ninth re-check's one blocker; N30-N37 go to a follow-up).
+- Case `test_a_placement_resolved_across_the_first_token_answers_unknown` (tests/test_index_delete_node.cc, no
+  production change; existing seams `Server::root_step` and `park_reader`): a post to `cluster_groups->io(0)` arms the
+  thread-local, so the PUT's home-loop `root(nullptr, &placing)` parks after its load; a token create runs until
+  `!server.closed()` (open_port is then in Node::unbind, waiting on the home loop); release. Checks: the PUT was
+  unanswered while parked, answers within 5 s, 503; the token 200; the node open.
+- Mutant M5 (local branch mutant/xapiand/cluster-r89-m5, Xapiand:841d58c1a, never pushed; script
+  .scratch/xapiand/cluster-r89/mutate.py): root() counts without `word.load() != w`. The PUT is unanswered past the
+  bound (`call`'s 30 s receive timeout ends the writer), so the case FAILs rather than hangs.
+- Local (quiet light, build at 05281e543): the case passes, "the PUT answered at once: 503 ... the cluster's node is
+  starting or being replaced", token 200. Under M5: "the PUT did not answer within 5 s: 0", `FAIL
+  test_a_placement_resolved_across_the_first_token_answers_unknown`.
+- Jobs: pending (next commit).
 
 2026-12-14 (88, contributor 88: the second converge decision, the design check's seven items, N24-N28).
 - Ruling 2 first, one wrapper where every detached pool task passes (C3): `counted` (pool.cc, the posted path of
