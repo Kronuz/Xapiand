@@ -1,4 +1,4 @@
-State: ready for review at strata:0bb64589 (round 14)
+State: waiting on jobs at strata:0bb64589, pushed: gate 261215-145025-da2699, targeted 261215-145025-07b737, assert-on 261215-145025-66fdf1, verify 261215-145026-c1be16, TSan 261215-145028-73cebd + 261215-145042-4c9a2c, mutants kick-two-hops 261215-145051-b170b6, spawn-two-hops 261215-145049-8215cb, kick-spawns 261215-145045-5e814c, 56 reruns, A5 261215-145748-d684c8..145759-e2db36 (Next -16)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -49,6 +49,39 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      group_build_wait(+inline), group_footprint, flush_memory, apply_atomic, parallel_ingest,
      parallel_ingest_crash, catalog_post_lifetime, spawn_from_any: 16/16 pass. Mutants
      spawn-two-hops and kick-two-hops killed.
+   - Evidence at strata:0bb64589 (pushed), reruns of round 13's (criteria kept), 120 min each:
+     gate 261215-145025-da2699, targeted 261215-145025-07b737, assert-on 261215-145025-66fdf1,
+     verify build-test 261215-145026-c1be16, TSan 261215-145028-73cebd, prospect integration
+     261215-145029-93070c, refound 1-17 261215-145029-0b9d81; refound 18-33 261215-145725-424665,
+     prospect cases 261215-145723-451bc8, prospect TSan 261215-145724-851a4b. New: TSan
+     spawn_from_any + build_wait inline 261215-145042-4c9a2c (A4); --fails-without
+     kick-two-hops 261215-145051-b170b6 (A3), spawn-two-hops 261215-145049-8215cb (A2),
+     kick-spawns 261215-145045-5e814c (A4, its line changed). Round 13's 54 mutants and refound's
+     reclaim-unordered, queue-unordered rerun at 0bb64589 (--commit):
+     261215-145536-092489 261215-145537-c1f43e 261215-145538-8813fb 261215-145540-bff6f2
+     261215-145541-bb2fb2 261215-145542-e0d152 261215-145543-54b9a4 261215-145544-442905
+     261215-145545-e53d1c 261215-145546-d1463b 261215-145547-fddc29 261215-145549-be0d09
+     261215-145550-428be2 261215-145551-4eee17 261215-145552-c99cfb 261215-145554-0d7387
+     261215-145555-034e25 261215-145556-67606d 261215-145557-621185 261215-145558-25fb7b
+     261215-145605-d1ba44 261215-145606-84dd06 261215-145607-e4a462 261215-145608-26cbae
+     261215-145610-81253a 261215-145611-f19baa 261215-145612-e99f11 261215-145613-fd0af4
+     261215-145615-7c5c1e 261215-145616-5c5392 261215-145617-e660c6 261215-145618-1169e8
+     261215-145619-6ea12d 261215-145620-756f8a 261215-145622-42ade3 261215-145623-2b8969
+     261215-145624-b2266c 261215-145625-ed6dc4 261215-145626-21c3c8 261215-145628-2ab0d5
+     261215-145629-d55657 261215-145630-41189f 261215-145631-6846c8 261215-145632-05d4d5
+     261215-145634-e2d606 261215-145635-ded36b 261215-145636-2e9fda 261215-145637-f75cef
+     261215-145639-45f4d4 261215-145640-2d43ba 261215-145641-296a40 261215-145642-0c8beb
+     261215-145644-6bbfbe 261215-145646-de6ed8 261215-145647-5bde38 261215-145648-aa8275
+   - A5 rerun (kick is on the ingest path): build 261215-145748-d684c8, macOS C-logs
+     261215-145750-b8e6f6, C-wiki 261215-145751-f129ac, per_group 2 261215-145752-8722ac, 10k
+     261215-145754-bd8c0c, profile 261215-145755-a864f0, VM build 261215-145757-d92ebe, VM C-logs
+     261215-145758-656de2, VM C-wiki 261215-145759-e2db36. Exclusive rows keep their 10-minute
+     cap (the tool refuses 120 for exclusive), light ones their own bounds (one chained call).
+   - Not rerun: the brief's older superseded rows (071518-b04ab8, 180001-4c9f30, 180002-a4caef,
+     222254-58b58d, 085612-759f5d/a1a447, 093913-a15ffc, 093918-3b7772): later reruns above
+     carry the same checks.
+   - Next: read every job; any failure or survivor is round 15. Then the A5 table
+     (test/group/ingest_bench_summary.py per row) in docs/perf/parallel-ingest.md.
 
 -15. Round 13 (2026-12-15, contributor takeover at strata:06f90d83): L1-L4, DU11-DU16.
    - L1 (cross-thread wake): `strata::wake(sched, h)` in executor.hh: task's `post_call` (resume
@@ -918,6 +951,9 @@ Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
 
+- Round 14: the fix keeps one hop (spawn_from_any) rather than detecting the chore's thread:
+  inline_scheduler declares no runs_here, and one hop is what a spawn costs on any thread.
+  spawn_from_any lives in executor.hh beside wake, the one cross-thread entry.
 - Round 13: one wake for every off-thread resume, `strata::wake` (executor.hh): post_call where
   the scheduler has it, else post; a heavy reference keeps its lane through post (asio's heavy
   post hops to the loop). Scope swept: wakes reached from a worker thread (build_done, kick,
