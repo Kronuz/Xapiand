@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for closure review: evidence-only round at the frozen head Xapiand:b4b1b4fab (code Xapiand:5aeb47510, no code change, D213); jobs submitted, results pending (Evidence, round 98e). The converge refusal of round 97 no longer blocks: m5, m7, m8 and the gates queued. CI 49660331595 not finished at 15:25 PST (Unit TSan red, see Blocked on): the push of Xapiand:b4b1b4fab waits for it.
+State: ready for closure review: evidence-only round 98e at the frozen head Xapiand:b4b1b4fab (code Xapiand:5aeb47510, no code change, D213); every job submitted (Evidence, round 98e), results pending except those under Blocked on. Pushed Xapiand:b4b1b4fab after CI 49660331595 ended (red: see Blocked on).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -816,6 +816,22 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (98e) CI 49660331595 at Xapiand:112067308 (code Xapiand:5aeb47510) is red in three jobs; the code did not change since. 1. Build + unit + smoke and
+  Unit tests under TSan: the same test, `cluster_process_root_close_in_flight` (Failed 282 s and 283 s): "root_close_in_flight: attempt 2: no
+  install under way in 60 s; joined ['2', '3']" then "no round left in the budget after 3 rounds", "FAIL: node1 stopped with a root install in
+  flight (one of 12 rounds)"; node 2 went up -> suspect -> down at 23:09:36 (a test that passed locally in 29ec49 and a84081, so the CI runner's
+  speed or the setup of a round, not the stop). 2. Unit tests under ASan + UBSan: "No space left on device" while linking
+  xapiand_cluster_test_search and xapiand_cluster_test_parity_parts: the runner's disk, not the code. Options: (a) the lead reruns the two jobs
+  and takes the root_close_in_flight result from the rerun; (b) a contributor makes the test's install-in-flight setup wait for the install
+  rather than a fixed 60 s (a test change, so a new round). Recommendation: (a) once, then (b) if it recurs.
+- (98e) C1 at `strict` (19a782, 66d648 failed; ae4455, 3df602 will): `harness/cluster/found_bench.cc:85` does not compile at the head:
+  "too few arguments to function call, expected at least 3, have 2" at `pool.pin(Endpoint(path), CREATE)`; pin now takes a
+  `cluster::WaitBound`. A harness fix (a bound argument, `cluster::unrequested` off request paths) in the quest's file set, hence a code
+  commit and a new round; A15's measurement cannot pass at this head without it. Options: (a) a one-line harness fix, then the four C1 jobs
+  rerun at `strict`; (b) accept the old exclusive rows (261207-224223-12ff0c and the three after it) at the code they ran on. Recommendation: (a).
+- (98e) A7's fails-without 525a9d (T6 mutant, Xapiand:491dac9e0) ended at its 15-minute deadline, not as a failed test; rerun at 45 minutes
+  as 152445-31c81a. If it times out again, A7 has no valid mutant (the lead's).
 
 - (97, closed in 98e) Converge: the refusal no longer applies; m5, m7, m8 and the gates are queued (Evidence, round 98e).
 - (96, closed in 97: green in CI 49646885605's Unit TSan; its red was a test race, fixed) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
