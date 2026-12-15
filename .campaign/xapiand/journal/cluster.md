@@ -1,9 +1,57 @@
 # cluster: journal
 
-State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); mutants m1, m2 failed locally; chain at 2e04d8ae0 queued, gates last; CI 49522372130 (Doing 90).
+State: implementing round 91 (one request deadline over every request-path wait, T1-T3; Doing 91).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (91, contributor 91: the third converge decision, tenth re-check T1-T3; the one round it allows).
+- One deadline: `cluster::request_budget` (8 s) moves to src/cluster/deadline.h with `cluster::share(deadline, waits)`
+  (an equal share of what remains for the waits left in sequence). The view makes it once (`deadline_of(request)` =
+  `Request::begins + request_budget`, search_views.cc) and passes it down; `DatabaseHandler::deadline` carries it to
+  the schema record read and the search fan-out (every view handler that sets `routed_shard`, search, count).
+- T2: route_write's forward takes `share(deadline, max_attempts - tried)` (was inline). New case `dead_hint`: node 4's
+  address is a loopback listener that never accepts, so the forward is routed and held pending (never `not_connected`
+  at once); node 2 serves 201 within 1.5 s at budget 1 s.
+- T1: FanoutOptions is gone; cluster::search/statistics take the deadline. slots_of's reads take a fifth (search) or
+  a third (statistics) of it, each attempt's asks `share(deadline, attempts left incl. later rounds)`; ServerMap::shards
+  passes the fan-out's share (no fresh `now + request_budget`); fan_out/fan_out_statistics take the handler's.
+  ShardMapView::shards has one signature, (index, deadline). Contract past the deadline: the shard is named in
+  `_shards.failed` and the rest answers (docs/mechanisms/distributed-search.md, "The request's deadline", and its
+  "Failures"). New case cluster_search_`deadline`: node 4 (a.3's first replica) holds every ask to its part's
+  deadline (at most 3 s); the search is whole and equal to one node's within 1.5 s at budget 1 s; nodes 4 and 5
+  silent: partial within 1.5 s.
+- T3: pass_gates reads every path's record by `share(deadline, 2)` (Server::record and ShardMap::stamped take a
+  deadline; no per-path 6 s). New case `record_deadline`: a ShardMap with no root leader, three stamped reads by
+  `share(t0 + 1 s, 2)`, all unknown within 1.5 s.
+- Request-path waits found (grep `now() +`, `seconds(`, option timeouts) and verdicts:
+  1. route_write forwards: share each (T2). Fixed.
+  2. FanoutOptions::attempt 30 s (search.cc:286/352): removed, share per attempt (T1). Fixed.
+  3. ServerMap::shards fresh deadline (search_host.cc:613): takes the fan-out's. Fixed.
+  4. pass_gates' record reads (search_views.cc, per path 6 s): share(deadline, 2) (T3). Fixed.
+  5. Schema record read (ClusterSchemas::read -> Server::record, 6 s): DatabaseHandler::cluster_deadline(). Fixed
+     for every view handler; a handler no request made uses `cluster::unrequested_budget` (30 s).
+  6. fan_view's relays, each the whole deadline (search_views.cc:1139): one share per shard left. Fixed.
+  7. resolve's root reads and placement (manager.cc): the view's deadline (round 90). Its fallback
+     `now + request_budget` when a caller passes none stays for: wide_search::resolve (search and count over names:
+     a request path, file outside the set: Blocked on), lua/processor.cc:537 (a script's resolve, outside the set:
+     Blocked on), schemas_lru.cc:127/185 (a foreign schema's load and save, N-c: kept), index_delete.cc:720 (a local
+     delete after its commit, N-b: kept), handler.cc:1148 (a restore's), manager.cc:201 (the schema move, background),
+     main.cc (command line), index_resolver_lru (.xapiand/indexes: node_local, no root read).
+  8. expand_paths' root prefix read (IndexRecords::index_paths -> ShardMap::blocking, lookup_budget 6 s, one per
+     wildcard request): not threaded this round (the interface has 9 implementers, most test fakes): Blocked on.
+  9. route_stream: the whole deadline + 1 s/MiB, one forward (N-e). Kept, documented.
+  10. Bulk parts, each `now + request_budget` (search_views.cc:2154): each part is a write arriving from the body,
+      which may outlast one budget (N-e). Kept, documented.
+  11. index_delete::gone's nudge 5 s and leave 6 s, gates.write behind a delete (N-b): kept, rare paths.
+  12. ShardMap::ask's min(2 s, until) per ask: inside the deadline. Kept.
+  13. In-place serve at a leader (N-a): bounded by CheckQuorum; named in shard-groups.md.
+  Background, own bounds: register_indexes 30 s, departure, joins 10 s, probes, node.cc ping, identity, strata
+  drain, the pool's turn waits, schema moves (lookup_budget).
+- Docs: shard-groups.md ("One request deadline"), distributed-search.md ("The request's deadline").
+- Mutants (script .scratch/xapiand/cluster-r91/mutate.py in the home; local branches, never pushed): t2 the forward
+  takes the whole deadline (dead_hint), t1 the fixed 30 s attempt (cluster_search deadline), t3 stamped's per-path
+  lookup_budget (record_deadline).
 
 2026-12-15 (90, contributor 90: routing's failover write timed out, job 261214-234904-a96acb; the R8 probe).
 - Finding, from the log (only the last 40 node-log lines were kept): node4's two writes after node1's SIGTERM each
