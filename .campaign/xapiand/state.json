@@ -15775,11 +15775,7 @@
         "tests/test_index_delete_node.cc",
         "src/database/replica_list.*",
         "tests/test_replica_list.cc",
-        "tests/test_shard_group.cc",
-        "tests/test_index_delete.cc",
         "src/manager.cc",
-        "docs/mechanisms/journal-durability.md",
-        "harness/async_allowlist.tsv",
         "tests/test_index_delete_mutants.sh",
         "tests/test_group_chunk_group.cc",
         "src/server/http_utils.h",
@@ -15791,7 +15787,9 @@
         "src/database/index_delete.h",
         "src/database/index_delete.cc",
         "src/more_like_this.cc",
-        "tests/test_more_like_this.cc"
+        "tests/test_more_like_this.cc",
+        "src/database/wide_search.cc",
+        "src/lua/processor.cc"
       ],
       "history": [
         {
@@ -16267,7 +16265,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-14T08:22:02",
+      "updated": "2026-12-15T03:28:49",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
