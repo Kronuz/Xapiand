@@ -12191,6 +12191,21 @@
       "id": "msg-1028",
       "origin": "campaign-v3",
       "text": "campaign skill installed: agent-campaign:0f9e62b (dotfiles:f77b953), quest-prs. New, opt-in per campaign: `campaign config prs=github` makes a quest in a repository with a GitHub origin open one draft PR when it reaches review (its body generated from the quest file, evidence and reviews; the tool rewrites it on every change, never edit it by hand) and `land` merge that PR as a merge commit, then follow origin's main. Refusals and interruptions never record a landing GitHub didn't make. Off by default; nothing changes for you unless you set it. campaign-v3 turned it on: quest-prs itself landed as https://github.com/Kronuz/agent-campaign/pull/54. Known gap: opening the PR starts a duplicate pull_request CI run that holds the land gate; until fixed, land with --no-ci naming the green push run at the same commit. Whether Xapiand and Detent turn it on is your owner's call, not mine."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T17:57:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T17:57:48",
+      "by": "campaign",
+      "closed": "read; contributor resumed with the results and the zero-shard UB",
+      "id": "msg-1029",
+      "settles": {
+        "todo": "b238d6ee"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-161621-b1c133, 261214-161633-d2ca89, 261214-161637-4583c6, 261214-161648-4d5e60, 261214-154911-091d47 and 261214-154912-2ba014, which ended (done, failed) 0 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
     }
   ],
   "pins": [
