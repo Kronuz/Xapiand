@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-175911-69e21d 261214-175912-7ac1ce 261214-175914-50f45c 261214-175915-81f45e 261214-175917-631a99 261214-175918-bf6991 261214-175920-2b91b1 261214-175921-2c6087 261214-175923-b75372 261214-175924-0dcd8c 261214-175926-bc4caa 261214-175932-bdcd25
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -61,6 +61,9 @@ Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead rul
   master). Fixed (Xapiand:674f87e58): `placement_shards` refuses zero shards. Class: every place a new id picks a
   shard, the uuid branch and the text/keyword branch, both `seq` and least-used paths; one test checks each
   (tests/test_indexing_restructure_shards.cc), mutant `shards-unchecked`.
+- The 12 A2 jobs at Xapiand:4713d8de9 failed to build: index.cc's free `placement_shards` read DatabaseHandler's
+  private `endpoints`. Fixed (Xapiand:7aeae94c7): a lambda in Schema::index (Schema is a friend). Built locally
+  under quiet light: shards test 4 checks, replicas test 8, pass. Resubmitted the same 12 jobs.
 1. When the goldens agree (done): copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
    ones), commit, State "ready for review", then in one go: identity `--for A2` (slot xapiand-ir), mutants
    uncompleted, wrong-prefix, float-as-integer, repeat-stored-key, uuid-stored-raw, date-stored-raw,
