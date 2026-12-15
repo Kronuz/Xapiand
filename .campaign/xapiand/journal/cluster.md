@@ -1,9 +1,24 @@
 # cluster: journal
 
-State: waiting on jobs 141042-3479f1 141055-c8f7d8 141057-dbe468 141100-29ec49 141102-100ead 141104-a84081 (round 97 ready for review at Xapiand:2f555d672; code Xapiand:5aeb47510); blocked on lead: the converge item refuses the mutant jobs (m5 rerun, m7, m8) and so the gates (see Blocked on).
+State: ready for closure review: evidence-only round at the frozen head Xapiand:b4b1b4fab (code Xapiand:5aeb47510, no code change, D213); jobs submitted, results pending (Evidence, round 98e). The converge refusal of round 97 no longer blocks: m5, m7, m8 and the gates queued. CI 49660331595 not finished at 15:25 PST (Unit TSan red, see Blocked on): the push of Xapiand:b4b1b4fab waits for it.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (98e, contributor 98e: evidence-only, no code change; head Xapiand:b4b1b4fab, journal-only over code Xapiand:5aeb47510).
+- Stale criteria rerun at the head. Test-only commands run in slot xapiand-cluster-r97 --after the round-97 build 141042-3479f1 (the
+  slot's build is the code at the head; `job rerun` drops --after, so they are `job submit`s of the old commands); jobs with their own
+  build were rerun (TSan) or resubmitted (C1 at `strict`: an `exclusive` hold lasts 30 minutes and waits for a load of 400).
+- Not rerun, superseded by a criterion's newer job: A5's build-cluster, ASan and fuzz runs (2b5e4d, f98de7, 187dc4, 6ca616, 4d45de), the
+  `build`-dir rpc runs (5a4591, d9be07), the older A10/A11 loops (79a9f2, 94323f, 120736 all-cluster = 141104-a84081), 9238d0 (parity-views
+  script, 75 min, outside the checkout), the stale gate jobs c89859 and 40df32 (verify queues both at the head). A3 gained
+  `^cluster_parity` (151951-ee3812), which no old job ran.
+- A7's fails-without 525a9d (T6 mutant, Xapiand:491dac9e0) ended at its 15-minute deadline ("result is invalid"), not as a failed test:
+  rerun with --minutes 45 (152445-31c81a). If it times out again, A7 has no valid mutant: the lead's.
+- m5: `job rerun --commit Xapiand:63fbf82af 849218` answers "still holds at b4b1b4fab2c6" (the code its mutation reverts is unchanged):
+  849218 stays evidence; m5 also queued as its own job at Xapiand:63fbf82af.
+- The gates: `campaign verify cluster --for A1,A3,A4,A6,A15` queued the cluster check and no-walk (both tagged for all five).
+
 
 2026-12-15 (97, contributor 97: D2 per D212, T1, A1, C2).
 - D2 class (one line): an intent outlives its gate only once a drop began, and it never deletes what it does not name.
@@ -784,8 +799,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
-- Round 88: the lead launches the closure-first re-check of both classes (the second converge decision); the chain
-  and mutants in Doing 88 are its evidence.
+- Round 98e: results of the jobs in Evidence (`campaign wait --quest cluster`); then the lead's closure review. Push of
+  Xapiand:b4b1b4fab (journal-only) once CI 49660331595 ends.
 
 ## Dependencies at 2026-11-30
 
@@ -802,13 +817,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (97) Converge: `campaign job submit`/`rerun` refuse round 97's mutants ("converge cluster: 6 evidence rounds since
-  its last decision"). The class and sites are in Doing 97 (D2: an intent outlives its gate only once a drop began,
-  and never deletes what it does not name). Needs the lead's `campaign converge cluster --ruling ...` (or
-  --extend), then: m5 `campaign job rerun --commit 63fbf82af5e665feb7d0c54a34781d86979d6486 --minutes 120
-  261215-133740-849218`; m7 and m8 as `campaign job submit --quest cluster --for A2 --fails-without --commit <mutant>
-  --slot xapiand-cluster-mutant-r97-mN --minutes 120 --build "<the build>" -- sh -c '<the commands in Evidence>'`;
-  then the gates last.
+- (97, closed in 98e) Converge: the refusal no longer applies; m5, m7, m8 and the gates are queued (Evidence, round 98e).
 - (96, closed in 97: green in CI 49646885605's Unit TSan; its red was a test race, fixed) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
   make_servers and set_ready_impl (no "Ready to Rock", no "cannot take a snapshot" line): candidates
   `traceback::callstacks_snapshot()` (the traceback library: SIGUSR2 to every thread, which TSan defers) or
@@ -1252,6 +1261,20 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 98e, all 261215-, at Xapiand:b4b1b4fab (code Xapiand:5aeb47510), slot xapiand-cluster-r97 after build 141042-3479f1 unless
+named, --minutes 120, pending. Gates last (cluster check dc2715, no-walk cb45bd: slot xapiand-cluster), queued after the rest.
+
+| Criterion | Evidence |
+|---|---|
+| A3 | 151609-3da63d (cluster_search_, engine search, aggregation shards), 151623-d7204a (patterns, drop, codec, index_pattern), 151627-ef96a5 (node: over-cap wildcard, kill in create, kill in registration), 151638-747e8f (pool registration), 151951-ee3812 (cluster_parity*); no-walk 152506-cb45bd, 151919-1a6a83; fails-without: the old ones (valid) |
+| A5 | 151643-957de3 (cluster_rpc_, membership_), 151657-5e74f0 (server, shard_map, node, rpc); TSan reruns 152129-bd4535 (cluster_rpc x3), 152131-be1d92 (cluster_route x3); fails-without: the old ones (valid) |
+| A6 | 151702-827017 (process single/three, rpc_methods, membership, node), 151711-8b0d53 (http_port_taken, single, three), 151715-7baaea (root_id), 151719-7eef0c (placement set + async_check); cluster check 152504-dc2715; e2e: CI |
+| A7 | 151600-49b855 (first_token), every cluster test 141104-a84081; fails-without: T6 mutant rerun 152445-31c81a (Xapiand:491dac9e0, --minutes 45) |
+| A10 | 151724-8671c1, 151738-5dbd9a, 151741-b59805, 151745-b586e2, 151753-083941 (root_grow x5), 151757-85709a (root_leave x5), 151801-b37c8c (departure_voters x3), 151857-d85b05 |
+| A11 | 151816-24ba4d (membership, admission, cold_lagging x5, m7 model), 151819-3363c0 (admission x20), 151738-5dbd9a, 151745-b586e2 |
+| A15 | tests 151827-f760b3, 151831-2869c0, 151835-52cd4a, 151847-07e062, 151857-d85b05, 151909-1ca042, 151724-8671c1; C1 at `strict` (founds per second: plain 200x1, plain 512x64, full 40x1, full 256x64) 152018-19a782, 152029-66d648, 152049-ae4455, 152100-3df602 (slot xapiand-cluster-bench, no master baseline job: the old rows had none either); cluster check 152504-dc2715 |
+| A2 | mutants (A2, fails-without): m5 152302-c98a15 (Xapiand:63fbf82af; 849218 still holds), m7 152420-f9ac00 (Xapiand:ec6ddd424, own slot -mutant-r97-m7), m8 152346-95723f (Xapiand:9bec4fb1b, slot -mutant-r97-m8) |
 
 Round 97's set, all 261215-, at Xapiand:2f555d672 (code Xapiand:5aeb47510), slot xapiand-cluster-r97, --minutes 120,
 every test job --after build 141042-3479f1, pending.
