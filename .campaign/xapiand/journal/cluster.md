@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 92 at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205).
+State: waiting on jobs 261215-062851-982478 to 261215-062915-53a918 (Evidence); round 92 ready for review at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -999,26 +999,27 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 91's chain (Doing 91), at Xapiand:066327d40 (code 42ff25864), all 261215-, pending; earlier rounds' evidence is
-in this table's git history and cluster.history.md.
+Round 92's chain at Xapiand:33e986040 (code 4afcccfff), all 261215-, slot xapiand-cluster-r72 after build
+062851-982478 unless named, pending; the rerun of round 91's set (`campaign job rerun` of its 050912-050922 jobs) plus
+round 92's cases. Earlier rounds' evidence is in this table's git history and cluster.history.md.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build 041341-ac77c8; parity 041353-24b708; gates cluster 041416-4875c2, no-walk 041416-293650 |
-| A2 | route cases 041348-80952c; new cases 041355-20f5cc; N29 041413-d81655; routing 041448-35dcd9; reconcile 041451-6207eb; crash loop 041456-d86c05; multishard 041502-6a79b2; schema record 041504-2402e3; test_pool 041507-d819db; ASan 041528-b18c61; fails-without t2 041404-ee93ef, t1 041406-dcf2a4, t3 041408-f5dd49, t4 041411-cda775; earlier fails-without in git history |
-| A3 | parity 041353-24b708; fan-out 041459-ba1bd0; no-walk 041416-293650 |
-| A4 | every cluster test 041350-cf0a7b, 041351-c28cf1; cluster gate 041416-4875c2 |
-| A5 | TSan route x3 041454-2f8ca6 |
-| A6 | placement set + async_check 041516-d3f03a |
-| A7 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
-| A8 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
-| A9 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
-| A10 | root_close_in_flight x3 041510-493188 |
-| A11 | admission 041519-c2cf3b |
-| A12 | S7 set 041522-e25d93; every cluster test 041350-cf0a7b |
-| A13 | m9 041525-ec9ca3; every cluster test 041350-cf0a7b |
-| A14 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
-| A15 | N18 x3 041513-bdb124; cluster gate 041416-4875c2 |
+| A1 | build 062851-982478; parity 062852-df889b; gates cluster 062915-951823, no-walk 062915-53a918 |
+| A2 | route cases 062851-67e8c9; round 91's new cases 062852-04746f; round 92's new cases 062906-a4bc16; routing + async_check 062852-08335e; reconcile 062853-468de0; crash loop 062852-0682b5; multishard 062853-c0028d; schema record 062853-a1b47c; test_pool 062854-965c5e; fails-without (own slot and build each; counts only with its FAIL line, Doing 92's table): s1w 062907-5a3b17 (-mutant), u1 062909-5fd22a (-mutant-t3), s1s 062910-bcc3fb (-mutant-m5) |
+| A3 | parity 062852-df889b; fan-out 062853-9f909d; no-walk 062915-53a918 |
+| A4 | every cluster test 062851-3fd9ec, copy 2 062851-467375; cluster gate 062915-951823 |
+| A5 | TSan route x3 041454-2f8ca6 (round 91, passed) |
+| A6 | placement set + async_check 062854-e5b23a |
+| A7 | every cluster test 062851-3fd9ec, 062851-467375 |
+| A8 | every cluster test 062851-3fd9ec, 062851-467375 |
+| A9 | every cluster test 062851-3fd9ec, 062851-467375 |
+| A10 | root_close_in_flight x3 062854-6e974d |
+| A11 | admission 062855-96b96e |
+| A12 | S7 set 062855-2e7476; every cluster test 062851-3fd9ec |
+| A13 | m9 062855-f155be; every cluster test 062851-3fd9ec |
+| A14 | every cluster test 062851-3fd9ec, 062851-467375 |
+| A15 | N18 x3 062854-27b8bc; cluster gate 062915-951823 |
 
 CI: run 49537802949 at Xapiand:47bee9210 (round 91, pushed); round 90's 49522372130 at Xapiand:e6ccefb81.
 
