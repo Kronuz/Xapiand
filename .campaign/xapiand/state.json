@@ -40128,18 +40128,52 @@
         "tools/**",
         "docs/mechanisms/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/prospect-pins-forward",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-14T22:19:28",
+          "ci": {
+            "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+            "runs": [
+              49471935615
+            ]
+          },
+          "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+          "criteria": {
+            "A1": "261214-213338-980e0f",
+            "A2": "manual: the lead read the diff of prospect:e512c5d (2026-12-14): every PosixIO site takes FlushMode::full, which is the always-full sync the journal gave before the mode became the caller's; no test deleted or weakened; the two re-pinned fixtures follow strata's pre_freeze 9",
+            "A3": "CI green at e512c5dbbfcd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+              "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-213338-980e0f",
+              "level": "light",
+              "seconds": 855.8,
+              "state": "done",
+              "what": "prospect-pins-forward check build-test at e512c5dbbfcd"
+            }
+          ],
+          "final": true,
+          "from": "3e7e1e6c44978baa462224aa7746f060b884897c",
+          "reason": "",
+          "tested": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../prospect",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "prospect builds against current strata, completion and journal",
-      "updated": "2026-12-14T21:49:01",
-      "worktree": "../prospect-wt/xapiand/prospect-pins-forward"
+      "updated": "2026-12-14T22:19:41",
+      "worktree": ""
     },
     "prospect-pool-reader-transient": {
       "accepted": {
