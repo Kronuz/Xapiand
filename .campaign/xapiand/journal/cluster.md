@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); evidence being queued.
+State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); waiting on jobs 261215-071859-4172fa to 261215-071952-dfba3b (Evidence).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -36,14 +36,16 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (ShardMap::again until the deadline).
 - Local (quiet light, full build at f1e97a1f0's code, no errors): schema_deadline "503 after 7510 ms", OK. Mutant u1b
   (write_database_view passes cluster::unrequested): "503 after 29533 ms", FAIL at the < 10 s check.
-- Mutants (script .scratch/xapiand/cluster-r93/mutate.py, r92's .scratch/xapiand/cluster-r92/mutate.py), each from
-  Xapiand:f1e97a1f0, branches local, never pushed:
-  | Mutant | Branch | Case |
-  |---|---|---|
-  | u1b write_database_view's handler takes cluster::unrequested | mutant/xapiand/cluster-r93-u1b Xapiand:6a6e66092 | process schema_deadline |
-  | s1w (r92) | mutant/xapiand/cluster-r93-s1w Xapiand:26451c6da | route rf1_share |
-  | u1 (r92) | mutant/xapiand/cluster-r93-u1 Xapiand:e64a25ffa | route attributes_deadline |
-  | s1s (r92) | mutant/xapiand/cluster-r93-s1s Xapiand:56a8e9060 | search rf1_share |
+- Mutant u1b (.scratch/xapiand/cluster-r93/mutate.py): mutant/xapiand/cluster-r93-u1b Xapiand:6a6e66092 from
+  Xapiand:f1e97a1f0 (local, never pushed). Round 92's mutants finished FAILing their cases (s1w 062907-5a3b17
+  test_route.cc:598/:600; u1 062909-5fd22a :619 "unknown after 5513 ms"; s1s 062910-bcc3fb test_search.cc:766); this
+  round leaves write_route.cc, shard_map.cc and search.cc unchanged, so they hold and are not rerun.
+- Round 92's set at 33e986040 mostly ran before the rerun: copy 2 of the suite passed (062851-467375); copy 1
+  (062851-3fd9ec) failed 2 of 128: cluster_server_reachable (test_cluster_node.cc:1036, load, as in round 92 item
+  4) and cluster_process_routing ("it lands 11.29s after the SIGTERM, within 10s": answers 503+retry 0.18 s, 503+retry
+  8.01 s, 204; the second 503 used the whole 8 s budget while node1, the first voter, was gone). The routing case
+  passed in copy 2 and in 062852-08335e. For the lead: if it recurs at this round, routing's 10 s window against an
+  8 s budget plus Retry-After is the question, not U1-b.
 - Code: Xapiand:f1e97a1f0. Next: the evidence (Evidence), then the lead's closure check of U1-b.
 
 2026-12-15 (92, contributor 92: D205, the eleventh re-check's S1 and U1; narrow).
@@ -1048,30 +1050,30 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 92's chain at Xapiand:33e986040 (code 4afcccfff), all 261215-, slot xapiand-cluster-r72 after build
-062851-982478 unless named, pending; the rerun of round 91's set (`campaign job rerun` of its 050912-050922 jobs) plus
-round 92's cases. Earlier rounds' evidence is in this table's git history and cluster.history.md.
+Round 93's chain at Xapiand:36b1b8f69 (code f1e97a1f0), all 261215-, slot xapiand-cluster-r72 after build
+071859-4172fa unless named, pending: `campaign job rerun` of round 92's set (the suite once) plus round 93's case.
+Earlier rounds' evidence is in this table's git history and cluster.history.md.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build 062851-982478; parity 062852-df889b; gates cluster 062915-951823, no-walk 062915-53a918 |
-| A2 | route cases 062851-67e8c9; round 91's new cases 062852-04746f; round 92's new cases 062906-a4bc16; routing + async_check 062852-08335e; reconcile 062853-468de0; crash loop 062852-0682b5; multishard 062853-c0028d; schema record 062853-a1b47c; test_pool 062854-965c5e; fails-without (own slot and build each; counts only with its FAIL line, Doing 92's table): s1w 062907-5a3b17 (-mutant), u1 062909-5fd22a (-mutant-t3), s1s 062910-bcc3fb (-mutant-m5) |
-| A3 | parity 062852-df889b; fan-out 062853-9f909d; no-walk 062915-53a918 |
-| A4 | every cluster test 062851-3fd9ec, copy 2 062851-467375; cluster gate 062915-951823 |
+| A1 | build 071859-4172fa; parity 071901-958b3c; gates cluster 071952-46211f, no-walk 071952-dfba3b |
+| A2 | route cases 071859-4dbcfc; round 91's new cases 071859-2da735; round 92's new cases 071900-52d126; round 93's case schema_deadline 071946-95b479; routing + async_check 071900-c0d4b7; reconcile 071900-a21ab3; crash loop 071900-588b94; multishard 071901-e58847; schema record 071901-e98dec; test_pool 071901-8b2abb; fails-without: u1b 071947-91368f (slot -mutant-t4, own build; counts only with its FAIL line), round 92's s1w 062907-5a3b17, u1 062909-5fd22a, s1s 062910-bcc3fb (done, FAIL lines in Doing 93) |
+| A3 | parity 071901-958b3c; fan-out 071902-7996ad; no-walk 071952-dfba3b |
+| A4 | every cluster test 071902-248f5a; cluster gate 071952-46211f |
 | A5 | TSan route x3 041454-2f8ca6 (round 91, passed) |
-| A6 | placement set + async_check 062854-e5b23a |
-| A7 | every cluster test 062851-3fd9ec, 062851-467375 |
-| A8 | every cluster test 062851-3fd9ec, 062851-467375 |
-| A9 | every cluster test 062851-3fd9ec, 062851-467375 |
-| A10 | root_close_in_flight x3 062854-6e974d |
-| A11 | admission 062855-96b96e |
-| A12 | S7 set 062855-2e7476; every cluster test 062851-3fd9ec |
-| A13 | m9 062855-f155be; every cluster test 062851-3fd9ec |
-| A14 | every cluster test 062851-3fd9ec, 062851-467375 |
-| A15 | N18 x3 062854-27b8bc; cluster gate 062915-951823 |
+| A6 | placement set + async_check 071902-65d422 |
+| A7 | every cluster test 071902-248f5a |
+| A8 | every cluster test 071902-248f5a |
+| A9 | every cluster test 071902-248f5a |
+| A10 | root_close_in_flight x3 071902-d48abd |
+| A11 | admission 071903-6e0560 |
+| A12 | S7 set 071903-9f4c37; every cluster test 071902-248f5a |
+| A13 | m9 071903-88add6; every cluster test 071902-248f5a |
+| A14 | every cluster test 071902-248f5a |
+| A15 | N18 x3 071903-d67695; cluster gate 071952-46211f |
 
-CI: run 49563471267 at Xapiand:5c3b86853 (round 92, pushed).
-CI (round 91): run 49537802949 at Xapiand:47bee9210 (round 91, pushed); round 90's 49522372130 at Xapiand:e6ccefb81.
+CI (round 93): pending push.
+CI (round 92): run 49563471267 at Xapiand:5c3b86853; round 91's 49537802949 at Xapiand:47bee9210.
 
 ## Tasks for other agents
 
