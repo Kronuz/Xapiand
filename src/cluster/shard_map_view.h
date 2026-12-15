@@ -30,6 +30,7 @@
 #pragma once
 
 #include <array>        // for std::array
+#include <chrono>       // for std::chrono::steady_clock
 #include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint64_t
 #include <functional>   // for std::function
@@ -124,8 +125,10 @@ class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
 	// The create's coordinator: records `index` with `shards` at `rf` unless it is recorded (a record answers itself),
-	// then calls `found` at each voter of each shard; `done` runs on another thread. Without a cluster, nothing is placed.
-	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, std::function<void(Placement)> done) {
+	// then calls `found` at each voter of each shard until `deadline`; `done` runs on another thread. Without a cluster,
+	// nothing is placed.
+	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, std::chrono::steady_clock::time_point /*deadline*/,
+							 std::function<void(Placement)> done) {
 		done({Placement::Outcome::placed, {}});
 	}
 	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node

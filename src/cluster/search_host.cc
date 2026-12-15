@@ -610,7 +610,7 @@ public:
 	explicit ServerMap(Server& server) : server_(server) { }
 	NodeId self() const override { return server_.node(); }
 	task::task<IndexShards> shards(std::string_view index) const override {
-		co_return co_await server_.shards(std::string(index));
+		co_return co_await server_.shards(std::string(index), rpc::Clock::now() + request_budget);
 	}
 	task::task<std::vector<std::string>> indexes(std::string_view) const override {
 		co_return std::vector<std::string>{};

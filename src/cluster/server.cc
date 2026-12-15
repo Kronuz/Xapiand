@@ -703,7 +703,8 @@ struct Server::Impl {
 		bool drop_index(const std::string& index) override {
 			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
 		}
-		void place_index(std::string index, std::size_t shards, std::uint32_t rf, std::function<void(Placement)> done) override {
+		void place_index(std::string index, std::size_t shards, std::uint32_t rf, rpc::Clock::time_point deadline,
+						 std::function<void(Placement)> done) override {
 			// Called on a request's path, maybe a loop: a node being replaced or stopped answers unknown (503) at once.
 			if (i.root().state == Root::State::unknown) {
 				unplaced(done);
@@ -711,7 +712,7 @@ struct Server::Impl {
 			}
 			// Resolved again on the home loop, which owns the directory: the closed node's placement is counted there
 			// until its last continuation goes. A node counts itself before its first directory applies.
-			asio::post(i.options.groups->io(0), [this, local = i.replicas.load(), index = std::move(index), shards, rf, done = std::move(done)]() mutable {
+			asio::post(i.options.groups->io(0), [this, local = i.replicas.load(), index = std::move(index), shards, rf, deadline, done = std::move(done)]() mutable {
 				Placing placing;
 				const auto root = i.root(nullptr, &placing);
 				if (root.state == Root::State::unknown) {
@@ -720,7 +721,7 @@ struct Server::Impl {
 				}
 				Node* node = root.node;
 				const auto nodes = std::max<std::size_t>(node->membership().directory().size(), 1);
-				node->shard_map().place(std::move(index), shards, rf, nodes, local, rpc::Clock::now() + ShardMap::wait,
+				node->shard_map().place(std::move(index), shards, rf, nodes, local, deadline,
 										[placing = std::move(placing), done = std::move(done)](Placement p) { done(std::move(p)); });
 			});
 		}
@@ -858,30 +859,32 @@ bool Server::up(NodeId node) noexcept {
 }
 void Server::set_schema_moves(SchemaMoves* moves) noexcept { impl_->schema_moves.store(moves); }
 
-task::task<IndexShards> Server::shards(std::string index) {
+task::task<IndexShards> Server::shards(std::string index, rpc::Clock::time_point deadline) {
 	const auto root = impl_->root();
 	if (root.state == Impl::Root::State::own)
 		co_return IndexShards{IndexShards::Outcome::closed};
 	if (root.state == Impl::Root::State::unknown)
 		co_return IndexShards{};
 	impl_->shard_reads.fetch_add(1, std::memory_order_relaxed);
-	co_return co_await root.node->shards(std::move(index));
+	co_return co_await root.node->shards(std::move(index), deadline);
 }
 
 std::uint64_t Server::shard_reads() const noexcept { return impl_->shard_reads.load(std::memory_order_relaxed); }
 
-task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body) {
+task::task<std::optional<Routed>> Server::route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body,
+	rpc::Clock::time_point deadline) {
 	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::nullopt;
-	co_return co_await node->route(std::move(shard), read, std::move(request), std::move(body));
+	co_return co_await node->route(std::move(shard), read, std::move(request), std::move(body), deadline);
 }
 
-task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body) {
+task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
+	rpc::Clock::time_point deadline) {
 	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::nullopt;
-	co_return co_await node->route_stream(std::move(shard), std::move(request), body);
+	co_return co_await node->route_stream(std::move(shard), std::move(request), body, deadline);
 }
 
 task::task<membership::RootRead> Server::record(std::string index) {

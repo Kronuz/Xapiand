@@ -545,11 +545,11 @@ void Node::unbind() {
 	transport_.reset();
 }
 
-task::task<IndexShards> Node::shards(std::string index) {
+task::task<IndexShards> Node::shards(std::string index, rpc::Clock::time_point deadline) {
 	if (!shard_map_) {
 		co_return IndexShards{};
 	}
-	co_return co_await shard_map_->shards(index);
+	co_return co_await shard_map_->shards(index, deadline);
 }
 
 task::task<Asked> Node::ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline) {
@@ -567,7 +567,8 @@ task::task<Asked> Node::ask(NodeId node, rpc::Method method, std::string envelop
 	co_return std::move(pending->asked);
 }
 
-task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::Relayed request, std::string body) {
+task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::Relayed request, std::string body,
+	rpc::Clock::time_point deadline) {
 	auto* local = options_.writes ? options_.writes() : nullptr;
 	if (local == nullptr || !shard_map_ || !write_peers_) {
 		co_return std::nullopt;
@@ -578,14 +579,15 @@ task::task<std::optional<Routed>> Node::route(ShardReplicas s, bool read, rpc::R
 	if ((read && holds) || s.replicas == std::vector<NodeId>{options_.node}) {
 		co_return std::nullopt;
 	}
-	co_return co_await route_write(*shard_map_, hints_, *local, *write_peers_, s, std::move(request), std::move(body));
+	co_return co_await route_write(*shard_map_, hints_, *local, *write_peers_, s, std::move(request), std::move(body), deadline);
 }
 
-task::task<std::optional<Routed>> Node::route_stream(ShardReplicas s, rpc::Relayed request, BodyReader& body) {
+task::task<std::optional<Routed>> Node::route_stream(ShardReplicas s, rpc::Relayed request, BodyReader& body,
+	rpc::Clock::time_point deadline) {
 	if (!shard_map_ || !write_peers_ || s.replicas == std::vector<NodeId>{options_.node}) {
 		co_return std::nullopt;
 	}
-	co_return co_await cluster::route_stream(*shard_map_, hints_, *write_peers_, s, std::move(request), body);
+	co_return co_await cluster::route_stream(*shard_map_, hints_, *write_peers_, s, std::move(request), body, deadline);
 }
 
 } // namespace cluster

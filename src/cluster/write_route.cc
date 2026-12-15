@@ -257,7 +257,7 @@ unavailable(Routed routed)
 
 task::task<Routed>
 route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, WritePeers& peers,
-	const ShardReplicas& shard, rpc::Relayed request, std::string body)
+	const ShardReplicas& shard, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline)
 {
 	Routed routed;
 	request.group = shard.group;
@@ -265,12 +265,22 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 	std::vector<NodeId> tried;
 	NodeId target = first_target(map, hints, shard);
 	while (target) {
+		const auto now = rpc::Clock::now();
+		if (now >= deadline) {
+			if (!routed.served.failure) {
+				rpc::Failure f;
+				f.fault = rpc::Fault::expired;
+				f.text = "the request's deadline passed before its forward";
+				routed.served.failure = std::move(f);
+			}
+			break;
+		}
 		Served served;
 		if (target == map.self()) {
 			served = co_await local.serve(request, body);
 		} else {
 			request.hops = std::uint8_t(++routed.forwards);
-			served = co_await peers.forward(target, request, body);
+			served = co_await peers.forward(target, request, body, now + (deadline - now) / (max_attempts - tried.size()));
 		}
 		tried.push_back(target);
 		if (!served.failure || !never_ran(*served.failure)) {
@@ -407,7 +417,7 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 
 task::task<std::optional<Routed>>
 route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers, const ShardReplicas& shard,
-	rpc::Relayed request, BodyReader& body)
+	rpc::Relayed request, BodyReader& body, rpc::Clock::time_point deadline)
 {
 	const NodeId target = first_target(map, hints, shard);
 	if (target == 0 || target == map.self()) {
@@ -417,7 +427,7 @@ route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers, con
 	request.group = shard.group;
 	request.incarnation = shard.incarnation;
 	request.hops = std::uint8_t(++routed.forwards);
-	auto served = co_await peers.forward_stream(target, request, body);
+	auto served = co_await peers.forward_stream(target, request, body, deadline);
 	if (!served.failure || !never_ran(*served.failure)) {
 		hints.heard(target);
 	}
@@ -444,14 +454,14 @@ route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers, con
 
 
 task::task<Served>
-RpcWritePeers::forward(NodeId node, rpc::Relayed request, std::string body)
+RpcWritePeers::forward(NodeId node, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline)
 {
 	struct Pending {
 		task::event done;
 		Served served;
 	};
 	auto pending = std::make_shared<Pending>();
-	client_.unary(node, rpc::Method::forward_write, request.encode(), std::move(body), rpc::Clock::now() + attempt_,
+	client_.unary(node, rpc::Method::forward_write, request.encode(), std::move(body), deadline,
 		[pending](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 			if (failure) {
 				pending->served.failure = std::move(failure);
@@ -474,7 +484,7 @@ RpcWritePeers::forward(NodeId node, rpc::Relayed request, std::string body)
 
 
 task::task<Served>
-RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& body)
+RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& body, rpc::Clock::time_point deadline)
 {
 	// Handlers and pushes run on the loop of calls to `node`; the body is read here, between the pushes.
 	struct State {
@@ -512,7 +522,7 @@ RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& bod
 	};
 	const auto length = body.length();
 	request.streamed = length;
-	const auto deadline = rpc::Clock::now() + attempt_ + std::chrono::seconds(length >> 20);
+	deadline += std::chrono::seconds(length >> 20);
 	auto started = std::make_shared<task::event>();
 	client_.post(node, [this, state, node, started, length, deadline, handlers = std::move(handlers), envelope = request.encode()]() mutable {
 		state->call = client_.call(node, rpc::Method::forward_write, std::move(envelope), length, deadline, std::move(handlers));

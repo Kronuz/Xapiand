@@ -1033,12 +1033,13 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
 	const auto home = task::current();
+	const auto deadline = request.begins + cluster::request_budget;
 	std::optional<cluster::Routed> routed;
 	if (hreq->body_stream != nullptr) {
 		StreamReader body(request);
-		routed = co_await server->route_stream(recorded[*shard], std::move(relay), body);
+		routed = co_await server->route_stream(recorded[*shard], std::move(relay), body, deadline);
 	} else {
-		routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body);
+		routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body, deadline);
 	}
 	co_await task::schedule_on{home};
 	if (!routed) {
@@ -1080,12 +1081,13 @@ struct ShardServed {
 };
 
 static task::task<ShardServed>
-relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relayed relay, std::string body)
+relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relayed relay, std::string body,
+	std::chrono::steady_clock::time_point deadline)
 {
 	auto manager = XapiandManager::manager(true);
 	const auto home = task::current();
 	ShardServed out;
-	if (auto routed = co_await manager->cluster_server->route(shard, read, relay, body)) {
+	if (auto routed = co_await manager->cluster_server->route(shard, read, relay, body, deadline)) {
 		out.status = routed->status;
 		out.served = std::move(routed->served);
 		out.retry_after = routed->retry_after;
@@ -1134,7 +1136,7 @@ fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, 
 		relay.path = hreq->path;
 		relay.query = hreq->query;
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		auto part = co_await relay_shard(shard, read, std::move(relay), {});
+		auto part = co_await relay_shard(shard, read, std::move(relay), {}, request.begins + cluster::request_budget);
 		MsgPack answer;
 		if (!part.served.failure && !part.served.body.empty()) {
 			try {
@@ -2130,7 +2132,8 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 		relay.query = unpaged_query(hreq->query);
 		relay.content_type = std::string(MSGPACK_CONTENT_TYPE);
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize());
+		// Each part of a bulk has its own deadline: the request's whole body may take longer than one write's budget.
+		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize(), std::chrono::steady_clock::now() + cluster::request_budget);
 		int status = part.status;
 		auto& served = part.served;
 		MsgPack answer;
@@ -2980,7 +2983,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr);
+																		   paths.size() == 1 ? recorded : nullptr, request.begins + cluster::request_budget);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}

@@ -32,13 +32,23 @@
 //             sent again; the client's retry at its version applies nothing twice
 //   down      a hinted node with no connection: the next replica, which serves
 //   bounds    a request relayed past D8's bound, a body past the buffered bound
+//   deadline  the request's one deadline: a hinted node with no connection, then the next serves; a replica set
+//             none of which connects answers 503 with Retry-After; a stalled leader 504 unknown, by the deadline
+//   lookup_deadline  a root lookup with no leader known asks again only until the request's deadline
 //   xapiand_cluster_test_route [case]
 
+#include "cluster/shard_map.h"
 #include "cluster/write_route.h"
 #include "rpc_pair.h"
 #include "test_harness.h"
 
+#include <asio/executor_work_guard.hpp>
+#include <asio/io_context.hpp>
+#include <asio/post.hpp>
+
 #include <algorithm>  // for std::min
+#include <future>     // for std::promise
+#include <thread>     // for std::thread
 #include <cstring>  // for std::strcmp
 #include <map>      // for std::map
 
@@ -64,6 +74,7 @@ struct World {
 	std::uint64_t applies = 0;
 	std::map<NodeId, int> served;             // serve() calls by node
 	std::map<NodeId, int> streamed;           // serve_stream() calls by node
+	std::shared_ptr<task::event> stall;       // set: the leader's serve waits on it
 };
 
 rpc::Failure status(rpc::Status s, std::string text = {}, NodeId leader = 0) {
@@ -79,6 +90,14 @@ class FakeGroup final : public cluster::LocalWrites {
   public:
 	FakeGroup(World& world, NodeId self) : world_(world), self_(self) {}
 	task::task<Served> serve(rpc::Relayed request, std::string body) override {
+		std::shared_ptr<task::event> stall;
+		{
+			std::lock_guard hold(world_.mutex);
+			stall = world_.leader == self_ ? world_.stall : nullptr;
+		}
+		if (stall) {
+			co_await *stall;
+		}
 		std::lock_guard hold(world_.mutex);
 		++world_.served[self_];
 		Served s;
@@ -145,6 +164,7 @@ struct Cluster {
 	std::vector<std::unique_ptr<StaticShardMap>> maps;
 	std::vector<std::unique_ptr<LeaderHints>> hints;
 	ShardReplicas shard{group, incarnation, {2, 3, 1}};
+	std::chrono::milliseconds budget = 4s;   // each request's deadline, from when it is received
 
 	explicit Cluster(std::uint64_t body_bytes = rpc::envelope_bytes) {
 		const auto a = addresses({&hosts[0], &hosts[1], &hosts[2]});
@@ -153,7 +173,7 @@ struct Cluster {
 			clients.push_back(std::make_unique<rpc::Client>(*h.transport, h.executors()));
 			services.push_back(std::make_unique<rpc::Service>(*h.transport, h.executors()));
 			groups.push_back(std::make_unique<FakeGroup>(world, h.node));
-			peers.push_back(std::make_unique<cluster::RpcWritePeers>(*clients.back(), 2s));
+			peers.push_back(std::make_unique<cluster::RpcWritePeers>(*clients.back()));
 			maps.push_back(std::make_unique<StaticShardMap>(h.node));
 			hints.push_back(std::make_unique<LeaderHints>());
 			auto* local = groups.back().get();
@@ -173,7 +193,7 @@ struct Cluster {
 		r.query = "version=" + std::to_string(expected);
 		r.content_type = "application/json";
 		const auto n = node - 1;
-		return task::sync_wait(cluster::route_write(*maps[n], *hints[n], *groups[n], *peers[n], shard, std::move(r), std::move(body)));
+		return task::sync_wait(cluster::route_write(*maps[n], *hints[n], *groups[n], *peers[n], shard, std::move(r), std::move(body), rpc::Clock::now() + budget));
 	}
 	// A write received at `node` whose body streams.
 	std::optional<Routed> stream(NodeId node, cluster::BodyReader& body) {
@@ -183,7 +203,7 @@ struct Cluster {
 		r.query = "version=0";
 		r.content_type = "application/octet-stream";
 		const auto n = node - 1;
-		return task::sync_wait(cluster::route_stream(*maps[n], *hints[n], *peers[n], shard, std::move(r), body));
+		return task::sync_wait(cluster::route_stream(*maps[n], *hints[n], *peers[n], shard, std::move(r), body, rpc::Clock::now() + budget));
 	}
 	NodeId hinted(NodeId node) { return hints[node - 1]->leader(group, incarnation); }
 	void set(NodeId leader, std::map<NodeId, NodeId> hint) {
@@ -210,6 +230,8 @@ struct Cluster {
 		return world.versions[path];
 	}
 	~Cluster() {
+		if (world.stall)
+			world.stall->set();
 		for (auto& h : hosts)
 			h.stop();
 	}
@@ -478,6 +500,71 @@ void test_bounds() {
 	CHECK_EQ(small.leader(3, 2), NodeId(0));  // another incarnation knows nothing
 }
 
+// The request's one deadline (request_budget at a receiving node): every forward ends by it, whatever its target does.
+void test_deadline() {
+	Cluster c;
+	c.budget = 1s;
+	c.set(2, {{1, 2}, {3, 2}});
+	c.shard.replicas = {4, 2, 3};
+	// The hinted node has no connection: the next replica serves within the deadline.
+	c.hints[0]->learn(group, incarnation, 4);
+	auto t0 = rpc::Clock::now();
+	auto r = c.write(1);
+	auto took = rpc::Clock::now() - t0;
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK(took < 1500ms);
+	// No replica connects: 503 with Retry-After by the deadline, never the forward's own wait.
+	c.shard.replicas = {4};
+	c.hints[0]->forget(group, incarnation);
+	t0 = rpc::Clock::now();
+	r = c.write(1, 1);
+	took = rpc::Clock::now() - t0;
+	CHECK_EQ(r.status, 503);
+	CHECK(r.retry_after.has_value());
+	CHECK(r.served.failure && r.served.failure->retry_safe());
+	CHECK(took < 1500ms);
+	std::printf("deadline: no replica connects, 503 after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	// The leader stalls after the forward is sent: an unknown outcome (504) by the deadline, sent once.
+	c.shard.replicas = {2, 3, 1};
+	c.hints[0]->learn(group, incarnation, 2);
+	c.world.stall = std::make_shared<task::event>();
+	t0 = rpc::Clock::now();
+	r = c.write(1, 1);
+	took = rpc::Clock::now() - t0;
+	CHECK_EQ(r.status, 504);
+	CHECK(r.unknown_outcome);
+	CHECK_EQ(r.forwards, 1u);
+	CHECK(took < 1500ms);
+	std::printf("deadline: the leader stalls, %d after %lld ms\n", r.status, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+}
+
+// A request's root lookup with no root leader known asks again only until the request's deadline, not lookup_budget.
+void test_lookup_deadline() {
+	Cluster c;
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	std::thread loop([&io] { io.run(); });
+	{
+		cluster::ShardMap map(nullptr, 1, {}, io.get_executor(), {c.clients[0].get(), [] { return NodeId(0); }});
+		const auto t0 = rpc::Clock::now();
+		const auto s = task::sync_wait(map.shards("a", t0 + 500ms));
+		const auto took = rpc::Clock::now() - t0;
+		CHECK(s.outcome == cluster::IndexShards::Outcome::unknown);
+		CHECK(took < 1500ms);
+		std::printf("lookup_deadline: unknown after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		std::promise<void> stopped;
+		asio::post(io, [&] {
+			map.stop();
+			stopped.set_value();
+		});
+		stopped.get_future().get();
+	}
+	work.reset();
+	loop.join();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -487,7 +574,8 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"fresh", test_fresh},       {"stale", test_stale}, {"election", test_election},
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
-	                      {"bounds", test_bounds}, {"gone", test_gone}};
+	                      {"bounds", test_bounds}, {"gone", test_gone}, {"deadline", test_deadline},
+	                      {"lookup_deadline", test_lookup_deadline}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

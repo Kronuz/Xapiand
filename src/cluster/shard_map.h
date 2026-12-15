@@ -100,7 +100,9 @@ public:
 	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
 	void stop() { *alive_ = false; }
 	// The cache's record (a create's too), else the root's answer, kept: present, absent (a tombstone too) or unknown.
+	// The root is asked until `lookup_budget` passes, or until a request's `deadline`.
 	task::task<IndexShards> shards(std::string_view index) const override;
+	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
 	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
 	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit) const;

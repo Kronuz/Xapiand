@@ -493,7 +493,7 @@ void test_the_leaves_end_at_the_server_stop() {
 	CHECK(!cluster::open(server));
 	CHECK(engine::sync_wait(server.record("x")).outcome == Outcome::closed);
 	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::closed);
-	CHECK(engine::sync_wait(server.shards("x")).outcome == cluster::IndexShards::Outcome::closed);
+	CHECK(engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome == cluster::IndexShards::Outcome::closed);
 	const auto quiesced = engine::sync_wait(server.tombstones());
 	CHECK(quiesced.has_value() && quiesced->empty());
 	CHECK(server.records().index_paths("", 0).has_value());
@@ -501,7 +501,7 @@ void test_the_leaves_end_at_the_server_stop() {
 	CHECK(server.closed());
 	CHECK(engine::sync_wait(server.record("x")).outcome == Outcome::unknown);
 	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::unknown);
-	CHECK(engine::sync_wait(server.shards("x")).outcome == cluster::IndexShards::Outcome::unknown);
+	CHECK(engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome == cluster::IndexShards::Outcome::unknown);
 	CHECK(!engine::sync_wait(server.tombstones()).has_value());
 	CHECK(!server.records().index_paths("", 0).has_value());
 	const auto seconds = reconcile_seconds();
@@ -549,7 +549,7 @@ void test_a_root_read_under_the_swap_hold_answers_the_root() {
 		std::thread([&] {
 			read = engine::sync_wait(server.read("x")).outcome;
 			record = engine::sync_wait(server.record("x")).outcome;
-			shards = engine::sync_wait(server.shards("x")).outcome;
+			shards = engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome;
 			tombstones = engine::sync_wait(server.tombstones());
 		}).join();
 	});
@@ -917,7 +917,7 @@ void test_a_delete_after_the_cluster_stop_touches_nothing() {
 		CHECK(cluster::open(server));
 		// N21: a create's placement after the stop names the stop, not a start or a swap.
 		cluster::Placement placed;
-		server.records().place_index("fresh", 1, 1, [&](cluster::Placement p) { placed = std::move(p); });
+		server.records().place_index("fresh", 1, 1, cluster::rpc::Clock::now() + cluster::request_budget, [&](cluster::Placement p) { placed = std::move(p); });
 		std::fprintf(stderr, "  a placement after the stop: %s\n", placed.reason.c_str());
 		CHECK(placed.outcome == cluster::Placement::Outcome::unknown);
 		CHECK_EQ(placed.reason, std::string("the cluster's node is stopping"));

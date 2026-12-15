@@ -55,6 +55,9 @@ namespace cluster {
 inline constexpr unsigned max_attempts = 2;
 // What a 503 asks the client to wait: the minimum election timeout, by which a new leader is known.
 inline constexpr std::chrono::seconds retry_after{1};
+// A request's one deadline at its receiving node, from its arrival: the root lookups, the placement and the forwards
+// share it, and past it the request answers (503 with Retry-After unless a forward was sent). Below a client's 10 s.
+inline constexpr std::chrono::seconds request_budget{8};
 // The leader hints a node keeps: D5's shard-map cache bound (RESOLVER_CACHE_SIZE's 10^4).
 inline constexpr std::size_t leader_hints_capacity = 10'000;
 
@@ -104,8 +107,9 @@ private:
 class WritePeers {
 public:
 	virtual ~WritePeers() = default;
-	virtual task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body) = 0;
-	virtual task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body) = 0;
+	// Each ends by `deadline`: a call not sent by then fails expired, one sent fails timed_out.
+	virtual task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline) = 0;
+	virtual task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body, rpc::Clock::time_point deadline) = 0;
 };
 
 // The writes this node serves: proposed on its group when it leads, a not_leader failure carrying
@@ -153,15 +157,16 @@ struct Routed {
 	bool unknown_outcome = false;        // the write may have applied: its retry is idempotent by version
 };
 
-// Routes `request` (its group and incarnation set) to the shard's leader.
+// Routes `request` (its group and incarnation set) to the shard's leader by `deadline`: each forward takes an equal
+// share of what remains for the attempts left, so a target that never connects leaves the next its turn.
 task::task<Routed> route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, WritePeers& peers,
-	const ShardReplicas& shard, rpc::Relayed request, std::string body);
+	const ShardReplicas& shard, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline);
 
 // Routes a write whose body streams (`body`) to the shard's leader in one forward, its body sent as it is read; none
 // when this node is the first target, which serves it in place. A redirect or a leader lost answers 503 with
 // Retry-After and learns the hint: the body already read cannot go again, and the client's retry goes straight.
 task::task<std::optional<Routed>> route_stream(const ShardMapView& map, LeaderHints& hints, WritePeers& peers,
-	const ShardReplicas& shard, rpc::Relayed request, BodyReader& body);
+	const ShardReplicas& shard, rpc::Relayed request, BodyReader& body, rpc::Clock::time_point deadline);
 
 // Serves forward_write on a node: the relayed write to `local`, its body buffered up to `body_bytes` (past it,
 // too_large) or streamed when its sender declares the length (`Relayed::streamed`, the call's own length), which the
@@ -170,18 +175,16 @@ task::task<std::optional<Routed>> route_stream(const ShardMapView& map, LeaderHi
 void serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shared_ptr<rpc::ServerCall> call,
 	std::uint64_t body_bytes = rpc::envelope_bytes);
 
-// WritePeers over the shard RPC; each forward's deadline is `attempt` from when it is sent.
+// WritePeers over the shard RPC.
 class RpcWritePeers final : public WritePeers {
 public:
-	explicit RpcWritePeers(rpc::Client& client, std::chrono::milliseconds attempt = std::chrono::milliseconds{30'000})
-		: client_(client), attempt_(attempt) { }
-	task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body) override;
-	// The deadline is the attempt plus a second per MiB of body: a slow client's upload is not cut at the attempt.
-	task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body) override;
+	explicit RpcWritePeers(rpc::Client& client) : client_(client) { }
+	task::task<Served> forward(NodeId node, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline) override;
+	// The deadline gains a second per MiB of body: a slow client's upload is not cut at the request's.
+	task::task<Served> forward_stream(NodeId node, rpc::Relayed request, BodyReader& body, rpc::Clock::time_point deadline) override;
 
 private:
 	rpc::Client& client_;
-	std::chrono::milliseconds attempt_;
 };
 
 }  // namespace cluster

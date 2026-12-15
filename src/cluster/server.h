@@ -166,16 +166,18 @@ class Server {
 	// From any thread once started (D8): `request` routed to the leader of `shard` (the record's), the
 	// caller resuming wherever the answer arrives; nullopt when it is served here (Node::route), or on a node with
 	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
-	// one's first token, which routes nothing.
-	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
+	// one's first token, which routes nothing. Answered by the request's `deadline` (request_budget from its arrival).
+	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body,
+		rpc::Clock::time_point deadline);
 	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
-	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
+	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
+		rpc::Clock::time_point deadline);
 	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
 	// present, absent, unknown (the root did not answer, or none can be read: starting, being replaced, an open node
 	// quiesced, a closed node unbound), or closed (this node's own root, readable until unbind: no read is made).
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); closed: a cluster of one
-	// resolves its indexes from its own metadata.
-	task::task<IndexShards> shards(std::string index);
+	// resolves its indexes from its own metadata. The root is asked until `deadline`.
+	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
 	// version, from the shard map's cache or the root (a closed cluster of one keeps its schemas in its shards'
 	// metadata).

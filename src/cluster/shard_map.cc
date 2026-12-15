@@ -706,13 +706,20 @@ ShardMap::index_paths(const std::string& prefix, std::size_t limit)
 task::task<IndexShards>
 ShardMap::shards(std::string_view index) const
 {
+	co_return co_await shards(index, rpc::Clock::now() + lookup_budget);
+}
+
+
+task::task<IndexShards>
+ShardMap::shards(std::string_view index, rpc::Clock::time_point deadline) const
+{
 	const auto of = [](const sp::namespace_record& r) {
 		return tombstoned(r.attributes) ? IndexShards{IndexShards::Outcome::absent}
 										: IndexShards{IndexShards::Outcome::present, replicas_of(r)};
 	};
 	const auto* self = this;
 	co_return co_await task::await_asio<void(IndexShards)>([&](auto done) {
-		asio::post(home_, [self, of, index = std::string(index), done = std::move(done)]() mutable {
+		asio::post(home_, [self, of, index = std::string(index), deadline, done = std::move(done)]() mutable {
 			if (!self->leads()) {
 				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
 					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
@@ -721,7 +728,7 @@ ShardMap::shards(std::string_view index) const
 				}
 			}
 			const auto generation = self->generation_;
-			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+			self->lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 						 [self, of, index, generation, done = std::move(done)](Answer a) mutable {
 							 const auto r = read_of(a);
 							 using Outcome = membership::RootRead::Outcome;
@@ -781,7 +788,7 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 			return;
 		}
 		// Step 1: the record, read first so an existing one answers itself whatever the settings.
-		lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+		lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 			   [this, index, shards, rf, nodes, local, deadline, done = std::move(done)](Answer a) mutable {
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
@@ -811,14 +818,14 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 					   };
 					   rf = static_cast<std::uint32_t>(nodes);
 				   }
-				   lookup({rpc::PlacementRequest::Op::create, index, shards, rf},
+				   lookup_until({rpc::PlacementRequest::Op::create, index, shards, rf}, deadline, std::chrono::milliseconds(100),
 						  [this, index, local, deadline, done = std::move(done)](Answer created) mutable {
 							  if (!decoded(created)) {
 								  done({Placement::Outcome::unknown, "the root did not record index " + index});
 								  return;
 							  }
 							  // Read back for the root index a founder reads at or past (R1).
-							  lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+							  lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 									 [this, index, local, deadline, done = std::move(done)](Answer a) mutable {
 										 const auto read = read_of(a);
 										 if (read.outcome != membership::RootRead::Outcome::present) {

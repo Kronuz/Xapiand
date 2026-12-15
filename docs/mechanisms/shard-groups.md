@@ -78,7 +78,7 @@ answer while the node is freed answers from the word alone. Each node has its ow
 | closed | `place_index`, resolved again on the home loop | a count, from `root()` to the placement's last continuation (its `done` lives in every one, its founds' answers and backoff timers too) | `open_port`, once the count is zero |
 
 `open_port` sets `closing` (a request reads unknown, so no placement starts), waits for the count to reach zero, at
-most `Server::placement_bound` (15 s, past a placement's 10 s deadline), writes the `open` marker, and swaps under
+most `Server::placement_bound` (15 s, past a placement's 8 s request deadline), writes the `open` marker, and swaps under
 the exclusive hold. Past the bound it puts the closed word back and refuses the token with 503, as a schema write that
 does not end refuses it in `SchemaMoves::hold`; both are the token create's one gate, before the marker. A placement
 counts itself, then reads the word again (Dekker with `open_port`'s store and read of the count), so either the token
@@ -109,8 +109,8 @@ preferred leader first), `indexes(prefix)` the paths, and `up` comes from member
 At the root leader `ShardMap` reads the records. Any other node asks the root leader membership knows by
 the `placement` method (record, paths, create); a node that does not lead answers `not_leader` naming the
 leader it knows, and the asker follows that once. An ask that gets no answer is asked again, after a backoff
-from 100 ms doubling to 1 s, while no leader is known or the ask failed, within a 6 s budget (`lookup_budget`, each
-ask at most 2 s): a read always, a write (create, drop, attributes) only when the root certainly did not take it
+from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the request's deadline (below), or
+within a 6 s budget (`lookup_budget`) for a read no request makes (each ask at most 2 s): a read always, a write (create, drop, attributes) only when the root certainly did not take it
 (not sent, not started, refused by a node that does not lead), never after a timeout. Only then does the read answer
 unknown: a leader killed or stalled mid-request is not "the root did not answer". Records heard this way are kept in an LRU of at most
 65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
@@ -176,7 +176,7 @@ runs `ShardMap::place` with the index's resolved settings: the root's record is 
 places one a node, as v0.4.0 did: the record holds the node count and the node logs a warning naming
 the asked and placed counts), and
 `found` is called at each voter of each shard, this node's through its own `found_replica`, shard by
-shard, the others' by RPC in parallel, each retried until a 10 s deadline. Every shard needs a quorum
+shard, the others' by RPC in parallel, each retried until the request's deadline. Every shard needs a quorum
 of `ok`, else 503 and the record stays: the next write calls the founders again, and each that founded
 answers `ok` at once. An index whose every voter answered is remembered on the home loop, so later
 writes make no root call. The open's found then takes shard N from the record's shard N-1 and refuses
@@ -205,6 +205,14 @@ else the record's first replica that is up. The receiving node is asked in proce
 `not_leader` with its own hint; the receiving node follows it once, never the client, and the serving
 node never forwards (`serve_forward_write`), so a write takes at most two forwards.
 
+A request has one deadline at its receiving node: `request_budget` (8 s, below a client's 10 s) from its arrival.
+The shard map's reads (`shards`), the placement (its root reads and founds) and the forwards share it; nothing on the
+path keeps a fixed budget of its own. Each forward takes an equal share of what remains for the attempts left (the
+first half, the second the rest), so a hinted node whose connection never comes up (the transport holds a call to
+it until its deadline) leaves the next replica its turn. Past the deadline the write answers 503 with Retry-After, or
+504 when a forward was sent: a client sees an answer, never its own timeout. A bulk's parts each take the budget
+from their own start.
+
 | Answer from the node asked | Hint | Then |
 |---|---|---|
 | served | learn the node | its answer |
@@ -228,7 +236,7 @@ cache bound) entries; a full table drops its lowest group, whose next write cost
 A body past the buffered bound (the HTTP view's streamed body, such as a stored blob over 16 MiB) is routed while it
 streams (`route_stream`), never held whole. The receiving node reads the client's body in chunks and pushes each into
 one `forward_write` call of the body's length, waiting while more than 1 MiB is queued on the call; its deadline is the
-attempt plus a second per MiB. The call declares the length in its envelope (`Relayed::streamed`, 0 for a buffered
+request's plus a second per MiB. The call declares the length in its envelope (`Relayed::streamed`, 0 for a buffered
 body), so the serving node streams only what its sender streams, refuses a declared length the call's own contradicts
 (`bad_request`), and its view bounds the body by the stored blob's limit. The serving node hands the chunks to the view as its `body_stream` (`StreamedBody`, then
 `HttpRelay::serve_stream`): its call stops taking bytes while 4 MiB wait unread, which holds the sender's credit, and

@@ -1708,7 +1708,7 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 		for (std::size_t n = 1; local.num_shards > 1 && n <= local.num_shards; ++n) {
 			ids.push_back(strings::format("{}/.__{}", index, n));
 		}
-		DatabaseHandler db_handler(co_await resolve_index_endpoints_impl(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -1743,9 +1743,13 @@ recorded_shards(cluster::IndexShards read, const std::string& index)
 
 
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, std::chrono::steady_clock::time_point deadline)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
+
+	if (deadline == std::chrono::steady_clock::time_point{}) {
+		deadline = std::chrono::steady_clock::now() + cluster::request_budget;
+	}
 
 	const auto index = std::string(unsharded_path(endpoint.path).first);
 	auto* records = database_pool ? database_pool->records() : nullptr;
@@ -1754,7 +1758,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	// a node that never saw the create resolves what every node does.
 	std::vector<cluster::ShardReplicas> recorded;
 	if (clustered && cluster_server) {
-		recorded = recorded_shards(co_await cluster_server->shards(index), index);
+		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 	}
 	if (writable && !recorded.empty()) {
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
@@ -1772,7 +1776,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
 		}
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
-			records->place_index(index, shards, rf, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
+			records->place_index(index, shards, rf, deadline, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
 		});
 		if (!placed.clamped.empty()) {
 			L_WARNING("{}", placed.clamped);
@@ -1786,7 +1790,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		}
 		if (recorded.empty() && cluster_server) {
 			// Another node's create may have recorded it first, with its own settings: the record answers.
-			recorded = recorded_shards(co_await cluster_server->shards(index), index);
+			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 			if (!recorded.empty()) {
 				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
 			}

@@ -184,13 +184,17 @@ class Node {
 	NodeId id() const noexcept { return options_.node; }
 	// Once started, from any thread (D8): routes `request` to the leader of `shard` (the record's, as the request
 	// resolved it), the caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it
-	// as last heard (or is its lone voter), holds a replica of it for a `read`, or nothing is served yet.
-	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
+	// as last heard (or is its lone voter), holds a replica of it for a `read`, or nothing is served yet. Answered by
+	// the request's `deadline`.
+	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body,
+		rpc::Clock::time_point deadline);
 	// The same for a write whose body streams (route_stream): read as it is sent, on the caller's scheduler.
-	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
+	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
+		rpc::Clock::time_point deadline);
 	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
-	// leader), the caller resuming on its own scheduler: present, absent, or unknown when the root did not answer.
-	task::task<IndexShards> shards(std::string index);
+	// leader, asked until `deadline`), the caller resuming on its own scheduler: present, absent, or unknown when the
+	// root did not answer.
+	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);
 	// Once started, from any thread: a buffered ask of `node` (D10's parts), the caller resuming where it arrives.
 	task::task<Asked> ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
