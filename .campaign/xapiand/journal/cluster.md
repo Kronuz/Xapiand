@@ -1,9 +1,80 @@
 # cluster: journal
 
-State: ready for review: round 84 at Xapiand:9e854c3b4 (code Xapiand:1e5cdb702: N13 the root read's four states, N15 quiesce before the drain and unbind after Stop 3, N14 comment); chain queued (Doing 84).
+State: ready for review: round 85 at Xapiand:7962d4e2e (code Xapiand:cd5fa8989: N18 closed is the identity, N17 open from it, N16 shards answer their state, N19 unbind lockless, R8 the test follows the root leader; master merged, docs/site only); chain queued (Doing 85).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (85, contributor 85: fifth re-check, N18 N16 N19 R8 blockers, N17).
+- Lead's ruling: "closed" is an identity, never a liveness. `Server::Impl::closed` (atomic) is set at construction
+  (node 1 with no `open` marker) and cleared only by the first token's `open_port`, under the swap's hold. It is read
+  lock-free: a closed cluster of one answers closed before, during and after its stop. `Server::closed()` exposes it.
+  `serving()` answers the open node (try-lock, running, not the closed node) or null; `running_node` is deleted.
+- N18: `record`/`read`/`shards`/`tombstones` answer closed from the identity first; a quiesced closed node stays its own
+  root, so a write admitted before the stop reads its schema from the shards' metadata again. Test: test_node's
+  `test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time` (failed 3/3 at Xapiand:b159c2c03 in
+  261214-180900-aa898c: the fails-without); value checks after a closed node's stop in test_index_delete_node's
+  `test_the_leaves_end_at_the_server_stop` (closed(), !open, record/read/shards closed, tombstones empty).
+- N17: `cluster::open` is `!server.closed()` (was `port() != 0`, 0 once quiesced). Test: the N13 case
+  `test_a_delete_after_the_cluster_stop_touches_nothing` now also checks `!closed()`, `cluster::open` and GET /late/1,
+  /late/:count, /late/:search each 503 after the open node's stop (200 local before: the reviewer's probe_quiesced).
+- N16: `ShardMapView::shards` answers `IndexShards{outcome, shards}`: present, absent (no record or a tombstone),
+  unknown, closed. `ShardMap::shards` tells absent from unknown (read_of, the cache as before); Node/Server pass it on.
+  Callers: the resolve (`recorded_shards`, manager.cc) answers unknown with 503 ("The root did not answer the shards
+  of index X"), never local settings; `slots_of` makes an unknown (or closed) index one failed slot naming it ("the
+  root did not answer the index's shards"), so `_shards.failed` names it and the statistics round fails it.
+  Tests: `cluster_search_unanswered` (StaticShardMap::set_unknown: b unknown beside a: total a+1, successful a, failed
+  names b, count equals a's alone; b alone: 1 total, 0 successful; statistics fails it); `cluster_shard_map_read`
+  (ShardMap with no root and no leader: shards unknown; dropped: absent); the N17 HTTP case (the resolve's 503).
+  Mutant `mutant/xapiand/cluster-r85-unknown-as-absent` (local only). docs/mechanisms/index-delete.md's "shards only
+  routes" is corrected: the states table has a `shards` column.
+- N19: `Server::unbind` takes no lock: it quiesces first (idempotent), and the swap's exclusive hold is quiesce's
+  alone (after it the control socket is joined, so no token create replaces `cluster`). The allowlist is unchanged:
+  `unique_lock hold((i.)?swap)` has 2 hits (open_port, quiesce). `async_check.sh --strict --owed` passes locally.
+- Sweep (the same class: a control-socket route inferred "closed" from `!running`): `Impl::route` now answers 503
+  "the cluster's node does not run" for an open cluster with no running node, and reads `closed` for the token
+  create's grow, the token list and revoke, leave and remove. Before, after a failed `open_port` (marker written, no
+  node) a token create took the grow path over a null node.
+- R8 (departure_voters, 261214-155936-91e9da): root cause, the test pins the root leader it found at the start.
+  Under load (ctest -j2 beside cluster_process_three, elections at 250-500 ms) a root election moves the leadership;
+  the old leader then answers "the root did not commit it" for every record and leave, and "no node N" for the adds
+  that never committed: the signature of every round from 2 on. The root does not stop committing; the test stops
+  asking its leader. Fix (test only): the test follows the leader; a commit refused at it finds the leader again,
+  which must commit a fresh fake (a root that commits nothing in 20 s fails), then reads the fakes still active there
+  and leaves the extra ones; that round does not count; at most 5 moves. Probe under load: see Evidence below.
+  Local, 8 concurrent copies at once (quiet light, build at Xapiand:cd5fa8989): 8 of 8 pass, 4 moves in 2 copies:
+  "round 18: a leave refused at node 1; the root's leader is node 3, which commits" (the old test's exact failure:
+  pinned at node 1 it never commits again); "round 15: ... node 1, again (a later term), which commits". The job
+  probe reruns it x3 batches at the head.
+- Caller table (every reader of the root's state, every running/serving check), on present / absent / unknown /
+  closed; "liveness" marks a value no state is derived from:
+  | Caller | present | absent | unknown | closed |
+  |---|---|---|---|---|
+  | `Impl::closed` (identity) | - | - | - | set at construction, cleared by `open_port` only |
+  | `Impl::serving` | open node | open node | null (no open node: try-lock lost, not running) | null |
+  | `Server::record` / `read` | the record | absent | unknown | closed |
+  | `Server::shards` | shards | absent (a tombstone too) | unknown | closed |
+  | `Server::tombstones` | list | list | nullopt | empty |
+  | `Server::replace_attributes` | applied/conflict | conflict/unknown | unknown | unknown (no schema there) |
+  | `Server::ask` / `up` | via node | via node | not_connected / true | not_connected / true |
+  | `Server::route`/`route_stream` | routed | routed | served here: only requests resolved before the stop reach it (after it, the resolve's 503); a non-leader's group refuses | served here |
+  | `Records::at_node` (record_index, read_index, drop_index, index_paths) | reads through whichever node runs, closed or open | | no node: unknown/nullopt/false (a stopped closed node's root group is closed: a real no-answer) | the local root |
+  | `Records::place_index` | places | places | unknown (503) | places at the local root |
+  | control `route` (tokens, leave, remove) | at the leader | | open with no node: 503 (was: taken as closed) | grow / empty list / no token / 409 / 404 |
+  | `port`, `root_asks`, `cache_drops` | liveness (metrics, tests) | | 0 | 0 |
+  | `cluster::open` -> `fan_out_server` | identity: fans out | | fans out: the resolve 503s first | no fan-out |
+  | `make_node` on_members, `start_node` | `Node::closed()`: the node's option, identity | | | |
+  | `index_delete::run` | tombstone | 404 | 503 before any step | own delete by path (also after the stop) |
+  | `leave` / `gone` / `reconcile` | as Doing 84 | | 503 / false / retries until the stop | false / false / none |
+  | `pass_gates` | tombstone check | none | a write 503, a read goes on | none |
+  | `ClusterSchemas::read` / `replace` | schema / replace | unknown | unknown | metadata (also after the stop: N18) / unknown |
+  | `move_schemas` (stamped) | moves | throws | throws | - (the closed node reads its own root) |
+  | `resolve_index_endpoints_impl` (both reads) | the record's shards | local settings (a create places) | 503 | local settings |
+  | `slots_of` (ServerMap) | slots | none | one failed slot naming the index | one failed slot (no fan-out runs there) |
+  | `get_term_statistics` | sums | | a failed slot: 503 | local |
+  | pool open / found / registration (`read_index`, `record_index`) | founds | refuses / `record` | 503 / FoundAnswer::unknown / retried | the local root |
+  | wide_search, schemas_lru load/save, index_resolver_lru, handler batch creates, search_views | through the resolve | | 503 | local |
+  | `join()` | quiesce, then unbind after Stop 3 | | | |
 
 2026-12-14 (84, contributor 84: fourth re-check, N13 blocker, N15, N14).
 - N13 (lead's ruling: fix the model). `Server::read` answered nullopt for three states (closed cluster of one, no
@@ -31,7 +102,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
      unknown), as `!answer` did.
   7. `move_schemas` via `stamped`: anything but present throws, as before.
   Unchanged, one meaning each: `tombstones` (closed: none; nullopt: unknown, reconcile retries). `shards` answers
-  empty for absent, unknown and closed alike: it only routes; the pool's open of a shard reads
+  empty for absent, unknown and closed alike: it only routes [WRONG, N16: the resolve and the fan-out took its
+  unknown for absent; corrected in Doing 85]; the pool's open of a shard reads
   `IndexRecords::read_index`, whose unknown refuses (503). `route`/`route_stream` nullopt = served here (also with
   no node): not a root read; a write served at a non-leader is refused by its group.
 - Test `test_a_delete_after_the_cluster_stop_touches_nothing` (test_index_delete_node, the reviewer's probe as a
@@ -4106,6 +4178,18 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 85 (contributor 85):
+  - N18's fails-without is the reviewed head itself (261214-180900-aa898c, 3 of 3 failed at Xapiand:b159c2c03), as
+    the lead ruled: no new mutant.
+  - The N13 DELETE after the stop now answers 503 at the resolve ("did not answer the shards"), before `run`; `run`'s
+    own unknown check stays as the guard for a request that resolved first. The N13 test still checks 503, files kept,
+    no intent, and the restart's reads.
+  - The control route's "open, no running node" 503 has no test: the state arises only after a failed `open_port`
+    (marker written, no node), which no test can induce without a fault hook.
+  - An unknown index in a fan-out is a failed slot (named in `_shards.failed`), not a whole 503: A3 names a lost shard
+    in `_shards.failed`; a search with every index unknown already 503s at the resolve.
+  - master merged (docs/design/compatibility.md, site/, campaign files only).
 
 - Round 78 (contributor 78):
   - The tombstone lives in the record's attributes (Xapiand's bytes), not strata's leave rows: the leave rows need
