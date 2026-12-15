@@ -1,9 +1,51 @@
 # cluster: journal
 
-State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs 261215-000855-fc9005, 261215-000857-0a457c, 261215-000900-984a53 queued; CI 49494569081 (Doing 89).
+State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); route cases passed locally, mutants m1 and m2 failed locally (Doing 90).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (90, contributor 90: routing's failover write timed out, job 261214-234904-a96acb; the R8 probe).
+- Finding, from the log (only the last 40 node-log lines were kept): node4's two writes after node1's SIGTERM each
+  took 30.0 s at the server ("Request took too long! ~30016.0ms", "~30050.1ms", begun 01:37:05 and 01:37:15), and
+  doc2 is applied (node2-4 read it back). 30 s is RpcWritePeers' fixed attempt deadline, not starvation: node4's hint
+  was node1 (node4 never logs node1 down), the transport holds a call to a node with no connection pending until its
+  deadline (consensus host_transport.h `place` -> `pending`, `expire_rpc` -> timed_out, rpc.cc maps it `expired`),
+  so the forward waited the whole 30 s, then never_ran sent it to node2, which applied it: a 204 to a client gone at
+  10 s. node5's later read took 60.0 s the same way. Round 87's 6 s lookup was not on this path (the record cached).
+- The waits on a write at a non-replica node, before this round, none sharing a deadline: pass_gates' record read
+  (ShardMap::stamped, cache or lookup_budget 6 s); resolve's shards read (cache or 6 s); the placement on a create
+  path (its root reads 6 s each, founds until a 10 s deadline); route_write's forwards, at most 2, each 30 s (stream:
+  30 s + 1 s/MiB); the serving node's own resolve and propose (unbounded there, cut by the caller's forward deadline).
+  Sum: well past the client's 10 s; one forward alone is 30 s.
+- Fix (one request deadline, `cluster::request_budget` 8 s from the request's arrival, `Request::begins`):
+  route_write/route_stream, WritePeers::forward/forward_stream take it (RpcWritePeers keeps no attempt); each forward
+  takes an equal share of what remains for the attempts left, so a hinted node that never connects leaves the next
+  replica its turn; past it the write answers 503 Retry-After (a forward not sent) or 504 unknown outcome (one sent,
+  the A2 contract). Server/Node::shards, ShardMap::shards(index, deadline) and place_index(..., deadline) (its three
+  root reads and founds) share it through XapiandManager::resolve_index_endpoints; fan_view uses the request's, a
+  bulk's parts each their own. Docs: shard-groups.md (the deadline paragraph, the lookup and found deadlines).
+- Not threaded, named: pass_gates' record read and ClusterSchemas' read (Server::record -> stamped) keep
+  lookup_budget (a cached record answers at once; the root's own election is their wait); the receiving node's own
+  in-process serve (a replica that leads) has no deadline; the transport extends a late pending deadline by its
+  lateness (late_rule), so a stalled loop stretches any bound.
+- Tests (tests/cluster/test_route.cc): `deadline` (budget 1 s: a hinted node with no connection, then node 2 serves
+  within 1.5 s; replicas {4} only: 503 Retry-After within 1.5 s; a leader whose serve stalls: 504 unknown, one
+  forward, within 1.5 s) and `lookup_deadline` (a ShardMap with a client and no root leader: shards(a, now+500 ms)
+  unknown within 1.5 s). Local (quiet light, build at 6c9c47510): every cluster_route_ case and
+  cluster_process_routing pass (35.5 s); "no replica connects, 503 after 0 ms" (node 4 is not routed: refused at
+  once), "the leader stalls, 504 after 500 ms", "lookup_deadline: unknown after ~500 ms". Mutants (script .scratch/xapiand/cluster-r90/mutate.py in the home): m1 the forward ignores
+  the deadline (30 s), m2 the root lookup ignores it (lookup_budget). Branches (local, never pushed):
+  mutant/xapiand/cluster-r90-m1 Xapiand:31a4fd3ae, -m2 Xapiand:5d3d98946. Locally: m1 "the leader stalls, 504 after
+  30001 ms", FAIL test_route.cc:539; m2 "lookup_deadline: unknown after 5504 ms", FAIL test_route.cc:555.
+- R8 probe (jobs 261214-211545-a4ee84, -234902-ac47aa): a stress probe (no --for; "r85 R8 probe ... leadership moves
+  under load"), no criterion's evidence. Its failures are load: every failing copy stopped at the probe's cap of 5
+  leadership moves (6, 7, 6, 6 moves; "a record/leave refused at node N; the root's leader is node M (a later term),
+  which commits"), so rounds_ok stopped at 13-15. One row is not explained by load: a4ee84 batch 1 copy 5's
+  test_cluster_node.cc:694 `passed == 2` failed with no unexpected answer printed (695 held, so every answer was a
+  pass or the named refusal: passed 1 or 3). The CHECK prints no values; a leave that committed after a "did not
+  commit" answer and is asked again (drained, counted passed) would read 3 without breaking the bound. Not the
+  routing mechanism: not fixed here; recommend the lead's probe prints `passed` before ruling.
 
 2026-12-15 (89, contributor 89: N29 only, the ninth re-check's one blocker; N30-N37 go to a follow-up).
 - Case `test_a_placement_resolved_across_the_first_token_answers_unknown` (tests/test_index_delete_node.cc, no
