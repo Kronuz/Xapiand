@@ -16547,7 +16547,13 @@
         "tests/test_lua/script_names.cc",
         "src/index_resolver_lru.cc",
         "tests/test_stopword_search.cc",
-        "tests/test_loop_yield.cc"
+        "tests/test_loop_yield.cc",
+        "src/database/lock.h",
+        "src/database/schema/index.cc",
+        "tests/test_reactor_requests.cc",
+        "tests/pool_support.h",
+        "tests/test_blocking_guard.cc",
+        "tests/test_endpoint_uuid.cc"
       ],
       "history": [
         {
@@ -17024,7 +17030,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T07:55:25",
+      "updated": "2026-12-15T09:47:06",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
