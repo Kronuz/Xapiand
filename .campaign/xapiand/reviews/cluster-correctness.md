@@ -363,3 +363,348 @@ Date: 2026-12-14
 **Evidence relied on.** Round 84's chain at Xapiand:e8678b0a7 (code equal to the head), all 261214-: build 155936-130928, index_delete_node + restore_stream + mlt 155936-08ccb8, TSan route 155937-e2bb2d, parity 155937-31b59a, crash loop 155937-9374fd, fan-out 155938-7b8474, multishard 155938-8f1108, schema record 155938-8723b9, test_pool 155939-7292cd, root_close_in_flight ×3 155939-ba2cd4, the gates `cluster` 155940-533e5e and `no-walk` 155940-16eb5a: all pass. The routing job 155936-91e9da fails (R8), so `async_check` did not run there. CI 49424858519: ThreadSanitizer, AddressSanitizer and E2E pass. Build + unit fails (N19). Unit tests under TSan fails (N18). Unit tests under ASan fails: the link ran out of disk space (infra, as in round 83).
 
 **Not run.** N16 on several nodes with the root leaderless. N17 on several nodes. A shard install flight at the stop (N15). Linux and the sanitizers are CI's. Probes: `run_r5_head.sh` (`probe_stopped_delete.py`, `probe_quiesced.py`), `run_stopped_delete.sh`, `run_departure_voters.sh` and `run_late_write.sh` under `.scratch/xapiand/review-cluster-correctness/`. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+## Sixth re-check (Commit: Xapiand:030fa919d)
+
+Commit: Xapiand:030fa919de35
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N18 | no | defect | **Closed for the schema read.** `Impl::closed` is set at construction (server.cc `Server::Server`, node 1 with no `open` marker) and cleared only in `open_port` under the swap's hold. `record`, `read`, `shards` and `tombstones` answer closed from it first. test_node's late write passes 3 of 3 at the head in my job 261214-191823-7f1c14; it failed 3 of 3 at Xapiand:b159c2c03 in 261214-180900-aa898c. Question 2: nothing clears closed early or late. A failed grow never reaches `open_port`. An `open_port` that throws after the marker leaves closed false and no node running. `route` then answers 503, and the restart comes up open from the marker. A restart with the marker, or a node 1 that was once open, starts with closed false. A joined node is never node 1. A reader that saw closed just before the token reaches the root through `at_node`'s blocking hold, which waits for the new node. That node is open with one member, so a by-path erase there is still this node's own. |
+| N20 | yes | defect | **A closed cluster of one answers "own root" after its quiesce, but its root group is closed. A drain's DELETE drops the files, answers 503 "it is not deleted", and the index is gone at the next start.** This is N13's shape on the default deployment, and this round opened it. `run` reads `closed` and takes the own delete by path (index_delete.cc:667). The resolve, `drop_here` and the `index.` intent all run. Then `finish_holding` calls `pool.drop_record` (:399), whose `records->drop_index` goes through `Records::at_node` (server.cc:584). That answers by `cluster->running()`, which `Node::quiesce` cleared after `root_->close()` (node.cc:483), so it returns false. At Xapiand:b159c2c03 the same DELETE read unknown and answered 503 with nothing touched. Probe `probe_closed_quiesced.py` in 261214-191823-7f1c14, on a closed cluster of one: write 3 docs to `late`, `quiesce()`, then DELETE /late/. It answers 503 "The root did not delete the record of index 'late': it is not deleted", but `late`'s files are gone and 1 intent is left (FAIL :919, :920). After the restart, GET /late/1 answers 404 "No such database" and `:count` answers `{"total":0}`. Reachability: test_node's late write shows a request admitted before the stop runs after the quiesce. The manager.cc comment at the quiesce still says "a drain's create or delete reads the root as unknown (503), never as its own", and index-delete.md's states table says "the node's own delete by path" when closed. The two disagree, and the code follows neither. The same split shows elsewhere, without damage: GET, `:count` and `:search` answer 200, but a pattern answers 503 "did not answer the index names", and a write to an existing index or a create answers 503 "the cluster's node is starting or being replaced" (`place_index`, server.cc:607). A closed cluster of one is never being replaced. Fix: see Q1 below. Test: this probe as a test_index_delete_node case. After the quiesce, the DELETE either answers 204 with no files or intent left, or answers 503 with the files kept and no intent. It fails at this head. |
+| N16 | no | defect | **Closed.** `ShardMap::shards` tells absent (no record, a cached or read tombstone) from unknown (shard_map.cc:629-666). Its two other callers answer as follows. The resolve (`recorded_shards`, manager.cc) throws 503 on unknown in both reads. The resolve runs per index before any fan-out, so an HTTP search over one index that is unknown and one that is present answers 503 whole. `slots_of` is the second line: an index whose read turns unknown after its resolve becomes one failed slot naming it (search.cc:230-243), so the search never answers 200 with an empty `_shards.failed`. A3's "a dropped partial fails it" is met both ways. `cluster_search_unanswered` checks values: total a+1, successful a, the failed entry names b with its reason, the estimate equals a's alone, b alone answers 1/0/1, and the statistics round fails it. `cluster_shard_map_read` checks unknown against absent. probe_quiesced (below) shows the resolve's 503 over HTTP. The fails-without job unknown-as-absent 261214-191417-860d75 was still running when I wrote this; the lead reads it. |
+| N17 | no | gap | **Closed.** `cluster::open` is `!server.closed()` (search_host.cc:716). My `probe_quiesced.py` at the head, in 261214-191823-7f1c14: after the quiesce of an open cluster of one, GET /late/1, `:count` and `:search` answer 503 "The root did not answer the shards of index 'late'". The DELETE, the write and the create answer 503. The files stay, `fresh` has none, and no intent is left. In the fifth re-check the reads answered 200, served as a closed cluster's. |
+| N13 | no | defect | **Still closed.** `probe_stopped_delete.py` passes at the head in 261214-191823-7f1c14. The DELETE after the stop answers 503, now "The root did not answer the shards of index 'late'" (from the resolve). The files stay, no intent is left, and after the restart GET answers 200 and `:count` `{"total":3}`. |
+| N19 | no | defect | **Closed in code.** `Server::unbind` takes no lock: it quiesces first, and the swap's exclusive hold is quiesce's. After the quiesce, `Node::unbind` resets `shard_map_` and `root_` without the hold. Every reader that could touch them checks `running()` or `running` first, and both were cleared under the exclusive hold, so they read false. `async_check` runs in the routing job 261214-191342-990d94, which was still queued; the lead reads it, and CI's "Build + unit + smoke" row was still in progress. |
+| R8 | no | gap | **Root-caused, and the behavior is right.** The old test captured `root` at the first leader and called `Root::record` and `Root::leave` on it directly. A deposed leader cannot commit, so every later call there refused ("did not commit"), and the adds that never committed then answered "no node N". That is the failing run's signature. The product never pins a root replica. A leave or remove goes through `Departures::relay`, which follows a `not_leader` answer with its hint once (departure.cc:147-166). A commit lost to a leadership move answers "unavailable: the root did not commit it", and the control socket maps "unavailable" to 503, a retryable answer (`departure_refused`, server.cc). The token routes' `at_leader` answers 503 "node N leads the root group: run this on it". Root reads, places and replaces at a deposed leader answer unknown, which is 503. None of these answers is terminal. The new test follows the leader and checks the new one commits. The load probe 261214-191413-e6bf9a was still queued; the lead reads it. |
+| N21 | no | nit | `PUT /keep/9` to an existing index on a closed node after the quiesce answers "the cluster's node is starting or being replaced". The text is wrong for a closed node. It goes once N20's single accessor is in. |
+| N15 | no | gap | Stands: no test of a shard install flight at the stop (the journal's Next 3). |
+| N10 | no | nit | Stands. |
+| N11 | no | gap | Stands. |
+| N12 | no | nit | Stands. |
+
+**Q1: is the root state in one place? No.** "Closed" now has one source, `Impl::closed`. But whether a root can be read is still decided in four places, from three different values:
+
+1. `serving()` (server.cc:640): closed, a try-lock, `cluster->running()`, and `!cluster->closed()`. That last check repeats `Impl::closed` through `NodeOptions::closed`.
+2. `Records::at_node` (:584), behind `record_index`, `read_index`, `drop_index` and `index_paths`: a blocking shared hold and `cluster->running()`, and no closed check.
+3. `Records::place_index` (:607): a try-lock and `cluster->running()`.
+4. `route`, `at_leader`, `mint`, `leave`, `remove`, `port`, `root_asks` and `cache_drops`: the atomic `running`.
+
+Doing 85's table lists `at_node` with "a stopped closed node's root group is closed: a real no-answer", yet lists `index_delete::run` closed as "own delete by path (also after the stop)". Those two rows contradict each other, and N20 is that contradiction run. `ClusterSchemas::mode_` (closed, holding, grown) is a phase of the grow, not a fifth copy: it is read only after `record` answers closed. No caller is missing from the table. The table is wrong in that one pairing.
+
+Recommendation: one accessor, `Impl::root()`, answering {open node, own root (the closed node), unknown} under one hold. `serving()`, `Records::at_node`, `place_index` and the four `Server` reads all go through it. It replaces `running_node`'s successor checks, `at_node`'s `running()`, `place_index`'s try-lock test and `serving()`'s `!cluster->closed()`. The atomic `running` stays only for the liveness readers (`port`, metrics, the control routes' node pointer). For the closed node, decide once what "own root after the quiesce" means:
+
+- (a) Keep the closed node's root group open until `unbind`. A closed node has no membership or transport for the root, so its drain's delete, create, write and pattern complete, as the identity says. This is my recommendation, and the manager.cc comment changes with it.
+- (b) The accessor answers unknown for a closed node once quiesced. Its reads then also answer 503, which reopens N18 for the schema read.
+
+**Evidence relied on.** Only my own job 261214-191823-7f1c14 at 030fa919d, which failed only on probe_closed_quiesced; the other three parts passed. Round 85's chain (261214-191341 to -191353), the late-write job -191411-354721, the fails-without jobs -191417-860d75 and -191424-7f4542, and the load probe -191413-e6bf9a were all queued or running when I wrote this, except no-walk -191353-88d4d9 (passed). CI 49453413417 had passed ASan+UBSan, TSan and E2E; the Build + unit + smoke, TSan unit and ASan unit rows were in progress. I relied on none of the unfinished ones.
+
+**Not run.** N20 through a real SIGTERM drain (the probe calls `quiesce()` as `join()` does). N16 on several nodes with the root leaderless (the static-map test and the resolve's 503 stand for it). The R8 load probe is the lead's to read. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. Probes: `run_r6_head.sh` (`probe_stopped_delete.py`, `probe_quiesced.py`, the new `probe_closed_quiesced.py` and test_node's late write x3) under `.scratch/xapiand/review-cluster-correctness/`.
+
+## Seventh re-check (Commit: Xapiand:4705e7458)
+
+Commit: Xapiand:4705e74588ca (code), probed at the quest head Xapiand:5dc86cb33cad (adds the test-only Xapiand:64b670715 and journal commits)
+Verdict: APPROVE
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N20 | no | defect | **Closed.** `Impl::root()` (server.cc:595-611) answers open, own or unknown under one hold of the swap. `readable` is set in `start_node` and cleared only under the swap's exclusive hold: by `unreadable` (`Server::quiesce` for an open node, `Server::unbind` for the closed node) and by `open_port`. `Node::quiesce` closes the root only for an open node, and `Node::unbind` closes the closed node's root first (node.cc:482-483, :498-499). Both rules come from the same value, `make_node(closed)`, and `open_port` clears both. My job 261214-211935-24e297 at the head ran `probe_closed_quiesced`: after the quiesce, GET, `:count`, `:search` and the pattern `/k*/:count` answer 200. PUT /keep/9 answers 204, the create PUT /fresh/1 answers 204 with files, and DELETE /late/ answers 204 with no files and no intent. After the restart, GET /late/1 answers 404, /keep/9 and /fresh/1 answer 200, and no intent is left. In the sixth re-check, the same probe failed at Xapiand:030fa919d. |
+| N21 | no | nit | **Closed.** `place_index` names the stop ("the cluster's node is stopping") once `stopped` is requested (server.cc:654). The N13 case checks that text after the open node's stop. A closed node's PUT /keep/9 after the quiesce answers 204 (211935-24e297). |
+| N22 | no | gap | `serving()` answers null for both own and unknown. `Server::route` and `route_stream` then answer nullopt, which `routed_elsewhere` and `relay_shard` take as "served here" (search_views.cc:1039-1045, :1088-1096). Take an open node quiesced after a request resolved its shards: the request then runs locally. This is routing, not a root read. The local path decides again at the shard group's leader check (a replica that does not lead refuses NotLeader, which is 503: shard.cc:198, shard_group.cc:801, :1030). A node holding no replica decides again at the pool's open, through `root()` (pool.cc:1062-1073: 503). So no root state is inferred from the null. The shape is not new: `serving()` returned null for both at Xapiand:030fa919d. Not run, because it needs a multi-node race at the stop. Option: `serving()` returns the `Root`, and `route` answers 503 on unknown. That is the owner's call. |
+| N23 | no | nit | The converge decision lists `cluster::open` and the control socket's routes among `root()`'s readers. The code keeps them on the identity (`closed`) and on `running`, the routes' node pointer. Verdict: neither decides whether the root can be read. `cluster::open` is the cluster-of-one identity (the lead's round-85 ruling). Its open branch reaches the root through `shards()`, which goes through `root()`. The routes' `!closed && running == nullptr` gate (server.cc:351) runs only on the socket's thread. `start_node` sets `readable` and `running` together, and `Server::quiesce` joins that thread before `unreadable` clears either value. So in every state where a route runs, the gate agrees with `root()`. The decision's wording should say so. |
+| N18 | no | defect | Still closed. test_node's late write passes 3 of 3 in 211935-24e297. |
+| N13 | no | defect | Still closed. `probe_stopped_delete` passes in 211935-24e297: the DELETE after the stop answers 503, the files stay, no intent is left, and after the restart GET answers 200 and `:count` `{"total":3}`. |
+| N17 | no | gap | Still closed. `probe_quiesced` passes in 211935-24e297: after the open node's quiesce, the reads, the DELETE, the write and the create each answer 503 and touch nothing. |
+| N19 | no | defect | Closed. In the routing and async_check job 261214-211538-68d4ce at Xapiand:a6a28c525, `async_check --strict --owed` passed (done, exit 0). `root()`'s holds are allowlisted. The swap's `unique_lock` stays at 2 sites (server.cc:575 `open_port`, :615 `unreadable`, which `Server::quiesce` and `unbind` call). |
+| N16 | no | defect | Stands closed: the range leaves it untouched. |
+| R8 | no | gap | Stands. The load probe 261214-211545-a4ee84 was queued when I wrote this; the lead reads it. |
+| N15 | no | gap | Stands. |
+| N10 | no | nit | Stands. |
+| N11 | no | gap | Stands. |
+| N12 | no | nit | Stands. |
+
+**1. Closure: every site in src/ that could decide root state, and my verdict on each.**
+
+- `running` (server.cc). The route gate at :351, `at_leader`, `mint`, the token list and revoke, `leave`, `remove`, `root_asks`, `port` and `cache_drops` all read it. These are liveness reads or the control routes' node pointer (N23). No root read uses it. `Node::running()` is deleted, and nothing in src/ calls `->running()` or `.running()` on a node. The remaining `running()` hits are task counters (manager.cc:1400-1404, :1528, :1825).
+- `serving()`. Its callers are `ask` (null means a `not_connected` failure), `up` (null means up; `nudge`'s ask then fails), `replace_attributes` (null means unknown), and `route` and `route_stream` (N22). None reads the root's state from the null. `serving()` itself is `root()` open.
+- `port()`. Only `Server::port` uses it; no caller in src/ tests it for state. `cluster::open` is now `!closed()` (search_host.cc:716), the identity.
+- `closed` outside `root()`. The control routes and `leave`/`remove` (identity), `unreadable` (the rule for when the root clears) and `Server::closed()` read it. So do `fan_out_server` (handler.cc:1687, through `cluster::open`) and `start_node`'s log. None decides whether the root can be read. `Outcome::closed` is consumed in index_delete.cc:667 and manager.cc:145 (`ClusterSchemas::read`), and both get it from `record`/`read`, which go through `root()`. The `holding` mode of `ClusterSchemas` is the grow's phase, as before.
+- An empty answer taken as absent or as the own root. `IndexRecords` consumers: pool.cc:1062-1073 (nullopt or unknown means 503 "did not record"), :1280 (unknown), :1935-1949 (nullopt means "not all registered"), :1754 (false means 503 "not deleted") and search_views.cc:3051 (nullopt means 503 for the pattern). `tombstones` (index_delete.cc:765) retries on nullopt. Every one reads empty as unanswered, never as absent or own. The only null that also means own is `serving()`'s, and that one is N22.
+
+No site decides root state outside `root()`, so the split clause does not trigger.
+
+**2. Is the mechanism sound? Yes.**
+
+- **Who blocks.** Only `at_node` blocks, through `root(&hold)`, and it keeps the hold across `f`. Its callers are pool chores, never a loop (server.h: "from any thread that is no loop"). `f` is `ShardMap::blocking`, bounded by `wait` (shard_map.cc:570). Every request-path reader try-locks: `serving`, `place_index` and the four reads. The loops that `f` waits on never take the swap blocking.
+- **Who takes the swap exclusive.** `open_port` does, on the socket's thread, which `Server::quiesce` joins before `unreadable`. So does `unreadable`, on the stop's thread. No path holds the swap shared and then waits on the stop's thread. There is no inversion, and the stop waits at most one `wait` per chore in flight.
+- **After unbind.** `readable` is cleared under the exclusive hold before `Node::unbind` closes the root and resets its parts, so every later `root()` answers unknown. That includes `test_the_leaves_end_at_the_server_stop`'s checks after unbind: unknown, nullopt and unanswered. The own branch of the four reads never touches the node. `place_index` uses the node after its try-lock is released, when it posts to `io(0)`, which is the shape it had before. In `join()`, `unbind` runs after the HTTP drain and Stop 3 (manager.cc:1573). An abandoned drain exits with `_Exit` before it (:1578-1585), so no placement is in flight at unbind.
+- **The stop.** A closed node's root stays open through the drain. A chore reading it when unbind starts holds the stop for at most one bounded local read.
+
+**3. Proof.**
+
+- `test_a_closed_cluster_drain_completes_at_its_own_root` checks values, not only statuses. It checks each status, the files against each answer, the intents, and after the restart the record (absent or present), GET, `:count` and the other indexes. It requires all three mutations to complete, which option (a) promises.
+- The bypass-root mutant (Xapiand:6c99d0690, `at_node` decides from `stopped`) fails it for the right reason in 261214-205139-ad1c79. That is the N20 signature: the pattern answers 503, then "DELETE /late/ after the quiesce: 503 ... it is not deleted", with `has_files("late") == !ok(deleted)` failing (files gone), an intent left, and after the restart GET 404 and `:count` total 0.
+- The contributor's job for the test at Xapiand:030fa919d (261214-205147-509cdb) never ran. The tool cancelled it with "the code its mutation reverts, or its test, changed by a6a28c525d80 (tests/cluster/CMakeLists.txt, tests/cluster/test_cluster_process.py)". Those are files the mutant does not touch, so the cancel was a false positive, and campaign-v3 should hear about it. I resubmitted it as 261214-212249-1c6e62 (mutant Xapiand:0d726d1f3, `run_r7_n20_at_030.sh`, exit 0 only when the test runs and fails). It was still queued when I wrote this, and the lead reads it. The bypass-root mutant shows the same failure without it. My sixth re-check showed this exact DELETE failing at 030fa919d (261214-191823-7f1c14).
+
+**4. My probes.** `run_r6_head.sh` passed at the quest head in 261214-211935-24e297, exit 0, in 289 s. `probe_stopped_delete`, `probe_quiesced` and `probe_closed_quiesced` each exited 0, and the late write passed 3 of 3.
+
+**Evidence relied on.** My own jobs: 211935-24e297 at the head and, for the proof, the contributor's mutant job 205139-ad1c79, whose log I read. From the chain I used build 211538-415f72 (done, 0) and routing + async_check 211538-68d4ce (done, 0). These were still queued or running: TSan route, parity, crash loop, fan-out, multishard, schema record + test_index_delete_node, test_pool, root_close_in_flight x3, late write x3, and the R8 probe. The gates (211545-676593 and no-walk 211546-824891) were done with exit 0. CI 49469593939 (at Xapiand:46072e8dd) was in progress: E2E and TSan were green, and ASan+UBSan, Build + unit + smoke, ASan unit and TSan unit were still running. I relied on none of the unfinished jobs. The verdict assumes they pass, and root_close_in_flight on CI is the open one (64b670715).
+
+**Not run.** N22's race on several nodes. N20 through a real SIGTERM drain: the probe calls `quiesce()` as `join()` does. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. Probes are under `.scratch/xapiand/review-cluster-correctness/`: `run_r6_head.sh` (rerun as is) and the new `run_r7_n20_at_030.sh`.
+
+## Eighth re-check (Commit: Xapiand:0e4476988)
+
+Commit: Xapiand:0e44769886 (code; the quest head Xapiand:6be30d111 adds only journal commits)
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N24 | yes | defect | **The abort class has a fifth site.** `PoolReplicas::answer` (manager.cc:278-285) catches `std::exception` only. It runs every D5 replica call (found, join, leave) through `pool_.run_detached` (manager.cc:268-274). `run_detached` goes to `engine::Host::spawn` (pool.cc:1913), whose completion calls `std::terminate` on any exception (host.h:101-103). `leave_step` calls `leave_replica`, which rethrows every `engine::Error` from `drop_local` except `not_found` (pool.cc:1371-1376). `drop_local` raises `engine::Error` itself (pool.cc:1769, :1774) and through `pin` when the replica's index does not open (corrupt, busy, closed). `found_replica` and `join_replica` raise `engine::Error(errc::invalid)` at entry (pool.cc:1266, :1323). So a leave sent to a replica that does not open, which is the replica an operator most wants removed, aborts the node. That is the same SIGABRT that round 86's parity run showed, and it contradicts the class's own contract ("a step that throws answers the call `internal`", manager.cc:260-261). Fix: `catch (...)` with the description, as `failure_text()` does. Test: a D5 leave whose `drop_local` fails with an `engine::Error` other than `not_found` (a `drop_step` seam throwing, or a replica made unopenable) answers `internal`, and the process lives. Without the fix it must abort. |
+| N25 | yes | defect | **root() now dereferences a node that a token create can free.** `root()` loads `readable` with no lock and then reads `node->closed()` (server.cc:599-604). `open_port` clears `readable` under the exclusive hold, then stops and deletes the closed node (`cluster->stop(); cluster.reset()`, server.cc:575-580). Readers no longer take the shared hold. A request reader that loaded the closed node's pointer before the clear can therefore run `node->closed()` after the delete. That is a heap use-after-free, and if the freed bytes read false, the request takes the open branch with a dangling node. At Xapiand:4705e7458 the try-lock made `open_port` wait for the reader, and the own branch never touched the node, so this window is new in round 87. No torn state is possible: open, own and unknown come from one pointer load. The defect is the lifetime. Fix options: (a) publish the state with the pointer, for example a tag bit for own in the published word, so `root()` never dereferences; (b) publish an `atomic<shared_ptr<Node>>` snapshot, which also closes the pre-existing `place_index` window that the journal notes. Test: a seam in `root()` between the load and the decision holds a reader while a token create replaces the closed node. Under ASan it must report the use-after-free without the fix. |
+| N26 | no | gap | `ShardMap::again` arms a `steady_timer` on the home loop (`groups_.io(0)`, which outlives the node) and captures `this` for up to 1 s (shard_map.cc:329-340). The timer is neither cancelled nor guarded by an alive flag. `Node::unbind` resets `shard_map_` after two drain rounds (node.cc:516-526), and those rounds wait only for what is already posted, not for a pending timer. Production is safe only because `join()` drains requests and detached tasks before `unbind` (manager.cc:1400-1404, :1528, :1574), and the closed node that `open_port` replaces always leads, so it never retries. A test server stopped mid-lookup would hit a use-after-free. Suggest the `alive` flag pattern (node.cc:337) or cancelling the timer at `quiesce`. |
+| N27 | no | gap | Fails-without coverage of the class fix: the new node case covers `nudge`'s inline leave and `met`'s detached leave. The `reconcile` catch (index_delete.cc:791) and the `wake_index` catch (pool.cc:1722) have no case that fails without them. The case checks 204 and that `met` ends, but not that the DELETE's own leave was logged, and not the files and tombstone left behind. N24's test can carry `wake_index`. |
+| N28 | no | nit | Same class, no abort, outside the leave path: `ClusterSchemas::attributes` (manager.cc:211-216) catches `std::exception` only. An `engine::Error` from a schema read then fails the whole grow (through `ended`'s `catch (...)`) instead of answering nullopt for that index. Out of the quest's file set: `Periodic`'s tick (control_plane.h:152-155) and `signal_loop` (manager.cc:724-728) would end their loops on an `engine::Error`. I did not show that either one reaches one. |
+| N22 | no | gap | Closed as the journal states it: contention can no longer read as unknown, because request readers take no lock. The `serving()` null-for-own shape of the seventh re-check stands as the owner's call. |
+| N20 | no | defect | Still closed by mechanism: `readable` is still set in `start_node` and cleared only under the exclusive hold (server.cc:289, :577, :616). Not rerun: the chain's test_index_delete_node job is queued. |
+| N13, N17, N18, N19, N21, N23 | no | - | Untouched by the range. |
+| N16, R8, N15, N10, N11, N12 | no | - | Stand as in the seventh re-check. |
+
+**1. The class sweep.** engine::Error is deliberately not a `std::exception` (error.h:105-109). Only search_host.cc and search.cc in src/cluster raise or name it. Every other raise is in database/, engine/ and handler code. What can abort the process is a detached root that terminates on an exception, so I listed every detached entry point:
+
+- `engine::Host::spawn` terminates (host.h:101). Callers: `control::Tasks::spawn`, whose `counted` catches `...` (control_plane.h:85-93), so it is safe for every `_rx->tasks.spawn` (manager.cc:755, :781, :964, :1192) and `Periodic`. `DatabasePool::run_detached` (pool.cc:1913) does not wrap, and its callers are listed next.
+- `run_detached` callers: `ClusterSchemas::run`, whose `ended` catches `...` (manager.cc:217-224): safe. `PoolReplicas` found, join and leave (manager.cc:268-274): **N24**. `index_delete::reconcile` (manager.cc:1204): the round's fix, and the `tombstones()` await outside the try does not throw. `wake_index` (pool.cc:1709): the round's fix. `met` (index_delete.cc:744): the round's fix. `autocommit_and_rearm` (handler.cc:4040): `autocommit` catches `engine::Error` (shard.cc:1930), and `pin_chore` swallows everything except `task::cancelled`, which needs a cancel token that this caller does not pass: safe.
+- `Detached` coroutines (pool.cc:557, used at :1866 for the catalog shutdown): out of the cluster quest, and not read further.
+- `task::spawn` with a completion: all 17 sites take the `exception_ptr`. Those that rethrow it catch `...` (node.cc:300-307) or ignore its type (write_route.cc:317-323). membership_node.cc:561 catches `Refused` and `std::exception` only, but `dial_seed` reaches no engine code.
+- Work-pool chores capture `...` and hand it to their awaiter (pool.cc:139-145). `DatabasePool::wake`'s post (pool.cc:1700-1705) calls `ReplicaList::lookup`, which raises only std types.
+- asio handlers in src/cluster (node.cc's writer posts at :175, :237, :254, :371, :393, :455): they reach state files and the journal open, never engine code.
+
+The script `.scratch/xapiand/review-cluster-correctness/catch_sweep.py` lists all 165 catch chains in src/ that have neither `engine::Error` nor `...`. Its output is in `catch_sweep.out`. I read the detached and async ones. The rest propagate to an awaiting request, and the HTTP layer catches every exception there.
+
+**2. Re-sending safety: sound.** `again_after` (shard_map.cc:268-293) re-sends a write only on these failures:
+- `expired`: the lane maps `Outcome::timed_out`, which is raised only while `!c.called`, before the Call frame is queued (consensus rpc.h:752-758, rpc.cc:206). A deadline after the send is `cancel` plus `deadline_exceeded`, which maps to `timed_out` (rpc.cc:192, :200), and that is never re-sent.
+- `not_connected` and `not_processed`: raised only for calls never put on a connection, or above the peer's drained id (host_transport.h:1405-1409, :1430-1434; rpc.h:384, :864-867).
+- `overloaded`: the peer's serving bound refused the call before any handler ran.
+- `not_leader`: placement's handler raises it only at the `!leads()` check, before `answer` runs (shard_map.cc:384-387). It is the only `not_leader` source for `Method::placement`.
+
+This set is the transport's own `retry_safe` contract (rpc.cc:116-130) without `unknown_method` and `protocol`, and write_route.cc:197 uses the same contract. `unavailable` ("the root did not answer", which can come after a proposal), `timed_out` and `aborted` are never re-sent for writes, and neither is a malformed reply. Independently of that, the delete's tombstone and the leave's ack are `replace_attributes` at a read stamp (index_delete.cc:626, :703). A second apply would answer conflict, never apply twice. So a double-applied delete or leave cannot happen.
+
+**3. root() without a lock.** A torn read is impossible: the state is one `atomic<Node*>` load, and own or open is `Node::closed()`, an immutable option of that node (node.h:154). This keeps `open_port`'s `closed = false` from pairing with the old node. The lifetime is not safe: see N25. The open node is destroyed only at `unbind`, after the drains, so the window exists only at the token create, which runs while requests are live.
+
+**4. Proof.** I read the mutants. Xapiand:28f5d4f79 differs from Xapiand:4705e7458 only in the tests and the test-only `exclusive_for_test`. Xapiand:ff75fcb2c re-adds the try-lock to Xapiand:0e4476988 and changes nothing else. Each case should fail for the right reason:
+- The unanswered-leave case at 28f5d4f79 should fail: the ack's `engine::Error` escapes `nudge` (DELETE 503), or `met` aborts the binary.
+- The swap-hold case should fail at both mutants: the try-lock under the exclusive hold answers unknown, not closed.
+- `delete_leader_down` at 28f5d4f79 should fail: a single 2 s ask of the killed leader answers 503.
+
+All four jobs (261214-225417-9c16c2, -225419-bef196, -225421-a89591, -225424-c0b99b) were still queued, so the lead reads them: each counts only with a FAIL of its named case, and for a89591 the log should show the 503 "did not answer", not a fixture failure.
+
+**Evidence relied on.** The code at Xapiand:0e4476988 and the mutant diffs. The no-walk gate 261214-225333-55d053 was done with exit 0. The build 261214-225319-ac9e24, both parity copies (225321-f9d05a, 225350-d5f36b) and the rest of the chain were queued. The cluster gate 225332-832edf was running. CI 49483250805 at Xapiand:1f76d3ae0: E2E green, the other five jobs in progress. The verdict does not cover them. delete_writers and delete_down, round 86's failures, are proven only once the parity copies pass.
+
+**Not run.** No probe job: N24 and N25 rest on the file:line chains above, and their fix tests are the proofs. N26's teardown race. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+## Ninth re-check (Commit: Xapiand:f9ec62863)
+
+Commit: Xapiand:f9ec62863 (code; the quest head Xapiand:11e1943a9 and d3a166a6a add journal commits only)
+Verdict: CHANGES
+Date: 2026-12-14
+
+This is the closure-first re-check of the second converge decision. **I found no defect in either class.** Class 1
+(the root view) and class 2 (detached answers) are closed in the code at f9ec62863. Every site is listed below. The
+one blocking row is a proof gap: the design check's required item 2, the place_index window's interleaving, has no
+test and no mutant. All the round's evidence was still queued when I finished.
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N29 | yes | gap | **Design check item 2 is missing: no case forces the place_index interleaving, and no mutant proves the re-check.** The round has item 1 (`test_a_root_read_across_the_first_token_never_reads_the_node`, M3) and item 3 (`test_a_placement_in_flight_holds_the_first_token`, M4). It has no case in which a placement resolves on the home loop while `open_port` publishes `closing`. That is the Dekker pair at server.cc:658-664: `count.fetch_add`, then `word.load() != w`. Delete that re-check and every existing case still passes. By reading, the window is closed: the request path gets no node for `own` (server.cc:655-656), and the home-loop resolution and its use run in one handler under the count. Without the re-check the result is a lost answer, not a use-after-free. The late placement's `place` post is queued behind `Node::unbind`'s `map->stop()` (node.cc:522-530), so the alive flag drops it with the PUT's `done` (shard_map.cc:774-777). The fix's test: park the home loop's `root(nullptr, &placing)` at `Server::root_step` after its load (a thread-local armed on `groups->io(0)`), run a token create until `!server.closed()` (open_port is then inside `Node::unbind`, waiting on the home loop), and release. The PUT must answer 503 unknown at once. Mutant: drop the re-check, and the PUT gets no answer within the case's bound. Proof only: this is not a class-1 defect. |
+| N30 | no | gap | **N26's residual is foreign-thread reads of `this`.** The alive flag covers every home-loop handler, which closes N26 as it was named (`again`'s timer). Two outer callbacks still read `this->home_` off the loop: `found_at`'s `heard` (shard_map.cc:952, called from the pool's control loop or the rpc thread) and `ask`'s unary callback (shard_map.cc:364). For the closed node the count covers both, because `heard` holds `answered`, which holds the placement's `done` and its `Placing`. For the open node the drain contract covers them. Fix: capture `home = home_` by value. Under M4 this read is the use-after-free the design check expected (ASan in `heard`). M4 runs without ASan, so that job will not show it. |
+| N31 | no | gap | When the alive flag is false, a dropped handler destroys its `done` without calling it (`place`, `lookup_until`, a found's answer). The awaiting `task::await_asio` (manager.cc:1774) never resumes. This is reachable only past the drain contract, or with the count removed (M4). |
+| N32 | no | gap | `task::cancelled` → `unavailable` is sound for every caller today. The only remote sender is `found_at` (shard_map.cc:990), which re-sends on any failure until its deadline, as it did on `internal`. The local adapter (shard_map.cc:983) keeps the outcome only. No `replica_join` or `leave` sender exists in src/. `unavailable` is `retry_safe()` (rpc.cc:116-120), so a future sender would re-send a step that a cancel cut short. `leave` tolerates this (`not_found` is tolerated); `replica_join` would need its own check. Worth a line in shard-rpc.md "Detached answers". |
+| N33 | no | gap | M2 removes both catches (`answer`'s and `counted`'s). `answer`'s own catch-all is therefore not shown to be load-bearing on its own. With `counted` catching, a narrow `answer` would leave the call unanswered, and the case's 20 s `eventually` would fail, so the case already covers it. A one-catch mutant would show it. |
+| N34 | no | gap | M4's failure depends on timing: the token answered within 500 ms (`waited` false), on a non-ASan build. On this host the token create itself could take longer than 500 ms, which would make the mutant pass. Under M4 the PUT may also never be answered (N31), so `writer.join()` can hang until ctest's timeout before the "did not wait for" line prints. M4 counts only with that line in its log. A timeout without the line is not the named failure. |
+| N35 | no | nit | The design check folded the placement count into `SchemaMoves`' hold as one gate. The round builds a second gate (`Placements`, its own mutex and condvar) and runs it inside the moves hold (grown → open_port before `moves->release`). Correctness holds either way. The shape is the design lens's call. |
+| N36 | no | nit | Same class, not detached: `Server::~Server` catches `std::exception` only (server.cc:792). An `engine::Error` from `stop()` would terminate in a destructor. `stop()` reaches no engine code that I found. |
+| N37 | no | nit | The search part's null `exception_ptr` (node.cc:300-303) now answers `internal` "part answered nothing", which is correct. It has no case. |
+| N24, N25, N27, N28 | no | - | Closed: see 1 and 2 below. |
+| N26 | no | - | Closed as named. Residual in N30. |
+
+**1. Class 1, the root view: closed.**
+- *The word.* `root()` does one acquire load (server.cc:635) and derives node, own and closing from the bits. It never
+  dereferences the node. `static_assert(alignof(Node) > 3)` holds the tag. There are four writers: `start_node`
+  (:311), `open_port` (:598, :605, :610) and `unreadable` (:673), every one on the socket's thread or under the
+  exclusive hold. `quiesce` stops the control socket before `unreadable` (:819-820), so `open_port` cannot interleave
+  with a stop.
+- *Every site:*
+  - `serving()` (:745; ask, up, route, route_stream, replace_attributes) uses only the open node, by the drain contract.
+  - `shards` (:862), `record` (:888), `read` (:905) and `tombstones` (:914) answer `own` without the node, and the open node by the drain contract.
+  - `Records::at_node` (:684) takes `own` with the node only under `keep`. `open_port`'s exclusive hold waits for it. Its bodies (record_index, read_index, drop_index, index_paths) are synchronous. drop_index's late `forget` post is checked against the alive flag and is FIFO-ordered before `map->stop()`.
+  - `place_index`: the request path pre-checks with no node (:708). The home loop resolves it counted (:716).
+  - `grow` (:538) uses `cluster->shard_map()` on the socket's thread, the writer of `cluster`, inside the moves hold.
+  - `running` (root_asks, port, cache_drops, and the control routes at :325-509) is set only for the open node (:317) and cleared under the hold (:675).
+  - `Server::closed()` reads the flag, not the node.
+- *The count, from resolution to the last continuation.* `Placing` lives in `place`'s `done`. It moves into
+  `Founds::done` (shard_map.cc:829), and `state` is held by `settle`, `finish`, `answered`, every `heard` (outer and
+  posted), every backoff timer and `found_here`'s chain. Every error path in `place` (unknown, not decoded, not
+  present) answers and destroys its closure. Cancel paths are covered too: a dropped post, a destroyed timer or a found
+  task destroyed unrun destroys `done`, and `Placing`'s deleter (holding the `Placements` shared_ptr) decrements. That
+  is safe after `~Impl`.
+- *The Dekker pair.* All four accesses are seq_cst: `word = closed | closing` (:598), then `count.load()` in
+  `drained` (:147); `count.fetch_add` (:659), then `word.load()` (:660). Either `open_port`'s load sees the count, or
+  the placement sees the word changed. ABA does not arise: after the swap the word never carries `own_bit` again, and
+  the only return to `w` is the bound's restore, where the node serves on. `done()`'s decrement-then-lock-notify
+  cannot lose the wakeup against the predicate wait.
+- *The 15 s bound and the 503 ordering.* The bound is 15 s, past `ShardMap::wait`'s 10 s (shard_map.h:133). What
+  can outlast it is a found step that hangs, which then refuses the token. `drained` and `replace_marker` run before
+  the marker exists. On either failure the word is restored and the exception goes up to `grown`, which answers 503
+  `refused: a placement in flight did not end; try again` (:396-398). That means no marker, `closed` unchanged, and
+  the moves hold released.
+- *Lock order.* `drained` takes the Placements mutex with no swap hold. `done()` runs on the home loop and pool
+  threads, never under a swap hold. `Node::unbind`'s posted `map->stop()` runs on the home loop, which `open_port`
+  (socket thread) and the stop (manager thread) never occupy. There is no cycle.
+- *N26.* The alive flag is the home loop's own: it is written in `stop()` on io(0) and read only in io(0) handlers.
+  Residual in N30.
+
+**2. Class 2, detached answers: closed.** The sweep is rerun at f9ec62863 (`catch_sweep.py` over the worktree's src,
+which is byte-identical to f9ec62863). The output is
+`.scratch/xapiand/review-cluster-correctness/catch_sweep_f9ec62863.out`: 155 chains, against 165 at 0e4476988. The
+ten that left are membership_node.cc:562, node.cc's six writer posts (:175, :237, :254, :371, :393, :455), and
+manager.cc:204 (`attributes`, N28), :282 (`answer`, N24) and :727 (`signal_loop`). The detached paths from the eighth
+sweep:
+- `Host::spawn` (host.h:100) has two callers. `Tasks::counted` catches `...`. pool.cc:1926 `counted` now catches `...`
+  and logs `cancelled` apart. Terminate is kept.
+- `run_detached` callers: ClusterSchemas (manager.cc:171), found, join and leave (:272-278), reconcile (:1222),
+  wake_index (pool.cc:1715), met (index_delete.cc:744) and autocommit_and_rearm (handler.cc:4040). All of them now run
+  under `counted`'s catch-all, and the inline path (pool.cc:1985-1991) catches everything.
+- `answer` catches cancelled, then `engine::Error`, `std::exception` and `...`. Each answers. `done` is called
+  outside the try, so a throwing `done` would end in `counted`'s catch.
+- The membership dial completion (:570) and node.cc's writer posts all catch `...` now.
+- The search parts' completion (node.cc:290-309): the null `exception_ptr` answers `internal` (N37). The rest of the
+  chain ends in `...`.
+- `Detached` (pool.cc, catalog shutdown) is unchanged and outside the class (C5).
+- The remaining chains in the output propagate to an awaiter, as in the eighth sweep. Among the cluster rows,
+  manager.cc:1257 is a chore, and chores hand `...` to their awaiter. pool.cc:1708 is `wake`'s lookup (std types).
+  server.cc:792 is `~Server` (N36).
+- The `ReplicaResult` change at every callback site: `serve_one` (replica_calls.cc:45) maps `failure`.
+  `found_at`'s local adapter (shard_map.cc:983) keeps the outcome. The test fakes (test_index_delete_node.cc,
+  test_rpc_methods.cc, test_cluster_node.cc, test_cluster_parity_placement.cc) build against the implicit
+  constructors. `done(std::nullopt)` still means `internal`.
+
+**3. The design check's seven items.**
+- Item 1: present. The root read is parked in `root_step` across a token create. Mutant M3 (`!node->closed()`) runs
+  under ASan, slot xapiand-cluster-mutant-asan. The seam sits between the load and the decision, so the mutant reads
+  the freed node: the right reason.
+- Item 2: **missing (N29).**
+- Item 3: present. The found is held by `replica_step`, and the token waits ≥ 500 ms. M4 drops the wait. See N34
+  for how to read the job.
+- Item 4: present. leave (`drop_step` raises busy), found and join (`replica_step` raises corrupt) each answer
+  `internal`. M2 aborts.
+- Item 5: present. A posted `run_detached` raising `engine::Error` is logged, and `detached()` returns to 0. M1
+  (`counted` without its catch) aborts.
+- Item 6: present. shard-groups.md "The root view" (the table of the two grace periods), shard-rpc.md "Detached
+  answers", index-delete.md.
+- Item 7: queued. The parity copies are 261214-234856-0a79b7 and -75af27, and the cluster gate is
+  261214-234906-ab3115.
+
+**4. No new defect in the diff.** Lock order and the count are in 1. Lifetimes: place_index's post captures
+`Records` (in `Impl`) and `options.groups`. It runs before `Node::unbind`'s drain rounds, which is where the old
+capture of the node ran too. `Node::unbind`'s new promise wait runs on the socket or stop thread, never on io(0)
+(async_allowlist row 2 → 3). `replica_step`'s seam is one atomic load per call. `root_step` is one atomic load per
+`root()`. The ReplicaResult change is in 2.
+
+**Evidence relied on.** The code at Xapiand:f9ec62863, the mutant diffs Xapiand:eb6784076 (M1), Xapiand:11d7e11c1
+(M2), Xapiand:6115bb644 (M3) and Xapiand:b6e8402de (M4), each against f9ec62863, and the rerun sweep. When I
+finished, all of the following were still queued: the build 261214-234854-3e438d and its chain, the ASan cases
+261214-234928-ec4950, and the mutants 261214-234934-f949cd (M1), -234937-ba8660 (M2), -234931-64710c (M3) and
+-234940-ba3064 (M4). CI 49491517312 had Build + unit + smoke, E2E and both TSan jobs in progress, and ASan + UBSan
+queued. The verdict covers the code only.
+
+**Pending, for the lead to read.**
+- Each mutant counts only with a FAIL of its named case: M1 and M2 SIGABRT in `test_a_replica_call_that_fails_answers_internal`; M3 an AddressSanitizer use-after-free in `root()`; M4 "did not wait for" (N34).
+- ec4950 is clean under ASan.
+- The chain and both parity copies (delete_writers and delete_down, round 86's failures) are green.
+- CI is green.
+
+**Not run.** I ran no probe job: the host had 99 jobs queued, and N29 is a missing test, not a failing probe. I did
+not run N30's off-loop read under ASan. Session: a subagent of the lead, not titled
+`xapiand · reviewer cluster correctness`.
+
+## Tenth re-check
+
+Commit: Xapiand:6c9c47510
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: round 90 only (one request deadline, `cluster::request_budget`), diffed against the round-89 head c276fbf1e.
+
+**1. One deadline, really: not on the read path.** The write path at a non-replica node is bounded. pass_gates' record
+read runs first, from arrival, for at most `lookup_budget` (6 s). resolve's root reads and the placement take
+`request.begins + request_budget` (manager.cc:1761/1779/1793, shard_map.cc:731/791/821/828). route_write checks the
+deadline before every attempt (write_route.cc:268-277). A single-index write therefore answers by 8 s, plus one
+late_rule extension when the loop is late. `follow_record_impl` resolves `.xapiand/indexes`, which is node_local, so
+it makes no root read. The placement now ends by begins+8, before ShardMap::wait's 10 s and inside open_port's 15 s
+drain (ruling 1). The read path still keeps fixed budgets of the same class:
+- The search fan-out (handler.cc:1769 → fan_out → search.cc:286, :352) asks each part with
+  `FanoutOptions::attempt`, a fixed 30 s from when it is sent (search.h:136). It makes two attempts per round over two
+  rounds (statistics, then the search). `ServerMap::shards` starts a fresh `now + request_budget`
+  (search_host.cc:613). Node::ask uses the same transport, so a search whose first replica is a dead node not yet
+  marked down holds its pending call for 30 s, exactly as round 90's forward did (T1).
+- pass_gates reads each path's record in sequence, and each read waits up to its own 6 s (search_views.cc:2913-2920).
+  A read does not stop at `unknown`, so with the root unreachable a read naming N indexes waits about N × 6 s before
+  resolve (m2's log puts one budget at about 5.5 s) (T3). For a write the exception holds: it is first on the path,
+  so it ends by 6 s, and a write throws at the first unknown.
+- Schema reads (Server::record → stamped, 6 s) run at the serving node after resolve and hit the record that
+  pass_gates cached. The uncached cases (a foreign schema's index, schemas_lru.cc:185's save placement, and pool.cc's
+  first-open record_index/read_index through `blocking`) start fresh budgets (N-c).
+
+**2. 503 vs 504: sound, and consistent with A2.** The transport's `rpc::Outcome::timed_out` comes only from a call
+that never reached a connection: a pending one (host_transport.h:1705-1722) or a lane call whose Call frame was never
+queued (rpc.h:755-758, and stop() at rpc.h:455-458 with `!c.called`). rpc.cc:206 maps it to `expired`, which is
+never_ran. A called call that passes its deadline ends `cancel`/deadline_exceeded, which is `Fault::timed_out`
+(rpc.cc:200). That is not retry_safe, so it answers 504 with an unknown outcome. A Call frame that is queued but not
+yet written counts as called, the conservative side. route_write's top-of-loop break follows only a `not_leader` or a
+never_ran failure, so its 503 Retry-After never covers a write that may have applied. A2 says "503 with Retry-After
+under no quorum or on a second miss; a cancelled proposal answers an unknown outcome", and this matches it.
+
+**3. The equal-share split: not starving, and not tested.** The first forward gets half of what remains, and the
+retry gets everything left after it (write_route.cc:283), so a dead hint cannot take the retry's share. The transport
+does not fail fast. It ends pending calls on a failed dial only for a fetch's second ask (host_transport.h:1436-1445),
+so an ordinary call to a routed dead node stays pending until its deadline. That makes the split the mechanism that
+fixes round 90's defect. The test does not reach it, though. test_deadline's dead hint is node 4, which is not routed,
+so `place()` answers `not_connected` at once (host_transport.h:1403-1405; the journal's own "no replica connects, 503
+after 0 ms"). No pending call is ever held, and m1 (the forward ignores the deadline) is killed only by the stall case
+(T2). Fail-fast on a failed dial would cut the dead-hint latency, but it is the consensus transport's to make (shared
+with Detent), and the split is still needed for a host that drops SYNs (N-d).
+
+**4. Proof: read what has landed; everything else is pending.**
+- Landed: no-walk gate 261215-024624-421bda, exit 0.
+- Running: cluster gate 261215-024624-b35565.
+- Queued: m1 261215-024606-54cd24 (`deadline` at Xapiand:31a4fd3ae; the diff is exactly the forward's 30 s
+  deadline); m2 261215-024609-8cf19d (`lookup_deadline` at Xapiand:5d3d98946; the diff is exactly shards' lookup at
+  `lookup_budget`); the route cases 261215-024559-047acf; the `^cluster_` copies 261215-024538-c9c592 and
+  -024601-bbb412.
+- CI 49522372130 (head e6ccefb81): Build + unit + smoke in progress; E2E, both TSan jobs and both ASan + UBSan jobs
+  queued.
+- For the lead to read: m1 counts only with `FAIL test_route.cc:539` (the stall case's 504 or its time), and m2 only
+  with `FAIL test_route.cc:555`. Both `^cluster_` copies must show routing's failover with every answer 2xx or 503 +
+  Retry-After within 10 s.
+- My probe 261215-025414-93fac4 (slot xapiand-cluster-review-r90; script
+  `.scratch/xapiand/review-cluster-correctness/r90_split_mutant.sh`) removes the split, so the forward takes the
+  whole deadline, and runs `deadline`. It was queued behind 44 jobs. If it passes, it confirms T2. Once T2's test
+  lands, it must fail.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| T1 | yes | defect | The search fan-out keeps a fixed 30 s per attempt (two attempts × two rounds), and `ServerMap::shards` starts a fresh 8 s. A search whose first replica is a dead, routed node waits 30 s on the pending call: round 90's defect on a read's path. | search.h:136, search.cc:286/:352, search_host.cc:613, handler.cc:1769; transport hold host_transport.h:1417/1705-1722 | Pass the request's deadline (`request.begins + request_budget`) into fan_out. Each round and attempt takes an equal share of what remains, as route_write's do. Test: a search whose first-ordered replica is routed but never connects answers from the next replica within a 1 s budget, with a mutant on the fixed attempt that FAILs it. |
+| T2 | yes | gap | The equal-share split, the fix for the held call, has no fails-without test. test_deadline's dead hint (node 4) is not routed, so it answers `not_connected` at once and never holds a pending call. Removing the split passes every case. | test_route.cc:503-517; host_transport.h:1403-1405; journal "503 after 0 ms"; probe 261215-025414-93fac4 (pending) | Add a case whose hinted node is routed but never accepts, so its call is held pending (budget 1 s): node 2 serves, 2 forwards, under 1.5 s. Mutant: the forward takes the whole deadline (503 at the top-of-loop check) and FAILs it. |
+| T3 | yes | defect | pass_gates reads each path's record in sequence, each read with its own 6 s. A read across N indexes with the root unreachable waits about N × 6 s before resolve, past the 8 s budget and the client's 10 s. | search_views.cc:2913-2920; shard_map.h:179; m2's "unknown after 5504 ms" | pass_gates takes the request's deadline: Server::record/stamped with `min(lookup_budget, deadline)`, or the reads issued together. Test: a read over 3 indexes with no root leader answers within the budget, with a mutant restoring the per-read budget. |
+| N-a | no | gap | The in-place serve at a leader (no forward) has no request deadline. A cut-off leader is bounded by CheckQuorum stepping it down within election_max. Not run. | core.h:1569; http_relay.h:57 | Name it in shard-groups.md's deadline paragraph. |
+| N-b | no | nit | The tombstone path (index_delete::gone: nudge 5 s, leave, a 6 s read) and `gates.write` behind a delete keep their own bounds. These are rare paths, and the route that follows answers 503 at once once the deadline has passed. | index_delete.cc:504, :757; search_views.cc:2928-2940 | None needed now. |
+| N-c | no | nit | Fresh budgets at the serving node on uncached paths: a foreign schema's record read (6 s), schemas_lru's save placement (default `now + 8 s`) and pool.cc's first-open record reads (`blocking`, 6 s). | schemas_lru.cc:185; manager.cc:1750-1752; pool.cc:1062/1070; shard_map.cc:643 | Thread the deadline when the read path is fixed (T1/T3). |
+| N-d | no | nit | Each write spends half its remaining budget (about 4 s) on a dead hint until membership marks the node down. The transport ends pending calls on a failed dial only for a fetch's second ask. | host_transport.h:1436-1445; write_route.cc:302-304 | Optional: fail pending calls on a refused dial in the consensus transport (coordinate with Detent), or mark a never_ran target in LeaderHints. |
+| N-e | no | nit | route_stream's single forward takes the whole deadline plus 1 s/MiB, and each bulk part gets a fresh 8 s. Both are deliberate and documented. | write_route.cc:430/525; search_views.cc:2135-2136 | None. |
+
+**Not run.** I did not run a process-level probe of T1 or T3 (the host had 44 jobs queued); both are code reads
+against the transport hold that round 90's own failure log shows. I did not check the shard-groups.md wording beyond
+the deadline paragraph's claims. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.

@@ -179,6 +179,61 @@ new learner only once it is known up after that.
   `--cancel` and a removed running node learning it is retired are not in A12's words: a
   follow-up row, not blocking. The concurrent-leave size check stays in A12 and needs its own test.
 
+- **Converge decision (lead, 2026-12-14, campaign-v3 interim rule 1; correctness review round 7).**
+  Class: a caller decides root state (open node, own root, unknown, and the record's presence)
+  from something other than the root itself (`running_`, serving(), the port, an empty answer).
+  Rounds 80-85 each closed one instance and the next review found another. The one mechanism
+  that owns it: `Impl::root()`, answering open node, own root or unknown under one hold; every
+  reader (serving(), Records::at_node, Records::place_index, Server::read, record, shards,
+  tombstones, cluster::open, the control socket's routes) goes through it, and no other
+  derivation remains. A closed node's root group stays open until `unbind` (option (a)), so a
+  drained request on a cluster of one completes. The next review checks this closure first:
+  the contributor's list of every site searched and a test per site, then the diff; a mutant
+  where one caller bypasses root() must fail. If that review still finds an instance of the
+  class, the quest splits: what is proven lands, the rest moves to a new quest.
+
+- **Second converge decision (lead, 2026-12-14; eighth re-check N24, N25; the second round in a row
+  whose blocker the previous fix introduced).** Two invariants, one mechanism each, design-reviewed
+  before code:
+  1. *A node's root state and its lifetime are one published value.* `root()` reads an
+     `std::atomic<std::shared_ptr<const RootView>>` (or the equivalent single atomic word) that holds the
+     node handle and its open/own state together; the writer (`open_port`, the stop, unbind) publishes a
+     new view and the old node lives until its last reader drops it. No reader dereferences a raw node
+     pointer it loaded separately; place_index's older window closes with it. (N25)
+  2. *An RPC answered from a detached task answers every failure.* One wrapper, the one every cluster
+     RPC handler's detached run goes through (`PoolReplicas::answer` / `run_detached`), converts any
+     exception (`catch (...)`, engine::Error included) into an `internal` answer and logs it. Host::spawn
+     keeps its terminate for unowned tasks, where an escaped error is a bug that must be loud. (N24,
+     and the class swept in the eighth re-check)
+  Design check (reviews/cluster-design.md, "Converge 2 design check") fixed the shapes, which this
+  decision adopts: (1) libc++ has no lock-free atomic<shared_ptr>, so root() reads one acquire-loaded
+  `atomic<Node*>`-sized word carrying the own/open state (a tag bit, or one of at most two immutable
+  never-freed views), never dereferencing the node; `own` yields no node unless the caller holds the
+  swap; `place_index` resolves the root on the home loop and counts closed-node placements, and
+  `open_port` clears the word, waits (bounded, 503 at the bound) for that count to reach zero, then
+  stops the closed node; the count joins SchemaMoves' hold as one gate. (2) The catch-all goes in
+  `run_detached`'s posted `counted` path as well as `PoolReplicas::answer`; Host::spawn keeps
+  terminate since both its callers then catch everything; `task::cancelled` stays distinguishable from
+  `internal`. Ruling 2 lands first. One implementation round carries the design check's seven listed
+  items; then one closure-first re-check. If that re-check finds a blocker in either class, the quest
+  splits.
+
+- **Third converge decision (lead, 2026-12-15; tenth re-check T1-T3).** *A request carries one
+  deadline, from its arrival, and every wait on any request path takes its share of it.* One
+  `cluster::request_budget` deadline object is created where a request arrives (HTTP handler or RPC
+  entry) and passed down, never re-created (`now + request_budget` inside a callee is the defect);
+  root lookups, pass_gates' record reads, schema reads, placement, write forwards and search fan-out
+  attempts all take a share of what remains. No fixed bound on a request path (FanoutOptions'
+  30 s attempt, pass_gates' per-path 6 s) survives. Past the deadline: 503 Retry-After when nothing
+  was sent, 504 unknown outcome when a write may have applied, and a search answers its parts' state
+  per its contract. Background work (elections, reconcile, ticks) keeps its own bounds. The round
+  lists every request-path wait it found (grep for `steady_clock::now() +`, `seconds(`, `Options`
+  timeouts on request paths) with its verdict; tests cover a dead-but-routed hint on a write (T2)
+  and on a search (T1), and a multi-index read with the root unreachable (T3), each with a mutant.
+  Failing fast on a failed dial belongs to the consensus transport (shared with Detent): a follow-up,
+  not this quest. One round, then one closure-first re-check; a blocker in this class there splits
+  the quest (the deadline work moves to its own quest; cluster lands without the read-path part).
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.

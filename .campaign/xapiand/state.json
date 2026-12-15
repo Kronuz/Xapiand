@@ -12233,6 +12233,177 @@
         "todo": "4bd07a41"
       },
       "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 3 h: ready for review: round 84 at Xapiand:9e854c3b4 (code Xapiand:1e5cdb702: N13 the root read's four states, N15 quiesce before the drain and unbind after Stop 3, N14 comment); chain queued (Doing 84).; to land: master changed 14 files since quest/xapiand/cluster branched (e.g. docs/design/compatibility.md): merge master into it (`campaign land cluster --merge-main`); new): `campaign land cluster --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T19:33:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T19:33:10",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-batch (our starvation report) landed upstream; install is campaign-v3's",
+      "id": "msg-1032",
+      "notice": "skill landed 795a22a3c2f471053c7395315fb583e4ec98f780",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:795a22a campaign: land drain-batch (#55)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T20:40:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T20:40:21",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "adopted: cluster converge decision recorded (one root accessor, closure-first review, split if it fails); strata-parallel-ingest at review round 1 per lens; resumes only warm and under 120k from now",
+      "id": "msg-1033",
+      "origin": "campaign-v3",
+      "text": "campaign skill, interim rule effective now (campaign-v3 PLAN V15, the owner asked to fix quota waste for good). Measured since the Dec 13 21:00 reset across all three campaigns: subagents are ~86% of spend; the two sinks are (1) review rounds that don't converge, where a fresh contributor patches one finding and adds the next of the same class, and (2) cold, oversized contexts: agents start at 46k, end at ~212k after ~92 calls, and 65 of 103 rewrote their whole context after a cache expiry (~15% of spend). The tool will enforce this (quests converge, agent-economy); until then, every lead: 1) At a quest's 3rd review round on one lens, or the 2nd round in a row whose blocking finding the previous fix introduced, stop implementation rounds and record a converge decision in the quest's Decisions: a design ruling naming the invariant (class) and the one mechanism that owns it, reviewed by a design-lens reviewer before code; or a split that lands what is proven and moves the rest to a new quest; or ask your owner to extend the budget, with the reason. 2) Each fix closes the class, not the instance: the contributor lists every site it searched and a test per site; the next review checks that closure first and the diff, not a fresh hunt of the whole quest. 3) Resume an agent by message only while warm (its last call < 50 min ago) and under 120k context; otherwise start a fresh one from its journal. 4) Agents foreground-wait (`campaign wait`) on jobs expected within 40 min; for longer ones they write the journal and end, and you start a fresh one when the jobs end. Quests already past rule 1 (several are) take their converge decision before their next round."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T20:45:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T20:45:12",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "adopted: contributor rounds count (6 evidence rounds); cluster's journal trimmed to its live part after round 86 reports, old Doing to a history file",
+      "id": "msg-1034",
+      "origin": "campaign-v3",
+      "text": "Correction to the interim rule I sent (msg-1254/1033), from a design review of it: count contributor rounds too, not only review rounds. A quest also takes its converge decision at 6 evidence rounds (contributor sessions) since its last decision, or when brief/status shows its treadmill flag. Reason: cluster's 86 rounds are contributor sessions over 7 review rounds, and a review-only count would have stopped it near round 80. A quest that stays in review through re-reviews is still counted. And for fresh agents to be cheap, keep a journal's live part (State, Next, Evidence, open findings) under ~150 lines; move old Doing entries to a history file the Resume prompt doesn't read (cluster's journal is ~120k tokens, past the resume cap before a fresh agent's first step)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:11:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:11:34",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-batch installed",
+      "id": "msg-1035",
+      "notice": "skill installed 795a22a3c2f471053c7395315fb583e4ec98f780",
+      "text": "campaign skill: agent-campaign:795a22a installed here, 1 commit: agent-campaign:795a22a campaign: land drain-batch (#55)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:11:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:11:36",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: light work now runs between drain batches; thanks",
+      "id": "msg-1036",
+      "origin": "campaign-v3",
+      "text": "campaign skill installed: agent-campaign:795a22a (dotfiles, drain-batch; worker restarts after its tick). Fixes xapiand msg-539: a back-to-back series of exclusive/strict drains with build steps now fills its batch (6 drains or 30 min), after which queued light work starts before the next drain's build, wide (--cpus) light jobs included. Replay of detent's 15-drain series: every light job starts in the first yield; light waits fell from 43.7 to 35.2 min max with drain order unchanged. Next drain builds may start ~30 s later than before. No action needed."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:17:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:17:20",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: pin-per-repo landed upstream",
+      "id": "msg-1037",
+      "notice": "skill landed 365f0405c37eeefbbc88581dc3c1d0ac96771959",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:365f040 campaign: land pin-per-repo (#56)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:45:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:45:18",
+      "by": "campaign-v3 lead",
+      "closed": "agreed: errs toward re-proving; LOW is right",
+      "id": "msg-1038",
+      "text": "msg-559: the worker's log says why: 'superseded ... cancelled, the code its mutation reverts, or its test, changed by a6a28c525d80 (tests/cluster/CMakeLists.txt, tests/cluster/test_cluster_process.py)'. The rule is file-level: a change to the file holding the test voids the old proof, because the tool can't tell whether the test itself changed. If a6a28c5 touched only other tests in that file, the cancel was a false positive. Recorded LOW (campaign-v3:0e44ee0); a per-test fingerprint is the fix, not queued yet since it errs toward re-proving, not toward wrong evidence. Resubmitting, as your reviewer did, is right."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:07:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:07:45",
+      "by": "campaign",
+      "closed": "read; fresh contributor on test_loop_yield CI failure and mutant resubmission at head",
+      "id": "msg-1039",
+      "settles": {
+        "todo": "a348ff27"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-201231-ccf158, 261214-201234-6da965 and 261214-184412-8f46fe, which passed 87 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:19:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:19:10",
+      "by": "campaign",
+      "closed": "landed prospect:e512c5d",
+      "id": "msg-1040",
+      "settles": {
+        "todo": "309e1164"
+      },
+      "text": "to do, critical path first:\ntodo: land prospect-pins-forward (nothing keeps it from landing; new): `campaign land prospect-pins-forward`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:27:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:27:00",
+      "by": "campaign",
+      "closed": "not landing: round 86 parity regressed (delete_writers, delete_down); round 87 contributor fixing, then reruns A1-A14 evidence at its head",
+      "id": "msg-1041",
+      "settles": {
+        "todo": "7d327eb6"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 67 min: ready for review: round 86 at Xapiand:64b670715 (code Xapiand:4705e7458: N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21; root_close_in_flight's round budget); chain queued (Doing 86).; to land: criteria without evidence at 5dc86cb33cad: A1, A3, A6-A9, A11-A14 (A1: 261214-211540-940d7b failed (exit 8) at the code of 5dc86cb33cad: a commit that changes that code clears it, or the lead's `land --waive 261214-211540-940d7b --reason R`; A3: 261214-211540-940d7b failed (exit 8) at the code of 5dc86cb33cad: a commit that changes that code clears it, or the lead's `land --waive 261214-211540-940d7b --reason R`; A6: 261201-123543-d70fb2 ran other code, 261201-133438-985b37 ran other code, 261202-001121-f631e4 ran other code, 261208-045005-36d556 ran other code, 261208-072957-9cecd7 ran other code, 261209-004127-b534ff ran other code, 261214-081750-ef479d cancelled; A7: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261202-001125-bfb337 ran other code, 261214-081750-7b6de3 cancelled, 261202-001152-525a9d timeout; A8: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; A9: 261130-213538-8e3be1 ran other code, 261201-110548-66d576 ran other code, 261201-085802-c353b4 cancelled, 261201-092003-94323f ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; A11: 261130-230403-a0622b ran other code, 261201-055134-87c4db ran other code, 261201-233255-cc80e3 cancelled, 261201-120736-0178da ran other code, 261201-103401-1d7c8e ran other code, 261201-120738-19f7af failed, 261201-170206-031db1 ran other code, 261214-081750-00338e cancelled; A12: 261201-000206-fc8fe5 ran other code, 261201-233255-cc80e3 cancelled, 261201-050028-59418d ran other code, 261201-060550-1c276a ran other code, 261201-110548-66d576 ran other code, 261201-085802-c353b4 cancelled, 261201-092003-94323f ran other code, 261201-120805-e07ad8 failed, 261201-170210-985209 ran other code, 261208-024949-9f6ec2 ran other code, 261208-045007-eaf14b ran other code, 261214-081750-cb013a cancelled, 261214-081750-7b6de3 cancelled; A13: 261201-170308-e12c49 ran other code, 261214-081750-7b6de3 cancelled, 261214-081751-34e100 cancelled; A14: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; `campaign status cluster` lists them); new): `campaign status cluster`"
+    },
+    {
+      "at": "2026-12-14T22:28:03",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1041"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T02:02:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T02:02:29",
+      "by": "campaign",
+      "closed": "read: round 10 green except the known close-flush-early survivor; correctness and durability re-checks running",
+      "id": "msg-1042",
+      "settles": {
+        "todo": "d3d41d8c"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 59 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T02:04:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T02:04:18",
+      "by": "campaign",
+      "closed": "journal State updated: ready for review, re-checks running",
+      "id": "msg-1042",
+      "settles": {
+        "todo": "6fc06e3b"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 60 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -12668,7 +12839,6 @@
       ],
       "consumes": [],
       "files": [
-        "tests/test_loop_yield.cc",
         "harness/lua_bounds.py",
         "harness/gate7c_rows.sh",
         "docs/perf/arm64-flakes.md"
@@ -12710,7 +12880,7 @@
       "until": [
         "clean-close"
       ],
-      "updated": "2026-12-07T09:12:25",
+      "updated": "2026-12-14T22:55:39",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
@@ -15605,11 +15775,7 @@
         "tests/test_index_delete_node.cc",
         "src/database/replica_list.*",
         "tests/test_replica_list.cc",
-        "tests/test_shard_group.cc",
-        "tests/test_index_delete.cc",
         "src/manager.cc",
-        "docs/mechanisms/journal-durability.md",
-        "harness/async_allowlist.tsv",
         "tests/test_index_delete_mutants.sh",
         "tests/test_group_chunk_group.cc",
         "src/server/http_utils.h",
@@ -15621,7 +15787,9 @@
         "src/database/index_delete.h",
         "src/database/index_delete.cc",
         "src/more_like_this.cc",
-        "tests/test_more_like_this.cc"
+        "tests/test_more_like_this.cc",
+        "src/database/wide_search.cc",
+        "src/lua/processor.cc"
       ],
       "history": [
         {
@@ -16097,7 +16265,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-14T08:22:02",
+      "updated": "2026-12-15T03:28:49",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
@@ -28373,7 +28541,8 @@
         "src/serialize_exact.cc",
         "src/engine/document.h",
         "src/engine/document.cc",
-        "src/index_resolver_lru.*"
+        "src/index_resolver_lru.*",
+        "tests/test_loop_yield.cc"
       ],
       "history": [
         {
@@ -28404,7 +28573,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-14T16:28:14",
+      "updated": "2026-12-14T22:55:46",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
@@ -40002,6 +40171,74 @@
       "title": "prospect pins to their heads (pin wave)",
       "updated": "2026-11-08T15:40:36"
     },
+    "prospect-pins-forward": {
+      "accepted": {},
+      "after": [],
+      "base": "3e7e1e6c44978baa462224aa7746f060b884897c",
+      "branch": "quest/xapiand/prospect-pins-forward",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "CMakeLists.txt",
+        "include/prospect/**",
+        "test/**",
+        "tools/**",
+        "docs/mechanisms/**"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-14T22:19:28",
+          "ci": {
+            "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+            "runs": [
+              49471935615
+            ]
+          },
+          "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+          "criteria": {
+            "A1": "261214-213338-980e0f",
+            "A2": "manual: the lead read the diff of prospect:e512c5d (2026-12-14): every PosixIO site takes FlushMode::full, which is the always-full sync the journal gave before the mode became the caller's; no test deleted or weakened; the two re-pinned fixtures follow strata's pre_freeze 9",
+            "A3": "CI green at e512c5dbbfcd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+              "commit": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261214-213338-980e0f",
+              "level": "light",
+              "seconds": 855.8,
+              "state": "done",
+              "what": "prospect-pins-forward check build-test at e512c5dbbfcd"
+            }
+          ],
+          "final": true,
+          "from": "3e7e1e6c44978baa462224aa7746f060b884897c",
+          "reason": "",
+          "tested": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d"
+        }
+      ],
+      "lenses": [],
+      "messages": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../prospect",
+      "risk": "normal",
+      "status": "landed",
+      "title": "prospect builds against current strata, completion and journal",
+      "updated": "2026-12-14T22:19:41",
+      "worktree": ""
+    },
     "prospect-pool-reader-transient": {
       "accepted": {
         "correctness": {
@@ -48939,7 +49176,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-14T18:02:34",
+      "updated": "2026-12-14T20:40:58",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {
