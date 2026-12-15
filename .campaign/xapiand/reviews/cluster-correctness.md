@@ -791,3 +791,95 @@ script_names.cc's two calls are consistent. The three files are in the set as of
 it cannot honor the request's deadline, and it runs whenever a write changes a recorded schema. I stopped at the closure
 blocker, as the decision's order asks, after S1 had already surfaced. Session: a subagent of the lead, not titled
 `xapiand · reviewer cluster correctness`.
+
+## Twelfth re-check
+
+Commit: Xapiand:4afcccfff (code at Xapiand:3ca58ad13; 4afcccfff adds only the ctest names)
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: D205, S1 and U1 only, diff 42ff25864..4afcccfff.
+
+**1. S1: fixed.** The search's `possible` (search.cc:147-151) counts `min(2 - attempt, left)` in this round plus
+`later * min(2, left)` for the rounds after it, where `left = order.size() - at`. A slot is pending only while
+`at < order.size()` (`at` moves only when `at + 1 < order.size()`, search.cc:242), so `left >= 1` and nothing underflows.
+Each node's ask takes `share(deadline, waits)` with `waits = max(1, possible(...))` over its slots (search.cc:196-201).
+The statistics round now passes `later = 1` (search.cc:365); a stats-only search passes 0 (:344). Under rf 1 the stats
+ask gets half and the search ask gets everything left. route_write's `possible` (write_route.cc:249-259) counts the
+target plus the pickable untried replicas, capped at `max_attempts - tried.size()`. The loop breaks once `tried.size()`
+reaches `max_attempts` (:329), so the cap is at least 1 at every forward. Neither count reaches zero, and `share`
+divides by `max(waits, 1)` anyway (deadline.h:44-50). No fixed halving is left on the attempt path. These sites remain:
+- search.cc:342 and :354 (`share(D, 3)` and `share(D, 5)`) bound the shards read before the rounds. That read ends
+  when the map answers and leaves the rest to the rounds.
+- search_views.cc:2934 and :3078 are pass_gates and expand_paths, which the eleventh re-check accepted.
+- search_views.cc:1153 is fan_view, N-h, which D205 leaves to request-deadline.
+
+**2. U1: fixed at the ShardMap, but the request's deadline does not reach it from every request.** replace_attributes
+takes a deadline with no default along the whole chain: `ShardMap::replace_attributes` calls `lookup_until(...,
+deadline, 100 ms)` (shard_map.cc:528-538). `Server::replace_attributes` (server.cc:900-905), `ClusterSchemas::replace`
+(manager.cc:160-163), `SchemaRecords::replace` (schemas_lru.h:74) and `record_schema` (schemas_lru.cc:439) pass it on,
+and `_update` passes the same `deadline` its record read uses (:511). Since the parameter has no default, the compiler
+checks every caller. The callers outside requests keep a fresh `lookup_budget`, unchanged from round 91:
+- index_delete.cc:627 and :705 (N-b);
+- move_schemas (server.cc:587);
+- the tests.
+
+The deadline `_update` gets is `db_handler->cluster_deadline()` (schemas_lru.cc:1104). It is the request's deadline
+only when the view set `db_handler.deadline`; otherwise it is `now + unrequested_budget` (30 s, handler.cc:1696-1698).
+`write_database_view` (search_views.cc:1791) builds its handler at :1812 and never sets it. Its `_schema` body goes
+`write_schema`/`update_schema` → `SchemasLRU::set` (handler.cc:347) → `_update` → `replace`. So an index PUT or UPDATE
+with a schema, served where it arrives, now waits up to 30 s for its save when the root's leader stops answering. In
+round 91 that wait was 6 s. This is U1's defect on another request path (U1-b), and round 92 widened its bound. Document
+writes are covered: write_document_view sets the deadline (search_views.cc:950-952). Several other views build a
+handler without a deadline (search_views.cc:1436, 1507, 1661, 1681, 1699, 1963, 2040, 2121). I did not trace which of
+them reach `SchemasLRU::set`. That sweep belongs to U1-b's fix.
+
+**3. ready_term's oracle: right.** Round 90's contract makes a forward that passed its deadline (504 `timed_out`) an
+unknown outcome. The oracle now puts it in `unknown` with `aborted` (test_cluster_process.py:2051), and every other
+check still holds:
+- A 409 or any other answer still fails the all-classified check (:2101).
+- The ids must be unique and increasing (:2105).
+- No marker may be stored twice (:2121).
+- Each 201's id must hold its own marker (:2125).
+- Only a 201's or an unknown's write may be stored, never a refused one (:2129).
+
+An unknown write that applied is therefore allowed once, and id reuse is still caught. In job 261215-050913-4b67cb the
+case failed only on n6 and n23 (`timed_out`), and its id checks passed.
+
+**4. schema_record's attribution: neither U1 nor S1 (shown by the code); "load" is inferred.** In the log of
+261215-050913-4b67cb (:347-376), every write in the case lands, and then "writes adding no field ask the root nothing
+(28 -> 30; asks {'node2': 2}; drops {})" fails. A write adding no field returns from `record_schema` before any replace
+(schemas_lru.cc:405-406: `wanted == current || compare_schema`), so U1's path is not taken. Every write answered 201,
+and a timed-out forward would have answered 504 (write_route.cc:322-326), so no S1 share decided anything there. The
+2 asks at node2 (a record read and a shards read, with no whole drop) fit a path invalidation that arrived after the
+test's 1.5 s sleep, but the log does not show it. The probe that settles it: run schema_record about 10 times at this
+head with the asks broken down by op and path (or node2's log at debug). Better, replace the sleep with a wait until
+each node's cache has seen the race's change. It is not cheap: it needs a fresh build slot. Round 92's schema record job
+(261215-062853-a1b47c) and both suite copies will show whether it recurs. If it does, a flaky test blocks this gate (the
+reason for D205), so N-k below becomes blocking.
+
+**5. Proof: nothing for round 92 has run yet.**
+- Done: no-walk 261215-062915-53a918 exit 0. I also checked the allowlist row by hand: the pattern matches shard_map.cc:640
+  and :643, 2 hits.
+- Queued (33 jobs in the queue):
+  - Mutants: s1w 261215-062907-5a3b17, s1s -062910-bcc3fb and u1 -062909-5fd22a. Each counts only with its FAIL line.
+    By reading the tests, each mutant should fail its case: the old halving gives about 1000 ms against needs of 1100
+    and 1500 ms, and `lookup` waits 6 s against `took < 1500ms`.
+  - The new cases -062906-a4bc16.
+  - The suite twice, 261215-062851-3fd9ec and 261215-062851-467375.
+  - The gates, -062915-951823.
+  - The round chain, 261215-062851-* through -062855-*.
+- CI 49563471267 (at Xapiand:5c3b86853, the same tree as 4afcccfff plus the journal): all six jobs in progress.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| U1-b | yes | defect | An index PUT or UPDATE whose body carries `_schema` saves the schema by `now + 30 s` (the handler's fallback), not by the request's deadline. `write_database_view` never sets `db_handler.deadline`. Round 92 moved that save from a fresh 6 s to this 30 s bound, so when the root's leader stops answering after the record read, the wait now outlasts both the 8 s request budget and the client's 10 s. | search_views.cc:1791, :1812; handler.cc:347, :1696-1698; schemas_lru.cc:1104, :439 | Set `db_handler.deadline = deadline_of(request)` in write_database_view. Sweep every view whose handler reaches `SchemasLRU::set`/`get` (the handlers listed in item 2). Test: an index schema PUT whose save finds no root leader answers by its deadline, with a fails-without that drops the assignment. Alternatively, make the deadline a constructor argument of a view-made handler, so the compiler finds every site. |
+| N-i | no | nit | The statistics round counts `later * min(2, left)`, but a slot that fails over in the stats round starts the search round at its last replica. Under rf >= 2 the true number of sequential waits is 3 and the count is 4, so stats asks get 1/4 where 1/3 is possible. This is conservative and starves nothing that matters. | search.cc:150 | Optional: count the later round's attempts from the replica it will start at. |
+| N-j | no | note | A node asked for several slots takes the largest count among them, so an rf-1 slot that shares a node with an rf-2 slot gets half and then fails for good. This is the contributor's ruling: the alternative starves the fallback. | search.cc:196-201 | The owner's call: keep it, or split the ask per count class. |
+| N-k | no (yes if it recurs in round 92's suite) | test | schema_record's "ask the root nothing" check assumes a keepalive's invalidation arrives within a 1.5 s sleep. U1 and S1 are excluded by the code path, and the load cause is inferred, not shown. | job 261215-050913-4b67cb log :375; test_cluster_process.py (Row 2's `time.sleep(1.5)`) | Wait for each node's cache to pass the race's change instead of sleeping, or log the asks by op so a recurrence names its cause. |
+| N-l | no | note | Handlers that no view made (index_delete.cc:409, schemas_lru.cc:221) now bound a schema save at the 30 s fallback rather than 6 s, the same bound as their record read. | handler.cc:1698 | None needed, unless the owner wants `lookup_budget` there. |
+
+**Not run.** I made no process probe of U1-b. Reaching it needs only direct calls with no assignment
+(search_views.cc:1812 → handler.cc:347 → schemas_lru.cc:1104), and the save waits whenever the root's leader goes
+silent between the read and the replace. I made no probe of N-k either: a fresh build slot is not cheap, and round 92's
+queued jobs answer whether it recurs. I wrote this review as a subagent, not a titled session.
