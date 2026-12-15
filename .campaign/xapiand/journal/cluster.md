@@ -1,9 +1,65 @@
 # cluster: journal
 
-State: ready for review: round 87 (N22) at Xapiand:0e4476988 (leaves log engine::Error; root reads take no lock; root lookups retry within 6 s); compiled and the new cases passed locally; chain queued (Doing 87).
+State: ready for review: round 88 at Xapiand:f9ec62863 (second converge decision: detached answers catch all; the root is one published word; counted placements; N26); compiled and the new cases passed locally; chain to queue (Doing 88).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (88, contributor 88: the second converge decision, the design check's seven items, N24-N28).
+- Ruling 2 first, one wrapper where every detached pool task passes (C3): `counted` (pool.cc, the posted path of
+  `run_detached`) catches everything, logs it (`L_EXC`, as the inline path) and logs `task::cancelled` apart (debug).
+  `PoolReplicas::answer` (manager.cc) catches everything: `internal` with the description (engine::Error's too),
+  `task::cancelled` answers `unavailable` (ReplicaCalls' Done now carries `ReplicaResult`: an outcome, or none and its
+  failure status, `internal` or `unavailable`). `Host::spawn` keeps its terminate (C4).
+- Ruling 1: `root()` reads `word` (one `atomic<uintptr_t>`: the node's address, `own_bit`, `closing_bit`) with one
+  acquire load and never dereferences the node. `own` names the node only under the swap's shared hold (`keep`) or to
+  a counted placement. `place_index` pre-checks on the request path (unknown answers 503 at once), then resolves on
+  the home loop (`options.groups->io(0)`) with `root(nullptr, &placing)`: a closed-node placement counts itself,
+  reads the word again (Dekker with open_port), and the count's guard lives in the placement's `done`, so it ends with
+  its last continuation (founds' answers, backoff timers). `open_port` sets `closing`, waits for the count (at most
+  `Server::placement_bound`, 15 s, past a placement's 10 s deadline), then writes the marker and swaps under the
+  exclusive hold; past the bound it restores the closed word and refuses the token 503, before the marker.
+- N26: ShardMap's home-loop handlers (lookup_until's post, again's timer, ask's answer, place's post, a found's answer
+  and its backoff timer, drop_index's forget) check an alive flag; `Node::unbind` clears it on the home loop before
+  the drain rounds, so a late timer or answer is dropped.
+- Docs: shard-groups.md "The root view" (the word, the two nodes' grace periods, the gate), shard-rpc.md "Detached
+  answers", index-delete.md's root read paragraph. async_allowlist: the count's lock, lock_guard and wait_for rows,
+  the swap row widened to exclusive_for_test (it was unclassified at 0e4476988), node.cc's promise row 2 -> 3.
+- Class "a detached task or RPC handler lets an exception escape to terminate", every site searched:
+  | Site | Before | Now | Test |
+  |---|---|---|---|
+  | pool.cc `counted` (run_detached posted) | no catch | catch-all, logged | C3 case (a posted task raising engine::Error), mutant M1 |
+  | pool.cc `run_detached` inline | catch-all | the same, cancelled apart | (unchanged path) |
+  | manager.cc `PoolReplicas::answer` (found, join, leave) | std::exception only | catch-all: internal; cancelled: unavailable | leave (drop_local raises busy), found and join (replica_step raises corrupt), mutant M2 |
+  | run_detached callers: ClusterSchemas::run, reconcile, wake_index, met, autocommit_and_rearm | each its own catch | under `counted` too | the C3 case (any posted task) |
+  | control_plane.h `Tasks::counted` | catch-all | unchanged (out of the file set) | - |
+  | host.h `Host::spawn` | terminate | kept (C4) | - |
+  | membership_node.cc:561 dial completion | Refused, std::exception | + catch-all | none: dial_seed reaches no engine code |
+  | node.cc writer posts (save_admission, erase_ca_key, save_retired, save_peers, save_removed, groups open) | std::exception | catch-all | none: state files raise std types |
+  | node.cc search parts' completion | rethrew a null exception_ptr when neither answer nor error | answers internal "part answered nothing" | none |
+  | manager.cc ClusterSchemas::attributes (N28) | std::exception | + engine::Error: nullopt for that index | none |
+  | manager.cc signal_loop (N28) | std::exception | + catch-all, logged | none |
+  | pool.cc `Detached` (catalog shutdown) | terminate | unchanged: the catalog's, outside the cluster class (C5) | - |
+- Class "a reader decides root state or uses the node from something other than the one published word", every
+  site: serving() (ask, up, route, route_stream, replace_attributes), Server::shards, record, read, tombstones
+  (`own` answers without the node), Records::at_node (keep: the node under the hold), Records::place_index (the
+  count), root_asks/port/cache_drops (`running`, liveness, unchanged). Tests: (a) a reader parked by
+  `Server::root_step` between the load and the answer across a token create; (b) a closed cluster's create, its
+  local found held by `DatabasePool::replica_step`, and a token create meanwhile (the schema move unset so the token
+  reaches open_port): the token waits >= 500 ms, then 200, the PUT answered. Mutants M3 (root() decides own from
+  `node->closed()`, ASan) and M4 (open_port without the wait: the token does not wait).
+- Local (quiet light, build at f9ec62863): the three new cases pass (leave, found and join answered internal; the
+  token create 200 with a reader parked across it; the token waited for the held found, then 200, the PUT 503 "The
+  root did not answer the shards of index 'fresh'": answered, the closing window reads unknown);
+  test_a_root_read_under_the_swap_hold, test_the_leaves_end_at_the_server_stop,
+  test_a_delete_after_the_cluster_stop, test_a_leave_the_root_does_not_answer pass; cluster_test_rpc_methods 264
+  checks. async_check --strict --owed: 0 unclassified.
+- Mutants (local branches, never pushed), from f9ec62863: M1 mutant/xapiand/cluster-r88-m1 (Xapiand:eb6784076,
+  `counted` without its catch), M2 -m2 (Xapiand:11d7e11c1, `answer` and `counted` as at 0e4476988), M3 -m3
+  (Xapiand:6115bb644, root() decides own from `node->closed()`), M4 -m4 (Xapiand:b6e8402de, open_port without the
+  wait). Script: .scratch/xapiand/cluster-r88/mutate.py.
+- Round 87's queued chain at 1f76d3ae0: my `campaign job cancel` was refused by the permission classifier; the
+  rerun at this head replaces it.
 
 2026-12-14 (87, contributor 87: round 86's parity job 261214-211540-940d7b failed delete_writers and delete_down).
 - Lead's hypothesis (root()'s try-lock fails under writers, contention read as unknown): refuted for these failures.
