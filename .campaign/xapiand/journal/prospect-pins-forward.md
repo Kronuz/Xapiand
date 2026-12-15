@@ -1,6 +1,6 @@
 # prospect-pins-forward: journal
 
-State: ready for review
+State: waiting on jobs 261214-213338-980e0f
 Quest: .campaign/xapiand/quests/prospect-pins-forward.md (the lead's; never edit it)
 
 ## Doing
@@ -10,7 +10,7 @@ Code at prospect:e512c5d (pushed). Local build clean; first local ctest 58/60, t
 
 ## Next
 
-1. Read the build-test job (A1) and CI (A3) when they finish.
+1. Read build-test job 261214-213338-980e0f (A1) and CI (A3) when they finish.
 
 ## Blocked on
 
