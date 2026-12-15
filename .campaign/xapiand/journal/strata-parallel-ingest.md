@@ -1,4 +1,4 @@
-State: ready for review (round 12 at strata:e7ba2206)
+State: waiting on jobs 261215-085611-0dee30 261215-085612-a1a447 261215-085612-759f5d 261215-085613-789368 261215-085613-2bed1b 261215-085614-4462f0 261215-085620-13f739 261215-085623-58dfc8 261215-085626-ba792b 261215-085630-db049f 261215-085638-dfab93 (evidence) 261215-085646-b561c5 261215-085647-cdac9b 261215-085647-5b1370 261215-085647-bc843d 261215-085648-f99ec4 261215-085648-73e016 261215-085648-072cd3 261215-085649-5e513c (A5) at strata:e7ba2206, pushed
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -42,6 +42,31 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      group_lone_voter (195 events, 2202 second crashes) pass; mutants item2-claims, wait-any-build,
      wait-cancels, notifier-in-task killed.
    - msg-1: done as ruled (D206 option b in the D207 shape above).
+   - Evidence at e7ba2206: gate build-test 0dee30 (A1-A4 suite), targeted df87a9->a1a447, TSan
+     (parallel_ingest, flush_memory, group_build_wait all 8 modes) 759f5d, prospect integration
+     789368, refound mutants 2bed1b (A3), assert-on 4462f0; mutants --fails-without A2:
+     item2-claims 13f739, wait-any-build 58dfc8, wait-cancels ba792b, notifier-in-task db049f;
+     verify build-test dfab93.
+   - A5 rerun (same bench and jobs, base strata main 4fdfaa23): macOS exclusive C-logs b561c5,
+     C-wiki cdac9b, C-wiki per_group 2 5b1370, 10k diagnostic bc843d, profile f99ec4; VM (port
+     18782) build 73e016, C-logs 072cd3, C-wiki 5e513c. Next: summ.py per row (B/A 1/2/4/8, A/A
+     spread, worker busy %, checkpoint p50/p99, log_full, rule-4 claims), docs/perf A5 table.
+     Bench gap: ingest_bench reports checkpoint p50/p99 and rule-4 claims only if summ.py has them;
+     check the logs first.
+   - Detent told: msg to detent (msg-1282 for the lead) on commit latency, log lag, cancel.
+   - Rulings I made: (1) N3 by text: installs stay at rotate / item 2 / flush(); the notifier only
+     unparks and wakes; install-order evidence is crash past-seal (a range's rotate installs first)
+     and checkpoint (item 2 installs). (2) drop_builds fires the notifier for each queued build it
+     fails: an image install's clear_buffer (index_checkpoint.hh:79) runs drop_builds on the chore
+     while a checkpoint may wait, which RT1 did not name; without it the wait strands. (3) No
+     executor: no handles, item 2 runs the builds (serial path).
+   - Open for the lead (durability lens): an image activation (activate_image -> adopt ->
+     install_checkpoint) does not hold checkpoints_ and leaves seals_ pending; item 2 queued after it
+     would commit_sealed a pre-install seal over the installed state. The window existed before (b)
+     between item 1 and item 2's push; (b) widens it to a build. Recommendation: install_checkpoint
+     drops pending seals and item 2 answers "superseded" (no commit) when its seal is gone; or the
+     activation takes the serializer. Not built: it changes the install contract.
+   - Damage cell: no group test of its own (same queue path as fence).
 -12. Round 12 (2026-12-15, D206 option b). Lifecycle table first: strata
    docs/mechanisms/parallel-ingest.md "Item 2's lifecycle" (states queued / running / seal_wait /
    committing x a build ends / a range applies / a call or notice / next checkpoint / close / the
