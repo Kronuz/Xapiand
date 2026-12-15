@@ -36,6 +36,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - In flight (forks in scratch worktrees ~/.scratch/xapiand/strata-parallel-ingest/wt-*, local
      branches r10-*, cherry-picked here when done): C1 (wt-c1), C2+C3 (wt-c23), DU1+DU2 (wt-du),
      gate failures (wt-gate).
+   - DU6: the reviewer's probes b1b09a/cc422f never ran the mutant (their script redirects into
+     build/ before refound_mutants.py configures it: "build/cfe.out: No such file"). Mine, fixed
+     (~/.scratch/xapiand/strata-parallel-ingest/du6/close_flush_early.sh): 261214-192249-cdc300 at
+     strata:0d74c262, 261214-192251-0a2332 at main 4fdfaa23, serial and builds each.
 
 -6. Round 9 (2026-12-14, new contributor), lead's three items on round 8:
    - Round 8's seven non-zero mutants are kills for the right reason (logs read): sealed-scalars-live
