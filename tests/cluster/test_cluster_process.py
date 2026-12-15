@@ -3170,13 +3170,15 @@ ROUNDS = 12
 def test_root_close_in_flight(binary: str, root: Path) -> None:
     """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
     token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
-    replica installs that checkpoint once the root grows to three. The joiner node1 reports an install under way to
-    is stopped (SIGSTOP); if node1 still reports it 0.5 s later, node1 gets SIGTERM and the joiner resumes 300 ms
-    after (else the round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for
+    replica installs that checkpoint once the root grows to three. An install of a small checkpoint ends in
+    milliseconds, and node1 reports installs every 250 ms, so node3 is stopped (SIGSTOP) as soon as it is admitted:
+    its install cannot end while it is stopped, and node1 reports it. If node1 still reports it 0.5 s later, node1
+    gets SIGTERM and the joiner resumes 300 ms after (else the round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for
     the flight's answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at
     the install's 60 s timeout."""
     held = False
     joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
+    admitted = re.compile(r"cluster: admitted node \d+ \(admission")
     under_way = re.compile(r"cluster: root install under way to node ([\d, ]+)")
     budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
     for attempt in range(ROUNDS):
@@ -3195,11 +3197,17 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
                 nodes.append(Process(binary, at, name, args, token=token))
             ids: dict[str, Process] = {}
 
-            def flight(ids: dict[str, Process] = ids, nodes: list[Process] = nodes) -> bool:
+            stopped: list[Process] = []
+
+            def flight(ids: dict[str, Process] = ids, nodes: list[Process] = nodes, stopped: list[Process] = stopped) -> bool:
                 for n in nodes[1:]:
                     m = joined.search(n.text())
                     if m:
                         ids[m.group(1)] = n
+                last = nodes[-1]
+                if not stopped and admitted.search(last.text()):
+                    last.process.send_signal(signal.SIGSTOP)  # its install stays in flight until it resumes
+                    stopped.append(last)
                 return bool(under_way.search(nodes[0].text()))
 
             if not until(flight, 60.0, 0.002):

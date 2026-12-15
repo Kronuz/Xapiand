@@ -550,7 +550,10 @@ void test_deadline() {
 	// The leader stalls after the forward is sent: an unknown outcome (504) by the deadline, sent once.
 	c.shard.replicas = {2, 3, 1};
 	c.hints[0]->learn(group, incarnation, 2);
-	c.world.stall = std::make_shared<task::event>();
+	{
+		std::lock_guard hold(c.world.mutex);   // serve reads it under the mutex, on the peers' threads
+		c.world.stall = std::make_shared<task::event>();
+	}
 	t0 = rpc::Clock::now();
 	r = c.write(1, 1);
 	took = rpc::Clock::now() - t0;

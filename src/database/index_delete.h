@@ -128,6 +128,13 @@ inline std::function<task::task<void>(std::string_view step)> step;
 // removed after; false when nothing of it was there; a shard on another node raises ClientError.
 task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitBound bound, task::cancel_token cancel = {}, bool coordinator = true);
 
+// A node's own delete of the index at `path`, its replicas `keys` all here (docs/mechanisms/index-delete.md, "The
+// delete's outcome"): its first pin waits by `bound` or `cancel`, and then nothing is dropped (not_available, or
+// task::cancelled). Once the drop has begun, the rest runs detached and unrequested, holding the gate, and this waits
+// for it to `bound`'s deadline: past it, timeout (504, the outcome unknown); a failure of the rest is never
+// not_available.
+task::task<bool> drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound);
+
 // A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
 // leave per path at a time.
 void met(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);

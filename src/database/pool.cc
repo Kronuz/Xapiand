@@ -1771,6 +1771,14 @@ DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
 task::task<void>
 DatabasePool::drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel, std::uint64_t only_group)
 {
+	co_await begin_drop(endpoint, bound, std::move(cancel), only_group);
+	co_await end_drop(endpoint.path);
+}
+
+
+task::task<void>
+DatabasePool::begin_drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel, std::uint64_t only_group)
+{
 	const std::string key = endpoint.path;
 	if (!groups_ || index_io_) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
@@ -1797,6 +1805,12 @@ DatabasePool::drop_local(const Endpoint& endpoint, cluster::WaitBound bound, tas
 		drop_step("begin");
 	}
 	pinned.reopen();
+}
+
+
+task::task<void>
+DatabasePool::end_drop(const std::string& key)
+{
 	for (;;) {
 		IndexCatalog::pin again;
 		try {

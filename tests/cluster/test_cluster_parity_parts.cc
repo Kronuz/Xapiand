@@ -28,6 +28,7 @@
 #include "test_harness.h"
 #include "utils_node.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -46,6 +47,7 @@
 #include "cluster/search_host.h"
 #include "cluster/search_parts.h"
 #include "database/flags.h"
+#include "database/index_delete.h"
 #include "database/pool.h"
 #include "database/shard_group.h"
 #include "endpoint.h"
@@ -341,6 +343,47 @@ void test_a_held_pin_answers_by_its_deadline() {
 	pool.drop_step = nullptr;
 }
 
+// D1: a DELETE whose drop began finishes detached. With its drop held past the request's deadline, it answers 504 (the
+// outcome unknown) by that deadline; once the drop goes on, the detached finish deletes the rest: the index answers
+// 404 and no intent is left.
+void test_a_delete_past_its_deadline_finishes_detached() {
+	RunningNode node("parity_parts_detached_data");
+	REQUIRE(node.ready());
+	const std::string index = "pdetached";
+	REQUIRE(call("PUT", "/" + index + "/1?commit", R"({"x": 1})") / 100 == 2);
+	auto& pool = *XapiandManager::manager()->database_pool;
+	{
+		std::lock_guard lock(hold.mutex);
+		hold.holding = true;
+		hold.reached = false;
+	}
+	pool.drop_step = hold_the_drop;
+	std::atomic<int> status{0};
+	const auto t0 = std::chrono::steady_clock::now();
+	std::thread deleting([&] { status = call("DELETE", "/" + index + "/"); });
+	{
+		std::unique_lock lock(hold.mutex);
+		hold.changed.wait_for(lock, 10s, [] { return hold.reached; });
+	}
+	CHECK_TRUE(hold.reached);
+	CHECK_TRUE(eventually([&] { return status.load() != 0; }, 15s));
+	const auto took = std::chrono::steady_clock::now() - t0;
+	std::printf("delete past its deadline: %d after %lld ms, the drop still held\n", status.load(),
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	CHECK_EQ(status.load(), 504);
+	CHECK_LT(took, 12s);
+	{
+		std::lock_guard lock(hold.mutex);
+		hold.holding = false;
+	}
+	hold.changed.notify_all();
+	deleting.join();
+	pool.drop_step = nullptr;
+	CHECK_TRUE(eventually([&] { return call("GET", "/" + index + "/") == 404; }, 20s));
+	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 10s));
+	CHECK_EQ(call("GET", "/" + index + "/1"), 404);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -348,6 +391,7 @@ int main(int argc, char** argv) {
 	const Case cases[] = {
 		{"test_a_stale_ask_or_relay_is_refused", test_a_stale_ask_or_relay_is_refused},
 		{"test_a_held_pin_answers_by_its_deadline", test_a_held_pin_answers_by_its_deadline},
+		{"test_a_delete_past_its_deadline_finishes_detached", test_a_delete_past_its_deadline_finishes_detached},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

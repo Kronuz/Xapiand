@@ -209,6 +209,28 @@ and the settings documents stay, and the index serves what is left. A torn inten
 mode on storage without a real barrier can leave the same state. The remedy is to delete the index
 again: every step takes "not found" as done.
 
+### The delete's outcome: bounded until the drop begins, then detached
+
+A node's own delete (`index_delete::drop_here`: no cluster port, or a node-local index) waits by the
+request's bound only until its drop begins. Its first replica's pin (`DatabasePool::begin_drop`)
+ends by the request's deadline or cancel, and then nothing is dropped: the intent goes and the
+request answers 503. Once that pin returns, the index is handed back marked `dropping`, so its next
+open deletes it: the drop is decided. The rest (`finish_rest`: that drop to its end, each later
+replica, the record, the settings documents, the caches, the intent) is unrequested work. It runs
+detached on the control loop and holds the gate's exclusive hold, moved into it, so requests on the
+path wait at the gate until it ends. The request waits for it to its own deadline.
+
+| State \ event | first pin ends by the deadline or cancel | first pin returns (or no replica) | finish ends | finish fails | request's deadline or cancel |
+|---|---|---|---|---|---|
+| pinning (request holds the gate and the intent) | intent removed, gate released: 503 (or cancelled) | begun | (none) | (none) | ends the pin (first column) |
+| begun (finish detached, holds the gate) | (none) | (none) | gate released, intent removed: 204, or 404 when nothing was there | intent kept, gate released: 504 when a wait went unanswered, else 500 | 504 (outcome unknown), or cancelled; the finish goes on |
+| finished after the request answered | (none) | (none) | as above, no one waits | as above, logged | (none) |
+
+A failure once the drop has begun never answers 503, which says nothing was deleted. A retry
+finds the index deleted (404), or deletes what the failed finish left (204), as every step takes
+"not found" as done; the next start finishes a kept intent. Until then GET may answer the settings
+of an index with no data. A leave runs inline: it acks the tombstone after its drop.
+
 `set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
 cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending
 delete's gate there, before anything is served, and posts `finish` to the control loop. Until it

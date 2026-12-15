@@ -65,6 +65,7 @@
 #include "database/shard.h"
 #include "cluster/groups.h"                 // for cluster::Groups
 #include "cluster/bounds.h"                 // for cluster::testing::Bounds
+#include "database/index_delete.h"         // for index_delete::drop_here, index_delete::intents
 #include "engine/strata/io_options.h"      // for engine::strata::posix_io_options
 #include "database/shard_group.h"
 #include "engine/strata/freshness.h"   // for engine::strata::Freshness
@@ -2009,6 +2010,66 @@ void test_a_create_pin_ends_by_its_deadline_while_the_open_is_held() {
 	std::filesystem::remove_all(path);
 }
 
+// D1, T1: a DELETE's first pin waits by the request's bound. The index's open is held (a create's, whose root record
+// waits): index_delete::drop_here with a 1 s bound answers not_available by it, drops nothing and leaves no intent; once
+// the root answers, the index opens whole.
+void test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing() {
+	struct Records final : cluster::IndexRecords {
+		std::mutex mutex;
+		std::condition_variable answered;
+		bool leader = false;
+		std::atomic<int> asked{0};
+		std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override {
+			++asked;
+			std::unique_lock lock(mutex);
+			answered.wait_for(lock, 20s, [&] { return leader; });
+			return std::vector<cluster::Founding>(1);
+		}
+		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+		bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
+		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
+		void elect() {
+			{
+				std::lock_guard lock(mutex);
+				leader = true;
+			}
+			answered.notify_all();
+		}
+	};
+	Watchdog watchdog("a delete's first pin ends by its deadline");
+	const auto journal = fresh("journal_held_delete");
+	const auto path = fresh("held_delete");
+	Records records;
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		pool.set_records(&records);
+		// A create pin starts the open and leaves it held at the root's record.
+		const auto kind = error_kind([&] { engine::sync_wait(pool.pin(Endpoint(path), WRITE, cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 200ms))); });
+		CHECK(kind == engine::errc::not_available);
+		CHECK_EQ(records.asked.load(), 1);
+		const auto t0 = std::chrono::steady_clock::now();
+		const auto deleted = error_kind([&] { engine::sync_wait(index_delete::drop_here(pool, path, {path}, {}, cluster::testing::Bounds::until(t0 + 1s))); });
+		const auto took = std::chrono::steady_clock::now() - t0;
+		std::printf("delete's first pin: %s after %lld ms with the open held\n", deleted == engine::errc::not_available ? "not_available" : "another answer",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		CHECK(deleted == engine::errc::not_available);
+		CHECK_LT(took, 3s);
+		CHECK_TRUE(index_delete::intents(pool.dropped_directory()).empty());
+		CHECK_EQ(pool.gates().size(), 0u);
+		records.elect();
+		auto entry = pin(pool, path);   // nothing dropped: the held open serves it
+		CHECK(A::group(entry.entry()) != nullptr);
+		pool.set_records(nullptr);
+	}
+	records.elect();
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(journal + ".deleted");
+	std::filesystem::remove_all(journal + ".replicas");
+	std::filesystem::remove_all(path);
+}
+
 void test_a_detached_task_may_block_once_the_control_is_gone() {
 #ifndef NDEBUG
 	Watchdog watchdog("detached without control");
@@ -3933,6 +3994,7 @@ int main(int argc, char** argv) {
 		{"test_registration_skips_an_index_being_deleted", test_registration_skips_an_index_being_deleted},
 		{"test_an_open_founds_only_what_the_record_names", test_an_open_founds_only_what_the_record_names},
 		{"test_a_create_pin_ends_by_its_deadline_while_the_open_is_held", test_a_create_pin_ends_by_its_deadline_while_the_open_is_held},
+		{"test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing", test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing},
 		{"test_the_autocommit_comes_back_while_a_merge_is_pending", test_the_autocommit_comes_back_while_a_merge_is_pending},
 		{"test_a_busy_autocommit_comes_back", test_a_busy_autocommit_comes_back},
 		{"test_the_sweep_closes_only_an_unpinned_index", test_the_sweep_closes_only_an_unpinned_index},
