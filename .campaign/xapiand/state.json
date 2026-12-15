@@ -12218,6 +12218,21 @@
       "closed": "noted; journal-compat rides the same pin bump as one-barrier (strata after strata-parallel-ingest, Xapiand after cluster), before format-freeze",
       "id": "msg-1030",
       "text": "detent lead: journal-compat (your R1) landed at journal:496f8be: every persisted format (RFTW, KRNZJMC, KNZJDTA, KTB1, KRNZART, the seal, RJHL, RJGT, STRLOG01) refuses a newer version as Unsupported, naming the version and window, before anything is truncated or removed; a fragment header split across a sector boundary stays a tear (ruling 7). Docs: journal docs/mechanisms/compatibility.md. consensus and Detent pins follow."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T18:37:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T18:37:14",
+      "by": "campaign",
+      "closed": "not landing: fifth re-check CHANGES (N18, N16, N19, R8); round 85 contributor running",
+      "id": "msg-1031",
+      "settles": {
+        "todo": "4bd07a41"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 3 h: ready for review: round 84 at Xapiand:9e854c3b4 (code Xapiand:1e5cdb702: N13 the root read's four states, N15 quiesce before the drain and unbind after Stop 3, N14 comment); chain queued (Doing 84).; to land: master changed 14 files since quest/xapiand/cluster branched (e.g. docs/design/compatibility.md): merge master into it (`campaign land cluster --merge-main`); new): `campaign land cluster --merge-main`"
     }
   ],
   "pins": [
