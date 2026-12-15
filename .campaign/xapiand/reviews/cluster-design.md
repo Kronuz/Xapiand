@@ -166,3 +166,46 @@ whatever set this check settles on (item 3).
 placement leg. Its reachability is the call chain cited (manager.cc:1780 → found_at → manager.cc:306 →
 pool.cc:1284), not a run. The ruling's fix is a text change or a move to request-deadline, which needs no run.
 Session: a subagent of the lead, not titled `xapiand · reviewer cluster design`.
+
+## Converge ruling re-check
+
+Commit: Xapiand:4d3372c19 (code at Xapiand:f1e97a1f0). This checks the re-ruling of 2026-12-15 ("Deadline sourcing
+closes by type"), which comes before any code.
+Verdict: CHANGES
+Date: 2026-12-15
+
+The re-ruling closes C2, C3 and C4 as written. Private constructors, `each` removed, a per-part point made once at the
+relayer, take_turn out of the class, and A6 using the same sources together make "no self-made bound" a compile
+error.
+
+C1 still has one gap: an RPC entry has no source. The placement's found reaches another node as an RPC. Its route is
+shard_map.cc `found_at` → manager.cc:306 `found_step` → pool.cc:1263 `found_replica` → :1284 `read_index`. The
+ruling's three makers do not fit that serving side:
+- `bound_of(request)` needs an HTTP `Request`.
+- `part_of` is made only at the relayer.
+- `unrequested` is for work off request paths only.
+
+`FoundRequest` carries no deadline (rpc_methods.h:286-293). So the next round can do one of two things, and neither is
+right:
+1. Pass `unrequested`, which is 30 s, longer than today's 6 s.
+2. Add a maker the ruling does not list.
+
+Converge decision 3 already names the spot ("created where a request arrives (HTTP handler or RPC entry)"). The ruling
+needs a fourth maker for it. Two shapes would work:
+- The deadline travels in the RPC: `FoundRequest` gains the remaining budget, and the serving node calls
+  `bound_of(rpc request)`. This is request-deadline A3's shape for forwards.
+- A fresh `request_budget` from the RPC's arrival, which is the same shape as a relayed part.
+
+I recommend the first, because the requester's deadline then bounds the serving node as well. The local `node ==
+self_` leg (`local->found`) is a call inside the same process and can pass the caller's bound directly. I found no
+other cluster RPC handler that reaches an `IndexRecords` wait. In pool.cc the only RPC-served caller is
+`found_replica`.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| E1 | yes | design | The ruling has no bound source for a cluster wait served from an RPC. found_replica's `read_index` at a remote holder is on a request's placement path, but none of `bound_of(request)`, `part_of` or `unrequested` legitimately applies there, and `FoundRequest` carries no deadline. | manager.cc:306; pool.cc:1263, :1284; rpc_methods.h:286-293; quests/cluster.md converge decision 3 ("HTTP handler or RPC entry") | Add an RPC-entry maker: the remaining budget carried in `FoundRequest`, read by `bound_of(rpc request)` (recommended, A3's shape), or a fresh `request_budget` from the RPC's arrival. Test: a placement whose remote found finds no root leader is answered by the placing request's deadline, with a fails-without using `unrequested`. | deadline sourcing | no (pre-existing; the ruling's maker set) |
+| E2 | no | note | With `each` gone, `unrequested` still needs to mean "30 s from each wait's start", because a single constant cannot hold a time point. It stays a private mode of `WaitBound`, not something callers can build. | deadline.h `unrequested` | State it in the mechanism note. | deadline sourcing | no |
+| E3 | no | note | Under a required bound, a DELETE's `drop_record` (index_delete.cc:401) takes `bound_of(request)` when it runs inline and `unrequested` when it resumes from its intent. That is N-b's split, which the next round's table should show. | index_delete.cc:401; pool.cc:1763 | A row in the call-site table. | deadline sourcing | no |
+
+**Not run.** These readings are all at file:line. Session: a subagent of the lead, not titled `xapiand · reviewer
+cluster design`.
