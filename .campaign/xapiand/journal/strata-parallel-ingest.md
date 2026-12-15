@@ -58,6 +58,9 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      the lone voter has no pins or releases, and item 2 never claims); add both columns to
      ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py; commit; `campaign job rerun` the eight
      A5 ids above (it replaces queued ones); then docs/perf/parallel-ingest.md's A5 table.
+   - Next also: the earlier rounds' mutant evidence (A2-A4 ids `campaign brief` lists as "the code
+     its mutation reverts, or its test, changed (test/parallel_ingest_mutants.py)") reruns at
+     e7ba2206 with `campaign job rerun ID...` (queue was 39 deep at 09:10; not yet submitted).
    - Detent told: msg to detent (msg-1282 for the lead) on commit latency, log lag, cancel.
    - Rulings I made: (1) N3 by text: installs stay at rotate / item 2 / flush(); the notifier only
      unparks and wakes; install-order evidence is crash past-seal (a range's rotate installs first)
