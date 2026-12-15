@@ -40031,6 +40031,8 @@
     "prospect-pins-forward": {
       "accepted": {},
       "after": [],
+      "base": "3e7e1e6c44978baa462224aa7746f060b884897c",
+      "branch": "quest/xapiand/prospect-pins-forward",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
@@ -40046,16 +40048,19 @@
         "test/**",
         "docs/mechanisms/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/prospect-pins-forward",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: phase4-gate is parked until after the release (D39) with its branch kept at prospect:bd21e9f; it merges main when it resumes",
       "repo": "../prospect",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "prospect builds against current strata, completion and journal",
-      "updated": "2026-12-14T20:39:33"
+      "updated": "2026-12-14T20:41:56",
+      "worktree": "../prospect-wt/xapiand/prospect-pins-forward"
     },
     "prospect-pool-reader-transient": {
       "accepted": {
