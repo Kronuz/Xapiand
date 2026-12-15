@@ -40121,9 +40121,9 @@
       "provides": [],
       "repo": "../prospect",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "prospect builds against current strata, completion and journal",
-      "updated": "2026-12-14T21:33:59",
+      "updated": "2026-12-14T21:49:01",
       "worktree": "../prospect-wt/xapiand/prospect-pins-forward"
     },
     "prospect-pool-reader-transient": {
