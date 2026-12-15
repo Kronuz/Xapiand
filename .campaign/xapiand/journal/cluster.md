@@ -1,9 +1,58 @@
 # cluster: journal
 
-State: ready for review: round 91 at Xapiand:42ff25864; waiting on jobs (Doing 91's chain, all 261215-041341 to -041528); Blocked on: three out-of-set signature files.
+State: ready for review: round 92 at Xapiand:3ca58ad13 (S1, U1, ready_term's oracle; D205).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (92, contributor 92: D205, the eleventh re-check's S1 and U1; narrow).
+- S1 (search.cc `possible`, `round`): each node's ask takes `share(deadline, waits)`, waits the most any of its slots
+  can still make: `min(2 - attempt, order.size() - at)` this round plus `min(2, order.size() - at)` for each later
+  round (`later` now counts rounds: search() passes 1 to the statistics round, 0 to the search round). Under rf 1 a
+  search part's ask gets everything left, a statistics part's half. Write (write_route.cc `possible`): a forward
+  takes `share(deadline, n)`, n = 1 + the replicas untried() can still name after it, at most max_attempts -
+  tried; the only replica's forward gets everything left.
+- U1: the deadline goes schemas_lru.cc record_schema -> SchemaRecords::replace -> ClusterSchemas::replace (manager.cc)
+  -> Server::replace_attributes -> ShardMap::replace_attributes -> lookup_until(deadline). No default: index_delete's
+  two callers (N-b) and server.cc's move_schemas pass `now + lookup_budget` (unchanged 6 s); test doubles updated.
+- ready_term oracle (test_cluster_process.py): a 504 "shard rpc: timed_out" counts as unknown, as 504 aborted; the
+  stored-document checks (no id reused, no write twice, only 201s and unknowns stored) are unchanged.
+- async allowlist: the shard_map.cc row names blocking's `future.wait_until(until + late_answer)` (round 91 changed it;
+  job 261215-050915-c563ac failed on that one unclassified hit, its tests all passed). Local async_check: 0
+  unclassified.
+- Docs: distributed-search.md ("The request's deadline", Evidence), shard-groups.md ("One request deadline", Tests).
+- Tests: cluster_route `rf1_share` (replicas {2}, budget 2 s, node 2's serve needs 700/1100/1500 ms: 201, one
+  forward), `attributes_deadline` (no root leader, replace_attributes by t0 + 1 s: unknown within 1.5 s);
+  cluster_search `rf1_share` (the reviewer's probe as a case, plus check_same with one node's result).
+- Local (quiet light, full build at 3ca58ad13's code, no errors): route rf1_share "201 after 709/1109/1509 ms",
+  attributes_deadline "unknown after 701 ms", search rf1_share "0 shards failed after 707/1108/1506 ms"; dead_hint,
+  deadline, record_deadline, paths_deadline, lookup_deadline, search deadline, shard_map attributes pass.
+- Mutants (script and local check .scratch/xapiand/cluster-r92/{mutate.py,local_mutants.sh} in the home; branches
+  local, never pushed), each from Xapiand:3ca58ad13:
+  | Mutant | Branch | Case | Local result |
+  |---|---|---|---|
+  | s1w forward's old count (max_attempts - tried) | mutant/xapiand/cluster-r92-s1w Xapiand:16994ee2d | route rf1_share | FAIL test_route.cc:598, :600; "504 after 1000 ms" at 1100 and 1500 |
+  | u1 replace_attributes on `lookup` | mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81 | route attributes_deadline | FAIL test_route.cc:619, "unknown after 5508 ms" |
+  | s1s search's old halving | mutant/xapiand/cluster-r92-s1s Xapiand:bbe2954cb | search rf1_share | FAIL test_search.cc:766 x2, "2 shards failed after 1008 ms" |
+- Item 4, the other failures of 261215-050913-4b67cb (only the last 40 node-log lines kept, none naming a request):
+  1. cluster_process_placement, `PUT /implicit/doc` 504 "shard rpc: timed_out": S1. The implicit index takes the
+     defaults ("every shard a root group on 1 node": rf 1), so the write's one forward got half the remaining deadline
+     (share(D, 2)) and timed_out is that forward's deadline passing while the new group elected and served on a loaded
+     host. With S1 it gets everything left (route rf1_share is this case in process).
+  2. cluster_process_schema_record, "writes adding no field ask the root nothing (28 -> 30; asks {'node2': 2};
+     drops {})": load, not S1 or U1. A write adding no field makes no replace (U1 is not on its path) and no forward
+     share decides whether the shard map asks the root; it asks only on a cache miss. The miss with no whole drop is a
+     path forgotten by a keepalive answer naming it: the type race just before changed `s`'s record, and the case's
+     1.5 s sleep ("past a keepalive") assumes that answer arrived in time; under load it came during the no-field
+     writes, so node2 read `s` again (record + shards: 2 asks). Inferred, not shown: the log tail has no ask. Copy 1
+     (fcf76e) passed it. Not a defect: no fix.
+  3. cluster_server_reachable, test_cluster_node.cc:1036 (nodes 2 and 3 not marking node 1 unreachable within 3 s):
+     load. In-process liveness only, no request path, no deadline; node.cc's keepalive/reachability code is unchanged
+     in rounds 90-92 (only route/shards signatures); both nodes missed together (2 of 7 checks), the shape of a host
+     stall, and copy 1 passed it.
+  4. cluster_process_ready_term: the oracle (item 3 above); its answers were 504 timed_out on forwards to a SIGSTOPped
+     leader, the round-90 contract, and its id checks passed.
+- Next: the chain below; then the lead's closure check of S1 and U1.
 
 2026-12-15 (91, contributor 91: the third converge decision, tenth re-check T1-T3; the one round it allows).
 - One deadline: `cluster::request_budget` (8 s) moves to src/cluster/deadline.h with `cluster::share(deadline, waits)`
@@ -522,12 +571,6 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (round 91) File set: threading the deadline into wide_search.cc and processor.cc changed their declarations and
-  one test caller, outside the set: src/database/wide_search.h (resolve's signature), src/lua/processor.h
-  (Processor::compile's) and tests/test_lua/script_names.cc (two compile calls). Signature lines only, no active quest
-  holds them. Ask: the lead adds the three to the set (`campaign set cluster files=...`); else option 2, the lead
-  rules them out and the round reverts both reads to the fallback (not recommended: T3's class stays open there).
-
 - (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
   a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
   1. strata: a closing group's checkpoint answers `Busy` at once (the close goes on; the log stands, the reopen
@@ -999,6 +1042,17 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 92 (contributor 92):
+  - A later round counts only its possible attempts too (`min(2, order.size() - at)` per later round, not a fixed
+    2): the re-check's "plus `later`" read as attempts still possible, so a rf-1 statistics part gets half, not a
+    third. A node asked for several slots takes the most any of them can still make, so a slot with a fallback keeps
+    its time.
+  - replace_attributes' deadline has no default (one shape, as round 91's compile): index_delete (N-b) and the schema
+    move pass their own `lookup_budget`, unchanged.
+  - The async allowlist row for ShardMap::blocking follows round 91's wait_until (in the set; it failed job
+    261215-050915-c563ac alone).
+  - Item 4's schema_record and reachable failures are load: no fix.
 
 - Round 88 (contributor 88):
   - The placement count is waited in `open_port`, after `SchemaMoves::hold` in the same token-create gate (one 503
