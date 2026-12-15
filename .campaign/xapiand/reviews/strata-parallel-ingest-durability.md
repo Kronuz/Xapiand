@@ -123,3 +123,53 @@ checkout:
   builds under faultfs: the group cases use writer-claimed builds.
 - Byte identity and thread lifetimes: the correctness lens's.
 - Session: launched as a subagent of the lead, not a titled session.
+
+## Re-check
+
+Commit: strata:3e1fd3c2408f4dedb7ebc8028bdca3fa67d221c2
+Verdict: APPROVE
+Date: 2026-12-15
+
+Diffed against strata:0d74c262 (6 commits: c44b906b, adfec3bd, a8256404, 755da92d, e8353cc9,
+3e1fd3c2).
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| DU1 | closed | gap | `post_seal_unsynced` (parallel_ingest_crash_test) is the probe's case: 4 seeds, a cut that loses every unsynced byte and name. Mutant `unsynced-reset-all` killed, 261214-222500-c53d10: "FAIL: post_seal_unsynced: cut at 0, seed 1..4: file size differs from the manifest: seg-3.sx", "FAIL: mutant unsynced-reset-all: parallel_ingest_crash_test fails (killed)". |
+| DU2 | closed | gap | `crash_after_sealed_edit` (21 cut points over the complete, the next commit and the close) and `build_enospc_crash` (26 cut points over the failed build's removal, its retry, the sealed commit and the next commit) are real power cuts: `power_off_after(at)`, then `crash(seed, policy)` with the coin and lose-unsynced policies, a reopen compared by value with the serial run's durable states, then a commit on the reopened index. Both pass in the gate 261214-222254-58b58d (180/180) and the targeted 261214-222256-a9e4c3. Mutant `sealed-files-unordered` killed, 261214-222507-cef715: FAIL lines in `post_seal_unsynced` ("missing file: seg-1.sx") and `crash_after_sealed_edit` (cuts 0-6, "missing file", "corrupt segment: header magic"). No mutant fails `build_enospc_crash` itself. RC2 below shows that it reaches the stale-name state and catches a broken scan. |
+| DU6 | no | gap | Pre-existing, not this quest's. Main probe 261214-192251-0a2332 at strata:4fdfaa23: `close-flush-early` survives `crash plain` serially and with builds (rc=0). `close-cut 16` and `checkpoint-cut 16` kill it on both paths (rc=1), as at the head (261214-192249-cdc300, all six rows the same). Refound half 1 at the head (261214-222316-c9bd5c) fails on this mutant alone (log lines 22-23, "SURVIVES: close-flush-early"). The other 16 in it are killed, and half 2 (261214-222321-1574f9) passes. The kill is sound but is a schedule check, not an observed loss. The mutant does two things: `commit_at(0)` drops the journal settle at every checkpoint's commit, and it adds one device flush at the close's start. close-cut 16 fails it on "the close flushes each device 0 times: journal 1, index 0", and checkpoint-cut 16 on "the checkpoint flushes each device once: journal 0, index 1". Those assertions state the ordering point's rule directly. checkpoint-cut covers the steady-state checkpoints, which close-cut does not, so the mutant's case should name both, or checkpoint-cut 16 alone, which fails on both halves. Whether a power cut can observe the lost settle (`crash plain` with a write in flight during the checkpoints) is a hunt row for the lead. A3 needs half 1 rerun after the mutant's case changes in refound_mutants.py. |
+| DU3 | no | gap | Unchanged: roll-cut reaches the reclaim-order state on the builds path at one seed (30). The refound half at the head kills both mutants on it again (c9bd5c: "roll cut, two disks, at index mutation 9, both by the coin, seed 30"). |
+| DU4 | no | nit | Unchanged (group-close.md rows 15-18; the lead's file). |
+| DU5 | no | nit | Narrowed. The commit after each reopen in parallel_ingest_crash_test now proves that a new segment does not collide with a file left by the cut. No case asserts that open reclaims the orphans. |
+| RC1 | no | gap | The drop of `retry-removal-unsynced` and `failure-removal-unsynced` holds, shown by run in 261215-020750-d724a4 (script `dropped_removal_mutants.sh`). Setup: parallel_ingest_crash_test with two more crash policies (removals lost and creates kept, once by the epoch coin and once with every epoch whole and fresh sectors), on faultfs full (macOS), Linux (fsync/fdatasync) and plain macOS. At the head and under each mutant and both together, full and Linux give 0 FAIL lines across all 4 policies. Plain macOS fails alike at the head (120) and under every mutant (118-120), on "no index was committed here". That is a harness limit: a bare index never flushes the device in plain mode, and a plain directory sync is a no-op there, so the mutants equal the head by construction. Plain is covered by the group's refound cases, not this test. Why it holds: faultfs replays namespace ops in order with a coin per op, and a create onto a name whose removal was lost keeps the old inode (`try_emplace`). A lost removal therefore leaves only an orphan under the failed id. The edit naming the rebuilt segment sits behind `order_files_and_directory`, which stages the removal and the create, so no head names that id unless both survive. Open takes `max(m_.next_segment, max_segment + 1)` over segment, spill and scratch names (index_open.hh:329, :354); those are the only names a build writes (discard_outputs, index_flush.hh:186-190). |
+| RC2 | no | gap | The open's scan is the drop's load-bearing leg, and the crash test kills its removal. Probe 261215-020901-c1e5fe (`open_scan_mutant.sh`) mutates next_segment to the manifest's alone. `build_enospc_crash` then fails 8 cuts on full and on Linux ("cut at 1, seed 1002: strata: durability failure: faultfs create: File exists", and cuts 12, 13, 15 and others). Cuts do leave a stale name at a later segment's id, and the scan alone keeps the next segment off it. Suggest adding it to parallel_ingest_mutants.py as `open-scan-off` with test `parallel_ingest_crash_test enospc`, so the case keeps a mutant of its own. |
+| RC3 | no | nit | C5's `drop_builds` (index_flush.hh:348-376) leaves nothing named or unsynced. A build it claims never ran, so it has no files; it ends `failed` (index_closed) and notifies. A running build is awaited. A built one's files are removed best-effort with no directory sync, and close writes no edit (index_open.hh:83-110). What remains is orphans at ids at or above the durable head's next_segment, which the next open reclaims below `inherited_below_`. That holds for the destructor's path too (index_open.hh:63-66), where `frozen_` is already empty after a close. `close_with_queued_builds` kills `drop-keeps-claim` (261214-222730-6bf964: "FAIL: close_with_queued_builds: close() waits forever on a build it dropped"). If `clear_buffer` throws after the first drop, a later `await_build` treats the `failed` state as a retry (clear_attempt, then rebuild), so the index stays usable. No durability defect in the round's other changes: `install_built` all-or-nothing (c44b906b) and `file_ledger::adopt` change memory and the space count only, and the `unique_ptr`→`shared_ptr` change for `out` and the group test hook change no file I/O. |
+
+### Evidence I relied on
+
+- Gate 261214-222254-58b58d (180/180 tests), targeted 261214-222256-a9e4c3, refound halves
+  261214-222316-c9bd5c (fails only on close-flush-early) and 261214-222321-1574f9 (passes).
+- Mutant jobs, each with its FAIL line: 261214-222500-c53d10 (unsynced-reset-all),
+  261214-222507-cef715 (sealed-files-unordered), 261214-222730-6bf964 (drop-keeps-claim).
+- DU6: 261214-192251-0a2332 (main 4fdfaa23) and 261214-192249-cdc300 (strata:0d74c262).
+
+### What I checked myself
+
+Scripts are in `.scratch/xapiand/review-strata-parallel-ingest-durability/` in the home checkout:
+
+- `dropped_removal_mutants.sh`, job 261215-020750-d724a4 (RC1). It runs the head and three
+  mutants, each under four policies and three faultfs models.
+- `open_scan_mutant.sh`, job 261215-020901-c1e5fe (RC2). The open-scan mutant is killed on full
+  and on Linux.
+- By reading at strata:3e1fd3c2: the build retry and failure paths (`run_build`,
+  `discard_outputs`, `clear_attempt`, `await_build`, `build_failed`), `drop_builds`,
+  `end_builds`, `clear_buffer`, `close` and the destructor, the open's name scan, and faultfs's
+  replay (`apply`, `settle_directory`, `forced`) at faultlab 1704d84.
+
+### Not run
+
+- No real Linux or FreeBSD filesystems. faultfs's Linux model stands in for ext4 data=ordered
+  (fsync and fdatasync persist; namespace ops replay in order with a coin per op, which is
+  stricter than ext4's in-order journal).
+- Plain macOS on a bare index is not a discriminating model in parallel_ingest_crash_test (RC1).
+- Session: launched as a subagent of the lead, not a titled session.
