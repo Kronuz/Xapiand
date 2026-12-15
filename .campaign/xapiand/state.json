@@ -16319,7 +16319,10 @@
         "src/lua/processor.cc",
         "src/database/wide_search.h",
         "src/lua/processor.h",
-        "tests/test_lua/script_names.cc"
+        "tests/test_lua/script_names.cc",
+        "src/index_resolver_lru.cc",
+        "tests/test_stopword_search.cc",
+        "tests/test_loop_yield.cc"
       ],
       "history": [
         {
@@ -16795,7 +16798,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T04:40:02",
+      "updated": "2026-12-15T07:21:39",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
