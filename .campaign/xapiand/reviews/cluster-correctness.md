@@ -1128,3 +1128,53 @@ one at Xapiand:af2633959 (261215-094357-97b24e) was cancelled. The last x20 that
 **Not run.** The suite, routing, the new case 8447b3 and the build were still queued or running when I wrote this.
 I made no probe of N1 (the file:line is the evidence). I did not root-cause cluster_process_three under TSan. I
 wrote this review as a subagent, not a titled session.
+
+## Fifteenth re-check
+
+Commit: Xapiand:c004115ab (code at Xapiand:ef06dedf2, doc at Xapiand:de8a7cf38; c004115ab adds only the journal)
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: round 96 under D211 (D1, T1, C1, C2, root_close_in_flight, E1, RT1). G1, N1, W1-W4 and take_turn moved to
+request-deadline A8 and are not re-raised here.
+
+**Evidence I relied on.**
+- Gates at the head: cluster check 261215-130330-c89859 (VERDICT: GREEN) and no-walk 261215-130333-40df32 (no walk).
+- CI 49646885605: E2E, ThreadSanitizer and ASan+UBSan pass. Build + unit + smoke fails at its async_check --strict
+  step, so its unit tests and smoke were skipped (A1).
+- Round 96's own jobs ran no test. Build 261215-130227-bac682 hit its 30-minute cap, which skipped 5164fa, 8ab3fd,
+  cecf77, 91c86c, bc0891 and 608d51. Mutants m5 0695c3 and m6 cff9d9 also hit the cap while building, with no FAIL line.
+
+**What I checked myself.**
+- The code and doc diff from 96f2048c2: begin_holding, finish_rest, drop_here, Finishing, failed_past_drop,
+  begin_drop/end_drop, the lifecycle table in index-delete.md, and the resume path (finish_index_deletes and finish).
+- Probe 261215-133711-a770b9, from .scratch/xapiand/review-cluster-correctness/r96_detached.py. It patches only the
+  job's test_cluster_parity_parts.cc (slot xapiand-cluster-review-r95b). Its output:
+  - (a) A DELETE with its drop held at "closed" answers 504 at 8001 ms. A second DELETE and a PUT sent during the
+    detached finish both wait at the gate, which is still held at 10 s. Once the hold ends, the PUT answers 2xx
+    (10060 ms) and the second DELETE answers 204 (10110 ms), deleting what that PUT created. Afterwards GET of the
+    index is 404, both documents are 404, and no intent is left. Both requests ran wholly after the finish, which
+    is correct.
+  - (b) The finish fails after the drop (index_delete::step throws at "settings"). The DELETE answers 500 and its
+    intent is kept. A PUT of doc3 answers 2xx, and GET doc3 is 200. What the next start runs (claim plus
+    index_delete::finish per intent) then makes doc3 404. FAIL (D2).
+- The CI 49646885605 Build + unit log (ci-49646885605-build.log beside the probe).
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| D1 | no | (closed in code) | The detached finish holds the gate's exclusive hold until it ends. The `IndexGates::hold` is moved into the detached coroutine's parameters (index_delete.cc:817) and released after finish_rest (:826). Every failure after begin_drop returns goes through failed_past_drop and answers 504 or 500, never 503 (:487-506, :851). Past the deadline the request answers 504 while the finish goes on. A second DELETE or a PUT during the finish waits at the gate and is then answered in order. The resume path (finish_holding = begin_holding + finish_rest, every step taking "not found" as done) completes a delete interrupted by a crash once. | probe a770b9 (a); index_delete.cc:808-859 | The fails-without proof is m6 (rerun 133743-9bf954, pending). | a delete whose drop began answers never 503 | "" |
+| D2 | yes | defect | A finish that fails after the drop keeps its intent but releases the gate. The index is then served half-gone with no time limit, until a retry DELETE or the next start, and requests may create it again. drop_here's intent records no groups, so the start's resume drops whatever incarnation is at the key. A write acknowledged after a 500 or 504 is deleted at the next restart. The pre-drop rethrow in begin_holding has the same shape: a not_available before the deadline, or any other error, keeps the intent with nothing dropped and answers 503 or 500. | probe 261215-133711-a770b9 (FAIL: "DELETE 500, intents kept 1, then PUT doc3 2xx, GET doc3 200"; "after the start's finish: GET doc3 404"); index_delete.cc:811-813 (no groups), :392 (rethrow keeps the intent), :824-826 (gate released, intent kept); pool.cc:793 (creation refused only while gates_.deleting) | Owner's or lead's choice: (a) record each key's group in drop_here's intent (begin_drop knows the first; read the others' markers when writing the intent). The resume then drops only the deleted incarnation, as a leave's keyed drop does (pool.cc:1791). (b) After a failed finish, keep the path deleting: hold or claim the gate, retry the finish detached until done, and have creates answer 503 "being deleted" meanwhile. (c) Remove the intent on any pre-drop failure in begin_holding. (a) and (c) together are the smallest. Test: the probe's case (b) as a parity_parts case, with a fails-without that drops the groups. | a kept intent never deletes what was acknowledged after it | "" (the same shape existed in round 95b's finish_holding) |
+| T1 | yes | gap | test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing exercises the first pin: the held create-open makes drop_here's begin_drop pin wait, and the 1 s bound ends it. Its "drops nothing" check is vacuous, though. The closing `pin(pool, path)` uses WRITE, which includes DB_CREATE_OR_OPEN (test_pool.cc:176, :179), so it succeeds even if the index had been dropped. A mutant that marks the key dropping before the pin (drops_.emplace before `pin` in begin_drop) would answer 503 with the index then deleted, and would still pass. m5 has not run (its build hit the cap). | test_pool.cc:2058-2062 at ef06dedf2; m5 0695c3 timed out | After drop_here, CHECK(!pool.dropping(path)). After elect, open with DB_OPEN, not a create, and check the slot that served the held create (or records.asked == 1). Run m5 (849218) and one mutant for the dropping-before-pin shape. | a 503 delete drops nothing | "" |
+| A1 | yes | defect | CI 49646885605 Build + unit + smoke fails at "Blocking calls on reactor paths (async_check --strict)" with 3 unclassified sites, all new this round: index_delete.cc:472 (Finishing::end), :837 and :847 (drop_here's waits on finishing->mtx). Unit tests and smoke were skipped, so the job shows no result for root_close_in_flight or the new cases. | ci-49646885605-build.log ("unclassified 3") | Classify them with a reason (short critical sections, no wait under the lock), or replace the mutex with an atomic state plus the event. Push once, and Build + unit must be green with its ctest step run. | CI green | round 96 |
+| R1 | yes | gap | root_close_in_flight: the change makes the test check what it claims. node3 logs "joined" at identity resolution (server.cc:780), before its "admitted" (server.cc:287), so `ids` names it before it is stopped. Its install cannot end while it is stopped, so node1 reports a flight. If the target is node3, the round is the intended one. If it is node2, node3 stays stopped through node1's SIGTERM, a stricter condition: node1 must exit within 15 s with an install to a stopped learner never answered. I found no way the pause hides a stop-path defect. It is unproven in CI, though: Build + unit's ctest was skipped (A1), and 91c86c was skipped too (rerun 133731-3d1e94 pending). | test_cluster_process.py:3197-3211; journal "attempt 0: node2 held, node1 exited 0 in 1.5 s" (local only) | Green in CI's Build + unit after A1's fix, or in 3d1e94's verbose output. | CI green | "" |
+| C2 | yes | gap | cluster_process_three under TSan: Unit TSan for 49646885605 was still running at 21:41 UTC, so I cannot say whether it repeats. Code read for the root cause: between "Servers listening" and "Ready to Rock" setup_node_task runs callstacks_snapshot, Metrics, and set_ready_impl's `http_service->start()`, which blocks the control loop until every reactor's acceptor listens (manager.cc:1227-1231, :1404-1407). The journal names only the first two. A reactor that never starts its acceptor would hang the same way. | manager.cc:1218-1231, :1397-1412 | Read Unit TSan's result. If it repeats, add timestamps (or a SIGQUIT stack dump under TSan) on each of the three steps to root-cause it, then fix with a test, or show green. | CI green | unknown |
+| C1 | yes (pending) | gap | The fix is right (test_route.cc:553 now assigns `world.stall` under `world.mutex`, as serve reads it). Unit TSan has not concluded. | diff; CI pending | Unit TSan green. | CI green | "" |
+| E1/RT1 | yes (pending) | gap | The reruns were skipped with the build. The lead resubmitted them: build 1ca991, new cases c607c7, E1 3ce072 and e8b801, C1 3d1e94, suite 0cd944, routing plus async_check 0121a5, mutants m5 849218 and m6 9bf954, all queued at 21:41. | campaign job list | Each passes, and each mutant shows a FAIL line. | evidence | "" |
+| N-r | no | note | Round 96's 30-minute build cap killed all three full builds under host load. Evidence builds that only need a test target can build just that target (`--target`), as the probes do. | 130227, 130302, 130312 logs | Optional. | evidence | "" |
+
+**Pending.** Unit TSan and Unit ASan for CI 49646885605. The lead's reruns 261215-133729-1ca991, -133729-c607c7,
+-133730-3ce072, -133730-e8b801, -133731-3d1e94, -133731-0cd944, -133732-0121a5, and mutants m5 -133740-849218 and
+m6 -133743-9bf954, all queued.
+
+**Not run.** No mutant for T1's vacuous check: the file:line is the evidence. No C2 probe. I wrote this review as a
+subagent, not a titled session.
