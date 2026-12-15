@@ -1,4 +1,4 @@
-State: waiting on jobs at strata:ef5509e5, pushed: targeted 261215-115824-de5bb8, TSan 261215-115829-7f5892, verify 261215-115722-8e68d5, gate 261215-115716-026069, assert-on 261215-115715-dfc02c, prospect 261215-115716-395792, refound 261215-115717-32bbf9, 6 new mutants + 49 reruns, A5 chain 261215-115915-213209 .. 261215-115932-269f70 (Next -15)
+State: round 14 fix committed at strata:0bb64589; local targeted run in progress, jobs next
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,32 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-16. Round 14, regressions (2026-12-15, contributor takeover at strata:d068446c).
+   - Failures at ef5509e5 (gate 026069, verify 8e68d5, assert-on dfc02c, targeted de5bb8):
+     group_voters seeds 3/25/49/51 "settles by an install", group_refound points seed 2 "both ends
+     are reached", group_repair crash dry run "settles by the reinstall". Reproduced locally at
+     d068446c (Release, quiet light).
+   - Bisect: 9304143b is the only code commit in 06f90d83..ef5509e5 (946eb7fc bench, ef5509e5
+     ctest), so I split it. L2 is not the cause: reverting only kick()'s post_call (L2 kept) passes
+     all three (voters 802 acknowledged, 901 applied, 715 stalled steps, 124 checkpoints).
+   - Root cause (L1's kick): `chore_.post_call(&start_drain)` then start_drain's `task::spawn`
+     posted the drain again: two hops where a spawn on the chore's thread takes one, so every drain
+     started a turn late and every simulated schedule shifted. Repair's dry run: healed() is
+     vacuous while the rebooting replica is not yet open, so the reinstall must land inside
+     settle(); one turn late it settled first (damaged 1, marked 1, installs 0; a second
+     healed() then installs once). Not a durability defect; the tests' seed coverage caught it.
+   - Fix strata:0bb64589: `strata::spawn_from_any` (executor.hh) spawns through a scheduler whose
+     post is strata::wake (one hop, roots linked); kick() uses it, start_drain gone. The three
+     tests pass with the pre-round-13 schedule's exact counts. L2 (seals_.clear(), a missing seal
+     is ended) unchanged. No test expectation changed.
+   - Missing test: nothing checked that a same-thread start keeps a spawn's place. Added
+     spawn_from_any_test (order A,T,B inside a run and between runs; another thread's start runs
+     on the driver; roots linked); mutants spawn-two-hops (killed: order A,B,T) and kick-two-hops
+     (group_voters_test: the four seeds fail).
+   - Round 13 evidence read: A5 rows all exit 0 (VM C-wiki 269f70: 80 rows, log_full 0, no error
+     lines; "failed" in the brief is "ran other code"); C-logs/C-wiki/VM rows 80 each, per_group 2
+     40, 10k 72, profile 4. TSan 7f5892 and the lead's dee0bf exit 0, no reports.
 
 -15. Round 13 (2026-12-15, contributor takeover at strata:06f90d83): L1-L4, DU11-DU16.
    - L1 (cross-thread wake): `strata::wake(sched, h)` in executor.hh: task's `post_call` (resume
