@@ -105,6 +105,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      261215-094940-cd5279, profile 261215-094940-1990f6; VM build 261215-094941-d74e6d, C-logs
      261215-094942-225b66, C-wiki 261215-094942-aa2d5f. Submitted before the targeted run ended
      (it passed locally) so A5 runs once; a failing evidence job means a new head and a rerun.
+   - Landed results: at e7ba2206 targeted a1a447, TSan 759f5d, prospect 789368, assert-on
+     4462f0, verify dfab93 passed; mutants item2-claims 13f739, wait-any-build 58dfc8,
+     wait-cancels ba792b killed; db049f (notifier-in-task) cancelled; gate 0dee30 cancelled
+     (superseded by 17c7b4). At 06f90d83: item2-commits-void 9435a4 killed.
    - Next precise: when the A5 rows end, `python3 ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py
      <each row's job out>` (columns: B/A at 1/2/4/8, A/A spread, busy, cp p50/p99, log_full,
      main seg files / all), then docs/perf/parallel-ingest.md's A5 table; read every mutant and
