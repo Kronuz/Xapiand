@@ -1,9 +1,55 @@
 # cluster: journal
 
-State: round 86 in progress (contributor 86): N20 one root accessor, the closed root open until unbind, N21.
+State: ready for review: round 86 at Xapiand:4705e7458 (N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21); chain queued (Doing 86).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (86, contributor 86: sixth re-check, N20 blocker, N21; lead's ruling: one root accessor, option (a)).
+- N20: whether the root can be read is decided in one place, `Server::Impl::root()`, under one hold of the swap:
+  open (the open node), own (the closed node: its own root), or unknown. Its inputs are `cluster`, `closed` (the
+  identity) and `readable` (new, atomic: set once the node started; cleared under the swap's exclusive hold by
+  `unreadable()`: at quiesce for an open node, at unbind for the closed node, and by `open_port` before the swap).
+  Without `keep` it try-locks (a request's path, maybe a loop); with `keep` it waits and keeps the hold (chores).
+  Deleted: `serving()`'s own derivation (now `root()` open), `at_node`'s and `place_index`'s `cluster->running()`,
+  the four reads' `closed.load()` first, and `Node::running()` (no caller left).
+- Option (a): the closed node's root stays open until unbind. `Node::quiesce` closes the root only for an open node;
+  `Node::unbind` closes a closed node's root first, before the transport drains. `Server::quiesce` clears an open
+  node's readability under the hold, then quiesces the node outside it (the control socket is joined first, so no
+  token create replaces `cluster`); `Server::unbind` clears the closed node's under the hold (waiting for a chore
+  that reads it), then unbinds. In join() that is after the HTTP drain and Stop 3. manager.cc's quiesce comment,
+  index-delete.md's states (intro and table) and shard-groups.md "The process stop" say the same.
+- Caller table, each row's only source of the root's state is `root()`:
+  | Caller | open | own (closed node, until unbind) | unknown |
+  |---|---|---|---|
+  | `serving()` (ask, up, route, route_stream, replace_attributes) | the node | null: served here | null |
+  | `Server::record` / `read` | the node's read | closed | unknown |
+  | `Server::shards` | the node's shards | closed | unknown |
+  | `Server::tombstones` | the node's list | empty | nullopt |
+  | `Records::at_node` (record_index, read_index, drop_index, index_paths) | the node's shard map | the own root's | fallback (nullopt / unknown / false) |
+  | `Records::place_index` | places | places at the own root | unknown: "the cluster's node is stopping" once the stop began, else "starting or being replaced" (N21) |
+  Not root state: `closed` (identity: the control routes, `Server::closed`, `cluster::open`), `running` (liveness:
+  `port`, `root_asks`, `cache_drops`, the control routes' node pointer).
+- Test `test_a_closed_cluster_drain_completes_at_its_own_root` (test_index_delete_node, the reviewer's probe): a
+  closed cluster of one writes `late` and `keep`, quiesces; GET, :count, :search and the pattern `/k*/:count` answer
+  200; PUT /keep/9, the create PUT /fresh/1 and DELETE /late/ each complete (required: option (a)), files and intents
+  agree with each answer; the restart reads `late`'s record absent, GET /late/1 404, /keep/9 and /fresh/1 200, no
+  intent. `test_the_leaves_end_at_the_server_stop` now checks both halves: after quiesce the reads answer closed,
+  tombstones empty, index_paths answered; after unbind unknown, nullopt, unanswered; the reconcile still ends < 3 s.
+  N21: the N13 case checks a placement after the open node's stop answers unknown "the cluster's node is stopping".
+- Local (quiet light, build at Xapiand:4705e7458, full tree built): test_the_leaves_end_at_the_server_stop,
+  test_a_delete_after_the_cluster_stop_touches_nothing (503s, "the cluster's node is stopping") and the new case
+  pass: after the quiesce GET/count/search/pattern 200, PUT /keep/9 204, PUT /fresh/1 204, DELETE /late/ 204; after
+  the restart GET /late/1 404 "No such database", :count total 0. async_check --strict --owed: 0 unclassified
+  (allowlist rows for root(): `shared_lock<std::shared_mutex>` 3, `hold.(try_)lock()` 2; unique_lock swap stays 2).
+- Mutants (local only): `mutant/xapiand/cluster-r86-bypass-root` (Xapiand:6c99d0690: at_node decides from the stop's
+  request, not root(): N20's shape) and `mutant/xapiand/cluster-r86-n20-at-030fa919d` (Xapiand:0d726d1f3: the new
+  test file at the reviewed head).
+- Round 85's pending jobs: the build 261214-191341-6f91c7 timed out under load (30 min), so routing + async_check
+  -191342-990d94, the R8 probe -191413-e6bf9a and the rest were skipped: they rerun at this head (build at 60 min, the
+  lead's msg). Fails-without unknown-as-absent -191417-860d75 passed as required: FAIL of test_index_delete_node,
+  cluster_shard_map_read and cluster_search_unanswered. Open-from-port -191424-7f4542 still queued (mutant slot).
+  The superseded gate -191352-530c53 (030fa919d) still ran: my cancel was refused by the permission classifier.
 
 2026-12-14 (85, contributor 85: fifth re-check, N18 N16 N19 R8 blockers, N17).
 - Lead's ruling: "closed" is an identity, never a liveness. `Server::Impl::closed` (atomic) is set at construction
@@ -4196,6 +4242,12 @@ Not yet.
 
 ## Rulings I made
 
+- Round 86 (contributor 86):
+  - The N20 test requires completion (write, create and DELETE 2xx after a closed node's quiesce), not only
+    "completes or touches nothing": option (a) is the ruling, so a refusal there is a regression.
+  - `Server::quiesce` clears readability under the swap's exclusive hold and quiesces the node outside it: the
+    control socket is joined first, so `cluster` cannot change; a closed node's drain never loses the try-lock to
+    the membership's stop.
 - Round 85 (contributor 85):
   - N18's fails-without is the reviewed head itself (261214-180900-aa898c, 3 of 3 failed at Xapiand:b159c2c03), as
     the lead ruled: no new mutant.
