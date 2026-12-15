@@ -12480,6 +12480,21 @@
         "todo": "d9e0180f"
       },
       "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 76 min: ready for review (contributor, 2026-12-15): round 11 at strata:1f727499 fixes CI 49478745457's owner_break aborts (seals dropped off the lease; build records owned by their build), freeze all or nothing, A3 close-flush-early on checkpoint-cut 16, open-scan-off added. Batch (Next -9) queued; strata CI 49544637803.; to land: criteria without evidence at 1f727499ffce: A5 (A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T06:39:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T06:39:04",
+      "by": "campaign",
+      "closed": "read: A5 row 8ee912 failed (consensus call rejected), rest skipped; fresh performance contributor root-causing it",
+      "id": "msg-1048",
+      "settles": {
+        "todo": "896d4f3c"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261215-061717-8ee912, 261215-061719-651953, 261215-061721-d58573, 261215-061723-127ff6, 261215-061814-ed540d, 261215-061737-a29093, 261215-061739-e0cbd2 and 261215-061741-231475, which ended (failed, skipped) 0 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
     }
   ],
   "pins": [
