@@ -12797,6 +12797,19 @@
         "todo": "abed71ee"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (its jobs ended: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI 49622025950).; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T13:10:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T13:10:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted agent-economy landed (agent-campaign:2f7e8b0); install is campaign-v3's",
+      "id": "msg-1064",
+      "notice": "skill landed 2f7e8b00229831487c69cf99a96d56a738945780",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:2f7e8b0 campaign: land agent-economy (#61)"
     }
   ],
   "pins": [
