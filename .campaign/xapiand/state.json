@@ -12664,6 +12664,21 @@
         "todo": "24925636"
       },
       "text": "to do, critical path first:\ntodo: converge cluster (14 correctness review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge cluster --ruling TEXT`\ntodo: converge strata-parallel-ingest (its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge strata-parallel-ingest --ruling TEXT`\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge clean-close --ruling TEXT`\ntodo: converge indexing-restructure (9 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T07:47:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T07:47:58",
+      "by": "campaign",
+      "closed": "strata's ruling design check launched (and cluster's); indexing and clean-close design checks follow at cluster's landing, when they next need jobs",
+      "id": "msg-1056",
+      "settles": {
+        "todo": "ff555c83"
+      },
+      "text": "to do, critical path first:\ntodo: converge strata-parallel-ingest (its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge strata-parallel-ingest --ruling TEXT`"
     }
   ],
   "pins": [
