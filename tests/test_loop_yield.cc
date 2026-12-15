@@ -769,7 +769,7 @@ static void test_a_restores_writes_share_their_log_entries() {
 		create_index(index, 1);
 		CHECK_EQ(http_call("RESTORE", "/" + index + "/?commit", lines(1, 10, kind), "application/x-ndjson") / 100, 2);   // the schema exists after it
 		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
-		auto pin = engine::sync_wait(XapiandManager::manager()->database_pool->pin(Endpoint(endpoints[0].path), DB_WRITABLE));
+		auto pin = engine::sync_wait(XapiandManager::manager()->database_pool->pin(Endpoint(endpoints[0].path), DB_WRITABLE, cluster::unrequested));
 		auto* group = pin.entry().group();
 		CHECK(group != nullptr);
 		if (group == nullptr) {

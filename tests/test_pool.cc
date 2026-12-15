@@ -64,6 +64,7 @@
 #include "pool_support.h"
 #include "database/shard.h"
 #include "cluster/groups.h"                 // for cluster::Groups
+#include "cluster/bounds.h"                 // for cluster::testing::Bounds
 #include "engine/strata/io_options.h"      // for engine::strata::posix_io_options
 #include "database/shard_group.h"
 #include "engine/strata/freshness.h"   // for engine::strata::Freshness
@@ -175,12 +176,12 @@ constexpr int WRITE = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
 
 // A request's pin on the index at `path` (it opens it, and creates it with WRITE's flags).
 IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
-	return engine::sync_wait(pool.pin(Endpoint(path), flags));
+	return engine::sync_wait(pool.pin(Endpoint(path), flags, cluster::unrequested));
 }
 
 // A use of the index `entry` pins: a pin of its own, as lock_shard makes one.
 Shard use(const IndexPin& entry, int flags) {
-	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags)), flags);
+	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags);
 }
 
 // The slot of the index a pin holds, and its state in the catalog's snapshot (free when it has none).
@@ -1952,6 +1953,62 @@ void test_an_open_founds_only_what_the_record_names() {
 	std::filesystem::remove_all(path);
 }
 
+// D208: a create's open is shared work, unrequested; each pin's wait ends by its own request's deadline. The root's
+// record is held (no leader answers): a create pin with a 1 s deadline answers not_available by it while the open
+// waits on, and once the root answers, the same open serves the next pin.
+void test_a_create_pin_ends_by_its_deadline_while_the_open_is_held() {
+	struct Records final : cluster::IndexRecords {
+		std::mutex mutex;
+		std::condition_variable answered;
+		bool leader = false;
+		std::atomic<int> asked{0};
+		std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override {
+			++asked;
+			std::unique_lock lock(mutex);
+			answered.wait_for(lock, 20s, [&] { return leader; });
+			return std::vector<cluster::Founding>(1);
+		}
+		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+		bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
+		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
+		void elect() {
+			{
+				std::lock_guard lock(mutex);
+				leader = true;
+			}
+			answered.notify_all();
+		}
+	};
+	Watchdog watchdog("a create pin ends by its deadline");
+	const auto journal = fresh("journal_held_open");
+	const auto path = fresh("held_open");
+	Records records;
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		pool.set_records(&records);
+		const auto t0 = std::chrono::steady_clock::now();
+		const auto kind = error_kind([&] { engine::sync_wait(pool.pin(Endpoint(path), WRITE, cluster::testing::Bounds::until(t0 + 1s))); });
+		const auto took = std::chrono::steady_clock::now() - t0;
+		std::printf("create pin: %s after %lld ms with the open held\n", kind == engine::errc::not_available ? "not_available" : "another answer",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		CHECK(kind == engine::errc::not_available);
+		CHECK_LT(took, 3s);
+		CHECK_EQ(records.asked.load(), 1);
+		records.elect();
+		auto entry = pin(pool, path);   // the open the first pin started serves this one
+		CHECK(A::group(entry.entry()) != nullptr);
+		CHECK_EQ(records.asked.load(), 1);
+		pool.set_records(nullptr);
+	}
+	records.elect();
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(journal + ".deleted");
+	std::filesystem::remove_all(journal + ".replicas");
+	std::filesystem::remove_all(path);
+}
+
 void test_a_detached_task_may_block_once_the_control_is_gone() {
 #ifndef NDEBUG
 	Watchdog watchdog("detached without control");
@@ -2448,10 +2505,10 @@ void test_a_root_destroyed_while_it_waits_for_a_pin_releases_it() {
 		const std::string path = base + "/c" + std::to_string(k);
 		task::event never;
 		loop.host.spawn([](DatabasePool& pool, std::string path) -> task::task<void> {
-			auto pinned = co_await pool.pin(Endpoint(path), WRITE);
+			auto pinned = co_await pool.pin(Endpoint(path), WRITE, cluster::unrequested);
 		}(pool, path));
 		loop.host.spawn([](DatabasePool& pool, std::string path, task::event& never) -> task::task<void> {
-			auto pinned = co_await pool.pin(Endpoint(path), WRITE);
+			auto pinned = co_await pool.pin(Endpoint(path), WRITE, cluster::unrequested);
 			co_await never;
 		}(pool, path, never));
 		loop.host.spawn([](DatabasePool& pool, std::string path) -> task::task<void> {
@@ -2548,7 +2605,7 @@ void test_a_delivery_never_posts_to_a_torn_down_scheduler() {
 	};
 	auto sched = std::make_unique<GateScheduler>();
 	task::spawn(task::scheduler_ref::of(*sched), [](DatabasePool& pool, std::string path) -> task::task<void> {
-		auto pinned = co_await pool.pin(Endpoint(path), WRITE);
+		auto pinned = co_await pool.pin(Endpoint(path), WRITE, cluster::unrequested);
 	}(pool, fresh("torn_down_scheduler")));
 	sched->drain();  // the task suspends on the cold open, which waits for the gate
 	gate.set_value();
@@ -2582,7 +2639,7 @@ void test_a_destroyed_root_that_held_a_pin_lets_the_pool_join() {
 		auto work = asio::make_work_guard(loop.reactor.io());
 		task::event never;
 		loop.host.spawn([](DatabasePool& pool, std::string path, task::event& never, std::atomic<bool>& holding) -> task::task<void> {
-			auto pinned = co_await pool.pin(Endpoint(path), WRITE);
+			auto pinned = co_await pool.pin(Endpoint(path), WRITE, cluster::unrequested);
 			holding = true;
 			co_await never;
 		}(pool, path, never, holding));
@@ -2641,7 +2698,7 @@ void test_a_cancelled_pin_stops_waiting() {
 		waiter.join();
 		return waited && cancelled.load();
 	};
-	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.pin(Endpoint(path), WRITE, token)); }));
+	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.pin(Endpoint(path), WRITE, cluster::unrequested, token)); }));
 	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.pin_chore(Endpoint(path), token)); }));
 	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.flush(token)); }));
 	CHECK_TRUE(waits([&](task::cancel_token token) {
@@ -2652,11 +2709,11 @@ void test_a_cancelled_pin_stops_waiting() {
 	opener.join();
 	task::cancel_source requested;
 	requested.request();
-	CHECK_TRUE(static_cast<bool>(engine::sync_wait(pool.pin(Endpoint(path), WRITE, requested.token()))));
+	CHECK_TRUE(static_cast<bool>(engine::sync_wait(pool.pin(Endpoint(path), WRITE, cluster::unrequested, requested.token()))));
 	const auto cold = fresh("cancelled_cold");
 	bool cancelled = false;
 	try {
-		engine::sync_wait(pool.pin(Endpoint(cold), WRITE, requested.token()));
+		engine::sync_wait(pool.pin(Endpoint(cold), WRITE, cluster::unrequested, requested.token()));
 	} catch (const task::cancelled&) {
 		cancelled = true;
 	}
@@ -3875,6 +3932,7 @@ int main(int argc, char** argv) {
 		{"test_a_detached_task_may_block_once_the_control_is_gone", test_a_detached_task_may_block_once_the_control_is_gone},
 		{"test_registration_skips_an_index_being_deleted", test_registration_skips_an_index_being_deleted},
 		{"test_an_open_founds_only_what_the_record_names", test_an_open_founds_only_what_the_record_names},
+		{"test_a_create_pin_ends_by_its_deadline_while_the_open_is_held", test_a_create_pin_ends_by_its_deadline_while_the_open_is_held},
 		{"test_the_autocommit_comes_back_while_a_merge_is_pending", test_the_autocommit_comes_back_while_a_merge_is_pending},
 		{"test_a_busy_autocommit_comes_back", test_a_busy_autocommit_comes_back},
 		{"test_the_sweep_closes_only_an_unpinned_index", test_the_sweep_closes_only_an_unpinned_index},

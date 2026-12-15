@@ -460,7 +460,7 @@ static void test_a_cancelled_request_leaves_the_turn_queue() {
 		loop.run([&]() -> task::task<void> {
 			try {
 				if (through_shard) {
-					Shard shard(co_await pool.pin(Endpoint(entry->path), WRITE), WRITE, source.token());
+					Shard shard(co_await pool.pin(Endpoint(entry->path), WRITE, cluster::unrequested), WRITE, source.token());
 					(void)co_await shard.add_document(make("Kc"));
 				} else {
 					(void)co_await entry->take_turn(WRITE, source.token());
@@ -707,7 +707,7 @@ static void test_a_task_that_holds_a_view_waits_for_nothing() {
 		const Endpoint other(fresh("rules_pin"));
 		CHECK_EQ(broken_by(loop, [&]() -> task::task<void> {
 			auto view = strata->view();
-			auto pin = co_await pool.pin(other, WRITE);
+			auto pin = co_await pool.pin(other, WRITE, cluster::unrequested);
 		}), std::string("a pin"));
 	}
 	{
@@ -740,7 +740,7 @@ static void test_the_rule_allows_a_yield_and_a_wait_after_the_view() {
 			co_await task::yield();
 			co_await task::yield();
 		}
-		auto pin = co_await pool.pin(Endpoint(fresh("rules_ok_pin")), WRITE);
+		auto pin = co_await pool.pin(Endpoint(fresh("rules_ok_pin")), WRITE, cluster::unrequested);
 		co_await shard.add_document(make("Ky"));
 	}), std::string());
 }

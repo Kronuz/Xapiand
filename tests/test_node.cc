@@ -2368,7 +2368,7 @@ static void test_a_cancelled_request_stops_waiting_for_its_index() {
 	task::cancel_source cancel;
 	std::atomic<bool> ended{false}, cancelled{false};
 	std::thread request([&] {
-		lock_shard lk_shard(endpoints[0], WRITE_QUIET, cancel.token());
+		lock_shard lk_shard(endpoints[0], WRITE_QUIET, cancel.token(), cluster::unrequested);
 		try {
 			engine::sync_wait(lk_shard.pin());
 		} catch (const task::cancelled&) {

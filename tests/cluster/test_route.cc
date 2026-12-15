@@ -40,6 +40,7 @@
 //   paths_deadline  a pattern's prefix read with no root leader ends by the request's deadline
 //   xapiand_cluster_test_route [case]
 
+#include "bounds.h"   // for cluster::testing::Bounds
 #include "cluster/shard_map.h"
 #include "cluster/write_route.h"
 #include "rpc_pair.h"
@@ -654,6 +655,34 @@ void test_lookup_deadline() {
 	loop.join();
 }
 
+// A placement's found at its serving node (`node == self_`: found_here -> ReplicaCalls::found -> found_replica) reads
+// the root's record with the placement's bound: with no root leader known, the read ends by that deadline, not a
+// fresh budget of its own.
+void test_found_read_deadline() {
+	Cluster c;
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	std::thread loop([&io] { io.run(); });
+	{
+		cluster::ShardMap map(nullptr, 1, {}, io.get_executor(), {c.clients[0].get(), [] { return NodeId(0); }});
+		const auto t0 = rpc::Clock::now();
+		const auto placement = cluster::testing::Bounds::until(t0 + 1s);
+		const auto read = map.read_index("p", placement);
+		const auto took = rpc::Clock::now() - t0;
+		CHECK(read.outcome == cluster::RecordRead::Outcome::unknown);
+		CHECK(took < 2s);
+		std::printf("found_read_deadline: unknown after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		std::promise<void> stopped;
+		asio::post(io, [&] {
+			map.stop();
+			stopped.set_value();
+		});
+		stopped.get_future().get();
+	}
+	work.reset();
+	loop.join();
+}
+
 // T3: a read naming 3 indexes reads each one's record as pass_gates does, by half of the request's deadline; with no
 // root leader known every read ends by it, never lookup_budget each.
 void test_record_deadline() {
@@ -719,7 +748,7 @@ int main(int argc, char** argv) {
 	const Case cases[] = {{"fresh", test_fresh},       {"stale", test_stale}, {"election", test_election},
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
 	                      {"bounds", test_bounds}, {"gone", test_gone}, {"deadline", test_deadline},
-	                      {"lookup_deadline", test_lookup_deadline}, {"dead_hint", test_dead_hint},
+	                      {"lookup_deadline", test_lookup_deadline}, {"found_read_deadline", test_found_read_deadline}, {"dead_hint", test_dead_hint},
 	                      {"record_deadline", test_record_deadline}, {"paths_deadline", test_paths_deadline},
 	                      {"rf1_share", test_rf1_share}, {"attributes_deadline", test_attributes_deadline}};
 	for (const auto& c : cases) {

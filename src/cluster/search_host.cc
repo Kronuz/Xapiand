@@ -493,7 +493,7 @@ public:
 		}
 		const auto path = part.shards == 1 ? std::string(index) : strings::format("{}/.__{}", index, part.shard + 1);
 		auto& held = open_[part.position];
-		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_);
+		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_, task::cancel_token{}, cluster::unrequested);   // a part's pin: PoolShards has no part bound yet
 		const ShardGroup* group = nullptr;
 		try {
 			co_await held.lock->pin();
@@ -612,7 +612,7 @@ public:
 	task::task<IndexShards> shards(std::string_view index, Clock::time_point deadline) const override {
 		co_return co_await server_.shards(std::string(index), deadline);
 	}
-	task::task<std::vector<std::string>> indexes(std::string_view) const override {
+	task::task<std::vector<std::string>> indexes(std::string_view, WaitBound) const override {
 		co_return std::vector<std::string>{};
 	}
 	bool up(NodeId node) const override { return server_.up(node); }

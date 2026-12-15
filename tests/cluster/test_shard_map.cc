@@ -368,8 +368,8 @@ void test_read() {
 	CHECK_GT(gone.index, a.index);
 	CHECK(root.await(map.read("a/", cluster::unrequested)).outcome == Outcome::unknown);
 	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor());
-	CHECK(root.await(away.read("a")).outcome == Outcome::unknown);
-	CHECK_FALSE(root.await(away.record("a")).has_value());
+	CHECK(root.await(away.read("a", cluster::unrequested)).outcome == Outcome::unknown);
+	CHECK_FALSE(root.await(away.record("a", cluster::unrequested)).has_value());
 	// N16: the shards a search and a resolve read tell no answer from no record.
 	CHECK(root.await(away.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::unknown);
 	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::absent);
@@ -490,18 +490,18 @@ void test_drop() {
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(root.add(n));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(map.record_index("twitter"));
-	CHECK(map.record_index("twitter/user"));
-	CHECK(map.record_index("twitter"));  // a create of a recorded index finds it
+	CHECK(map.record_index("twitter", cluster::unrequested));
+	CHECK(map.record_index("twitter/user", cluster::unrequested));
+	CHECK(map.record_index("twitter", cluster::unrequested));  // a create of a recorded index finds it
 	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter", "twitter/user"}));
-	CHECK(map.drop_index("twitter"));
+	CHECK(map.drop_index("twitter", cluster::unrequested));
 	CHECK(!root.at("twitter").has_value());
 	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));  // the nested index stays
-	CHECK(map.drop_index("twitter"));  // none left: done
-	CHECK(!map.drop_index("/bad"));
+	CHECK(map.drop_index("twitter", cluster::unrequested));  // none left: done
+	CHECK(!map.drop_index("/bad", cluster::unrequested));
 	CHECK(map.index_paths("twitter", 1, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));
-	CHECK(map.record_index("a"));
-	CHECK(map.record_index("b"));
+	CHECK(map.record_index("a", cluster::unrequested));
+	CHECK(map.record_index("b", cluster::unrequested));
 	CHECK(map.index_paths("", 2, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"a", "b"}));  // the first `limit` of them
 	std::printf("drop: records deleted, nested ones kept\n");
 }
@@ -513,7 +513,7 @@ void test_patterns() {
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	for (const auto& index : nested_patterns::recorded)
-		CHECK(map.record_index(index));
+		CHECK(map.record_index(index, cluster::unrequested));
 	const index_pattern::Source source = [&](const std::string& prefix, std::size_t limit) {
 		auto found = map.index_paths(prefix, limit, cluster::rpc::Clock::now() + std::chrono::seconds(6));
 		CHECK(found.has_value());

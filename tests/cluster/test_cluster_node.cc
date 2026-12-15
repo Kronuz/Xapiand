@@ -50,6 +50,7 @@
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "cluster/identity.h"
 #include "cluster/node.h"
+#include "bounds.h"   // for cluster::testing::Bounds
 #include "cluster/stored_groups.h"
 #include "hosts.h"
 #include "test_harness.h"
@@ -1234,7 +1235,7 @@ void test_placed() {
 	const auto place = [&](NodeId at, const std::string& index) {
 		std::promise<cluster::Placement::Outcome> p;
 		auto f = p.get_future();
-		c[at].node->shard_map().place(index, 1, 3, 3, &calls[at - 1], rpc::Clock::now() + 10s,
+		c[at].node->shard_map().place(index, 1, 3, 3, &calls[at - 1], cluster::testing::Bounds::until(rpc::Clock::now() + 10s),
 									  [&p](cluster::Placement r) { p.set_value(r.outcome); });
 		return f.get();
 	};
@@ -1274,12 +1275,12 @@ void test_placed() {
 
 	// More copies than nodes (v0.4.0's clamp): the record holds one a node, and the answer names both counts.
 	std::promise<cluster::Placement> wide;
-	c[1].node->shard_map().place("wide", 2, 4, 3, &calls[0], rpc::Clock::now() + 10s,
+	c[1].node->shard_map().place("wide", 2, 4, 3, &calls[0], cluster::testing::Bounds::until(rpc::Clock::now() + 10s),
 								 [&wide](cluster::Placement r) { wide.set_value(std::move(r)); });
 	const auto placed = wide.get_future().get();
 	CHECK(placed.outcome == cluster::Placement::Outcome::placed);
 	CHECK(placed.clamped.find("asks 4 copies; 3 placed") != std::string::npos);
-	const auto record = await(loop, c[1].node->shard_map().record("wide"));
+	const auto record = await(loop, c[1].node->shard_map().record("wide", cluster::unrequested));
 	REQUIRE(record.has_value());
 	CHECK_EQ(record->rf, 3u);
 	CHECK_EQ(record->shards.size(), 2u);

@@ -1,9 +1,28 @@
 # cluster: journal
 
-State: in progress: round 95 (the converge ruling "deadline sourcing closes by type"; Doing 95); code uncommitted-then-WIP, local build pending; no evidence queued at this round. Round 94's jobs stand as queued at 5bc65725f (Evidence).
+State: in progress: round 95 (Doing 95, contributor 95b): code done, local build and the new cases pending.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (95, contributor 95b: compile fixes, D208, the round's tests).
+- Compile: manager.h and schemas_lru.h include deadline.h; ServerMap::indexes takes the bound; index_delete.cc's
+  nudge passes the bound as a coroutine parameter (no capture); tests updated (`cluster::unrequested` where no
+  request waits; tests/cluster/bounds.h's `cluster::testing::Bounds::until(t)` where a test states a deadline: a friend
+  struct no source file defines, so production code cannot make a bound with it).
+- D208: `DatabasePool::pin(endpoint, flags, bound, cancel, use)`, bound required: a requested bound arms a
+  `task::deadline<engine::Host>` on the pin's token (catalog.hh:557's `stop`); past it the wait answers not_available
+  "did not open by the request's deadline", the open going on for the other pins. `lock_shard` takes the bound (handler
+  passes `bound_`, schema/index.cc `db_handler.bound()`); `Shard` keeps it, as it keeps `cancel`, for `ready()`'s
+  pin again (a missing index's, after a reopen). The BOUND-PENDING markers are gone: the two found sites say shared
+  work. shard-groups.md's call-site table: the shared open, the bounded pin wait, a delete's pin.
+- Tests: test_pool `test_a_create_pin_ends_by_its_deadline_while_the_open_is_held` (the root's record held 20 s; a
+  create pin with a 1 s deadline answers not_available < 3 s; the same open serves the next pin once the root answers);
+  cluster_route_`found_read_deadline` (a leaderless ShardMap's read_index with a placement's 1 s bound: unknown < 2 s,
+  the serving node's found_replica read); cluster_process_`restore_twice` (restore_deadline with two documents adding
+  two fields: both saves within the part's one deadline, < 10 s).
+- Mutants (.scratch/xapiand/cluster-r95/mutate.py in the home): m1 relayed-part bound a fresh budget per wait; m2
+  read_index `now + 6 s`; m3 the pin without its deadline token.
 
 2026-12-15 (95, contributor 95: the converge ruling, closes by type; stopped near the token budget, Next precise).
 - WaitBound (src/cluster/deadline.h): constructors private; makers `bound_of(request)`, `part_of(request)` (free
@@ -685,22 +704,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (95) Create-open's bound: `DatabasePool::found` runs inside strata's catalog `host.resolve(opening)` (pool.cc
-  ~799) and shard.cc's open (~356); `strata::catalog::opening` carries only key, counts, create and io, so the
-  caller's bound cannot reach it. Both pass `cluster::unrequested` (marked `BOUND-PENDING: create-open`), a
-  remaining instance of the class. Options: (a) a per-key "create bound" registry in the pool, set by `pin()` for a
-  create intent and read by `found` (a mechanism: lifecycle table first, per the skill); (b) strata's `opening`
-  gains an opaque caller context (a strata change, another repository); (c) `pin()` records the index at the root with
-  the caller's bound before the catalog opens, so `found` only reads the marker (reorders D3's steps). Recommendation:
-  (b), the one obvious way: the open carries its caller's context; (a) only if strata cannot change now.
+- (95) File set: D208's pin site is `lock_shard::pin` (src/database/lock.h), with its two callers in
+  src/database/schema/index.cc; `DatabasePool::pin`'s bound is required, so its test callers change:
+  tests/test_reactor_requests.cc, tests/pool_support.h, tests/test_blocking_guard.cc, tests/test_endpoint_uuid.cc.
+  Outside the set, edited in the round's commit so the tree builds. The lead lends these six paths (recommended).
 
-- (93) File set: the signature change needs src/index_resolver_lru.cc (3 sites), tests/test_stopword_search.cc (4)
-  and tests/test_loop_yield.cc (1), outside the set; edited in the round's commit so the tree builds. The lead widens
-  the set by those three paths (recommended), or rules the commit split.
-- (93) Same class, not swept (narrow round): `XapiandManager::resolve_index_endpoints(..., deadline = {})` re-creates
-  `now + request_budget` when a caller passes none (manager.cc:1751). Its in-request callers without one: none left
-  after this round in schemas_lru; index_delete.cc:723 (N-b), handler.cc:1149 (command line), main.cc, tests.
-  Recommendation: a later round makes it required as here.
+- (93) File set: resolved, the files are lent. (93) `resolve_index_endpoints` with no bound: resolved,
+  request-deadline A6 covers it.
 
 - (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
   a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
@@ -1179,6 +1189,12 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- (95) A pin under `cluster::unrequested` arms no deadline: it waits on an open whose cluster waits are bounded by
+  their own 30 s, and a chore's or a start's long open must not fail at 30 s. `drop_local`'s pin is unrequested, ended
+  by the delete's token (finish_holding cancels only the first drop, so a deadline there could halve a delete).
+  `Shard`'s bound defaults to `unrequested` as its `cancel` defaults to empty (tests and chores); `lock_shard`, the
+  request path's maker, states both. Tests state deadlines through `cluster::testing::Bounds` (tests/cluster/bounds.h).
 
 - Round 94 (contributor 94):
   - R1: per part, not the request's deadline: a RESTORE's stream outlasts one budget like a bulk's body, and its parts'

@@ -32,6 +32,7 @@
 #include <string>                // for std::string
 #include <string_view>           // for std::string_view
 
+#include "cluster/deadline.h"         // for cluster::WaitBound
 #include "database/schema.h"
 #include "endpoint.h"
 #include "lru.h"

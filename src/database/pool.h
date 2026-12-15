@@ -459,6 +459,9 @@ class DatabasePool {
 
 	std::atomic_bool finished_;
 
+	// pin()'s wait on the catalog, ended by `cancel`.
+	task::task<IndexPin> pinned(const std::string& key, bool use, strata::open_intent intent, task::cancel_token cancel);
+
 	// The host's workers: one pool for every index, each index a group on it; the catalog's chores and the
 	// indexes' background work run on the executor over it.
 	std::unique_ptr<WorkPool> work_pool_;
@@ -736,7 +739,9 @@ public:
 	// that holds a view and pins fails the view rule (debug builds): a pin may open or wake its index, which a held
 	// view could be keeping from happening. A requested `cancel` ends the wait with task::cancelled (the open it
 	// started goes on); `use` is false for a re-pin within the request, which the closing policy does not count (CT-R31); a pin of a key the task already pins waits for itself while that index is replaced.
-	task::task<IndexPin> pin(const Endpoint& endpoint, int flags, task::cancel_token cancel = {}, bool use = true);
+	// A requested `bound` ends the wait at its deadline with not_available: the open is shared work, unrequested,
+	// and goes on for the pins still waiting (D208; docs/mechanisms/shard-groups.md, "Where a wait's bound comes from").
+	task::task<IndexPin> pin(const Endpoint& endpoint, int flags, const cluster::WaitBound& bound, task::cancel_token cancel = {}, bool use = true);
 
 	// A chore's resident pin (the autocommit, FLUSH): it opens nothing, and an index that is not open gives an
 	// empty pin (one that closed was committed by its close), as does one whose open failed (C25). A requested

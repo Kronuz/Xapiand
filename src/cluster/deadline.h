@@ -43,6 +43,10 @@ inline constexpr std::chrono::seconds request_budget{8};
 
 class WaitBound;
 
+namespace testing {
+struct Bounds;
+}
+
 }  // namespace cluster
 
 // The bound of an HTTP request's waits: its deadline, request_budget from its arrival (search_views.cc).
@@ -65,10 +69,13 @@ public:
 	std::chrono::steady_clock::time_point deadline() const {
 		return budget_ != std::chrono::steady_clock::duration::zero() ? std::chrono::steady_clock::now() + budget_ : deadline_;
 	}
+	// A request's (or a part's, or an RPC's) one deadline; false for `unrequested`'s budget per wait.
+	bool requested() const noexcept { return budget_ == std::chrono::steady_clock::duration::zero(); }
 
 private:
 	friend WaitBound (::bound_of)(const Request& request);
 	friend WaitBound (::part_of)(const Request& request);
+	friend struct testing::Bounds;   // tests' deadlines (tests/cluster/bounds.h); no source file defines it
 	constexpr explicit WaitBound(std::chrono::steady_clock::time_point deadline) noexcept : deadline_(deadline) {}
 	constexpr explicit WaitBound(std::chrono::steady_clock::duration budget) noexcept : budget_(budget) {}
 

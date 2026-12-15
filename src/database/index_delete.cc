@@ -644,13 +644,13 @@ nudge(DatabasePool& pool, cluster::Server& server, const std::string& path, cons
 	std::vector<task::task<void>> asks;
 	for (const auto node : holders) {
 		if (node == server.node()) {
-			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
+			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path, cluster::WaitBound bound) -> task::task<void> {
 				try {
 					co_await leave(pool, server, path, bound);
 				} catch (...) {
 					L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 				}
-			}(pool, server, path));
+			}(pool, server, path, bound));
 		} else if (server.up(node)) {
 			asks.push_back([](cluster::Server& server, NodeId node, std::string path) -> task::task<void> {
 				cluster::rpc::Relayed relay;

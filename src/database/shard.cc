@@ -353,7 +353,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				L_ERR("{}", reason);
 				throw engine::Error(engine::errc::corrupt, reason);
 			}
-			marker = database_pool.found(path, cluster::unrequested);   // BOUND-PENDING: create-open
+			marker = database_pool.found(path, cluster::unrequested);   // the open is shared work: each pin bounds its own wait (D208)
 		}
 		refuse_without_journal(*groups, *marker, directory, index);
 		group_ = std::make_unique<ShardGroup>(*groups, *marker, database_pool.take_closed(marker->group), directory, index, database_pool.log_bytes());
@@ -1158,22 +1158,24 @@ ShardEndpoint::storage_read_blocking(const Locator& locator)
  *
  */
 
-Shard::Shard(IndexPin pin, int flags_, task::cancel_token cancel_)
+Shard::Shard(IndexPin pin, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_)
 	: pin_(std::move(pin)),
 	  pool_(pin_.pool()),
 	  path_(pin_->path),
 	  flags(flags_),
-	  cancel(std::move(cancel_))
+	  cancel(std::move(cancel_)),
+	  bound(bound_)
 {
 }
 
 
-Shard::Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_)
+Shard::Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_)
 	: pool_(&pool),
 	  path_(std::move(path)),
 	  missing_(true),
 	  flags(flags_),
-	  cancel(std::move(cancel_))
+	  cancel(std::move(cancel_)),
+	  bound(bound_)
 {
 }
 
@@ -1213,7 +1215,7 @@ task::task<void>
 Shard::ready(bool use)
 {
 	if (!pin_) {
-		pin_ = co_await pool_->pin(Endpoint(path_), flags, cancel, use);
+		pin_ = co_await pool_->pin(Endpoint(path_), flags, bound, cancel, use);
 		missing_ = false;
 	}
 }

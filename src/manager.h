@@ -37,6 +37,7 @@
 
 #include "atomic_shared_ptr.h"                // for atomic_shared_ptr
 #include "base_x.hh"                          // for Base62
+#include "cluster/deadline.h"                 // for cluster::WaitBound, cluster::unrequested
 #include "database/utils.h"                   // for UNKNOWN_REVISION
 #include "endpoint.h"                         // for Endpoint
 #include "enum.h"                             // for ENUM_CLASS

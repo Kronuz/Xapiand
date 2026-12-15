@@ -796,7 +796,7 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 			// The root records the index; its chain and marker, then its listed entry, then the engine's directory are
 			// made, all before the group's row (D3, L3, C1).
 			try {
-				found(path, cluster::unrequested);   // BOUND-PENDING: create-open
+				found(path, cluster::unrequested);   // the open is shared work: each pin bounds its own wait (D208)
 			} catch (...) {
 				std::error_code ec;
 				std::filesystem::remove(dir, ec);
@@ -1775,7 +1775,7 @@ DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel, st
 	if (!groups_ || index_io_) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
 	}
-	auto pinned = co_await pin(endpoint, DB_OPEN, std::move(cancel));
+	auto pinned = co_await pin(endpoint, DB_OPEN, cluster::unrequested, std::move(cancel));   // the delete's token ends it
 	const auto* shard_group = pinned.entry().group();
 	if (shard_group == nullptr) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs its group");
@@ -1994,13 +1994,33 @@ DatabasePool::run_detached(task::task<void> t)
 
 
 task::task<IndexPin>
-DatabasePool::pin(const Endpoint& endpoint, int flags, task::cancel_token cancel, bool use)
+DatabasePool::pin(const Endpoint& endpoint, int flags, const cluster::WaitBound& bound, task::cancel_token cancel, bool use)
 {
 	L_CALL("DatabasePool::pin({}, ({}))", repr(endpoint.to_string()), readable_flags(flags));
 
 	engine::check_no_view_held("a pin");
 	const std::string key = endpoint.path;
 	const auto intent = has_db_create_or_open(flags) ? strata::open_intent::create : strata::open_intent::open;
+	// A request's wait ends by its deadline; the open it waits on is the key's, unrequested (D208).
+	std::optional<task::deadline<engine::Host>> expiry;
+	if (auto* host = engine::Host::current(); host != nullptr && bound.requested()) {
+		expiry.emplace(*host, bound.deadline(), cancel);
+		cancel = expiry->token();
+	}
+	try {
+		co_return co_await pinned(key, use, intent, std::move(cancel));
+	} catch (const task::cancelled&) {
+		if (expiry && expiry->expired()) {
+			throw engine::Error(engine::errc::not_available, "The index " + repr(key) + " did not open by the request's deadline");
+		}
+		throw;
+	}
+}
+
+
+task::task<IndexPin>
+DatabasePool::pinned(const std::string& key, bool use, strata::open_intent intent, task::cancel_token cancel)
+{
 	IndexCatalog::pin resident;
 	if (finished_.load()) {
 		// A finishing node serves the indexes it has open and opens no more: a resident pin finds the index open (or

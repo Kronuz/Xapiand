@@ -35,6 +35,8 @@ schema_deadline  an index PUT with `_schema` at the holder of a 1-shard rf-1 ind
                nodes stopped: it answers within the request budget, its save bounded by the request's deadline
 restore_deadline  schema_deadline's setup, a RESTORE adding a field: the part the holder serves itself answers
                within the budget it was relayed with, its save bounded by it
+restore_twice  restore_deadline with two documents adding two fields: the serving node waits twice, both waits
+               within the part's one deadline
 grown_schema   an index created and its schema changed on a cluster of one, then two nodes join: every node reads
                the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
@@ -2372,6 +2374,15 @@ def test_restore_deadline(binary: str, root: Path) -> None:
     leaderless_save(binary, root, "restore_deadline", "RESTORE", '[{"_id":"r1","late":5}]', "a RESTORE adding a field")
 
 
+def test_restore_twice(binary: str, root: Path) -> None:
+    """restore_deadline with a part whose serving node waits twice: two documents, each adding its own field, so the
+    second save asks the root after the first one's wait. Both waits share the part's one deadline, so the client
+    hears within the budget the part was relayed with, not a budget per wait."""
+    leaderless_save(
+        binary, root, "restore_twice", "RESTORE", '[{"_id":"r1","late":5},{"_id":"r2","later":6}]', "a RESTORE waiting twice"
+    )
+
+
 def leaderless_save(binary: str, root: Path, label: str, method: str, body: str, what: str) -> None:
     """At the holder of a 1-shard rf-1 index, a root follower, the other nodes stopped until it sees no root leader:
     `method` `body`, which saves a new field in the schema, answers within the request budget and the client's 10 s."""
@@ -3258,6 +3269,7 @@ def main() -> int:
         "schema_record": test_schema_record,
         "schema_deadline": test_schema_deadline,
         "restore_deadline": test_restore_deadline,
+        "restore_twice": test_restore_twice,
         "grown_schema": test_grown_schema,
         "root_close_in_flight": test_root_close_in_flight,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest

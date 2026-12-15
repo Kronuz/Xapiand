@@ -607,7 +607,7 @@ void test_a_replica_call_that_fails_answers_internal() {
 		throw engine::Error(engine::errc::corrupt, "the replica's data failed its checks");
 		co_return;
 	};
-	answered_internal("found", [&](cluster::ReplicaCalls::Done done) { calls.found({listed->path, listed->group, 1, 0}, std::move(done)); });
+	answered_internal("found", [&](cluster::ReplicaCalls::Done done) { calls.found({listed->path, listed->group, 1, 0}, cluster::unrequested, std::move(done)); });
 	answered_internal("join", [&](cluster::ReplicaCalls::Done done) { calls.join({listed->path, listed->group, 1, 2, {}}, std::move(done)); });
 	DatabasePool::replica_step = nullptr;
 	pool.run_detached([]() -> task::task<void> {
@@ -1014,7 +1014,7 @@ void test_a_closed_cluster_drain_completes_at_its_own_root() {
 		}
 		CHECK_EQ(intents_left(), 0);
 		using Read = cluster::RecordRead::Outcome;
-		const auto record = XapiandManager::manager()->cluster_server->records().read_index("late");
+		const auto record = XapiandManager::manager()->cluster_server->records().read_index("late", cluster::unrequested);
 		CHECK(record.outcome == (seen.deleted ? Read::absent : Read::present));
 		Response doc;
 		CHECK(eventually([&] { doc = call("GET", "/late/1"); return doc.status == (seen.deleted ? 404 : 200); }, 20s));

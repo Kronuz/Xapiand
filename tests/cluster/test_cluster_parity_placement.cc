@@ -27,6 +27,7 @@
 
 #include "cluster/groups.h"
 #include "cluster/shard_map.h"
+#include "bounds.h"   // for cluster::testing::Bounds
 #include "test_harness.h"
 
 #include <chrono>      // for std::chrono
@@ -109,7 +110,7 @@ struct Root {
 Placement place(const cluster::ShardMap& map, const std::string& index) {
 	std::promise<Placement> p;
 	auto f = p.get_future();
-	map.place(index, 3, 1, 1, nullptr, cluster::rpc::Clock::now() + std::chrono::milliseconds(300), [&p](Placement placed) { p.set_value(std::move(placed)); });
+	map.place(index, 3, 1, 1, nullptr, cluster::testing::Bounds::until(cluster::rpc::Clock::now() + std::chrono::milliseconds(300)), [&p](Placement placed) { p.set_value(std::move(placed)); });
 	return f.get();
 }
 

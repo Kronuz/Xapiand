@@ -57,9 +57,9 @@ inline engine::AsioHost& control_loop() {
 }
 
 inline IndexPin pin_index(DatabasePool& pool, const std::string& path, int flags) {
-	return engine::sync_wait(pool.pin(Endpoint(path), flags));
+	return engine::sync_wait(pool.pin(Endpoint(path), flags, cluster::unrequested));
 }
 
 inline Shard use_index(const IndexPin& entry, int flags, task::cancel_token cancel = {}) {
-	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags)), flags, std::move(cancel));
+	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags, std::move(cancel));
 }

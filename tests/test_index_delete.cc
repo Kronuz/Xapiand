@@ -143,7 +143,7 @@ engine::Document make(const std::string& key, const std::string& data) {
 }
 
 IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
-	return engine::sync_wait(pool.pin(Endpoint(path), flags));
+	return engine::sync_wait(pool.pin(Endpoint(path), flags, cluster::unrequested));
 }
 
 Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
@@ -596,7 +596,7 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 		Server node(journal);
 		ReadRecords records;
 		node.pool.set_records(&records);
-		const auto found = [&] { return engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)); };
+		const auto found = [&] { return engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)); };
 		const auto nothing_written = [&] {
 			return !node.pool.replicas()->lookup(JOINED).has_value() && !marker_at(node.pool, path).has_value() && !node.pool.groups()->holds(JOINED);
 		};
@@ -635,7 +635,7 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 		CHECK_EQ(records.reads, reads);
 		// Another group's found at the same path: refused, the first kept.
 		records.answer = present_at(7, JOINED + 1);
-		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED + 1, 1, 7)) == FoundAnswer::path);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED + 1, 1, 7, cluster::unrequested)) == FoundAnswer::path);
 		CHECK_EQ(marker_at(node.pool, path)->group, JOINED);
 		node.pool.set_records(nullptr);
 	}
@@ -668,9 +668,9 @@ void test_a_founded_replica_opens_for_a_frame_or_a_read() {
 			return false;
 		};
 		records.answer = present_at(5, JOINED);
-		CHECK(engine::sync_wait(node.pool.found_replica(woken, JOINED, 1, 5)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(woken, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
 		records.answer = present_at(5, JOINED + 1);
-		CHECK(engine::sync_wait(node.pool.found_replica(read, JOINED + 1, 1, 5)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(read, JOINED + 1, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
 		CHECK_TRUE(node.pool.replicas()->lookup(JOINED)->state == ReplicaList::State::pending);
 
 		PoolTestAccess::wake(node.pool, JOINED);
@@ -738,7 +738,7 @@ void test_a_marker_no_entry_names_is_replaced() {
 		ReadRecords records;
 		node.pool.set_records(&records);
 		records.answer = present_at(5, JOINED);
-		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
 		const auto marker = marker_at(node.pool, path);
 		CHECK_TRUE(marker && marker->group == JOINED && marker->member == NODE);
 		const auto listed = node.pool.replicas()->lookup(JOINED);
@@ -746,11 +746,11 @@ void test_a_marker_no_entry_names_is_replaced() {
 		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 1).has_value());
 		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));
 		records.answer = present_at(6, JOINED + 2);
-		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6, cluster::unrequested)) == FoundAnswer::ok);
 		CHECK_EQ(marker_at(node.pool, torn)->group, JOINED + 2);
 		CHECK_TRUE(fs::is_directory(fs::path(torn) / "strata"));
 		records.answer = present_at(7, JOINED + 3);
-		CHECK(engine::sync_wait(node.pool.found_replica(built, JOINED + 3, 1, 7)) == FoundAnswer::path);
+		CHECK(engine::sync_wait(node.pool.found_replica(built, JOINED + 3, 1, 7, cluster::unrequested)) == FoundAnswer::path);
 		CHECK_EQ(marker_at(node.pool, built)->group, JOINED + 1);
 		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 3).has_value());
 		// The listed replica's marker damaged: its found refuses to read past it.
@@ -759,7 +759,7 @@ void test_a_marker_no_entry_names_is_replaced() {
 			kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
 			write_file(io, GROUP_MARKER, "damaged");
 		}
-		CHECK(error_kind([&] { engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6)); }) == engine::errc::corrupt);
+		CHECK(error_kind([&] { engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6, cluster::unrequested)); }) == engine::errc::corrupt);
 		node.pool.set_records(nullptr);
 	}
 	fs::remove_all(journal);
@@ -794,13 +794,13 @@ void test_a_start_writes_a_lost_marker_again_from_its_entry() {
 				engine_after = !fs::exists(fs::path(lost) / "strata");
 			}
 		};
-		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
 		node.pool.replicas()->step = nullptr;
 		CHECK_GT(batches, 0);
 		CHECK_TRUE(marker_first);
 		CHECK_TRUE(engine_after);
 		records.answer = present_at(6, JOINED + 1);
-		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 1, 1, 6)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 1, 1, 6, cluster::unrequested)) == FoundAnswer::ok);
 		const auto marker = marker_at(node.pool, lost);
 		const auto listed = node.pool.replicas()->lookup(JOINED);
 		CHECK_TRUE(marker && listed && listed->state == ReplicaList::State::pending && listed->marker == encode_marker(*marker));
@@ -826,7 +826,7 @@ void test_a_start_writes_a_lost_marker_again_from_its_entry() {
 		ReadRecords records;
 		node.pool.set_records(&records);
 		records.answer = {};
-		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5)) == FoundAnswer::ok);   // a retry: nothing read
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);   // a retry: nothing read
 		CHECK_EQ(records.reads, 0);
 		node.pool.set_records(nullptr);
 	}
@@ -856,7 +856,7 @@ void test_a_cut_before_the_put_leaves_no_engine_directory() {
 		};
 		bool cut = false;
 		try {
-			engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5));
+			engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested));
 		} catch (const std::exception&) {
 			cut = true;   // the found never answered
 		}
@@ -872,7 +872,7 @@ void test_a_cut_before_the_put_leaves_no_engine_directory() {
 		ReadRecords records;
 		node.pool.set_records(&records);
 		records.answer = present_at(5, JOINED);
-		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)) == FoundAnswer::ok);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
 		const auto listed = node.pool.replicas()->lookup(JOINED);
 		CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::pending);
 		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));

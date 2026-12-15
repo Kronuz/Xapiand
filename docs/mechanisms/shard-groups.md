@@ -247,7 +247,9 @@ makers, so the compiler, not a grep, rejects a bound a site makes itself:
 | DELETE resumed from its intent (`index_delete::finish`), a holder's detached leave (`met`), the start's reconcile | `cluster::unrequested` |
 | the pool's registration at start (`index_paths`, `record_index`, `read_index`) | `cluster::unrequested` |
 | the closed node's schema move (`move_schemas`), the command line, index_resolver_lru.cc's node-local handlers | `cluster::unrequested` |
-| create-open of a missing directory (pool `found` from the catalog's resolve, shard.cc) | `cluster::unrequested` until the catalog carries the caller's bound (open; journal Blocked on) |
+| create-open of a missing directory (pool `found` from the catalog's resolve, shard.cc): shared work, one open serves every pin waiting on its key (D208) | `cluster::unrequested` |
+| each pin's wait on that open (`DatabasePool::pin`, from `lock_shard` and `Shard::ready`): a `task::deadline` token on the catalog pin, the open going on for the others | the pinning handler's bound; none for `unrequested`, whose open is bounded by its own waits |
+| a delete's pin (`drop_local`) | `cluster::unrequested`, ended by the delete's own token |
 | `resolve_index_endpoints` with no bound given | `cluster::unrequested` (request-deadline A6 makes it required) |
 
 
