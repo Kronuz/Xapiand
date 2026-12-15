@@ -1091,7 +1091,7 @@ void test_placement() {
 	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
 	CHECK_EQ(cached(c[1]), 0u);  // the root leader reads its records
 	CHECK(!read(c[3], "missing").has_value());
-	CHECK(await(loop, c[3].node->shard_map().indexes("")) == (std::vector<std::string>{"a"}));
+	CHECK(await(loop, c[3].node->shard_map().indexes("", cluster::unrequested)) == (std::vector<std::string>{"a"}));
 
 	// A record replaced at the root (repair's change: members reordered, an incarnation moved):
 	// the root epoch moves, the caches drop, and nodes 2 and 3 read the new record, not the old.

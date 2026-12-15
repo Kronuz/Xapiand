@@ -745,9 +745,9 @@ ShardMap::shards(std::string_view index, rpc::Clock::time_point deadline) const
 
 
 task::task<std::vector<std::string>>
-ShardMap::indexes(std::string_view prefix) const
+ShardMap::indexes(std::string_view prefix, WaitBound bound) const
 {
-	co_return (co_await paths(std::string(prefix), 0)).value_or(std::vector<std::string>{});
+	co_return (co_await paths(std::string(prefix), 0, bound)).value_or(std::vector<std::string>{});
 }
 
 
@@ -837,7 +837,7 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 
 void
 ShardMap::found_all(std::string index, const sp::namespace_record& record, std::uint64_t root_index, ReplicaCalls* local,
-					rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
+					const WaitBound& bound, rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
 {
 	struct Founds {
 		std::string index;

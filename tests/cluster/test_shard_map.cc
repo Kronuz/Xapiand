@@ -333,7 +333,7 @@ void test_restart() {
 	}
 	CHECK(root.paths("") == all);
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(root.await(map.indexes("twitter")) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
+	CHECK(root.await(map.indexes("twitter", cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
 	CHECK(root.await(map.shards("twitter/user", cluster::rpc::Clock::now() + std::chrono::seconds(6))).shards == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.
 	const auto next = root.create("later", 1, 1);

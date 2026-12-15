@@ -23,7 +23,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   `part_of(request)` per batch (`DocIndexer::part`, set before each `index(batch)`).
 - Doc: shard-groups.md "Where a wait's bound comes from": the maker table and the call-site table (E2's 30 s per wait,
   E3's DELETE inline vs resumed rows, take_turn outside the class).
-- Not done (Next): (1) the local build's result (`.scratch/xapiand/cluster-r95/build.log` in the home) and its fixes;
+- Local build at afa496a5f (quiet light, -k 0): errors left after the second commit's shard_map/indexes fixes:
+  manager.h and schemas_lru.h need `#include "cluster/deadline.h"`; search_host.cc:615 ServerMap's `indexes` override
+  (add the bound); index_delete.cc:649 a lambda capture of `bound`; single_flight.h:125 (from one of the above);
+  tests: test_cluster_node.cc:1237, :1277 (a time point where a WaitBound is now taken), :1282 (record needs a
+  bound); test_cluster_parity_placement.cc:112 (place_index's time point -> a bound); test_shard_map.cc:371-372,
+  :493-494 (read/drop/create with a variable index need `cluster::unrequested`). Then rebuild under quiet light.
+- Not done (Next): (1) the fixes above;
   (2) create-open's bound (Blocked on); (3) the tests: a placement whose serving-node read finds no root leader
   answers by the deadline (in-process, test_route.cc or test_cluster_node.cc, with a fake root that goes leaderless
   after the record read; fails-without: read_index on a fresh 6 s), and a relayed RESTORE part whose serving node

@@ -87,7 +87,7 @@ StaticShardMap::shards(std::string_view index, std::chrono::steady_clock::time_p
 
 
 task::task<std::vector<std::string>>
-StaticShardMap::indexes(std::string_view prefix) const
+StaticShardMap::indexes(std::string_view prefix, WaitBound /*bound*/) const
 {
 	std::vector<std::string> found;
 	for (auto it = indexes_.lower_bound(prefix); it != indexes_.end() && it->first.starts_with(prefix); ++it) {
