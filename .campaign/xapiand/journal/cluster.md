@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 95 (Doing 95, contributor 95b); evidence being queued.
+State: waiting on jobs 094306-a7565a 094425-119171 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 094356-b80be1 094356-3e213f 094357-97b24e 094358-3a823c 094544-0170fc 094545-c83dfd (round 95 ready for review at af2633959; CI 49606446184).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1145,31 +1145,27 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 94's chain at Xapiand:adcdbd551 (code dff1d7151), all 261215-, slot xapiand-cluster-r72 after build
-081156-ac1c8c unless named, pending: `campaign job rerun` of round 93's set (the suite once) plus round 94's case.
-Round 93's queued set at 36b1b8f69 was replaced by these reruns. Earlier rounds' evidence is in this table's git
-history and cluster.history.md.
+Round 95's set at Xapiand:af2633959, all 261215-, slot xapiand-cluster-r72 unless named, pending. Build rerun
+094306-a7565a (--minutes 120). The reruns of round 94's tests (094356-b80be1, -3e213f, 094357-97b24e, 094358-3a823c)
+lost their `after` (the old build ended cancelled) and share the build's slot: if the tool marks one raced, rerun it.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build 081156-ac1c8c; parity 081158-1206b0; gates cluster 081223-9f36b6, no-walk 081223-ab9673 |
-| A2 | route cases 081156-be34ad; round 91's new cases 081156-dd9323; round 92's 081157-1d3f91; round 93's schema_deadline 081202-5d8df8; round 94's restore_deadline 081211-065fe2; routing + async_check 081158-50083f (RT1); reconcile 081157-e0b592; crash loop, routing x20 081157-4218f0 (RT1); multishard 081158-dbbc3a; schema record 081159-1ed94d; test_pool 081158-28a84b; fails-without: r1 081218-9ddfcc (slot -mutant-t4, own build at Xapiand:4c97479c0; counts only with its FAIL line), round 93's u1b 071947-91368f (pending, at Xapiand:6a6e66092), round 92's s1w 062907-5a3b17, u1 062909-5fd22a, s1s 062910-bcc3fb (done) |
-| A3 | parity 081158-1206b0; fan-out 081200-348f5e; no-walk 081223-ab9673 |
-| A4 | every cluster test 081159-f02751; cluster gate 081223-9f36b6 |
-| A5 | TSan route x3 041454-2f8ca6 (round 91, passed) |
-| A6 | placement set + async_check 081159-f7bcdf |
-| A7 | every cluster test 081159-f02751 |
-| A8 | every cluster test 081159-f02751 |
-| A9 | every cluster test 081159-f02751 |
-| A10 | root_close_in_flight x3 081200-c7343a |
-| A11 | admission 081200-5fadfc |
-| A12 | S7 set 081201-06b507; every cluster test 081159-f02751 |
-| A13 | m9 081201-86b2ed; every cluster test 081159-f02751 |
-| A14 | every cluster test 081159-f02751 |
-| A15 | N18 x3 081201-1d5185; cluster gate 081223-9f36b6 |
+| A1 | build 094306-a7565a; gates cluster 094544-0170fc, no-walk 094545-c83dfd |
+| A2 | r95 cases (found_read_deadline, held create-open pin, restore_twice) 094425-119171; restore_deadline 094356-b80be1; routing + async_check 094356-3e213f; routing x20 094357-97b24e; fails-without: m1 094438-b78fdf (Xapiand:3fd3f6ee2, slot -mutant-r95m1), m2 094452-05a6ad (Xapiand:5e26f8144, -r95m2), m3 094505-236528 (Xapiand:295c321d9, -r95m3), r1 at this head 094534-095f50 (Xapiand:4532579e6); mutant branches local, never pushed |
+| A3 | no-walk 094545-c83dfd |
+| A4 | every cluster test 094358-3a823c; cluster gate 094544-0170fc |
+| A7 | every cluster test 094358-3a823c |
+| A8 | every cluster test 094358-3a823c |
+| A9 | every cluster test 094358-3a823c |
+| A12 | every cluster test 094358-3a823c |
+| A13 | every cluster test 094358-3a823c |
+| A14 | every cluster test 094358-3a823c |
+| A15 | cluster gate 094544-0170fc |
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 95): run 49606446184 at Xapiand:af2633959 (pushed).
 CI (round 94): run 49586152804 at Xapiand:b72ca422e (pushed; this CI line's commit is not pushed).
 CI (round 93): run 49574501837 at Xapiand:f9ddcf8b7 (pushed).
 CI (round 92): run 49563471267 at Xapiand:5c3b86853; round 91's 49537802949 at Xapiand:47bee9210.
