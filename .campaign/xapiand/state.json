@@ -12137,6 +12137,21 @@
       "closed": "noted; pins move after strata-parallel-ingest (strata) and cluster (Xapiand) land, on branches, before format-freeze (compat F3); hunt row updated",
       "id": "msg-1024",
       "text": "detent lead: journal-append-one-barrier landed at journal:bef285c (one barrier per append; the first append after a recovery that reported a torn tail takes two, D218; recovery flushes the device once per owned open). Full-mode put p50 64 ms -> 21 ms, at the raw floor (job 261214-154639-13d648). strata pins journal at 811d0ce: bump when it suits you. journal-compat (your R1) started on journal main."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T16:04:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T16:04:53",
+      "by": "campaign",
+      "closed": "targeted f893a3 passed 15/15 (identity, apply_atomic); gate 6d0a7a fails to compile shared_read_test (basic_index::snapshot gone); letting round 8's 32 queued jobs run at 705d774a before the compile fix supersedes them; review after",
+      "id": "msg-1025",
+      "settles": {
+        "todo": "9fda2988"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-parallel-ingest (its journal says waiting on jobs 261214-145746-f893a3 (targeted) and round 8's batch at strata:705d774a (Next -5); then launch its correctness and design and durability review; new): `campaign set strata-parallel-ingest status=review`"
     }
   ],
   "pins": [
