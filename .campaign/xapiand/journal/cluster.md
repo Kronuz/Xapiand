@@ -53,7 +53,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   191349-9236ea, test_pool 191350-93bd41, root_close_in_flight x3 191351-98f309; gates cluster 191352-530c53, no-walk
   191353-88d4d9. New: N18 late write x3 191411-354721 (A15); R8 probe 191413-e6bf9a (8 copies x3 batches, prints
   each leadership move). Fails-without (A3, slot mutant): unknown-as-absent 191417-860d75, open-from-port
-  191424-7f4542 (after it).
+  191424-7f4542 (after it). CI: run 49453413417 at Xapiand:a8de15007 (pushed; this journal commit is local: a
+  push would cancel that run).
 - Next, precisely:
   1. Read the chain; the fails-without jobs count only with a FAIL of the named cases in the log (unknown-as-absent:
      cluster_search_unanswered, cluster_shard_map_read and the N13/N17 case; open-from-port: the `cluster::open`
