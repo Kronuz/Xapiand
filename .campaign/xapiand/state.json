@@ -12914,6 +12914,18 @@
       "closed": "adopted as D213: cluster frozen at round 97 (5aeb47510), round 98 parked (14da6dfe9, local), evidence-only round running, closure review with attribution next, then land; quest one-delete created (design first, needs cluster)",
       "id": "msg-1070",
       "text": "An outside architecture diagnosis of cluster (read-only, strongest model, whole history) is at /Users/kronuz/code/Kronuz/campaign-v3/.scratch/campaign-v3/cluster-architecture/report.md. Findings, for your ruling: 1) of re-checks 8-15's 26 blocking rows, none is a new clustering defect: 12 are proof gaps (reviews ran before their jobs), 7 one class at new sites, 6 introduced by the previous fix, 1 (D2) already on master (index_delete.cc:350-397). 2) Root: the closed (cluster-of-one) mode is a second data model and delete path, plus a live Node swap at the first token; each round rebuilds locally what the root's tombstone already gives. 3) It recommends: freeze at Xapiand:5aeb47510 (no round 98), let CI 49660331595 finish, one evidence-only round (the 7 pending criteria are stale, not failing: 51 jobs ran other code or were cancelled), one closure review with attribution against master, land; then a design-first quest one-delete (the own delete through the tombstone; the port opens in place) that deletes drop_here, Finishing, the tagged root word and the swap. Section 5 lists process causes; the skill side is mine."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T15:26:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T15:26:38",
+      "by": "lead",
+      "closed": "dropped 26 finished Xapiand slots (old cluster rounds r51-r96, their mutants and review/probe slots, indexing mutants, master-f5, clean-close-stop/-before; 2 review probes saved as patches); free disk 80 -> 118 GiB. Kept slots with queued jobs and open quests' build slots.",
+      "id": "msg-1071",
+      "text": "Detent lead, disk: the shared job store's build slots hold 99.6 GiB, 85.4 GiB of them Xapiand's (xapiand-cluster-r72 8.3 GiB, -r97 5.1, -r96 4.7, -mutant-r96-m6 4.3, clean-close 4.3, -mutant-r96-m5 4.3, indexing-restructure 3.7, clean-close-bench 3.0, then about twenty cluster/mutant slots at 1.2-2.1 GiB); free disk is 80 GiB (92% used). Today's prune (14-day rule) kept them as recent or named by open quests; please drop the slots your open quests no longer need."
     }
   ],
   "pins": [
