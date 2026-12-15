@@ -29,8 +29,10 @@
 #include "utils_node.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -40,6 +42,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "bounds.h"   // for cluster::testing::Bounds
 #include "cluster/search_host.h"
 #include "cluster/search_parts.h"
 #include "database/flags.h"
@@ -154,7 +157,8 @@ struct Asked {
 	std::string refusal;
 };
 
-Asked ask(const std::string& index, std::uint64_t group, std::uint64_t incarnation) {
+Asked ask(const std::string& index, std::uint64_t group, std::uint64_t incarnation,
+	std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + cluster::request_budget) {
 	MsgPack shard = MsgPack::ARRAY();
 	for (const std::uint64_t v : {group, incarnation, std::uint64_t{0}, std::uint64_t{0}, std::uint64_t{0}, std::uint64_t{1}}) {
 		shard.push_back(MsgPack(v));
@@ -170,7 +174,7 @@ Asked ask(const std::string& index, std::uint64_t group, std::uint64_t incarnati
 	envelope.push_back(MsgPack(std::int64_t(DB_OPEN)));
 	Asked out;
 	try {
-		const auto answer = MsgPack::unserialize(engine::sync_wait(XapiandManager::manager()->search_parts->serve(cluster::rpc::Method::stats, envelope.serialize())));
+		const auto answer = MsgPack::unserialize(engine::sync_wait(XapiandManager::manager()->search_parts->serve(cluster::rpc::Method::stats, envelope.serialize(), cluster::testing::Bounds::until(deadline))));
 		out.documents = answer.at(0).at(0).as_u64();
 	} catch (const engine::Error& error) {
 		out.refusal = error.reason();
@@ -282,12 +286,68 @@ void test_a_stale_ask_or_relay_is_refused() {
 	stale_relays_write_nothing();
 }
 
+// A DELETE's drop of `held_index` stops in its own open (the catalog's, at drop_files' "closed") while `holding`, up to
+// 20 s.
+constexpr std::string_view held_index = "pheld";
+struct Hold {
+	std::mutex mutex;
+	std::condition_variable changed;
+	bool holding = false;
+	bool reached = false;
+} hold;
+
+void hold_the_drop(std::string_view step) {
+	if (step != "closed") {
+		return;
+	}
+	std::unique_lock lock(hold.mutex);
+	hold.reached = true;
+	hold.changed.notify_all();
+	hold.changed.wait_for(lock, 20s, [] { return !hold.holding; });
+}
+
+// A part's shard pin waits on an open another request started (shared work, D208): the ask answers not_available by
+// its own deadline, not when the open ends.
+void test_a_held_pin_answers_by_its_deadline() {
+	RunningNode node("parity_parts_held_data");
+	REQUIRE(node.ready());
+	const auto index = std::string(held_index);
+	REQUIRE(call("PUT", "/" + index + "/1?commit", R"({"x": 1})") / 100 == 2);
+	auto& pool = *XapiandManager::manager()->database_pool;
+	{
+		std::lock_guard lock(hold.mutex);
+		hold.holding = true;
+	}
+	pool.drop_step = hold_the_drop;
+	std::thread deleting([&] { call("DELETE", "/" + index + "/"); });
+	{
+		std::unique_lock lock(hold.mutex);
+		hold.changed.wait_for(lock, 10s, [] { return hold.reached; });
+	}
+	CHECK_TRUE(hold.reached);
+	const auto t0 = std::chrono::steady_clock::now();
+	const auto asked = ask(index, 1, 1, t0 + 1s);
+	const auto took = std::chrono::steady_clock::now() - t0;
+	std::printf("held part pin: %s after %lld ms\n", asked.documents ? "documents" : asked.refusal.c_str(),
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	CHECK_TRUE(asked.refusal.find("by the request's deadline") != std::string::npos);
+	CHECK_LT(took, 3s);
+	{
+		std::lock_guard lock(hold.mutex);
+		hold.holding = false;
+	}
+	hold.changed.notify_all();
+	deleting.join();
+	pool.drop_step = nullptr;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
 	struct Case { const char* name; void (*fn)(); };
 	const Case cases[] = {
 		{"test_a_stale_ask_or_relay_is_refused", test_a_stale_ask_or_relay_is_refused},
+		{"test_a_held_pin_answers_by_its_deadline", test_a_held_pin_answers_by_its_deadline},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
