@@ -5,6 +5,27 @@
     "arm64",
     "FreeBSD"
   ],
+  "converge": {
+    "strata-parallel-ingest": {
+      "at": 1797349295.984103,
+      "base": {
+        "correctness": 3,
+        "design": 2,
+        "durability": 3
+      },
+      "decisions": [
+        {
+          "at": "2026-12-15T07:41:39",
+          "was": "converge strata-parallel-ingest: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides."
+      }
+    }
+  },
   "env": [
     "CMAKE_GENERATOR=Ninja"
   ],
@@ -49965,7 +49986,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-15T06:04:52",
+      "updated": "2026-12-15T07:41:39",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {

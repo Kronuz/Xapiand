@@ -23,6 +23,8 @@ strata's group API is unchanged for hosts unless the design names a change; Dete
 
 D200 (indexing restructure as soon as possible), D198, D196. Detent shares strata: its lead hears of this quest when it starts and of every contract change.
 
+Lead, 2026-12-15 (converge): ruling: D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 The design once reviewed. Behavior-preserving refactors of JC's apply path with their identity tests.
