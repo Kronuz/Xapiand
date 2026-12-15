@@ -708,3 +708,86 @@ with Detent), and the split is still needed for a host that drops SYNs (N-d).
 **Not run.** I did not run a process-level probe of T1 or T3 (the host had 44 jobs queued); both are code reads
 against the transport hold that round 90's own failure log shows. I did not check the shard-groups.md wording beyond
 the deadline paragraph's claims. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+## Eleventh re-check
+
+Commit: Xapiand:42ff25864
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: round 91 (the third converge decision: one request deadline), diff 6c9c47510..42ff25864, closure first.
+
+**1. Closure: one blocker.** Each HTTP view makes the deadline once (`deadline_of(request)`, search_views.cc:162-166)
+and passes it down: pass_gates (`share(D, 2)`), expand_paths (`share(D, 3)`), resolve and wide_search::resolve, fan_view
+(a share per shard), routed_elsewhere, and `DatabaseHandler::deadline` for the schema record read, the fan-out and the
+script's foreign read. Every value is a `time_point` passed by value, so no lifetime crosses a coroutine. My grep
+(`now() +`, `request_budget`, `lookup_budget`, `seconds(`) over the named trees matches Doing 91's table except one site.
+The table says "lookup_budget ... the pool's registration and the node's own reads". That is not true of
+`ShardMap::lookup` (shard_map.cc:300, `now + lookup_budget`): `ShardMap::replace_attributes` uses it
+(shard_map.cc:528-538), and that is a write's schema save. The chain is `SchemasLRU::set` (schemas_lru.cc:1104) →
+`_update` → `record_schema` → `records->replace` (schemas_lru.cc:439) → `ClusterSchemas::replace` (manager.cc:160-162)
+→ `Server::replace_attributes` (server.cc:899-904) → `ShardMap::replace_attributes` → `lookup`. The chain has no
+deadline parameter anywhere, so this wait can never honor the request's deadline. It runs on every write that adds a
+field to a recorded index, after a schema record read that does take the deadline (schemas_lru.cc:499). If the root's
+leader stops answering between the two calls, the write waits a fresh 6 s on top of what it has spent. When the
+receiving node serves in place, the client waits too. When it forwards, its forward's share still bounds the answer
+(504), and the serving node works on. The other fresh bounds I checked are background or named:
+- server.cc:371 is the token control route, which makes one 5 s bound at its own entry.
+- manager.cc:1251 is the start-up registration.
+- server.cc:582 is move_schemas, the port opening.
+- shard_map.cc:653/665/685 are the pool's first open (N-c) and drop.
+- `Server::read` is called only by index_delete (N-b).
+- handler.cc:1698 is the 30 s fallback for a handler that no view made.
+- pool.cc:1951 is register_indexes.
+- index_delete.cc:657 is N-b.
+- search_views.cc:2154 is the bulk parts (N-e).
+
+**2. Shares: they reserve attempts that cannot happen.** By default every shard has one replica (`opts.num_replicas = 0`,
+opts.h:79; `num_replicas + 1`, index_resolver_lru.cc:452).
+- Search: `round` gives every attempt `share(deadline, 2 - attempt + later)` (search.cc:185). A slot with no next replica
+  (`slot.at + 1 < slot.order.size()` is false, search.cc:206) fails for good after attempt 0. So a remote part of a
+  default index gets half of what remains in the search round and a quarter in the statistics round. The rest is held
+  for an attempt that never comes. A part that needs between about D/2 and D answers as a failed shard (partial) on a
+  healthy cluster. In round 90 the same part had 30 s per attempt and answered whole.
+- Writes: route_write's forward takes `share(deadline, max_attempts - tried.size())` (write_route.cc:283) even when
+  `untried()` has no other replica. A forward to the only replica that needs more than half answers 504 with an unknown
+  outcome.
+- The other shares do not starve anything. pass_gates' half and expand_paths' third end early when the root answers, and
+  `share` gives what they leave to the next step. On a healthy cluster about 8 s remains at the forward, of which the
+  forward gets half under rf 1 (S1).
+- Probe 261215-042334-904eb5 (`.scratch/xapiand/review-cluster-correctness/r91_rf1_share.sh`, slot
+  xapiand-cluster-review-r91, light) adds an rf-1 case to test_search. Node 2's part needs 700, 1100 and 1500 ms of a
+  2000 ms budget. It was queued behind 38 jobs. The expected result at this head is 700 ms whole and 1100 and 1500 ms
+  partial (FAIL). With S1's fix, all three answer whole.
+
+**3. Answers past the deadline: sound.** route_write's outcome logic is unchanged (the tenth re-check's item 2 holds), and
+only the share call moved. A search past its deadline names the shard in `_shards.failed`, as search.h and
+distributed-search.md say. An unknown shards read becomes one failed slot (search.cc:239-247), never a silent omission.
+The Lua foreign read is sound. `compile` throws from `read_foreign_script` before the document is indexed, so the write
+fails with nothing applied. The read takes the handler's deadline, which a forwarded write's serving-node view sets
+(write_document_view).
+
+**4. Proof: read what has landed; most is pending.**
+- Landed: t2 261215-041404-ee93ef, `FAIL test_route.cc:568`, `:569` and `:570`, "dead_hint: 503 after 1002 ms". It counts,
+  and T2's routed-never-accepting hint is in (loopback listener). no-walk 261215-041416-293650 exit 0.
+- Running: build 261215-041341-ac77c8.
+- Queued: t1 -041406-dcf2a4, t3 -041408-f5dd49, t4 -041411-cda775 (each counts only with the FAIL line in Doing 91's
+  table); new cases -041355-20f5cc; route cases -041348-80952c; every cluster test -041350-cf0a7b and -041351-c28cf1;
+  cluster gate -041416-4875c2; ASan -041528-b18c61; TSan -041454-2f8ca6; and the rest of the chain.
+- CI 49537802949 (at 47bee9210): all six jobs in progress.
+
+**5. The diff's signatures.** wide_search.h's `resolve`, processor.h's `compile(script, deadline)` (no default) and
+script_names.cc's two calls are consistent. The three files are in the set as of master ac479b52b.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| U1 | yes | defect | A write's schema save waits a fresh `lookup_budget` (6 s) at the root, not the request's deadline. That is a request-path wait on a fresh bound, missing from Doing 91's table, whose "node's own reads" claim it contradicts. | schemas_lru.cc:439; manager.cc:160-162; server.cc:899-904; shard_map.cc:528-538, :300 | Thread the deadline through `SchemaRecords::replace`, `Server::replace_attributes` and `ShardMap::replace_attributes` into `lookup_until`. index_delete's callers may pass their own bound (N-b). Test: a ShardMap with no root leader, replace_attributes by t0 + 1 s, unknown within 1.5 s, with a mutant restoring `lookup` that FAILs it. |
+| S1 | yes | defect | The shares count attempts that cannot happen. Under rf 1 (the default) a search part gets half of the search round (a quarter of the statistics round) and then fails for good. A write's forward to the only replica gets half. So a part or forward that needs between D/2 and D answers partial or 504 on a healthy cluster, which is a regression from round 90 for searches. | search.cc:185, :206; write_route.cc:283, :235-243; opts.h:79; index_resolver_lru.cc:452; probe 261215-042334-904eb5 (pending) | Count only the attempts that can still happen: for a node's slots, `min(2 - attempt, order.size() - at)` plus `later`; for a write, the attempts `untried` can still name. Test: the probe's rf-1 case (1100 ms of 2000 ms answers whole), with a mutant restoring the fixed count that FAILs it. |
+| N-f | no | nit | `Request::begins` is set when the Request is built, so a slow body upload spends the deadline before the view runs. That follows the decision's "from its arrival". | search_views.cc:3563, :165 | The owner's call: keep it, or start the deadline when the body ends. |
+| N-g | no | nit | A forwarded request's serving node makes a fresh deadline at its own arrival. The forwarder's remaining share is not carried, so the serving node may work for up to 8 s after the forwarder answered 504. This matches "RPC entry" in the decision. | search_views.cc:165; write_route.cc:283 | Optional: carry the forward's deadline in the relay. |
+| N-h | no | nit | fan_view's sequential equal shares give the first of N shards D/N. One slow relay fails while time remains for it. This is the same family as S1, but sequential. | search_views.cc:1144-1153 | Count the shards still to come only when each has a fallback, or give each relay what remains minus a floor for the rest. |
+
+**Not run.** I made no process-level probe of U1. Its chain is direct calls with no deadline parameter, which settles that
+it cannot honor the request's deadline, and it runs whenever a write changes a recorded schema. I stopped at the closure
+blocker, as the decision's order asks, after S1 had already surfaced. Session: a subagent of the lead, not titled
+`xapiand · reviewer cluster correctness`.
