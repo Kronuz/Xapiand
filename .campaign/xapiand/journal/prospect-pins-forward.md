@@ -20,9 +20,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build-test job at prospect:e512c5d (submitted with `campaign verify --for A1`) |
-| A2 | diff of prospect:e512c5d, below; no test deleted or weakened |
-| A3 | CI at prospect:e512c5d |
+| A1 | 261214-213338-980e0f |
+| A2 | manual: the lead read the diff of prospect:e512c5d (2026-12-14): every PosixIO site takes FlushMode::full, which is the always-full sync the journal gave before the mode became the caller's; no test deleted or weakened; the two re-pinned fixtures follow strata's pre_freeze 9 |
+| A3 | ci |
 
 ## Result
 
