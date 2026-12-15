@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-161621-b1c133 261214-161633-d2ca89 261214-161637-4583c6 261214-161648-4d5e60 261214-154911-091d47 261214-154912-2ba014
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -52,7 +52,16 @@ Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead rul
 - Lead (session 5): do step 1 as soon as goldens r7 lands, in one call, then push. When this session ended, every
   job (arms, goldens, both probes, the reviewer's F7 probes) was still queued. Step 1 and the push wait for the
   golden: the edges run in ctest, so a push now turns CI red on the stale golden.
-1. When the goldens agree: copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
+- Read: goldens r7 261214-161633-d2ca89 (two runs equal; logs and wiki equal the committed goldens), arms r7
+  261214-161621-b1c133 passed, replicas probe 261214-161648-4d5e60 passed, identity probe 261214-161637-4583c6
+  failed only on the stale edges input digest (as expected; plan walk 8 on the edges, 3 before; 199,999 / 49,999).
+  Edges golden committed (Xapiand:b330e51ee).
+- F7 (lead): walk diff 261214-154911-091d47 agrees on all 151 documents. UBSan 261214-154912-2ba014: division by
+  zero at index.cc `seq % n_shards` for an id-less uuid/text/keyword document with no endpoints (pre-existing on
+  master). Fixed (Xapiand:674f87e58): `placement_shards` refuses zero shards. Class: every place a new id picks a
+  shard, the uuid branch and the text/keyword branch, both `seq` and least-used paths; one test checks each
+  (tests/test_indexing_restructure_shards.cc), mutant `shards-unchecked`.
+1. When the goldens agree (done): copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
    ones), commit, State "ready for review", then in one go: identity `--for A2` (slot xapiand-ir), mutants
    uncompleted, wrong-prefix, float-as-integer, repeat-stored-key, uuid-stored-raw, date-stored-raw,
    replicas-record-only (`--for A2 --fails-without`, own slots xapiand-ir-m-NAME), replicas test `--for A2` (slot
