@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 95b at Xapiand:42c496418).
+State: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI pending).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1170,23 +1170,24 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 95's set at Xapiand:af2633959, all 261215-, slot xapiand-cluster-r72 unless named, pending. Build rerun
-094306-a7565a (--minutes 120). The reruns of round 94's tests (094356-b80be1, -3e213f, 094357-97b24e, 094358-3a823c)
-lost their `after` (the old build ended cancelled) and share the build's slot: if the tool marks one raced, rerun it.
+Round 95b's set, all 261215-, at Xapiand:96f2048c2 (code Xapiand:42c496418), slot xapiand-cluster-r72 unless named,
+pending. Build 105924-aac18d (rerun of 094306-a7565a, --minutes 120). `campaign job rerun` drops `after` (it said so
+for 119171's rerun) and has no --after, so the reruns below share the build's slot without it: if the tool marks one
+raced, rerun it. The new case 110037-8447b3 runs --after the build.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build 094306-a7565a; gates cluster 094544-0170fc, no-walk 094545-c83dfd |
-| A2 | r95 cases (found_read_deadline, held create-open pin, restore_twice) 094425-119171; restore_deadline 094356-b80be1; routing + async_check 094356-3e213f; routing x20 094357-97b24e; fails-without: m1 094438-b78fdf (Xapiand:3fd3f6ee2, slot -mutant-r95m1), m2 094452-05a6ad (Xapiand:5e26f8144, -r95m2), m3 094505-236528 (Xapiand:295c321d9, -r95m3), r1 at this head 094534-095f50 (Xapiand:4532579e6); mutant branches local, never pushed |
-| A3 | no-walk 094545-c83dfd |
-| A4 | every cluster test 094358-3a823c; cluster gate 094544-0170fc |
-| A7 | every cluster test 094358-3a823c |
-| A8 | every cluster test 094358-3a823c |
-| A9 | every cluster test 094358-3a823c |
-| A12 | every cluster test 094358-3a823c |
-| A13 | every cluster test 094358-3a823c |
-| A14 | every cluster test 094358-3a823c |
-| A15 | cluster gate 094544-0170fc |
+| A1 | build 105924-aac18d; gates cluster 110025-e927b3, no-walk 110026-b4985c |
+| A2 | r95b case (held part pin) 110037-8447b3; r95 cases 105949-e9564b; restore_deadline 110021-fbf091; routing + async_check 110022-6650ad; routing x20 110023-9d4592; fails-without: m4 110056-958338 (Xapiand:21103ec50, slot -mutant-r95b-m4); round 95's m1 094438-b78fdf (Xapiand:3fd3f6ee2), m2 094452-05a6ad (Xapiand:5e26f8144), m3 094505-236528 (Xapiand:295c321d9), r1 094534-095f50 (Xapiand:4532579e6), their reverted code unchanged; mutant branches local, never pushed |
+| A3 | no-walk 110026-b4985c |
+| A4 | every cluster test 110024-272121; cluster gate 110025-e927b3 |
+| A7 | every cluster test 110024-272121 |
+| A8 | every cluster test 110024-272121 |
+| A9 | every cluster test 110024-272121 |
+| A12 | every cluster test 110024-272121 |
+| A13 | every cluster test 110024-272121 |
+| A14 | every cluster test 110024-272121 |
+| A15 | cluster gate 110025-e927b3 |
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
