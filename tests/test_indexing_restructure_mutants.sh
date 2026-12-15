@@ -1,7 +1,8 @@
 #!/bin/sh
 # Applies one mutant of the field plan to the checkout, builds and runs the test that must FAIL: the identity test,
 # test_node's D92 table for a mutant of Serialize::exact's identity cases, the replicas test for a settings
-# record's version (index_resolver_lru.cc), or the shards test for a new id's placement.
+# record's version (index_resolver_lru.cc), the shards test for a new id's placement, or test_loop_yield's restore
+# case for the loop's per-object bound.
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 # The source is restored on exit; a mutant that does not apply exits 3 with no FAIL line.
 set -eu
@@ -38,6 +39,10 @@ mutants = {
     "shards-unchecked": ("src/database/schema/index.cc",
         "\t\t\tif (n_shards == 0) {\n\t\t\t\tTHROW(Error, \"No shard to place a new '{}' in\", ID_FIELD_NAME);\n\t\t\t}\n",
         ""),
+    # Every RESTORE write runs on the loop; test_loop_yield's per-object bound on the loop's allocations must fail.
+    "loop-serial": ("src/database/handler.h",
+        "\tstd::atomic<bool> serial{false};\n",
+        "\tstd::atomic<bool> serial{true};\n"),
 }
 if name not in mutants:
     print(f"unknown mutant {name}; known: {', '.join(mutants)}", file=sys.stderr)
@@ -59,6 +64,10 @@ if [ "$path" = src/serialize_exact.h ]; then
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_node
 	"$(find "$B" -name xapiand_test_node -type f -perm -u+x | head -1)" test_exact_reads_a_value_as_its_type
+elif [ "$name" = loop-serial ]; then
+	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
+	cmake --build "$B" --target xapiand_test_loop_yield
+	(cd "$B" && "$(find . -name xapiand_test_loop_yield -type f -perm -u+x | head -1)" test_a_restore_prepares_and_writes_its_objects_off_its_loop)
 elif [ "$path" = src/index_resolver_lru.cc ] || [ "$name" = shards-unchecked ]; then
 	if [ "$name" = shards-unchecked ]; then t=shards; else t=replicas; fi
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null

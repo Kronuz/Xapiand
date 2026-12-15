@@ -688,10 +688,11 @@ static void test_a_restored_record_is_compressed_once_and_reads_back() {
 }
 
 
-// A RESTORE's plain objects are prepared and written in chores, the writes one child per shard: the HTTP loop's work
-// for a text-heavy restore into 5 shards is well below its work when every object is prepared and written on the loop,
-// as an update's is (D1: it reads the stored document, so it waits for every earlier object). The work is the blocks
-// the loop allocates, which neither the core count nor the host's load moves; its CPU is printed.
+// A RESTORE's plain objects are prepared and written in chores, the writes one child per shard: for a text-heavy
+// restore into 5 shards the HTTP loop only parses, admits and answers each object. The work is the blocks the loop
+// allocates, which neither the core count nor the host's load moves; its CPU is printed, and so is the loop's work
+// when every object is prepared and written on it, as an update's is (D1: it reads the stored document, so it waits
+// for every earlier object).
 static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 	constexpr int documents = 2000;
 	// An update of a new record indexes it, prepared and written on the loop.
@@ -738,8 +739,10 @@ static void test_a_restore_prepares_and_writes_its_objects_off_its_loop() {
 	};
 	const auto on_loop = loop_work("onloop", true);
 	const auto chores = loop_work("offloop", false);
-	std::fprintf(stderr, "  loop allocations: %zu with the objects in chores, %zu on the loop (%.3f)\n", chores, on_loop, static_cast<double>(chores) / static_cast<double>(on_loop));
-	CHECK_LT(chores, on_loop / 5);   // 0.113-0.116 measured at 4 and 16 cores; 0.38 with every write on the loop
+	std::fprintf(stderr, "  loop allocations per object: %.1f with the objects in chores, %.1f on the loop\n",
+		static_cast<double>(chores) / documents, static_cast<double>(on_loop) / documents);
+	// 29 per object at 5 children, 36 at 1; 98 with every write on the loop (seams.serial), 170 with the prepares too.
+	CHECK_LT(chores, std::size_t{documents} * 60);
 }
 
 
