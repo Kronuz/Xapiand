@@ -55,6 +55,20 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      strata:a8256404: both arms built alike, branch-only failures fail; no prospect_engine on
      either arm fails with that named. Blocked on (lead): prospect must move to strata main's pins
      before the integration can compare churn and dump.
+   - Round 9 half 2 261214-180002-9c2eb3 at 0d74c262: all 16 killed. Round 9's queued mutant jobs
+     are superseded by c44b906b; `campaign job cancel` was refused by the permission classifier.
+   - Next, in order: (1) each fork's commits on r10-c1, r10-c23, r10-du, r10-gate (scratch
+     worktrees above) cherry-picked here (`git -C <wt> cherry-pick <hash>`; parallel_ingest_mutants.py
+     and CMakeLists.txt may conflict: keep every entry); (2) one local build of every target under
+     quiet light; (3) DU6 from cdc300/0a2332: survives serially at main -> hunt row for the lead;
+     only on builds -> a builds-path refound case placing the in-flight write before the close's
+     seal; (4) the batch in one call at the head: `campaign verify strata-parallel-ingest` (gate);
+     prospect_integration.sh (refs prospect@3e7e1e6c, main@4fdfaa23, slot xapiand-spi-prospect);
+     targeted as 4c9f30 plus apply_atomic, the new group/crash targets (slot xapiand-spi3); TSan
+     (--build as a4caef plus the C1 and C2 targets, slot xapiand-spi-tsan); refound halves 1-17 and
+     18-33 under STRATA_GROUP_BUILDS=1 (slots xapiand-spi, xapiand-spi2); every parallel_ingest
+     mutant --fails-without --after the targeted (slot xapiand-spi3); a probe of apply_atomic's new
+     cases over 0d74c262's include/ (must crash); (5) State "ready for review", push.
 
 -6. Round 9 (2026-12-14, new contributor), lead's three items on round 8:
    - Round 8's seven non-zero mutants are kills for the right reason (logs read): sealed-scalars-live
