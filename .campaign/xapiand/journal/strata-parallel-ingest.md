@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review (contributor, 2026-12-15): round 11 at strata:1f727499 fixes CI 49478745457's owner_break aborts (seals dropped off the lease; build records owned by their build), freeze all or nothing, A3 close-flush-early on checkpoint-cut 16, open-scan-off added. Batch (Next -9) queued; strata CI 49544637803.
+State: measuring A5 (contributor A5, 2026-12-15): reviews approved at strata:1f727499; the bench (strata:3118253d, test files only) is building, smoke 261215-061123-120c84.
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -22,6 +22,14 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-10. A5 (2026-12-15, contributor A5). Bench test/group/ingest_bench.cc + ingest_bench.sh (test/**, the
+   file set; the design named bench/group_ingest.cc, outside it): lone-voter strata::group on
+   prospect's search layout, inline loop+chore on the main thread, builds/merges on a WorkPool
+   (reserve 0), in-memory faultfs, checkpoint every 1,000 acked docs. A = strata main 4fdfaa23,
+   B = the branch, one prospect (e512c5d) and one dep set; ABAB rounds. Smoke 261215-061123-120c84
+   (light). Next: exclusive rows per corpus on macOS (each job <= 10 min); Linux in the
+   document-gate VM (port 18782, Xapiand's, stopped; task-named dir ~/spi-a5 in it), else the
+   gap stated. Then docs/perf/parallel-ingest.md's A5 table, evidence, push, "ready to land".
 -9. Round 11 (2026-12-15, new contributor), strata:1f727499. CI 49478745457 at strata:3e1fd3c2 failed
    every row (assert-on builds; the campaign's Release jobs compile owner.hh's assert out).
    - Cause 1 (16 of 17 tests, all owner_break): reproduced in an assert-on build (build-assert,
