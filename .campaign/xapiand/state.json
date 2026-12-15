@@ -29316,7 +29316,8 @@
         "src/serialize_exact.h",
         "src/serialize_exact.cc",
         "src/engine/document.h",
-        "src/engine/document.cc"
+        "src/engine/document.cc",
+        "src/database/schema/plan.*"
       ],
       "history": [
         {
@@ -29347,7 +29348,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-15T09:46:55",
+      "updated": "2026-12-15T09:47:17",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
