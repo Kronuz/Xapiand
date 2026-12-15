@@ -1,6 +1,7 @@
 #!/bin/sh
 # Applies one mutant of the field plan to the checkout, builds and runs the test that must FAIL: the identity test,
-# or test_node's D92 table for a mutant of Serialize::exact's identity cases.
+# test_node's D92 table for a mutant of Serialize::exact's identity cases, or the replicas test for a settings
+# record's version (index_resolver_lru.cc).
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 # The source is restored on exit; a mutant that does not apply exits 3 with no FAIL line.
 set -eu
@@ -21,6 +22,22 @@ mutants = {
     "float-as-integer": ("src/serialize_exact.h",
         "\t\t\t\t\treturn type == FieldType::floating && !std::isnan(value.f64());\n",
         "\t\t\t\t\treturn !std::isnan(value.f64());\n"),
+    # plan_covers takes a document that repeats a stored key; the edges' repeated-key documents must differ.
+    "repeat-stored-key": ("src/database/schema/plan.cc",
+        "\t\t\t\t\treturn false;   // a repeated stored key is the general walk's error to raise\n",
+        "\t\t\t\t\tbreak;\n"),
+    # The plan walk stores a uuid as given; the edges' non-canonical uuids must differ.
+    "uuid-stored-raw": ("src/database/schema/plan.cc",
+        "\treturn type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;\n",
+        "\treturn type == FieldType::date || type == FieldType::datetime;\n"),
+    # The plan walk stores a date as given; the edges' non-ISO dates (and C-logs' epochs) must differ.
+    "date-stored-raw": ("src/database/schema/plan.cc",
+        "\treturn type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;\n",
+        "\treturn type == FieldType::uuid;\n"),
+    # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
+    "replicas-record-only": ("src/index_resolver_lru.cc",
+        "\tshard.version = settings_version(endpoint, obj, version_ser);\n",
+        "\tif (obj.find(VERSION_FIELD_NAME) != obj.end()) {\n\t\tshard.version = settings_version(endpoint, obj, version_ser);\n\t}\n"),
 }
 if name not in mutants:
     print(f"unknown mutant {name}; known: {', '.join(mutants)}", file=sys.stderr)
@@ -37,11 +54,15 @@ print(path)
 PY
 )
 trap 'mv -f "$path.orig" "$path"' EXIT
+B=${BUILD:-build}
 if [ "$path" = src/serialize_exact.h ]; then
-	B=${BUILD:-build}
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_node
 	"$(find "$B" -name xapiand_test_node -type f -perm -u+x | head -1)" test_exact_reads_a_value_as_its_type
+elif [ "$path" = src/index_resolver_lru.cc ]; then
+	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
+	cmake --build "$B" --target xapiand_test_indexing_restructure_replicas
+	"$(find "$B" -name xapiand_test_indexing_restructure_replicas -type f -perm -u+x | head -1)"
 else
 	sh tests/test_indexing_restructure.sh build
 	sh tests/test_indexing_restructure.sh check
