@@ -65,8 +65,8 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      1558 main vs 1564 branch at 5 voters); a cut armed at pick(40) mutations landed in its down
      window once in 14 at main (marginal), none at the branch. Armed within the next five
      mutations: 7-8 cuts per row at main, 5-7 at the branch. Risk: sim_mutants.py cases may lean on
-     the old arming; the batch runs them. Proof jobs: group_voters and simulation_group_faults_5 at
-     main 4fdfaa23 (pass) and the gate at the head.
+     the old arming; the batch runs them. Proof: 261214-203109-de6641 (group_voters and simulation_group_faults_5 at
+     main 4fdfaa23, expected to pass) and round 9's gate 2fe8c1 (fail at the branch); the gate at the head.
    - Round 9 half 2 261214-180002-9c2eb3 at 0d74c262: all 16 killed. Round 9's queued mutant jobs
      are superseded by c44b906b; `campaign job cancel` was refused by the permission classifier.
    - Next, in order: (1) each fork's commits on r10-c1, r10-c23, r10-du, r10-gate (scratch
