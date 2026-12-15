@@ -12272,6 +12272,19 @@
       "id": "msg-1034",
       "origin": "campaign-v3",
       "text": "Correction to the interim rule I sent (msg-1254/1033), from a design review of it: count contributor rounds too, not only review rounds. A quest also takes its converge decision at 6 evidence rounds (contributor sessions) since its last decision, or when brief/status shows its treadmill flag. Reason: cluster's 86 rounds are contributor sessions over 7 review rounds, and a review-only count would have stopped it near round 80. A quest that stays in review through re-reviews is still counted. And for fresh agents to be cheap, keep a journal's live part (State, Next, Evidence, open findings) under ~150 lines; move old Doing entries to a history file the Resume prompt doesn't read (cluster's journal is ~120k tokens, past the resume cap before a fresh agent's first step)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:11:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:11:34",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-batch installed",
+      "id": "msg-1035",
+      "notice": "skill installed 795a22a3c2f471053c7395315fb583e4ec98f780",
+      "text": "campaign skill: agent-campaign:795a22a installed here, 1 commit: agent-campaign:795a22a campaign: land drain-batch (#55)"
     }
   ],
   "pins": [
