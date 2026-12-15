@@ -199,8 +199,9 @@ const MsgPack nil_version = MsgPack::NIL();
 
 
 // Whether the plan covers the document whole, decided on its raw keys before any root work: every key is a comment,
-// `_id` with a scalar, or a planned field with a scalar, and no stored key repeats. Records the walk order: the
-// object's keys, then `_id` when it has none, then `_version` (null), as the general walk appends them.
+// `_id` with a scalar, or a planned field with a scalar. Records the walk order: the object's keys, then `_id` when it
+// has none, then `_version` (null), as the general walk appends them. No key repeats: MsgPack's fill keeps a
+// repeated key once, with its last value, before any iteration reads it (tests/test_indexing_restructure_keys.cc).
 bool
 Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 {
@@ -216,15 +217,9 @@ Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 	bool has_id = false;
 	const auto add = [&](const FieldPlan* field, const MsgPack* value) {
 		if (field->store) {
-			for (const auto& p : planned) {
-				if (p.field == field) {
-					return false;   // a repeated stored key is the general walk's error to raise
-				}
-			}
 			++planned_stored;
 		}
 		planned.push_back({field, value});
-		return true;
 	};
 	const auto it_e = object.end();
 	for (auto it = object.begin(); it != it_e; ++it) {
@@ -237,21 +232,21 @@ Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
 			return false;
 		}
 		if (name == ID_FIELD_NAME) {
-			if (!add(plan.id, nullptr)) {
-				return false;
-			}
+			add(plan.id, nullptr);
 			has_id = true;
 			continue;
 		}
 		const auto* field = is_reserved(name) ? nullptr : plan.find(name);
-		if (field == nullptr || plan.ignored(name) || !add(field, &value)) {
+		if (field == nullptr || plan.ignored(name)) {
 			return false;
 		}
+		add(field, &value);
 	}
-	if (!has_id && !add(plan.id, nullptr)) {
-		return false;
+	if (!has_id) {
+		add(plan.id, nullptr);
 	}
-	return add(plan.version, &nil_version);
+	add(plan.version, &nil_version);
+	return true;
 }
 
 

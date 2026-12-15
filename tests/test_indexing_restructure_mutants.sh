@@ -22,10 +22,6 @@ mutants = {
     "float-as-integer": ("src/serialize_exact.h",
         "\t\t\t\t\treturn type == FieldType::floating && !std::isnan(value.f64());\n",
         "\t\t\t\t\treturn !std::isnan(value.f64());\n"),
-    # plan_covers takes a document that repeats a stored key; the edges' repeated-key documents must differ.
-    "repeat-stored-key": ("src/database/schema/plan.cc",
-        "\t\t\t\t\treturn false;   // a repeated stored key is the general walk's error to raise\n",
-        "\t\t\t\t\tbreak;\n"),
     # The plan walk stores a uuid as given; the edges' non-canonical uuids must differ.
     "uuid-stored-raw": ("src/database/schema/plan.cc",
         "\treturn type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;\n",

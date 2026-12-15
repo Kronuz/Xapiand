@@ -17,12 +17,13 @@ the document, so the field plan does it once per snapshot.
 
 `Schema::plan_covers` decides on the raw object, before any root work, whether the plan takes the document whole:
 the plan's root is a concrete, recursing, non-namespace object with no script, and every key (after comments) is
-`_id` or a planned field, with a scalar value (string, number, boolean or null), and no stored key repeats. It
+`_id` or a planned field, with a scalar value (string, number, boolean or null). No key repeats: MsgPack's fill
+keeps a repeated key once, with its last value, before any iteration reads it. It
 records the walk order the general walk would build: the object's keys (`_id` in place, its value the converted
 document id), then `_id` if absent, then `_version` as null. A covered document skips the root's `default_spc`
 copy, its feed, `dispatch_process_properties` and the `Fields` strings; the id's specification is the plan's
-(`get_data_id` on the snapshot). If the id's placement changes the schema (a new id type), the general walk takes
-the document from the plan's root specification.
+(`get_data_id` on the snapshot). A plan needs `_id` with a concrete type, so the id's placement never changes the
+schema on the plan walk; a new id with no shard to place it in is refused on both walks.
 
 `Schema::plan_walk` then, per field in order, packs the stored value (the form `stored_value` gives, which
 `store_item` also uses) into one reused buffer, and runs `index_item` under each emission specification. A null is
