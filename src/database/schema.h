@@ -664,8 +664,7 @@ class Schema {
 	void index_object(const MsgPack*& parent_properties, const MsgPack& object, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 	void index_array(const MsgPack*& parent_properties, const MsgPack& array, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 
-	// `unstored`, when given, is walked for its schema and terms but not stored: the root's `_version` (D203 O1).
-	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields, const Field* unstored = nullptr);
+	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields);
 
 	/*
 	 * The field plan (schema/plan.cc): built once per snapshot, and the walk over it.
