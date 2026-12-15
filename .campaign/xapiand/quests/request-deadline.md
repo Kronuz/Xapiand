@@ -39,7 +39,11 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
   nudge and undeduped inline leave); each with a test on the `replica_step` hook and a mutant. S11
   and S12 (forward_stream's length assumption, StreamedBody::resume cleared unlocked) are fixed in
   passing with a test each.
-- A6 [ci] CI green at the landed commit.
+- A6 No deadline-taking API has a defaulted or self-made bound: `resolve_index_endpoints` still makes
+  its own 8 s deadline when the caller passes none (cluster round 93, Doing 93), the same class as
+  the DatabaseHandler fallback round 93 removed; every such API takes a required `cluster::WaitBound`
+  (`deadline_of(request)` or `cluster::unrequested`), with the call-site table in the mechanism note.
+- A7 [ci] CI green at the landed commit.
 
 ## Contracts
 
