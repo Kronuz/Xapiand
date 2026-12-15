@@ -1,4 +1,4 @@
-State: waiting on jobs 261215-085611-0dee30 261215-085612-a1a447 261215-085612-759f5d 261215-085613-789368 261215-085613-2bed1b 261215-085614-4462f0 261215-085620-13f739 261215-085623-58dfc8 261215-085626-ba792b 261215-085630-db049f 261215-085638-dfab93 (evidence) 261215-085646-b561c5 261215-085647-cdac9b 261215-085647-5b1370 261215-085647-bc843d 261215-085648-f99ec4 261215-085648-73e016 261215-085648-072cd3 261215-085649-5e513c (A5) at strata:e7ba2206, pushed
+State: ready for review at strata:06f90d83 (D209, bench metrics); evidence being queued
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,31 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-14. Round 12, D209 (2026-12-15, contributor takeover at strata:e7ba2206; msg-2).
+   - Mechanism: `install()` (index_checkpoint.hh) marks every pending seal void after its
+     `clear_buffer()` (drop_builds fails the queued builds and fires the notifier), dropping the
+     seal's share of the replaced segments; `commit_sealed` of a void seal writes nothing.
+     Item 2 (group.hh complete_work) checks `group_access::seal_void` first: drops the seal,
+     `made.voided`, no sync, no commit, no publication; `checkpoint_held` answers
+     `{0, published_}` (the image's position). The activation never takes `checkpoints_`.
+   - Docs: mechanisms "Item 2's lifecycle" gains the image-install column (waiting, woken, queued
+     ahead/behind, running, done) and its paragraph; design "An image install supersedes a pending
+     seal" bullet.
+   - Tests: `group_install_bundle_test seal` (world, 3 voters, STRATA_GROUP_BUILDS=1; the
+     replica's seal builds held on its executor via `held_builds_executor::hold`; isolated, the
+     others checkpoint past it; healed, it installs; seeds 77, 3, 11 pass locally: image at 11,
+     next checkpoint 13); `parallel_ingest_crash_test install-seal` (waiting and built, a cut at
+     each mutation from the install through the next commit). Mutant item2-commits-void
+     (group_install_bundle_test seal).
+   - Bench: ingest_bench.cc prints cp_p50_ms/cp_p99_ms (periodic checkpoints, call to answer),
+     seg_files and main_seg_files (segment creates on the main thread: B's rule-4 and drain
+     claims; A's every build) through a counting IO; summ.py (scratch) has the columns. Compiles
+     against A (main 4fdfaa23) and B headers.
+   - Commits strata:d6226463 (D209: code, docs, tests, mutant), 06f90d83 (bench metrics).
+   - Local (quiet light, Release): group_install_bundle_test seal passes (3 seeds); crash
+     install-seal: waiting 18 cut points (before the seal 18, image 12, after next commit 6),
+     built 24 (30, 12, 6); mutant item2-commits-void killed (consensus rejects the stale bundle's
+     publication, reason 6, in every seed).
 -13. Round 12 restarted (2026-12-15, the approved converge ruling: D206/D207, design checks DR1-DR2,
    RR1-RR2, RN1-RN3, RT1). strata:86a2abe8's shape removed (seal_wait, sealing_, running_item_,
    work::range, settle_builds' claim flag, its table, mutants seal-claims/seal-blocks).
@@ -676,24 +701,8 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Blocked on
 
-- Converge (round 12, 2026-12-15): the tool refuses evidence reruns until the lead rules
-  `campaign converge strata-parallel-ingest` (design-lens APPROVE after it). The class is named:
-  "JC runs a build a worker was meant to take", every site in docs/mechanisms/parallel-ingest.md
-  "Item 2's lifecycle". Recommendation: `--ruling` naming that table, reviewed by design.
-- A5 (2026-12-15): the quest's outcome does not hold in the A5 bench. The checkpoint's item 2
-  (group.hh complete_work -> group_access::settle_seal -> settle_builds' claim loop) claims the
-  seal's build that item 1 just posted and runs it on JC; at a checkpoint every 1,000 or 10,000
-  documents the workers stay idle and B = A (0.96-1.05). Options: (a) item 2 never claims a seal's
-  build outside rule 4's bound; it parks until the worker's build lands (JC still waits: no apply
-  passes item 2); (b) item 2 leaves the chore's front: applies continue and the sealed commit runs
-  when the build lands (the design's "entries apply between them", extended past the queued ones);
-  (c) accept and land as is (no throughput change, a design debt). Recommendation: (b), a fix round
-  with its lifecycle table first (item 2's states x build end / apply / next checkpoint / close),
-  then A5 rerun with the same jobs. Product defect on the branch (main has no off-JC build).
-
-Nothing. Item 9 (A3's prospect integration) was waiting on quest prospect-pins-forward, which
-landed at prospect:e512c5d (pins strata 4fdfaa23, completion 92897966, journal 496f8bea, faultlab
-b3f13880); round 10's batch runs prospect_integration.sh at prospect main against this branch.
+Nothing. The image-install question (Next -13) is ruled by D209 and built (Next -14); the
+converge ruling and A5's defect were ruled by D206/D207.
 
 ## Evidence
 
@@ -743,6 +752,19 @@ C-logs, 19k -> 40k on C-wiki (arithmetic on the profile; A5 measures). Next JC l
 Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
+
+- D209: `install()` voids every pending seal, not only those at or below the image: every seal
+  the group holds is at or below an image consensus installs (it installs only past the
+  replica's applied index), and the install replaces the content each seal describes.
+- D209, found while building: index-level, rule 5 already kept the stale seal from writing (the
+  install's commit moves `edits_`); the defect was the group's: item 2 synced the pre-install
+  file set and published its older bundle. The void flag makes it explicit and drops the seal's
+  share of the old segments at the install. So `crash install-seal` holds without the group fix;
+  the fails-without evidence is `group_install_bundle_test seal` and mutant item2-commits-void.
+- D209 rows running and done: behavior unchanged (the install queues behind item 2 on the chore,
+  or finds no seal); no new test of their own. Queued-ahead shares waiting's code (item 2's check
+  at its run); its index side is `crash install-seal built`.
+- msg-2: done as ruled (Next -14).
 
 - Round 12: item 2 never claims with an executor, not even when nothing is queued behind it:
   JC idles only with no work; a claim then would make a range arriving next wait one build
