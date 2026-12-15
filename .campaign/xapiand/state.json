@@ -40015,6 +40015,35 @@
       "title": "prospect pins to their heads (pin wave)",
       "updated": "2026-11-08T15:40:36"
     },
+    "prospect-pins-forward": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "CMakeLists.txt",
+        "include/prospect/**",
+        "test/**",
+        "docs/mechanisms/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../prospect",
+      "risk": "normal",
+      "status": "planned",
+      "title": "prospect builds against current strata, completion and journal",
+      "updated": "2026-12-14T20:39:33"
+    },
     "prospect-pool-reader-transient": {
       "accepted": {
         "correctness": {
