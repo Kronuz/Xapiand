@@ -12769,6 +12769,19 @@
       "id": "msg-1061",
       "notice": "skill landed f00d7168600f0e26fc86541dc4fea45c0f69693c",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:f00d716 ci: one run per branch across push and pull_request"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T10:55:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T10:55:42",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted verdict-word landed (agent-campaign:0eeb096); install is campaign-v3's",
+      "id": "msg-1062",
+      "notice": "skill landed 0eeb0963659fd342fc97aa7e109b845baece3904",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:0eeb096 campaign: land verdict-word (#59)"
     }
   ],
   "pins": [
