@@ -306,12 +306,8 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			term_id = document_key(unprefixed_term_id, spc_id.get_ctype());
 		}
 
-		if (plan && mut_schema) {
-			// The id's new type changed the schema: the general walk takes the document, from the plan's root.
-			specification = plan->root;
-			dispatch_process_properties(object, fields, &id_field, &version_field);
-			plan.reset();
-		}
+		// A plan exists only when `_id` has a concrete type, so the id switch above never writes the schema.
+		assert(!plan || !mut_schema);
 
 #ifdef XAPIAND_LUA
 		std::unique_ptr<MsgPack> mut_object;

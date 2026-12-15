@@ -11,7 +11,7 @@ B=${2:?usage: $0 A_BINARY B_BINARY [ROUNDS]}
 R=${3:-5}
 C=${XAPIAND_IR_CORPORA:?XAPIAND_IR_CORPORA must name the corpora directory}
 export XAPIAND_IR_LOGS="$C/sample-200000/logs.ndjson" XAPIAND_IR_WIKI="$C/sample-50000/wiki.ndjson" XAPIAND_IR_BENCH=2
-out=$(mktemp "${TMPDIR:-/tmp}/ir-bench.XXXXXX")
+out=$(mktemp "$(dirname "$A")/ir-bench.XXXXXX")
 i=1
 while [ "$i" -le "$R" ]; do
 	for arm in A B; do

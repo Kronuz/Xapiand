@@ -9,7 +9,8 @@ OUT=${1:?usage: $0 OUT NAME=COMMIT[:FILE:SED] ...}
 shift
 B=${BUILD:-build}
 start=$(git rev-parse HEAD)
-harness=$(mktemp -d "${TMPDIR:-/tmp}/ir-arms.XXXXXX")
+mkdir -p "$B"
+harness=$(mktemp -d "$B/ir-arms.XXXXXX")
 cp tests/test_indexing_restructure.cc tests/test_indexing_restructure_*.inc "$harness"/
 for arm in "$@"; do
 	name=${arm%%=*}
