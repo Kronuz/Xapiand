@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); route cases passed locally, mutants m1 and m2 failed locally (Doing 90).
+State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); mutants m1, m2 failed locally; chain at 2e04d8ae0 queued, gates last (Doing 90).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -46,6 +46,18 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   pass or the named refusal: passed 1 or 3). The CHECK prints no values; a leave that committed after a "did not
   commit" answer and is asked again (drained, counted passed) would read 3 without breaking the bound. Not the
   routing mechanism: not fixed here; recommend the lead's probe prints `passed` before ruling.
+- Chain at Xapiand:2e04d8ae0 (rerun of round 88's set, all 261215-): build 024528-017eb9, routing + async_check
+  024529-a9b9a2, reconcile 024530-8b704b, TSan route x3 024530-7b5c95, parity 024531-32c394 and copy 2 024532-bd6420,
+  crash loop 024532-fcbef7, fan-out 024533-3ee3b0, multishard 024534-b8b568, schema record + test_index_delete_node
+  024534-54cf8f, test_pool 024535-5bdc3f, root_close_in_flight x3 024536-95c9a1, N18 x3 024536-5065ec, R8 probe
+  024537-544fff, placement 024537-cf4137, every cluster test 024538-c9c592 and its second copy 024601-bbb412,
+  admission 024539-54cfef, S7 024539-8065dc, m9 024540-79c5cf, ASan (round 88's cases) 024541-852b97; the route cases
+  (A2) 024559-047acf. Fails-without (A2), each its own build and slot: m1 024606-54cd24 (`deadline`, slot
+  xapiand-cluster-mutant; counts with FAIL test_route.cc:539 and "504 after 30001 ms"-like), m2 024609-8cf19d
+  (`lookup_deadline`, slot xapiand-cluster-mutant-m5; counts with FAIL test_route.cc:555). Gates: cluster
+  024624-b35565, no-walk 024624-421bda.
+- Next: read the chain; the two -R "^cluster_" copies must show routing's failover within 10 s with every answer
+  503+retry or 2xx.
 
 2026-12-15 (89, contributor 89: N29 only, the ninth re-check's one blocker; N30-N37 go to a follow-up).
 - Case `test_a_placement_resolved_across_the_first_token_answers_unknown` (tests/test_index_delete_node.cc, no
