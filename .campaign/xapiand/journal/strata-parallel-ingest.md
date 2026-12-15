@@ -1,4 +1,4 @@
-State: round 14 fix committed at strata:0bb64589; local targeted run in progress, jobs next
+State: ready for review at strata:0bb64589 (round 14)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -45,6 +45,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - Round 13 evidence read: A5 rows all exit 0 (VM C-wiki 269f70: 80 rows, log_full 0, no error
      lines; "failed" in the brief is "ran other code"); C-logs/C-wiki/VM rows 80 each, per_group 2
      40, 10k 72, profile 4. TSan 7f5892 and the lead's dee0bf exit 0, no reports.
+   - Local at 0bb64589 (Release, quiet light): group_voters, group_refound, group_repair,
+     group_build_wait(+inline), group_footprint, flush_memory, apply_atomic, parallel_ingest,
+     parallel_ingest_crash, catalog_post_lifetime, spawn_from_any: 16/16 pass. Mutants
+     spawn-two-hops and kick-two-hops killed.
 
 -15. Round 13 (2026-12-15, contributor takeover at strata:06f90d83): L1-L4, DU11-DU16.
    - L1 (cross-thread wake): `strata::wake(sched, h)` in executor.hh: task's `post_call` (resume
