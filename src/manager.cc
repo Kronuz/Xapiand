@@ -201,6 +201,8 @@ public:
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
 			DatabaseHandler handler(endpoints, DB_OPEN);
 			co_return co_await schemas_.metadata_attributes(&handler);
+		} catch (const engine::Error& error) {
+			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), error.description());
 		} catch (const std::exception& exc) {
 			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), exc.what());
 		}
@@ -258,7 +260,9 @@ private:
 
 
 // D5's calls to this node's replicas (docs/design/shard-group-host/join-leave.md), each a task on the pool's control
-// loop; a step that throws answers the call `internal`.
+// loop. `answer` answers every failure (docs/mechanisms/shard-rpc.md, "Detached answers"): a step that throws
+// anything answers the call `internal`, logged; a cancelled one `unavailable`. A step destroyed unrun at teardown
+// answers nothing: its caller's deadline ends the call.
 class PoolReplicas final : public cluster::ReplicaCalls {
 public:
 	using Outcome = cluster::rpc::ReplicaAnswer::Outcome;
@@ -277,12 +281,24 @@ public:
 private:
 	static task::task<void> answer(task::task<Outcome> step, Done done) {
 		std::optional<Outcome> out;
+		auto failure = cluster::rpc::Status::internal;
 		try {
 			out = co_await std::move(step);
+		} catch (const task::cancelled&) {
+			L_INFO("A shard replica's call was cancelled");
+			failure = cluster::rpc::Status::unavailable;
+		} catch (const engine::Error& error) {
+			L_WARNING("A shard replica's call failed: {}", error.description());
 		} catch (const std::exception& exc) {
 			L_WARNING("A shard replica's call failed: {}", exc.what());
+		} catch (...) {
+			L_WARNING("A shard replica's call failed: an unknown failure");
 		}
-		done(out);
+		if (out) {
+			done(*out);
+		} else {
+			done(cluster::ReplicaResult(std::nullopt, failure));
+		}
 	}
 	static task::task<Outcome> found_step(DatabasePool& pool, cluster::rpc::FoundRequest r) {
 		using A = DatabasePool::FoundAnswer;
@@ -726,6 +742,8 @@ XapiandManager::signal_loop()
 			signal_sig_impl();
 		} catch (const std::exception& error) {
 			L_WARNING("Handling signal {} failed: {}", atom_sig.load(), error.what());
+		} catch (...) {
+			L_EXC("Handling signal {} failed", atom_sig.load());
 		}
 	}
 }

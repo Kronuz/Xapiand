@@ -26,6 +26,7 @@
 #pragma once
 
 #include <array>       // for std::array
+#include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint64_t
 #include <exception>   // for std::exception_ptr
@@ -136,6 +137,10 @@ class Server {
 	void unbind();
 	// Tests only: runs `f` under the exclusive hold a node's replacement or stop takes.
 	void exclusive_for_test(const std::function<void()>& f);
+	// Test seam: called in the root's read between its load and its answer (a test parks a reader there).
+	static inline std::atomic<void (*)()> root_step{nullptr};
+	// How long a first token's open_port waits for the closed node's placements in flight before it refuses (503).
+	static constexpr std::chrono::seconds placement_bound{15};
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 

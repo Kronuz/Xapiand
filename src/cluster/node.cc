@@ -172,7 +172,7 @@ void Node::start() {
 			bool ok = true;
 			try {
 				save_admission(state, n);
-			} catch (const std::exception&) {
+			} catch (...) {
 				ok = false;  // the old number is presented again and gets a new offer
 			}
 			saved(ok);
@@ -234,7 +234,7 @@ void Node::start() {
 			try {
 				if (!state.empty())
 					erase_ca_key(state);
-			} catch (const std::exception&) {
+			} catch (...) {
 				// kept: the next start founds from it again, a no-op once the record holds the CA
 			}
 		});
@@ -251,7 +251,7 @@ void Node::start() {
 			try {
 				if (!state.empty())
 					save_retired(state, node, cluster);
-			} catch (const std::exception&) {
+			} catch (...) {
 				ok = false;  // asked again at the next interval
 			}
 			saved(ok);
@@ -295,6 +295,10 @@ void Node::start() {
 						}
 						if (!error && answer) {
 							call->reply(std::move(*answer));
+							return;
+						}
+						if (!error) {
+							call->fail(rpc::Status::internal, "part answered nothing");
 							return;
 						}
 						try {
@@ -368,7 +372,7 @@ void Node::save_peers() {
 	asio::post(writer_.io, [this, state = options_.state, peers = std::move(peers)] {
 		try {
 			cluster::save_peers(state, peers);
-		} catch (const std::exception&) {
+		} catch (...) {
 			asio::post(groups_.io(0), [this] { peers_.clear(); });  // saved again at the next directory
 		}
 	});
@@ -390,7 +394,7 @@ void Node::save_removed() {
 	asio::post(writer_.io, [this, state = options_.state, removed = std::vector<NodeId>(removed.begin(), removed.end())] {
 		try {
 			cluster::save_removed(state, removed);
-		} catch (const std::exception&) {
+		} catch (...) {
 			asio::post(groups_.io(0), [this] { removed_saved_ = false; });  // saved again at the next directory
 		}
 	});
@@ -452,7 +456,7 @@ void Node::open_host() {
 	asio::post(writer_.io, [g = &groups_] {
 		try {
 			g->open();
-		} catch (const std::exception&) {
+		} catch (...) {
 			// the first hosted group opens it, or fails there
 		}
 	});
@@ -515,7 +519,15 @@ void Node::unbind() {
 	if (writer_.thread.joinable())
 		writer_.thread.join();
 	// The loops run on: what the stops above posted (cancelled timers, closed links) runs before
-	// anything it names is destroyed.
+	// anything it names is destroyed. The shard map's later timers and founds find it stopped (N26).
+	if (shard_map_) {
+		std::promise<void> p;
+		asio::post(groups_.io(0), [&p, map = shard_map_.get()] {
+			map->stop();
+			p.set_value();
+		});
+		p.get_future().get();
+	}
 	for (int round = 0; round != 2; ++round)
 		for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k) {
 			std::promise<void> p;

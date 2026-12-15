@@ -32,11 +32,21 @@
 
 namespace cluster {
 
+// A call's answer: its outcome, or none and the status the call fails with: `internal` (the step failed) or
+// `unavailable` (the step was cancelled: the node stops).
+struct ReplicaResult {
+	std::optional<rpc::ReplicaAnswer::Outcome> outcome;
+	rpc::Status failure = rpc::Status::internal;
+	ReplicaResult(rpc::ReplicaAnswer::Outcome o) : outcome(o) { }  // NOLINT(google-explicit-constructor)
+	ReplicaResult(std::optional<rpc::ReplicaAnswer::Outcome> o) : outcome(o) { }  // NOLINT(google-explicit-constructor)
+	ReplicaResult(std::nullopt_t, rpc::Status f) : failure(f) { }
+};
+
 // This node's replicas as the calls reach them. Each call runs off the caller's thread and answers `done` once, from
-// any thread: an outcome, or nullopt when it failed (the call answers `internal`).
+// any thread.
 class ReplicaCalls {
 public:
-	using Done = std::function<void(std::optional<rpc::ReplicaAnswer::Outcome>)>;
+	using Done = std::function<void(ReplicaResult)>;
 	virtual ~ReplicaCalls() = default;
 	virtual void found(rpc::FoundRequest request, Done done) = 0;
 	virtual void join(rpc::ReplicaJoinRequest request, Done done) = 0;

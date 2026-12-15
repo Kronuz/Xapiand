@@ -32,6 +32,9 @@
 // - A DELETE after the cluster server's stop answers 503 and touches nothing (N13); a read answers 503 (N17).
 // - A closed cluster of one's drain, after its quiesce, reads its own root: a write, a create and a DELETE complete
 //   there, whole after a restart (N20).
+// - A replica's call whose step fails answers `internal`, the process alive; a detached task that fails is logged
+//   (N24, C3). A root read parked across the first token never reads the closed node (N25); a placement in flight
+//   holds the first token until it ends (C2).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -56,10 +59,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "cluster/control.h"
 #include "cluster/fan_out.h"
+#include "cluster/replica_calls.h"
+#include "cluster/rpc_methods.h"
 #include "cluster/server.h"
 #include "database/index_delete.h"
 #include "database/pool.h"
+#include "database/replica_list.h"
 #include "database/schemas_lru.h"
 #include "database/shard_group.h"
 #include "endpoint.h"
@@ -121,12 +128,13 @@ public:
 		Endpoint::cwd = root.string() + "/";
 		const auto port = std::to_string(node_port.port());
 		const auto n_shards = std::to_string(shards);
-		std::vector<std::string> args = {"xapiand", "--port", port, "--name", "indexdelete", "-D", root.string(), "--shards", n_shards, "--processors", "1"};
+		// A port of its own and no announcements, also for a closed node that a token create opens.
+		std::vector<std::string> args = {"xapiand", "--port", port, "--name", "indexdelete", "-D", root.string(), "--shards", n_shards, "--processors", "1",
+										 "--cluster-port", std::to_string(free_port()), "--no-multicast"};
 		if (open) {
 			std::filesystem::create_directories(root / ".xapiand" / "cluster");
 			std::filesystem::permissions(root / ".xapiand" / "cluster", std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
 			std::ofstream(root / ".xapiand" / "cluster" / "open");
-			args.insert(args.end(), {"--cluster-port", std::to_string(free_port()), "--no-multicast"});
 		}
 		std::vector<char*> argv;
 		for (auto& arg : args) {
@@ -548,6 +556,151 @@ void test_a_root_read_under_the_swap_hold_answers_the_root() {
 	CHECK(tombstones.has_value() && tombstones->empty());
 }
 
+// ---- N24, C3: every detached failure answered ----
+
+// A replica's found, join and leave whose step raises engine::Error (no std::exception) answer `internal`, logged, and
+// the process lives: the leave's replica does not open (drop_local fails other than not_found). A detached task that
+// raises it on the pool's control loop ends logged, and the pool's detached tasks end.
+void test_a_replica_call_that_fails_answers_internal() {
+	auto* manager = XapiandManager::manager().get();
+	auto& pool = *manager->database_pool;
+	auto& calls = *manager->replica_calls;
+	write_old("unopened");
+	std::optional<ReplicaList::Entry> listed;
+	pool.replicas()->for_each([&](const ReplicaList::Entry& e) {
+		if (e.path.find("unopened") != std::string::npos) {
+			listed = e;
+		}
+	});
+	CHECK(listed.has_value());
+	if (!listed) {
+		return;
+	}
+	struct Answer {
+		std::atomic<bool> done{false};
+		std::optional<cluster::rpc::ReplicaAnswer::Outcome> outcome;
+		cluster::rpc::Status failure{};
+	};
+	const auto answered_internal = [](const char* what, const std::function<void(cluster::ReplicaCalls::Done)>& send) {
+		auto answer = std::make_shared<Answer>();
+		send([answer](cluster::ReplicaResult r) {
+			answer->outcome = r.outcome;
+			answer->failure = r.failure;
+			answer->done = true;
+		});
+		CHECK(eventually([&] { return answer->done.load(); }, 20s));
+		std::fprintf(stderr, "  the %s answered %s\n", what, !answer->done ? "nothing" : answer->outcome ? "an outcome" : answer->failure == cluster::rpc::Status::internal ? "internal" : "another failure");
+		CHECK(!answer->outcome);
+		CHECK(answer->failure == cluster::rpc::Status::internal);
+	};
+	pool.drop_step = [](std::string_view step) {
+		if (step == "begin") {
+			throw engine::Error(engine::errc::busy, "the replica does not open");
+		}
+	};
+	answered_internal("leave", [&](cluster::ReplicaCalls::Done done) { calls.leave({listed->group, listed->member, 0}, std::move(done)); });
+	pool.drop_step = nullptr;
+	DatabasePool::replica_step = +[](std::string_view, std::string) -> task::task<void> {
+		throw engine::Error(engine::errc::corrupt, "the replica's data failed its checks");
+		co_return;
+	};
+	answered_internal("found", [&](cluster::ReplicaCalls::Done done) { calls.found({listed->path, listed->group, 1, 0}, std::move(done)); });
+	answered_internal("join", [&](cluster::ReplicaCalls::Done done) { calls.join({listed->path, listed->group, 1, 2, {}}, std::move(done)); });
+	DatabasePool::replica_step = nullptr;
+	pool.run_detached([]() -> task::task<void> {
+		throw engine::Error(engine::errc::database, "a detached task failed");
+		co_return;
+	}());
+	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+	write_old("alive");   // the process serves on
+}
+
+// ---- N25, C2: the root view across the first token ----
+
+std::atomic<bool> reader_parked{false}, reader_go{false};
+thread_local bool park_here = false;
+
+void park_reader() {
+	if (!park_here) {
+		return;
+	}
+	park_here = false;
+	reader_parked = true;
+	while (!reader_go.load()) {
+		std::this_thread::sleep_for(1ms);
+	}
+}
+
+cluster::ControlAnswer token_create() {
+	return cluster::control_call(".xapiand/cluster/control.sock", "POST", "/:cluster/tokens");
+}
+
+// A request's root read parked between its load and its answer while the first token replaces the closed node (and
+// frees it): the read answers closed or unknown from what it loaded, never reading the node (ASan: no use after free).
+void test_a_root_read_across_the_first_token_never_reads_the_node() {
+	auto& server = *XapiandManager::manager()->cluster_server;
+	using Outcome = cluster::membership::RootRead::Outcome;
+	CHECK(server.closed());
+	cluster::Server::root_step = &park_reader;
+	std::optional<Outcome> read;
+	std::thread reader([&] {
+		park_here = true;
+		read = engine::sync_wait(server.read("x")).outcome;
+	});
+	CHECK(eventually([] { return reader_parked.load(); }));
+	const auto token = token_create();
+	std::fprintf(stderr, "  the token create: %d %s\n", token.status, token.body.substr(0, 200).c_str());
+	CHECK_EQ(token.status, 200);
+	CHECK(!server.closed());
+	reader_go = true;
+	reader.join();
+	cluster::Server::root_step = nullptr;
+	CHECK(read == Outcome::closed || read == Outcome::unknown);
+}
+
+std::atomic<bool> found_held{false}, found_go{false};
+
+task::task<void> hold_found(std::string_view call, std::string) {
+	if (call != "found") {
+		co_return;
+	}
+	found_held = true;
+	while (!found_go.load()) {
+		co_await task::sleep_for(5ms);
+	}
+}
+
+// A closed cluster's create, its local found held, and the first token meanwhile: open_port waits for the placement
+// to end before it stops the closed node, then opens; the PUT gets its answer. The schema move is unset, so the token
+// reaches open_port with the placement in flight (the move would read the index being founded).
+void test_a_placement_in_flight_holds_the_first_token() {
+	auto& server = *XapiandManager::manager()->cluster_server;
+	CHECK(server.closed());
+	server.set_schema_moves(nullptr);
+	DatabasePool::replica_step = &hold_found;
+	Response put;
+	std::thread writer([&] { put = call("PUT", "/fresh/1?commit", R"({"user": "new"})"); });
+	CHECK(eventually([] { return found_held.load(); }, 20s));
+	std::atomic<bool> answered{false};
+	cluster::ControlAnswer token;
+	std::thread creator([&] {
+		token = token_create();
+		answered = true;
+	});
+	std::this_thread::sleep_for(500ms);
+	const bool waited = !answered.load();
+	found_go = true;
+	creator.join();
+	writer.join();
+	DatabasePool::replica_step = nullptr;
+	std::fprintf(stderr, "  the token create %s the placement: %d %s\n", waited ? "waited for" : "did not wait for", token.status, token.body.substr(0, 200).c_str());
+	std::fprintf(stderr, "  the PUT: %d %s\n", put.status, put.body.substr(0, 200).c_str());
+	CHECK(waited);
+	CHECK_EQ(token.status, 200);
+	CHECK(!server.closed());
+	CHECK(put.status != 0);
+}
+
 // ---- R6 ----
 
 // Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
@@ -896,6 +1049,9 @@ int main(int argc, char** argv) {
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_leave_the_root_does_not_answer_ends_logged", [] { in_node(test_a_leave_the_root_does_not_answer_ends_logged, "index_delete_unasked_data", true); }},
 		{"test_a_root_read_under_the_swap_hold_answers_the_root", [] { in_node(test_a_root_read_under_the_swap_hold_answers_the_root, "index_delete_swap_data"); }},
+		{"test_a_replica_call_that_fails_answers_internal", [] { in_node(test_a_replica_call_that_fails_answers_internal, "index_delete_failing_data", true); }},
+		{"test_a_root_read_across_the_first_token_never_reads_the_node", [] { in_node(test_a_root_read_across_the_first_token_never_reads_the_node, "index_delete_token_read_data"); }},
+		{"test_a_placement_in_flight_holds_the_first_token", [] { in_node(test_a_placement_in_flight_holds_the_first_token, "index_delete_token_place_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},

@@ -60,10 +60,10 @@ node under its gate, as below, with an `index.` intent.
 ### The root read's states
 
 Every root read through `cluster::Server` (`read`, `record`, and `shards` as an `IndexShards`) answers one of four
-states, and no caller infers one from another. Whether the root can be read is decided in one place, from the node
-the swap publishes (set at its start, cleared under the swap's exclusive hold): `Server::Impl::root()` answers the
-open node, this node's own root, or unknown. A request's path takes no lock, so a held swap is never read as unknown;
-a chore (`at_node`) waits for the swap's shared hold and keeps it for its call. The four reads,
+states, and no caller infers one from another. Whether the root can be read is decided in one place, from the word
+the swap publishes (shard-groups.md, "The root view"): `Server::Impl::root()` answers the open node, this node's own
+root, or unknown, and never dereferences the node. A request's path takes no lock, so a held swap is never read as
+unknown; a chore (`at_node`) waits for the swap's shared hold and keeps it for its call. The four reads,
 `tombstones`, the pool's `IndexRecords` (`record_index`, `read_index`, `drop_index`, `index_paths`, `place_index`) and
 `serving()` all go through it. Closed is the server's identity (node 1 with no `open` marker, `Server::closed`); its
 own root is readable from the node's start until `Server::unbind`, after the HTTP drain, so a request admitted

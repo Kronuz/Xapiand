@@ -110,6 +110,16 @@ A deadline set by the caller travels in the `Call` frame; the lane ends both end
 caller with `Cancel deadline_exceeded` and the server with `Error deadline_exceeded`, and the
 server's `done` tells its handler, which stops its work. A cancel does the same with `cancelled`.
 
+### Detached answers
+
+A call served by a task nobody awaits (D5's `found`, `replica_join` and `leave`, on the pool's control loop) answers
+every failure. `PoolReplicas::answer` turns an exception of any type (`engine::Error`, which is no `std::exception`,
+included) into `internal`, logged; `task::cancelled` answers `unavailable`, the node stopping. Under it, every task
+`DatabasePool::run_detached` posts runs in `counted`, which catches everything and logs it, as the inline path does:
+an index that does not open is operational, never fatal. `engine::Host::spawn` keeps its terminate for an unowned task
+that skips both wrappers, which is a bug. A task the teardown destroys unrun answers nothing, and its caller's deadline
+ends the call.
+
 ## Threads
 
 Everything runs on the call's loop, the peer's bulk loop `HostTransport::bulk_loop_of_node(node)`

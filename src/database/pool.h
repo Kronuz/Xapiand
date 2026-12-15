@@ -613,6 +613,9 @@ public:
 	// Test seam: called at each durable step of a create, with the step's name and the replica's path (`recorded`,
 	// `marker`, `pending`, `strata`, `row`); a crash test kills the process there. Set before the node starts.
 	static inline std::function<void(std::string_view step, std::string_view path)> create_step;
+	// Test seam: awaited as a found or a join begins (`found`, `join`), with the replica's path; a test holds the call
+	// there, or throws to fail it.
+	static inline std::atomic<task::task<void> (*)(std::string_view call, std::string path)> replica_step{nullptr};
 
 	// The open indexes the sweep keeps (soft_open): the pool size, at most what the descriptors' soft cap holds (D11).
 	std::size_t soft_open() const noexcept {

@@ -97,6 +97,8 @@ public:
 			 Remote remote = {}, std::size_t capacity = default_capacity);
 
 	NodeId self() const override { return self_; }
+	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
+	void stop() { *alive_ = false; }
 	// The cache's record (a create's too), else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	task::task<IndexShards> shards(std::string_view index) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
@@ -203,6 +205,7 @@ private:
 	NodeId self_;
 	std::function<bool(NodeId)> up_;
 	asio::any_io_executor home_;
+	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // the home loop's: false once stop() ran
 	Remote remote_;
 	std::size_t capacity_;
 	// The home loop's: most recently used first.

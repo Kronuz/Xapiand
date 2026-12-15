@@ -64,6 +64,27 @@ and unbinds it (it quiesces first if no quiesce ran). Whether the root can be re
 one's swap to an open port) runs both halves at once; at the swap the shard groups stay open and the next node's
 transport binds them.
 
+### The root view
+
+`Server::Impl::root()` answers open, own or unknown from one published word: the node's address with two tag bits,
+`own` (the closed node, a cluster of one's own root) and `closing` (the first token replaces that node). A request's
+read is one acquire load, with no lock, and never dereferences the node, so a reader parked between its load and its
+answer while the node is freed answers from the word alone. Each node has its own grace period:
+
+| Node | Readers that use the node | What keeps it alive | Freed |
+|---|---|---|---|
+| open | `serving()` (ask, route, route_stream, up, replace_attributes), `shards`, `record`, `read`, `tombstones`, `place_index` | the drain contract: `quiesce` clears the word, `join()` drains the requests and the detached tasks before `unbind` | `unbind` |
+| closed | a chore's `at_node`, under the swap's shared hold (`own` names the node only to a holder) | the swap's exclusive hold in `open_port` and `unbind` waits for the holders | `open_port` (the first token) or `unbind` |
+| closed | `place_index`, resolved again on the home loop | a count, from `root()` to the placement's last continuation (its `done` lives in every one, its founds' answers and backoff timers too) | `open_port`, once the count is zero |
+
+`open_port` sets `closing` (a request reads unknown, so no placement starts), waits for the count to reach zero, at
+most `Server::placement_bound` (15 s, past a placement's 10 s deadline), writes the `open` marker, and swaps under
+the exclusive hold. Past the bound it puts the closed word back and refuses the token with 503, as a schema write that
+does not end refuses it in `SchemaMoves::hold`; both are the token create's one gate, before the marker. A placement
+counts itself, then reads the word again (Dekker with `open_port`'s store and read of the count), so either the token
+waits for it or it answers unknown. The shard map's own timers and answers check an alive flag that `Node::unbind`
+clears on the home loop before it destroys the map, so a late one is dropped (N26).
+
 ## The shard map
 
 The root group holds one `strata::placement` namespace record per index (`P` + path): its `rf`, and per

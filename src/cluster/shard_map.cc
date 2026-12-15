@@ -305,7 +305,10 @@ void
 ShardMap::lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					   std::function<void(Answer)> done) const
 {
-	asio::post(home_, [this, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
+	asio::post(home_, [this, alive = alive_, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
+		if (!*alive) {
+			return;
+		}
 		if (leads()) {
 			answer(std::move(request), std::move(done));
 			return;
@@ -333,7 +336,10 @@ ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std
 		return;
 	}
 	auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
-	timer->async_wait([this, timer, request = std::move(request), until, backoff, done = std::move(done)](const std::error_code&) mutable {
+	timer->async_wait([this, alive = alive_, timer, request = std::move(request), until, backoff, done = std::move(done)](const std::error_code&) mutable {
+		if (!*alive) {
+			return;
+		}
 		lookup_until(std::move(request), until, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(done));
 	});
 }
@@ -347,7 +353,7 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 	asked_.fetch_add(1, std::memory_order_relaxed);
 	const auto deadline = std::min(rpc::Clock::now() + std::chrono::seconds(2), until);
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, deadline,
-		[this, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
+		[this, alive = alive_, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
 			if (!failure) {
 				try {
@@ -355,7 +361,10 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 				} catch (const rpc::Malformed&) {
 				}
 			}
-			asio::post(home_, [this, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+			asio::post(home_, [this, alive, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+				if (!*alive) {
+					return;
+				}
 				// One redirect, to the leader the asked node names (D8's bound on forwards).
 				if (failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
 					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
@@ -674,7 +683,11 @@ bool
 ShardMap::drop_index(const std::string& index)
 {
 	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0});
-	asio::post(home_, [this, index] { forget(index); });
+	asio::post(home_, [this, alive = alive_, index] {
+		if (*alive) {
+			forget(index);
+		}
+	});
 	return a && a->done;
 }
 
@@ -758,7 +771,10 @@ void
 ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::size_t nodes, ReplicaCalls* local,
 				rpc::Clock::time_point deadline, std::function<void(Placement)> done) const
 {
-	asio::post(home_, [this, index = std::move(index), shards, rf, nodes, local, deadline, done = std::move(done)]() mutable {
+	asio::post(home_, [this, alive = alive_, index = std::move(index), shards, rf, nodes, local, deadline, done = std::move(done)]() mutable {
+		if (!*alive) {
+			return;
+		}
 		// placed_ is a follower's cache, kept by the root's changes; the leader hears none and reads its own records.
 		if (!leads() && placed_.contains(index)) {
 			done({Placement::Outcome::placed, {}});
@@ -933,8 +949,11 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the
 	// deadline or until the write settled.
 	++founds_;
-	auto heard = [this, node, request, local, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
-		asio::post(home_, [this, node, request, local, deadline, settled, backoff, answered, outcome]() mutable {
+	auto heard = [this, alive = alive_, node, request, local, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		asio::post(home_, [this, alive, node, request, local, deadline, settled, backoff, answered, outcome]() mutable {
+			if (!*alive) {
+				return;
+			}
 			if (outcome == rpc::ReplicaAnswer::Outcome::ok) {
 				answered(true);
 				return;
@@ -944,7 +963,10 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 				return;
 			}
 			auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
-			timer->async_wait([this, timer, node, request = std::move(request), local, deadline, settled, backoff, answered = std::move(answered)](const std::error_code&) mutable {
+			timer->async_wait([this, alive, timer, node, request = std::move(request), local, deadline, settled, backoff, answered = std::move(answered)](const std::error_code&) mutable {
+				if (!*alive) {
+					return;
+				}
 				if (*settled) {
 					answered(false);
 					return;
@@ -958,7 +980,7 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 			heard(std::nullopt);
 			return;
 		}
-		local->found(std::move(request), std::move(heard));
+		local->found(std::move(request), [heard = std::move(heard)](ReplicaResult r) { heard(r.outcome); });
 		return;
 	}
 	if (remote_.client == nullptr) {

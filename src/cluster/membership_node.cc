@@ -567,6 +567,10 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 							if (on_refused) {
 								on_refused(Refusal{seed, "tls", x.what()});
 							}
+						} catch (...) {
+							if (on_refused) {
+								on_refused(Refusal{seed, "tls", "an unknown failure"});
+							}
 						}
 					} else if (node) {
 						found = *node;

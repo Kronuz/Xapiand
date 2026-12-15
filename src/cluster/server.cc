@@ -125,10 +125,32 @@ struct Server::Impl {
 	// The identity, not a liveness: node 1 with no `open` marker is its own root, a closed cluster of one, before,
 	// during and after its stop; false from its first token's marker on.
 	std::atomic<bool> closed{false};
-	// The node whose root can be read, published for root() alone: set once the node started; cleared under the
-	// swap's exclusive hold by quiesce (an open node, whose root closes there) or unbind (the closed node, before its
-	// own root closes), and by open_port before the closed node stops. Null: no node's root is read here.
-	std::atomic<Node*> readable{nullptr};
+	// The root's state, one published word (docs/mechanisms/shard-groups.md, "The root view"): the node whose root can
+	// be read, tagged `own_bit` for the closed node (its own root) and `closing_bit` while open_port replaces it.
+	// Zero: no node's root is read here. Set once the node started; cleared under the swap's exclusive hold by quiesce
+	// (an open node), unbind (the closed node) and open_port. root() reads it and never dereferences the node.
+	static constexpr std::uintptr_t own_bit = 1, closing_bit = 2;
+	static_assert(alignof(Node) > (own_bit | closing_bit));
+	std::atomic<std::uintptr_t> word{0};
+	// The closed node's placements in flight, from root() to their last continuation: open_port waits for none (at
+	// most `placement_bound`) before it stops that node. Shared, so a late continuation never outlives it.
+	struct Placements {
+		std::atomic<std::size_t> count{0};
+		std::mutex mutex;
+		std::condition_variable ended;
+		void done() {
+			if (count.fetch_sub(1) == 1) {
+				std::lock_guard hold(mutex);
+				ended.notify_all();
+			}
+		}
+		bool drained(std::chrono::milliseconds bound) {
+			std::unique_lock hold(mutex);
+			return ended.wait_for(hold, bound, [this] { return count.load() == 0; });
+		}
+	};
+	std::shared_ptr<Placements> placements = std::make_shared<Placements>();
+	using Placing = std::shared_ptr<void>;  // one placement counted, until it goes
 	// M7: the boot's admission outcome, set on the home loop and awaited by start().
 	std::mutex admission_mutex;
 	std::condition_variable admission_changed;
@@ -286,7 +308,7 @@ struct Server::Impl {
 	void start_node() {
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
 		cluster->start();
-		readable = cluster.get();
+		word = reinterpret_cast<std::uintptr_t>(cluster.get()) | (cluster->closed() ? own_bit : 0);
 		admitted();
 		if (cluster->closed()) {
 			log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " holds the root records, its cluster port closed");
@@ -569,12 +591,23 @@ struct Server::Impl {
 	}
 
 	// A founder's first token opens its cluster port, and every start after: the closed node stops
-	// and an open one starts on the same root replica.
+	// and an open one starts on the same root replica. Its placements in flight end first: a request reads the root
+	// unknown from here, and one that stays past the bound refuses the token, the closed node serving on.
 	void open_port() {
-		replace_marker();
+		const auto closed_word = word.load();
+		word = closed_word | closing_bit;
+		try {
+			if (!placements->drained(placement_bound)) {
+				throw std::runtime_error("a placement in flight did not end; try again");
+			}
+			replace_marker();
+		} catch (...) {
+			word = closed_word;
+			throw;
+		}
 		std::unique_lock hold(swap);
-		closed = false;   // under the hold: a reader that saw the closed node answered as it, as before the token
-		readable = nullptr;
+		closed = false;   // under the hold: a chore that read the closed node answered as it, as before the token
+		word = 0;
 		if (cluster) {
 			cluster->stop();
 			cluster.reset();
@@ -583,29 +616,53 @@ struct Server::Impl {
 		start_node();
 	}
 
-	// Whether the root can be read here, decided in this one place from the published node: through the open node, at
-	// this node's own root (the closed node, until unbind closes it), or unknown (no node: starting, being replaced,
-	// stopped). Without `keep`, for a request's path (maybe a loop), it takes no lock: a held swap is never unknown.
-	// With `keep`, a chore waits for the swap's shared hold and keeps it for its call.
+	// Whether the root can be read here, decided in this one place from the published word, one load, the node never
+	// dereferenced: through the open node, at this node's own root (the closed node, until unbind closes it), or
+	// unknown (no node: starting, being replaced, stopped). Without `keep`, for a request's path (maybe a loop), it
+	// takes no lock and `own` names no node; `placing` (the home loop's placement) counts it in flight and names it.
+	// With `keep`, a chore waits for the swap's shared hold and keeps it for its call: `own` names the node.
 	struct Root {
 		enum class State { unknown, open, own };
 		State state = State::unknown;
 		Node* node = nullptr;
 	};
-	Root root(std::shared_lock<std::shared_mutex>* keep = nullptr) {
+	Root root(std::shared_lock<std::shared_mutex>* keep = nullptr, Placing* placing = nullptr) {
 		std::shared_lock<std::shared_mutex> hold(swap, std::defer_lock);
 		if (keep != nullptr) {
 			hold.lock();
 		}
-		Node* node = readable.load();
+		const auto w = word.load(std::memory_order_acquire);
+		if (auto* step = Server::root_step.load()) {
+			step();
+		}
+		auto* node = reinterpret_cast<Node*>(w & ~(own_bit | closing_bit));
 		if (node == nullptr) {
 			return {};
 		}
-		const Root out{node->closed() ? Root::State::own : Root::State::open, node};
-		if (keep != nullptr) {
-			*keep = std::move(hold);
+		if ((w & own_bit) == 0) {
+			if (keep != nullptr) {
+				*keep = std::move(hold);
+			}
+			return {Root::State::open, node};   // the open node lives until unbind, after the drains
 		}
-		return out;
+		if (keep != nullptr) {
+			*keep = std::move(hold);   // the swap waits for this hold: the closed node lives through it
+			return {Root::State::own, node};
+		}
+		if ((w & closing_bit) != 0) {
+			return {};
+		}
+		if (placing == nullptr) {
+			return {Root::State::own, nullptr};
+		}
+		// Counted, then the word read again: open_port sees this count, or this placement sees it closing.
+		placements->count.fetch_add(1);
+		if (word.load() != w) {
+			placements->done();
+			return {};
+		}
+		*placing = Placing(nullptr, [p = placements](void*) { p->done(); });
+		return {Root::State::own, node};
 	}
 
 	// The root is read here no more (`own` too: unbind, before the closed node's root closes): under the swap's
@@ -613,7 +670,7 @@ struct Server::Impl {
 	void unreadable(bool own) {
 		std::unique_lock hold(swap);
 		if (own || !closed.load()) {
-			readable = nullptr;
+			word = 0;
 		}
 		running = nullptr;
 	}
@@ -648,17 +705,27 @@ struct Server::Impl {
 		}
 		void place_index(std::string index, std::size_t shards, std::uint32_t rf, std::function<void(Placement)> done) override {
 			// Called on a request's path, maybe a loop: a node being replaced or stopped answers unknown (503) at once.
-			const auto root = i.root();
-			if (root.state == Root::State::unknown) {
-				done({Placement::Outcome::unknown, i.stopped.requested() ? "the cluster's node is stopping" : "the cluster's node is starting or being replaced"});
+			if (i.root().state == Root::State::unknown) {
+				unplaced(done);
 				return;
 			}
-			Node* node = root.node;
-			// The directory is the home loop's; a node counts itself before its first directory applies.
-			asio::post(node->groups()->io(0), [node, local = i.replicas.load(), index = std::move(index), shards, rf, done = std::move(done)]() mutable {
+			// Resolved again on the home loop, which owns the directory: the closed node's placement is counted there
+			// until its last continuation goes. A node counts itself before its first directory applies.
+			asio::post(i.options.groups->io(0), [this, local = i.replicas.load(), index = std::move(index), shards, rf, done = std::move(done)]() mutable {
+				Placing placing;
+				const auto root = i.root(nullptr, &placing);
+				if (root.state == Root::State::unknown) {
+					unplaced(done);
+					return;
+				}
+				Node* node = root.node;
 				const auto nodes = std::max<std::size_t>(node->membership().directory().size(), 1);
-				node->shard_map().place(std::move(index), shards, rf, nodes, local, rpc::Clock::now() + ShardMap::wait, std::move(done));
+				node->shard_map().place(std::move(index), shards, rf, nodes, local, rpc::Clock::now() + ShardMap::wait,
+										[placing = std::move(placing), done = std::move(done)](Placement p) { done(std::move(p)); });
 			});
+		}
+		void unplaced(const std::function<void(Placement)>& done) const {
+			done({Placement::Outcome::unknown, i.stopped.requested() ? "the cluster's node is stopping" : "the cluster's node is starting or being replaced"});
 		}
 		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
 			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit); });

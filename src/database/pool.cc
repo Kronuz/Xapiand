@@ -1265,6 +1265,9 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 	if (!groups_ || !replicas_ || index_io_ || records == nullptr) {
 		throw engine::Error(engine::errc::invalid, "A found needs the journal, the replica list, the index's own directory and the root's records");
 	}
+	if (auto* step = replica_step.load()) {
+		co_await step("found", path);
+	}
 	IndexChores chores(*work_pool_);
 	auto answer = FoundAnswer::ok;
 	co_await chores.run(engine::ChoreClass::query, [&] {
@@ -1321,6 +1324,9 @@ DatabasePool::join_replica(std::string path, GroupMarker joining, std::uint64_t 
 {
 	if (!groups_ || !replicas_ || index_io_) {
 		throw engine::Error(engine::errc::invalid, "A join needs the journal, the replica list and the index's own directory");
+	}
+	if (auto* step = replica_step.load()) {
+		co_await step("join", path);
 	}
 	const auto group = joining.group;
 	joining.role = GroupMarker::Role::joiner;
@@ -1892,12 +1898,19 @@ struct Uncount {
 	}
 };
 
-// Counts a task posted to the control loop until its frame goes, however it goes.
+// Counts a task posted to the control loop until its frame goes, however it goes. Every failure ends here, logged
+// (docs/mechanisms/shard-rpc.md, "Detached answers"): an index that does not open is operational, never fatal.
 task::task<void>
 counted(task::task<void> t, Uncount done)
 {
 	(void)done;
-	co_await std::move(t);
+	try {
+		co_await std::move(t);
+	} catch (const task::cancelled&) {
+		L_DEBUG("A detached task was cancelled");
+	} catch (...) {
+		L_EXC("A detached task failed");
+	}
 }
 
 }  // namespace
@@ -1971,6 +1984,8 @@ DatabasePool::run_detached(task::task<void> t)
 	engine::BlockingAllowed blocking("a detached task runs on the thread that starts it once the control is gone");
 	try {
 		engine::sync_wait(std::move(t));
+	} catch (const task::cancelled&) {
+		L_DEBUG("A detached task was cancelled");
 	} catch (...) {
 		L_EXC("A detached task failed");
 	}

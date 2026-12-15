@@ -42,13 +42,13 @@ void serve_one(rpc::Service& service, rpc::Method method, std::function<ReplicaC
 			call->fail(rpc::Status::unavailable, "no replicas served yet");
 			return;
 		}
-		act(*target, std::move(*request), [call](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
-			call->post([call, outcome] {
-				if (!outcome) {
-					call->fail(rpc::Status::internal, "the replica's step failed");
+		act(*target, std::move(*request), [call](ReplicaResult result) {
+			call->post([call, result] {
+				if (!result.outcome) {
+					call->fail(result.failure, result.failure == rpc::Status::unavailable ? "the replica's step was cancelled" : "the replica's step failed");
 					return;
 				}
-				call->reply(rpc::ReplicaAnswer{*outcome}.encode());
+				call->reply(rpc::ReplicaAnswer{*result.outcome}.encode());
 			});
 		});
 	});
