@@ -407,7 +407,9 @@ Not in this quest:
 - **O1 `_version` in the stored record.** (a) Not stored; reads inject it, as they already do for records without
   it. This removes two rewrites per document, and one is on the serial JC. Visible change: when an input object
   places `_version` before other keys, a read, a dump and an export return it last (N5). The internal readers
-  of `_version` already fall back to `DB_SLOT_VERSION` (schemas_lru.cc:135-147, index_resolver_lru.cc:328-340).
+  of `_version` fall back to `DB_SLOT_VERSION` (schemas_lru.cc:135-147; index_resolver_lru.cc's `settings_version`,
+  for index and shard settings alike). Dumps and exports, a Lua script's old document and a JSON patch's base
+  inject it from the slot when O1 lands.
   (b) Stored, spliced in place on JC: no visible change, one memmove per document on JC. S4's gain on a
   re-RESTORE needs one of them (N2). Recommended: (a).
 - **O2 A commit per `RESTORE` request.** Each request commits on exit (search_views.cc:1804), and strata builds a

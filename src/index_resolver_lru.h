@@ -55,6 +55,13 @@ struct IndexSettingsShard {
 };
 
 
+// A settings record's version: its `_version`, else the version slot's serialized value (`version_ser`).
+engine::rev settings_version(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+// A shard settings record's replica list and version.
+IndexSettingsShard load_replicas(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+
 struct IndexSettings {
 	engine::rev version;
 	bool loaded;

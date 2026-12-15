@@ -268,23 +268,33 @@ save_settings(const std::string& unsharded_normalized_path, IndexSettings& index
 }
 
 
-IndexSettingsShard
-load_replicas(const Endpoint& endpoint, const MsgPack& obj)
+engine::rev
+settings_version(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser)
 {
-	L_CALL("load_replicas(<obj>)");
-
-	IndexSettingsShard shard;
-
 	auto it = obj.find(VERSION_FIELD_NAME);
 	if (it != obj.end()) {
 		auto& version_val = it.value();
 		if (!version_val.is_number()) {
 			THROW(Error, "Inconsistency in '{}' configured for {}: Invalid version number", VERSION_FIELD_NAME, repr(endpoint.to_string()));
 		}
-		shard.version = version_val.u64();
+		return version_val.u64();
 	}
+	if (version_ser.empty()) {
+		THROW(Error, "Inconsistency in '{}' configured for {}: No version number", VERSION_FIELD_NAME, repr(endpoint.to_string()));
+	}
+	return Unserialize::version(version_ser);
+}
 
-	it = obj.find("shards");
+
+IndexSettingsShard
+load_replicas(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser)
+{
+	L_CALL("load_replicas(<obj>)");
+
+	IndexSettingsShard shard;
+	shard.version = settings_version(endpoint, obj, version_ser);
+
+	auto it = obj.find("shards");
 	if (it != obj.end()) {
 		auto& replicas_val = it.value();
 		if (!replicas_val.is_array()) {
@@ -324,23 +334,10 @@ load_settings(const std::string& unsharded_normalized_path)
 			DatabaseHandler db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
 			auto document = co_await db_handler.get_document(unsharded_normalized_path);
 			auto obj = co_await document.get_obj();
+			auto version_ser = co_await document.get_value(DB_SLOT_VERSION);
+			index_settings.version = settings_version(endpoint, obj, version_ser);
 
-			auto it = obj.find(VERSION_FIELD_NAME);
-			if (it != obj.end()) {
-				auto& version_val = it.value();
-				if (!version_val.is_number()) {
-					THROW(Error, "Inconsistency in '{}' configured for {}: Invalid version number", VERSION_FIELD_NAME, repr(endpoint.to_string()));
-				}
-				index_settings.version = version_val.u64();
-			} else {
-				auto version_ser = co_await document.get_value(DB_SLOT_VERSION);
-				if (version_ser.empty()) {
-					THROW(Error, "Inconsistency in '{}' configured for {}: No version number", VERSION_FIELD_NAME, repr(endpoint.to_string()));
-				}
-				index_settings.version = Unserialize::version(version_ser);
-			}
-
-			it = obj.find("number_of_replicas");
+			auto it = obj.find("number_of_replicas");
 			if (it != obj.end()) {
 				auto& n_replicas_val = it.value();
 				if (!n_replicas_val.is_number()) {
@@ -360,7 +357,8 @@ load_settings(const std::string& unsharded_normalized_path)
 				for (size_t shard_num = 1; shard_num <= index_settings.num_shards; ++shard_num) {
 					auto shard_normalized_path = strings::format("{}/.__{}", unsharded_normalized_path, shard_num);
 					auto replica_document = co_await db_handler.get_document(shard_normalized_path);
-					auto shard = load_replicas(endpoint, co_await replica_document.get_obj());
+					auto replica_obj = co_await replica_document.get_obj();
+					auto shard = load_replicas(endpoint, replica_obj, co_await replica_document.get_value(DB_SLOT_VERSION));
 					auto replicas_size_ = shard.nodes.size();
 					if (replicas_size_ == 0 || replicas_size_ > index_settings.num_replicas_plus_master || (replicas_size && replicas_size != replicas_size_)) {
 						THROW(Error, "Inconsistency in number of replicas configured for {}", repr(endpoint.to_string()));
@@ -371,7 +369,7 @@ load_settings(const std::string& unsharded_normalized_path)
 			}
 
 			if (!index_settings.num_shards) {
-				auto shard = load_replicas(endpoint, obj);
+				auto shard = load_replicas(endpoint, obj, version_ser);
 				auto replicas_size_ = shard.nodes.size();
 				if (replicas_size_ == 0 || replicas_size_ > index_settings.num_replicas_plus_master) {
 					THROW(Error, "Inconsistency in number of replicas configured for {}", repr(endpoint.to_string()));
