@@ -1,9 +1,64 @@
 # cluster: journal
 
-State: ready for review: round 86 at Xapiand:64b670715 (code Xapiand:4705e7458: N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21; root_close_in_flight's round budget); chain queued (Doing 86).
+State: working: round 87 (N22) at Xapiand:0e4476988, local compile under quiet light queued (load 150-190); chain next.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-14 (87, contributor 87: round 86's parity job 261214-211540-940d7b failed delete_writers and delete_down).
+- Lead's hypothesis (root()'s try-lock fails under writers, contention read as unknown): refuted for these failures.
+  libc++'s `try_lock_shared` fails only once a writer has entered; the swap's exclusive hold is taken only by
+  `open_port` (the first token, before the joins) and `unreadable` (the stop); no stop line precedes either 503 in the
+  node logs (stops at 21:50:59 and 21:52:04, the 503s at ~21:50:29 and 21:50:41). Root causes, from the log and the
+  crash reports (~/Library/Logs/DiagnosticReports/xapiand-2026-12-14-215145{,.000}.ips):
+  1. engine::Error is deliberately no std::exception. `unanswered()` raises it; `nudge`'s inline self-leave and
+     `met`'s detached leave caught `std::exception` only. delete_writers: node2's tombstone committed, its own leave's
+     ack read the root unknown, the throw escaped the DELETE (503 "the leave's ack" after the commit), and node1's
+     and node2's `met` leaves terminated their processes (both SIGABRT at 21:50:34.85 in a detached coroutine on
+     Xapiand:MAIN: `run_then`'s done calls std::terminate): "0 of 26 acked", connection refused.
+  2. A root lookup was one ask of the leader membership names, at most 2 s, one redirect. Under the job's load
+     (every node logs "this node up -> suspect -> down" at 21:50:20-41: loops stalled; the run took 3-5x round 84's
+     times) a stalled or moved leader answered nothing: delete_down's DELETE read unknown at exactly 2.0 s, with
+     8 s of its budget left. Not a regression of round 86's code; round 84 passed under lighter load.
+- Fixes (Xapiand:0e4476988):
+  1. The class "a leave or detached task that catches std::exception only, missing engine::Error": nudge's
+     self-leave, met's detached leave, the start's reconcile leaves (index_delete.cc, `failure_text()`), and
+     `DatabasePool::wake_index` (a detached task; pin_request raises engine::Error). The DELETE whose tombstone
+     committed answers 204; its own leave is logged and finishes at the next start or request.
+  2. `ShardMap::lookup` asks again within `lookup_budget` (6 s, each ask at most 2 s, backoff 100 ms doubling to
+     1 s) while no leader is known or an ask failed: a read (record, paths, tombstones) always, a write (create, drop,
+     attributes) only when the root certainly did not take it (expired, not_connected, not_processed, overloaded,
+     not_leader), never after a timeout. No transport (no client) answers unknown at once. shard-groups.md says so.
+  3. root() takes no lock on a request's path: `readable` is now the published `Node*` (set at start_node, cleared
+     under the swap's exclusive hold), and own/open is that node's `closed()`. Unknown means only that no node's root
+     is read here. The keep path (at_node, chores) still waits for the shared hold.
+- Every try-lock or timed lock feeding root state, and what it does on contention now:
+  | Site | Before | Now |
+  |---|---|---|
+  | `root()` without keep (serving, shards, record, read, tombstones, replace_attributes, place_index, route, ask, up) | try_lock_shared; failure answered unknown | no lock: reads the published node; contention cannot answer unknown |
+  | `root(&keep)` (`at_node`: record_index, read_index, drop_index, index_paths) | waits for the shared hold | the same (chores only; allowlist row 107) |
+  | `unreadable()` (quiesce, unbind), `open_port` | exclusive hold, waits | the same; they clear `readable` under it |
+  | `ShardMap::lookup`'s ask (2 s deadline) | one ask; its timeout answered unknown | asked again within 6 s as above |
+  | `ShardMap::record` etc. `future.wait_for(wait)` (10 s, chores) | timeout answers nullopt | the same (its lookup ends by 6 s) |
+  The stop path: `Server::quiesce`/`unbind` take the exclusive hold and clear `readable` (open node at quiesce, the
+  closed node's at unbind); a request during it reads the published state, never the lock. `at_node` waits.
+  Not fixed, noted: a request-path reader uses the node pointer after root() returns, as before (the try-lock was
+  released at return too); `open_port` destroys the closed node under the hold, so a request racing the first token
+  create may use it: pre-existing, unchanged.
+- Tests: test_index_delete_node `test_a_leave_the_root_does_not_answer_ends_logged` (open cluster of one; the
+  "acking" step quiesces the server, so the ack reads unknown: the DELETE answers 204, and `met`'s detached leave
+  ends logged, the process alive) and `test_a_root_read_under_the_swap_hold_answers_the_root` (closed cluster of
+  one: under `Server::exclusive_for_test`, a test-only seam, read/record/shards answer closed and tombstones empty);
+  parity `delete_leader_down` (the root leader killed, a DELETE at once at another node: 204 within 10 s).
+- Fails-without: delete_writers and delete_down cannot fail deterministically at 4705e7458 (they failed under load
+  only; round 84's code passed them). The deterministic ones, on local mutant branches (never pushed):
+  `mutant/xapiand/cluster-r87-tests-at-4705e7458` (Xapiand:28f5d4f79: round 87's tests and the seam at round 86's
+  code) must FAIL the two node cases and delete_leader_down; `mutant/xapiand/cluster-r87-contention-unknown`
+  (Xapiand:ff75fcb2c: the request path try-locks, contention answers unknown) must FAIL the swap-hold case.
+- Messages (answered in cluster.history.md, restated for the brief): msg-6 nothing builds against D173 here; msg-7
+  consensus pinned at 6f7d92d (history 2628), the lead's current ruling keeps cluster's consensus pin; msg-10 every
+  suite job of mine builds in its slot (rerun keeps each spec); msg-11 system pinned at 92a6595 (Xapiand:8f6b55e11);
+  msg-12 'Whom a node asks' built (R68); msg-13 option (a) recorded; msg-14 round 53 answered (history 1567, 2492).
 
 2026-12-14 (86, contributor 86: sixth re-check, N20 blocker, N21; lead's ruling: one root accessor, option (a)).
 - N20: whether the root can be read is decided in one place, `Server::Impl::root()`, under one hold of the swap:
