@@ -12465,6 +12465,21 @@
       "id": "msg-1046",
       "notice": "skill landed dcea25b10a1a8a3578420ed26b89fd38a2da24f7",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:dcea25b campaign: land worker-watchdog (#58)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T06:11:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T06:11:07",
+      "by": "campaign",
+      "closed": "both reviews accepted at 1f727499; A5 throughput measurement contributor running; CI 49544637803 running",
+      "id": "msg-1047",
+      "settles": {
+        "todo": "d9e0180f"
+      },
+      "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 76 min: ready for review (contributor, 2026-12-15): round 11 at strata:1f727499 fixes CI 49478745457's owner_break aborts (seals dropped off the lease; build records owned by their build), freeze all or nothing, A3 close-flush-early on checkpoint-cut 16, open-scan-off added. Batch (Next -9) queued; strata CI 49544637803.; to land: criteria without evidence at 1f727499ffce: A5 (A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`"
     }
   ],
   "pins": [
