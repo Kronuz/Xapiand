@@ -50,6 +50,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   lead's msg). Fails-without unknown-as-absent -191417-860d75 passed as required: FAIL of test_index_delete_node,
   cluster_shard_map_read and cluster_search_unanswered. Open-from-port -191424-7f4542 still queued (mutant slot).
   The superseded gate -191352-530c53 (030fa919d) still ran: my cancel was refused by the permission classifier.
+- Round 86 chain at Xapiand:a1bbde3e6 (`campaign job rerun --minutes 60` of round 85's set, gates last), all 261214-:
+  build 205121-bcc08f, routing + async_check (N19, departure_voters) 205122-68e2ea, reconcile/restore/mlt 205122-bc46d7,
+  TSan route x3 205123-94717e, parity 205124-5afef4, crash loop 205124-b1daf1, fan-out 205125-c8857d, multishard
+  205125-f5915c, schema record + test_index_delete_node (the N20 case) 205126-74075c, test_pool 205127-93f84d,
+  root_close_in_flight x3 205127-45e3f4, N18 late write x3 205128-53c3fd (A15), R8 probe 205129-177207; gates cluster
+  205129-4a3087, no-walk 205130-4e98bc. Fails-without (A2, slot mutant, after -191424-7f4542): bypass-root
+  205139-ad1c79, n20-at-030fa919d 205147-509cdb; each counts only with "FAIL test_a_closed_cluster_drain_completes_at_its_own_root".
+- Next, precisely:
+  1. Read the chain and both fails-without logs (the FAIL line of the N20 case); open-from-port -191424-7f4542 too.
+  2. Read the R8 probe: each move line followed by "which commits", every copy exit 0.
+  3. Read CI (run id below); N15's test (Doing 84 Next 2) is still open.
 
 2026-12-14 (85, contributor 85: fifth re-check, N18 N16 N19 R8 blockers, N17).
 - Lead's ruling: "closed" is an identity, never a liveness. `Server::Impl::closed` (atomic) is set at construction
