@@ -188,8 +188,8 @@ class Node {
 	// The same for a write whose body streams (route_stream): read as it is sent, on the caller's scheduler.
 	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
 	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
-	// leader), the caller resuming on its own scheduler; empty when there is no record or the root did not answer.
-	task::task<std::vector<ShardReplicas>> shards(std::string index);
+	// leader), the caller resuming on its own scheduler: present, absent, or unknown when the root did not answer.
+	task::task<IndexShards> shards(std::string index);
 	// Once started, from any thread: a buffered ask of `node` (D10's parts), the caller resuming where it arrives.
 	task::task<Asked> ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).

@@ -29,7 +29,7 @@
 //   typed anew, no intent left (F3).
 // - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
 // - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
-// - A DELETE after the cluster server's stop answers 503 and touches nothing (N13).
+// - A DELETE after the cluster server's stop answers 503 and touches nothing (N13); a read answers 503 (N17).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -52,6 +52,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "cluster/fan_out.h"
 #include "cluster/server.h"
 #include "database/index_delete.h"
 #include "database/pool.h"
@@ -468,10 +469,20 @@ void test_a_cluster_of_one_has_no_leaves() {
 
 // The cluster server's stop ends the leaves' retries at once: a node's stop never waits 30 s on a root that is gone.
 void test_the_leaves_end_at_the_server_stop() {
-	XapiandManager::manager()->cluster_server->stop();
+	auto& server = *XapiandManager::manager()->cluster_server;
+	server.stop();
 	const auto seconds = reconcile_seconds();
 	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
 	CHECK(seconds < 3.0);
+	// N18: closed is the server's identity: a closed cluster of one stays its own root after its stop.
+	using Outcome = cluster::membership::RootRead::Outcome;
+	CHECK(server.closed());
+	CHECK(!cluster::open(server));
+	CHECK(engine::sync_wait(server.record("x")).outcome == Outcome::closed);
+	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::closed);
+	CHECK(engine::sync_wait(server.shards("x")).outcome == cluster::IndexShards::Outcome::closed);
+	const auto tombstones = engine::sync_wait(server.tombstones());
+	CHECK(tombstones.has_value() && tombstones->empty());
 }
 
 // ---- R6 ----
@@ -645,6 +656,16 @@ void test_a_delete_after_the_cluster_stop_touches_nothing() {
 		CHECK_EQ(deleted.status, 503);
 		CHECK(has_files("late"));
 		CHECK_EQ(intents_left(), 0);
+		// N17: the stop leaves the server of an open cluster, never a closed one: a read resolves no local shards for
+		// a recorded index (on several nodes, local-only or a 404) but answers 503.
+		auto& server = *XapiandManager::manager()->cluster_server;
+		CHECK(!server.closed());
+		CHECK(cluster::open(server));
+		for (const auto& [method, path] : {std::pair{"GET", "/late/1"}, std::pair{"GET", "/late/:count"}, std::pair{"GET", "/late/:search"}}) {
+			const auto read = call(method, path);
+			std::fprintf(stderr, "  %s %s after the stop: %d %s\n", method, path, read.status, read.body.substr(0, 200).c_str());
+			CHECK_EQ(read.status, 503);
+		}
 		std::fflush(nullptr);
 		std::_Exit(testh::failures == 0 ? 0 : 1);   // no teardown: the data stays as the DELETE left it
 	});

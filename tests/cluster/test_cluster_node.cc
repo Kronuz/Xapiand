@@ -577,7 +577,10 @@ void test_root_grow_reopened() {
 // A12's concurrent-leave guard over a root of three voters (B24): each leave commits over the
 // network, so its check must count the leaves still pending. 20 rounds of 5 leaves of recorded
 // nodes issued together at the root leader, 8 active nodes at rf 6: exactly 2 pass, 3 are refused
-// naming the index.
+// naming the index. Under load a root election may move the leadership (elections at 250-500 ms):
+// the old leader answers "did not commit it", and what it appended may still commit at the new one.
+// That round does not count: the test follows the new leader, which must commit, and reads the fakes
+// still active there. A root that stops committing fails it.
 void test_departure_voters() {
 	using Departure = rpc::DepartureAnswer;
 	Cluster c(false, true, 3, true);
@@ -594,60 +597,109 @@ void test_departure_voters() {
 		return false;
 	};
 	CHECK(until(leading, 10s));
-	auto* root = c[lead].node->root();
 	const auto add = [&](NodeId n) {
 		membership::Root::Record r{"node" + std::to_string(n), "127.0.0.1:" + std::to_string(8880 + n), "127.0.0.1:9", {}};
 		r.pin.fill(static_cast<unsigned char>(n));
 		std::promise<std::optional<std::uint64_t>> p;
+		auto* root = c[lead].node->root();
 		c[lead].node->at_home([&] { root->record(n, r, [&p](std::optional<std::uint64_t> v) { p.set_value(v); }); });
 		return p.get_future().get().has_value();
+	};
+	const auto leave = [&](const std::vector<NodeId>& leaving) {
+		std::vector<std::promise<Departure>> answers(leaving.size());
+		auto* root = c[lead].node->root();
+		c[lead].node->at_home([&] {
+			for (std::size_t i = 0; i != leaving.size(); ++i)
+				root->leave(leaving[i], {}, [&answers, i](Departure d) { answers[i].set_value(d); });
+		});
+		std::vector<Departure> out;
+		for (auto& a : answers)
+			out.push_back(a.get_future().get());
+		return out;
 	};
 	constexpr std::uint32_t rf = 6;
 	constexpr std::size_t want_fakes = 5;  // with the 3 running nodes, 8 active
 	std::set<NodeId> fakes;
 	NodeId next = 4;
-	for (; fakes.size() < want_fakes; ++next) {
-		CHECK(add(next));
-		fakes.insert(next);
-	}
+	int moves = 0;
+	// A commit refused at `lead`: the leader is found again and commits a fresh fake (applying all before it), then the
+	// fakes are those it holds active, leaves of the extra ones (an add that committed after all) bringing them to 5.
+	const auto moved = [&](int round, const char* what) {
+		const NodeId was = lead;
+		++moves;
+		// A refused add may commit later: each attempt takes a fresh id, and the scan below reads them all.
+		const bool found = until([&] { return leading() && (add(next) || (++next, false)); }, 20s);
+		std::fprintf(stderr, "departure_voters: round %d: %s at node %llu; the root's leader is node %llu, %s\n", round, what,
+					 static_cast<unsigned long long>(was), static_cast<unsigned long long>(lead),
+					 !found ? "and it commits nothing" : lead != was ? "which commits" : "again (a later term), which commits");
+		CHECK(found);
+		++next;
+		auto* root = c[lead].node->root();
+		fakes.clear();
+		c[lead].node->at_home([&] {
+			for (NodeId n = 4; n != next; ++n)
+				if (root->departure(n).state == Departure::State::active)
+					fakes.insert(n);
+		});
+		while (found && fakes.size() > want_fakes) {
+			const auto d = leave({*fakes.begin()}).front();
+			CHECK(d.state == Departure::State::leaving || d.state == Departure::State::drained);
+			fakes.erase(fakes.begin());
+		}
+		return found;
+	};
+	const auto top_up = [&](int round) {
+		while (fakes.size() < want_fakes) {
+			if (add(next)) {
+				fakes.insert(next++);
+			} else if (++next; !moved(round, "a record refused")) {
+				return false;
+			}
+		}
+		return true;
+	};
+	CHECK(top_up(-1));
 	{
 		std::promise<bool> p;
+		auto* root = c[lead].node->root();
 		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.has_value()); }); });
 		CHECK(p.get_future().get());
 	}
 	const auto names = [](const Departure& d, const std::string& what) { return d.reason.find(what) != std::string::npos; };
-	int rounds_ok = 0;
-	for (int round = 0; round != 20; ++round) {
-		for (; fakes.size() < want_fakes; ++next) {
-			CHECK(add(next));
-			fakes.insert(next);
-		}
+	int rounds_ok = 0, round = 0;
+	for (; rounds_ok != 20 && moves <= 5 && round != 40; ++round) {
+		if (!top_up(round))
+			break;
 		const std::vector<NodeId> leaving(fakes.begin(), fakes.end());
-		std::vector<std::promise<Departure>> answers(leaving.size());
-		c[lead].node->at_home([&] {
-			for (std::size_t i = 0; i != leaving.size(); ++i)
-				root->leave(leaving[i], {}, [&answers, i](Departure d) { answers[i].set_value(d); });
-		});
-		std::size_t passed = 0, named = 0;
+		const auto answers = leave(leaving);
+		std::size_t passed = 0, named = 0, unanswered = 0;
 		for (std::size_t i = 0; i != leaving.size(); ++i) {
-			const auto d = answers[i].get_future().get();
+			const auto& d = answers[i];
 			if (d.state == Departure::State::leaving || d.state == Departure::State::drained) {
 				++passed;
 				fakes.erase(leaving[i]);
 			} else if (d.state == Departure::State::refused && names(d, "twitter (6 copies)") && names(d, "the 5 that would remain")) {
 				++named;
 			} else {
+				unanswered += d.state == Departure::State::refused && names(d, "did not commit");
 				std::fprintf(stderr, "departure_voters: round %d node %llu: %s %s\n", round, static_cast<unsigned long long>(leaving[i]),
 							 rpc::name(d.state), d.reason.c_str());
 			}
+		}
+		if (unanswered != 0) {
+			if (!moved(round, "a leave refused"))
+				break;
+			continue;
 		}
 		CHECK_EQ(passed, std::size_t(2));
 		CHECK_EQ(named, leaving.size() - passed);
 		rounds_ok += passed == 2 && named == leaving.size() - passed;
 	}
 	CHECK_EQ(rounds_ok, 20);
+	CHECK(moves <= 5);
 	CHECK(voters_of(c[lead]).size() == 3);
-	std::printf("departure_voters: %d of 20 rounds passed exactly 2 of 5 leaves at a root of %zu voters\n", rounds_ok, voters_of(c[lead]).size());
+	std::printf("departure_voters: %d of 20 rounds passed exactly 2 of 5 leaves at a root of %zu voters (%d leadership moves)\n",
+				rounds_ok, voters_of(c[lead]).size(), moves);
 }
 
 // A10, B21: a root voter's leave hands its replica off before it retires, the leader's too:

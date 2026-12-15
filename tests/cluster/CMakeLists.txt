@@ -145,7 +145,7 @@ target_link_libraries(xapiand_cluster_test_search PRIVATE
 	${ZLIB_LIBRARIES}
 )
 add_dependencies(check xapiand_cluster_test_search)
-foreach(c equal aggregations expansions failover)
+foreach(c equal aggregations expansions failover unanswered)
 	add_test(NAME cluster_search_${c} COMMAND xapiand_cluster_test_search ${c})
 	set_tests_properties(cluster_search_${c} PROPERTIES TIMEOUT 300)
 endforeach()

@@ -626,11 +626,44 @@ ShardMap::index_paths(const std::string& prefix, std::size_t limit)
 }
 
 
-task::task<std::vector<ShardReplicas>>
+task::task<IndexShards>
 ShardMap::shards(std::string_view index) const
 {
-	const auto r = co_await record(std::string(index));
-	co_return r && !tombstoned(r->attributes) ? replicas_of(*r) : std::vector<ShardReplicas>{};
+	const auto of = [](const sp::namespace_record& r) {
+		return tombstoned(r.attributes) ? IndexShards{IndexShards::Outcome::absent}
+										: IndexShards{IndexShards::Outcome::present, replicas_of(r)};
+	};
+	const auto* self = this;
+	co_return co_await task::await_asio<void(IndexShards)>([&](auto done) {
+		asio::post(home_, [self, of, index = std::string(index), done = std::move(done)]() mutable {
+			if (!self->leads()) {
+				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
+					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
+					done(of(it->second->second.record));
+					return;
+				}
+			}
+			const auto generation = self->generation_;
+			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+						 [self, of, index, generation, done = std::move(done)](Answer a) mutable {
+							 const auto r = read_of(a);
+							 using Outcome = membership::RootRead::Outcome;
+							 if (r.outcome == Outcome::present) {
+								 if (!self->leads()) {
+									 self->keep(index, *r.record, r.version, generation);
+								 }
+								 done(of(*r.record));
+							 } else if (r.outcome == Outcome::absent) {
+								 if (!self->leads()) {
+									 self->forget(index);
+								 }
+								 done(IndexShards{IndexShards::Outcome::absent});
+							 } else {
+								 done(IndexShards{});
+							 }
+						 });
+		});
+	});
 }
 
 

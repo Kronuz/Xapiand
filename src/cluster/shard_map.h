@@ -97,7 +97,8 @@ public:
 			 Remote remote = {}, std::size_t capacity = default_capacity);
 
 	NodeId self() const override { return self_; }
-	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
+	// The cache's record (a create's too), else the root's answer, kept: present, absent (a tombstone too) or unknown.
+	task::task<IndexShards> shards(std::string_view index) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
 	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
 	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit) const;

@@ -609,7 +609,7 @@ class ServerMap final : public ShardMapView {
 public:
 	explicit ServerMap(Server& server) : server_(server) { }
 	NodeId self() const override { return server_.node(); }
-	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override {
+	task::task<IndexShards> shards(std::string_view index) const override {
 		co_return co_await server_.shards(std::string(index));
 	}
 	task::task<std::vector<std::string>> indexes(std::string_view) const override {
@@ -713,7 +713,7 @@ decode_query(std::string_view bytes)
 bool
 open(Server& server) noexcept
 {
-	return server.port() != 0;
+	return !server.closed();
 }
 
 

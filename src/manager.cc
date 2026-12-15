@@ -1710,6 +1710,18 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 }
 
 
+// The shards a resolve follows: the record's; none for absent and for a closed cluster of one (its own metadata names
+// them). Unknown resolves nothing: the root's record, not this node's settings, says where the index lives (503).
+static std::vector<cluster::ShardReplicas>
+recorded_shards(cluster::IndexShards read, const std::string& index)
+{
+	if (read.outcome == cluster::IndexShards::Outcome::unknown) {
+		throw engine::Error(engine::errc::not_available, strings::format("The root did not answer the shards of index {}", repr(index)));
+	}
+	return std::move(read.shards);
+}
+
+
 task::task<Endpoints>
 XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out)
 {
@@ -1722,7 +1734,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	// a node that never saw the create resolves what every node does.
 	std::vector<cluster::ShardReplicas> recorded;
 	if (clustered && cluster_server) {
-		recorded = co_await cluster_server->shards(index);
+		recorded = recorded_shards(co_await cluster_server->shards(index), index);
 	}
 	if (writable && !recorded.empty()) {
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
@@ -1754,7 +1766,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		}
 		if (recorded.empty() && cluster_server) {
 			// Another node's create may have recorded it first, with its own settings: the record answers.
-			recorded = co_await cluster_server->shards(index);
+			recorded = recorded_shards(co_await cluster_server->shards(index), index);
 			if (!recorded.empty()) {
 				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
 			}

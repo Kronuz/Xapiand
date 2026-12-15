@@ -671,12 +671,43 @@ static void test_failover() {
 	world->cluster.lost_stats.clear();
 }
 
+// N16: an index whose shards the root did not answer (a follower's cache without it during a root election) is one
+// failed slot naming it, never dropped silently: the rest answers as the other index alone, and alone it fails whole.
+static void test_unanswered() {
+	auto world = lay_out(placements()[1], "unanswered");
+	const auto match_all = engine::prepare(Query::match_all());
+	const auto names = world->names;
+	world->names = {"a"};
+	const auto want = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_TRUE(want.failed.empty());
+	world->names = names;
+	world->map.set_unknown("b");
+	const auto got = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_TRUE(got.partial());
+	CHECK_EQ(got.total, want.total + 1);
+	CHECK_EQ(got.successful, want.total);
+	CHECK_EQ(got.failed.size(), std::size_t{1});
+	if (got.failed.size() == 1) {
+		std::printf("  b unanswered: failed %s: %s\n", got.failed[0].index.c_str(), got.failed[0].reason.c_str());
+		CHECK_EQ(got.failed[0].index, std::string("b"));
+		CHECK_TRUE(got.failed[0].reason.find("did not answer") != std::string::npos);
+	}
+	CHECK_EQ(got.result.estimated, want.result.estimated);
+	world->names = {"b"};
+	const auto alone = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_EQ(alone.total, std::size_t{1});
+	CHECK_EQ(alone.successful, std::size_t{0});
+	CHECK_EQ(alone.failed.size(), std::size_t{1});
+	const auto stats = engine::sync_wait(cluster::statistics(world->map, world->cluster, world->names, *match_all));
+	CHECK_EQ(stats.failed.size(), std::size_t{1});
+}
+
 int main(int argc, char** argv) {
 	struct Case {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}};
+	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0) {
 			continue;

@@ -65,11 +65,24 @@ StaticShardMap::set_down(NodeId node, bool down)
 }
 
 
-task::task<std::vector<ShardReplicas>>
+void
+StaticShardMap::set_unknown(std::string index)
+{
+	unknown_.insert(std::move(index));
+}
+
+
+task::task<IndexShards>
 StaticShardMap::shards(std::string_view index) const
 {
+	if (unknown_.contains(index)) {
+		co_return IndexShards{};
+	}
 	const auto found = indexes_.find(index);
-	co_return found != indexes_.end() ? found->second : std::vector<ShardReplicas>{};
+	if (found == indexes_.end()) {
+		co_return IndexShards{IndexShards::Outcome::absent};
+	}
+	co_return IndexShards{IndexShards::Outcome::present, found->second};
 }
 
 

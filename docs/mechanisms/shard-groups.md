@@ -56,9 +56,10 @@ A group closes while the transport carries it, then is forgotten: strata's close
 checkpoint past a leader's install flight (`Busy`) until the flight's answer arrives, so a group whose transport is
 cut first waits out the install timeout (60 s). The root's `Group::close` and the shard's `close_group` close first,
 then forget. At the process stop `XapiandManager::join` keeps that order for every group: `cluster::Server::quiesce`
-stops membership and the seeds and closes the root (no node runs after: a root read answers unknown), the HTTP side
+stops membership and the seeds and closes the root (no open node runs after: an open cluster's root read answers
+unknown, a closed cluster of one stays its own root), the HTTP side
 drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only then `Server::unbind` drains
-the transport and unbinds it. `Server::stop` (a test, the closed cluster of one's swap to an open port) runs both
+the transport and unbinds it (it quiesces first if no quiesce ran; the swap lock is quiesce's alone). `Server::stop` (a test, the closed cluster of one's swap to an open port) runs both
 halves at once; at the swap the shard groups stay open and the next node's transport binds them.
 
 ## The shard map

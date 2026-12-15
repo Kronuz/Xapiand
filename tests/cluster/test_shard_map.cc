@@ -256,8 +256,8 @@ void test_place() {
 
 	// The map over the records: what search reads, liveness from `up`.
 	cluster::ShardMap map(root.records.get(), 1, [](NodeId n) { return n != 2; }, root.io.get_executor());
-	CHECK(root.await(map.shards("a")) == replicas);
-	CHECK(root.await(map.shards("missing")).empty());
+	CHECK(root.await(map.shards("a")) == (cluster::IndexShards{cluster::IndexShards::Outcome::present, replicas}));
+	CHECK(root.await(map.shards("missing")) == cluster::IndexShards{cluster::IndexShards::Outcome::absent});
 	const auto order = cluster::replica_order(map, replicas.at(1));
 	CHECK_EQ(order.size(), 3u);
 	CHECK_EQ(order.front(), 1u);  // this node first, node 2 (down) last
@@ -334,7 +334,7 @@ void test_restart() {
 	CHECK(root.paths("") == all);
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	CHECK(root.await(map.indexes("twitter")) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
-	CHECK(root.await(map.shards("twitter/user")) == cluster::replicas_of(*before[1]));
+	CHECK(root.await(map.shards("twitter/user")).shards == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.
 	const auto next = root.create("later", 1, 1);
 	CHECK(next.has_value());
@@ -370,6 +370,9 @@ void test_read() {
 	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor());
 	CHECK(root.await(away.read("a")).outcome == Outcome::unknown);
 	CHECK_FALSE(root.await(away.record("a")).has_value());
+	// N16: the shards a search and a resolve read tell no answer from no record.
+	CHECK(root.await(away.shards("a")).outcome == cluster::IndexShards::Outcome::unknown);
+	CHECK(root.await(map.shards("a")).outcome == cluster::IndexShards::Outcome::absent);
 }
 
 // R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first

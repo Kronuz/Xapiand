@@ -59,19 +59,22 @@ node under its gate, as below, with an `index.` intent.
 
 ### The root read's states
 
-Every root read through `cluster::Server` (`read`, `record`) answers a `membership::RootRead` in one of four states,
-and no caller infers one from another:
+Every root read through `cluster::Server` (`read`, `record`, and `shards` as an `IndexShards`) answers one of four
+states, and no caller infers one from another. Closed is the server's identity, never a liveness: node 1 with no `open`
+marker is its own root before, during and after its stop (`Server::closed`); unknown is whether an open node's root
+answered.
 
-| State | When | `run` (DELETE) | `leave` | write gate (`pass_gates`) | schemas (`ClusterSchemas::read`) |
-|---|---|---|---|---|---|
-| present | the root's record (from the cache for `record`) | tombstone at its stamp | drops if named | a tombstone: deleted, or 503 for a write | the record's schema |
-| absent | no record at a root index | 404, nothing touched | nothing | no tombstone | unknown |
-| unknown | no leader, no answer, a corrupt record, or no node runs (starting, being replaced, stopped) | 503 before any step | 503 | a write: 503; a read goes on | unknown |
-| closed | a cluster of one with its port closed: this node is its own root, no read made | the node's own delete by path | nothing (no tombstone) | no tombstone | the shards' metadata |
+| State | When | `run` (DELETE) | `leave` | write gate (`pass_gates`) | schemas (`ClusterSchemas::read`) | `shards`: resolve, fan-out |
+|---|---|---|---|---|---|---|
+| present | the root's record (from the cache for `record` and `shards`) | tombstone at its stamp | drops if named | a tombstone: deleted, or 503 for a write | the record's schema | the record's shards |
+| absent | no record at a root index (`shards`: or a tombstone) | 404, nothing touched | nothing | no tombstone | unknown | local settings (a create places it); no slot |
+| unknown | no leader, no answer, a corrupt record, or no open node runs (starting, being replaced, stopped) | 503 before any step | 503 | a write: 503; a read goes on | unknown | 503; a failed slot naming the index |
+| closed | a cluster of one with its port closed: its own root, no read made | the node's own delete by path | nothing (no tombstone) | no tombstone | the shards' metadata | local settings; no fan-out |
 
 `replace_attributes` answers `unknown` with no open running node. `tombstones` answers none when closed and nullopt
-when unknown. `shards` (routing) answers empty for absent, unknown and closed alike: it only routes, and the pool's
-open of a shard reads the record itself (`IndexRecords::read_index`, whose unknown refuses with 503).
+when unknown. `cluster::open` (a search fans out) reads the identity too, so a stopped open node answers 503 rather
+than its local shards. The pool's open of a shard reads the record itself (`IndexRecords::read_index`, whose unknown
+refuses with 503).
 
 ## The decision and the atomic step
 

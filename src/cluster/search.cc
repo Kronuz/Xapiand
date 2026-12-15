@@ -227,7 +227,21 @@ slots_of(const ShardMapView& map, std::span<const std::string> indexes)
 {
 	std::vector<Slot> slots;
 	for (std::size_t n = 0; n < indexes.size(); ++n) {
-		const auto shards = co_await map.shards(indexes[n]);
+		const auto read = co_await map.shards(indexes[n]);
+		if (read.outcome == IndexShards::Outcome::absent) {
+			continue;
+		}
+		if (read.outcome != IndexShards::Outcome::present) {
+			// No answer names no shard: the index is one failed slot, never a silent part of the result.
+			Slot slot;
+			slot.index = indexes[n];
+			slot.part = {0, 0, slots.size(), static_cast<std::uint32_t>(n), 0, 0};
+			slot.failed = true;
+			slot.reason = "the root did not answer the index's shards";
+			slots.push_back(std::move(slot));
+			continue;
+		}
+		const auto& shards = read.shards;
 		for (std::size_t s = 0; s < shards.size(); ++s) {
 			Slot slot;
 			slot.index = indexes[n];

@@ -122,6 +122,9 @@ struct Server::Impl {
 	std::unique_ptr<Node> cluster;
 	std::shared_mutex swap;
 	std::atomic<Node*> running{nullptr};  // the open node, once it serves its cluster port
+	// The identity, not a liveness: node 1 with no `open` marker is its own root, a closed cluster of one, before,
+	// during and after its stop; false from its first token's marker on.
+	std::atomic<bool> closed{false};
 	// M7: the boot's admission outcome, set on the home loop and awaited by start().
 	std::mutex admission_mutex;
 	std::condition_variable admission_changed;
@@ -339,6 +342,11 @@ struct Server::Impl {
 	void route(ControlRequest r, std::function<void(ControlAnswer)> done) {
 		constexpr std::string_view tokens = "/:cluster/tokens";
 		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		// A closed cluster of one answers as one (`closed`, below); an open cluster's routes need its running node.
+		if (!closed.load() && running.load() == nullptr) {
+			done({503, "refused: the cluster's node does not run\n"});
+			return;
+		}
 		if (r.path == tokens && r.method == "POST") {
 			bool ok = true;
 			std::optional<std::chrono::milliseconds> ttl = default_token_ttl;
@@ -357,7 +365,7 @@ struct Server::Impl {
 					return;
 				}
 			}
-			if (!running.load()) {
+			if (closed.load()) {
 				grow([this, ttl, uses, until, done = std::move(done)](const std::string& refused) mutable {
 					if (!refused.empty()) {
 						done({503, "refused: " + refused + "\n"});
@@ -371,7 +379,7 @@ struct Server::Impl {
 			return;
 		}
 		if (r.path == tokens && r.method == "GET") {
-			if (!running.load()) {
+			if (closed.load()) {
 				done({200, "id\tstate\texpires\tuses\n"});
 				return;
 			}
@@ -402,7 +410,7 @@ struct Server::Impl {
 				done({400, "refused: " + std::string(digits) + " is not a token id\n"});
 				return;
 			}
-			if (!running.load()) {
+			if (closed.load()) {
 				done({404, "refused: no token " + std::to_string(id) + "\n"});
 				return;
 			}
@@ -443,7 +451,7 @@ struct Server::Impl {
 	// (the drain goes on at the root and this node retires once it ends).
 	void leave(std::function<void(ControlAnswer)> done) {
 		auto* node = running.load();
-		if (!node) {
+		if (closed.load()) {
 			done({409, "refused: root: this node is a cluster of one and holds the root group's only replica\n"});
 			return;
 		}
@@ -472,7 +480,7 @@ struct Server::Impl {
 	// M6: `node remove N` at the root leader, wherever it runs.
 	void remove(NodeId id, bool force, std::function<void(ControlAnswer)> done) {
 		auto* node = running.load();
-		if (!node) {
+		if (closed.load()) {
 			done({404, "refused: unknown: no node " + std::to_string(id) + "\n"});
 			return;
 		}
@@ -560,6 +568,7 @@ struct Server::Impl {
 	void open_port() {
 		replace_marker();
 		std::unique_lock hold(swap);
+		closed = false;   // under the hold: a reader that saw the closed node answered as it, as before the token
 		if (cluster) {
 			cluster->stop();
 			cluster.reset();
@@ -624,21 +633,16 @@ struct Server::Impl {
 	std::atomic<SchemaMoves*> schema_moves{nullptr};
 	std::vector<std::function<void(const std::string&)>> growing;  // the socket's thread: the token creates a move answers
 
-	// The running node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
-	// cluster of one's first token) answers null and the request is served here.
+	// The open node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
+	// cluster of one's first token) answers null. Null for a closed cluster of one (`closed`: it serves the request
+	// here, as its own root) and while no open node runs (starting, being replaced, stopped: a root read answers
+	// unknown).
 	Node* serving() {
-		bool closed = false;
-		Node* node = running_node(closed);
-		return closed ? nullptr : node;
-	}
-
-	// The running node under that try-lock, null when none (starting, being replaced, stopped); `closed`: a cluster
-	// of one with its port closed, its own root. A root read answers closed, or unknown with no node.
-	Node* running_node(bool& closed) {
+		if (closed.load()) {
+			return nullptr;
+		}
 		std::shared_lock hold(swap, std::try_to_lock);
-		Node* node = hold.owns_lock() && cluster && cluster->running() ? cluster.get() : nullptr;
-		closed = node != nullptr && node->closed();
-		return node;
+		return hold.owns_lock() && cluster && cluster->running() && !cluster->closed() ? cluster.get() : nullptr;
 	}
 
 	void replace_marker() {
@@ -672,6 +676,7 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 	else if (resolved.joined)
 		i.log(ServerOptions::Level::notice, "cluster: joined cluster " + hex(i.identity.cluster) + " as node " + std::to_string(i.identity.node));
 	const bool closed = i.identity.node == 1 && !std::filesystem::exists(i.state / "open");
+	i.closed = closed;
 	i.make_node(closed);
 	if (closed && i.options.on_members)
 		i.options.on_members({{i.identity.node, i.options.name, {}, true}});
@@ -713,8 +718,8 @@ void Server::quiesce() {
 }
 
 void Server::unbind() {
+	quiesce();   // the swap's hold is quiesce()'s: after it no token create runs, so `cluster` stays as it is
 	auto& i = *impl_;
-	std::unique_lock hold(i.swap);
 	if (i.cluster)
 		i.cluster->unbind();
 }
@@ -747,10 +752,12 @@ bool Server::up(NodeId node) noexcept {
 }
 void Server::set_schema_moves(SchemaMoves* moves) noexcept { impl_->schema_moves.store(moves); }
 
-task::task<std::vector<ShardReplicas>> Server::shards(std::string index) {
+task::task<IndexShards> Server::shards(std::string index) {
+	if (impl_->closed.load())
+		co_return IndexShards{IndexShards::Outcome::closed};
 	Node* node = impl_->serving();
 	if (node == nullptr)
-		co_return std::vector<ShardReplicas>{};
+		co_return IndexShards{};
 	impl_->shard_reads.fetch_add(1, std::memory_order_relaxed);
 	co_return co_await node->shards(std::move(index));
 }
@@ -772,10 +779,9 @@ task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc:
 }
 
 task::task<membership::RootRead> Server::record(std::string index) {
-	bool closed = false;
-	Node* node = impl_->running_node(closed);
-	if (closed)
+	if (impl_->closed.load())
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
+	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return membership::RootRead{};
 	co_return co_await node->shard_map().stamped(std::move(index));
@@ -783,28 +789,25 @@ task::task<membership::RootRead> Server::record(std::string index) {
 
 task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,
 	strata::placement::namespace_stamp read, std::string attributes) {
-	bool closed = false;
-	Node* node = impl_->running_node(closed);
-	if (node == nullptr || closed)
+	Node* node = impl_->serving();
+	if (node == nullptr)
 		co_return membership::AttributesAnswer{};
 	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes));
 }
 
 task::task<membership::RootRead> Server::read(std::string index) {
-	bool closed = false;
-	Node* node = impl_->running_node(closed);
-	if (closed)
+	if (impl_->closed.load())
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
+	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return membership::RootRead{};
 	co_return co_await node->shard_map().read(std::move(index));
 }
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
-	bool closed = false;
-	Node* node = impl_->running_node(closed);
-	if (closed)
+	if (impl_->closed.load())
 		co_return std::optional<std::vector<std::string>>(std::in_place);
+	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return std::nullopt;
 	co_return co_await node->shard_map().tombstones(node->shard_map().self());
@@ -814,6 +817,8 @@ std::uint64_t Server::root_asks() const noexcept {
 	auto* node = impl_->running.load();
 	return node ? node->shard_map().asked() : 0;
 }
+
+bool Server::closed() const noexcept { return impl_->closed.load(); }
 
 std::uint16_t Server::port() const noexcept {
 	auto* node = impl_->running.load();

@@ -531,9 +531,9 @@ void Node::unbind() {
 	transport_.reset();
 }
 
-task::task<std::vector<ShardReplicas>> Node::shards(std::string index) {
+task::task<IndexShards> Node::shards(std::string index) {
 	if (!shard_map_) {
-		co_return std::vector<ShardReplicas>{};
+		co_return IndexShards{};
 	}
 	co_return co_await shard_map_->shards(index);
 }

@@ -129,8 +129,9 @@ class Server {
 	void start();
 	void stop();  // quiesce(), then unbind(); idempotent
 	// The process stop's halves (docs/mechanisms/shard-groups.md, "The process stop"): quiesce() stops membership and
-	// closes the root, after which no node runs (root reads answer unknown); the transport still carries the shard
-	// groups the pool hosts, so their closes end, until unbind() drains and unbinds it. Each idempotent.
+	// closes the root, after which no node runs (an open cluster's root reads answer unknown); the transport still carries the shard
+	// groups the pool hosts, so their closes end, until unbind() drains and unbinds it (quiescing first when no quiesce
+	// ran). Each idempotent. A closed cluster of one stays its own root after its stop: closed() is its identity.
 	void quiesce();
 	void unbind();
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
@@ -162,18 +163,18 @@ class Server {
 	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body);
 	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
 	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
-	// From any thread once started: `index`'s shards as the root records them (Node::shards); empty with no record, no
-	// answer from the root, or no cluster port (a cluster of one resolves its indexes from its own metadata).
-	task::task<std::vector<ShardReplicas>> shards(std::string index);
 	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
-	// present, absent, unknown (the root did not answer, or no node runs: starting, being replaced, stopped), or
-	// closed (this node is its own root, a cluster of one with its port closed: no read is made).
+	// present, absent, unknown (the root did not answer, or no open node runs: starting, being replaced, stopped), or
+	// closed (closed() below: no read is made).
+	// From any thread once started: `index`'s shards as the root records them (Node::shards); closed: a cluster of one
+	// resolves its indexes from its own metadata.
+	task::task<IndexShards> shards(std::string index);
 	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
 	// version, from the shard map's cache or the root (a closed cluster of one keeps its schemas in its shards'
 	// metadata).
 	task::task<membership::RootRead> record(std::string index);
 	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
-	// routed to the root's leader; unknown when no open node runs.
+	// routed to the root's leader; unknown when no open node runs (a closed cluster of one keeps no schema there).
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index,
 		strata::placement::namespace_stamp read, std::string attributes);
 	// From any thread once started: `index`'s record read at the root's leader, never a cache.
@@ -182,7 +183,10 @@ class Server {
 	// src/cluster/tombstone.h); none with no cluster port (a cluster of one deletes its own indexes, no tombstone);
 	// nullopt when the root did not answer or no node runs.
 	task::task<std::optional<std::vector<std::string>>> tombstones();
-	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed
+	// This node is its own root, a cluster of one with its port closed (node 1 with no `open` marker): the server's
+	// identity, the same before, during and after its stop; false from its first token on.
+	bool closed() const noexcept;
+	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed, and while no node runs
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'
 	// `xapiand_cluster_root_asks_total`), 0 while no node runs.
 	std::uint64_t root_asks() const noexcept;

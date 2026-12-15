@@ -56,6 +56,16 @@ struct ShardReplicas {
 	bool operator==(const ShardReplicas&) const = default;
 };
 
+// An index's shards as the root answers them (docs/mechanisms/index-delete.md, "The root read's states"): present, in
+// shard order; absent (no record, or a tombstone); unknown (the root did not answer, or no node runs); closed (a cluster
+// of one with its port closed: its own root, whose indexes resolve from their own metadata).
+struct IndexShards {
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, closed };
+	Outcome outcome = Outcome::unknown;
+	std::vector<ShardReplicas> shards;   // present's
+	bool operator==(const IndexShards&) const = default;
+};
+
 class ShardMapView {
 public:
 	virtual ~ShardMapView() = default;
@@ -63,8 +73,8 @@ public:
 	// This node.
 	virtual NodeId self() const = 0;
 
-	// The index's shards in shard order; empty when there is no such index.
-	virtual task::task<std::vector<ShardReplicas>> shards(std::string_view index) const = 0;
+	// The index's shards: present, absent, or unknown when the root did not answer.
+	virtual task::task<IndexShards> shards(std::string_view index) const = 0;
 
 	// The index paths that start with `prefix` (every one for an empty prefix), sorted: an index
 	// pattern's candidates, from the root's records by prefix scan, nested paths included.
@@ -143,13 +153,16 @@ public:
 	void set_down(NodeId node, bool down);
 
 	NodeId self() const override { return self_; }
-	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
+	// Present when set, absent otherwise; an index set unknown answers unknown.
+	task::task<IndexShards> shards(std::string_view index) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
 	bool up(NodeId node) const override { return !down_.contains(node); }
+	void set_unknown(std::string index);
 
 private:
 	NodeId self_;
 	std::map<std::string, std::vector<ShardReplicas>, std::less<>> indexes_;
+	std::set<std::string, std::less<>> unknown_;
 	std::set<NodeId> down_;
 };
 
