@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: measuring A5 (contributor A5, 2026-12-15): reviews approved at strata:1f727499; the bench (strata:3118253d, test files only) is building, smoke 261215-061123-120c84.
+State: waiting on jobs 261215-061717-8ee912 261215-061719-651953 261215-061721-d58573 261215-061723-127ff6 261215-061814-ed540d 261215-061737-a29093 261215-061739-e0cbd2 261215-061741-231475 (contributor A5, 2026-12-15): A5 rows queued at strata:abfd7bf0/51d33804 (bench files only, not pushed: one push with the doc, so CI runs once).
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -30,6 +30,17 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    (light). Next: exclusive rows per corpus on macOS (each job <= 10 min); Linux in the
    document-gate VM (port 18782, Xapiand's, stopped; task-named dir ~/spi-a5 in it), else the
    gap stated. Then docs/perf/parallel-ingest.md's A5 table, evidence, push, "ready to land".
+   Smoke finding (3,000 docs, too small to judge): on C-wiki B's workers did no work (0.000 s):
+   with a checkpoint every 1,000 documents the buffer never rotates between checkpoints, and the
+   checkpoint's drain claims its queued build on JC (claim, then wait), so B ran as A. The 10k
+   diagnostic (127ff6) tests that; the per-thread profile (ed540d) splits JC.
+   Resume: `python3 ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py LOG` on each row's log
+   (`campaign job show ID` names it) gives the table (medians, B/A per pair, A/A spread, busy
+   shares); profiles in ~/.scratch/xapiand/strata-parallel-ingest-a5/prof/{logs,wiki}-{a,b}.txt,
+   bucket them with ~/.scratch/xapiand/strata-parallel-ingest/buckets.py (main thread; workers
+   W00..). If L0 fails, the VM build ran without network or raced the profile's re-extract of
+   OUT/src-b: resubmit L0-L2 at the head. Write the A5 section (macOS and Linux tables, A/A,
+   speedup vs main, next limit), commit, cite ids in Evidence, push, State "ready to land".
 -9. Round 11 (2026-12-15, new contributor), strata:1f727499. CI 49478745457 at strata:3e1fd3c2 failed
    every row (assert-on builds; the campaign's Release jobs compile owner.hh's assert out).
    - Cause 1 (16 of 17 tests, all owner_break): reproduced in an assert-on build (build-assert,
