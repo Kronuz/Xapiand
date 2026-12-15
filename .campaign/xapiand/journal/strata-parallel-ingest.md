@@ -1,4 +1,4 @@
-State: waiting on jobs at strata:06f90d83, pushed: targeted 261215-093913-a15ffc, TSan 261215-093918-3b7772, item2-commits-void 261215-093924-9435a4, verify 261215-094451-92ea19, gate 261215-094221-17c7b4, prospect 261215-094219-80b1f8, refound 261215-094220-e16337, assert-on 261215-094220-2bbb15, 93 mutants (Next -14), A5 (Next -14)
+State: round 13 in progress at strata:06f90d83 (uncommitted: L1 wake, L2 seal erase, L3/L4, tests); local build queued under quiet light
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -19,6 +19,34 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-15. Round 13 (2026-12-15, contributor takeover at strata:06f90d83): L1-L4, DU11-DU16.
+   - L1 (cross-thread wake): `strata::wake(sched, h)` in executor.hh: task's `post_call` (resume
+     hop) where the scheduler has it, else `post` (a scheduler without post_call takes post from
+     any thread; a heavy reference keeps its lane). Sites reached from a worker thread, swept:
+     group.hh `build_done` (the seal waiter's wake), `kick()` (now `chore_.post_call(&start_drain)`,
+     `running_` keeps the group alive until the drain), catalog_pin.hh `deliver` (an open's
+     delivery on a pool thread). Every other `post(` in group.hh runs on the chore or the loop
+     (chore->caller), index_flush/index_merge/index_storage post to executors (thread-safe).
+     Outside the file set: group/install.hh:265 window_awaiter's fetch callback (`home.post` from a
+     fetch's thread) is the same class: the lead's.
+   - Tests: `group_build_wait_test inline MODE` (loop and chore inline_schedulers the test thread
+     drives, builds on a worker thread); `catalog_post_lifetime_test` gains an inline-scheduler
+     delivery from a pool thread. Mutants (TSan build): wake-posts (inline checkpoint),
+     kick-spawns (inline after-park), deliver-posts (catalog_post_lifetime_test).
+   - L2=DU11: `install()` does `seals_.clear()`; `seal_void` = no seal pending at e;
+     `seal_state::voided` and commit_sealed's branch removed; item 2 no longer calls commit_sealed
+     for an ended seal. Tests: `parallel_ingest_crash_test install-orphan` (index: probes 480f0a +
+     5a8eb2 merged, control with item 2 run), `group_install_bundle_test seal-damage` (damage
+     during the wait, item 2 refused replica_damaged, repair, seals 0, a forced posted merge
+     publishes at the next checkpoint). Mutants install-leaves-seal (crash install-orphan),
+     install-leaves-seal-group (seal-damage). Table's damage cells and the D209 paragraph fixed.
+   - L3: mutant drop-no-notify (group_install_bundle_test seal).
+   - L4: `main_seg_files` renamed `writer_seg_files` (files created on the writer's thread, not
+     claims; comment says so); summ.py committed as test/group/ingest_bench_summary.py.
+   - DU12: the redundant `voided` flag is gone (L2). DU13, DU15, DU16: confirmations, no change;
+     DU16's one exception (damage) is DU11's fix. DU14: a cut while a worker's build writes
+     during the install's copies leaves orphans below the copies' ids only; no case added (note).
 
 -14. Round 12, D209 (2026-12-15, contributor takeover at strata:e7ba2206; msg-2).
    - Mechanism: `install()` (index_checkpoint.hh) marks every pending seal void after its
