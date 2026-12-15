@@ -1,9 +1,41 @@
 # cluster: journal
 
-State: round 97 in progress (contributor 97: D2 per D212, T1, A1, C2). The lead's round 96 reruns at Xapiand:c004115ab, pending: build 133729-1ca991, cases 133729-c607c7, E1 133730-3ce072 and 133730-e8b801, suite 133731-0cd944, C1 133731-3d1e94, routing + async_check 133732-0121a5, mutants m5 133740-849218 and m6 133743-9bf954.
+State: ready for review (round 97 at code Xapiand:5aeb47510). The lead's round 96 reruns at Xapiand:c004115ab: build 133729-1ca991 passed, cases 133729-c607c7 passed, m5 133740-849218 and m6 133743-9bf954 FAILed as meant; the rest superseded by round 97's set.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (97, contributor 97: D2 per D212, T1, A1, C2).
+- D2 class (one line): an intent outlives its gate only once a drop began, and it never deletes what it does not name.
+  Sites: drop_here's intent (named nothing: now each key with its live marker's group, `DatabasePool::live_group`,
+  read in the chore that writes it, under the gate; a key with no live group, an open in flight, is not named and is
+  dropped by the delete's own pin, keyed by none); the resume's drops (keyed by the named group, as a leave's were);
+  the resume's record and settings steps (`created_again`: a named key holding another live group means the index
+  was created again, so the record and settings stay and only the intent goes); begin_holding's pre-drop failures
+  (any error, not only the deadline, removes a fresh intent; a resumed one stays, since an earlier run may have
+  dropped part); a leave's intent (named the record's groups already; it is fresh, so a pre-drop failure removes it
+  and the root's tombstone brings the leave back). Old intents (keys with no group column) decode as group 0, any,
+  and resume as before: the doc says so.
+- Doc: index-delete.md, the intent's groups with a per-key resume table, and the outcome lifecycle table with the
+  `kept` state and the "a create at the path" and "the next start" columns.
+- A1: `Finishing` is an atomic `done` plus one `task::event` (set by the finish, and by the request's deadline or
+  cancel; set() is idempotent): no mutex. async_check --strict locally: unclassified 0.
+- T1: test_pool's case checks `!dropping(path)` (PoolTestAccess) and reopens with DB_OPEN, records.asked == 1.
+- C2: Unit TSan of CI 49646885605: cluster_process_three passed (38.27 s). Its one failure was cluster_parity_parts:
+  a data race between test_a_delete_past_its_deadline_finishes_detached clearing `pool.drop_step` (main thread,
+  test line 381) and the detached drop reading it on a worker (pool.cc:1522, drop_files "tombstoned") after the 504.
+  A test race: the test leaves drop_step installed (a no-op once released) until teardown.
+- Tests: parity_parts `test_a_kept_intent_never_deletes_a_later_write` (the probe's (b): finish fails at
+  "settings", DELETE 500, intent kept, PUT doc3 2xx; the start's resume; doc3 200, index 200, doc1 404);
+  index_delete_node `test_a_resumed_intent_keeps_a_later_group` (finish fails at "dropped", PUT /later/7, the
+  process dies with no stop, restart: intents 0, /later/7 200, /later/ 200, /later/2 404) and
+  `test_a_failure_before_the_drop_leaves_no_intent` (a throw at step "intent": 500, intents 0, doc 200, no gate).
+- Local (quiet light, targets built): parity_parts OK 62 checks ("DELETE 500, intents kept 1, then PUT doc3 204";
+  "GET doc3 200, GET index 200"); index_delete_node all 20 cases ok; test_index_delete OK 733; T1 "not_available
+  after 1008 ms", OK.
+- Mutants (.scratch/xapiand/cluster-r97/mutant.py in the home, plumbing, never pushed), on Xapiand:5aeb47510:
+  m5 the first pin `unrequested` (T1) Xapiand:63fbf82af; m7 decode drops the group column, so a resume ignores the
+  recorded groups (D2) Xapiand:ec6ddd424; m8 a pre-drop failure keeps the fresh intent Xapiand:9bec4fb1b.
 
 2026-12-15 (96, contributor 96: D211's scope, D1 T1 C1 C2 root_close_in_flight E1 RT1).
 - D1 (class, one line: once a delete's drop has begun, its outcome is never 503 and its finish never takes the
@@ -770,7 +802,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (96) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
+- (96, closed in 97: green in CI 49646885605's Unit TSan; its red was a test race, fixed) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
   make_servers and set_ready_impl (no "Ready to Rock", no "cannot take a snapshot" line): candidates
   `traceback::callstacks_snapshot()` (the traceback library: SIGUSR2 to every thread, which TSan defers) or
   Metrics; its stop then waits in `drain_control` for that control task to the stop's deadline. The hung() dump has
@@ -1280,6 +1312,10 @@ Not yet.
 
 ## Rulings I made
 
+- (97) D2: a failed detached finish forgets the index's caches before it releases the gate, so a create after it
+  reads the settings anew (they may be deleted already). A delete's key with no live group when the intent is
+  written is left out of the intent: the live delete still drops what its pin finds there; a resume never does.
+- (97) A pre-drop failure of a fresh intent removes it whatever the error (D212); a resumed intent's stays.
 - (95) A pin under `cluster::unrequested` arms no deadline: it waits on an open whose cluster waits are bounded by
   their own 30 s, and a chore's or a start's long open must not fail at 30 s. `drop_local`'s pin is unrequested, ended
   by the delete's token (finish_holding cancels only the first drop, so a deadline there could halve a delete).
