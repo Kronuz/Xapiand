@@ -25,7 +25,7 @@
       }
     },
     "cluster": {
-      "at": 1797350034.7237482,
+      "at": 1797350113.357148,
       "base": {
         "correctness": 14,
         "design": 2,
@@ -41,11 +41,16 @@
           "at": "2026-12-15T07:54:07",
           "was": "converge cluster: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; the only makers are bound_of(request) (a relayed part's serving node uses its own request's deadline), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup (no now + lookup_budget inside a callee; placement via found_replica and create-open via pool found pass the request's bound). WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. resolve_index_endpoints' default moves to request-deadline A6 with these sources. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-15T07:55:25",
+          "was": "converge cluster: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
       "evidence": 109,
       "ruling": {
-        "text": "Deadline sourcing closes by type. cluster::WaitBound's constructors are private; the only makers are bound_of(request) (a relayed part's serving node uses its own request's deadline), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup (no now + lookup_budget inside a callee; placement via found_replica and create-open via pool found pass the request's bound). WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. resolve_index_endpoints' default moves to request-deadline A6 with these sources. Built in cluster's next round on top of round 94."
+        "text": "Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94."
       }
     },
     "indexing-restructure": {
@@ -16972,7 +16977,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T07:54:07",
+      "updated": "2026-12-15T07:55:25",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
