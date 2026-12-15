@@ -108,6 +108,7 @@ if (Python3_FOUND)
 			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
 	endforeach()
 	set_tests_properties(cluster_process_placement PROPERTIES TIMEOUT 300)  # a founder down past the 10 s deadline, then back
+	set_tests_properties(cluster_process_root_close_in_flight PROPERTIES TIMEOUT 300)  # rounds of up to 60 s until one holds a flight
 	set_tests_properties(cluster_process_routing PROPERTIES TIMEOUT 300)  # four nodes, a leader's host stopped
 	set_tests_properties(cluster_process_multishard PROPERTIES TIMEOUT 300)  # two 5-shard indexes, ~300 reads
 	set_tests_properties(cluster_process_fanout PROPERTIES TIMEOUT 300)  # two 5-shard indexes, 160 writes, 54 compared answers

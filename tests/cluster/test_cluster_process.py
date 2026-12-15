@@ -3051,7 +3051,11 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
     held = False
     joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
     under_way = re.compile(r"cluster: root install under way to node ([\d, ]+)")
+    budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
     for attempt in range(ROUNDS):
+        if time.monotonic() > budget:
+            print(f"root_close_in_flight: no round left in the budget after {attempt} rounds")
+            break
         at = root / f"try{attempt}"
         port1 = free_port()
         one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
@@ -3072,6 +3076,10 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
                 return bool(under_way.search(nodes[0].text()))
 
             if not until(flight, 60.0, 0.002):
+                seen = [line for line in one.text().splitlines() if "cluster:" in line][-12:]
+                print(f"root_close_in_flight: attempt {attempt}: no install under way in 60 s; joined {sorted(ids)}; node1's last cluster lines:")
+                for line in seen:
+                    print(f"    {line[:200]}")
                 continue
             m = under_way.search(one.text())
             target = ids.get(m.group(1).split(", ")[0]) if m else None
