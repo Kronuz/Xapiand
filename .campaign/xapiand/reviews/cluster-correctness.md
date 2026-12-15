@@ -994,3 +994,137 @@ proves the client-visible leg.
 **Not run.** I made no probe of the multi-shard id lookup (a record miss with shards cached needs timing I could not
 make deterministic in budget). I did not wait for the queued round 93 jobs. I wrote this review as a subagent, not a
 titled session.
+
+## Fourteenth re-check
+
+Commit: Xapiand:96f2048c2 (code at Xapiand:42c496418; the branch head d1395463c adds only the journal)
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: rounds 94, 95 and 95b, diff f1e97a1f0..96f2048c2: WaitBound's makers, D208, the second DELETE's wait, RT1 and
+the proof.
+
+**1. The class by type: closed for WaitBound, with one request-path site outside the type.** WaitBound's two
+constructors are private (deadline.h:79-80). The friends are `bound_of`, `part_of` and `testing::Bounds`, which only
+tests/cluster/bounds.h defines. `rpc_entry(call)` takes a `ServerCall`, so only an RPC handler can make one (node.cc:290,
+replica_calls.cc:61). `unrequested` is a private 30 s-per-wait mode. `each`, `lookup_budget` and `unrequested_budget`
+are gone: a grep finds no `each(` in src. Every `lock_shard` takes `bound_` or the making handler's `bound()`
+(handler.cc and schema/index.cc). PoolShards takes the coordinator's bound, or `rpc_entry` at a peer
+(search_host.cc:489, 587, 595, 634, 647). I grepped every `unrequested` in src, and each one matches a row of
+shard-groups.md's call-site table:
+- the shared open, pool.cc:799 and shard.cc:356;
+- a delete's later pins, index_delete.cc:385;
+- the node-local handlers, index_delete.cc:416 and index_resolver_lru.cc:186/234/327;
+- the detached, resumed and reconcile deletes, index_delete.cc:756/792/799/819;
+- the group's leave, pool.cc:1379;
+- the start's registration, pool.cc:1951-1965;
+- the schema move, server.cc:575-588;
+- the command line, handler.cc:1155 and main.cc:866.
+
+The type does not cover RPC deadlines passed as time points. A grep of `now() +` in src finds one on a request path:
+nudge asks each peer holder with `rpc::Clock::now() + nudge_deadline`, a fresh 5 s (index_delete.cc:666). The DELETE
+runs nudge inline after its root read and tombstone replace (index_delete.cc:708, :721). A write's pass_gates runs it
+through `gone` (search_views.cc:2970). The table says the inline DELETE's nudge takes `bound_of(request)`, but the
+peer ask does not. A DELETE whose replace lands at 7 s, with a peer that is up but does not answer, waits until 12 s
+(N1). This was always there.
+
+**2. D208: done.** `DatabasePool::pin` arms a `task::deadline` from a requested bound on the catalog pin's token. Past
+it, the pin answers not_available "did not open by the request's deadline" (pool.cc:2004-2018). The open itself is
+`found(path, unrequested)` (pool.cc:799, shard.cc:356). test_pool's case holds the root 20 s. Its pin answers
+not_available after 1000 ms, and the next pin is served by the same open (`asked == 1`). m3 FAILs without the token.
+
+**3. The DELETE wait: IndexGates::pass, a local gate with no bound and no cancel. It is outside the WaitBound type but
+inside the class's invariant.** Probe 261215-110824-225a00 (r95b_second_delete.py) timestamps every IndexGates wait
+and the DELETE view's steps. It holds the first DELETE's drop at "closed":
+```
+PROBE 5341992 view DELETE start
+PROBE 5341992 gate pass waits pheld2
+PROBE 5362008 gate pass woke pheld2 after 20015 ms
+PROBE 5362008 view DELETE resolved (gates passed)
+```
+A DELETE resolves its index as a read, so pass_gates waits in `gates.pass(path)` (search_views.cc:2976, the loop after the
+tombstone reads). `pass` (index_delete.cc:193-210), like `write`, `enter` and `remove`, awaits the entry's event with no
+token. It waits as long as the first delete holds its remove gate. That holder can be in cluster waits: leave's
+`server.read` and drop run under the gate (index_delete.cc:606-625), and a delete's later pins are `unrequested`. The
+gate is local, like take_turn's `busy`, but unlike take_turn it has no timeout at all. A request then waits on another
+request's or a background leave's cluster waits with no deadline of its own. That is D208's shape: the delete is shared
+work, and each waiter must carry its own bound. Fix: `write`, `enter`, `remove` and `pass` take the request's
+WaitBound and cancel token, and wait under a `task::deadline` token, as pin and take_turn do. Past the deadline they
+answer 503 "Index X is being deleted" with Retry-After. A cancelled `remove` must undo its `removers` and `removes_`
+counts and wake the other waiters. Test: the probe's case (a second DELETE answers under 10 s while the first's drop is
+held) and a document PUT behind a held delete, each with a fails-without that restores the bare `co_await *wait`.
+
+The same probe found a second defect, in the first DELETE (D1). Rerun 261215-115906-3127fd prints the response
+bodies and the state after:
+```
+first delete: 503 "The root did not delete the record of index 'pheld2': it is not deleted" after 20078 ms
+after both: GET index -> 200 {"_settings":...,"_schema":...}   GET doc -> 404 "No such database: pheld2"
+after both: intents in .deleted: 1 (index.97de1bfbee64f996)
+after both: retry DELETE -> 204
+```
+The drop ran to its end, past the request's deadline, as round 95b intends ("once a drop began, the delete runs to its
+end"). Then `drop_record(intent.path, bound)` (index_delete.cc:407) ran with the spent bound and failed at once. The
+client heard "it is not deleted", but the shard's files are gone. The index still answers GET with its settings and
+schema, and it has no data until a retry or the next start's resume finishes the intent. Before round 95,
+`drop_record` took a fresh budget of its own.
+
+**4. RT1: still open.** The routing x20 loop at this head (261215-110023-9d4592) is queued and has not run. The earlier
+one at Xapiand:af2633959 (261215-094357-97b24e) was cancelled. The last x20 that ran, 261215-062852-0682b5 at round
+92's code, had 0 of 20 runs fail. Verbose routing 261215-094356-3e213f at af2633959 passed in 18.44 s, with answers
+503+retry, 503+retry, then 204, but its log shows no per-attempt times. No run since round 92 shows which wait took the
+8 s, so RT1 stays as the thirteenth re-check left it.
+
+**5. Proof.**
+- Mutants, each FAILing on its own line:
+  - m1 261215-094438-b78fdf: restore_twice "503 after 22.5 s".
+  - m2 261215-094452-05a6ad: test_route.cc:673 `took < 2s`, "unknown after 5505 ms".
+  - m3 261215-094505-236528: test_pool.cc:1996-1997, "another answer after 20095 ms".
+  - r1 261215-094534-095f50: restore_deadline "503 after 29.5 s".
+  - m4 261215-110056-958338: test_cluster_parity_parts.cc:333-334, "This node does not hold group 1 at incarnation 1
+    after 20014 ms".
+- m5 (the DELETE's first pin with `unrequested`) is in mutant.py, but no test exists for it, so it never ran (T1).
+- Gates at 96f2048c2: cluster 261215-110025-e927b3 "VERDICT: GREEN"; no-walk 261215-110026-b4985c exit 0.
+- New cases:
+  - 261215-105949-e9564b (the rerun of 094425-119171) and restore_deadline 261215-110021-fbf091 are recorded
+    "done exit 0", but both ran in slot r72 while build 261215-105924-aac18d was still running. Their logs say
+    "No tests were found!!!" and "OK: 0 checks passed". They prove nothing (E1).
+  - 261215-110037-8447b3 is queued.
+- Pending: build 261215-105924-aac18d (running); 8447b3; routing 261215-110022-6650ad and 261215-110023-9d4592; the
+  suite 261215-110024-272121; reruns of e9564b and fbf091 after the build.
+- CI 49622025950 at Xapiand:58c572752: E2E, ThreadSanitizer and ASan+UBSan pass; Build + unit + smoke and ASan unit
+  are running. Unit TSan failed on two tests:
+  - cluster_route_deadline: a data race at test_route.cc:553. `c.world.stall` is assigned without `world.mutex`,
+    while FakeGroup::serve reads it under the mutex (:103). The same race fails Unit TSan in 49537802949, 49586152804
+    and 49606446184 (C1).
+  - cluster_process_three: "a one-use token joins one node" and "used1 exits 0 on SIGTERM (got None)". Not
+    root-caused (C2).
+  - Round 95's CI 49606446184 also failed Build + unit with cluster_process_root_close_in_flight. That test has failed
+    every completed CI since round 83 (49453413417 onward; the journal calls it runner timing). ASan unit's link ran
+    out of disk ("No space left on device").
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| G1 | yes | defect | A second DELETE (and any request that passes or takes an index's gate) waits in IndexGates with no bound and no cancel, for as long as a delete holds the gate: 20 s in the probe against an 8 s budget. The holder may be in cluster waits (leave's root read, `unrequested` pins). | probe 261215-110824-225a00 ("gate pass waits", "woke after 20015 ms"); index_delete.cc:108-210; search_views.cc pass_gates | `write`, `enter`, `remove` and `pass` take the request's WaitBound and cancel token and wait under a `task::deadline`. Past it they answer 503 with Retry-After. `remove` undoes its counts on cancel. Tests: the probe's second DELETE < 10 s; a PUT behind a held delete < 10 s; fails-without for each. | a request's wait ends by its own deadline (D208: shared work, the waiter bounded) | "" |
+| D1 | yes | defect | A delete whose local drop outlasts the request's budget drops the shard, then runs `drop_record` with the spent bound. It answers 503 "it is not deleted", leaves the record, settings and intent, and the index answers GET 200 with no data until a retry or restart. | rerun 261215-115906-3127fd (bodies and after-state above); index_delete.cc:385-407 | Owner's or lead's choice: (a) once `dropping`, the record step takes `cluster::unrequested` too, so the delete really runs to its end and answers 204; or (b) at the deadline the request answers an unknown outcome (504) and the intent finishes detached. Test: the probe's first DELETE with the drop held past the deadline, then GET index 404 and no intent left, with a fails-without restoring `drop_record(..., bound)`. | DELETE inline vs run-to-end (E3) | round 95 (drop_record took the request's bound) |
+| N1 | yes | defect | nudge asks each peer holder with a fresh `now + nudge_deadline` (5 s), not the request's bound, on the inline DELETE and on `gone` from a write's pass_gates. The call-site table says these take `bound_of(request)`. A DELETE can wait until its replace's time plus 5 s, about 13 s. | index_delete.cc:512, :666; :708, :721, :773; search_views.cc:2970 | Ask with `std::min(bound.deadline(), now + nudge_deadline)`, or `bound.deadline()`. Test: a DELETE with a 1 s bound whose up peer does not answer forward_write returns < 2 s (test_index_delete_node), with a fails-without restoring `now + nudge_deadline`. | request-path waits take the request's bound | "" |
+| T1 | yes | gap | The DELETE's first-pin bound (round 95b, index_delete.cc:385-397: past the deadline, the intent goes and nothing is dropped) has no test. m5 exists and never ran. | journal Doing 95b "Not tested"; .scratch/xapiand/cluster-r95b/mutant.py m5 | In-process (test_pool or test_index_delete): hold the key's open (a create-open whose records wait, as test_pool's case does); `drop_local` or finish_holding with a 1 s bound answers not_available < 3 s, nothing dropped, intent removed. Run m5 against it. | a request's pin ends by its deadline | "" |
+| C1 | yes | defect | Unit TSan fails on cluster_route_deadline in every CI since round 91: test_route.cc:553 assigns `c.world.stall` without `world.mutex`, while serve reads it under the mutex. | CI 49622025950 TSan log (SUMMARY: data race test_route.cc:553); 49606446184, 49586152804, 49537802949 | Assign it under `std::lock_guard hold(c.world.mutex)`. TSan in CI confirms. | CI green | Xapiand:6c9c47510's round |
+| C2 | yes | gap | CI 49622025950 Unit TSan: cluster_process_three failed ("a one-use token joins one node", "used1 exits 0 on SIGTERM (got None)"). Build + unit and ASan unit not concluded. root_close_in_flight has failed every completed CI since round 83. | CI 49622025950; 49606446184 | Root-cause the three miss from its log (or show a rerun green), and have CI green or a recorded ruling for root_close_in_flight before landing. | CI green | unknown |
+| E1 | yes | gap | The new-case rerun 261215-105949-e9564b and restore_deadline 261215-110021-fbf091 are "done exit 0" but ran no test ("No tests were found!!!", "OK: 0 checks passed"): they ran in slot r72 before build 105924-aac18d. | their logs | Rerun both after the build, and read the lines. | evidence | "" |
+| RT1 | yes (gap) | gap | Unchanged: no routing x20 has run since round 92 (0 of 20 failed then). 9d4592 is queued. | 261215-062852-0682b5; 9d4592 queued | As in the thirteenth re-check. | routing window | "" |
+| N-o | no | note | `leave_replica`'s `drop_local` is `unrequested` but is served from RPCs (leave_step, join_replica's stale member). The asker is bounded by its RPC deadline, so the serving work outlasts it, the shape N-e and F2 accepted. | pool.cc:1379; manager.cc:333; pool.cc:1343 | Optional: list it under RPC entries in the table. | deadline sourcing | "" |
+| N-p | no | note | `part_of(request)` ignores its argument: any file with a Request can make a fresh 8 s (F1's shape). Only the RESTORE sites call it today. | search_views.cc:178; :2131, 2165, 2261, 2270 | Optional: a grep gate, or take the restore's batch context. | deadline sourcing | "" |
+| N-q | no | note | `DatabasePool::pin` arms the deadline only when `Host::current()` is set, as take_turn does. A requested pin off any host waits unbounded with no sign of it. | pool.cc:2006 | Optional: assert or log a requested bound off a host. | deadline sourcing | "" |
+
+**What I checked myself.**
+- Greps at 96f2048c2: WaitBound's makers, every `unrequested`, every `lock_shard`, pin and `drop_local` caller, and
+  every `now() +` in src/cluster, src/database and src/server.
+- Probes, from .scratch/xapiand/review-cluster-correctness/r95b_second_delete.py (patches the job's checkout only,
+  slot xapiand-cluster-review-r95b): 261215-110824-225a00 (gate timestamps) and 261215-115906-3127fd (bodies and
+  after-state). Both FAIL at `took < 12s`, which is the finding.
+- I read the logs of the five mutants, the gates, the two raced reruns, and CI 49622025950's TSan log
+  (ci-49622025950-tsan.log beside the probe), plus 49606446184's failures.
+
+**Not run.** The suite, routing, the new case 8447b3 and the build were still queued or running when I wrote this.
+I made no probe of N1 (the file:line is the evidence). I did not root-cause cluster_process_three under TSan. I
+wrote this review as a subagent, not a titled session.
