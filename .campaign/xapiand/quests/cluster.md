@@ -192,6 +192,22 @@ new learner only once it is known up after that.
   where one caller bypasses root() must fail. If that review still finds an instance of the
   class, the quest splits: what is proven lands, the rest moves to a new quest.
 
+- **Second converge decision (lead, 2026-12-14; eighth re-check N24, N25; the second round in a row
+  whose blocker the previous fix introduced).** Two invariants, one mechanism each, design-reviewed
+  before code:
+  1. *A node's root state and its lifetime are one published value.* `root()` reads an
+     `std::atomic<std::shared_ptr<const RootView>>` (or the equivalent single atomic word) that holds the
+     node handle and its open/own state together; the writer (`open_port`, the stop, unbind) publishes a
+     new view and the old node lives until its last reader drops it. No reader dereferences a raw node
+     pointer it loaded separately; place_index's older window closes with it. (N25)
+  2. *An RPC answered from a detached task answers every failure.* One wrapper, the one every cluster
+     RPC handler's detached run goes through (`PoolReplicas::answer` / `run_detached`), converts any
+     exception (`catch (...)`, engine::Error included) into an `internal` answer and logs it. Host::spawn
+     keeps its terminate for unowned tasks, where an escaped error is a bug that must be loud. (N24,
+     and the class swept in the eighth re-check)
+  Rounds stop until a design-lens reviewer approves these two; then one implementation round; then
+  one closure-first re-check. If that re-check finds a blocker in either class, the quest splits.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
