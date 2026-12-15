@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: in progress: round 95 (Doing 95, contributor 95b): code done, local build and the new cases pending.
+State: ready for review: round 95 (Doing 95, contributor 95b); evidence being queued.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -23,6 +23,11 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   two fields: both saves within the part's one deadline, < 10 s).
 - Mutants (.scratch/xapiand/cluster-r95/mutate.py in the home): m1 relayed-part bound a fresh budget per wait; m2
   read_index `now + 6 s`; m3 the pin without its deadline token.
+- Local (quiet light, full build, no errors): found_read_deadline "unknown after 703 ms", OK; the create pin
+  "not_available after 1000 ms with the open held", OK; restore_twice "503 after 7911 ms", OK (both items 503).
+- Left (next round): search parts' pins (search_host.cc PoolShards) pin with `unrequested`: PoolShards has no part
+  bound yet (serve_part needs `rpc_entry(call)`, ServerNodes the coordinator's bound). A site of D208's class, named in
+  the code; not swept here for the budget.
 
 2026-12-15 (95, contributor 95: the converge ruling, closes by type; stopped near the token budget, Next precise).
 - WaitBound (src/cluster/deadline.h): constructors private; makers `bound_of(request)`, `part_of(request)` (free

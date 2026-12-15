@@ -509,7 +509,7 @@ static void test_a_cancelled_request_leaves_the_pin_queue() {
 	const auto began = std::chrono::steady_clock::now();
 	loop.run([&]() -> task::task<void> {
 		try {
-			Shard shard(pool, path, WRITE, source.token());   // as lock_shard makes one: its use pins with the token
+			Shard shard(pool, path, WRITE, source.token(), cluster::unrequested);   // as lock_shard makes one: its use pins with the token
 			co_await shard.ready();
 			outcome = "pinned";
 		} catch (const task::cancelled&) {

@@ -2702,7 +2702,7 @@ void test_a_cancelled_pin_stops_waiting() {
 	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.pin_chore(Endpoint(path), token)); }));
 	CHECK_TRUE(waits([&](task::cancel_token token) { engine::sync_wait(pool.flush(token)); }));
 	CHECK_TRUE(waits([&](task::cancel_token token) {
-		Shard unpinned(pool, path, WRITE, token);   // as lock_shard makes one; its use pins with the token
+		Shard unpinned(pool, path, WRITE, token, cluster::unrequested);   // as lock_shard makes one; its use pins with the token
 		engine::sync_wait(unpinned.ready());
 	}));
 	gate.set_value();
