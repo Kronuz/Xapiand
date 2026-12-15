@@ -584,7 +584,8 @@ struct Server::Impl {
 				throw std::runtime_error("the root did not answer the record of " + path);
 			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
 				continue;   // the same, or a delete's tombstone, which no schema replaces
-			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes));
+			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes),
+				rpc::Clock::now() + lookup_budget);
 			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
 				throw std::runtime_error("the root did not take the schema of " + path);
 		}
@@ -897,11 +898,11 @@ task::task<membership::RootRead> Server::record(std::string index, rpc::Clock::t
 }
 
 task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,
-	strata::placement::namespace_stamp read, std::string attributes) {
+	strata::placement::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline) {
 	Node* node = impl_->serving();
 	if (node == nullptr)
 		co_return membership::AttributesAnswer{};
-	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes));
+	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes), deadline);
 }
 
 task::task<membership::RootRead> Server::read(std::string index) {

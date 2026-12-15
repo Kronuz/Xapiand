@@ -157,9 +157,10 @@ public:
 		co_return out;
 	}
 
-	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes,
+		std::chrono::steady_clock::time_point deadline) override {
 		Replaced out;
-		const auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes));
+		const auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes), deadline);
 		using Outcome = cluster::membership::AttributesAnswer::Outcome;
 		out.outcome = a.outcome == Outcome::applied ? Replaced::Outcome::applied
 			: a.outcome == Outcome::conflict ? Replaced::Outcome::conflict : Replaced::Outcome::unknown;

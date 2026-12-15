@@ -388,13 +388,13 @@ void test_attributes() {
 	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
 	CHECK_GT(first.version, 0u);
 	CHECK(first.record->attributes.empty());
-	const auto applied = root.await(map.replace_attributes("s", first.stamp(), "A"));
+	const auto applied = root.await(map.replace_attributes("s", first.stamp(), "A", cluster::rpc::Clock::now() + cluster::lookup_budget));
 	CHECK(applied.outcome == Outcome::applied);
 	REQUIRE(applied.current.record);
 	CHECK_EQ(applied.current.record->attributes, std::string("A"));
 	CHECK_GT(applied.current.version, first.version);
 	CHECK(applied.current.record->shards == first.record->shards);  // only the attributes change
-	const auto stale = root.await(map.replace_attributes("s", first.stamp(), "B"));
+	const auto stale = root.await(map.replace_attributes("s", first.stamp(), "B", cluster::rpc::Clock::now() + cluster::lookup_budget));
 	CHECK(stale.outcome == Outcome::conflict);
 	REQUIRE(stale.current.record);
 	CHECK_EQ(stale.current.record->attributes, std::string("A"));
@@ -411,12 +411,12 @@ void test_attributes() {
 	REQUIRE(again.outcome == membership::RootRead::Outcome::present);
 	CHECK(again.record->attributes.empty());
 	CHECK_NE(again.stamp().group, first.stamp().group);
-	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first.stamp().group, again.version}, "C"));
+	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first.stamp().group, again.version}, "C", cluster::rpc::Clock::now() + cluster::lookup_budget));
 	CHECK(old.outcome == Outcome::conflict);
 	REQUIRE(old.current.record);
 	CHECK(old.current.record->attributes.empty());
-	CHECK(root.await(map.replace_attributes("s", again.stamp(), "C")).outcome == Outcome::applied);
-	CHECK(root.await(map.replace_attributes("missing", again.stamp(), "C")).outcome == Outcome::conflict);
+	CHECK(root.await(map.replace_attributes("s", again.stamp(), "C", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome == Outcome::applied);
+	CHECK(root.await(map.replace_attributes("missing", again.stamp(), "C", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome == Outcome::conflict);
 	CHECK(root.await(map.stamped("missing", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome == membership::RootRead::Outcome::absent);   // absent, not unknown
 	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
 }

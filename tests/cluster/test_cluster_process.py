@@ -2017,8 +2017,9 @@ def test_ready_term(binary: str, root: Path) -> None:
         ids: list[int] = []
         answers: list[str] = []  # every answer, in order: a 409 is a reused id
         # Each POST carries its own marker `n`: its outcome as answered, and its document read back by value at the end.
-        # A 503 with Retry-After was refused before it was proposed; a 504 `aborted` (the forward's connection ended)
-        # and a client timeout have an unknown outcome (routed-write.md, "What R knows of an aborted forward").
+        # A 503 with Retry-After was refused before it was proposed; a 504 `aborted` (the forward's connection ended),
+        # a 504 `timed_out` (the forward passed the request's deadline: shard-groups.md, "One request deadline") and a
+        # client timeout have an unknown outcome (routed-write.md, "What R knows of an aborted forward").
         issued: dict[int, int] = {}  # marker -> the id its 201 named
         refused: set[int] = set()
         unknown: set[int] = set()
@@ -2047,7 +2048,7 @@ def test_ready_term(binary: str, root: Path) -> None:
                 if status == 503 and retry:
                     refused.add(n)
                     time.sleep(float(retry))
-                elif status == 504 and '"shard rpc: aborted"' in body:
+                elif status == 504 and ('"shard rpc: aborted"' in body or '"shard rpc: timed_out"' in body):
                     unknown.add(n)
             return False
 
@@ -2099,7 +2100,7 @@ def test_ready_term(binary: str, root: Path) -> None:
         check(not ended, f"every node is still running after the rounds ({ended})")
         check(
             all(n in issued or n in refused or n in unknown for n in range(1, len(answers) + 1)),
-            f"every answer is a 201, a 503 with Retry-After, a 504 aborted or a client timeout: no id reused ({answers})",
+            f"every answer is a 201, a 503 with Retry-After, a 504 aborted or timed_out, or a client timeout: no id reused ({answers})",
         )
         check(
             len(ids) >= 9 and len(set(ids)) == len(ids) and ids == sorted(ids),

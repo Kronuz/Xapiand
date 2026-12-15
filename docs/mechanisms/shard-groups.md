@@ -210,12 +210,13 @@ node never forwards (`serve_forward_write`), so a write takes at most two forwar
 another. Every wait on the request's path takes a share of what remains (`cluster::share`: an equal share for the
 waits left in sequence): a pattern's prefix reads (a third, `IndexRecords::index_paths`), pass_gates' record reads
 (half), the shard map's reads (`shards`, a search's or count's names through `wide_search::resolve` too), the
-placement (its root reads and founds), the schema record read (`DatabaseHandler::deadline`), a script's foreign
+placement (its root reads and founds), the schema record's read and save (`DatabaseHandler::deadline`), a script's foreign
 document read (`Processor::compile`), the forwards, an index view's relays (one share per shard) and a search's asks
 (distributed-search.md, "The request's deadline"). Nothing on the path keeps a
-fixed budget of its own. Each forward takes an equal share of what remains for the attempts left (the first half, the
-second the rest), so a hinted node whose connection never comes up (the transport holds a call to it until its
-deadline) leaves the next replica its turn. Past the deadline the write answers 503 with Retry-After when nothing was
+fixed budget of its own. Each forward takes an equal share of what remains for the forwards still possible: this one
+and the replicas up and reachable not yet tried, at most two (with a second, the first takes half; the last, or the
+only replica's, takes the rest). So a hinted node whose connection never comes up (the transport holds a call to it
+until its deadline) leaves the next replica its turn, and a forward with no replica after it is never cut short. Past the deadline the write answers 503 with Retry-After when nothing was
 sent, or 504 unknown outcome when a forward was sent; a search answers its `_shards` account. A client sees an answer,
 never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
 from the body, which may outlast one budget. Work no request waits on keeps its own bounds: a node's own root reads
@@ -257,7 +258,9 @@ first target it serves the stream in place.
 
 Tests: `tests/cluster/test_route.cc` (`cluster_route_*`), three hosts over loopback TLS and a fake group
 with a versioned store: fresh and stale hints, the second miss, no quorum, an unknown outcome, a node with
-no connection, and the bounds.
+no connection, and the bounds; the deadline (`deadline`, `dead_hint`, `rf1_share`: a forward to the only replica
+answers 201 needing 700, 1100 or 1500 ms of 2000; `lookup_deadline`, `record_deadline`, `paths_deadline`,
+`attributes_deadline`: a schema save's replace with no root leader is unknown by its deadline).
 
 ### Where the HTTP side routes
 

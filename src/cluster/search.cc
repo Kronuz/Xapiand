@@ -22,6 +22,7 @@
 
 #include "cluster/search.h"
 
+#include <algorithm>      // for std::max, std::min
 #include <exception>      // for std::exception_ptr, std::current_exception, std::rethrow_exception
 #include <map>            // for std::map
 #include <memory>         // for std::unique_ptr
@@ -140,6 +141,15 @@ the_requests(const std::exception_ptr& error)
 	}
 }
 
+// The attempts `slot` can still make from `attempt` of this round and in each of the `later` rounds: two a round at
+// most, one for each replica left in its order.
+std::size_t
+possible(const Slot& slot, int attempt, std::size_t later)
+{
+	const auto left = slot.order.size() - slot.at;
+	return std::min<std::size_t>(std::size_t(2 - attempt), left) + later * std::min<std::size_t>(2, left);
+}
+
 template <class Answer>
 struct Outcome {
 	std::optional<Answer> answer;
@@ -163,8 +173,9 @@ caught(task::task<Answer> ask)
 // that failed move to their next replica and are asked once more, and fail for good after that.
 // `ask(node, slots)` makes the ask, `take(node, slots, answer)` keeps an answer; a take that throws
 // ends the search, since what it kept of the answer cannot be taken back.
-// Each attempt's asks end by an equal share of what remains to `deadline`, counting the `later` attempts the rounds
-// after this one keep.
+// Each node's ask ends by an equal share of what remains to `deadline`, counting the attempts its slots can still make
+// in this round and the `later` rounds after it: a slot with no next replica makes no second attempt, so a last one
+// gets everything left.
 template <class Answer, class Ask, class Take>
 task::task<void>
 round(std::vector<Slot>& slots, Clock::time_point deadline, std::size_t later, const Ask& ask, const Take& take)
@@ -182,9 +193,12 @@ round(std::vector<Slot>& slots, Clock::time_point deadline, std::size_t later, c
 		}
 		std::vector<task::task<Outcome<Answer>>> asks;
 		asks.reserve(by_node.size());
-		const auto by = share(deadline, std::size_t(2 - attempt) + later);
 		for (const auto& [node, mine] : by_node) {
-			asks.push_back(caught<Answer>(ask(node, mine, by)));
+			std::size_t waits = 1;
+			for (const auto i : mine) {
+				waits = std::max(waits, possible(slots[i], attempt, later));
+			}
+			asks.push_back(caught<Answer>(ask(node, mine, share(deadline, waits))));
 		}
 		auto outcomes = co_await task::when_all(std::move(asks));
 		pending.clear();
@@ -348,7 +362,7 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 		account(out);
 		co_return out;
 	}
-	const auto sums = co_await gathered(slots, nodes, indexes, *request.query, deadline, 2);
+	const auto sums = co_await gathered(slots, nodes, indexes, *request.query, deadline, 1);
 
 	// The search: the same replicas, the merged statistics, the parts merged as one search's batches.
 	engine::Merge merge(slots.size(), request);

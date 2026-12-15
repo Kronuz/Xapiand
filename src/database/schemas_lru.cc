@@ -388,7 +388,7 @@ SchemasLRU::recorded(std::string_view index, const SchemaRecords::Record& record
 
 
 task::task<std::pair<bool, std::shared_ptr<const MsgPack>>>
-SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, const SchemaRecords::Record& record, std::string_view index, const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch)
+SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, const SchemaRecords::Record& record, std::string_view index, const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch, std::chrono::steady_clock::time_point deadline)
 {
 	using State = SchemaRecords::Record::State;
 	using Outcome = SchemaRecords::Replaced::Outcome;
@@ -436,7 +436,7 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 	if (records == nullptr) {
 		throw unavailable();
 	}
-	auto replaced = co_await records->replace(std::string(index), record.group, record.version, next->serialize());
+	auto replaced = co_await records->replace(std::string(index), record.group, record.version, next->serialize(), deadline);
 	if (replaced.outcome == Outcome::unknown || replaced.current.state != State::present) {
 		throw unavailable();
 	}
@@ -508,7 +508,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 			}));
 			wanted->lock();
 		}
-		std::tie(failure, schema_ptr) = co_await record_schema(prefix, writable, record, own_path, wanted, base, epoch);
+		std::tie(failure, schema_ptr) = co_await record_schema(prefix, writable, record, own_path, wanted, base, epoch, deadline);
 	} else {
 		// check if the schema hasn't been flagged as outdated
 		bool local_outdated = false;

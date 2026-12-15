@@ -525,17 +525,17 @@ ShardMap::stamped(std::string index, rpc::Clock::time_point deadline) const
 
 
 task::task<membership::AttributesAnswer>
-ShardMap::replace_attributes(std::string index, sp::namespace_stamp read, std::string attributes) const
+ShardMap::replace_attributes(std::string index, sp::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline) const
 {
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::AttributesAnswer)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), read, attributes = std::move(attributes), done = std::move(done)]() mutable {
+		asio::post(home_, [self, index = std::move(index), read, attributes = std::move(attributes), deadline, done = std::move(done)]() mutable {
 			rpc::PlacementRequest request{rpc::PlacementRequest::Op::attributes, index, 0, 0};
 			request.version = read.version;
 			request.group = read.group;
 			request.attributes = std::move(attributes);
 			const auto generation = self->generation_;
-			self->lookup(std::move(request), [self, index, generation, done = std::move(done)](Answer a) mutable {
+			self->lookup_until(std::move(request), deadline, std::chrono::milliseconds(100), [self, index, generation, done = std::move(done)](Answer a) mutable {
 				using Outcome = membership::AttributesAnswer::Outcome;
 				membership::AttributesAnswer out;
 				const auto current = read_of(a);

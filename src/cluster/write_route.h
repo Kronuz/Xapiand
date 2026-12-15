@@ -156,7 +156,8 @@ struct Routed {
 };
 
 // Routes `request` (its group and incarnation set) to the shard's leader by `deadline`: each forward takes an equal
-// share of what remains for the attempts left, so a target that never connects leaves the next its turn.
+// share of what remains for the forwards still possible, so a target that never connects leaves the next its turn
+// and the last gets everything left.
 task::task<Routed> route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, WritePeers& peers,
 	const ShardReplicas& shard, rpc::Relayed request, std::string body, rpc::Clock::time_point deadline);
 

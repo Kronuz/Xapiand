@@ -63,8 +63,11 @@ so the rest answers as one node holding the other shards.
 A search answers by its request's one deadline (shard-groups.md, "One request deadline"; `cluster::request_budget`,
 8 s from the request's arrival, `DatabaseHandler::deadline`), never an ask's own wait. The shards' reads take an equal
 share of what remains, counting the rounds' attempts after them (the reads, then two rounds of two attempts: a fifth;
-the statistics round alone: a third), and each attempt's asks end by an equal share of what remains for the attempts
-left (`cluster::share`), which the RPC binding makes the call's. So a first replica that is routed but never answers
+the statistics round alone: a third), and each node's ask ends by an equal share of what remains for the attempts its
+slots can still make (`cluster::share`), which the RPC binding makes the call's. A slot makes at most two attempts a
+round and one per replica left in its order, so with one replica (the default, `num_replicas` 0) a search part's ask
+gets everything left and a statistics part's half: no time is held for an attempt that cannot happen. So a first
+replica that is routed but never answers
 (the transport holds a call to a peer whose connection never comes up until its deadline) costs one share, and the
 shard's next replica answers in the next attempt. A shard no replica answered by the deadline is named in `failed`
 as any failed shard is (its reason the expired call), and the search answers the rest with `_shards` counting it, as
@@ -172,7 +175,8 @@ match_all, in 7 shapes: windows, counts, sorted, collapsed, descending; placemen
 `expansions` (`first` and `most_frequent` limits a shard alone would apply differently, and
 `error` past the index's count but within each shard's), `failover` (each of 5 nodes lost in
 either round after doing its work; a shard with both replicas lost, named; a down node asked
-last).
+last), `deadline` (a silent first replica costs one share) and `rf1_share` (one replica per shard: a part
+needing 700, 1100 or 1500 ms of a 2000 ms budget answers whole).
 
 ## The RPC binding
 

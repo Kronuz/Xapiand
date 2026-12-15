@@ -70,7 +70,9 @@ public:
 	virtual ~SchemaRecords() = default;
 	// `writable`: the caller may save a changed schema while it keeps the answer. The root is asked until `deadline`.
 	virtual task::task<Record> read(std::string index, bool writable, std::chrono::steady_clock::time_point deadline) = 0;
-	virtual task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) = 0;
+	// The root is asked until `deadline`, as read() is.
+	virtual task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes,
+		std::chrono::steady_clock::time_point deadline) = 0;
 };
 
 
@@ -113,10 +115,11 @@ class SchemasLRU {
 
 	// The schema the root's record holds (cached by its stamp), saved there when this call changes it: the local
 	// schema of a cluster's index. `base` is the schema a set() changed; a base other than the record's fails, as a
-	// refused replace does, with the record's schema.
+	// refused replace does, with the record's schema. The save asks the root until `deadline`.
 	task::task<std::pair<bool, std::shared_ptr<const MsgPack>>> record_schema(
 		const char* prefix, bool writable, const SchemaRecords::Record& record, std::string_view index,
-		const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch);
+		const std::shared_ptr<const MsgPack>& wanted, const std::shared_ptr<const MsgPack>* base, std::uint64_t epoch,
+		std::chrono::steady_clock::time_point deadline);
 	std::shared_ptr<const MsgPack> recorded(std::string_view index, const SchemaRecords::Record& record, std::uint64_t epoch);
 
 	task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>

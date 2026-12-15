@@ -22,7 +22,7 @@
 
 #include "cluster/write_route.h"
 
-#include <algorithm>  // for std::find
+#include <algorithm>  // for std::find, std::min
 #include <memory>     // for std::make_shared, std::shared_ptr
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
@@ -244,6 +244,21 @@ untried(const ShardMapView& map, const LeaderHints& hints, const ShardReplicas& 
 }
 
 
+// The forwards a write can still make, `target`'s included: the replicas untried() can name after it, at most the
+// attempts left. A last one gets everything left of the deadline.
+std::size_t
+possible(const ShardMapView& map, const LeaderHints& hints, const ShardReplicas& shard, const std::vector<NodeId>& tried, NodeId target)
+{
+	std::size_t n = 1;
+	for (const auto node : shard.replicas) {
+		if (node != target && pickable(map, hints, node) && std::find(tried.begin(), tried.end(), node) == tried.end()) {
+			++n;
+		}
+	}
+	return std::min<std::size_t>(n, max_attempts - tried.size());
+}
+
+
 Routed
 unavailable(Routed routed)
 {
@@ -280,7 +295,7 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 			served = co_await local.serve(request, body);
 		} else {
 			request.hops = std::uint8_t(++routed.forwards);
-			served = co_await peers.forward(target, request, body, share(deadline, max_attempts - tried.size()));
+			served = co_await peers.forward(target, request, body, share(deadline, possible(map, hints, shard, tried, target)));
 		}
 		tried.push_back(target);
 		if (!served.failure || !never_ran(*served.failure)) {

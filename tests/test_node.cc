@@ -749,7 +749,8 @@ public:
 		const auto it = held_.find(index);
 		co_return it == held_.end() ? Record{} : it->second;
 	}
-	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) override {
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes,
+		std::chrono::steady_clock::time_point) override {
 		std::function<void()> first;
 		{
 			std::lock_guard<std::mutex> lk(mtx_);

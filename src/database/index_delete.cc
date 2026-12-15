@@ -24,7 +24,7 @@
 
 #include <algorithm>                       // for std::find, std::sort, std::unique
 #include <charconv>                        // for std::from_chars
-#include <chrono>                          // for std::chrono::seconds
+#include <chrono>                          // for std::chrono::seconds, std::chrono::steady_clock
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
@@ -35,6 +35,7 @@
 #include <string>                          // for std::string
 #include <utility>                         // for std::exchange, std::move
 
+#include "cluster/deadline.h"              // for cluster::lookup_budget
 #include "cluster/server.h"                // for cluster::Server
 #include "cluster/tombstone.h"             // for cluster::tombstone, cluster::tombstone_holders
 #include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
@@ -623,7 +624,8 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path)
 		}
 		co_await at("acking");
 		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
-		auto acked = co_await server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)));
+		auto acked = co_await server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)),
+			std::chrono::steady_clock::now() + cluster::lookup_budget);
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 			unanswered(path, "the leave's ack");
 		}
@@ -700,7 +702,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, task::cancel_toke
 				co_return false;
 			}
 			const auto holders = holders_of(*read.record);
-			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders));
+			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders),
+				std::chrono::steady_clock::now() + cluster::lookup_budget);
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
 			}

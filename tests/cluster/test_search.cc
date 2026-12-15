@@ -196,6 +196,7 @@ class Cluster final : public cluster::Nodes {
 public:
 	std::map<NodeId, Node> nodes;
 	std::set<NodeId> lost_stats, lost_search, silent;
+	std::map<NodeId, std::chrono::milliseconds> slow;   // a node's search part takes this long, cut at its deadline
 	std::size_t stats_asks = 0, search_asks = 0;
 
 	void hold(NodeId node, cluster::Clock::time_point deadline) const {
@@ -217,6 +218,13 @@ public:
 	task::task<cluster::PartAnswer> search(NodeId node, const cluster::SearchPart& part) override {
 		++search_asks;
 		hold(node, part.deadline);
+		if (const auto it = slow.find(node); it != slow.end()) {
+			const auto ready = cluster::Clock::now() + it->second;
+			std::this_thread::sleep_until(std::min(ready, part.deadline));
+			if (ready > part.deadline) {
+				throw engine::Error(engine::errc::network, "the call to node " + std::to_string(node) + " passed its deadline");
+			}
+		}
 		auto answer = co_await cluster::serve_search(nodes.at(node), part);
 		// Each hit's document names where it was read: the coordinator must hand it on with its hit.
 		const auto k = part.shards.size();
@@ -742,12 +750,33 @@ static void test_deadline() {
 	world->cluster.silent.clear();
 }
 
+// S1: a part on a shard's only replica (the default, num_replicas 0) makes no second attempt, so its ask gets everything
+// left of the search round, never half: node 2's part needing 700, 1100 or 1500 ms of a 2000 ms budget answers whole.
+static void test_rf1_share() {
+	auto world = lay_out(placements()[0], "rf1share");   // 3 nodes, rf 1: every shard has one replica
+	const auto prepared = engine::prepare(Query::combine(Op::OR, t("w0"), Query::wildcard("f", "ap")));
+	const Shape shape{"top 20", 0, 20};
+	const auto want = one_node(*world, make_request(*prepared, shape, nullptr, nullptr));
+	for (const auto need : {700ms, 1100ms, 1500ms}) {
+		world->cluster.slow = {{NodeId(2), need}};
+		const auto t0 = cluster::Clock::now();
+		const auto got = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t0 + 2s));
+		const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(cluster::Clock::now() - t0).count();
+		std::printf("  node 2 needs %lld ms of a 2000 ms budget: %zu shards failed after %lld ms\n", static_cast<long long>(need.count()), got.failed.size(), static_cast<long long>(took));
+		CHECK_TRUE(got.failed.empty());
+		if (got.failed.empty()) {
+			check_same(want, got.result, "node 2 slow");
+		}
+	}
+	world->cluster.slow.clear();
+}
+
 int main(int argc, char** argv) {
 	struct Case {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}, {"deadline", test_deadline}};
+	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}, {"deadline", test_deadline}, {"rf1_share", test_rf1_share}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0) {
 			continue;

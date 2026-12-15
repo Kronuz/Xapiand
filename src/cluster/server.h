@@ -183,9 +183,10 @@ class Server {
 	// metadata). The root is asked until `deadline`.
 	task::task<membership::RootRead> record(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
-	// routed to the root's leader; unknown when no open node runs (a closed cluster of one keeps no schema there).
+	// routed to the root's leader, asked until `deadline`; unknown when no open node runs (a closed cluster of one keeps
+	// no schema there).
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index,
-		strata::placement::namespace_stamp read, std::string attributes);
+		strata::placement::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s record read at the root's leader, never a cache.
 	task::task<membership::RootRead> read(std::string index);
 	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,

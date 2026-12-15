@@ -116,10 +116,10 @@ public:
 	// unknown, as read(). The cache answers present when it holds the record with a known version (root index 0); a
 	// record kept from a create (version unknown) is read again.
 	task::task<membership::RootRead> stamped(std::string index, rpc::Clock::time_point deadline) const;
-	// Replaces `index`'s attributes at `read` (strata::placement::replace_attributes): the answer names the record as
-	// read after it, which is kept here; unknown forgets the index.
+	// Replaces `index`'s attributes at `read` (strata::placement::replace_attributes), the root asked until `deadline`:
+	// the answer names the record as read after it, which is kept here; unknown forgets the index.
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index, strata::placement::namespace_stamp read,
-																std::string attributes) const;
+																std::string attributes, rpc::Clock::time_point deadline) const;
 	// The record read at the root leader, never the cache: present or absent at a root index, or
 	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan). The cache takes
 	// what it answers.

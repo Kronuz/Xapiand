@@ -79,6 +79,7 @@ struct World {
 	std::map<NodeId, int> served;             // serve() calls by node
 	std::map<NodeId, int> streamed;           // serve_stream() calls by node
 	std::shared_ptr<task::event> stall;       // set: the leader's serve waits on it
+	std::chrono::milliseconds slow{0};        // the leader's serve takes this long first
 };
 
 rpc::Failure status(rpc::Status s, std::string text = {}, NodeId leader = 0) {
@@ -95,12 +96,17 @@ class FakeGroup final : public cluster::LocalWrites {
 	FakeGroup(World& world, NodeId self) : world_(world), self_(self) {}
 	task::task<Served> serve(rpc::Relayed request, std::string body) override {
 		std::shared_ptr<task::event> stall;
+		std::chrono::milliseconds slow{0};
 		{
 			std::lock_guard hold(world_.mutex);
 			stall = world_.leader == self_ ? world_.stall : nullptr;
+			slow = world_.leader == self_ ? world_.slow : slow;
 		}
 		if (stall) {
 			co_await *stall;
+		}
+		if (slow > 0ms) {
+			std::this_thread::sleep_for(slow);
 		}
 		std::lock_guard hold(world_.mutex);
 		++world_.served[self_];
@@ -572,6 +578,57 @@ void test_dead_hint() {
 	std::printf("dead_hint: %d after %lld ms\n", r.status, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
 }
 
+// S1: a forward to a shard's only replica (the default, num_replicas 0) is the last one possible, so it takes everything
+// left of the deadline, never half: a serve needing 700, 1100 or 1500 ms of a 2000 ms budget answers 201 each time.
+void test_rf1_share() {
+	Cluster c;
+	c.budget = 2s;
+	c.set(2, {});
+	c.shard.replicas = {2};
+	for (const auto need : {700ms, 1100ms, 1500ms}) {
+		{
+			std::lock_guard hold(c.world.mutex);
+			c.world.slow = need;
+		}
+		const auto t0 = rpc::Clock::now();
+		const auto r = c.write(1, 0, "/idx/doc" + std::to_string(need.count()));
+		const auto took = rpc::Clock::now() - t0;
+		std::printf("rf1_share: node 2 needs %lld ms of a 2000 ms budget: %d after %lld ms\n", static_cast<long long>(need.count()),
+					r.status, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		CHECK_EQ(r.status, 201);
+		CHECK_EQ(r.forwards, 1u);
+		CHECK(served_by(r, 2));
+	}
+	std::lock_guard hold(c.world.mutex);
+	c.world.slow = 0ms;
+}
+
+// U1: a schema save's replace (SchemasLRU::record_schema -> ShardMap::replace_attributes) with no root leader known asks
+// again only until the request's deadline, never lookup_budget.
+void test_attributes_deadline() {
+	Cluster c;
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	std::thread loop([&io] { io.run(); });
+	{
+		cluster::ShardMap map(nullptr, 1, {}, io.get_executor(), {c.clients[0].get(), [] { return NodeId(0); }});
+		const auto t0 = rpc::Clock::now();
+		const auto a = task::sync_wait(map.replace_attributes("a", strata::placement::namespace_stamp{1, 1}, "A", t0 + 1s));
+		const auto took = rpc::Clock::now() - t0;
+		CHECK(a.outcome == cluster::membership::AttributesAnswer::Outcome::unknown);
+		CHECK(took < 1500ms);
+		std::printf("attributes_deadline: unknown after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		std::promise<void> stopped;
+		asio::post(io, [&] {
+			map.stop();
+			stopped.set_value();
+		});
+		stopped.get_future().get();
+	}
+	work.reset();
+	loop.join();
+}
+
 // A request's root lookup with no root leader known asks again only until the request's deadline, not lookup_budget.
 void test_lookup_deadline() {
 	Cluster c;
@@ -663,7 +720,8 @@ int main(int argc, char** argv) {
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
 	                      {"bounds", test_bounds}, {"gone", test_gone}, {"deadline", test_deadline},
 	                      {"lookup_deadline", test_lookup_deadline}, {"dead_hint", test_dead_hint},
-	                      {"record_deadline", test_record_deadline}, {"paths_deadline", test_paths_deadline}};
+	                      {"record_deadline", test_record_deadline}, {"paths_deadline", test_paths_deadline},
+	                      {"rf1_share", test_rf1_share}, {"attributes_deadline", test_attributes_deadline}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

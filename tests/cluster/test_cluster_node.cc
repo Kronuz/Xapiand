@@ -1169,7 +1169,7 @@ void test_paths() {
 	const auto e = epoch(two);
 	const auto stamp = await(loop, c[3].node->shard_map().stamped("x", cluster::rpc::Clock::now() + cluster::lookup_budget));
 	REQUIRE(stamp.outcome == membership::RootRead::Outcome::present);
-	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A")).outcome ==
+	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome ==
 		  membership::AttributesAnswer::Outcome::applied);
 	CHECK(until([&] { return epoch(two) > e && cached() == 1u; }, 3s));  // x forgotten, y kept
 	const auto kept = asked();
