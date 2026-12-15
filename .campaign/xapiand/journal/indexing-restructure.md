@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261214-184349-f6899c 261214-184351-9f2576 261214-184353-867188 261214-184355-eece3a 261214-184357-5178fc 261214-184359-bc54ed 261214-184401-1a858e 261214-184403-287802 261214-184405-74551c 261214-184408-30faa4 261214-184410-e57b17 261214-184412-8f46fe
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -64,6 +64,13 @@ Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead rul
 - The 12 A2 jobs at Xapiand:4713d8de9 failed to build: index.cc's free `placement_shards` read DatabaseHandler's
   private `endpoints`. Fixed (Xapiand:7aeae94c7): a lambda in Schema::index (Schema is a friend). Built locally
   under quiet light: shards test 4 checks, replicas test 8, pass. Resubmitted the same 12 jobs.
+- Lead: 10 of 11 finished A2 jobs passed; mutant repeat-stored-key 261214-184357-5178fc survived. Cause: the
+  check is unreachable. MsgPack's fill keeps a repeated key once (first position, last value), and iteration reads
+  keys through at(), which fills first; edges 35 and 36 took the plan walk with the check in place (plan walk 8 =
+  3 + documents 32-36). Base and head agree on them (identity). Removed the check and its mutant
+  (Xapiand:bc6275d62); tests/test_indexing_restructure_keys.cc pins the MsgPack property.
+  Built locally: keys 14 checks, edges identity 6, plan walk 8. A fresh, unfilled map with a repeat makes both
+  walks throw the same out_of_range (each captures end() before the fill): same behavior, not this quest's.
 1. When the goldens agree (done): copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
    ones), commit, State "ready for review", then in one go: identity `--for A2` (slot xapiand-ir), mutants
    uncompleted, wrong-prefix, float-as-integer, repeat-stored-key, uuid-stored-raw, date-stored-raw,
