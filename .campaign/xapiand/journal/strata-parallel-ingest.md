@@ -1,4 +1,4 @@
-State: waiting on jobs 261215-081648-be72d0 261215-081659-4274cb 261215-081700-738694 261215-081701-d59a7a 261215-081702-388c9c (A5 r12) 261215-081710-412be4 (TSan probe) 261215-081714-77e517 (targeted probe) at strata:86a2abe8, pushed; evidence reruns refused until the lead's converge ruling (Blocked on).
+State: ready for review (round 12 at strata:e7ba2206)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -20,6 +20,28 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Next
 
+-13. Round 12 restarted (2026-12-15, the approved converge ruling: D206/D207, design checks DR1-DR2,
+   RR1-RR2, RN1-RN3, RT1). strata:86a2abe8's shape removed (seal_wait, sealing_, running_item_,
+   work::range, settle_builds' claim flag, its table, mutants seal-claims/seal-blocks).
+   - Mechanism: item 1 takes the seal's build_job handles (group_access::seal_builds); off the chore
+     checkpoint_held waits in seal_built (seal_awaiter: states read under mu_, build_done wakes it;
+     a later build's end re-waits), then queues item 2 at the back; its settle_seal claim loop finds
+     none queued. The notifier (build_signal::ended) fires at run_build's end wherever it runs and in
+     drop_builds for each queued build it fails. The wait takes no token.
+   - Docs: mechanisms/parallel-ingest.md "Item 2's lifecycle" (states waiting / woken seal not ended /
+     queued / running / done x later build first, seal build ends on a worker, on JC, fails, applies,
+     cancel, fence, damage, close, drop_builds, power cut; each cell's test); design "Waits" and D5
+     items 2-3 rewritten per D207; installs text fixed (N3: notifier only unparks/wakes).
+   - Tests: group_build_wait modes checkpoint, close, later-first (2 workers), seal-on-jc (paused
+     worker, rule 4 on JC), cancel, fence; crash past-seal on the handles. Mutants item2-claims,
+     wait-any-build, wait-cancels, notifier-in-task.
+   - Commits strata:6048ba50 (table, Waits, D5), 0928fa8b (mechanism, tests), e7ba2206 (no executor:
+     no handles; group_footprint and group_lone_voter hung at close without it).
+   - Local (quiet light, Release): group_build_wait 8 modes pass; crash_past_seal 21 cut points
+     (before 22, at 18, after 2); parallel_ingest, flush_memory, apply_atomic, group_footprint,
+     group_lone_voter (195 events, 2202 second crashes) pass; mutants item2-claims, wait-any-build,
+     wait-cancels, notifier-in-task killed.
+   - msg-1: done as ruled (D206 option b in the D207 shape above).
 -12. Round 12 (2026-12-15, D206 option b). Lifecycle table first: strata
    docs/mechanisms/parallel-ingest.md "Item 2's lifecycle" (states queued / running / seal_wait /
    committing x a build ends / a range applies / a call or notice / next checkpoint / close / the
