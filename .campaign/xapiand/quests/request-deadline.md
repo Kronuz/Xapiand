@@ -19,11 +19,11 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 U1: a write that adds a field saves the schema within the request's deadline (deadline passed
+- A1 (moved back to cluster by D205) U1: a write that adds a field saves the schema within the request's deadline (deadline passed
   through schemas_lru, ClusterSchemas::replace, Server::replace_attributes and
   ShardMap::replace_attributes into lookup_until); test: replace_attributes with no root leader by
   t0 + 1 s answers unknown within 1.5 s; a mutant restoring `lookup` fails it.
-- A2 S1: shares count only the attempts still possible (search parts and statistics:
+- A2 (moved back to cluster by D205) S1: shares count only the attempts still possible (search parts and statistics:
   `min(2 - attempt, order.size() - at)` plus `later`; write forwards: the targets `untried` can
   still name); test: a one-replica part needing 700, 1100 and 1500 ms of a 2000 ms budget answers
   whole each time (the reviewer's probe .scratch/xapiand/review-cluster-correctness/r91_rf1_share.*);
