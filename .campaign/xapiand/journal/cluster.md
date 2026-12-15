@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); mutants m1, m2 failed locally; chain at 2e04d8ae0 queued, gates last (Doing 90).
+State: ready for review: round 90 at Xapiand:6c9c47510 (one request deadline, cluster::request_budget 8 s, bounds a routed write's root reads, placement and forwards); mutants m1, m2 failed locally; chain at 2e04d8ae0 queued, gates last; CI 49522372130 (Doing 90).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
