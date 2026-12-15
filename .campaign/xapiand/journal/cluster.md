@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 92 at Xapiand:3ca58ad13 (S1, U1, ready_term's oracle; D205).
+State: ready for review: round 92 at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
