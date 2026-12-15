@@ -35,7 +35,7 @@
 #include <string>                          // for std::string
 #include <utility>                         // for std::exchange, std::move
 
-#include "cluster/deadline.h"              // for cluster::lookup_budget
+#include "cluster/deadline.h"              // for cluster::lookup_budget, cluster::unrequested
 #include "cluster/server.h"                // for cluster::Server
 #include "cluster/tombstone.h"             // for cluster::tombstone, cluster::tombstone_holders
 #include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
@@ -406,7 +406,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 		if (intent.keys.size() > 1) {
 			ids.insert(ids.end(), intent.keys.begin(), intent.keys.end());
 		}
-		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);

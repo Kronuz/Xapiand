@@ -182,7 +182,7 @@ save_shards(const std::string& unsharded_normalized_path, size_t num_replicas_pl
 		Endpoint endpoint(".xapiand/indexes");
 		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
 		assert(!endpoints.empty());
-		DatabaseHandler db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 		MsgPack obj({
 			{ RESERVED_IGNORE, SCHEMA_FIELD_NAME },
 			{ ID_FIELD_NAME, {
@@ -229,7 +229,7 @@ save_settings(const std::string& unsharded_normalized_path, IndexSettings& index
 				Endpoint endpoint(".xapiand/indexes");
 				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
 				assert(!endpoints.empty());
-				DatabaseHandler db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
+				DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 				MsgPack obj({
 					{ RESERVED_IGNORE, SCHEMA_FIELD_NAME },
 					{ ID_FIELD_NAME, {
@@ -321,7 +321,7 @@ load_settings(const std::string& unsharded_normalized_path)
 				continue;
 			}
 
-			DatabaseHandler db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE);
+			DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 			auto document = co_await db_handler.get_document(unsharded_normalized_path);
 			auto obj = co_await document.get_obj();
 

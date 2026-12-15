@@ -538,8 +538,7 @@ read_foreign_script(std::string foreign_path, std::string id, std::chrono::stead
 	if (endpoints.empty()) {
 		THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 	}
-	DatabaseHandler _db_handler(endpoints, DB_OPEN);
-	_db_handler.deadline = deadline;
+	DatabaseHandler _db_handler(endpoints, deadline, DB_OPEN);
 	auto doc = co_await _db_handler.get_document(id);
 	co_return co_await doc.get_obj();
 }

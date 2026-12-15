@@ -41,6 +41,7 @@
 #include <utility>                           // for std::pair
 #include <vector>                            // for std::vector
 
+#include "cluster/deadline.h"               // for cluster::WaitBound
 #include "cluster/search.h"                 // for cluster::FanoutResult
 #include "database/command.h"                // for Command, CommandBytes, COMMAND_ENTRY_BYTES
 #include "database/flags.h"                  // for DB_*
@@ -161,17 +162,18 @@ class DatabaseHandler {
 
 	std::shared_ptr<std::unordered_set<std::string>> context;
 
+	cluster::WaitBound bound_;
+
 public:
 	// The time slice a search of this handler runs in (a request's budget); null runs a search to its end
 	// where it is awaited. Not owned.
 	task::budget* budget = nullptr;
 
-	// The request's deadline (cluster::request_budget from its arrival), which the view that makes this handler sets:
-	// the cluster's reads and the search's fan-out take their shares of it. Unset: no request waits on this handler (a
-	// node's own, a restore's from the command line), and each of those waits keeps its own bound.
-	std::chrono::steady_clock::time_point deadline{};
-	// What this handler's cluster waits end by: `deadline`, else cluster::unrequested_budget from now.
-	std::chrono::steady_clock::time_point cluster_deadline() const;
+	// What this handler's cluster waits (the schema record's read and save, a script's foreign read, the search's
+	// fan-out) end by: its bound's deadline.
+	std::chrono::steady_clock::time_point cluster_deadline() const { return bound_.deadline(); }
+	// The bound its maker stated: a request's deadline, or cluster::unrequested.
+	const cluster::WaitBound& bound() const { return bound_; }
 
 	// In an open cluster a search reads each index's shards where they are (cluster-release D10): `hit_documents`, set
 	// before the search, has each part read its hits' documents (data, `_id` and version), which `fanned` then holds
@@ -255,8 +257,10 @@ private:
 	task::task<MsgPack> _dump_document(engine::docid did, const Data& data);
 
 public:
-	DatabaseHandler();
-	DatabaseHandler(const Endpoints& endpoints_, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
+	// `bound`: what its cluster waits end by, which every maker states (docs/mechanisms/shard-groups.md, "One request
+	// deadline"). Without endpoints, reset() gives them.
+	explicit DatabaseHandler(cluster::WaitBound bound);
+	DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
 
 	task::task<std::shared_ptr<Schema>> get_schema(const MsgPack* obj = nullptr);
 
@@ -549,7 +553,7 @@ public:
 	static inline DocIndexerStats stats;   // every RESTORE's, summed; tests reset it
 	// `chores` runs the prepares (the RESTORE's group); `budget` is the request's time slice (null: the work runs
 	// without yielding).
-	DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget = nullptr);
+	DocIndexer(const Endpoints& endpoints, cluster::WaitBound bound, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget = nullptr);
 
 	~DocIndexer();
 

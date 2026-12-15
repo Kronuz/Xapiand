@@ -210,7 +210,7 @@ node never forwards (`serve_forward_write`), so a write takes at most two forwar
 another. Every wait on the request's path takes a share of what remains (`cluster::share`: an equal share for the
 waits left in sequence): a pattern's prefix reads (a third, `IndexRecords::index_paths`), pass_gates' record reads
 (half), the shard map's reads (`shards`, a search's or count's names through `wide_search::resolve` too), the
-placement (its root reads and founds), the schema record's read and save (`DatabaseHandler::deadline`), a script's foreign
+placement (its root reads and founds), the schema record's read and save (the handler's bound, below), a script's foreign
 document read (`Processor::compile`), the forwards, an index view's relays (one share per shard) and a search's asks
 (distributed-search.md, "The request's deadline"). Nothing on the path keeps a
 fixed budget of its own. Each forward takes an equal share of what remains for the forwards still possible: this one
@@ -220,8 +220,12 @@ until its deadline) leaves the next replica its turn, and a forward with no repl
 sent, or 504 unknown outcome when a forward was sent; a search answers its `_shards` account. A client sees an answer,
 never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
 from the body, which may outlast one budget. Work no request waits on keeps its own bounds: a node's own root reads
-(`cluster::lookup_budget`, 6 s), elections, reconcile and ticks, and a handler no request made
-(`cluster::unrequested_budget`, 30 s). The in-place serve at a leader (no forward) has no request deadline: a
+(`cluster::lookup_budget`, 6 s), elections, reconcile and ticks. A `DatabaseHandler` takes its bound as a constructor
+argument with no default (`cluster::WaitBound`), so every maker states its source of time: a view passes
+`deadline_of(request)`; a handler made from another passes that one's (a search's other indexes, a restore's placement
+and commit, the schema helpers' foreign and metadata handlers); work no request waits on (the schema move,
+`index_delete`'s reserved records, the node-local `.xapiand/indexes`, the command line) and a restore's stream, which
+outlasts any one budget, pass `cluster::unrequested`: `cluster::unrequested_budget` (30 s) from each wait's start. The in-place serve at a leader (no forward) has no request deadline: a
 cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
 
 | Answer from the node asked | Hint | Then |
@@ -260,7 +264,9 @@ Tests: `tests/cluster/test_route.cc` (`cluster_route_*`), three hosts over loopb
 with a versioned store: fresh and stale hints, the second miss, no quorum, an unknown outcome, a node with
 no connection, and the bounds; the deadline (`deadline`, `dead_hint`, `rf1_share`: a forward to the only replica
 answers 201 needing 700, 1100 or 1500 ms of 2000; `lookup_deadline`, `record_deadline`, `paths_deadline`,
-`attributes_deadline`: a schema save's replace with no root leader is unknown by its deadline).
+`attributes_deadline`: a schema save's replace with no root leader is unknown by its deadline);
+`cluster_process_schema_deadline`: an index PUT with `_schema` at an rf-1 shard's holder, the root's other voters
+stopped, answers within the 8 s budget (its handler takes the view's deadline).
 
 ### Where the HTTP side routes
 

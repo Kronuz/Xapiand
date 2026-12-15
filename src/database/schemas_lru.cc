@@ -104,7 +104,7 @@ foreign_gate(const Endpoint& endpoint, int flags, const std::string* held)
 
 
 static inline task::task<std::pair<engine::rev, MsgPack>>
-load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::string* held)
+load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline, const std::string* held)
 {
 	L_CALL("load_shared({}, {}, {}, {})", repr(id), repr(endpoint.to_string()), read_flags, context ? std::to_string(context->size()) : "nullptr");
 
@@ -124,12 +124,12 @@ load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::
 	}
 	try {
 		const auto gate = co_await foreign_gate(endpoint, read_flags, held);
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, false, nullptr, false, nullptr, deadline);
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
 		// A load never creates: a missing index answers not_found, and the save that follows places it.
-		DatabaseHandler _db_handler(endpoints, (read_flags & ~engine::DB_ACTION_MASK) | DB_OPEN, context);
+		DatabaseHandler _db_handler(endpoints, deadline, (read_flags & ~engine::DB_ACTION_MASK) | DB_OPEN, context);
 		_db_handler.budget = budget;
 		engine::rev version;
 		auto document = co_await _db_handler.get_document(id);
@@ -160,7 +160,7 @@ load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::
 
 
 static inline task::task<std::pair<engine::rev, MsgPack>>
-save_shared(std::string_view id, const MsgPack& schema, engine::rev version, const Endpoint& endpoint, std::shared_ptr<std::unordered_set<std::string>> context, const std::string* held)
+save_shared(std::string_view id, const MsgPack& schema, engine::rev version, const Endpoint& endpoint, std::shared_ptr<std::unordered_set<std::string>> context, std::chrono::steady_clock::time_point deadline, const std::string* held)
 {
 	L_CALL("save_shared({}, {}, {}. {}, {})", repr(id), schema.to_string(), version, repr(endpoint.to_string()), context ? std::to_string(context->size()) : "nullptr");
 
@@ -182,11 +182,11 @@ save_shared(std::string_view id, const MsgPack& schema, engine::rev version, con
 	}
 	try {
 		const auto gate = co_await foreign_gate(endpoint, DB_CREATE_OR_OPEN | DB_WRITABLE, held);
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &non_strict, true);   // a save creates: it places its index
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &non_strict, true, nullptr, deadline);   // a save creates: it places its index
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
-		DatabaseHandler _db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
+		DatabaseHandler _db_handler(endpoints, deadline, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
 		// FIXME: Process the subfields instead of ignoring.
 		// Built before the co_await: GCC 13 hits an internal compiler error on an initializer-list temporary inside it.
 		MsgPack patch({
@@ -215,10 +215,10 @@ default_foreign(std::string_view path)
 
 // The schema document of an index as stored in its metadata; empty when the index or the metadata is missing.
 static task::task<std::string>
-read_metadata(Endpoints endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget)
+read_metadata(Endpoints endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline)
 {
 	try {
-		DatabaseHandler db_handler(endpoints, read_flags, std::move(context));
+		DatabaseHandler db_handler(endpoints, deadline, read_flags, std::move(context));
 		db_handler.budget = budget;   // the caller's token ends the read's turn wait
 		co_return co_await db_handler.get_metadata(std::string_view(RESERVED_SCHEMA));
 	} catch (const engine::Error& error) {
@@ -268,10 +268,10 @@ schema_of_metadata([[maybe_unused]] const char* prefix, const std::string& schem
 
 // Reads the metadata of a first use and puts its schema in the cache, as the call that needs it would, before the flight ends.
 task::task<SchemasLRU::MetadataRead>
-SchemasLRU::load_metadata(const std::string& local_schema_path, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch)
+SchemasLRU::load_metadata(const std::string& local_schema_path, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline, const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch)
 {
 	MetadataRead read;
-	read.ser = co_await read_metadata(endpoints, read_flags, std::move(context), budget);
+	read.ser = co_await read_metadata(endpoints, read_flags, std::move(context), budget, deadline);
 	auto schema_ptr = schema_of_metadata("", read.ser, foreign_uri, endpoints_path, local_schema_path, new_schema);
 	std::shared_ptr<const MsgPack> unseen;
 	std::lock_guard<std::mutex> lk(schemas_mtx);
@@ -298,9 +298,9 @@ SchemasLRU::cached_metadata(const std::string& local_schema_path)
 
 // Reads a foreign schema and puts it in the cache before the flight ends.
 task::task<std::pair<engine::rev, MsgPack>>
-SchemasLRU::load_foreign(const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch, const std::string* held)
+SchemasLRU::load_foreign(const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline, std::uint64_t epoch, const std::string* held)
 {
-	auto shared = co_await load_shared(foreign_id, foreign_endpoint, read_flags, std::move(context), budget, held);
+	auto shared = co_await load_shared(foreign_id, foreign_endpoint, read_flags, std::move(context), budget, deadline, held);
 	if (before_foreign_insert) {
 		co_await before_foreign_insert();
 	}
@@ -544,7 +544,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 				}
 				auto read = co_await metadata_loads.run(
 					strings::format("{}:{}", local_schema_path, read_flags),
-					[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, foreign_uri, endpoints_path, new_schema, epoch); },
+					[&] { return load_metadata(local_schema_path, endpoints, read_flags, context, budget, deadline, foreign_uri, endpoints_path, new_schema, epoch); },
 					[&] { return cached_metadata(local_schema_path); },
 					budget ? budget->token() : task::cancel_token{});   // a joiner leaves when its request does
 				if (after_metadata_flight) {
@@ -557,12 +557,12 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 						local_schema_ptr = schemas[local_schema_path];
 					}
 					if (!local_schema_ptr) {
-						read.ser = co_await read_metadata(endpoints, read_flags, context, budget);   // evicted since
+						read.ser = co_await read_metadata(endpoints, read_flags, context, budget, deadline);   // evicted since
 					}
 				}
 				schema_ser = std::move(read.ser);
 			} else {
-				schema_ser = co_await read_metadata(endpoints, read_flags, context, budget);
+				schema_ser = co_await read_metadata(endpoints, read_flags, context, budget, deadline);
 			}
 		}
 
@@ -634,7 +634,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 		// If we still need to save the metadata, we save it:
 		if (writable && schema_ptr->get_flags() == 0) {
 			try {
-				DatabaseHandler _db_handler(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
+				DatabaseHandler _db_handler(endpoints, deadline, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
 				// Try writing (only if there's no metadata there alrady)
 				if (!local_schema_ptr || (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr))) {
 					std::string schema_ser;
@@ -796,11 +796,11 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 						}
 						shared = co_await foreign_loads.run(
 							strings::format("{}:{}", foreign_uri, read_flags),
-							[&] { return load_foreign(foreign_uri, foreign_id, foreign_endpoint, read_flags, context, budget, epoch, held); },
+							[&] { return load_foreign(foreign_uri, foreign_id, foreign_endpoint, read_flags, context, budget, deadline, epoch, held); },
 							[&] { return cached_foreign(foreign_uri); },
 							budget ? budget->token() : task::cancel_token{});
 					} else {
-						shared = co_await load_shared(foreign_id, foreign_endpoint, read_flags, context, budget, held);
+						shared = co_await load_shared(foreign_id, foreign_endpoint, read_flags, context, budget, deadline, held);
 					}
 					schema_ptr = std::make_shared<const MsgPack>(shared.second);
 					schema_ptr->lock();
@@ -898,7 +898,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 				};
 				bool version_conflict = false;
 				try {
-					auto shared = co_await save_shared(foreign_id, *schema_ptr, schema_version, Endpoint(foreign_path), context, held);
+					auto shared = co_await save_shared(foreign_id, *schema_ptr, schema_version, Endpoint(foreign_path), context, deadline, held);
 					schema_ptr = std::make_shared<const MsgPack>(shared.second);
 					assert(schema_ptr);
 					schema_ptr->lock();
@@ -940,7 +940,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 					// Foreign Schema needs to be read
 					L_SCHEMA("{}" + RED + "Foreign Schema [{}] couldn't be saved to {} id={} (version {}): " + DIM_GREY + "{}", prefix, repr(foreign_uri), repr(foreign_path), repr(foreign_id), schema_ptr->get_flags(), repr(schema_ptr->to_string()));
 					try {
-						auto shared = co_await load_shared(foreign_id, Endpoint(foreign_path), DB_CREATE_OR_OPEN | DB_WRITABLE, context, budget, held);
+						auto shared = co_await load_shared(foreign_id, Endpoint(foreign_path), DB_CREATE_OR_OPEN | DB_WRITABLE, context, budget, deadline, held);
 						schema_ptr = std::make_shared<const MsgPack>(shared.second);
 						schema_ptr->lock();
 						schema_version = shared.first;

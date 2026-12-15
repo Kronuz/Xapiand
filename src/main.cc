@@ -863,7 +863,7 @@ void dump_documents() {
 		try {
 			setup();
 			manager = XapiandManager::make();
-			DatabaseHandler db_handler;
+			DatabaseHandler db_handler(cluster::unrequested);   // the command line's dump
 			auto endpoint = cli_endpoint(opts.dump_documents);
 			auto endpoints = resolve_index_endpoints(endpoint);
 			L_INFO("Dumping database: {}", repr(endpoints.to_string()));

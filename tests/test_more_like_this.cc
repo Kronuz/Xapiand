@@ -192,7 +192,7 @@ describe(const std::vector<mlt::Term>& terms)
 // statistics count every document.
 static void test_terms_equal_indexing(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_a1"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_a1"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	const auto docs = documents();
 	std::vector<std::vector<mlt::Term>> written;
 	for (const auto& [id, body] : docs) {
@@ -229,7 +229,7 @@ static void test_terms_equal_indexing(RunningNode& node) {
 // The statistics read the index: a term in two documents has df 2 and its frequencies summed, across shards.
 static void test_statistics_across_documents(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_stats"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_stats"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	const auto text = [](const char* value) {
 		return MsgPack({{"t", MsgPack({{"_type", "text"}, {"_value", value}})}});
 	};
@@ -260,7 +260,7 @@ static void test_statistics_across_documents(RunningNode& node) {
 // A2: INFO's term list: per field and term, the frequency, the positions and the statistics.
 static void test_info_terms(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_info"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_info"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	engine::sync_wait(handler.index(MsgPack("i1"), UNKNOWN_REVISION, false, MsgPack({{"t", typed("text", "red fish blue fish")}}), true, json_type));
 	engine::sync_wait(handler.index(MsgPack("i2"), UNKNOWN_REVISION, false, MsgPack({{"t", typed("text", "one fish")}}), true, json_type));
 	const auto info = engine::sync_wait(handler.get_document_info("i1", false, false));
@@ -290,7 +290,7 @@ static void test_info_terms(RunningNode& node) {
 // A5's per-document cap: a document whose analysis passes it is refused as a client error.
 static void test_document_cap(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_cap"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_cap"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	engine::sync_wait(handler.index(MsgPack("c1"), UNKNOWN_REVISION, false, MsgPack({{"t", typed("text", "one two three four five")}}), true, json_type));
 	const auto all = engine::sync_wait(mlt::document_terms(handler, "c1"));
 	REQUIRE(all.terms.size() >= 5u);
@@ -350,7 +350,7 @@ mlt_query(MsgPack params)
 // one unless `_include`; texts, `_unlike`, `_max_query_terms` and the refusals.
 static void test_more_like_this_dsl(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_dsl"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_dsl"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	index_corpus(handler);
 	const auto loose = [](MsgPack params) {
 		params["_fields"] = "t";
@@ -391,7 +391,7 @@ static void test_more_like_this_dsl(RunningNode& node) {
 // A4: ?nearest searches with the best terms of the query's top hits; ?fuzzy adds them to the query.
 static void test_nearest_and_fuzzy(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_nearest"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_nearest"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	index_corpus(handler);
 	CHECK_TRUE((ids_of(handler, nullptr, {"t:xylophone"}) == std::vector<std::string>{"d5"}));
 	mlt::Similar nearest;
@@ -469,7 +469,7 @@ distinct_terms(DatabaseHandler& handler, const std::vector<std::string>& ids)
 // is passed, before the next document is read, in `_more_like_this` and in ?nearest and ?fuzzy.
 static void test_liked_terms_cap(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_liked_cap"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_liked_cap"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	index_corpus(handler);
 	const auto like = [&](std::vector<std::string> ids, std::size_t cap) {
 		auto liked = MsgPack::ARRAY();
@@ -508,7 +508,7 @@ static void test_liked_terms_cap(RunningNode& node) {
 // L3: a field no document has is refused by ?nearest and ?fuzzy as `_fields` refuses it.
 static void test_similar_unknown_field(RunningNode& node) {
 	REQUIRE(node.ready());
-	DatabaseHandler handler(endpoints_of("mlt_unknown_field"), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of("mlt_unknown_field"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	index_corpus(handler);
 	mlt::Similar nearest;
 	nearest.nearest.emplace().field = {"nosuchfield"};

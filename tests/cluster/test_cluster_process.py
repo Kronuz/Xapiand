@@ -31,6 +31,8 @@ saved_removed  a member's saved `removed` naming a live member is never served o
 routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
                reads back from every node, a node joined after the create included; with the leader stopped, a write lands after 503s with Retry-After
                (D8, R-P1)
+schema_deadline  an index PUT with `_schema` at the holder of a 1-shard rf-1 index, a root follower, the other two
+               nodes stopped: it answers within the request budget, its save bounded by the request's deadline
 grown_schema   an index created and its schema changed on a cluster of one, then two nodes join: every node reads
                the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
@@ -2352,6 +2354,104 @@ def test_schema_record(binary: str, root: Path) -> None:
             p.stop()
 
 
+def test_schema_deadline(binary: str, root: Path) -> None:
+    """One request deadline (docs/mechanisms/shard-groups.md): an index PUT with `_schema` saves the schema by its
+    request's deadline. 1-shard indexes at rf 1 spread over three nodes; one whose holder follows the root is picked,
+    and the other two nodes (the root's leader among them) are stopped until the holder sees no leader. A schema PUT
+    adding a field at that holder, which serves it from its cached record and shards, answers within the request budget
+    (8 s) and the client's 10 s, not by the 30 s bound of work no request waits on."""
+    port1 = free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])
+    nodes = [one]
+    stopped: list[Process] = []
+    try:
+        check(one.ready(), "node1 founds and answers GET /")
+        token = one.create("--uses", "2")
+        for i in (2, 3):
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v"],
+                    token=token,
+                )
+            )
+        for node in nodes[1:]:
+            check(node.ready(), f"{node.name} joins")
+        check(root_grown(nodes, 3, 60.0), "the root has three voters")
+
+        def put(p: Process, index: str, body: str) -> tuple[int, str]:
+            return landed(lambda: http_put(p.http, f"/{index}/", body, timeout=10.0))
+
+        holders: dict[str, str] = {}
+        for n in range(3):
+            index = f"d{n}"
+            status, text = put(
+                one,
+                index,
+                '{"_settings":{"number_of_shards":1,"number_of_replicas":0},'
+                '"_schema":{"_type":"object","a":{"_type":"keyword"}}}',
+            )
+            check(200 <= status < 300, f"PUT /{index}/ creates the index at rf 1 ({status} {text[:160]})")
+            held: dict[str, Marker] = {}
+
+            def placed(index: str = index, held: dict[str, Marker] = held) -> bool:
+                held.update(group_holders(nodes, index))
+                return len(held) == 1
+
+            if check(until(placed, 15.0, 0.25), f"{index} is a group on one node ({sorted(held)})"):
+                holders[index] = next(iter(held))
+        leader = root_leader(nodes)
+        check(leader is not None, "the root has a leader")
+        picked = next(((i, h) for i, h in holders.items() if leader is None or h != leader.name), None)
+        if not check(
+            picked is not None, f"an index's holder follows the root ({holders}, leader {leader and leader.name})"
+        ):
+            return
+        index, name = picked
+        holder = next(p for p in nodes if p.name == name)
+        status, text = put(holder, index, '{"_schema":{"w":{"_type":"integer"}}}')
+        check(200 <= status < 300, f"a schema PUT at {name}, {index}'s holder, lands ({status} {text[:160]})")
+        time.sleep(1.5)  # past the keepalive naming the change, which made the holder forget the index
+        # A PUT with no schema places and reads the record again: the holder's cache keeps both.
+        status, text = put(holder, index, "{}")
+        check(200 <= status < 300, f"a PUT with no schema at {name} lands ({status} {text[:160]})")
+
+        stopped = [p for p in nodes if p is not holder]
+        for p in stopped:
+            p.process.send_signal(signal.SIGSTOP)
+        # Until the holder knows the root has no leader: then the save asks again until its deadline (an ask to a
+        # silent leader ends at its 2 s, never asked twice).
+        view: list[object] = [None]
+
+        def leaderless() -> bool:
+            view[0] = nodes_view(holder.http)
+            return isinstance(view[0], tuple) and not view[0][1]
+
+        check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
+        start = time.monotonic()
+        try:
+            status, _, text = http_put(
+                holder.http, f"/{index}/", '{"_schema":{"late":{"_type":"integer"}}}', timeout=40.0
+            )
+        except OSError as e:
+            status, text = 0, str(e)
+        took = time.monotonic() - start
+        print(f"schema_deadline: {status} after {took * 1000:.0f} ms: {text[:300]}", flush=True)
+        check(took > 4.0, f"the PUT reached the schema save, which waits for the root ({status} after {took:.1f} s)")
+        check(
+            took < 10.0,
+            f"a schema PUT whose save finds no root leader answers within the request budget ({status} after "
+            f"{took:.1f} s: {text[:160]})",
+        )
+    finally:
+        for p in stopped:
+            p.process.send_signal(signal.SIGCONT)
+        for p in nodes:
+            p.stop()
+
+
 def test_grown_schema(binary: str, root: Path) -> None:
     """Growing from one (docs/design/shard-group-host/schema-record.md): a cluster of one keeps an index's schema in
     its shards' metadata; its first token moves it into the root's record, so nodes that join read the changed
@@ -3141,6 +3241,7 @@ def main() -> int:
         "paused": test_paused,
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
+        "schema_deadline": test_schema_deadline,
         "grown_schema": test_grown_schema,
         "root_close_in_flight": test_root_close_in_flight,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest

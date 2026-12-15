@@ -200,7 +200,7 @@ public:
 	task::task<std::optional<std::string>> attributes(std::string index) override {
 		try {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);   // the schema move: no request waits on it
 			co_return co_await schemas_.metadata_attributes(&handler);
 		} catch (const engine::Error& error) {
 			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), error.description());
@@ -1709,7 +1709,7 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 		for (std::size_t n = 1; local.num_shards > 1 && n <= local.num_shards; ++n) {
 			ids.push_back(strings::format("{}/.__{}", index, n));
 		}
-		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), DB_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);

@@ -102,13 +102,14 @@ class SchemasLRU {
 
 	task::task<MetadataRead> load_metadata(
 		const std::string& local_schema_path, const Endpoints& endpoints, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget,
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline,
 		const std::string& foreign_uri, std::string_view endpoints_path, const std::shared_ptr<const MsgPack>& new_schema, std::uint64_t epoch);
 	std::optional<MetadataRead> cached_metadata(const std::string& local_schema_path);
 
 	task::task<std::pair<engine::rev, MsgPack>> load_foreign(
 		const std::string& foreign_uri, std::string_view foreign_id, const Endpoint& foreign_endpoint, int read_flags,
-		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::uint64_t epoch, const std::string* held);
+		std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline,
+		std::uint64_t epoch, const std::string* held);
 	std::optional<std::pair<engine::rev, MsgPack>> cached_foreign(const std::string& foreign_uri);
 
 	std::atomic<SchemaRecords*> records_{nullptr};

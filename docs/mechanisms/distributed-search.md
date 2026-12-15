@@ -61,7 +61,7 @@ so the rest answers as one node holding the other shards.
 ### The request's deadline
 
 A search answers by its request's one deadline (shard-groups.md, "One request deadline"; `cluster::request_budget`,
-8 s from the request's arrival, `DatabaseHandler::deadline`), never an ask's own wait. The shards' reads take an equal
+8 s from the request's arrival, the view's handler's bound), never an ask's own wait. The shards' reads take an equal
 share of what remains, counting the rounds' attempts after them (the reads, then two rounds of two attempts: a fifth;
 the statistics round alone: a third), and each node's ask ends by an equal share of what remains for the attempts its
 slots can still make (`cluster::share`), which the RPC binding makes the call's. A slot makes at most two attempts a

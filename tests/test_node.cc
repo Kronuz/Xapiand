@@ -567,7 +567,7 @@ static void test_concurrent_first_uses_of_a_schema_load_it_once() {
 		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&, i] {
-				DatabaseHandler handler(endpoints, DB_OPEN);
+				DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 				auto result = engine::sync_wait(manager()->schemas->get(&handler, nullptr));
 				got[i] = std::get<0>(result);
 				++done;
@@ -613,7 +613,7 @@ static void a_call_paused_before_its_claim_loads_nothing(const char* name, const
 	std::vector<std::thread> threads;
 	for (int i = 0; i < N; ++i) {
 		threads.emplace_back([&, i] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			auto result = engine::sync_wait(schemas.get(&handler, nullptr));
 			got[i] = std::get<0>(result);
 			++done;
@@ -712,11 +712,11 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 static void test_a_cached_schema_is_not_loaded_again() {
 	Watchdog watchdog("cached schema");
 	const auto endpoints = endpoints_of("schema_cached");
-	DatabaseHandler handler(endpoints, WRITE);
+	DatabaseHandler handler(endpoints, cluster::unrequested, WRITE);
 	engine::sync_wait(manager()->schemas->get(&handler, nullptr));
 	const auto loads = manager()->schemas->loads();
 	for (int i = 0; i < 5; ++i) {
-		DatabaseHandler again(endpoints, DB_OPEN);
+		DatabaseHandler again(endpoints, cluster::unrequested, DB_OPEN);
 		engine::sync_wait(manager()->schemas->get(&again, nullptr));
 	}
 	CHECK_EQ(manager()->schemas->loads(), loads);
@@ -808,12 +808,12 @@ static bool names_field(const std::string& attributes, const char* field) {
 }
 
 static void change_schema(const char* index, const MsgPack& fields) {
-	DatabaseHandler handler(Endpoints{Endpoint(index)}, DB_CREATE_OR_OPEN | DB_WRITABLE);
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 	engine::sync_wait(handler.update_schema(fields));
 }
 
 static std::shared_ptr<const MsgPack> read_schema(const char* index) {
-	DatabaseHandler handler(Endpoints{Endpoint(index)}, DB_OPEN);
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, cluster::unrequested, DB_OPEN);
 	return std::get<0>(engine::sync_wait(manager()->schemas->get(&handler, nullptr)));
 }
 
@@ -830,7 +830,7 @@ static void test_a_cluster_schema_change_replaces_the_record_not_the_shards() {
 	CHECK(names_field(read_schema("rec_save")->serialize(), "f"));
 	bool created = true;
 	try {
-		DatabaseHandler shards(Endpoints{Endpoint("rec_save")}, DB_OPEN);
+		DatabaseHandler shards(Endpoints{Endpoint("rec_save")}, cluster::unrequested, DB_OPEN);
 		created = !engine::sync_wait(shards.get_metadata(std::string_view(RESERVED_SCHEMA))).empty();
 	} catch (const engine::Error& error) {
 		created = !engine::is_missing(error.kind);
@@ -936,7 +936,7 @@ static void test_a_cluster_schema_put_keeps_the_records_other_fields() {
 	Watchdog watchdog("schema put merges");
 	RecordsFake records({{"rec_put", present(18, 1)}});
 	const auto put = [](const MsgPack& fields) {
-		DatabaseHandler handler(Endpoints{Endpoint("rec_put")}, DB_CREATE_OR_OPEN | DB_WRITABLE);
+		DatabaseHandler handler(Endpoints{Endpoint("rec_put")}, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 		engine::sync_wait(handler.write_schema(fields));
 	};
 	const auto type_of = [&](const char* field) {
@@ -1051,7 +1051,7 @@ static void test_the_control_loop_is_free_during_a_schema_load() {
 		HoldTurn hold(entry.entry(), WRITE);
 		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](const Endpoints& endpoints, std::atomic<bool>& loaded) -> task::task<void> {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			co_await manager()->schemas->get(&handler, nullptr);
 			loaded = true;
 		}(endpoints, loaded));
@@ -1581,7 +1581,7 @@ static const test_utils::ReservedPort half_close_list_port;
 	if (!node.ready()) {
 		std::_Exit(2);
 	}
-	const auto hits = engine::sync_wait(DatabaseHandler(endpoints_of("hcl_kept"), DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto hits = engine::sync_wait(DatabaseHandler(endpoints_of("hcl_kept"), cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	if (hits != 1) {
 		std::fprintf(stderr, "MISSING the write the half-closed commit committed: %zu hits\n", hits);
 		std::_Exit(10);
@@ -2128,7 +2128,7 @@ static void test_a_search_batch_skips_a_missing_index() {
 	}
 	const auto missing = endpoints_of("batch_missing");
 	endpoints.add(missing[0]);
-	DatabaseHandler handler(endpoints, DB_OPEN);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 	const auto result = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));   // its batches
 	CHECK_EQ(result.hits.size(), 1u);
 	CHECK_FALSE(std::filesystem::exists(missing[0].path));
@@ -2155,7 +2155,7 @@ static void test_a_search_batch_pins_its_indexes_together() {
 	}
 	const auto saved = opts.concurrent_search_indexes;
 	opts.concurrent_search_indexes = 8;   // batches of 8 pins
-	DatabaseHandler handler(endpoints, DB_OPEN);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 	const auto result = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body"), 0, 2 * N));
 	opts.concurrent_search_indexes = saved;
 	CHECK_EQ(result.hits.size(), static_cast<size_t>(N));
@@ -2168,7 +2168,7 @@ static void test_a_search_batch_pins_its_indexes_together() {
 static void test_a_write_to_a_missing_index_is_not_found() {
 	Watchdog watchdog("a write to a missing index is not_found");
 	const auto endpoints = endpoints_of("write_missing");
-	DatabaseHandler handler(endpoints, DB_OPEN | DB_WRITABLE);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN | DB_WRITABLE);
 	engine::errc kind = engine::errc::internal;
 	try {
 		engine::sync_wait(handler.set_metadata(std::string("foo"), std::string("bar")));
@@ -2191,7 +2191,7 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 	Shard shard = use_index(entry, WRITE_QUIET);
 	engine::sync_wait(shard.add_document(make("K1")));
 	engine::sync_wait(shard.commit());
-	const auto once = engine::sync_wait(DatabaseHandler(endpoints, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto once = engine::sync_wait(DatabaseHandler(endpoints, cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	Endpoint again = endpoints[0];
 	again.node_name += "_again";
 	endpoints.add(again);
@@ -2211,7 +2211,7 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
 		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			twice = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body"))).hits.size();
 		});
 		CHECK(eventually([&] { return pins() > before; }, 3s));
@@ -2220,7 +2220,7 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 		hold.release();
 		search.join();
 	}
-	const auto after = engine::sync_wait(DatabaseHandler(endpoints_of("batch_repeated"), DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto after = engine::sync_wait(DatabaseHandler(endpoints_of("batch_repeated"), cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	CHECK_EQ(once, 1u);
 	CHECK_EQ(twice, 2 * after);
 }
@@ -2241,7 +2241,7 @@ static void test_a_cancelled_search_stops_waiting_for_its_index() {
 	task::budget budget(std::chrono::milliseconds(10), cancel.token());
 	std::atomic<bool> ended{false}, cancelled{false};
 	std::thread search([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		handler.budget = &budget;
 		try {
 			engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
@@ -2295,7 +2295,7 @@ static void test_a_wide_batch_counts_a_repeated_index_once() {
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
 		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
 		});
 		CHECK(eventually([&] { return pins.held() > before; }, 3s));
@@ -2334,7 +2334,7 @@ static void test_a_cancelled_wide_search_gives_its_count_back() {
 		CHECK(entries[0].entry().engine().dirty());
 		CHECK(entries[1].entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			handler.budget = &budget;
 			try {
 				engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
@@ -2519,13 +2519,13 @@ static void test_metadata_attributes_hold_the_changed_schema() {
 	Watchdog watchdog("metadata attributes");
 	create_index("moved_schema", 1, R"({"_type":"object","a":{"_type":"keyword"}})");
 	change_schema("moved_schema", MsgPack({{"b", {{"_type", "integer"}}}}));
-	DatabaseHandler handler(Endpoints{Endpoint("moved_schema")}, DB_OPEN);
+	DatabaseHandler handler(Endpoints{Endpoint("moved_schema")}, cluster::unrequested, DB_OPEN);
 	const auto attributes = engine::sync_wait(manager()->schemas->metadata_attributes(&handler));
 	CHECK(names_field(attributes, "a"));
 	CHECK(names_field(attributes, "b"));
 	CHECK(MsgPack::unserialize(attributes).to_string().find(".xapiand/indexes") == std::string::npos);
 	create_index("unchanged_schema", 1);
-	DatabaseHandler initial(Endpoints{Endpoint("unchanged_schema")}, DB_OPEN);
+	DatabaseHandler initial(Endpoints{Endpoint("unchanged_schema")}, cluster::unrequested, DB_OPEN);
 	const auto unchanged = engine::sync_wait(manager()->schemas->metadata_attributes(&initial));
 	CHECK_FALSE(names_field(unchanged, "a"));   // its own schema, never another index's
 	CHECK(MsgPack::unserialize(unchanged.empty() ? MsgPack().serialize() : unchanged).to_string().find(".xapiand/indexes") == std::string::npos);
@@ -2884,10 +2884,10 @@ static void test_an_existing_id_written_again_lands_on_its_shard() {
 	create_index(index, shards);
 	CHECK_EQ(call("PUT", path + "seed?commit", R"({"n":"seed"})").status, 204);   // the ids are keywords
 	const auto endpoints = endpoints_of(index);
-	DatabaseHandler db(endpoints, WRITE);
+	DatabaseHandler db(endpoints, cluster::unrequested, WRITE);
 	const auto holds = [&](std::size_t shard, const std::string& term) {
 		try {
-			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), DB_OPEN).get_docid_term(term)) != 0;
+			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0;
 		} catch (const engine::Error& error) {
 			CHECK(engine::is_missing(error.kind));
 			return false;
@@ -2949,7 +2949,7 @@ struct OffHashId {
 	// The id's document with `n`, prepared for a write.
 	std::tuple<std::string, engine::Document, MsgPack> prepare(const std::string& n) const {
 		auto obj = MsgPack{{"_id", id}, {"n", n}};
-		return engine::sync_wait(DatabaseHandler(endpoints, WRITE).prepare_document(obj, 0));
+		return engine::sync_wait(DatabaseHandler(endpoints, cluster::unrequested, WRITE).prepare_document(obj, 0));
 	}
 
 	// Writes the id's document with `n` on `shard` by its key, committed: its shard docid.
@@ -2968,7 +2968,7 @@ struct OffHashId {
 
 	bool holds(std::size_t shard) const {
 		try {
-			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), DB_OPEN).get_docid_term(term)) != 0;
+			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0;
 		} catch (const engine::Error& error) {
 			CHECK(engine::is_missing(error.kind));
 			return false;
@@ -3068,7 +3068,7 @@ static void test_a_replace_by_term_of_an_id_erased_since_its_lookup_places_it_af
 	auto use = use_index(erasing, WRITE_QUIET);
 	auto hold = std::make_unique<HoldTurn>(entry.entry(), WRITE);
 	ParkHost host;
-	DatabaseHandler db(x.endpoints, WRITE_QUIET);
+	DatabaseHandler db(x.endpoints, cluster::unrequested, WRITE_QUIET);
 	auto prepared = x.prepare("stale");
 	auto replace = host.start(db.replace_document_term(x.term, std::move(std::get<1>(prepared)), true));
 	CHECK(eventually([&] { return host.idle(); }));
@@ -3102,7 +3102,7 @@ static void test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document
 	auto erase = host.start(use.delete_document_term(x.term, false));
 	CHECK(eventually([&] { return host.idle(); }));
 	CHECK_FALSE(erase.done());   // the erase waits on the turn
-	DatabaseHandler db(x.endpoints, WRITE);
+	DatabaseHandler db(x.endpoints, cluster::unrequested, WRITE);
 	const MsgPack id(x.id);   // a string, not the one-element array that braces make
 	rapidjson::Document rdoc;
 	json_load(rdoc, R"([{"op":"add","path":"/p","value":"patched"}])");
@@ -3157,7 +3157,7 @@ static std::size_t holder_of(const Endpoints& endpoints, const std::string& term
 	std::size_t holder = endpoints.size();
 	for (std::size_t s = 0; s < endpoints.size(); ++s) {
 		try {
-			if (engine::sync_wait(DatabaseHandler(Endpoints(endpoints[s]), DB_OPEN).get_docid_term(term)) != 0) {
+			if (engine::sync_wait(DatabaseHandler(Endpoints(endpoints[s]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0) {
 				CHECK_EQ(holder, endpoints.size());   // on one shard only
 				holder = s;
 			}
@@ -3607,7 +3607,7 @@ static void test_ids_route_by_bucket() {
 		create_index(index, shards);
 		CHECK_EQ(call("PUT", path + "seed?commit", R"({"n":"seed"})").status, 204);   // the ids are keywords
 		const auto endpoints = endpoints_of(index);
-		DatabaseHandler db(endpoints, WRITE);
+		DatabaseHandler db(endpoints, cluster::unrequested, WRITE);
 		for (const std::string id : {"a", "b", "c", "zeta", "1025"}) {
 			CHECK_EQ(call("PUT", path + id + "?commit", R"({"n":"kw"})").status, 204);
 			auto obj = MsgPack{{"_id", id}, {"n", "kw"}};
@@ -4110,13 +4110,13 @@ static void test_a_claim_between_flight_end_and_store_is_served_by_the_publicati
 	std::shared_ptr<const MsgPack> got_a;
 	std::shared_ptr<const MsgPack> got_b;
 	std::thread b([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		got_b = std::get<0>(engine::sync_wait(schemas.get(&handler, nullptr)));
 		b_done = true;
 	});
 	CHECK(eventually([&] { return b_paused.load(); }, 20s));
 	std::thread a([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		got_a = std::get<0>(engine::sync_wait(schemas.get(&handler, nullptr)));
 	});
 	CHECK(eventually([&] { return a_after.load(); }, 20s));   // a's flight has ended; a has not stored

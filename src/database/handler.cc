@@ -42,7 +42,7 @@
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
-#include "cluster/deadline.h"              // for cluster::unrequested_budget
+#include "cluster/deadline.h"              // for cluster::WaitBound, cluster::unrequested
 #include "cluster/fan_out.h"               // for cluster::fan_out
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
@@ -358,16 +358,16 @@ offer_schema(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack> old_sch
  */
 
 
-DatabaseHandler::DatabaseHandler()
-	: flags(0)
-{
-}
+DatabaseHandler::DatabaseHandler(cluster::WaitBound bound)
+	: flags(0),
+	  bound_(bound) { }
 
 
-DatabaseHandler::DatabaseHandler(const Endpoints& endpoints_, int flags_, std::shared_ptr<std::unordered_set<std::string>> context_)
+DatabaseHandler::DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_, std::shared_ptr<std::unordered_set<std::string>> context_)
 	: flags(flags_),
 	  endpoints(endpoints_),
-	  context(std::move(context_)) { }
+	  context(std::move(context_)),
+	  bound_(bound) { }
 
 
 task::task<std::shared_ptr<Schema>>
@@ -1152,7 +1152,7 @@ DatabaseHandler::restore_documents(const Endpoint& endpoint, int fd)
 				}
 				L_INFO("Restoring into: {}", repr(endpoints.to_string()));
 				// The command line's restore has no reactor to free: its prepares run where they are awaited.
-				indexer.emplace(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, false, false, query_field, engine::inline_chores());
+				indexer.emplace(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, false, false, query_field, engine::inline_chores());
 			}
 			if (indexer) {
 				co_await indexer->index(batch);
@@ -1345,7 +1345,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 			continue;
 		}
 		try {
-			DatabaseHandler other(Endpoints(endpoints[i]), flags, context);
+			DatabaseHandler other(Endpoints(endpoints[i]), bound_, flags, context);
 			other.budget = budget;
 			co_await check_stop_words_of(other, index);
 		} catch (const StopWordsMismatchError&) {
@@ -1691,12 +1691,6 @@ fan_out_server(const Endpoints& endpoints)
 	return server;
 }
 
-
-std::chrono::steady_clock::time_point
-DatabaseHandler::cluster_deadline() const
-{
-	return deadline != std::chrono::steady_clock::time_point{} ? deadline : std::chrono::steady_clock::now() + cluster::unrequested_budget;
-}
 
 
 
@@ -2855,7 +2849,7 @@ struct DocIndexer::Admitted {
 };
 
 
-DocIndexer::DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget) :
+DocIndexer::DocIndexer(const Endpoints& endpoints, cluster::WaitBound bound, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget) :
 	endpoints(endpoints),
 	flags(flags),
 	chores(chores),
@@ -2863,7 +2857,7 @@ DocIndexer::DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool co
 	comments(comments),
 	first(query_field.offset),
 	maxitems(query_field.limit),
-	db_handler(endpoints, flags)
+	db_handler(endpoints, bound, flags)
 {
 	db_handler.budget = budget;
 	db_handler.method = "RESTORE";   // a restore's lines, from a request or the command line
@@ -3012,7 +3006,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// The handler the prepare chores place new ids with (read only while they run). On a reactor the writes run in
 	// chores, one child per shard and at most `children` at once; the prepares take the pool's other workers but its
 	// reserve, which flushes never take. With no reactor (the CLI) every write takes the serial path.
-	DatabaseHandler placement(endpoints, flags);
+	DatabaseHandler placement(endpoints, db_handler.bound(), flags);
 	placement.routed_shard = db_handler.routed_shard;
 	auto* host = dynamic_cast<engine::AsioHost*>(engine::Host::current());
 	const bool parallel = host != nullptr && &chores != &engine::inline_chores() && !seams.serial.load(std::memory_order_relaxed);
@@ -3730,7 +3724,7 @@ DocIndexer::commit()
 		co_await take(none, true);
 	}
 	if (_indexed != 0) {
-		DatabaseHandler committer(endpoints, flags);
+		DatabaseHandler committer(endpoints, db_handler.bound(), flags);
 		committer.routed_shard = db_handler.routed_shard;
 		co_await committer.commit();
 	}
