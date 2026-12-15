@@ -35,6 +35,8 @@
 //   deadline  the request's one deadline: a hinted node with no connection, then the next serves; a replica set
 //             none of which connects answers 503 with Retry-After; a stalled leader 504 unknown, by the deadline
 //   lookup_deadline  a root lookup with no leader known asks again only until the request's deadline
+//   dead_hint the hinted node is routed but never accepts: its forward takes only its share, the next serves
+//   record_deadline  a read's record reads over 3 indexes with no root leader end by the request's deadline
 //   xapiand_cluster_test_route [case]
 
 #include "cluster/shard_map.h"
@@ -44,6 +46,7 @@
 
 #include <asio/executor_work_guard.hpp>
 #include <asio/io_context.hpp>
+#include <asio/ip/tcp.hpp>
 #include <asio/post.hpp>
 
 #include <algorithm>  // for std::min
@@ -152,9 +155,12 @@ class FakeGroup final : public cluster::LocalWrites {
 	NodeId self_;
 };
 
-// Three nodes serving forward_write; node 4 is pinned and has no address.
+// Three nodes serving forward_write; node 4 is pinned and has no address, or, `silent`, an address whose listener
+// never accepts: a call to it is routed and held pending until its deadline.
 struct Cluster {
 	Certificates certs{std::filesystem::current_path() / ("test_route.tls." + std::to_string(::getpid())), 4};
+	asio::io_context silent_io;
+	asio::ip::tcp::acceptor silent{silent_io};
 	World world;
 	Host hosts[3]{Host{1}, Host{2}, Host{3}};
 	std::vector<std::unique_ptr<rpc::Client>> clients;
@@ -166,8 +172,15 @@ struct Cluster {
 	ShardReplicas shard{group, incarnation, {2, 3, 1}};
 	std::chrono::milliseconds budget = 4s;   // each request's deadline, from when it is received
 
-	explicit Cluster(std::uint64_t body_bytes = rpc::envelope_bytes) {
-		const auto a = addresses({&hosts[0], &hosts[1], &hosts[2]});
+	explicit Cluster(std::uint64_t body_bytes = rpc::envelope_bytes, bool silent4 = false) {
+		auto a = addresses({&hosts[0], &hosts[1], &hosts[2]});
+		if (silent4) {
+			const asio::ip::tcp::endpoint loopback(asio::ip::make_address("127.0.0.1"), 0);
+			silent.open(loopback.protocol());
+			silent.bind(loopback);
+			silent.listen();
+			a[4] = {"127.0.0.1", silent.local_endpoint().port()};
+		}
 		for (auto& h : hosts) {
 			h.open(certs, 4, a);
 			clients.push_back(std::make_unique<rpc::Client>(*h.transport, h.executors()));
@@ -540,6 +553,24 @@ void test_deadline() {
 	std::printf("deadline: the leader stalls, %d after %lld ms\n", r.status, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
 }
 
+// T2: the hinted node is routed but never accepts, so its forward is held pending, never refused at once. The forward
+// takes an equal share of the deadline, which leaves the next replica its turn: node 2 serves within the deadline.
+void test_dead_hint() {
+	Cluster c(rpc::envelope_bytes, true);
+	c.budget = 1s;
+	c.set(2, {{1, 2}, {3, 2}});
+	c.shard.replicas = {4, 2, 3};
+	c.hints[0]->learn(group, incarnation, 4);
+	const auto t0 = rpc::Clock::now();
+	const auto r = c.write(1);
+	const auto took = rpc::Clock::now() - t0;
+	CHECK_EQ(r.status, 201);
+	CHECK_EQ(r.forwards, 2u);
+	CHECK(served_by(r, 2));
+	CHECK(took < 1500ms);
+	std::printf("dead_hint: %d after %lld ms\n", r.status, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+}
+
 // A request's root lookup with no root leader known asks again only until the request's deadline, not lookup_budget.
 void test_lookup_deadline() {
 	Cluster c;
@@ -565,6 +596,35 @@ void test_lookup_deadline() {
 	loop.join();
 }
 
+// T3: a read naming 3 indexes reads each one's record as pass_gates does, by half of the request's deadline; with no
+// root leader known every read ends by it, never lookup_budget each.
+void test_record_deadline() {
+	Cluster c;
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	std::thread loop([&io] { io.run(); });
+	{
+		cluster::ShardMap map(nullptr, 1, {}, io.get_executor(), {c.clients[0].get(), [] { return NodeId(0); }});
+		const auto t0 = rpc::Clock::now();
+		const auto reads_by = cluster::share(t0 + 1s, 2);
+		for (const char* index : {"a", "b", "c"}) {
+			const auto read = task::sync_wait(map.stamped(index, reads_by));
+			CHECK(read.outcome == cluster::membership::RootRead::Outcome::unknown);
+		}
+		const auto took = rpc::Clock::now() - t0;
+		CHECK(took < 1500ms);
+		std::printf("record_deadline: 3 reads unknown after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		std::promise<void> stopped;
+		asio::post(io, [&] {
+			map.stop();
+			stopped.set_value();
+		});
+		stopped.get_future().get();
+	}
+	work.reset();
+	loop.join();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -575,7 +635,8 @@ int main(int argc, char** argv) {
 	const Case cases[] = {{"fresh", test_fresh},       {"stale", test_stale}, {"election", test_election},
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
 	                      {"bounds", test_bounds}, {"gone", test_gone}, {"deadline", test_deadline},
-	                      {"lookup_deadline", test_lookup_deadline}};
+	                      {"lookup_deadline", test_lookup_deadline}, {"dead_hint", test_dead_hint},
+	                      {"record_deadline", test_record_deadline}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

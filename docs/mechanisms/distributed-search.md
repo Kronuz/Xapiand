@@ -58,7 +58,17 @@ first replica: on a corpus with replaces, ranking may differ for that shard alon
 counts and aggregations stay exact. A shard lost in the statistics round is left out of the sums,
 so the rest answers as one node holding the other shards.
 
-Each ask carries its own deadline (`FanoutOptions::attempt`, 30 s from when it is sent), which the RPC binding makes the call's.
+### The request's deadline
+
+A search answers by its request's one deadline (shard-groups.md, "One request deadline"; `cluster::request_budget`,
+8 s from the request's arrival, `DatabaseHandler::deadline`), never an ask's own wait. The shards' reads take an equal
+share of what remains, counting the rounds' attempts after them (the reads, then two rounds of two attempts: a fifth;
+the statistics round alone: a third), and each attempt's asks end by an equal share of what remains for the attempts
+left (`cluster::share`), which the RPC binding makes the call's. So a first replica that is routed but never answers
+(the transport holds a call to a peer whose connection never comes up until its deadline) costs one share, and the
+shard's next replica answers in the next attempt. A shard no replica answered by the deadline is named in `failed`
+as any failed shard is (its reason the expired call), and the search answers the rest with `_shards` counting it, as
+a lost replica's would: the search's contract past its deadline is its `_shards` account, never a timeout.
 A shard whose every replica is unreachable fails before any ask, as "node down": a search over a dead node's shards
 answers at once instead of after the attempt. Reachability is the router's (`LeaderHints::reachable`, which the shard
 map's `up` reads): a node is unreachable from its liveness transition to `suspect` or `down`, or the transport's report

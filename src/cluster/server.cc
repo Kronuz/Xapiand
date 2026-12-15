@@ -579,7 +579,7 @@ struct Server::Impl {
 			auto attributes = co_await moves.attributes(path);
 			if (!attributes)
 				throw std::runtime_error("the schema of " + path + " could not be read to move it");
-			const auto stamped = co_await map.stamped(path);
+			const auto stamped = co_await map.stamped(path, rpc::Clock::now() + ShardMap::lookup_budget);
 			if (stamped.outcome != membership::RootRead::Outcome::present)
 				throw std::runtime_error("the root did not answer the record of " + path);
 			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
@@ -887,13 +887,13 @@ task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc:
 	co_return co_await node->route_stream(std::move(shard), std::move(request), body, deadline);
 }
 
-task::task<membership::RootRead> Server::record(std::string index) {
+task::task<membership::RootRead> Server::record(std::string index, rpc::Clock::time_point deadline) {
 	const auto root = impl_->root();
 	if (root.state == Impl::Root::State::own)
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
-	co_return co_await root.node->shard_map().stamped(std::move(index));
+	co_return co_await root.node->shard_map().stamped(std::move(index), deadline);
 }
 
 task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,

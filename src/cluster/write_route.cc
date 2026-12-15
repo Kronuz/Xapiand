@@ -280,7 +280,7 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 			served = co_await local.serve(request, body);
 		} else {
 			request.hops = std::uint8_t(++routed.forwards);
-			served = co_await peers.forward(target, request, body, now + (deadline - now) / (max_attempts - tried.size()));
+			served = co_await peers.forward(target, request, body, share(deadline, max_attempts - tried.size()));
 		}
 		tried.push_back(target);
 		if (!served.failure || !never_ran(*served.failure)) {

@@ -43,6 +43,7 @@
 #include <lua.h>                              // for LUA_VERSION_MAJOR, LUA_VERSION_MINOR
 #endif
 #include "cppcodec/base64_rfc4648.hpp"      // for cppcodec::base64_rfc4648
+#include "cluster/deadline.h"              // for cluster::request_budget, cluster::share
 #include "cluster/fan_out.h"               // for cluster::HitDocument
 #include "cluster/server.h"                 // for cluster::ServerMember
 #include "cluster/tombstone.h"              // for cluster::tombstone_holders
@@ -155,6 +156,14 @@ static MsgPack node_obj();
 static task::task<MsgPack> retrieve_database(Request& request, const query_field_t& query_field, std::string_view selector);
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
+
+// The request's one deadline, from its arrival (docs/mechanisms/shard-groups.md, "One request deadline"): every wait on
+// its path takes a share of what remains.
+static std::chrono::steady_clock::time_point
+deadline_of(const Request& request)
+{
+	return request.begins + cluster::request_budget;
+}
 
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
 // response is formatted from `request` state (content negotiation, serialization) and
@@ -908,6 +917,7 @@ document_exists_view(Request& request)
 
 	DatabaseHandler db_handler(request.endpoints, DB_OPEN);   // a read creates no index
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 
 	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
 
@@ -939,6 +949,7 @@ delete_document_view(Request& request)
 	const auto levels = write_levels(request, query_field);
 	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 
 	co_await db_handler.delete_document(document_id, query_field.version, false);
 	request.ready = std::chrono::steady_clock::now();
@@ -1033,7 +1044,7 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
 	const auto home = task::current();
-	const auto deadline = request.begins + cluster::request_budget;
+	const auto deadline = deadline_of(request);
 	std::optional<cluster::Routed> routed;
 	if (hreq->body_stream != nullptr) {
 		StreamReader body(request);
@@ -1130,13 +1141,16 @@ fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, 
 	auto* hreq = request.http_req;
 	std::vector<MsgPack> answers;
 	answers.reserve(recorded.size());
-	for (const auto& shard : recorded) {
+	const auto deadline = deadline_of(request);
+	for (std::size_t k = 0; k < recorded.size(); ++k) {
+		const auto& shard = recorded[k];
 		cluster::rpc::Relayed relay;
 		relay.verb = hreq->method;
 		relay.path = hreq->path;
 		relay.query = hreq->query;
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		auto part = co_await relay_shard(shard, read, std::move(relay), {}, request.begins + cluster::request_budget);
+		// Each shard's relay takes its share: one that never answers leaves the next its turn.
+		auto part = co_await relay_shard(shard, read, std::move(relay), {}, cluster::share(deadline, recorded.size() - k));
 		MsgPack answer;
 		if (!part.served.failure && !part.served.body.empty()) {
 			try {
@@ -1227,6 +1241,7 @@ write_document_view(Request& request)
 	const bool placed = has_db_ack_none(levels);   // answered before it applies: no version or docid
 	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
 	db_handler.method = method_name(request.method);
@@ -1335,6 +1350,7 @@ update_document_view(Request& request)
 	const bool placed = has_db_ack_none(levels);   // answered before it applies: no version or docid
 	DatabaseHandler db_handler(request.endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
 	db_handler.method = method_name(request.method);
@@ -1581,6 +1597,7 @@ info_view(Request& request)
 		db_handler.reset(request.endpoints, DB_OPEN);
 	}
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 
 	// Info about a specific document was requested
 	if (request.path_parser.off_id != nullptr) {
@@ -1986,6 +2003,7 @@ dump_document_view(Request& request)
 
 	DatabaseHandler db_handler(request.endpoints, DB_OPEN);
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 
 	auto obj = co_await db_handler.dump_document(document_id);
 
@@ -2426,6 +2444,7 @@ retrieve_document_view(Request& request)
 		db_handler.reset(request.endpoints, DB_OPEN);
 	}
 	db_handler.routed_shard = shard;
+	db_handler.deadline = deadline_of(request);
 
 	// Retrive document ID
 	engine::docid did;
@@ -2560,6 +2579,7 @@ search_view(Request& request)
 	// Open database
 	DatabaseHandler db_handler;
 	db_handler.budget = &*request.budget;   // the search yields its reactor at window boundaries
+	db_handler.deadline = deadline_of(request);
 	db_handler.hit_documents = true;        // a fanned-out search reads its hits where it found them
 	try {
 		if (request.endpoints.empty()) {
@@ -2731,6 +2751,7 @@ count_view(Request& request)
 	// Open database
 	DatabaseHandler db_handler;
 	db_handler.budget = &*request.budget;   // the search yields its reactor at window boundaries
+	db_handler.deadline = deadline_of(request);
 	try {
 		if (request.endpoints.empty()) {
 			throw engine::Error(engine::errc::not_found, "No index matches the pattern");   // answered as a search that found nothing
@@ -2909,6 +2930,8 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 	const bool relay = request.http_req != nullptr && relayed(*request.http_req);   // its sender waited already
 	const bool asked_to_leave = relay && request.method == HTTP_DELETE;
 	std::vector<std::string> deleted;   // a read's tombstoned paths: absent, as solo answers a deleted index
+	// The record reads end together by half of what remains: the resolve and the route or the search take the rest.
+	const auto reads_by = cluster::share(deadline_of(request), 2);
 	for (const auto& path : paths) {
 		if (server == nullptr || asked_to_leave) {
 			break;
@@ -2916,7 +2939,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		if (node_local(path)) {
 			continue;
 		}
-		const auto read = co_await server->record(path);
+		const auto read = co_await server->record(path, reads_by);
 		if (writes && read.outcome == cluster::membership::RootRead::Outcome::unknown) {
 			// No answer cannot tell a tombstone from none: a write waits for the root; a read touches nothing.
 			throw engine::Error(engine::errc::not_available, strings::format("The root did not answer the record of index {}: the write waits for it", repr(path)));
@@ -2983,7 +3006,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, request.begins + cluster::request_budget);
+																		   paths.size() == 1 ? recorded : nullptr, deadline_of(request));
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}

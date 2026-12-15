@@ -45,6 +45,7 @@
 #include <utility>        // for std::pair
 #include <vector>         // for std::vector
 
+#include "cluster/deadline.h"         // for request_budget, share
 #include "cluster/rpc_methods.h"     // for rpc::Relayed, rpc::Answer, rpc::Failure, rpc::Client
 #include "cluster/shard_map_view.h"  // for ShardMapView, ShardReplicas, NodeId, GroupId
 #include "task.hh"                   // for task::task, task::scheduler_ref
@@ -55,9 +56,6 @@ namespace cluster {
 inline constexpr unsigned max_attempts = 2;
 // What a 503 asks the client to wait: the minimum election timeout, by which a new leader is known.
 inline constexpr std::chrono::seconds retry_after{1};
-// A request's one deadline at its receiving node, from its arrival: the root lookups, the placement and the forwards
-// share it, and past it the request answers (503 with Retry-After unless a forward was sent). Below a client's 10 s.
-inline constexpr std::chrono::seconds request_budget{8};
 // The leader hints a node keeps: D5's shard-map cache bound (RESOLVER_CACHE_SIZE's 10^4).
 inline constexpr std::size_t leader_hints_capacity = 10'000;
 

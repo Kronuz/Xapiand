@@ -166,6 +166,13 @@ public:
 	// where it is awaited. Not owned.
 	task::budget* budget = nullptr;
 
+	// The request's deadline (cluster::request_budget from its arrival), which the view that makes this handler sets:
+	// the cluster's reads and the search's fan-out take their shares of it. Unset: no request waits on this handler (a
+	// node's own, a restore's from the command line), and each of those waits keeps its own bound.
+	std::chrono::steady_clock::time_point deadline{};
+	// What this handler's cluster waits end by: `deadline`, else cluster::unrequested_budget from now.
+	std::chrono::steady_clock::time_point cluster_deadline() const;
+
 	// In an open cluster a search reads each index's shards where they are (cluster-release D10): `hit_documents`, set
 	// before the search, has each part read its hits' documents (data, `_id` and version), which `fanned` then holds
 	// by hit with the search's `_shards` account; `fanned` is empty for a search of this node's own shards.

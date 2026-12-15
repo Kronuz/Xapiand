@@ -29,6 +29,7 @@
 #include <string_view>    // for std::string_view
 #include <utility>        // for std::move
 
+#include "cluster/deadline.h"  // for share
 #include "engine/error.h"  // for Error, errc
 
 namespace cluster {
@@ -162,9 +163,11 @@ caught(task::task<Answer> ask)
 // that failed move to their next replica and are asked once more, and fail for good after that.
 // `ask(node, slots)` makes the ask, `take(node, slots, answer)` keeps an answer; a take that throws
 // ends the search, since what it kept of the answer cannot be taken back.
+// Each attempt's asks end by an equal share of what remains to `deadline`, counting the `later` attempts the rounds
+// after this one keep.
 template <class Answer, class Ask, class Take>
 task::task<void>
-round(std::vector<Slot>& slots, const Ask& ask, const Take& take)
+round(std::vector<Slot>& slots, Clock::time_point deadline, std::size_t later, const Ask& ask, const Take& take)
 {
 	std::vector<std::size_t> pending;
 	for (std::size_t i = 0; i < slots.size(); ++i) {
@@ -179,8 +182,9 @@ round(std::vector<Slot>& slots, const Ask& ask, const Take& take)
 		}
 		std::vector<task::task<Outcome<Answer>>> asks;
 		asks.reserve(by_node.size());
+		const auto by = share(deadline, std::size_t(2 - attempt) + later);
 		for (const auto& [node, mine] : by_node) {
-			asks.push_back(caught<Answer>(ask(node, mine)));
+			asks.push_back(caught<Answer>(ask(node, mine, by)));
 		}
 		auto outcomes = co_await task::when_all(std::move(asks));
 		pending.clear();
@@ -222,12 +226,13 @@ parts_of(const std::vector<Slot>& slots, const std::vector<std::size_t>& mine)
 }
 
 // The shards in the order one node numbers them: each index's in shard order, the indexes as named.
+// The shards' reads end by `by`.
 task::task<std::vector<Slot>>
-slots_of(const ShardMapView& map, std::span<const std::string> indexes)
+slots_of(const ShardMapView& map, std::span<const std::string> indexes, Clock::time_point by)
 {
 	std::vector<Slot> slots;
 	for (std::size_t n = 0; n < indexes.size(); ++n) {
-		const auto read = co_await map.shards(indexes[n]);
+		const auto read = co_await map.shards(indexes[n], by);
 		if (read.outcome == IndexShards::Outcome::absent) {
 			continue;
 		}
@@ -278,12 +283,12 @@ failures(const std::vector<Slot>& slots)
 
 // Statistics: one replica of each live slot answers, and the sums by index (finished) weigh every part.
 task::task<std::vector<engine::IndexStatistics>>
-gathered(std::vector<Slot>& slots, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options)
+gathered(std::vector<Slot>& slots, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, Clock::time_point deadline, std::size_t later)
 {
 	std::vector<engine::IndexStatistics> sums(indexes.size());
 	std::vector<bool> answered(indexes.size(), false);
-	const auto stats_ask = [&](NodeId node, const std::vector<std::size_t>& mine) {
-		StatsPart part{&query, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
+	const auto stats_ask = [&](NodeId node, const std::vector<std::size_t>& mine, Clock::time_point by) {
+		StatsPart part{&query, parts_of(slots, mine), by, indexes};
 		return [](Nodes& nodes, NodeId node, StatsPart part) -> task::task<std::vector<engine::IndexStatistics>> {
 			co_return co_await nodes.stats(node, part);
 		}(nodes, node, std::move(part));
@@ -304,7 +309,7 @@ gathered(std::vector<Slot>& slots, Nodes& nodes, std::span<const std::string> in
 			answered[numbers[k]] = true;
 		}
 	};
-	co_await round<std::vector<engine::IndexStatistics>>(slots, stats_ask, stats_take);
+	co_await round<std::vector<engine::IndexStatistics>>(slots, deadline, later, stats_ask, stats_take);
 	for (std::size_t n = 0; n < sums.size(); ++n) {
 		if (answered[n]) {
 			engine::finish(query, sums[n]);
@@ -317,20 +322,22 @@ gathered(std::vector<Slot>& slots, Nodes& nodes, std::span<const std::string> in
 
 
 task::task<StatisticsResult>
-statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options)
+statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, Clock::time_point deadline)
 {
-	auto slots = co_await slots_of(map, indexes);
+	// The shards' reads, then the round's two attempts.
+	auto slots = co_await slots_of(map, indexes, share(deadline, 3));
 	StatisticsResult out;
-	out.sums = co_await gathered(slots, nodes, indexes, query, options);
+	out.sums = co_await gathered(slots, nodes, indexes, query, deadline, 0);
 	out.failed = failures(slots);
 	co_return out;
 }
 
 
 task::task<FanoutResult>
-search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, const FanoutOptions& options)
+search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, Clock::time_point deadline)
 {
-	auto slots = co_await slots_of(map, indexes);
+	// The shards' reads, then two rounds of two attempts each.
+	auto slots = co_await slots_of(map, indexes, share(deadline, 5));
 	FanoutResult out;
 	out.total = slots.size();
 	const auto account = [&](FanoutResult& result) {
@@ -341,15 +348,15 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 		account(out);
 		co_return out;
 	}
-	const auto sums = co_await gathered(slots, nodes, indexes, *request.query, options);
+	const auto sums = co_await gathered(slots, nodes, indexes, *request.query, deadline, 2);
 
 	// The search: the same replicas, the merged statistics, the parts merged as one search's batches.
 	engine::Merge merge(slots.size(), request);
 	engine::SearchRequest part_request = merge.part();
 	part_request.index_of = {};
 	part_request.statistics = sums;
-	const auto search_ask = [&](NodeId node, const std::vector<std::size_t>& mine) {
-		SearchPart part{&part_request, parts_of(slots, mine), Clock::now() + options.attempt, indexes};
+	const auto search_ask = [&](NodeId node, const std::vector<std::size_t>& mine, Clock::time_point by) {
+		SearchPart part{&part_request, parts_of(slots, mine), by, indexes};
 		return [](Nodes& nodes, NodeId node, SearchPart part) -> task::task<PartAnswer> {
 			co_return co_await nodes.search(node, part);
 		}(nodes, node, std::move(part));
@@ -379,7 +386,7 @@ search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> index
 			request.spy->merge_results(answer.aggregations);
 		}
 	};
-	co_await round<PartAnswer>(slots, search_ask, search_take);
+	co_await round<PartAnswer>(slots, deadline, 0, search_ask, search_take);
 
 	out.result = merge.finish();
 	if (every_document) {

@@ -132,10 +132,6 @@ struct FanoutResult {
 	}
 };
 
-struct FanoutOptions {
-	std::chrono::milliseconds attempt{30'000};  // each ask's deadline, from when it is sent
-};
-
 // A query's statistics summed by index over one replica of each of its shards, as a search's first round gathers
 // them (finished: expansions limited), and the shards no replica answered.
 struct StatisticsResult {
@@ -144,13 +140,16 @@ struct StatisticsResult {
 };
 
 // The statistics round alone: what a view weighing terms over a whole index reads (more_like_this's df and cf).
-task::task<StatisticsResult> statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, const FanoutOptions& options = {});
+// Answered by the request's `deadline`, as search() is.
+task::task<StatisticsResult> statistics(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::PreparedQuery& query, Clock::time_point deadline);
 
 // Searches the indexes' shards as one search over all of them, in the order `indexes` names them
 // (an index the map does not hold has no shards). `request` is the search a node would run: its
 // spy receives the merged results, and its `index_of` and `statistics` are the coordinator's to set.
 // Raises errc::invalid when an expansion passes its limit under Expansion::error, and what a node
-// raises with errc::syntax.
-task::task<FanoutResult> search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, const FanoutOptions& options = {});
+// raises with errc::syntax. Answered by the request's `deadline` (docs/mechanisms/distributed-search.md, "The
+// request's deadline"): the shards' reads and each round's asks take a share of what remains, so a replica that never
+// answers leaves the next its turn; a shard no replica answered by then is a failed one, named in `failed`.
+task::task<FanoutResult> search(const ShardMapView& map, Nodes& nodes, std::span<const std::string> indexes, const engine::SearchRequest& request, Clock::time_point deadline);
 
 }  // namespace cluster

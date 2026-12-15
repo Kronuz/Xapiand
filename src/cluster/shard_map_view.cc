@@ -73,7 +73,7 @@ StaticShardMap::set_unknown(std::string index)
 
 
 task::task<IndexShards>
-StaticShardMap::shards(std::string_view index) const
+StaticShardMap::shards(std::string_view index, std::chrono::steady_clock::time_point) const
 {
 	if (unknown_.contains(index)) {
 		co_return IndexShards{};

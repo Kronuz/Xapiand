@@ -68,8 +68,8 @@ public:
 		Record current;  // applied, conflict: the record as read after it
 	};
 	virtual ~SchemaRecords() = default;
-	// `writable`: the caller may save a changed schema while it keeps the answer.
-	virtual task::task<Record> read(std::string index, bool writable) = 0;
+	// `writable`: the caller may save a changed schema while it keeps the answer. The root is asked until `deadline`.
+	virtual task::task<Record> read(std::string index, bool writable, std::chrono::steady_clock::time_point deadline) = 0;
 	virtual task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes) = 0;
 };
 
@@ -126,6 +126,7 @@ class SchemasLRU {
 		const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj,
 		const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context,
 		task::budget* budget,   // the caller's: its token ends the schema reads' turn waits
+		std::chrono::steady_clock::time_point deadline,   // the caller's (its fan-out's): the record read ends by it
 		const std::shared_ptr<const MsgPack>* base = nullptr);
 
 public:

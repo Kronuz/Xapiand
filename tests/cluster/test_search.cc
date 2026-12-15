@@ -23,11 +23,12 @@
 // Distributed search (src/cluster/search.h) over in-process nodes that hold real strata shards, each
 // placement against one node holding the same shards (engine::search over all of them): hits, their
 // weights to the bit, counts and every aggregation kind equal. Indexes "a" (3, 5 or 6 shards) and
-// "b" (2 shards), with deletes and replaces. Cases: equal, aggregations, expansions, failover.
+// "b" (2 shards), with deletes and replaces. Cases: equal, aggregations, expansions, failover, unanswered, deadline.
 
 #include "test_harness.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -38,6 +39,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,7 @@ using engine::Op;
 using engine::Query;
 using cluster::NodeId;
 using cluster::GroupId;
+using namespace std::chrono_literals;
 
 constexpr engine::valueno AGE = 1001, SCORE = 1002, CAT = 1003;
 
@@ -187,15 +190,24 @@ public:
 };
 
 // Nodes in process. A node in `lost_stats` or `lost_search` dies in that round after doing its work: the
-// answer never reaches the coordinator.
+// answer never reaches the coordinator. A `silent` node is routed but never answers: its ask is held until the part's
+// deadline (3 s at most), as the transport holds a call to a peer whose connection never comes up, and then expires.
 class Cluster final : public cluster::Nodes {
 public:
 	std::map<NodeId, Node> nodes;
-	std::set<NodeId> lost_stats, lost_search;
+	std::set<NodeId> lost_stats, lost_search, silent;
 	std::size_t stats_asks = 0, search_asks = 0;
+
+	void hold(NodeId node, cluster::Clock::time_point deadline) const {
+		if (silent.contains(node)) {
+			std::this_thread::sleep_until(std::min(deadline, cluster::Clock::now() + 3s));
+			throw engine::Error(engine::errc::network, "the call to node " + std::to_string(node) + " expired before it was sent");
+		}
+	}
 
 	task::task<std::vector<engine::IndexStatistics>> stats(NodeId node, const cluster::StatsPart& part) override {
 		++stats_asks;
+		hold(node, part.deadline);
 		auto answer = co_await cluster::serve_stats(nodes.at(node), part);
 		if (lost_stats.contains(node)) {
 			throw engine::Error(engine::errc::network, "the connection to node " + std::to_string(node) + " was lost");
@@ -204,6 +216,7 @@ public:
 	}
 	task::task<cluster::PartAnswer> search(NodeId node, const cluster::SearchPart& part) override {
 		++search_asks;
+		hold(node, part.deadline);
 		auto answer = co_await cluster::serve_search(nodes.at(node), part);
 		// Each hit's document names where it was read: the coordinator must hand it on with its hit.
 		const auto k = part.shards.size();
@@ -369,7 +382,7 @@ engine::SearchResult one_node(const World& world, engine::SearchRequest request,
 }
 
 cluster::FanoutResult fan_out(World& world, const engine::SearchRequest& request) {
-	return engine::sync_wait(cluster::search(world.map, world.cluster, world.names, request));
+	return engine::sync_wait(cluster::search(world.map, world.cluster, world.names, request, cluster::Clock::now() + 30s));
 }
 
 std::uint64_t bits(double x) {
@@ -698,8 +711,35 @@ static void test_unanswered() {
 	CHECK_EQ(alone.total, std::size_t{1});
 	CHECK_EQ(alone.successful, std::size_t{0});
 	CHECK_EQ(alone.failed.size(), std::size_t{1});
-	const auto stats = engine::sync_wait(cluster::statistics(world->map, world->cluster, world->names, *match_all));
+	const auto stats = engine::sync_wait(cluster::statistics(world->map, world->cluster, world->names, *match_all, cluster::Clock::now() + 30s));
 	CHECK_EQ(stats.failed.size(), std::size_t{1});
+}
+
+// The request's deadline (docs/mechanisms/distributed-search.md, "The request's deadline"): a first replica that is
+// routed but never answers holds each ask only for that ask's share of what remains, so the shard's next replica
+// answers within the deadline and the search is whole.
+static void test_deadline() {
+	auto world = lay_out(placements()[1], "deadline");   // 5 nodes, rf 2: node 4 is the first replica of a.3
+	const auto prepared = engine::prepare(Query::combine(Op::OR, t("w0"), Query::wildcard("f", "ap")));
+	const Shape shape{"top 20", 0, 20};
+	const auto want = one_node(*world, make_request(*prepared, shape, nullptr, nullptr));
+	world->cluster.silent = {4};
+	const auto t0 = cluster::Clock::now();
+	const auto got = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t0 + 1s));
+	const auto took = cluster::Clock::now() - t0;
+	CHECK_TRUE(got.failed.empty());
+	check_same(want, got.result, "node 4 silent");
+	CHECK_TRUE(took < 1500ms);
+	std::printf("  node 4 silent: answered whole after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	// No replica answers: the shards are named failed by the deadline, never an ask's own wait.
+	world->cluster.silent = {4, 5};
+	const auto t1 = cluster::Clock::now();
+	const auto none = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t1 + 1s));
+	const auto late = cluster::Clock::now() - t1;
+	CHECK_TRUE(none.partial());
+	CHECK_TRUE(late < 1500ms);
+	std::printf("  nodes 4 and 5 silent: %zu shards failed after %lld ms\n", none.failed.size(), static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(late).count()));
+	world->cluster.silent.clear();
 }
 
 int main(int argc, char** argv) {
@@ -707,7 +747,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}};
+	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}, {"deadline", test_deadline}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0) {
 			continue;

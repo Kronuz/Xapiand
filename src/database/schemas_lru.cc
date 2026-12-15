@@ -459,7 +459,7 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 
 
 task::task<std::tuple<bool, std::shared_ptr<const MsgPack>, std::string, std::string>>
-SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, const std::shared_ptr<const MsgPack>* base)
+SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const std::shared_ptr<const MsgPack>& new_schema, const MsgPack* schema_obj, const Endpoints& endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline, const std::shared_ptr<const MsgPack>* base)
 {
 	L_CALL("SchemasLRU::_update({}, {}, {}, {}, {}, {}, <context>)", repr(prefix), writable, new_schema ? repr(new_schema->to_string()) : "nullptr", schema_obj ? repr(schema_obj->to_string()) : "nullptr", repr(endpoints.to_string()), read_flags);
 
@@ -496,7 +496,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 	// other, in its shards' metadata.
 	SchemaRecords::Record record;
 	if (auto* records = records_.load(std::memory_order_acquire)) {
-		record = co_await records->read(own_path, writable);
+		record = co_await records->read(own_path, writable, deadline);
 	}
 	const bool outermost = !context || context->empty();
 	if (record.state != SchemaRecords::Record::State::local) {
@@ -1042,7 +1042,7 @@ SchemasLRU::get(DatabaseHandler* db_handler, const MsgPack* obj)
 		}
 	}
 
-	auto up = co_await _update("GET: ", writable, nullptr, schema_obj, db_handler->endpoints, DB_OPEN, db_handler->context, db_handler->budget);
+	auto up = co_await _update("GET: ", writable, nullptr, schema_obj, db_handler->endpoints, DB_OPEN, db_handler->context, db_handler->budget, db_handler->cluster_deadline());
 	auto schema_ptr = std::get<1>(up);
 	auto foreign_uri = std::get<3>(up);
 
@@ -1101,7 +1101,7 @@ SchemasLRU::set(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack>& old
 	assert(!db_handler->endpoints.empty());
 
 	bool writable = has_db_writable(db_handler->flags);
-	auto up = co_await _update("SET: ", writable, new_schema, nullptr, db_handler->endpoints, db_handler->flags, db_handler->context, db_handler->budget, &old_schema);
+	auto up = co_await _update("SET: ", writable, new_schema, nullptr, db_handler->endpoints, db_handler->flags, db_handler->context, db_handler->budget, db_handler->cluster_deadline(), &old_schema);
 	auto failure = std::get<0>(up);
 	auto schema_ptr = std::get<1>(up);
 

@@ -180,8 +180,8 @@ class Server {
 	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
 	// version, from the shard map's cache or the root (a closed cluster of one keeps its schemas in its shards'
-	// metadata).
-	task::task<membership::RootRead> record(std::string index);
+	// metadata). The root is asked until `deadline`.
+	task::task<membership::RootRead> record(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
 	// routed to the root's leader; unknown when no open node runs (a closed cluster of one keeps no schema there).
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index,

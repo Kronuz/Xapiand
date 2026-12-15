@@ -42,6 +42,7 @@
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
+#include "cluster/deadline.h"              // for cluster::unrequested_budget
 #include "cluster/fan_out.h"               // for cluster::fan_out
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
@@ -1691,6 +1692,14 @@ fan_out_server(const Endpoints& endpoints)
 }
 
 
+std::chrono::steady_clock::time_point
+DatabaseHandler::cluster_deadline() const
+{
+	return deadline != std::chrono::steady_clock::time_point{} ? deadline : std::chrono::steady_clock::now() + cluster::unrequested_budget;
+}
+
+
+
 // The indexes of `endpoints`, each once, in their order: what the fan-out numbers.
 static std::vector<std::string>
 fanned_indexes(const Endpoints& endpoints)
@@ -1766,7 +1775,7 @@ DatabaseHandler::match(
 			slots = {(co_await get_schema())->get_slot_field(ID_FIELD_NAME).slot, DB_SLOT_VERSION};
 		}
 		try {
-			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots));
+			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots), cluster_deadline());
 			auto result = std::move(out.result);
 			fanned = std::move(out);
 			co_return result;
@@ -2403,7 +2412,7 @@ DatabaseHandler::get_term_statistics(std::span<const engine::TermName> terms)
 			leaves.push_back(engine::Query::term(std::string(name.field), std::string(name.term)));
 		}
 		const auto query = engine::prepare(leaves.empty() ? engine::Query::match_all() : engine::Query::combine(engine::Op::OR, std::move(leaves)));
-		const auto out = co_await cluster::fan_out_statistics(*server, fanned_indexes(endpoints), *query, flags);
+		const auto out = co_await cluster::fan_out_statistics(*server, fanned_indexes(endpoints), *query, flags, cluster_deadline());
 		if (!out.failed.empty()) {
 			const auto& first = out.failed.front();
 			throw engine::Error(engine::errc::not_available, strings::format("No replica of {} shard {} answered its term statistics: {}", first.index, first.shard + 1, first.reason));

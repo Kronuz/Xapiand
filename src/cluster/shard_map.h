@@ -100,9 +100,8 @@ public:
 	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
 	void stop() { *alive_ = false; }
 	// The cache's record (a create's too), else the root's answer, kept: present, absent (a tombstone too) or unknown.
-	// The root is asked until `lookup_budget` passes, or until a request's `deadline`.
-	task::task<IndexShards> shards(std::string_view index) const override;
-	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const;
+	// The root is asked until `deadline`: a request's, or `lookup_budget` from now for a node's own read.
+	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
 	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
 	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
 	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit) const;
@@ -115,7 +114,7 @@ public:
 	// A record with its version, the stamp an attributes replace is conditioned on (R-P2b): present, absent or
 	// unknown, as read(). The cache answers present when it holds the record with a known version (root index 0); a
 	// record kept from a create (version unknown) is read again.
-	task::task<membership::RootRead> stamped(std::string index) const;
+	task::task<membership::RootRead> stamped(std::string index, rpc::Clock::time_point deadline) const;
 	// Replaces `index`'s attributes at `read` (strata::placement::replace_attributes): the answer names the record as
 	// read after it, which is kept here; unknown forgets the index.
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index, strata::placement::namespace_stamp read,
@@ -133,6 +132,8 @@ public:
 	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
 	// recorded with one shard at rf 1 until the write path places its shards (B4).
 	static constexpr std::chrono::seconds wait{10};
+	// A root read no request waits on (a node's own): asked until this passes from when it starts.
+	static constexpr std::chrono::seconds lookup_budget{6};
 	std::optional<std::vector<Founding>> record_index(const std::string& index) override;
 	RecordRead read_index(const std::string& index) override;
 	bool drop_index(const std::string& index) override;
@@ -176,7 +177,6 @@ private:
 	bool leads() const;
 	// From any thread: the operation at the root leader, asked again while none is known or an ask failed in a way
 	// `again_after` allows, until `lookup_budget` passes; `done` runs on the home loop, nullopt when none answered.
-	static constexpr std::chrono::seconds lookup_budget{6};
 	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const;

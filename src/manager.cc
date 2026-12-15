@@ -132,7 +132,7 @@ class ClusterSchemas final : public SchemaRecords, public cluster::SchemaMoves {
 public:
 	ClusterSchemas(cluster::Server& server, SchemasLRU& schemas, DatabasePool& pool) : server_(server), schemas_(schemas), pool_(pool) { }
 
-	task::task<Record> read(std::string index, bool writable) override {
+	task::task<Record> read(std::string index, bool writable, std::chrono::steady_clock::time_point deadline) override {
 		Record out;
 		if (node_local(index)) {
 			co_return out;
@@ -141,7 +141,7 @@ public:
 			out.state = writable ? Record::State::unknown : Record::State::local;
 			co_return out;
 		}
-		const auto r = co_await server_.record(std::move(index));
+		const auto r = co_await server_.record(std::move(index), deadline);
 		if (r.outcome != cluster::membership::RootRead::Outcome::closed) {
 			co_return of(r);   // present, or unknown: absent, unanswered, or no node running
 		}

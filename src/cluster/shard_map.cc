@@ -493,11 +493,11 @@ ShardMap::record(std::string index) const
 
 
 task::task<membership::RootRead>
-ShardMap::stamped(std::string index) const
+ShardMap::stamped(std::string index, rpc::Clock::time_point deadline) const
 {
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), done = std::move(done)]() mutable {
+		asio::post(home_, [self, index = std::move(index), deadline, done = std::move(done)]() mutable {
 			if (!self->leads()) {
 				if (const auto it = self->cache_.find(index); it != self->cache_.end() && it->second->second.version != 0) {
 					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
@@ -507,7 +507,7 @@ ShardMap::stamped(std::string index) const
 				}
 			}
 			const auto generation = self->generation_;
-			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0},
+			self->lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 						 [self, index, generation, done = std::move(done)](Answer a) mutable {
 							 auto r = read_of(a);
 							 if (!self->leads()) {   // what the root answered replaces what the cache holds
@@ -700,13 +700,6 @@ ShardMap::index_paths(const std::string& prefix, std::size_t limit)
 		return std::nullopt;
 	}
 	return std::move(a->paths);
-}
-
-
-task::task<IndexShards>
-ShardMap::shards(std::string_view index) const
-{
-	co_return co_await shards(index, rpc::Clock::now() + lookup_budget);
 }
 
 

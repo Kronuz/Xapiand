@@ -609,8 +609,8 @@ class ServerMap final : public ShardMapView {
 public:
 	explicit ServerMap(Server& server) : server_(server) { }
 	NodeId self() const override { return server_.node(); }
-	task::task<IndexShards> shards(std::string_view index) const override {
-		co_return co_await server_.shards(std::string(index), rpc::Clock::now() + request_budget);
+	task::task<IndexShards> shards(std::string_view index, Clock::time_point deadline) const override {
+		co_return co_await server_.shards(std::string(index), deadline);
 	}
 	task::task<std::vector<std::string>> indexes(std::string_view) const override {
 		co_return std::vector<std::string>{};
@@ -718,20 +718,22 @@ open(Server& server) noexcept
 
 
 task::task<FanoutResult>
-fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request, int flags, std::vector<engine::valueno> slots)
+fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request, int flags, std::vector<engine::valueno> slots,
+	Clock::time_point deadline)
 {
 	ServerMap map(server);
 	ServerNodes nodes(server, flags, std::move(slots));
-	co_return co_await search(map, nodes, indexes, request);
+	co_return co_await search(map, nodes, indexes, request, deadline);
 }
 
 
 task::task<StatisticsResult>
-fan_out_statistics(Server& server, std::vector<std::string> indexes, const engine::PreparedQuery& query, int flags)
+fan_out_statistics(Server& server, std::vector<std::string> indexes, const engine::PreparedQuery& query, int flags,
+	Clock::time_point deadline)
 {
 	ServerMap map(server);
 	ServerNodes nodes(server, flags, {});
-	co_return co_await statistics(map, nodes, indexes, query);
+	co_return co_await statistics(map, nodes, indexes, query, deadline);
 }
 
 

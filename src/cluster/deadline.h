@@ -1,0 +1,50 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// A request's one deadline (docs/mechanisms/shard-groups.md, "One request deadline"): made once where the request
+// arrives, passed down, and shared by every wait on its path.
+
+#pragma once
+
+#include <algorithm>  // for std::max
+#include <chrono>     // for std::chrono::steady_clock, std::chrono::seconds
+#include <cstddef>    // for std::size_t
+
+namespace cluster {
+
+// A request's deadline at its receiving node, from its arrival: the root reads, the placement, the forwards and the
+// search's asks share it, and past it the request answers. Below a client's 10 s.
+inline constexpr std::chrono::seconds request_budget{8};
+// The bound of the same waits when no request waits on them (a node's own search, a restore from the command line).
+inline constexpr std::chrono::seconds unrequested_budget{30};
+
+// What the next of `waits` waits in sequence may take of what remains to `deadline`: an equal share, so a wait that
+// never ends leaves the later ones theirs. `deadline` itself once it has passed or for the last wait.
+inline std::chrono::steady_clock::time_point share(std::chrono::steady_clock::time_point deadline, std::size_t waits) {
+	const auto now = std::chrono::steady_clock::now();
+	if (now >= deadline) {
+		return deadline;
+	}
+	return now + (deadline - now) / static_cast<long>(std::max<std::size_t>(waits, 1));
+}
+
+}  // namespace cluster

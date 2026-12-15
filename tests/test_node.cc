@@ -732,7 +732,7 @@ public:
 	}
 	~RecordsFake() override { manager()->schemas->records(nullptr); }
 
-	task::task<Record> read(std::string index, bool) override {
+	task::task<Record> read(std::string index, bool, std::chrono::steady_clock::time_point) override {
 		std::function<void()> hook;
 		{
 			std::lock_guard<std::mutex> lk(mtx_);
