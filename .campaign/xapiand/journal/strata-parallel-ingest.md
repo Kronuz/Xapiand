@@ -48,6 +48,13 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      strata's pin, prospect does not pin journal): against main too, which never built it (the main
      arm built prospect_engine only). Fix: both arms built alike (every target, -k 0, and ctest);
      only failures against the branch alone fail the run; common ones are listed as prospect's.
+     Probe 0ed1c0 result: prospect_engine fails at own pins against main 4fdfaa23 and against the
+     branch alike (completion d8b538c, journal 811d0ce: "no member named 'flush_device'"). Local run
+     at the newer pins: prospect_engine itself fails too (tools/prospect_engine.cc:602, journal's
+     PosixIO constructor), so no pin choice builds prospect@3e7e1e6c against strata main.
+     strata:a8256404: both arms built alike, branch-only failures fail; no prospect_engine on
+     either arm fails with that named. Blocked on (lead): prospect must move to strata main's pins
+     before the integration can compare churn and dump.
 
 -6. Round 9 (2026-12-14, new contributor), lead's three items on round 8:
    - Round 8's seven non-zero mutants are kills for the right reason (logs read): sealed-scalars-live
@@ -305,6 +312,12 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    (`drain_for_flush` at the freeze); TSan in prospect.
 
 ## Blocked on
+
+- Item 9, prospect integration: prospect@3e7e1e6c builds against no strata at main 4fdfaa23 (own
+  pins: completion lacks IO::flush_device, probe 261214-193137-0ed1c0; newer pins: journal's PosixIO
+  constructor in prospect's tools and tests). Options: (1) a prospect quest moves prospect to strata
+  main's pins (recommended; then rerun the integration as is); (2) waive A3's integration row for
+  this quest with 0ed1c0 and the integration job as proof it is pre-existing.
 
 Nothing (the lead widened the file set, 2026-12-09).
 
