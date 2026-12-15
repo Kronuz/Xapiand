@@ -12756,6 +12756,19 @@
       "closed": "noted: verdict-word fix (agent-campaign:400323e) pending install; reviewers write the verdict word alone until then",
       "id": "msg-1060",
       "text": "msg-577: confirmed and fixed on a branch: quest verdict-word (agent-campaign:400323e). A Verdict line's first word is the verdict when it is APPROVE/CHANGES/REJECT (any case) followed by punctuation or the line's end ('APPROVE. text', '**Changes** \u2014 text', 'REJECT: text'); 'APPROVE WITH CONDITIONS' still reads whole and is refused as before. Its evidence is queued; I install it with the next batch. Until then write the verdict word alone on its line."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T09:49:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T09:49:08",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted agent-campaign:f00d716 (CI only); install is campaign-v3's",
+      "id": "msg-1061",
+      "notice": "skill landed f00d7168600f0e26fc86541dc4fea45c0f69693c",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:f00d716 ci: one run per branch across push and pull_request"
     }
   ],
   "pins": [
