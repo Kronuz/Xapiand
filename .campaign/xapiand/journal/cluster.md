@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 91 code at Xapiand:42ff25864 (on 9621e3ff7); chain queued next (Doing 91).
+State: ready for review: round 91 at Xapiand:42ff25864; waiting on jobs (Doing 91's chain, all 261215-041341 to -041528); Blocked on: three out-of-set signature files.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -72,8 +72,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   | t1 fixed 30 s attempt | mutant/xapiand/cluster-r91-t1 Xapiand:ddef55c45 | search deadline | FAIL test_search.cc:732, :740 ("whole after 3001 ms", "failed after 6011 ms") |
   | t3 per-path lookup_budget in stamped | mutant/xapiand/cluster-r91-t3 Xapiand:684b69c21 | route record_deadline | FAIL test_route.cc:616, "after 16530 ms" |
   | t4 blocking ignores the deadline | mutant/xapiand/cluster-r91-t4 Xapiand:46e683158 | route paths_deadline | FAIL test_route.cc:642, "after 5505 ms" |
-- Next: the chain at the head (build, route cases, `^cluster_` x2, parity, new cases, the four --fails-without, N29's
-  case, gates), push, CI id.
+- Chain at Xapiand:066327d40 (all 261215-, slot xapiand-cluster-r72 after build 041341-ac77c8 unless named): route
+  cases 041348-80952c (A2); every cluster test 041350-cf0a7b and copy 2 041351-c28cf1; parity 041353-24b708; new cases
+  041355-20f5cc (A2); N29 case 041413-d81655 (slot -n29, own build). Fails-without (A2), each its own slot and build:
+  t2 041404-ee93ef (-mutant), t1 041406-dcf2a4 (-mutant-m5), t3 041408-f5dd49 (-mutant-t3), t4 041411-cda775
+  (-mutant-t4); each counts only with its FAIL line (table above). Round 90's set again: routing 041448-35dcd9,
+  reconcile 041451-6207eb, TSan route x3 041454-2f8ca6 (slot -tsan, own build), crash loop 041456-d86c05, fan-out
+  041459-ba1bd0, multishard 041502-6a79b2, schema record 041504-2402e3, test_pool 041507-d819db, root_close x3
+  041510-493188, N18 x3 041513-bdb124, placement 041516-d3f03a, admission 041519-c2cf3b, S7 041522-e25d93, m9
+  041525-ec9ca3, ASan 041528-b18c61 (slot -asan). Gates: cluster 041416-4875c2, no-walk 041416-293650 (exit 0).
+- Next: read the chain; the two `^cluster_` copies must show routing's failover within 10 s, every answer 2xx or 503 +
+  Retry-After.
 
 2026-12-15 (90, contributor 90: routing's failover write timed out, job 261214-234904-a96acb; the R8 probe).
 - Finding, from the log (only the last 40 node-log lines were kept): node4's two writes after node1's SIGTERM each
@@ -947,27 +956,28 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 88's chain (Doing 88); earlier rounds' evidence is in this table's git history and cluster.history.md.
+Round 91's chain (Doing 91), at Xapiand:066327d40 (code 42ff25864), all 261215-, pending; earlier rounds' evidence is
+in this table's git history and cluster.history.md.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 88 at Xapiand:11e1943a9 (code f9ec62863), pending, build 261214-234854-3e438d: parity 261214-234856-0a79b7 and 261214-234856-75af27; gates cluster 261214-234906-ab3115, no-walk 261214-234906-8a618c |
-| A2 | round 89, pending: N29 case 261215-000855-fc9005, ASan 261215-000857-0a457c, fails-without M5 261215-000900-984a53; round 88, pending: routing + async_check 261214-234854-428c39, reconcile 261214-234855-d26e2c, crash loop 261214-234857-168bcc, multishard 261214-234859-82baf4, schema record + test_index_delete_node 261214-234900-749d34, test_pool 261214-234901-ccaf62, R8 probe 261214-234902-ac47aa, ASan new cases 261214-234928-ec4950; fails-without M1 261214-234934-f949cd, M2 261214-234937-ba8660, M3 261214-234931-64710c, M4 261214-234940-ba3064; earlier fails-without in git history |
-| A3 | round 88, pending: fan-out 261214-234858-cfe1c2, parity 261214-234856-0a79b7 and 261214-234856-75af27, no-walk 261214-234906-8a618c |
-| A4 | round 88, pending: every cluster test 261214-234904-a96acb; cluster gate 261214-234906-ab3115 |
-| A5 | round 88, pending: TSan route x3 261214-234855-e12ebd |
-| A6 | round 88, pending: placement set + async_check 261214-234903-f20448 |
-| A7 | round 88, pending: every cluster test 261214-234904-a96acb |
-| A8 | round 88, pending: every cluster test 261214-234904-a96acb |
-| A9 | round 88, pending: every cluster test 261214-234904-a96acb |
-| A10 | round 88, pending: root_close_in_flight x3 261214-234901-baad6d |
-| A11 | round 88, pending: admission 261214-234904-20632a |
-| A12 | round 88, pending: S7 set 261214-234905-0b3bdf, every cluster test 261214-234904-a96acb, M2 261214-234937-ba8660 |
-| A13 | round 88, pending: m9 261214-234905-051c22, every cluster test 261214-234904-a96acb |
-| A14 | round 88, pending: every cluster test 261214-234904-a96acb |
-| A15 | round 88, pending: N18 x3 261214-234902-dacaed, cluster gate 261214-234906-ab3115 |
+| A1 | build 041341-ac77c8; parity 041353-24b708; gates cluster 041416-4875c2, no-walk 041416-293650 |
+| A2 | route cases 041348-80952c; new cases 041355-20f5cc; N29 041413-d81655; routing 041448-35dcd9; reconcile 041451-6207eb; crash loop 041456-d86c05; multishard 041502-6a79b2; schema record 041504-2402e3; test_pool 041507-d819db; ASan 041528-b18c61; fails-without t2 041404-ee93ef, t1 041406-dcf2a4, t3 041408-f5dd49, t4 041411-cda775; earlier fails-without in git history |
+| A3 | parity 041353-24b708; fan-out 041459-ba1bd0; no-walk 041416-293650 |
+| A4 | every cluster test 041350-cf0a7b, 041351-c28cf1; cluster gate 041416-4875c2 |
+| A5 | TSan route x3 041454-2f8ca6 |
+| A6 | placement set + async_check 041516-d3f03a |
+| A7 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
+| A8 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
+| A9 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
+| A10 | root_close_in_flight x3 041510-493188 |
+| A11 | admission 041519-c2cf3b |
+| A12 | S7 set 041522-e25d93; every cluster test 041350-cf0a7b |
+| A13 | m9 041525-ec9ca3; every cluster test 041350-cf0a7b |
+| A14 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
+| A15 | N18 x3 041513-bdb124; cluster gate 041416-4875c2 |
 
-CI: run 49494569081 at Xapiand:c276fbf1e (round 89, pushed); round 88's 49491517312 at Xapiand:11e1943a9.
+CI: pending push of round 91; round 90's 49522372130 at Xapiand:e6ccefb81.
 
 ## Tasks for other agents
 
