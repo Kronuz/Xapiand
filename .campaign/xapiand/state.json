@@ -12353,6 +12353,21 @@
         "todo": "309e1164"
       },
       "text": "to do, critical path first:\ntodo: land prospect-pins-forward (nothing keeps it from landing; new): `campaign land prospect-pins-forward`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:27:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:27:00",
+      "by": "campaign",
+      "closed": "not landing: round 86 parity regressed (delete_writers, delete_down); round 87 contributor fixing, then reruns A1-A14 evidence at its head",
+      "id": "msg-1041",
+      "settles": {
+        "todo": "7d327eb6"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 67 min: ready for review: round 86 at Xapiand:64b670715 (code Xapiand:4705e7458: N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21; root_close_in_flight's round budget); chain queued (Doing 86).; to land: criteria without evidence at 5dc86cb33cad: A1, A3, A6-A9, A11-A14 (A1: 261214-211540-940d7b failed (exit 8) at the code of 5dc86cb33cad: a commit that changes that code clears it, or the lead's `land --waive 261214-211540-940d7b --reason R`; A3: 261214-211540-940d7b failed (exit 8) at the code of 5dc86cb33cad: a commit that changes that code clears it, or the lead's `land --waive 261214-211540-940d7b --reason R`; A6: 261201-123543-d70fb2 ran other code, 261201-133438-985b37 ran other code, 261202-001121-f631e4 ran other code, 261208-045005-36d556 ran other code, 261208-072957-9cecd7 ran other code, 261209-004127-b534ff ran other code, 261214-081750-ef479d cancelled; A7: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261202-001125-bfb337 ran other code, 261214-081750-7b6de3 cancelled, 261202-001152-525a9d timeout; A8: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; A9: 261130-213538-8e3be1 ran other code, 261201-110548-66d576 ran other code, 261201-085802-c353b4 cancelled, 261201-092003-94323f ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; A11: 261130-230403-a0622b ran other code, 261201-055134-87c4db ran other code, 261201-233255-cc80e3 cancelled, 261201-120736-0178da ran other code, 261201-103401-1d7c8e ran other code, 261201-120738-19f7af failed, 261201-170206-031db1 ran other code, 261214-081750-00338e cancelled; A12: 261201-000206-fc8fe5 ran other code, 261201-233255-cc80e3 cancelled, 261201-050028-59418d ran other code, 261201-060550-1c276a ran other code, 261201-110548-66d576 ran other code, 261201-085802-c353b4 cancelled, 261201-092003-94323f ran other code, 261201-120805-e07ad8 failed, 261201-170210-985209 ran other code, 261208-024949-9f6ec2 ran other code, 261208-045007-eaf14b ran other code, 261214-081750-cb013a cancelled, 261214-081750-7b6de3 cancelled; A13: 261201-170308-e12c49 ran other code, 261214-081750-7b6de3 cancelled, 261214-081751-34e100 cancelled; A14: 261130-213538-8e3be1 ran other code, 261201-233255-cc80e3 cancelled, 261214-081750-7b6de3 cancelled; `campaign status cluster` lists them); new): `campaign status cluster`"
     }
   ],
   "pins": [
