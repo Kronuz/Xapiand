@@ -1,9 +1,35 @@
 # cluster: journal
 
-State: waiting on jobs 094306-a7565a 094425-119171 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 094356-b80be1 094356-3e213f 094357-97b24e 094358-3a823c 094544-0170fc 094545-c83dfd (round 95 ready for review at af2633959; CI 49606446184).
+State: ready for review (round 95b at Xapiand:42c496418).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (95b, contributor 95b-2: the part pins, the class's last sites; narrow).
+- Class (one line): a request's pin waits only to its own deadline; a pin on a request or RPC path never takes
+  `unrequested`. Sites, from grepping every `DatabasePool::pin`, `lock_shard` and `drop_local`:
+  | Site | Bound now |
+  |---|---|
+  | PoolShards (search and stats parts), in process | the coordinator handler's `bound_`: `fan_out(..., WaitBound)` and `fan_out_statistics` take it instead of a time point; ServerNodes keeps it |
+  | PoolShards at a peer | `rpc_entry(call)`: `SearchParts::serve(method, envelope, bound)`, made in node.cc's handler |
+  | a DELETE's first `drop_local` pin (found by the sweep: it armed no deadline at all) | the DELETE's bound; past it, as a cancel: the intent goes, nothing dropped, 503. Later pins `unrequested` (the delete runs to its end once a drop began) |
+  | `leave_replica`'s `drop_local` | `unrequested` (a group's leave) |
+  | `.xapiand/indexes` at a DELETE, index_resolver_lru.cc's handlers | `unrequested`, justified: node-local, their open never waits on the cluster |
+  | `Shard(IndexPin, ...)`'s default | `unrequested`, only tests use it (test_engine_error.cc, outside the set) |
+  `drop_local` takes a required bound (tests/test_index_delete.cc's two calls pass `unrequested`). shard-groups.md's
+  call-site table has the rows.
+- Test: cluster_parity_parts `test_a_held_pin_answers_by_its_deadline`: a DELETE's drop held in its own open
+  (`drop_step` "closed", up to 20 s, the slot `opening`); a stats ask of the index with a 1 s bound (PoolParts::serve,
+  as a peer's) answers not_available "did not open by the request's deadline" < 3 s. Local (quiet light): "after
+  1000 ms", OK. A create's hold (`create_step` "marker") does not hold the catalog's open: the placement places the
+  replica before any pin, and an open pin then answers not_found at once.
+- Mutant m4 (.scratch/xapiand/cluster-r95b/mutant.py in the home, a plumbing commit, never pushed): the PoolShards pin
+  with `unrequested`, Xapiand:21103ec50 on Xapiand:42c496418.
+- Not tested: the DELETE's first-pin site. A second DELETE during a held drop (local probe) answered 503 after 19045 ms:
+  it waits elsewhere first (the index's delete gate, by the time), so it never reaches the pin, and no setup holds a
+  DELETE's first pin alone. That 19 s wait is itself a request path past its deadline: Blocked on (95b).
+- Round 95's mutants m1-m3 and r1 stay queued at their commits: none reverts code this round changes.
+- Code: Xapiand:86797a23d (fix), Xapiand:42c496418 (test).
 
 2026-12-15 (95, contributor 95b: compile fixes, D208, the round's tests).
 - Compile: manager.h and schemas_lru.h include deadline.h; ServerMap::indexes takes the bound; index_delete.cc's
@@ -25,9 +51,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   read_index `now + 6 s`; m3 the pin without its deadline token.
 - Local (quiet light, full build, no errors): found_read_deadline "unknown after 703 ms", OK; the create pin
   "not_available after 1000 ms with the open held", OK; restore_twice "503 after 7911 ms", OK (both items 503).
-- Left (next round): search parts' pins (search_host.cc PoolShards) pin with `unrequested`: PoolShards has no part
-  bound yet (serve_part needs `rpc_entry(call)`, ServerNodes the coordinator's bound). A site of D208's class, named in
-  the code; not swept here for the budget.
+- Left: search parts' pins (PoolShards) with `unrequested`: done in 95b (above).
 
 2026-12-15 (95, contributor 95: the converge ruling, closes by type; stopped near the token budget, Next precise).
 - WaitBound (src/cluster/deadline.h): constructors private; makers `bound_of(request)`, `part_of(request)` (free
@@ -709,10 +733,11 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (95) File set: D208's pin site is `lock_shard::pin` (src/database/lock.h), with its two callers in
-  src/database/schema/index.cc; `DatabasePool::pin`'s bound is required, so its test callers change:
-  tests/test_reactor_requests.cc, tests/pool_support.h, tests/test_blocking_guard.cc, tests/test_endpoint_uuid.cc.
-  Outside the set, edited in the round's commit so the tree builds. The lead lends these six paths (recommended).
+- (95b) A DELETE during another DELETE of the same index waits until the first ends (local probe: 503 after 19 s
+  with the first's drop held 20 s), past its 8 s deadline: a wait outside D208's pin, on the delete's own gate or
+  intent (not located; budget). Options: (a) a contributor locates it and bounds it by the DELETE's bound, with its
+  test (the probe above: the second DELETE answers 503 < 12 s); (b) accept: a DELETE waits for a DELETE in flight.
+  Recommendation: (a), the same class.
 
 - (93) File set: resolved, the files are lent. (93) `resolve_index_endpoints` with no bound: resolved,
   request-deadline A6 covers it.
