@@ -209,3 +209,31 @@ other cluster RPC handler that reaches an `IndexRecords` wait. In pool.cc the on
 
 **Not run.** These readings are all at file:line. Session: a subagent of the lead, not titled `xapiand · reviewer
 cluster design`.
+
+## Converge ruling third check
+
+Commit: Xapiand:4d3372c19 (code at Xapiand:f1e97a1f0). This checks the third re-ruling of 2026-12-15, which names four
+makers. No code has been written for it yet.
+Verdict: APPROVE
+Date: 2026-12-15
+
+The third re-ruling closes E1-E3. Four makers now cover every entry a cluster wait can sit behind, and none overlaps
+another:
+- `bound_of(request)` is for HTTP entries.
+- `rpc_entry()` is for RPC entries.
+- `part_of` is for the relayer's parts.
+- `unrequested` is for work with no request.
+
+The constructors are private and `each` is gone, so the compiler rejects a self-made bound. `rpc_entry()` gives
+found_replica's `read_index` 8 s from the RPC's arrival. The placing request reads a timeout as unknown, and the found
+is retry-safe (a held live marker is placed again without a read, pool.cc:1272-1278). So the work outlasts its
+requester by at most one budget, the same shape N-e accepted for parts, until request-deadline A3 carries the
+remaining budget over the wire. I find no remaining site.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| F1 | no | design | `rpc_entry()` takes no argument, so any site can call it to get a fresh 8 s. That is a self-made bound with a name on it. | the ruling's maker list | Optional: have it take the RPC's arrival context (the handler's request or its arrival time), so only an RPC handler can make one. Or list its callers in the call-site table, with a grep gate. | deadline sourcing | no |
+| F2 | no | note | At the serving node, found_replica's record read goes from 6 s (`lookup_budget`) to 8 s (`request_budget`). | pool.cc:1284; shard_map.cc:665 | None. It is bounded and documented in the table. | deadline sourcing | no |
+
+**Not run.** These readings are against the ruling text and the file:line cited. Session: a subagent of the lead, not
+titled `xapiand · reviewer cluster design`.
