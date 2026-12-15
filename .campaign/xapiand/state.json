@@ -12338,6 +12338,21 @@
         "todo": "a348ff27"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-201231-ccf158, 261214-201234-6da965 and 261214-184412-8f46fe, which passed 87 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:19:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:19:10",
+      "by": "campaign",
+      "closed": "landed prospect:e512c5d",
+      "id": "msg-1040",
+      "settles": {
+        "todo": "309e1164"
+      },
+      "text": "to do, critical path first:\ntodo: land prospect-pins-forward (nothing keeps it from landing; new): `campaign land prospect-pins-forward`"
     }
   ],
   "pins": [
