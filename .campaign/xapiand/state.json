@@ -12389,6 +12389,21 @@
         "todo": "d3d41d8c"
       },
       "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 59 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T02:04:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T02:04:18",
+      "by": "campaign",
+      "closed": "journal State updated: ready for review, re-checks running",
+      "id": "msg-1042",
+      "settles": {
+        "todo": "6fc06e3b"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 60 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
     }
   ],
   "pins": [
