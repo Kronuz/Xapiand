@@ -977,7 +977,7 @@ in this table's git history and cluster.history.md.
 | A14 | every cluster test 041350-cf0a7b, 041351-c28cf1 |
 | A15 | N18 x3 041513-bdb124; cluster gate 041416-4875c2 |
 
-CI: pending push of round 91; round 90's 49522372130 at Xapiand:e6ccefb81.
+CI: run 49537802949 at Xapiand:47bee9210 (round 91, pushed); round 90's 49522372130 at Xapiand:e6ccefb81.
 
 ## Tasks for other agents
 
