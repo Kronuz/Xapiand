@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review (lead, 2026-12-15): mutant script's restore fixed at Xapiand:6d985c867 (stale mutant binary in the shared slot voided identity 261214-235707-bc0570); evidence at 6d985c867: identity 261215-015900-5ad124, mutants 015902-9be880 015903-af361d 015905-256b38 015907-743339 015908-c3a228 015910-503bd0 015912-624e54 015913-945b56 (each its own slot), suite 261215-015930-3eee4a, replicas 015931-70e64d, shards 015931-b1ee60, keys 015932-21b547.
+State: ready for review (lead, 2026-12-15): mutant script's restore fixed at Xapiand:6d985c867 (stale mutant binary in the shared slot voided identity 261214-235707-bc0570); evidence at 6d985c867: identity 261215-040051-4e8892 (015900-5ad124 had no build in its fresh slot), mutants 015902-9be880 015903-af361d 015905-256b38 015907-743339 015908-c3a228 015910-503bd0 015912-624e54 015913-945b56 (each its own slot), suite 261215-015930-3eee4a, replicas 015931-70e64d, shards 015931-b1ee60, keys 015932-21b547.
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
