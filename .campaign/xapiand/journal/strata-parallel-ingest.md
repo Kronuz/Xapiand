@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261214-222254-58b58d 261214-222256-a9e4c3 261214-222259-d98388 261214-222302-7fe79e 261214-222306-039e81 261214-222309-5a9679 261214-222312-37745f 261214-222316-c9bd5c 261214-222321-1574f9 and the 37 mutants (Next -8); DU6 main probe 261214-192251-0a2332
+State: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
