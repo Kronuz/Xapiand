@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: waiting on jobs 261215-070150-c29b04 261215-070200-458828 261215-070201-b662e5 261215-070203-92c845 261215-070205-e9a8d7 261215-070216-f2ebcd 261215-070217-d471f7 261215-070220-dc8341 (contributor A5 round 2, 2026-12-15): A5 rows requeued at strata:08cfb269 (bench fix: LogFull retried as a host does); not pushed until the doc.
+State: blocked on lead: A5 shows no speedup; the checkpoint's item 2 runs the seal's build on JC (Blocked on). Linux rows 261215-070216-f2ebcd, 261215-070217-d471f7, 261215-070220-dc8341 still running at strata:08cfb269; doc at strata:a3c0505c, pushed.
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -50,7 +50,12 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      but not JC's wall time at a checkpoint. Fix direction (outside this quest's A5): item 2 not
      blocking applies (commit the seal when its build lands, applies continuing), or checkpoints
      less often than the buffer rotates.
-   - The exclusive rows wait on others' light holds (r91 routing until ~09:10).
+   - Exclusive macOS rows (strata:08cfb269, all exit 0, log_full=0 everywhere): B/A 0.96-1.05 at
+     1/2/4/8 workers on C-logs and C-wiki, inside the A/A spread (median 3-10%); B workers 0-9%
+     busy; C-wiki 10k cadence 0% busy; per_group 2 0-3%. Profile wiki-b: 970 of JC's 1,650 samples
+     run_build under complete_work -> settle_builds; W00-W03 idle. Item 2 follows item 1 at once
+     (entries in flight already applied) and claims the just-posted build. Doc section at
+     strata:a3c0505c (docs/perf/parallel-ingest.md "A5"), pushed.
    Next: `python3 ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py LOG` per row; bucket the
    profiles (prof/{logs,wiki}-{a,b}.txt) for JC's wait; write docs/perf/parallel-ingest.md's A5
    section; push; State by outcome (no win on C-logs = state it, name the next limit).
@@ -582,6 +587,17 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Blocked on
 
+- A5 (2026-12-15): the quest's outcome does not hold in the A5 bench. The checkpoint's item 2
+  (group.hh complete_work -> group_access::settle_seal -> settle_builds' claim loop) claims the
+  seal's build that item 1 just posted and runs it on JC; at a checkpoint every 1,000 or 10,000
+  documents the workers stay idle and B = A (0.96-1.05). Options: (a) item 2 never claims a seal's
+  build outside rule 4's bound; it parks until the worker's build lands (JC still waits: no apply
+  passes item 2); (b) item 2 leaves the chore's front: applies continue and the sealed commit runs
+  when the build lands (the design's "entries apply between them", extended past the queued ones);
+  (c) accept and land as is (no throughput change, a design debt). Recommendation: (b), a fix round
+  with its lifecycle table first (item 2's states x build end / apply / next checkpoint / close),
+  then A5 rerun with the same jobs. Product defect on the branch (main has no off-JC build).
+
 Nothing. Item 9 (A3's prospect integration) was waiting on quest prospect-pins-forward, which
 landed at prospect:e512c5d (pins strata 4fdfaa23, completion 92897966, journal 496f8bea, faultlab
 b3f13880); round 10's batch runs prospect_integration.sh at prospect main against this branch.
@@ -594,7 +610,7 @@ b3f13880); round 10's batch runs prospect_integration.sh at prospect main agains
 | A2 | round 11 at strata:1f727499: targeted 261215-045330-df87a9; assert-on 261215-045337-291f10; freeze-unreserved 261215-045343-3cbf62, seals-off-lease 261215-045350-5425f1. round 10 at strata:3e1fd3c2: targeted 261214-222256-a9e4c3; prospect cases 261214-222306-039e81; 15 mutants (Next -8). round 9 at strata:0d74c262: targeted 261214-180001-4c9f30; 13 seal-table mutants (Next -6). round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound roll-cut probe 261214-150210-1b066a at strata:d3694ab6 (probe branch). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
 | A3 | round 11 at strata:1f727499: gate 261215-045328-d20868; prospect integration 261215-045334-a8f6cb; refound half 1 261215-045335-07d192; open-scan-off 261215-045348-e59c87; CI 49544637803. round 10 at strata:3e1fd3c2: gate 261214-222254-58b58d; prospect integration 261214-222302-7fe79e; refound halves 261214-222316-c9bd5c, 261214-222321-1574f9; unsynced-reset-all 261214-222500-c53d10, sealed-files-unordered 261214-222507-cef715. round 9 at strata:0d74c262: gate 261214-175957-2fe8c1; prospect 261214-180001-db14f7; refound halves 261214-180002-b75dfb, 261214-180002-9c2eb3; serial reclaim-unordered 261214-180004-efd580, queue-unordered 261214-180006-1fb135. round 8 at strata:705d774a: gate 261214-145829-6d0a7a; refound halves 261214-145802-a57c29, 261214-145805-802bf4; prospect 261214-145809-956464. Earlier, at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
 | A4 | round 11 at strata:1f727499: TSan 261215-045332-b2e59f; assert-on 261215-045337-291f10; build-owned-off 261215-045345-845ed9. round 10 at strata:3e1fd3c2: TSan 261214-222259-d98388; prospect TSan 261214-222309-5a9679; rule7-live-view 261214-222312-37745f; 20 mutants (Next -8). round 9 at strata:0d74c262: TSan 261214-180002-a4caef; 16 mutants (Next -6). round 8 at strata:705d774a: TSan 261214-145815-97cf5f; 16 mutants (Next -5). Earlier, at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
-| A5 | pending at strata:08cfb269: macOS C-logs 261215-070150-c29b04, C-wiki 261215-070200-458828, C-wiki per_group 2 261215-070201-b662e5, 10k diagnostic 261215-070203-92c845, profile 261215-070205-e9a8d7; Linux VM build 261215-070216-f2ebcd, C-logs 261215-070217-d471f7, C-wiki 261215-070220-dc8341. Round 1 at strata:abfd7bf0 (failed on the bench's LogFull, rest skipped) (bench only; A = main 4fdfaa23): macOS exclusive C-logs 261215-061717-8ee912, C-wiki 261215-061719-651953, C-wiki per_group 2 261215-061721-d58573, checkpoint-every-10k diagnostic 261215-061723-127ff6; Linux VM build 261215-061737-a29093, C-logs 261215-061739-e0cbd2, C-wiki 261215-061741-231475; smoke 261215-061123-120c84 |
+| A5 | done at strata:08cfb269 (doc strata:a3c0505c), result: no speedup, item 2 builds on JC: macOS C-logs 261215-070150-c29b04, C-wiki 261215-070200-458828, C-wiki per_group 2 261215-070201-b662e5, 10k diagnostic 261215-070203-92c845, profile 261215-070205-e9a8d7; Linux VM build 261215-070216-f2ebcd, C-logs 261215-070217-d471f7, C-wiki 261215-070220-dc8341. Round 1 at strata:abfd7bf0 (failed on the bench's LogFull, rest skipped) (bench only; A = main 4fdfaa23): macOS exclusive C-logs 261215-061717-8ee912, C-wiki 261215-061719-651953, C-wiki per_group 2 261215-061721-d58573, checkpoint-every-10k diagnostic 261215-061723-127ff6; Linux VM build 261215-061737-a29093, C-logs 261215-061739-e0cbd2, C-wiki 261215-061741-231475; smoke 261215-061123-120c84 |
 
 No jobs run. The JC split comes from the indexing profile's existing `sample` outputs
 (Xapiand home `.scratch/xapiand/speed-floor/indexing-profile/{logs,wiki}/sample.txt`), bucketed
