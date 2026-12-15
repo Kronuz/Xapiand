@@ -418,3 +418,19 @@ fifteenth re-check. Round 97 does this with `fresh` in `begin_holding`.
 
 **Not run.** No jobs (as asked). X1's shard-count case is a code reading, not a probe: the correctness re-check's
 probe for D2 can add it. I wrote this review as a subagent, not a titled session.
+
+## Converge ruling sixth check
+
+Commit: Xapiand:6b3f15d45 (amended D212; code at Xapiand:b4b1b4fab)
+Verdict: CHANGES
+Date: 2026-12-15
+
+The amendment closes X1, X2 and N2 as written: the intent names the incarnation (groups, settings uuid/version,
+record), a groupless intent is refused, and `--restore` refuses a path with a pending intent. One gap remains, and
+the identities alone cannot close it.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| X3 | yes | design gap | After a post-drop failure the gate is released, but the old incarnation keeps its settings and record and stays writable. A failure in the shard loop leaves the record and settings in place, because they are deleted only after every shard (`finish_rest`: the `shard` steps, then `drop_record`, `dropped`, then the settings). Take a two-shard index that fails at the first `shard` step. A PUT routed to shard 1 opens key 1 with create: its open finishes the old drop and creates a new replica under the **old** settings (same uuid). On a closed root that replica even takes the **old group**, from the record's founding (pool.cc:1087-1092 at c004115ab). A write routed to shard 2 lands in the old G2. At the next start the resume compares identities that cannot tell these writes from the original incarnation. The settings uuid still matches, so the settings and record are deleted: shard 1's new replica is orphaned, or on a closed root, dropped as G1. G2 matches, so it is dropped with the write it acknowledged. An acknowledged write is lost to a stale intent, which is D212's own rationale. | index_delete.cc:433-474 at b4b1b4fab (order); pool.cc:1087-1092 at c004115ab (group from the record); D2 probe 261215-133711-a770b9 is the one-shard shape of this. Code reading, not probed. | Decide one rule for writes after the drop is decided: (a) fence the path while a kept intent exists: a write or create answers 503 "being deleted" (the pool's backstop already refuses creates while a delete holds the gate, pool.cc:793), lifted by a retry DELETE or the start's resume; no retry timer. Or (b) make the decision cover the whole incarnation before the gate can release: every key marked dropping and the record and settings deleted at the decision, so any later write is a new incarnation. (a) is smaller; (b) keeps the path writable. Test: the D2 probe on a two-shard index failing at `shard`, with writes to both shards after the 500, and a fails-without. | an acknowledged write is never lost to a stale intent | "" |
+
+Not run: no jobs, as asked. I wrote this as a subagent, not a titled session.
