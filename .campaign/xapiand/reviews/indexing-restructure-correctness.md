@@ -60,16 +60,18 @@ Not relied on: suite 261214-153859-7ecf89 (see F2).
 | F4 | yes | gap | Two more reads lose `_version` under O1 and are not in item 1's list: a Lua script's old document (handler.cc:440-451, `current_data.get_obj()` with no injection) and a JSON patch's base object (handler.cc:1215-1221; a `test` op on `/_version` now fails). Restores behavior O1's premise promised, so not a narrowing. | file:line above | Inject `_version` from `data.version` in both, or have the owner rule them out explicitly; a test each |
 | F5 | yes | gap | 1b, 1c and 1g have no mutant (A2: a mutant per mechanism). The edges take the plan walk on 3 documents, none with a repeated stored key, an ignored field, a non-canonical uuid or a non-epoch date, so e.g. dropping plan_covers' repeated-key rejection (plan.cc:226-233) or uuid from `stored_differs` (plan.cc:79) would likely survive. 1g's "no behavior to mutate" is wrong: dropping date from `stored_differs` changes stored bytes (C-logs epochs). | tests/test_indexing_restructure_mutants.sh:12-30 (five mutants, none in plan_covers, the packing, or stored_differs); job 73f2c6 "edges: plan walk 3" | Plan-eligible edge documents for these cases in the edges fixture; mutants `repeat-stored-key`, `uuid-stored-raw`, `date-stored-raw` with `--fails-without` |
 | F6 | no | gap | The `plan && mut_schema` fallback (index.cc:309-314) has no test, and looks unreachable: a plan exists only when `_id` has a concrete type, so the id switch never writes the schema. Show it with a run or delete it (one mechanism). | index.cc:309-314, plan.cc:178 | Test or remove |
-| F7 | yes | gap | My differential and ASan probes (091d47, 2ba014) had not run when the review was written; Q1 (identity on the edges the corpora miss) and Q2's run-level evidence rest on them. | jobs queued | Read them when they land; a non-empty diff or a sanitizer report is a blocking finding until root-caused |
+| F7 | no | gap | Probes done. Differential 091d47: base and head agree on all 151 documents emitted (137 through the plan walk at the head; every scalar type, D92 numbers from JSON and MessagePack incl. float32/NaN/inf, every date form, nulls, ids, reserved/unknown/repeated/empty keys; key, terms, values, record bytes, schema changes, error text); no head record carries `_version`. ASan/UBSan 2ba014: 155 documents, no ASan report; the only report is UBSan `division by zero` at index.cc:227 (`seq % n_shards`), the keyword-id document without `_id` under the probe's DatabaseHandler with no endpoints. Same line at the base (index.cc:210 there), and every real handler has endpoints: root-caused to the probe, not the change. Both arms stopped there, so the last keyword-id documents are uncompared. | jobs 261214-154911-091d47, 261214-154912-2ba014 (out/head.err) | None for this quest; give the probe placement an endpoint if it is rerun |
 | N1 | no | nit | On the plan path `specification` keeps the previous document's state after Schema::index (index.cc:121-123); nothing reads it today (the Lua guard is `!plan &&`). | index.cc:121-123 | None needed; mention if a later step reads it |
 | N2 | no | nit | tests/test_indexing_restructure_arms.sh:12 makes its scratch dir under `${TMPDIR:-/tmp}`. | file:line | Use the build dir or `.scratch/` |
 
 ## Answers to the lead's questions
 
-1. Identity: by reading, no input produces different terms, values, records or schema changes beyond `_version`
-   (and its key position when an input names it). Not yet shown by a run on the uncovered edges (F7, F5).
+1. Identity: no input I could find produces different terms, values, records, schema changes or errors beyond
+   `_version` (and its key position when an input names it): by reading, and by the differential probe 091d47 over
+   137 plan-walk edge documents (F7). The fixture's missing cases still need mutants (F5).
    `exact_unchanged` has one implementation and its callers agree.
-2. Lifetimes: no view outlives its owner or crosses a schema rewrite (see above); ASan run pending (F7).
+2. Lifetimes: no view outlives its owner or crosses a schema rewrite: by reading, and no ASan report over 155
+   probe documents, 137+ through the plan walk (F7).
 3. O1: GET and search hits inject `_version` from the slot (search_views.cc:1936-1941, :2097-2101); schemas_lru
    and index settings fall back to the slot. Lost: HTTP DUMP and CLI `--dump` (`_dump_document`,
    handler.cc:929-958; F1 shows it), shard replica versions (F3), Lua old document and patch base (F4). Restore
@@ -81,7 +83,7 @@ Not relied on: suite 261214-153859-7ecf89 (see F2).
 
 ## Not run
 
-- The results of my probes 091d47 and 2ba014 (queued at writing).
+- The last keyword-id documents of the probes (both stopped at the probe's zero-endpoint placement, F7).
 - Lua scripts (not exercised; F4 is by reading).
 - A live multi-node run of F3 (by reading; the chain is cited line by line).
 - CI at the head (run 49421464829 in progress); performance rows beyond the cumulative one.
