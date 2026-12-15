@@ -12782,6 +12782,21 @@
       "id": "msg-1062",
       "notice": "skill landed 0eeb0963659fd342fc97aa7e109b845baece3904",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:0eeb096 campaign: land verdict-word (#59)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T12:39:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T12:39:39",
+      "by": "campaign",
+      "closed": "round 96 contributor running (D211 scope); it reads 95b's ended jobs (E1, RT1) at its start",
+      "id": "msg-1063",
+      "settles": {
+        "todo": "abed71ee"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its jobs ended: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI 49622025950).; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
