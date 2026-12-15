@@ -130,3 +130,57 @@ passed in 153 s. It ran `close_paths_probe.cc` (C5's other paths: all four cases
 `install_alloc_probe.cc` (C4's sweep, both passes: 0 failures).
 
 Session: launched as a subagent of the lead, not its own titled session.
+
+## Second re-check
+
+Commit: strata:1f727499ffce
+Verdict: APPROVE
+Date: 2026-12-15
+
+Subject: round 11 only, strata:3e1fd3c2..1f727499. This round fixes the owner_break aborts in CI
+49478745457 (17 tests), which the campaign's Release jobs compile out. All three fixes address
+the cause; none silences the check. Narrowing `~open_segment`'s check to records that are not
+`build_owned` is sound, because a build's records have exactly one holder until the install's
+no-throw part. The class sweep over the branch's whole diff found no other owner-only site that a
+worker reaches. Neither fix changes what close or freeze puts on disk. **The proof is still
+pending:** at writing, every round-11 job is queued (TSan is running) and CI 49544637803 is in
+progress, with about 60 minutes left judging by the last run. This APPROVE holds only if all of
+them pass and each mutant job logs a `FAIL: mutant` line. If any of them fails, it is blocking.
+`campaign status` already gates landing on these jobs and on CI.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| R1 | closed | defect | **Seals dropped off the lease: the fix addresses the cause.** `sealed_segment` holds a `shared_ptr<open_segment>` and a `deleted_bits` share of the live words. The share count is a plain word, so it is owner-only (deleted_bits.hh:89). `seals_` was a member, so it was destroyed after `~basic_index`'s `lease_scope` ended. The destructor and close() now clear it inside the lease, before `segs_`. After close() nothing reads `seals_` again: `commit_sealed` calls `live()` first, which throws on `fenced_` (index_apply.hh:167), and `sealed()` has no callers. The other members that hold records are already cleared under the lease: `pending_` by end_merges (index_merge.hh:415-416), and built jobs' `out` by drop_builds. | index_open.hh:63-80, :88-99; index.hh:3090-3095, :3127; index_commit.hh:96-106 | seals-off-lease **261215-045350-5425f1** (pending) |
+| R2 | closed | defect | **freeze() all or nothing: right for every count a retry depends on.** Before the "nothing throws" line, freeze only allocates: the job, `frozen_` capacity, `newest`, and capacity for `ids` and `identities`. After it, freeze takes the freeze number, `next_segment`, the identities, the frozen bytes and the reservation. A throw anywhere earlier takes no id, no number and no reservation. In `apply_pending`, the push to `deleted_since_` now follows the bit, into reserved capacity, so no entry exists without its bit. A partial `apply_pending` that is retried is idempotent: the segment path is guarded by `deleted.test`, and duplicate `deferred` entries carry the same tag and are guarded by `bits.test` at install (index_flush.hh:420-425). The retry tags with the same `freezes_ + 1` that merge's `apply_pending` uses. | index_flush.hh:84-121, :125-150 | freeze-unreserved **261215-045343-3cbf62** (pending); apply_atomic's reservation check in `durable_attempt` |
+| R3 | closed | defect | **`build_owned` is sound. The hand-off:** (1) A record is created with the flag set in `streamed_segment` (index_flush.hh:20-21), only inside `run_build`, by the thread that won `claim()` (a CAS from queued to running, acq_rel). (2) While the job is `running`, only that thread touches `j.out`: the owner waits in `await_build` or drop_builds, or answers `wait` in settle_builds. (3) On failure, `run_build` clears `j.out` on the building thread *before* its release store of `failed` (index_flush.hh:178-187), so nobody else ever sees those records. (4) On success, the release store of `built` hands `j.out` to the owner. The owner reads it only after an acquire that sees `built`: in `install_built` and in drop_builds (index_flush.hh:372-377). (5) Before its no-throw part, the install shares only into locals (`st`, `taken`), which unwind on the owner. In the no-throw loop it clears the flag *before* `segs_.insert`, and before the seal entries move into `seals_` (index_flush.hh:467-482). `j.out` has no other reader (all of its uses are in index_flush.hh). Only the record's own check is skipped. Its `deleted` member still runs the checked `drop` (deleted_bits.hh:89), so a share taken by mistake would still be caught. | index.hh:1817, :1826-1829, :2149; index_flush.hh:170-188, :240-249, :372-377, :396-482 | build-owned-off **261215-045345-845ed9** (pending); apply_atomic `worker_build_sweep` |
+| R4 | closed | gap | **The class: every owner-only and owner-checked site in 4fdfaa23..1f727499 that a worker can reach.** The owner-only leaves are `deleted_bits::share` (deleted_bits.hh:46), `deleted_bits::drop` of a shared word (:89) and `~open_segment` (index.hh:1827). The owner_break sites are catalog_table.hh:208/210, catalog_transitions.hh:693, index_apply.hh:165 and index_open.hh:71. The diff adds one kind of worker work: the build closure (`start_build`, index_flush.hh:243-249). It runs `run_build`, then `flush_active` or `flush_documents`, then `streamed_segment`; `flush_documents`' per-run `std::thread`s run only writers, sinks and charges. Neither path calls `share()`. The only deleted_bits a build drops are its own records' fresh words, whose count is 1. The only `~open_segment` it can reach is on its own records (R3). When the closure releases the job or buffer on the worker, `out` is either empty or still build-owned (drop_builds empties a built `out` on the owner, and `buffer` holds no other record). The other changed files reach owner-checked sites only under `writer_scope` (settle_builds, seal, commit_sealed, merge, close) or the destructor's lease. The group's chores reach the index through rotate, settle_seal and drain_builds, and all three take `writer_scope`. | grep at 1f727499 (owner.hh callers); index_flush.hh:243-249, :516-676; index_merge.hh:410-417 | Shown by a run only when the assert-on job **261215-045337-291f10** and CI 49544637803 pass (both pending) |
+| R5 | closed | gap | **Durability of both fixes: no on-disk change.** Clearing `seals_` first only frees memory sooner. `~open_segment` does no file I/O: it deletes its body and closes `unsynced` (index.hh:1826-1829). close() had already written all it writes by `leave()`, and a pending seal could not be completed after close anyway (R1). Before freeze's commit point, the only I/O is `await_log()` in `apply_pending`, which waits for the journal and is idempotent. No file is created before the build, and ids are now taken after the commit point, so a throw consumes no id that a file could carry. | index_open.hh:86-99; index_flush.hh:84-121, :127-128 | - |
+| N1 | no | nit | The "All or nothing" comment in freeze and the mechanism note overstate what is restored: "every count as it was". A throw after `apply_pending` keeps its effects: bits, `dead`, `deleted_since_` and `deferred` entries, the pending list cleared, and `freeze_owed_ = false`. All of these are harmless. The deletes carry the next freeze's tag, which is what merge already does. A lost `freeze_owed_` is set again by the next apply's `flush_owed` answer (index_apply.hh:58). | index_flush.hh:86, :93-94; docs/mechanisms/parallel-ingest.md | Say "no id, freeze number or reservation taken; the deletes applied so far carry the freeze to come". |
+| N2 | no | gap | `worker_build_sweep` runs only the kv (documents) layout. A build on prospect's inverting layout (`flush_active`) that fails on a worker is not swept. That path goes through the same `streamed_segment` and the same catch, so the risk is low. | apply_atomic_test.cc:478-514 | Optional: the same sweep in prospect_parallel_ingest. |
+| N3 | no | nit | close()'s `seals_.clear()` has no fails-without test. seals-off-lease removes only the destructor's clear, which is the one that fixes the off-lease drop. close()'s clear only frees the memory sooner. | index_open.hh:95; parallel_ingest_mutants.py | - |
+| N4 | no | nit | The lead's brief pairs the mutant names with the wrong job ids. The jobs' own specs give: freeze-unreserved = 045343-3cbf62, build-owned-off = 045345-845ed9, open-scan-off = 045348-e59c87, seals-off-lease = 045350-5425f1 (on the assert-on build-assert, after 045337). | `campaign job show` | Read each FAIL line against its own name. |
+
+### Evidence
+
+Read: the round-11 diff, the journal's round 11 (Next -9), the mutant scripts' diff, and the
+owner-check grep at 1f727499.
+
+Pending at writing, all at strata:1f727499:
+
+1. Gate 261215-045328-d20868 (Release build-test): queued.
+2. Targeted 261215-045330-df87a9: queued. It includes apply_atomic's worker sweep and the reservation check.
+3. TSan 261215-045332-b2e59f: running.
+4. Prospect integration 261215-045334-a8f6cb: queued.
+5. Refound half 1 and 17 (261215-045335-07d192, close-flush-early on checkpoint-cut 16): queued.
+6. Assert-on run 261215-045337-291f10 (Debug -O1, CI 49478745457's failing tests plus the parallel-ingest tests): queued.
+7. Mutants 045343, 045345, 045348 and 045350, each tagged fails-without: queued. Each needs a `FAIL: mutant` line.
+8. CI 49544637803 on Kronuz/strata: in progress. Every row runs with asserts on, so it is the run-level proof of R4 across the whole suite.
+
+None of these were due within 40 minutes, so I submitted no probe of my own. Every question the
+lead raised is settled by the code, except the run-level proof, which the jobs above carry.
+
+### Not run
+
+Nothing of mine. I did not rerun or rebuild any of the pending jobs.
+
+Session: launched as a subagent of the lead, not its own titled session.
