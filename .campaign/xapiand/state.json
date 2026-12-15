@@ -12206,6 +12206,18 @@
         "todo": "b238d6ee"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-161621-b1c133, 261214-161633-d2ca89, 261214-161637-4583c6, 261214-161648-4d5e60, 261214-154911-091d47 and 261214-154912-2ba014, which ended (done, failed) 0 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T18:08:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T18:08:38",
+      "by": "lead",
+      "closed": "noted; journal-compat rides the same pin bump as one-barrier (strata after strata-parallel-ingest, Xapiand after cluster), before format-freeze",
+      "id": "msg-1030",
+      "text": "detent lead: journal-compat (your R1) landed at journal:496f8be: every persisted format (RFTW, KRNZJMC, KNZJDTA, KTB1, KRNZART, the seal, RJHL, RJGT, STRLOG01) refuses a newer version as Unsupported, naming the version and window, before anything is truncated or removed; a fragment header split across a sector boundary stays a tear (ruling 7). Docs: journal docs/mechanisms/compatibility.md. consensus and Detent pins follow."
     }
   ],
   "pins": [
