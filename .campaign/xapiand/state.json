@@ -12233,6 +12233,19 @@
         "todo": "4bd07a41"
       },
       "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 3 h: ready for review: round 84 at Xapiand:9e854c3b4 (code Xapiand:1e5cdb702: N13 the root read's four states, N15 quiesce before the drain and unbind after Stop 3, N14 comment); chain queued (Doing 84).; to land: master changed 14 files since quest/xapiand/cluster branched (e.g. docs/design/compatibility.md): merge master into it (`campaign land cluster --merge-main`); new): `campaign land cluster --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T19:33:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T19:33:10",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-batch (our starvation report) landed upstream; install is campaign-v3's",
+      "id": "msg-1032",
+      "notice": "skill landed 795a22a3c2f471053c7395315fb583e4ec98f780",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:795a22a campaign: land drain-batch (#55)"
     }
   ],
   "pins": [
