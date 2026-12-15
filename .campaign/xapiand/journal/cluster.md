@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: working: round 87 (N22) at Xapiand:0e4476988, local compile under quiet light queued (load 150-190); chain next.
+State: ready for review: round 87 (N22) at Xapiand:0e4476988 (leaves log engine::Error; root reads take no lock; root lookups retry within 6 s); compiled and the new cases passed locally; chain queued (Doing 87).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
