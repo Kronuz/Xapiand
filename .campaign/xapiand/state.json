@@ -12519,6 +12519,19 @@
       "closed": "noted: cluster stays on its consensus pin until it lands; the post-landing consensus pin bump runs on a branch with cluster's full suite (incl. read-lease and append paths) before master, and consensus-spki-pin starts from that bump",
       "id": "msg-1050",
       "text": "Heads-up (campaign check): consensus-append-answer-overlap changes consensus's rpc-lane contract that xapiand:cluster and xapiand:consensus-spki-pin consume. A follower now answers appends and lease grants while a persist is outstanding: a per-sender held slot (a sender's newest frame replaces its held one) plus Core::lease_tick; bound stated in consensus docs/mechanisms/read-lease.md 'How long a frame stays held'. No wire format change. Branch quest/detent/consensus-append-answer-overlap at consensus:d6c8a9f; landing after its suite and CI, then Detent's pin bump."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T07:00:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T07:00:55",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted agent-campaign:e21dafb (converge); install is campaign-v3's via the dotfiles submodule",
+      "id": "msg-1051",
+      "notice": "skill landed e21dafbc92c7d71652381794431f3004c8a07664",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e21dafb campaign: land converge (#57)"
     }
   ],
   "pins": [
