@@ -36036,6 +36036,52 @@
       "title": "Bound control-worker command draining",
       "updated": "2026-11-08T13:25:10"
     },
+    "one-delete": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        },
+        {
+          "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+          "level": "light",
+          "minutes": 90,
+          "name": "cluster"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/index_delete.*",
+        "src/database/pool.*",
+        "src/database/handler.*",
+        "src/manager.*",
+        "src/cluster/node.*",
+        "src/cluster/root*",
+        "tests/test_index_delete*",
+        "tests/cluster/**",
+        "docs/mechanisms/index-delete.md",
+        "docs/design/one-delete.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "cluster"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "one index-delete path: the own delete through the root's tombstone",
+      "updated": "2026-12-15T14:54:26"
+    },
     "one-draw-base-x": {
       "accepted": {},
       "after": [],
