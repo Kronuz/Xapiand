@@ -218,6 +218,22 @@ new learner only once it is known up after that.
   items; then one closure-first re-check. If that re-check finds a blocker in either class, the quest
   splits.
 
+- **Third converge decision (lead, 2026-12-15; tenth re-check T1-T3).** *A request carries one
+  deadline, from its arrival, and every wait on any request path takes its share of it.* One
+  `cluster::request_budget` deadline object is created where a request arrives (HTTP handler or RPC
+  entry) and passed down, never re-created (`now + request_budget` inside a callee is the defect);
+  root lookups, pass_gates' record reads, schema reads, placement, write forwards and search fan-out
+  attempts all take a share of what remains. No fixed bound on a request path (FanoutOptions'
+  30 s attempt, pass_gates' per-path 6 s) survives. Past the deadline: 503 Retry-After when nothing
+  was sent, 504 unknown outcome when a write may have applied, and a search answers its parts' state
+  per its contract. Background work (elections, reconcile, ticks) keeps its own bounds. The round
+  lists every request-path wait it found (grep for `steady_clock::now() +`, `seconds(`, `Options`
+  timeouts on request paths) with its verdict; tests cover a dead-but-routed hint on a write (T2)
+  and on a search (T1), and a multi-index read with the root unreachable (T3), each with a mutant.
+  Failing fast on a failed dial belongs to the consensus transport (shared with Detent): a follow-up,
+  not this quest. One round, then one closure-first re-check; a blocker in this class there splits
+  the quest (the deadline work moves to its own quest; cluster lands without the read-path part).
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.

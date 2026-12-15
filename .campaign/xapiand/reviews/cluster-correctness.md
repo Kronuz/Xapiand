@@ -629,3 +629,82 @@ queued. The verdict covers the code only.
 **Not run.** I ran no probe job: the host had 99 jobs queued, and N29 is a missing test, not a failing probe. I did
 not run N30's off-loop read under ASan. Session: a subagent of the lead, not titled
 `xapiand · reviewer cluster correctness`.
+
+## Tenth re-check
+
+Commit: Xapiand:6c9c47510
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: round 90 only (one request deadline, `cluster::request_budget`), diffed against the round-89 head c276fbf1e.
+
+**1. One deadline, really: not on the read path.** The write path at a non-replica node is bounded. pass_gates' record
+read runs first, from arrival, for at most `lookup_budget` (6 s). resolve's root reads and the placement take
+`request.begins + request_budget` (manager.cc:1761/1779/1793, shard_map.cc:731/791/821/828). route_write checks the
+deadline before every attempt (write_route.cc:268-277). A single-index write therefore answers by 8 s, plus one
+late_rule extension when the loop is late. `follow_record_impl` resolves `.xapiand/indexes`, which is node_local, so
+it makes no root read. The placement now ends by begins+8, before ShardMap::wait's 10 s and inside open_port's 15 s
+drain (ruling 1). The read path still keeps fixed budgets of the same class:
+- The search fan-out (handler.cc:1769 → fan_out → search.cc:286, :352) asks each part with
+  `FanoutOptions::attempt`, a fixed 30 s from when it is sent (search.h:136). It makes two attempts per round over two
+  rounds (statistics, then the search). `ServerMap::shards` starts a fresh `now + request_budget`
+  (search_host.cc:613). Node::ask uses the same transport, so a search whose first replica is a dead node not yet
+  marked down holds its pending call for 30 s, exactly as round 90's forward did (T1).
+- pass_gates reads each path's record in sequence, and each read waits up to its own 6 s (search_views.cc:2913-2920).
+  A read does not stop at `unknown`, so with the root unreachable a read naming N indexes waits about N × 6 s before
+  resolve (m2's log puts one budget at about 5.5 s) (T3). For a write the exception holds: it is first on the path,
+  so it ends by 6 s, and a write throws at the first unknown.
+- Schema reads (Server::record → stamped, 6 s) run at the serving node after resolve and hit the record that
+  pass_gates cached. The uncached cases (a foreign schema's index, schemas_lru.cc:185's save placement, and pool.cc's
+  first-open record_index/read_index through `blocking`) start fresh budgets (N-c).
+
+**2. 503 vs 504: sound, and consistent with A2.** The transport's `rpc::Outcome::timed_out` comes only from a call
+that never reached a connection: a pending one (host_transport.h:1705-1722) or a lane call whose Call frame was never
+queued (rpc.h:755-758, and stop() at rpc.h:455-458 with `!c.called`). rpc.cc:206 maps it to `expired`, which is
+never_ran. A called call that passes its deadline ends `cancel`/deadline_exceeded, which is `Fault::timed_out`
+(rpc.cc:200). That is not retry_safe, so it answers 504 with an unknown outcome. A Call frame that is queued but not
+yet written counts as called, the conservative side. route_write's top-of-loop break follows only a `not_leader` or a
+never_ran failure, so its 503 Retry-After never covers a write that may have applied. A2 says "503 with Retry-After
+under no quorum or on a second miss; a cancelled proposal answers an unknown outcome", and this matches it.
+
+**3. The equal-share split: not starving, and not tested.** The first forward gets half of what remains, and the
+retry gets everything left after it (write_route.cc:283), so a dead hint cannot take the retry's share. The transport
+does not fail fast. It ends pending calls on a failed dial only for a fetch's second ask (host_transport.h:1436-1445),
+so an ordinary call to a routed dead node stays pending until its deadline. That makes the split the mechanism that
+fixes round 90's defect. The test does not reach it, though. test_deadline's dead hint is node 4, which is not routed,
+so `place()` answers `not_connected` at once (host_transport.h:1403-1405; the journal's own "no replica connects, 503
+after 0 ms"). No pending call is ever held, and m1 (the forward ignores the deadline) is killed only by the stall case
+(T2). Fail-fast on a failed dial would cut the dead-hint latency, but it is the consensus transport's to make (shared
+with Detent), and the split is still needed for a host that drops SYNs (N-d).
+
+**4. Proof: read what has landed; everything else is pending.**
+- Landed: no-walk gate 261215-024624-421bda, exit 0.
+- Running: cluster gate 261215-024624-b35565.
+- Queued: m1 261215-024606-54cd24 (`deadline` at Xapiand:31a4fd3ae; the diff is exactly the forward's 30 s
+  deadline); m2 261215-024609-8cf19d (`lookup_deadline` at Xapiand:5d3d98946; the diff is exactly shards' lookup at
+  `lookup_budget`); the route cases 261215-024559-047acf; the `^cluster_` copies 261215-024538-c9c592 and
+  -024601-bbb412.
+- CI 49522372130 (head e6ccefb81): Build + unit + smoke in progress; E2E, both TSan jobs and both ASan + UBSan jobs
+  queued.
+- For the lead to read: m1 counts only with `FAIL test_route.cc:539` (the stall case's 504 or its time), and m2 only
+  with `FAIL test_route.cc:555`. Both `^cluster_` copies must show routing's failover with every answer 2xx or 503 +
+  Retry-After within 10 s.
+- My probe 261215-025414-93fac4 (slot xapiand-cluster-review-r90; script
+  `.scratch/xapiand/review-cluster-correctness/r90_split_mutant.sh`) removes the split, so the forward takes the
+  whole deadline, and runs `deadline`. It was queued behind 44 jobs. If it passes, it confirms T2. Once T2's test
+  lands, it must fail.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| T1 | yes | defect | The search fan-out keeps a fixed 30 s per attempt (two attempts × two rounds), and `ServerMap::shards` starts a fresh 8 s. A search whose first replica is a dead, routed node waits 30 s on the pending call: round 90's defect on a read's path. | search.h:136, search.cc:286/:352, search_host.cc:613, handler.cc:1769; transport hold host_transport.h:1417/1705-1722 | Pass the request's deadline (`request.begins + request_budget`) into fan_out. Each round and attempt takes an equal share of what remains, as route_write's do. Test: a search whose first-ordered replica is routed but never connects answers from the next replica within a 1 s budget, with a mutant on the fixed attempt that FAILs it. |
+| T2 | yes | gap | The equal-share split, the fix for the held call, has no fails-without test. test_deadline's dead hint (node 4) is not routed, so it answers `not_connected` at once and never holds a pending call. Removing the split passes every case. | test_route.cc:503-517; host_transport.h:1403-1405; journal "503 after 0 ms"; probe 261215-025414-93fac4 (pending) | Add a case whose hinted node is routed but never accepts, so its call is held pending (budget 1 s): node 2 serves, 2 forwards, under 1.5 s. Mutant: the forward takes the whole deadline (503 at the top-of-loop check) and FAILs it. |
+| T3 | yes | defect | pass_gates reads each path's record in sequence, each read with its own 6 s. A read across N indexes with the root unreachable waits about N × 6 s before resolve, past the 8 s budget and the client's 10 s. | search_views.cc:2913-2920; shard_map.h:179; m2's "unknown after 5504 ms" | pass_gates takes the request's deadline: Server::record/stamped with `min(lookup_budget, deadline)`, or the reads issued together. Test: a read over 3 indexes with no root leader answers within the budget, with a mutant restoring the per-read budget. |
+| N-a | no | gap | The in-place serve at a leader (no forward) has no request deadline. A cut-off leader is bounded by CheckQuorum stepping it down within election_max. Not run. | core.h:1569; http_relay.h:57 | Name it in shard-groups.md's deadline paragraph. |
+| N-b | no | nit | The tombstone path (index_delete::gone: nudge 5 s, leave, a 6 s read) and `gates.write` behind a delete keep their own bounds. These are rare paths, and the route that follows answers 503 at once once the deadline has passed. | index_delete.cc:504, :757; search_views.cc:2928-2940 | None needed now. |
+| N-c | no | nit | Fresh budgets at the serving node on uncached paths: a foreign schema's record read (6 s), schemas_lru's save placement (default `now + 8 s`) and pool.cc's first-open record reads (`blocking`, 6 s). | schemas_lru.cc:185; manager.cc:1750-1752; pool.cc:1062/1070; shard_map.cc:643 | Thread the deadline when the read path is fixed (T1/T3). |
+| N-d | no | nit | Each write spends half its remaining budget (about 4 s) on a dead hint until membership marks the node down. The transport ends pending calls on a failed dial only for a fetch's second ask. | host_transport.h:1436-1445; write_route.cc:302-304 | Optional: fail pending calls on a refused dial in the consensus transport (coordinate with Detent), or mark a never_ran target in LeaderHints. |
+| N-e | no | nit | route_stream's single forward takes the whole deadline plus 1 s/MiB, and each bulk part gets a fresh 8 s. Both are deliberate and documented. | write_route.cc:430/525; search_views.cc:2135-2136 | None. |
+
+**Not run.** I did not run a process-level probe of T1 or T3 (the host had 44 jobs queued); both are code reads
+against the transport hold that round 90's own failure log shows. I did not check the shard-groups.md wording beyond
+the deadline paragraph's claims. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
