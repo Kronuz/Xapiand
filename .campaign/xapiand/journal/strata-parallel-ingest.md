@@ -1,4 +1,4 @@
-State: ready for review at strata:06f90d83 (D209, bench metrics); evidence being queued
+State: waiting on jobs at strata:06f90d83, pushed: targeted 261215-093913-a15ffc, TSan 261215-093918-3b7772, item2-commits-void 261215-093924-9435a4, verify 261215-094451-92ea19, gate 261215-094221-17c7b4, prospect 261215-094219-80b1f8, refound 261215-094220-e16337, assert-on 261215-094220-2bbb15, 93 mutants (Next -14), A5 (Next -14)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -45,6 +45,70 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      install-seal: waiting 18 cut points (before the seal 18, image 12, after next commit 6),
      built 24 (30, 12, 6); mutant item2-commits-void killed (consensus rejects the stale bundle's
      publication, reason 6, in every seed).
+   - Evidence at strata:06f90d83 (pushed): targeted A2 261215-093913-a15ffc (adds
+     group_install_bundle_*, crash install-seal); TSan A4 261215-093918-3b7772 (adds
+     group_install_bundle_test seal); item2-commits-void --fails-without A2 261215-093924-9435a4;
+     verify build-test 261215-094451-92ea19; reruns: gate 261215-094221-17c7b4, prospect
+     integration 261215-094219-80b1f8, refound 261215-094220-e16337, assert-on 261215-094220-2bbb15.
+   - Earlier rounds' mutants and round 12's four: `campaign job rerun` refuses fails-without jobs
+     ("name that code with --commit"), so each was submitted fresh at 06f90d83, same command with
+     its own configure, --fails-without --for its criterion, slots xapiand-spi-m{A,B,C,D}
+     (assert: -massert, prospect: -mprospect), 45 min each:
+     sealed-bits-live=261215-094624-55f2ec sealed-dead-live=261215-094629-0ebe89 
+     sealed-meta-live=261215-094634-420068 meta-since-dropped-early=261215-094639-578252 
+     deletes-untagged=261215-094646-48082e sealed-fields-live=261215-094651-3c1eea 
+     sealed-scalars-live=261215-094657-b6cd4d deleted-since-cleared=261215-094702-95c7de 
+     meta-since-cleared=261215-094708-8f4ec5 applied-since-reset=261215-094713-366241 
+     stale-seal-written=261215-094718-809273 install-seal-late=261215-094723-48ad35 
+     install-meta-unlisted=261215-094728-99a9b0 sealed-bits-live=261215-094624-55f2ec 
+     sealed-dead-live=261215-094629-0ebe89 sealed-meta-live=261215-094634-420068 
+     sealed-bits-live=261215-094624-55f2ec sealed-dead-live=261215-094629-0ebe89 
+     sealed-meta-live=261215-094634-420068 meta-since-dropped-early=261215-094639-578252 
+     deletes-untagged=261215-094646-48082e sealed-fields-live=261215-094651-3c1eea 
+     sealed-scalars-live=261215-094657-b6cd4d deleted-since-cleared=261215-094702-95c7de 
+     meta-since-cleared=261215-094708-8f4ec5 applied-since-reset=261215-094713-366241 
+     stale-seal-written=261215-094718-809273 install-seal-late=261215-094723-48ad35 
+     install-meta-unlisted=261215-094728-99a9b0 install-unreserved=261215-094943-92ef43 
+     landings-partial=261215-094949-800fb8 freeze-unreserved=261215-094956-a812fc 
+     seals-off-lease=261215-095002-8def2b reclaim-unordered=261215-095009-15826d 
+     queue-unordered=261215-095016-c3feb5 unsynced-reset-all=261215-095023-c41606 
+     sealed-files-unordered=261215-095029-bc4453 open-scan-off=261215-095035-7cdb09 
+     rule1-off=261215-095040-272525 deferred-dropped=261215-095046-b035a6 
+     deferred-at-freeze=261215-095052-1d5b17 rule2-off=261215-095058-ecc629 
+     freeze-always=261215-095103-5a2b5c stall-at-=261215-095109-015256 
+     stall-off=261215-095114-43a5cc retry-new-id=261215-095120-6d3aac 
+     failure-ignored=261215-095126-681671 reservation-kept=261215-095131-dbc28d 
+     close-refuses-workers=261215-095135-4cd2ad jc-waits-group=261215-095140-9b9ff3 
+     install-on-completion=261215-095144-635dae rule1-off=261215-095040-272525 
+     deferred-dropped=261215-095046-b035a6 deferred-at-freeze=261215-095052-1d5b17 
+     rule2-off=261215-095058-ecc629 freeze-always=261215-095103-5a2b5c 
+     stall-at-=261215-095109-015256 stall-off=261215-095114-43a5cc 
+     retry-new-id=261215-095120-6d3aac leftover-kept=261215-095224-59dc34 
+     notifier-kept=261215-095228-6cb741 failure-ignored=261215-095126-681671 
+     reservation-kept=261215-095131-dbc28d build-self-wait=261215-095239-42dd36 
+     close-refuses-workers=261215-095135-4cd2ad jc-waits-group=261215-095140-9b9ff3 
+     install-on-completion=261215-095144-635dae rule7-live-view=261215-095251-5b953f 
+     rule1-off=261215-095040-272525 deferred-dropped=261215-095046-b035a6 
+     deferred-at-freeze=261215-095052-1d5b17 rule2-off=261215-095058-ecc629 
+     freeze-always=261215-095103-5a2b5c stall-at-=261215-095109-015256 
+     stall-off=261215-095114-43a5cc retry-new-id=261215-095120-6d3aac 
+     leftover-kept=261215-095224-59dc34 notifier-kept=261215-095228-6cb741 
+     failure-ignored=261215-095126-681671 reservation-kept=261215-095131-dbc28d 
+     build-self-wait=261215-095239-42dd36 close-refuses-workers=261215-095135-4cd2ad 
+     jc-waits-group=261215-095140-9b9ff3 install-on-completion=261215-095144-635dae 
+     kick-lost=261215-095411-a37a5d park-no-reread=261215-095416-8c35ca 
+     rule6-gate-off=261215-095420-f1b9f0 drop-keeps-claim=261215-095425-82cc85 
+     build-owned-off=261215-095429-d735d9 -=261215-095432-56149c -=261215-095436-1f1175 
+     -=261215-095440-911594 -=261215-095444-68382d
+   - A5 at strata:06f90d83 (rerun, exclusive macOS; VM port 18782): C-logs 261215-094938-4fe5ba,
+     C-wiki 261215-094939-567af1, C-wiki per_group 2 261215-094939-c12f46, 10k diagnostic
+     261215-094940-cd5279, profile 261215-094940-1990f6; VM build 261215-094941-d74e6d, C-logs
+     261215-094942-225b66, C-wiki 261215-094942-aa2d5f. Submitted before the targeted run ended
+     (it passed locally) so A5 runs once; a failing evidence job means a new head and a rerun.
+   - Next precise: when the A5 rows end, `python3 ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py
+     <each row's job out>` (columns: B/A at 1/2/4/8, A/A spread, busy, cp p50/p99, log_full,
+     main seg files / all), then docs/perf/parallel-ingest.md's A5 table; read every mutant and
+     evidence job; any survivor or failure is the next round.
 -13. Round 12 restarted (2026-12-15, the approved converge ruling: D206/D207, design checks DR1-DR2,
    RR1-RR2, RN1-RN3, RT1). strata:86a2abe8's shape removed (seal_wait, sealing_, running_item_,
    work::range, settle_builds' claim flag, its table, mutants seal-claims/seal-blocks).
