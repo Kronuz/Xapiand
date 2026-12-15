@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs queued (Doing 89).
+State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs 261215-000855-fc9005, 261215-000857-0a457c, 261215-000900-984a53 queued (Doing 89).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -17,7 +17,12 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Local (quiet light, build at 05281e543): the case passes, "the PUT answered at once: 503 ... the cluster's node is
   starting or being replaced", token 200. Under M5: "the PUT did not answer within 5 s: 0", `FAIL
   test_a_placement_resolved_across_the_first_token_answers_unknown`.
-- Jobs: pending (next commit).
+- N29's confirmation, each its own build and slot, at Xapiand:fad9a844d (the case's code at 05281e543): the case
+  261215-000855-fc9005 (slot xapiand-cluster-n29), under ASan 261215-000857-0a457c (slot xapiand-cluster-n29-asan),
+  fails-without M5 at Xapiand:841d58c1a 261215-000900-984a53 (slot xapiand-cluster-mutant-m5; counts only with
+  `FAIL test_a_placement_resolved_across_the_first_token_answers_unknown` and "did not answer within 5 s" in its log).
+  Round 88's chain (Doing 88) still stands for everything else.
+- Next: read the three jobs and round 88's chain; then the lead's `campaign accept cluster correctness --confirm N29=...`.
 
 2026-12-14 (88, contributor 88: the second converge decision, the design check's seven items, N24-N28).
 - Ruling 2 first, one wrapper where every detached pool task passes (C3): `counted` (pool.cc, the posted path of
@@ -817,7 +822,7 @@ Round 88's chain (Doing 88); earlier rounds' evidence is in this table's git his
 | Criterion | Evidence |
 |---|---|
 | A1 | round 88 at Xapiand:11e1943a9 (code f9ec62863), pending, build 261214-234854-3e438d: parity 261214-234856-0a79b7 and 261214-234856-75af27; gates cluster 261214-234906-ab3115, no-walk 261214-234906-8a618c |
-| A2 | round 88, pending: routing + async_check 261214-234854-428c39, reconcile 261214-234855-d26e2c, crash loop 261214-234857-168bcc, multishard 261214-234859-82baf4, schema record + test_index_delete_node 261214-234900-749d34, test_pool 261214-234901-ccaf62, R8 probe 261214-234902-ac47aa, ASan new cases 261214-234928-ec4950; fails-without M1 261214-234934-f949cd, M2 261214-234937-ba8660, M3 261214-234931-64710c, M4 261214-234940-ba3064; earlier fails-without in git history |
+| A2 | round 89, pending: N29 case 261215-000855-fc9005, ASan 261215-000857-0a457c, fails-without M5 261215-000900-984a53; round 88, pending: routing + async_check 261214-234854-428c39, reconcile 261214-234855-d26e2c, crash loop 261214-234857-168bcc, multishard 261214-234859-82baf4, schema record + test_index_delete_node 261214-234900-749d34, test_pool 261214-234901-ccaf62, R8 probe 261214-234902-ac47aa, ASan new cases 261214-234928-ec4950; fails-without M1 261214-234934-f949cd, M2 261214-234937-ba8660, M3 261214-234931-64710c, M4 261214-234940-ba3064; earlier fails-without in git history |
 | A3 | round 88, pending: fan-out 261214-234858-cfe1c2, parity 261214-234856-0a79b7 and 261214-234856-75af27, no-walk 261214-234906-8a618c |
 | A4 | round 88, pending: every cluster test 261214-234904-a96acb; cluster gate 261214-234906-ab3115 |
 | A5 | round 88, pending: TSan route x3 261214-234855-e12ebd |
