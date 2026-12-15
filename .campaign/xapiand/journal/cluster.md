@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: implementing round 91: code at Xapiand:9621e3ff7 builds locally (route, search, shard_map targets); new cases running locally; no jobs queued yet (Doing 91, Next).
+State: implementing round 91: code at Xapiand:9621e3ff7 builds locally (route, search, shard_map targets); new cases pass locally; no jobs queued yet (Doing 91, Next).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -50,11 +50,12 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   drain, the pool's turn waits, schema moves (lookup_budget).
 - Docs: shard-groups.md ("One request deadline"), distributed-search.md ("The request's deadline").
 - Local: build at 9621e3ff7 (quiet light, targets route/search/shard_map) has no errors; the new cases were
-  started under quiet light (output in the session's task bd5ooa8zy), result not yet read.
+  run locally (quiet light) and pass: dead_hint "201 after 503 ms", record_deadline "3 reads unknown after 402 ms",
+  deadline and lookup_deadline as before, cluster_search deadline "answered whole after 259 ms" and "1 shards failed
+  after 514 ms".
 - Next (contributor 91 stopped near its token limit): (1) build every target (`ninja -C build xapiand
   xapiand_cluster_test_node xapiand_test_index_delete_node xapiand_test_node` and the rest) under quiet light: the
   interface changes touch test_node.cc, test_index_delete_node.cc, test_cluster_node.cc, test_shard_map.cc;
-  (2) run dead_hint, record_deadline, deadline, lookup_deadline (route) and cluster_search deadline locally;
   (3) make the three mutant branches from 9621e3ff7 with mutate.py t1/t2/t3 and confirm each FAILs its case;
   (4) State "ready for review", then the chain (build --minutes 60, route cases, `^cluster_` x2, parity, the new
   cases, the three --fails-without, gates last), push, CI id. Blocked on (below) needs the lead first or alongside.
