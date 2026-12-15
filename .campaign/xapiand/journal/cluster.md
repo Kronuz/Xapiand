@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI pending).
+State: waiting on jobs 105924-aac18d 110037-8447b3 110056-958338 105949-e9564b 110021-fbf091 110022-6650ad 110023-9d4592 110024-272121 110025-e927b3 110026-b4985c 094438-b78fdf 094452-05a6ad 094505-236528 094534-095f50 (round 95b ready for review at Xapiand:96f2048c2; CI 49622025950).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1191,6 +1191,7 @@ raced, rerun it. The new case 110037-8447b3 runs --after the build.
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 95b): run 49622025950 at Xapiand:58c572752 (pushed).
 CI (round 95): run 49606446184 at Xapiand:af2633959 (pushed).
 CI (round 94): run 49586152804 at Xapiand:b72ca422e (pushed; this CI line's commit is not pushed).
 CI (round 93): run 49574501837 at Xapiand:f9ddcf8b7 (pushed).
