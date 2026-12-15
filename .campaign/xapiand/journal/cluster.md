@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 94 at Xapiand:dff1d7151 (R1: a RESTORE's handlers take a request's bound; N-m, N-n; Doing 94).
+State: ready for review: round 94 at Xapiand:dff1d7151 (R1: a RESTORE's handlers take a request's bound; N-m, N-n; Doing 94); waiting on jobs 261215-081156-ac1c8c to 261215-081223-ab9673 (Evidence); CI 49586152804 at Xapiand:b72ca422e.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1112,6 +1112,7 @@ history and cluster.history.md.
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 94): run 49586152804 at Xapiand:b72ca422e (pushed; this CI line's commit is not pushed).
 CI (round 93): run 49574501837 at Xapiand:f9ddcf8b7 (pushed).
 CI (round 92): run 49563471267 at Xapiand:5c3b86853; round 91's 49537802949 at Xapiand:47bee9210.
 
