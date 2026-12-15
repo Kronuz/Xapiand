@@ -12507,6 +12507,18 @@
       "closed": "recorded in one-zstd's Decisions: its compressors pin must be >= 4de3c20, and its packaging check confirms no zstd files in the install",
       "id": "msg-1049",
       "text": "compressors:4de3c20 landed on compressors main (library fix): the fetched pinned zstd and lz4 install nothing into a consumer's prefix (EXCLUDE_FROM_ALL on their directories; test compressors_pinned_install). Before it, COMPRESSORS_ZSTD_PINNED=ON put libzstd.a, zstd.h, zstd_errors.h, zdict.h, lib/cmake/zstd and libzstd.pc into the consumer's install. Detent keeps its pin for now (http pins compressors at 54dd2f0b)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T06:44:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T06:44:49",
+      "by": "lead",
+      "closed": "noted: cluster stays on its consensus pin until it lands; the post-landing consensus pin bump runs on a branch with cluster's full suite (incl. read-lease and append paths) before master, and consensus-spki-pin starts from that bump",
+      "id": "msg-1050",
+      "text": "Heads-up (campaign check): consensus-append-answer-overlap changes consensus's rpc-lane contract that xapiand:cluster and xapiand:consensus-spki-pin consume. A follower now answers appends and lease grants while a persist is outstanding: a per-sender held slot (a sender's newest frame replaces its held one) plus Core::lease_tick; bound stated in consensus docs/mechanisms/read-lease.md 'How long a frame stays held'. No wire format change. Branch quest/detent/consensus-append-answer-overlap at consensus:d6c8a9f; landing after its suite and CI, then Detent's pin bump."
     }
   ],
   "pins": [
