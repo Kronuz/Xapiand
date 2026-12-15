@@ -34,7 +34,7 @@
 //   there, whole after a restart (N20).
 // - A replica's call whose step fails answers `internal`, the process alive; a detached task that fails is logged
 //   (N24, C3). A root read parked across the first token never reads the closed node (N25); a placement in flight
-//   holds the first token until it ends (C2).
+//   holds the first token until it ends (C2); a placement resolved across the first token answers unknown (N29).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -59,8 +59,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <asio/post.hpp>
+
 #include "cluster/control.h"
 #include "cluster/fan_out.h"
+#include "cluster/groups.h"
 #include "cluster/replica_calls.h"
 #include "cluster/rpc_methods.h"
 #include "cluster/server.h"
@@ -701,6 +704,41 @@ void test_a_placement_in_flight_holds_the_first_token() {
 	CHECK(put.status != 0);
 }
 
+// The home loop's placement parked between its root load and its count while the first token replaces the closed
+// node (open_port then waits in Node::unbind for the home loop): the count's re-check reads the word changed, and the
+// PUT answers 503 at once. Without the re-check it places on the node being stopped and the PUT goes unanswered.
+void test_a_placement_resolved_across_the_first_token_answers_unknown() {
+	auto* manager = XapiandManager::manager().get();
+	auto& server = *manager->cluster_server;
+	CHECK(server.closed());
+	server.set_schema_moves(nullptr);
+	cluster::Server::root_step = &park_reader;
+	asio::post(manager->cluster_groups->io(0), [] { park_here = true; });   // the next root() on the home loop parks
+	std::atomic<bool> answered{false};
+	Response put;
+	std::thread writer([&] {
+		put = call("PUT", "/placed/1?commit", R"({"user": "new"})");
+		answered = true;
+	});
+	CHECK(eventually([] { return reader_parked.load(); }, 20s));
+	cluster::ControlAnswer token;
+	std::thread creator([&] { token = token_create(); });
+	CHECK(eventually([&] { return !server.closed(); }, 20s));
+	const bool unanswered = !answered.load();
+	reader_go = true;
+	const bool at_once = eventually([&] { return answered.load(); }, 5s);
+	writer.join();
+	creator.join();
+	cluster::Server::root_step = nullptr;
+	std::fprintf(stderr, "  the PUT %s: %d %s\n", at_once ? "answered at once" : "did not answer within 5 s", put.status, put.body.substr(0, 200).c_str());
+	std::fprintf(stderr, "  the token create: %d %s\n", token.status, token.body.substr(0, 200).c_str());
+	CHECK(unanswered);
+	CHECK(at_once);
+	CHECK_EQ(put.status, 503);
+	CHECK_EQ(token.status, 200);
+	CHECK(!server.closed());
+}
+
 // ---- R6 ----
 
 // Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
@@ -1052,6 +1090,7 @@ int main(int argc, char** argv) {
 		{"test_a_replica_call_that_fails_answers_internal", [] { in_node(test_a_replica_call_that_fails_answers_internal, "index_delete_failing_data", true); }},
 		{"test_a_root_read_across_the_first_token_never_reads_the_node", [] { in_node(test_a_root_read_across_the_first_token_never_reads_the_node, "index_delete_token_read_data"); }},
 		{"test_a_placement_in_flight_holds_the_first_token", [] { in_node(test_a_placement_in_flight_holds_the_first_token, "index_delete_token_place_data"); }},
+		{"test_a_placement_resolved_across_the_first_token_answers_unknown", [] { in_node(test_a_placement_resolved_across_the_first_token_answers_unknown, "index_delete_token_resolve_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},
