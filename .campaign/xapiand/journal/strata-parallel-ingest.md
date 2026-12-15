@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: ready for review (round 10 at strata:3e1fd3c2; batch next)
+State: waiting on jobs 261214-222254-58b58d 261214-222256-a9e4c3 261214-222259-d98388 261214-222302-7fe79e 261214-222306-039e81 261214-222309-5a9679 261214-222312-37745f 261214-222316-c9bd5c 261214-222321-1574f9 and the 37 mutants (Next -8); DU6 main probe 261214-192251-0a2332
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -96,6 +96,31 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      park-no-reread, rule6-gate-off, rule7-live-view, unsynced-reset-all, sealed-files-unordered
      killed; the full build of every target was stopped at
      30 of 269 under load 40 (the gate builds them; only group.hh's test hook and drop_builds changed).
+   - Batch at strata:3e1fd3c2 (one call, ids 261214-): gate build-test 222254-58b58d (A3); targeted
+     222256-a9e4c3 (A2: the new crash and build-wait tests, apply_atomic, builds cases, identity vs
+     main); TSan 222259-d98388 (A4: parallel_ingest incl. threaded_sealed, flush_memory,
+     group_build_wait); prospect integration 222302-7fe79e (A3, prospect main e512c5d); prospect
+     cases 222306-039e81 (A2: supersede_frozen, threaded on the inverting layout); prospect TSan
+     222309-5a9679 (A4); rule7-live-view 222312-37745f (A4, after 039e81); refound halves under
+     STRATA_GROUP_BUILDS=1 222316-c9bd5c (1-17, fails on close-flush-early until DU6 settles) and
+     222321-1574f9 (18-33) (A3); 37 mutants --fails-without after the targeted: A2 sealed-bits-live
+     222325-51a302, sealed-dead-live 222330-c5da76, sealed-meta-live 222334-60da14,
+     meta-since-dropped-early 222339-1ca0d2, deletes-untagged 222344-ad7388, sealed-fields-live
+     222349-4c5217, sealed-scalars-live 222354-1dce67, deleted-since-cleared 222359-ba0a73,
+     meta-since-cleared 222405-09c7a6, applied-since-reset 222410-56195c, stale-seal-written
+     222415-bf4790, install-seal-late 222421-8f6c6c, install-meta-unlisted 222429-8e97b0,
+     install-unreserved 222437-6ae57a, landings-partial 222453-8e5f1e; A3 unsynced-reset-all
+     222500-c53d10, sealed-files-unordered 222507-cef715; A4 rule1-off 222515-ad29be,
+     deferred-dropped 222522-4d8a53, deferred-at-freeze 222529-3d216b, rule2-off 222536-5a368c,
+     freeze-always 222542-51cc56, stall-at-L 222549-da433d, stall-off 222556-39eeb1, retry-new-id
+     222604-66fa80, leftover-kept 222611-8e6d3a, notifier-kept 222617-51c2b6, failure-ignored
+     222624-771e0d, reservation-kept 222630-c70705, build-self-wait 222636-87ff84,
+     close-refuses-workers 222642-b35b57, jc-waits-group 222656-d5ddad, install-on-completion
+     222702-4c3128, kick-lost 222709-e49e13, park-no-reread 222716-f69aa3, rule6-gate-off
+     222723-aa3751, drop-keeps-claim 222730-6bf964. Pending from before: DU6 main probe
+     261214-192251-0a2332.
+   - Next: read the batch; DU6 from 0a2332 (hunt row or close-cut case, see DU6 above); then
+     `campaign accept` each lens with its findings' jobs.
    - Class closure, each finding: the class, every site searched, the test per site.
      - C1, the chore's park and wake on a build's end. Park: one code path in group.hh's drain loop
        (the count re-read under mu_) for every item that answers build_wait. Sites that answer it,
@@ -463,9 +488,9 @@ b3f13880); round 10's batch runs prospect_integration.sh at prospect main agains
 | Criterion | Evidence |
 |---|---|
 | A1 | strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending |
-| A2 | round 9 at strata:0d74c262: targeted 261214-180001-4c9f30; 13 seal-table mutants (Next -6). round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound roll-cut probe 261214-150210-1b066a at strata:d3694ab6 (probe branch). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
-| A3 | round 9 at strata:0d74c262: gate 261214-175957-2fe8c1; prospect 261214-180001-db14f7; refound halves 261214-180002-b75dfb, 261214-180002-9c2eb3; serial reclaim-unordered 261214-180004-efd580, queue-unordered 261214-180006-1fb135. round 8 at strata:705d774a: gate 261214-145829-6d0a7a; refound halves 261214-145802-a57c29, 261214-145805-802bf4; prospect 261214-145809-956464. Earlier, at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
-| A4 | round 9 at strata:0d74c262: TSan 261214-180002-a4caef; 16 mutants (Next -6). round 8 at strata:705d774a: TSan 261214-145815-97cf5f; 16 mutants (Next -5). Earlier, at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
+| A2 | round 10 at strata:3e1fd3c2: targeted 261214-222256-a9e4c3; prospect cases 261214-222306-039e81; 15 mutants (Next -8). round 9 at strata:0d74c262: targeted 261214-180001-4c9f30; 13 seal-table mutants (Next -6). round 8 at strata:705d774a: targeted 261214-145746-f893a3; 13 seal-table mutants (Next -5). Refound roll-cut probe 261214-150210-1b066a at strata:d3694ab6 (probe branch). phase 3 pending: 261214-092735-3b1fb4 (targeted, sealed identity vs serial, identity vs main). Phases 1-2: 261214-071518-b04ab8 (targeted build and tests, ingest_identity and digest_streams vs strata:4fdfaa23) at strata:75fb1900 |
+| A3 | round 10 at strata:3e1fd3c2: gate 261214-222254-58b58d; prospect integration 261214-222302-7fe79e; refound halves 261214-222316-c9bd5c, 261214-222321-1574f9; unsynced-reset-all 261214-222500-c53d10, sealed-files-unordered 261214-222507-cef715. round 9 at strata:0d74c262: gate 261214-175957-2fe8c1; prospect 261214-180001-db14f7; refound halves 261214-180002-b75dfb, 261214-180002-9c2eb3; serial reclaim-unordered 261214-180004-efd580, queue-unordered 261214-180006-1fb135. round 8 at strata:705d774a: gate 261214-145829-6d0a7a; refound halves 261214-145802-a57c29, 261214-145805-802bf4; prospect 261214-145809-956464. Earlier, at strata:75fb1900 (phases 1-2): refound_mutants.py under STRATA_GROUP_BUILDS=1 261214-091015-3a6ee6, 261214-091017-d916bd; gate 261214-090955-dc1af1; prospect 261214-091027-7a36c5 |
+| A4 | round 10 at strata:3e1fd3c2: TSan 261214-222259-d98388; prospect TSan 261214-222309-5a9679; rule7-live-view 261214-222312-37745f; 20 mutants (Next -8). round 9 at strata:0d74c262: TSan 261214-180002-a4caef; 16 mutants (Next -6). round 8 at strata:705d774a: TSan 261214-145815-97cf5f; 16 mutants (Next -5). Earlier, at strata:75fb1900: TSan 261214-071520-5f5d5c; 14 --fails-without mutant jobs (Next 0) |
 | A5 | not started (phase 4) |
 
 No jobs run. The JC split comes from the indexing profile's existing `sample` outputs
