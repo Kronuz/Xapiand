@@ -1,9 +1,50 @@
 # cluster: journal
 
-State: ready for review: round 92 at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205); waiting on jobs 261215-062851-982478 to 261215-062915-951823 (Evidence); CI 49563471267 at Xapiand:5c3b86853.
+State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); evidence being queued.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (93, contributor 93: the twelfth re-check's U1-b, the class; narrow).
+- Class: a callee re-creating a bound when its caller states none (DatabaseHandler::cluster_deadline()'s 30 s
+  fallback for an unset `deadline`, which write_database_view forgot). Fix: the bound is a constructor argument with
+  no default, `cluster::WaitBound` (src/cluster/deadline.h): a time_point (a request's deadline, implicit) or
+  `cluster::unrequested` (unrequested_budget, 30 s, from each wait's start, as the old fallback measured it).
+  `deadline` the member and the fallback are gone; `cluster_deadline()` is `bound_.deadline()`; DocIndexer takes a
+  bound too. The compiler found every site:
+  | Site | Source of time |
+  |---|---|
+  | search_views.cc read_document_view (:918), delete_document_view (:949), document_shard (:988), write_document_view (:1240), update_document_view (:1348) | deadline_of(request) |
+  | search_views.cc :1432 metadata read, :1503 metadata write, :1589 info, :1656 index exists, :1676 + :1694 index schema/settings GET, :1807 write_database_view (U1-b), :1958 commit, :1999 dump_document, :2034 dump_database, :2391 check, :2434 count/get, :2573 search, :2744 count | deadline_of(request) (the reviewer's :1436, 1507, 1661, 1681, 1699, 1963, 2040 are here; none set a deadline before) |
+  | search_views.cc :2115 restore_routed, :2248 restore's DocIndexer | cluster::unrequested: a restore stream outlasts one budget (N-e's class), unchanged |
+  | handler.cc :1348 a search's other index, :3009 DocIndexer's placement, :3727 its committer | the making handler's bound |
+  | handler.cc :1155 restore from the command line (DocIndexer) | cluster::unrequested |
+  | lua/processor.cc :541 a script's foreign document | the compile's deadline (the handler's) |
+  | schemas_lru.cc :132 load_shared, :189 save_shared, :221 read_metadata, :637 metadata save | _update's deadline (the handler's), threaded through load_metadata/load_foreign; load/save_shared's resolves take it too (N-c) |
+  | manager.cc :203 schema move, :1712 follow_record's reserved records | cluster::unrequested |
+  | index_delete.cc :409 reserved records (N-l) | cluster::unrequested |
+  | main.cc :866 command-line dump | cluster::unrequested |
+  | index_resolver_lru.cc :185, :232, :324 (.xapiand/indexes, node_local) | cluster::unrequested |
+  | tests: test_node.cc (31), test_more_like_this.cc (8), test_stopword_search.cc (4), test_loop_yield.cc (1 DocIndexer) | cluster::unrequested |
+- Test: cluster_process_`schema_deadline` (test_cluster_process.py): 3 nodes, three 1-shard rf-1 indexes; one whose
+  holder follows the root is picked; a schema PUT there, then (past the keepalive naming it) a PUT with no schema, so
+  the holder's cache holds the record and placement; the other two nodes SIGSTOPped until the holder's `GET /` marks
+  no leader; a schema PUT adding a field at the holder must take > 4 s (it reached the save) and < 10 s (budget 8 s).
+  Two dead ends on the way, kept for the reviewer: with the holder leading the root, pass_gates' record read asks
+  itself and answers unknown at once; with a leader known but silent, the replace's one ask ends at its 2 s and an
+  attributes write is never asked twice, so neither bound decides. The 30 s wait is the leaderless retry loop
+  (ShardMap::again until the deadline).
+- Local (quiet light, full build at f1e97a1f0's code, no errors): schema_deadline "503 after 7510 ms", OK. Mutant u1b
+  (write_database_view passes cluster::unrequested): "503 after 29533 ms", FAIL at the < 10 s check.
+- Mutants (script .scratch/xapiand/cluster-r93/mutate.py, r92's .scratch/xapiand/cluster-r92/mutate.py), each from
+  Xapiand:f1e97a1f0, branches local, never pushed:
+  | Mutant | Branch | Case |
+  |---|---|---|
+  | u1b write_database_view's handler takes cluster::unrequested | mutant/xapiand/cluster-r93-u1b Xapiand:6a6e66092 | process schema_deadline |
+  | s1w (r92) | mutant/xapiand/cluster-r93-s1w Xapiand:26451c6da | route rf1_share |
+  | u1 (r92) | mutant/xapiand/cluster-r93-u1 Xapiand:e64a25ffa | route attributes_deadline |
+  | s1s (r92) | mutant/xapiand/cluster-r93-s1s Xapiand:56a8e9060 | search rf1_share |
+- Code: Xapiand:f1e97a1f0. Next: the evidence (Evidence), then the lead's closure check of U1-b.
 
 2026-12-15 (92, contributor 92: D205, the eleventh re-check's S1 and U1; narrow).
 - S1 (search.cc `possible`, `round`): each node's ask takes `share(deadline, waits)`, waits the most any of its slots
@@ -571,6 +612,14 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
+- (93) File set: the signature change needs src/index_resolver_lru.cc (3 sites), tests/test_stopword_search.cc (4)
+  and tests/test_loop_yield.cc (1), outside the set; edited in the round's commit so the tree builds. The lead widens
+  the set by those three paths (recommended), or rules the commit split.
+- (93) Same class, not swept (narrow round): `XapiandManager::resolve_index_endpoints(..., deadline = {})` re-creates
+  `now + request_budget` when a caller passes none (manager.cc:1751). Its in-request callers without one: none left
+  after this round in schemas_lru; index_delete.cc:723 (N-b), handler.cc:1149 (command line), main.cc, tests.
+  Recommendation: a later round makes it required as here.
+
 - (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
   a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
   1. strata: a closing group's checkpoint answers `Busy` at once (the close goes on; the log stands, the reopen
@@ -1044,6 +1093,15 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 93 (contributor 93):
+  - The bound is a type, not a bare time_point: a restore's stream (request or command line) outlasts any one
+    deadline, so its handler keeps the 30 s measured from each wait's start, as the fallback did; one named value,
+    `cluster::unrequested`, says so at each such site. A request's sites pass a time_point (implicit).
+  - schemas_lru's foreign and metadata handlers take _update's deadline (in scope there) instead of a bound of their
+    own, and load/save_shared's resolves take it too (N-c's two resolves): nothing inside a request re-creates one.
+    A single-flight load ends by its first caller's deadline (at most 8 s, was 30 s).
+  - N-l: index_delete's reserved-record handler and the schema move keep 30 s (`cluster::unrequested`), unchanged.
 
 - Round 92 (contributor 92):
   - A later round counts only its possible attempts too (`min(2, order.size() - at)` per later round, not a fixed
