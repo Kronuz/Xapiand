@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: implementing round 91: code at Xapiand:9621e3ff7 builds locally (route, search, shard_map targets); new cases pass locally; no jobs queued yet (Doing 91, Next).
+State: ready for review: round 91 code at Xapiand:42ff25864 (on 9621e3ff7); chain queued next (Doing 91).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -32,14 +32,21 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   5. Schema record read (ClusterSchemas::read -> Server::record, 6 s): DatabaseHandler::cluster_deadline(). Fixed
      for every view handler; a handler no request made uses `cluster::unrequested_budget` (30 s).
   6. fan_view's relays, each the whole deadline (search_views.cc:1139): one share per shard left. Fixed.
-  7. resolve's root reads and placement (manager.cc): the view's deadline (round 90). Its fallback
-     `now + request_budget` when a caller passes none stays for: wide_search::resolve (search and count over names:
-     a request path, file outside the set: Blocked on), lua/processor.cc:537 (a script's resolve, outside the set:
-     Blocked on), schemas_lru.cc:127/185 (a foreign schema's load and save, N-c: kept), index_delete.cc:720 (a local
-     delete after its commit, N-b: kept), handler.cc:1148 (a restore's), manager.cc:201 (the schema move, background),
-     main.cc (command line), index_resolver_lru (.xapiand/indexes: node_local, no root read).
-  8. expand_paths' root prefix read (IndexRecords::index_paths -> ShardMap::blocking, lookup_budget 6 s, one per
-     wildcard request): not threaded this round (the interface has 9 implementers, most test fakes): Blocked on.
+  7. resolve's root reads and placement (manager.cc): the view's deadline (round 90). wide_search::resolve (a
+     search's or count's names, wide_search.cc:117) takes the view's deadline_of(request) too: every name's root reads
+     end by it. Fixed (contributor 91b). A script's foreign document read (lua/processor.cc:537, from
+     DatabaseHandler::call_script at a write's serving node): Processor::compile(script, deadline) gets the handler's
+     cluster_deadline() (the view's deadline, else unrequested_budget), read_foreign_script passes it to the resolve
+     and to its own handler. Fixed (91b). The fallback `now + request_budget` (no deadline passed) stays only off
+     request paths or for N-b/N-c: schemas_lru.cc:127/185 (a foreign schema's load and save, N-c: kept),
+     index_delete.cc:720 (a local delete after its commit, N-b: kept), handler.cc:1148 (a restore's), manager.cc:201
+     (the schema move, background), main.cc (command line), index_resolver_lru (.xapiand/indexes: node_local).
+  8. expand_paths' root prefix reads (IndexRecords::index_paths -> ShardMap::blocking, was lookup_budget 6 s each):
+     index_paths takes a deadline; expand_paths' reads end together by `share(deadline_of(request), 3)`; blocking
+     asks until it (lookup_until) and waits `late_answer` (4 s) past it only for a late home loop. Fixed (91b). New
+     case cluster_route_paths_deadline (no root leader, deadline 500 ms: nullopt within 1.5 s), mutant t4.
+     lookup_budget moves to cluster/deadline.h (`cluster::lookup_budget`, the pool's registration and the node's own
+     reads, unchanged 6 s).
   9. route_stream: the whole deadline + 1 s/MiB, one forward (N-e). Kept, documented.
   10. Bulk parts, each `now + request_budget` (search_views.cc:2154): each part is a write arriving from the body,
       which may outlast one budget (N-e). Kept, documented.
@@ -53,15 +60,20 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   run locally (quiet light) and pass: dead_hint "201 after 503 ms", record_deadline "3 reads unknown after 402 ms",
   deadline and lookup_deadline as before, cluster_search deadline "answered whole after 259 ms" and "1 shards failed
   after 514 ms".
-- Next (contributor 91 stopped near its token limit): (1) build every target (`ninja -C build xapiand
-  xapiand_cluster_test_node xapiand_test_index_delete_node xapiand_test_node` and the rest) under quiet light: the
-  interface changes touch test_node.cc, test_index_delete_node.cc, test_cluster_node.cc, test_shard_map.cc;
-  (3) make the three mutant branches from 9621e3ff7 with mutate.py t1/t2/t3 and confirm each FAILs its case;
-  (4) State "ready for review", then the chain (build --minutes 60, route cases, `^cluster_` x2, parity, the new
-  cases, the three --fails-without, gates last), push, CI id. Blocked on (below) needs the lead first or alongside.
-- Mutants (script .scratch/xapiand/cluster-r91/mutate.py in the home; local branches, never pushed): t2 the forward
-  takes the whole deadline (dead_hint), t1 the fixed 30 s attempt (cluster_search deadline), t3 stamped's per-path
-  lookup_budget (record_deadline).
+- Contributor 91b (2026-12-15): merged master (b907c5244); the three remaining reads at Xapiand:42ff25864 (table items
+  7 and 8); one file-set question (Blocked on). Local (quiet light): full build at 42ff25864 has no errors; every
+  cluster_route_ case and cluster_search_deadline pass (paths_deadline "unknown after 301 ms", dead_hint, record_deadline,
+  search deadline as above).
+- Mutants (script .scratch/xapiand/cluster-r91/mutate.py, local check local_mutants.sh; branches local, never pushed),
+  each from 42ff25864, each FAILs its case locally:
+  | Mutant | Branch | Case | Local result |
+  |---|---|---|---|
+  | t2 forward takes the whole deadline | mutant/xapiand/cluster-r91-t2 Xapiand:05d8ff825 | route dead_hint | FAIL test_route.cc:568-570, "503 after 1000 ms" |
+  | t1 fixed 30 s attempt | mutant/xapiand/cluster-r91-t1 Xapiand:ddef55c45 | search deadline | FAIL test_search.cc:732, :740 ("whole after 3001 ms", "failed after 6011 ms") |
+  | t3 per-path lookup_budget in stamped | mutant/xapiand/cluster-r91-t3 Xapiand:684b69c21 | route record_deadline | FAIL test_route.cc:616, "after 16530 ms" |
+  | t4 blocking ignores the deadline | mutant/xapiand/cluster-r91-t4 Xapiand:46e683158 | route paths_deadline | FAIL test_route.cc:642, "after 5505 ms" |
+- Next: the chain at the head (build, route cases, `^cluster_` x2, parity, new cases, the four --fails-without, N29's
+  case, gates), push, CI id.
 
 2026-12-15 (90, contributor 90: routing's failover write timed out, job 261214-234904-a96acb; the R8 probe).
 - Finding, from the log (only the last 40 node-log lines were kept): node4's two writes after node1's SIGTERM each
@@ -501,14 +513,11 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (round 91) Request-path waits outside this quest's file set, still on the fallback `now + request_budget` per call:
-  src/database/wide_search.cc:117 (a search or count over names resolves each path with its own fresh deadline) and
-  src/lua/processor.cc:537 (a script's resolve). Fix: pass the request's deadline (wide_search::resolve takes it from
-  search_views.cc's resolve_index_endpoints; the script's from its handler). Recommend: the lead adds
-  `src/database/wide_search.*` and `src/lua/processor.cc` to the set; then XapiandManager::resolve_index_endpoints
-  takes a required deadline (no fallback), each non-request caller naming `cluster::unrequested_budget`.
-  Also inside the set but not done this round: expand_paths' root prefix read (IndexRecords::index_paths ->
-  ShardMap::blocking, lookup_budget 6 s): needs a deadline on IndexRecords::index_paths (9 implementers, test fakes).
+- (round 91) File set: threading the deadline into wide_search.cc and processor.cc changed their declarations and
+  one test caller, outside the set: src/database/wide_search.h (resolve's signature), src/lua/processor.h
+  (Processor::compile's) and tests/test_lua/script_names.cc (two compile calls). Signature lines only, no active quest
+  holds them. Ask: the lead adds the three to the set (`campaign set cluster files=...`); else option 2, the lead
+  rules them out and the round reverts both reads to the fallback (not recommended: T3's class stays open there).
 
 - (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
   a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
