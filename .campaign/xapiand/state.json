@@ -12547,6 +12547,19 @@
         "todo": "1c438698"
       },
       "text": "to do, critical path first:\ntodo: answer strata-parallel-ingest (its journal waits on the lead: blocked on lead: A5 shows no speedup; the checkpoint's item 2 runs the seal's build on JC (Blocked on). Linux rows 261215-070216-f2ebcd, 261215-070217-d471f7, 261215-070220-dc8341 still running at strata:08cfb269; doc at strata:a3c0505c, pushed.; it asks: - A5 (2026-12-15): the quest's outcome does not hold in the A5 bench. The checkpoint's item 2 (group.hh complete_work -> group_access::settle_seal -> settle_builds' claim loop) claims the seal's build that item 1 just posted and runs it on JC; at a checkpoint every 1,000 or 10,000 documents the wor\u2026; new): `campaign status strata-parallel-ingest`, answer it (`campaign message strata-parallel-ingest TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T07:39:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T07:39:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: pin-per-repo, worker-watchdog and converge installed (agent-campaign:e21dafb)",
+      "id": "msg-1053",
+      "notice": "skill installed e21dafbc92c7d71652381794431f3004c8a07664",
+      "text": "campaign skill: agent-campaign:e21dafb installed here, 3 commits: agent-campaign:365f040 campaign: land pin-per-repo (#56); agent-campaign:dcea25b campaign: land worker-watchdog (#58); agent-campaign:e21dafb campaign: land converge (#57)"
     }
   ],
   "pins": [
