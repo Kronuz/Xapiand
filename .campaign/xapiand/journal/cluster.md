@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); waiting on jobs 261215-071859-4172fa to 261215-071952-dfba3b (Evidence).
+State: ready for review: round 93 at Xapiand:f1e97a1f0 (U1-b: DatabaseHandler takes its bound, cluster::WaitBound; Doing 93); waiting on jobs 261215-071859-4172fa to 261215-071952-dfba3b (Evidence); CI 49574501837 at Xapiand:f9ddcf8b7.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1072,7 +1072,7 @@ Earlier rounds' evidence is in this table's git history and cluster.history.md.
 | A14 | every cluster test 071902-248f5a |
 | A15 | N18 x3 071903-d67695; cluster gate 071952-46211f |
 
-CI (round 93): pending push.
+CI (round 93): run 49574501837 at Xapiand:f9ddcf8b7 (pushed).
 CI (round 92): run 49563471267 at Xapiand:5c3b86853; round 91's 49537802949 at Xapiand:47bee9210.
 
 ## Tasks for other agents
