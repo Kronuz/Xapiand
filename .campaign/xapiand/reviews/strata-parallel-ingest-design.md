@@ -190,3 +190,83 @@ chore items, queued by the build notifier", design :405-406; today it only unpar
 | N2 | no | note | - | no | Memory outside rule 4 in the window: copy-on-write copies of the sealed segments' deleted bits (one pending seal), and finished merges that rule 6 holds back (index_merge.hh:255), for one build. | index_flush.hh:410-420; index_merge.hh:255 | One line in D5 item 2. |
 | N3 | no | note | - | no | The design says the build notifier queues installs as chore items (design :405-406). The code only unparks (`build_done`, group.hh:908-913), and installs happen at `rotate`/`settle_builds`. (b) should make that notifier the one trigger, for installs and item 2 alike. | group.hh:908-913; index_flush.hh:256-265 | Fix text or code together with DR2. |
 | N4 | no | note | JC claims worker work | no | The one-item form drains every frozen buffer on JC (sweep site 2). D199 needs it. | group.hh:1262 | List it in DR1's table; no change. |
+
+## Converge ruling re-check
+
+Commit: strata:86a2abe8ef91 (branch quest/xapiand/strata-parallel-ingest). This head already
+carries an earlier round-12 shape: item 2 keeps the chore's front in `seal_wait` and ranges pass
+it (group.hh:654, :993-1007, :1309-1314, :2193; mechanisms/parallel-ingest.md "Item 2's
+lifecycle"). The ruling replaces that shape. I judged the ruling as a plan against the
+mechanisms at this head. No jobs.
+Verdict: CHANGES. The ruling closes DR2. It closes DR1 except for one state and one event that
+its lifecycle table must have before code (RR1, RR2).
+
+**DR2: closed as a plan.** The plan does five things:
+1. It restates Waits and D5 items 2-3 in one place.
+2. It names the JC claim sites (the five-site sweep).
+3. It fires the trigger on failures too.
+4. It lists the four bounds: queueing, log lag, bits copies and held merges.
+5. It takes D207's default on latency, and the A5 rerun measures it.
+N3 is folded in ("build_done is the one trigger for installs").
+
+**DR1: the table's states and events, checked against the off-queue wait.** The ruling lists
+fence, damage and close. Each one reaches a waiting item 2 for these reasons:
+- Workers keep building after a fence or damage, so the wait ends within one build.
+- Item 2 is then queued, and `push` drops it with `group_fenced` (group.hh:884-899), or
+  `refuse_damaged` takes it.
+- Close takes `checkpoints_` (group.hh:446). It waits behind the held checkpoint and never
+  preempts it.
+- The build group ends only in `end_builds` under that serializer (index_flush.hh:350-353).
+
+Two items are missing:
+
+- **RR1: woken while the seal's builds are still running.** The plan says "waits for the build
+  notifier, then queues item 2". That leaves the wait's condition and its readers undefined:
+  - Off the chore, the only signal at this head is `builds_finished`. It is one counter for
+    every buffer, bumped once per posted task, including a task whose claim failed
+    (index_flush.hh:247-251).
+  - Which builds are "the seal's" lives in JC's `frozen_` (settle_seal, index_flush.hh:699-702),
+    and JC mutates it during the window.
+  - So a later buffer's build ends first, through rule 4's freeze or `freeze_owed` with
+    `per_group` > 1, and wakes the wait. Item 2 then runs while the seal's build still runs.
+  - "Item 2 never claims" leaves `settle_seal` answering `wait`. At this head, `wait` maps to
+    `seal_wait`, which holds the front (the shape the ruling replaces), or to `build_wait`, which
+    parks the whole chore (A5's stall in another form).
+  - The converse also holds. A seal build that JC ran (a rule-4 claim, or a synchronous caller)
+    fires no notifier until its worker's no-op task runs, so "fired on every build end" is false
+    at this head.
+
+  The fix comes before code. Item 1 hands `checkpoint_held` the seal's `build_job` handles, taken
+  on the chore. The off-queue wait reads their atomic states in a loop on the notifier, keeping
+  the no-lost-wakeup read, and queues item 2 only when none is queued or running. The other
+  option: item 2 answers "wait again", and `checkpoint_held` re-waits off the queue. Either way,
+  the notifier fires from `run_build`'s end wherever the build runs, or the plan states the
+  no-op task's queueing as the bound. The table gains three things:
+  - A state, "woken, the seal's builds not all ended".
+  - Two events, "a later buffer's build ends first" and "the seal's build ends on JC".
+  - A fails-without test for each: a held executor that finishes a later build before the seal's
+    build.
+
+- **RR2: the caller cancels during the off-queue wait.** `checkpoint(token)` and
+  `checkpoint_held(token)` take a `cancel_token` (group.hh:428, :1351). Today it reaches only
+  `driver().checkpoint`, and `on_chore_step` ignores it. If the new wait honors the token,
+  `checkpoints_` is released with a seal pending. That breaks "one group seal pending at most"
+  (group.hh:429; index `seals_`), and the next item 1 seals over it. The plan has to state that
+  the wait is not cancellable, or that a cancel only detaches the caller while item 2 still runs
+  under the serializer. The table needs the cell and a test.
+
+Every other DR1 cell carries over from the D206 check: builds that end built or failed,
+installed with the commit owed, the commit failed and reinserted, covered by a bare commit,
+applies and freezes above e, rule 4 claims, pin or release (the one-item form waits behind the
+serializer), merge finish, resume's retry (item 2 reaches it through `settle_builds`, index_flush.hh:313-322;
+list it as JC's retry site, not an item-2 claim), and a crash at each.
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Finding | Evidence | Fix |
+|---|---|---|---|---|---|---|---|
+| RR1 | yes | gap | JC claims worker work (D206) | no | The off-queue wait has no defined "the seal's builds ended" that can be read off the chore. The counter is shared by all buffers and bumped per posted task. A later build's end wakes it early. Item 2, which never claims, then has only the front-holding `seal_wait` or the chore-parking `build_wait`. A seal build that JC ran fires no notifier until its worker's no-op task runs. | index_flush.hh:247-251, :699-702; group.hh:931, :993-1007 | Item 1 hands over the seal's `build_job` handles. The wait loops on their atomic states, with the notifier as the wake and the no-lost-wakeup read; or item 2 answers "re-wait". Fire from `run_build`'s end, or state the bound. Add the table state "woken, seal not ended" and the events "later build ends first" and "seal build ends on JC", each with a fails-without test (a held executor that finishes a later build first). |
+| RR2 | yes | gap | JC claims worker work (D206) | no | The cancel token is missing from the event list. If the new wait honors `checkpoint_held`'s token, the serializer is released with a seal pending, and the next item 1 seals over it. | group.hh:428-430, :1351-1356; index_commit.hh seals_ | State that the wait ignores the token, or that a cancel detaches only the caller. Add the table cell and a test. |
+| RN1 | no | note | - | no | This head's round-12 shape has to be removed in round 12, not kept beside the new one: `seal_wait`, `sealing_`, `work::range` passing the front, the old "Item 2's lifecycle" table, and mutants seal-claims and seal-blocks, which need new targets. | group.hh:654, :667, :1001-1007, :2193; mechanisms/parallel-ingest.md:96-125 | Rewrite the table for the off-queue shape. |
+| RN2 | no | note | - | no | Install items queued by the notifier race item 2's push from another thread. Either order is safe only if both are idempotent: item 2 installs the seal's built buffers itself (`install_ready`), and a late install item finds nothing. | index_flush.hh:256-265 | One sentence in the design, and one test with each order. |
+| RN3 | no | note | - | no | After the wait, item 2 also queues behind the chore's queued ranges. That part is unchanged from today, and consensus's in-flight bound limits it. | group.hh:1356 | Waits states it next to D207's executor queueing. |
