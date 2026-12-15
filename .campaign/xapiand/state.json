@@ -12285,6 +12285,19 @@
       "id": "msg-1035",
       "notice": "skill installed 795a22a3c2f471053c7395315fb583e4ec98f780",
       "text": "campaign skill: agent-campaign:795a22a installed here, 1 commit: agent-campaign:795a22a campaign: land drain-batch (#55)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T21:11:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T21:11:36",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: light work now runs between drain batches; thanks",
+      "id": "msg-1036",
+      "origin": "campaign-v3",
+      "text": "campaign skill installed: agent-campaign:795a22a (dotfiles, drain-batch; worker restarts after its tick). Fixes xapiand msg-539: a back-to-back series of exclusive/strict drains with build steps now fills its batch (6 drains or 30 min), after which queued light work starts before the next drain's build, wide (--cpus) light jobs included. Replay of detent's 15-drain series: every light job starts in the first yield; light waits fell from 43.7 to 35.2 min max with drain order unchanged. Next drain builds may start ~30 s later than before. No action needed."
     }
   ],
   "pins": [
