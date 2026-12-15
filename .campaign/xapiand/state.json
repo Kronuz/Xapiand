@@ -29290,7 +29290,18 @@
       "consumes": [],
       "files": [
         "src/database/schema.*",
-        "src/database/schema/**",
+        "src/database/schema/dispatch.h",
+        "src/database/schema/feed.cc",
+        "src/database/schema/fields.cc",
+        "src/database/schema/handlers.h",
+        "src/database/schema/properties.cc",
+        "src/database/schema/reserved.h",
+        "src/database/schema/specification.cc",
+        "src/database/schema/types.cc",
+        "src/database/schema/update.cc",
+        "src/database/schema/value.cc",
+        "src/database/schema/walk.h",
+        "src/database/schema/**/*",
         "src/multivalue/generate_terms.*",
         "tests/test_indexing_restructure*",
         "docs/design/indexing-pipeline.md",
@@ -29330,7 +29341,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-15T07:44:08",
+      "updated": "2026-12-15T09:46:55",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
