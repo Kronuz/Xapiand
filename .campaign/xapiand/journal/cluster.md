@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 88 at Xapiand:f9ec62863 (second converge decision: detached answers catch all; the root is one published word; counted placements; N26); compiled and the new cases passed locally; chain to queue (Doing 88).
+State: ready for review: round 88 at Xapiand:11e1943a9 (code f9ec62863: second converge decision, ruling 2 detached answers catch all, ruling 1 the root word and counted placements, N26); new cases passed locally; chain, ASan cases and four mutants queued; CI 49491517312 (Doing 88).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -60,6 +60,18 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   wait). Script: .scratch/xapiand/cluster-r88/mutate.py.
 - Round 87's queued chain at 1f76d3ae0: my `campaign job cancel` was refused by the permission classifier; the
   rerun at this head replaces it.
+- Chain at Xapiand:11e1943a9 (`campaign job rerun --minutes 60` of round 87's set, gates last), all 261214-: build
+  234854-3e438d, routing + async_check 234854-428c39, reconcile 234855-d26e2c, TSan route x3 234855-e12ebd, parity
+  234856-0a79b7 and copy 2 234856-75af27, crash loop 234857-168bcc, fan-out 234858-cfe1c2, multishard 234859-82baf4,
+  schema record + test_index_delete_node (every case, the three new ones too) 234900-749d34, test_pool 234901-ccaf62,
+  root_close_in_flight x3 234901-baad6d, N18 x3 234902-dacaed, R8 probe 234902-ac47aa, placement 234903-f20448, every
+  cluster test 234904-a96acb, admission 234904-20632a, S7 234905-0b3bdf, m9 234905-051c22; gates cluster
+  234906-ab3115, no-walk 234906-8a618c. ASan (slot xapiand-cluster-asan, own build): the three new cases
+  234928-ec4950. Fails-without, each its own build, counts only with a FAIL of its named case: M3 (ASan, slot
+  xapiand-cluster-mutant-asan) 234931-64710c test_a_root_read_across_the_first_token_never_reads_the_node; slot
+  xapiand-cluster-mutant: M1 234934-f949cd and M2 234937-ba8660 test_a_replica_call_that_fails_answers_internal
+  (an abort), M4 234940-ba3064 test_a_placement_in_flight_holds_the_first_token (`waited` false). CI 49491517312.
+- Next: read the chain and the mutants; M3 counts only with an AddressSanitizer use-after-free in root().
 
 2026-12-14 (87, contributor 87: round 86's parity job 261214-211540-940d7b failed delete_writers and delete_down).
 - Lead's hypothesis (root()'s try-lock fails under writers, contention read as unknown): refuted for these failures.
@@ -340,7 +352,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
-- Round 87: the lead launches the seventh correctness re-check (closure of the root-state class first, per the converge decision in the quest file).
+- Round 88: the lead launches the closure-first re-check of both classes (the second converge decision); the chain
+  and mutants in Doing 88 are its evidence.
 
 ## Dependencies at 2026-11-30
 
@@ -785,27 +798,27 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 87's chain (Doing 87); earlier rounds' evidence is in this table's git history and cluster.history.md.
+Round 88's chain (Doing 88); earlier rounds' evidence is in this table's git history and cluster.history.md.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: parity (views, delete*, blob, delete_leader_down) 261214-225321-f9d05a and its second copy 261214-225350-d5f36b; gates cluster 261214-225332-832edf, no-walk 261214-225333-55d053; fails-without delete_leader_down at 28f5d4f79 261214-225421-a89591 |
-| A2 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: routing + async_check 261214-225319-e6aa49, reconcile/restore/mlt 261214-225320-fd5ccf, crash loop 261214-225322-ed6a8f, multishard 261214-225324-3b7346, schema record + test_index_delete_node 261214-225324-cc0612, test_pool 261214-225325-5d0d8a, R8 probe 261214-225327-f45edb; fails-without (N22) 261214-225417-9c16c2 (unanswered leave at 28f5d4f79), 261214-225419-bef196 (swap hold at 28f5d4f79), 261214-225424-c0b99b (contention-unknown at ff75fcb2c); earlier: 261130-094109-029984, 261130-154832-be0776, 261130-154834-58aa7c, 261130-154836-6b2dd8, 261209-034916-064bcb, 261209-043241-0d097f, 261214-081822-4948af, 261214-205139-ad1c79 |
-| A3 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: fan-out + cluster_search_* 261214-225323-37536b, parity 261214-225321-f9d05a and 261214-225350-d5f36b, no-walk 261214-225333-55d053 |
-| A4 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: every cluster test but multicast 261214-225402-32499f; cluster gate 261214-225332-832edf; fails-without: 261130-104648-ee5fd4, 261130-104655-9ccea6, 261130-104703-100f57, 261130-104709-fc49d3, 261130-130318-01f64e, 261130-143050-cf9e59, 261130-192559-661c46, 261130-192602-f3f390, 261130-192604-9887d9, 261130-200852-ee8a69, 261130-200854-922c39, 261130-200856-d7bd34, 261130-200858-3520f8, 261130-200901-7f9f82, 261130-200908-c56dd9, 261130-210531-ea0a38, 261130-210533-485237, 261130-210535-204631, 261130-210537-f03b0a, 261130-210539-a40385, 261130-210543-5f1662, 261130-210545-d0e117, 261130-210547-e2c138, 261201-022335-004f2b |
-| A5 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: TSan route x3 261214-225321-4d1905; fails-without: 261120-095855-16a31d, 261209-034917-46b315, 261209-043242-84fcad |
-| A6 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: placement set + async_check 261214-225328-3c0544 |
-| A7 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: every cluster test but multicast 261214-225402-32499f |
-| A8 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: every cluster test but multicast 261214-225402-32499f |
-| A9 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: every cluster test but multicast 261214-225402-32499f |
-| A10 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: root_close_in_flight x3 261214-225326-937c0c; fails-without: 261201-050031-2c4af2, 261201-050034-9872fc, 261201-050037-ecb254, 261201-050041-36758d, 261201-060554-8408d6, 261201-062328-50eae6, 261201-085806-e393b6, 261201-100335-985b87, 261201-105711-5e3661, 261201-120740-aabe96, 261201-120743-8fd2a8, 261201-120745-0952a6, 261201-211522-afc943, 261214-143731-1e6c98 |
-| A11 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: admission (membership cases, process admission, cold_lagging x5, m7 model) 261214-225330-c7f79b |
-| A12 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: S7 set + async_check 261214-225331-4f4980, every cluster test but multicast 261214-225402-32499f |
-| A13 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: m9 survivor model 261214-225331-cf96cc, every cluster test but multicast 261214-225402-32499f |
-| A14 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: every cluster test but multicast 261214-225402-32499f |
-| A15 | round 87 at Xapiand:1f76d3ae0 (code 0e4476988), pending, build 261214-225319-ac9e24: N18 late write x3 261214-225327-7419a4, cluster gate 261214-225332-832edf; fails-without: 261202-060453-410160, 261202-060500-277605, 261202-060507-a90fa3, 261202-060521-1a736f, 261202-060528-59e354, 261202-063321-c75218, 261202-114611-1f90b2, 261206-225016-4f5ce9, 261206-225021-ede6e8, 261206-225024-0cf49d, 261206-225028-98f5ad, 261207-002939-bd532c, 261208-205708-fc5e11, 261208-205711-f02e84, 261208-205714-caa18c, 261214-105847-f5e88f, 261214-105848-ca5c83, 261214-123128-be18dd |
+| A1 | round 88 at Xapiand:11e1943a9 (code f9ec62863), pending, build 261214-234854-3e438d: parity 261214-234856-0a79b7 and 261214-234856-75af27; gates cluster 261214-234906-ab3115, no-walk 261214-234906-8a618c |
+| A2 | round 88, pending: routing + async_check 261214-234854-428c39, reconcile 261214-234855-d26e2c, crash loop 261214-234857-168bcc, multishard 261214-234859-82baf4, schema record + test_index_delete_node 261214-234900-749d34, test_pool 261214-234901-ccaf62, R8 probe 261214-234902-ac47aa, ASan new cases 261214-234928-ec4950; fails-without M1 261214-234934-f949cd, M2 261214-234937-ba8660, M3 261214-234931-64710c, M4 261214-234940-ba3064; earlier fails-without in git history |
+| A3 | round 88, pending: fan-out 261214-234858-cfe1c2, parity 261214-234856-0a79b7 and 261214-234856-75af27, no-walk 261214-234906-8a618c |
+| A4 | round 88, pending: every cluster test 261214-234904-a96acb; cluster gate 261214-234906-ab3115 |
+| A5 | round 88, pending: TSan route x3 261214-234855-e12ebd |
+| A6 | round 88, pending: placement set + async_check 261214-234903-f20448 |
+| A7 | round 88, pending: every cluster test 261214-234904-a96acb |
+| A8 | round 88, pending: every cluster test 261214-234904-a96acb |
+| A9 | round 88, pending: every cluster test 261214-234904-a96acb |
+| A10 | round 88, pending: root_close_in_flight x3 261214-234901-baad6d |
+| A11 | round 88, pending: admission 261214-234904-20632a |
+| A12 | round 88, pending: S7 set 261214-234905-0b3bdf, every cluster test 261214-234904-a96acb, M2 261214-234937-ba8660 |
+| A13 | round 88, pending: m9 261214-234905-051c22, every cluster test 261214-234904-a96acb |
+| A14 | round 88, pending: every cluster test 261214-234904-a96acb |
+| A15 | round 88, pending: N18 x3 261214-234902-dacaed, cluster gate 261214-234906-ab3115 |
 
-CI: run 49483250805 at Xapiand:1f76d3ae0 (pushed). Round 86's parity 261214-211540-940d7b failed (Doing 87's root causes).
+CI: run 49491517312 at Xapiand:11e1943a9 (pushed).
 
 ## Tasks for other agents
 
@@ -827,6 +840,21 @@ two worth their own agents; `migration` and `api` follow. `membership` waits on 
 Not yet.
 
 ## Rulings I made
+
+- Round 88 (contributor 88):
+  - The placement count is waited in `open_port`, after `SchemaMoves::hold` in the same token-create gate (one 503
+    path, one bound, both before the `open` marker), not inside `ClusterSchemas`: placements are the cluster server's,
+    and a server with no schema moves (a test, or after the manager unsets it) still needs the wait. If the re-check
+    wants it inside `SchemaMoves::hold`, it is a move of the wait, not of the count.
+  - The count's guard lives in the placement's `done` (copied into every continuation of found_all), so it ends with
+    the last one, not at the answer: C2(c)'s founds and backoff timers are covered without a ShardMap-side counter.
+  - `task::cancelled` answers `unavailable` (ReplicaResult carries the status); found retries any non-ok answer, so
+    callers see no new behavior beyond the status text.
+  - RunningNode in test_index_delete_node always passes `--cluster-port` (a free port) and `--no-multicast`: a token
+    create in a closed node's case would otherwise bind 9880 and announce.
+  - The C5 widenings (dial completion, writer posts, a part's null exception) and N28's two get no test: no
+    non-std exception is reachable there today; recorded in Doing 88's class table.
+  - `Detached` at the catalog shutdown (pool.cc) keeps its terminate: the catalog's, outside the cluster class (C5).
 
 - Round 86 (contributor 86):
   - The N20 test requires completion (write, create and DELETE 2xx after a closed node's quiesce), not only
