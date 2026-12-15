@@ -179,6 +179,19 @@ new learner only once it is known up after that.
   `--cancel` and a removed running node learning it is retired are not in A12's words: a
   follow-up row, not blocking. The concurrent-leave size check stays in A12 and needs its own test.
 
+- **Converge decision (lead, 2026-12-14, campaign-v3 interim rule 1; correctness review round 7).**
+  Class: a caller decides root state (open node, own root, unknown, and the record's presence)
+  from something other than the root itself (`running_`, serving(), the port, an empty answer).
+  Rounds 80-85 each closed one instance and the next review found another. The one mechanism
+  that owns it: `Impl::root()`, answering open node, own root or unknown under one hold; every
+  reader (serving(), Records::at_node, Records::place_index, Server::read, record, shards,
+  tombstones, cluster::open, the control socket's routes) goes through it, and no other
+  derivation remains. A closed node's root group stays open until `unbind` (option (a)), so a
+  drained request on a cluster of one completes. The next review checks this closure first:
+  the contributor's list of every site searched and a test per site, then the diff; a mutant
+  where one caller bypasses root() must fail. If that review still finds an instance of the
+  class, the quest splits: what is proven lands, the rest moves to a new quest.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.

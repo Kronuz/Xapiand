@@ -5,32 +5,26 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+prospect main builds and passes its suite against current strata main, completion and journal, so strata-parallel-ingest's prospect integration (its A3) can build prospect at its own pins with only strata swapped for the quest branch. Today prospect@3e7e1e6c pins a completion without `flush_device`, which strata main needs; newer pins break prospect_engine and test/directory_test.cc on journal's PosixIO constructor and on `FlushMode` (a bool passed where the enum is expected). Found by strata-parallel-ingest round 10 (probe 261214-193137-0ed1c0).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 prospect's pins name current strata, completion and journal main commits, and its whole suite passes at them: the build-test job, tagged `--for A1`.
+- A2 The adaptation keeps behavior: no test is deleted or weakened; each API change (PosixIO construction, FlushMode) is a call-site change with the same durability (a `FlushMode` value that matches the old bool's meaning). The diff, read by the lead, shows it.
+- A3 [ci] prospect's GitHub CI green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes strata, completion and journal main APIs as they are; changes none of them. Provides a prospect main that strata-parallel-ingest's integration job builds against.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+Lead, 2026-12-14: fix forward in prospect rather than waive strata-parallel-ingest's integration check. An API mismatch found in prospect is fixed in prospect; a strata/journal regression found here is reported to that repository's quest or Detent's lead.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Everything; it is one mechanical change.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the pin bump and call-site adaptation (maintenance, economical, medium).
