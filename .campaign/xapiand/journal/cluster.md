@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (round 96 at Xapiand:de8a7cf38; code Xapiand:ef06dedf2, doc Xapiand:de8a7cf38).
+State: waiting on jobs 130227-bac682 130237-5164fa 130240-8ab3fd 130243-cecf77 130246-91c86c 130302-0695c3 130312-cff9d9 130323-bc0891 130327-608d51 130330-c89859 130333-40df32 (round 96 ready for review at Xapiand:757684371; code Xapiand:ef06dedf2).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -770,6 +770,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
+- (96) C2, cluster_process_three under Unit TSan (CI 49622025950): not root-caused. used1 stopped between
+  make_servers and set_ready_impl (no "Ready to Rock", no "cannot take a snapshot" line): candidates
+  `traceback::callstacks_snapshot()` (the traceback library: SIGUSR2 to every thread, which TSan defers) or
+  Metrics; its stop then waits in `drain_control` for that control task to the stop's deadline. The hung() dump has
+  thread states only. Options: (a) CI at this round shows whether it recurs (it passed in Build + unit, 25 s);
+  (b) a contributor adds stacks to hung() (gdb under sudo on the CI runner) and roots it, in the traceback library
+  if there. Recommendation: (a), then (b) on a recurrence. The 95b item below is G1, now request-deadline's (D211).
 - (95b) A DELETE during another DELETE of the same index waits until the first ends (local probe: 503 after 19 s
   with the first's drop held 20 s), past its 8 s deadline: a wait outside D208's pin, on the delete's own gate or
   intent (not located; budget). Options: (a) a contributor locates it and bounds it by the DELETE's bound, with its
@@ -1206,6 +1213,20 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 96's set, all 261215-, at Xapiand:757684371 (code Xapiand:ef06dedf2, doc Xapiand:de8a7cf38), slot
+xapiand-cluster-r96 unless named, pending. Build 130227-bac682 (--minutes 120); every test job runs --after it.
+
+| Criterion | Evidence |
+|---|---|
+| A1 | build 130227-bac682; gates cluster 130330-c89859, no-walk 130333-40df32 (slot xapiand-cluster) |
+| A2 | D1 + T1 cases, test_pool, test_index_delete(_node) 130237-5164fa; E1 reruns 130240-8ab3fd (r95 cases), 130243-cecf77 (restore_deadline); C1 route_deadline + root_close_in_flight 130246-91c86c; routing + async_check 130327-608d51; fails-without: m5 130302-0695c3 (Xapiand:a153bd1a7, slot -mutant-r96-m5), m6 130312-cff9d9 (Xapiand:c77e590da, slot -mutant-r96-m6); RT1 routing x20 110023-9d4592 (0 of 20 failed, at 96f2048c2) |
+| A3 | no-walk 130333-40df32 |
+| A4, A7-A9, A12-A14 | every cluster test 130323-bc0891 |
+| A15 | cluster gate 130330-c89859 |
+
+Round 95b's set (below) is superseded at its code; its results: routing x20 9d4592 0 of 20 failed; e9564b and
+fbf091 ran no test (E1), rerun above.
 
 Round 95b's set, all 261215-, at Xapiand:96f2048c2 (code Xapiand:42c496418), slot xapiand-cluster-r72 unless named,
 pending. Build 105924-aac18d (rerun of 094306-a7565a, --minutes 120). `campaign job rerun` drops `after` (it said so
