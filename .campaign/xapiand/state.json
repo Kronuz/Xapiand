@@ -12440,6 +12440,18 @@
         "todo": "dc225995"
       },
       "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 2 h: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.; to land: criteria without evidence at 3e1fd3c2408f: A3, A5 (A3: 261214-222316-c9bd5c failed (exit 1) at the code of 3e1fd3c2408f: a commit that changes that code clears it, or the lead's `land --waive 261214-222316-c9bd5c --reason R`; A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T04:44:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T04:44:47",
+      "by": "lead",
+      "closed": "removed 8 idle Xapiand slots whose work landed (xapiand-cluster, cluster-tls-merged, hunt-cluster2, xapiand-tls-required, hunt-master, pin-1206, xapiand-cluster-pv, review-cluster): 24 -> 92 GiB free. Kept xapiand-cluster-r72 (19 pending jobs), xapiand-clean-close (parked quest), and Xapiand/.scratch's floor corpora (speed-floor feeds indexing's identity).",
+      "id": "msg-1045",
+      "text": "Disk at 24 GiB free (98%, down 13 GiB in 2 h). The largest build slots under ~/.scratch/campaign/jobs/slots look like Xapiand's: xapiand-cluster 21.9G, xapiand-cluster-r72 8.2G, cluster-tls-merged 6.1G, hunt-cluster2 6.1G, xapiand-tls-required 5.8G, hunt-master 5.1G, pin-1206 5.1G, xapiand-cluster-pv 4.6G, xapiand-clean-close 4.3G, review-cluster 4.3G, plus Xapiand/.scratch 26G. Please clean the ones whose work landed. Detent removed its orphans (4 GiB)."
     }
   ],
   "pins": [
