@@ -75,6 +75,22 @@ using namespace schema_detail;
 
 required_spc_t _get_data_id(required_spc_t& spc_id, const MsgPack& id_properties);
 
+
+namespace {
+
+// The shards a new id is placed among: a walk with none has nowhere to place it.
+size_t
+placement_shards(const DatabaseHandler& db_handler)
+{
+	const auto n_shards = db_handler.endpoints.size();
+	if (n_shards == 0) {
+		THROW(Error, "No shard to place a new '{}' in", ID_FIELD_NAME);
+	}
+	return n_shards;
+}
+
+}  // namespace
+
 /*  _____ _____ _____ _____ _____ _____ _____ _____
  * |_____|_____|_____|_____|_____|_____|_____|_____|
  *      ___           _
@@ -157,7 +173,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 				[[fallthrough]];
 				case FieldType::uuid: {
 					// Try getting a new ID which can currently be indexed (active node)
-					size_t n_shards = db_handler.endpoints.size();
+					const size_t n_shards = placement_shards(db_handler);
 					size_t shard_num;
 					if (seq) {
 						shard_num = seq % n_shards;
@@ -221,7 +237,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 				case FieldType::text:
 				case FieldType::keyword: {
 					// Try getting a new ID which can currently be indexed (active node)
-					size_t n_shards = db_handler.endpoints.size();
+					const size_t n_shards = placement_shards(db_handler);
 					size_t shard_num;
 					if (seq) {
 						shard_num = seq % n_shards;
