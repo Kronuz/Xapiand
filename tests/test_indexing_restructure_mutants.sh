@@ -58,7 +58,8 @@ print(f"mutant {name} applied to {path}", file=sys.stderr)
 print(path)
 PY
 )
-trap 'mv -f "$path.orig" "$path"' EXIT
+# touch: mv keeps the original's older mtime, so the next build in a shared slot would keep the mutant's objects
+trap 'mv -f "$path.orig" "$path" && touch "$path"' EXIT
 B=${BUILD:-build}
 if [ "$path" = src/serialize_exact.h ]; then
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
