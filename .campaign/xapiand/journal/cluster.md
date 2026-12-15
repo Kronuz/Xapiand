@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: implementing round 91 (one request deadline over every request-path wait, T1-T3; Doing 91).
+State: implementing round 91: code at Xapiand:9621e3ff7 builds locally (route, search, shard_map targets); new cases running locally; no jobs queued yet (Doing 91, Next).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -49,6 +49,15 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   Background, own bounds: register_indexes 30 s, departure, joins 10 s, probes, node.cc ping, identity, strata
   drain, the pool's turn waits, schema moves (lookup_budget).
 - Docs: shard-groups.md ("One request deadline"), distributed-search.md ("The request's deadline").
+- Local: build at 9621e3ff7 (quiet light, targets route/search/shard_map) has no errors; the new cases were
+  started under quiet light (output in the session's task bd5ooa8zy), result not yet read.
+- Next (contributor 91 stopped near its token limit): (1) build every target (`ninja -C build xapiand
+  xapiand_cluster_test_node xapiand_test_index_delete_node xapiand_test_node` and the rest) under quiet light: the
+  interface changes touch test_node.cc, test_index_delete_node.cc, test_cluster_node.cc, test_shard_map.cc;
+  (2) run dead_hint, record_deadline, deadline, lookup_deadline (route) and cluster_search deadline locally;
+  (3) make the three mutant branches from 9621e3ff7 with mutate.py t1/t2/t3 and confirm each FAILs its case;
+  (4) State "ready for review", then the chain (build --minutes 60, route cases, `^cluster_` x2, parity, the new
+  cases, the three --fails-without, gates last), push, CI id. Blocked on (below) needs the lead first or alongside.
 - Mutants (script .scratch/xapiand/cluster-r91/mutate.py in the home; local branches, never pushed): t2 the forward
   takes the whole deadline (dead_hint), t1 the fixed 30 s attempt (cluster_search deadline), t3 stamped's per-path
   lookup_budget (record_deadline).
@@ -490,6 +499,15 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (round 91) Request-path waits outside this quest's file set, still on the fallback `now + request_budget` per call:
+  src/database/wide_search.cc:117 (a search or count over names resolves each path with its own fresh deadline) and
+  src/lua/processor.cc:537 (a script's resolve). Fix: pass the request's deadline (wide_search::resolve takes it from
+  search_views.cc's resolve_index_endpoints; the script's from its handler). Recommend: the lead adds
+  `src/database/wide_search.*` and `src/lua/processor.cc` to the set; then XapiandManager::resolve_index_endpoints
+  takes a required deadline (no fallback), each non-request caller naming `cluster::unrequested_budget`.
+  Also inside the set but not done this round: expand_paths' root prefix read (IndexRecords::index_paths ->
+  ShardMap::blocking, lookup_budget 6 s): needs a deadline on IndexRecords::index_paths (9 implementers, test fakes).
 
 - (round 82) strata's group close waits on any Sending install flight (`Busy` -> `release_since`), with no token:
   a learner that is dead holds a node's stop up to snapshot_timeout (60 s) per fresh close checkpoint. Options:
