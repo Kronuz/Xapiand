@@ -504,3 +504,128 @@ All four jobs (261214-225417-9c16c2, -225419-bef196, -225421-a89591, -225424-c0b
 **Evidence relied on.** The code at Xapiand:0e4476988 and the mutant diffs. The no-walk gate 261214-225333-55d053 was done with exit 0. The build 261214-225319-ac9e24, both parity copies (225321-f9d05a, 225350-d5f36b) and the rest of the chain were queued. The cluster gate 225332-832edf was running. CI 49483250805 at Xapiand:1f76d3ae0: E2E green, the other five jobs in progress. The verdict does not cover them. delete_writers and delete_down, round 86's failures, are proven only once the parity copies pass.
 
 **Not run.** No probe job: N24 and N25 rest on the file:line chains above, and their fix tests are the proofs. N26's teardown race. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+## Ninth re-check (Commit: Xapiand:f9ec62863)
+
+Commit: Xapiand:f9ec62863 (code; the quest head Xapiand:11e1943a9 and d3a166a6a add journal commits only)
+Verdict: CHANGES
+Date: 2026-12-14
+
+This is the closure-first re-check of the second converge decision. **I found no defect in either class.** Class 1
+(the root view) and class 2 (detached answers) are closed in the code at f9ec62863. Every site is listed below. The
+one blocking row is a proof gap: the design check's required item 2, the place_index window's interleaving, has no
+test and no mutant. All the round's evidence was still queued when I finished.
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N29 | yes | gap | **Design check item 2 is missing: no case forces the place_index interleaving, and no mutant proves the re-check.** The round has item 1 (`test_a_root_read_across_the_first_token_never_reads_the_node`, M3) and item 3 (`test_a_placement_in_flight_holds_the_first_token`, M4). It has no case in which a placement resolves on the home loop while `open_port` publishes `closing`. That is the Dekker pair at server.cc:658-664: `count.fetch_add`, then `word.load() != w`. Delete that re-check and every existing case still passes. By reading, the window is closed: the request path gets no node for `own` (server.cc:655-656), and the home-loop resolution and its use run in one handler under the count. Without the re-check the result is a lost answer, not a use-after-free. The late placement's `place` post is queued behind `Node::unbind`'s `map->stop()` (node.cc:522-530), so the alive flag drops it with the PUT's `done` (shard_map.cc:774-777). The fix's test: park the home loop's `root(nullptr, &placing)` at `Server::root_step` after its load (a thread-local armed on `groups->io(0)`), run a token create until `!server.closed()` (open_port is then inside `Node::unbind`, waiting on the home loop), and release. The PUT must answer 503 unknown at once. Mutant: drop the re-check, and the PUT gets no answer within the case's bound. Proof only: this is not a class-1 defect. |
+| N30 | no | gap | **N26's residual is foreign-thread reads of `this`.** The alive flag covers every home-loop handler, which closes N26 as it was named (`again`'s timer). Two outer callbacks still read `this->home_` off the loop: `found_at`'s `heard` (shard_map.cc:952, called from the pool's control loop or the rpc thread) and `ask`'s unary callback (shard_map.cc:364). For the closed node the count covers both, because `heard` holds `answered`, which holds the placement's `done` and its `Placing`. For the open node the drain contract covers them. Fix: capture `home = home_` by value. Under M4 this read is the use-after-free the design check expected (ASan in `heard`). M4 runs without ASan, so that job will not show it. |
+| N31 | no | gap | When the alive flag is false, a dropped handler destroys its `done` without calling it (`place`, `lookup_until`, a found's answer). The awaiting `task::await_asio` (manager.cc:1774) never resumes. This is reachable only past the drain contract, or with the count removed (M4). |
+| N32 | no | gap | `task::cancelled` → `unavailable` is sound for every caller today. The only remote sender is `found_at` (shard_map.cc:990), which re-sends on any failure until its deadline, as it did on `internal`. The local adapter (shard_map.cc:983) keeps the outcome only. No `replica_join` or `leave` sender exists in src/. `unavailable` is `retry_safe()` (rpc.cc:116-120), so a future sender would re-send a step that a cancel cut short. `leave` tolerates this (`not_found` is tolerated); `replica_join` would need its own check. Worth a line in shard-rpc.md "Detached answers". |
+| N33 | no | gap | M2 removes both catches (`answer`'s and `counted`'s). `answer`'s own catch-all is therefore not shown to be load-bearing on its own. With `counted` catching, a narrow `answer` would leave the call unanswered, and the case's 20 s `eventually` would fail, so the case already covers it. A one-catch mutant would show it. |
+| N34 | no | gap | M4's failure depends on timing: the token answered within 500 ms (`waited` false), on a non-ASan build. On this host the token create itself could take longer than 500 ms, which would make the mutant pass. Under M4 the PUT may also never be answered (N31), so `writer.join()` can hang until ctest's timeout before the "did not wait for" line prints. M4 counts only with that line in its log. A timeout without the line is not the named failure. |
+| N35 | no | nit | The design check folded the placement count into `SchemaMoves`' hold as one gate. The round builds a second gate (`Placements`, its own mutex and condvar) and runs it inside the moves hold (grown → open_port before `moves->release`). Correctness holds either way. The shape is the design lens's call. |
+| N36 | no | nit | Same class, not detached: `Server::~Server` catches `std::exception` only (server.cc:792). An `engine::Error` from `stop()` would terminate in a destructor. `stop()` reaches no engine code that I found. |
+| N37 | no | nit | The search part's null `exception_ptr` (node.cc:300-303) now answers `internal` "part answered nothing", which is correct. It has no case. |
+| N24, N25, N27, N28 | no | - | Closed: see 1 and 2 below. |
+| N26 | no | - | Closed as named. Residual in N30. |
+
+**1. Class 1, the root view: closed.**
+- *The word.* `root()` does one acquire load (server.cc:635) and derives node, own and closing from the bits. It never
+  dereferences the node. `static_assert(alignof(Node) > 3)` holds the tag. There are four writers: `start_node`
+  (:311), `open_port` (:598, :605, :610) and `unreadable` (:673), every one on the socket's thread or under the
+  exclusive hold. `quiesce` stops the control socket before `unreadable` (:819-820), so `open_port` cannot interleave
+  with a stop.
+- *Every site:*
+  - `serving()` (:745; ask, up, route, route_stream, replace_attributes) uses only the open node, by the drain contract.
+  - `shards` (:862), `record` (:888), `read` (:905) and `tombstones` (:914) answer `own` without the node, and the open node by the drain contract.
+  - `Records::at_node` (:684) takes `own` with the node only under `keep`. `open_port`'s exclusive hold waits for it. Its bodies (record_index, read_index, drop_index, index_paths) are synchronous. drop_index's late `forget` post is checked against the alive flag and is FIFO-ordered before `map->stop()`.
+  - `place_index`: the request path pre-checks with no node (:708). The home loop resolves it counted (:716).
+  - `grow` (:538) uses `cluster->shard_map()` on the socket's thread, the writer of `cluster`, inside the moves hold.
+  - `running` (root_asks, port, cache_drops, and the control routes at :325-509) is set only for the open node (:317) and cleared under the hold (:675).
+  - `Server::closed()` reads the flag, not the node.
+- *The count, from resolution to the last continuation.* `Placing` lives in `place`'s `done`. It moves into
+  `Founds::done` (shard_map.cc:829), and `state` is held by `settle`, `finish`, `answered`, every `heard` (outer and
+  posted), every backoff timer and `found_here`'s chain. Every error path in `place` (unknown, not decoded, not
+  present) answers and destroys its closure. Cancel paths are covered too: a dropped post, a destroyed timer or a found
+  task destroyed unrun destroys `done`, and `Placing`'s deleter (holding the `Placements` shared_ptr) decrements. That
+  is safe after `~Impl`.
+- *The Dekker pair.* All four accesses are seq_cst: `word = closed | closing` (:598), then `count.load()` in
+  `drained` (:147); `count.fetch_add` (:659), then `word.load()` (:660). Either `open_port`'s load sees the count, or
+  the placement sees the word changed. ABA does not arise: after the swap the word never carries `own_bit` again, and
+  the only return to `w` is the bound's restore, where the node serves on. `done()`'s decrement-then-lock-notify
+  cannot lose the wakeup against the predicate wait.
+- *The 15 s bound and the 503 ordering.* The bound is 15 s, past `ShardMap::wait`'s 10 s (shard_map.h:133). What
+  can outlast it is a found step that hangs, which then refuses the token. `drained` and `replace_marker` run before
+  the marker exists. On either failure the word is restored and the exception goes up to `grown`, which answers 503
+  `refused: a placement in flight did not end; try again` (:396-398). That means no marker, `closed` unchanged, and
+  the moves hold released.
+- *Lock order.* `drained` takes the Placements mutex with no swap hold. `done()` runs on the home loop and pool
+  threads, never under a swap hold. `Node::unbind`'s posted `map->stop()` runs on the home loop, which `open_port`
+  (socket thread) and the stop (manager thread) never occupy. There is no cycle.
+- *N26.* The alive flag is the home loop's own: it is written in `stop()` on io(0) and read only in io(0) handlers.
+  Residual in N30.
+
+**2. Class 2, detached answers: closed.** The sweep is rerun at f9ec62863 (`catch_sweep.py` over the worktree's src,
+which is byte-identical to f9ec62863). The output is
+`.scratch/xapiand/review-cluster-correctness/catch_sweep_f9ec62863.out`: 155 chains, against 165 at 0e4476988. The
+ten that left are membership_node.cc:562, node.cc's six writer posts (:175, :237, :254, :371, :393, :455), and
+manager.cc:204 (`attributes`, N28), :282 (`answer`, N24) and :727 (`signal_loop`). The detached paths from the eighth
+sweep:
+- `Host::spawn` (host.h:100) has two callers. `Tasks::counted` catches `...`. pool.cc:1926 `counted` now catches `...`
+  and logs `cancelled` apart. Terminate is kept.
+- `run_detached` callers: ClusterSchemas (manager.cc:171), found, join and leave (:272-278), reconcile (:1222),
+  wake_index (pool.cc:1715), met (index_delete.cc:744) and autocommit_and_rearm (handler.cc:4040). All of them now run
+  under `counted`'s catch-all, and the inline path (pool.cc:1985-1991) catches everything.
+- `answer` catches cancelled, then `engine::Error`, `std::exception` and `...`. Each answers. `done` is called
+  outside the try, so a throwing `done` would end in `counted`'s catch.
+- The membership dial completion (:570) and node.cc's writer posts all catch `...` now.
+- The search parts' completion (node.cc:290-309): the null `exception_ptr` answers `internal` (N37). The rest of the
+  chain ends in `...`.
+- `Detached` (pool.cc, catalog shutdown) is unchanged and outside the class (C5).
+- The remaining chains in the output propagate to an awaiter, as in the eighth sweep. Among the cluster rows,
+  manager.cc:1257 is a chore, and chores hand `...` to their awaiter. pool.cc:1708 is `wake`'s lookup (std types).
+  server.cc:792 is `~Server` (N36).
+- The `ReplicaResult` change at every callback site: `serve_one` (replica_calls.cc:45) maps `failure`.
+  `found_at`'s local adapter (shard_map.cc:983) keeps the outcome. The test fakes (test_index_delete_node.cc,
+  test_rpc_methods.cc, test_cluster_node.cc, test_cluster_parity_placement.cc) build against the implicit
+  constructors. `done(std::nullopt)` still means `internal`.
+
+**3. The design check's seven items.**
+- Item 1: present. The root read is parked in `root_step` across a token create. Mutant M3 (`!node->closed()`) runs
+  under ASan, slot xapiand-cluster-mutant-asan. The seam sits between the load and the decision, so the mutant reads
+  the freed node: the right reason.
+- Item 2: **missing (N29).**
+- Item 3: present. The found is held by `replica_step`, and the token waits ≥ 500 ms. M4 drops the wait. See N34
+  for how to read the job.
+- Item 4: present. leave (`drop_step` raises busy), found and join (`replica_step` raises corrupt) each answer
+  `internal`. M2 aborts.
+- Item 5: present. A posted `run_detached` raising `engine::Error` is logged, and `detached()` returns to 0. M1
+  (`counted` without its catch) aborts.
+- Item 6: present. shard-groups.md "The root view" (the table of the two grace periods), shard-rpc.md "Detached
+  answers", index-delete.md.
+- Item 7: queued. The parity copies are 261214-234856-0a79b7 and -75af27, and the cluster gate is
+  261214-234906-ab3115.
+
+**4. No new defect in the diff.** Lock order and the count are in 1. Lifetimes: place_index's post captures
+`Records` (in `Impl`) and `options.groups`. It runs before `Node::unbind`'s drain rounds, which is where the old
+capture of the node ran too. `Node::unbind`'s new promise wait runs on the socket or stop thread, never on io(0)
+(async_allowlist row 2 → 3). `replica_step`'s seam is one atomic load per call. `root_step` is one atomic load per
+`root()`. The ReplicaResult change is in 2.
+
+**Evidence relied on.** The code at Xapiand:f9ec62863, the mutant diffs Xapiand:eb6784076 (M1), Xapiand:11d7e11c1
+(M2), Xapiand:6115bb644 (M3) and Xapiand:b6e8402de (M4), each against f9ec62863, and the rerun sweep. When I
+finished, all of the following were still queued: the build 261214-234854-3e438d and its chain, the ASan cases
+261214-234928-ec4950, and the mutants 261214-234934-f949cd (M1), -234937-ba8660 (M2), -234931-64710c (M3) and
+-234940-ba3064 (M4). CI 49491517312 had Build + unit + smoke, E2E and both TSan jobs in progress, and ASan + UBSan
+queued. The verdict covers the code only.
+
+**Pending, for the lead to read.**
+- Each mutant counts only with a FAIL of its named case: M1 and M2 SIGABRT in `test_a_replica_call_that_fails_answers_internal`; M3 an AddressSanitizer use-after-free in `root()`; M4 "did not wait for" (N34).
+- ec4950 is clean under ASan.
+- The chain and both parity copies (delete_writers and delete_down, round 86's failures) are green.
+- CI is green.
+
+**Not run.** I ran no probe job: the host had 99 jobs queued, and N29 is a missing test, not a failing probe. I did
+not run N30's off-loop read under ASan. Session: a subagent of the lead, not titled
+`xapiand · reviewer cluster correctness`.
