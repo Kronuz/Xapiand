@@ -222,3 +222,51 @@ I submitted no probes.
 
 - Nothing new. The Not run list of the first re-check still holds.
 - Session: launched as a subagent of the lead, not a titled session.
+
+## Round 12 re-check
+
+Commit: strata:d62264631e5c
+Verdict: CHANGES
+Date: 2026-12-15
+
+Diffed against strata:1f727499 (11 commits through d6226463; 06f90d83 adds only the bench). Code
+read at d6226463: group.hh (`checkpoint`, `checkpoint_held`, `checkpoint_work`, `complete_work`,
+`seal_awaiter`, `seal_built`, `build_done`, `drain`, `refuse_damaged`, `activate_image`, `adopt`),
+index_flush.hh (`run_build`, `start_build`, `drop_builds`, `group_access`), index_checkpoint.hh
+(`install`), index_commit.hh (`seal`, `sealed`, `commit_sealed`, `commit_files`), index_merge.hh
+(`publish_merges`).
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| DU11 | yes | defect | A seal whose item 2 never runs is never ended. On a damaged replica `drain` pops item 2 and `refuse_damaged` aborts it with `replica_damaged` (group.hh:978-983, :2082-2089). The exception leaves `checkpoint_held` (group.hh:1377), and `checkpoint()` drops `checkpoints_` (group.hh:431-433) with the seal still in `seals_`, neither committed nor void. The repair's activation runs `install()` on the same index, which voids that seal in place (index_checkpoint.hh:81-86). Only `commit_sealed` erases a seal (index_commit.hh:105), and no item 2 for it is left to call it. From then on `seals_` is never empty, so every `publish_merges(false, ...)` returns at rule 6's gate (index_merge.hh:255). Those are all of the group path's calls: the finish (index_commit.hh:19, :47), the void and stale drop (:109), apply (index_apply.hh:191) and rotate (index_flush.hh:13). Merges that finish after the repair never publish for the life of the index. Their outputs stay on disk and their sources are never reclaimed, with search cost growing, which hits disk-full behavior. So Q1's "one seal pending at most" fails here (after the repair, `seals_` holds the void seal plus the next one), and Q4's "held until commit or void" fails too: damage lets go of the serializer with the seal neither committed nor void. The table's damage cells (waiting: "as fence"; queued: "`refuse_damaged`: `replica_damaged`") leave the seal out, and the doc says the damage cell has no group test. The stranding predates this round: at 1f727499 a live, stale seal was stranded the same way. The off-chore wait widens the window from one queue turn to a whole build. | Probe 261215-101113-480f0a (`stranded_seal.sh`, `probe_stranded_seal.cc`): at the index, a seal with no item 2, the image install, then 6 checkpoints with `maybe_merge()`. It checks whether the void seal is still held and compares `merges_pending()` against a control where item 2 ran before the install. Queued behind the exclusive A5 rows when written. | One option: `install()` erases every pending seal (`seals_.clear()`), and item 2 reads "no seal at e" as void. `seal_void` becomes `!has_seal(e)`, `commit_sealed` is not called, and the `voided` flag and its branch in `commit_sealed` go. That gives one way for a seal to end with no item 2. A second option: `checkpoint_held` drops its own seal when item 2 is aborted, before rethrowing. Tests: the probe's case at the index (no seal held and merges publish after the install), and a group case where damage arrives during the off-chore wait, then the repair, then a checkpoint whose merge publishes. Each must fail without the fix. | A seal ends exactly once: committed, covered, or dropped | "" (since the two-item checkpoint; widened in round 12) |
+| DU12 | no | gap | Q2: the void skip is exact. `install()` takes its copies' ids from `cur_.next_segment++` (index_checkpoint.hh:49), so they sit above every frozen buffer's ids. It writes and syncs them, then commits its rollover through `commit_files` (:111), which bumps `edits_` (index_commit.hh:352). Any seal taken before the install is therefore stale by rule 5 even without `voided`, and `commit_sealed` writes nothing either way (:106). `voided` adds the group-level skip (no `sync_and_commit` of the old capture and no publication of a bundle older than the image), which `item2-commits-void` pins: 261215-093924-9435a4, "FAIL [seal, seed 77]: the waiting checkpoint answers once the install voided its seal: consensus call rejected (reason 6)". After the install, a crash recovers the old head (the install's rollover not yet durable; group recovery then re-activates the stage), the image, or the image plus later commits. `crash_install_seal` asserts exactly that set (states resized to the pre-seal head, then the image, then image plus E1), so a reopen that read the seal's content would fail. Builds that `drop_builds` removes at the install are orphans below the copies' ids, which open reclaims. The redundancy of `voided` at the index is a nit if DU11's first option is taken. | index_checkpoint.hh:49, :81-86, :111; index_commit.hh:106, :352 | - | Newer image wins | "" |
+| DU13 | no | gap | Q2, RT1's `drop_builds` cell: no waiter is stranded. Each end stores the state, then fires the notifier: `run_build` (index_flush.hh:179-193, `ended()` after `notify_all`, wherever it ran) and `drop_builds` for each build it claims and fails (:367-369). A running build is awaited, and its own `run_build` fires. A built one fired when it was built. `seal_awaiter::await_suspend` reads the handles' states under `mu_` before it parks (group.hh:930-935). `build_done` takes `mu_` to take the waiter (:912-918), so no end falls between the read and the park. `install()` runs `clear_buffer` before voiding (index_checkpoint.hh:79-86). The woken wait therefore pushes item 2 behind the running install item on the chore, and item 2 finds the seal void. Lock order is `build_signal::mu` then `mu_`; `on_built` and `clear` take only `build_signal::mu` (index_flush.hh:731-741). | as cited | - | No lost wakeup | "" |
+| DU14 | no | gap | Q3: the crash cases cover each window. Seal posted with builds queued: past-seal cut 0 and install-seal waiting. Builds running: past-seal's cuts in the workers' writes (`par.ex.run_all()`). Builds done with the commit owed: past-seal's cuts in the applies that install them, `settle_seal` and `commit_sealed`. Void: install-seal waiting (18 cut points) and built (24), from the install through the next commit, under both crash policies. A build's own failure and retry remain `build_enospc_crash` (round 10). Not covered: a cut while a worker's build writes concurrently with the install's copies. The held executor runs builds only at `run_all`, so the cut model sees them in sequence. Both outcomes leave only orphans below the copies' ids, so this is a note. | parallel_ingest_crash_test.cc:276-417 | - | Crash at each window | "" |
+| DU15 | no | gap | Q1, the other cells, read in code. Checkpoint-cut: `seal_state` is taken at P_b in item 1 (group.hh:1295-1297), and nothing between the items changes it except an install, which voids it. Freeze all or nothing: unchanged in this diff. build_owned until install: the void path drops the seal's built records in `drop_builds` (`j.out.clear()`, index_flush.hh:372-376) without installing them, and the flag only gates the owner diagnostic (DU9). Install hands segments only to seals at or after the buffer's freeze (index_flush.hh:412-416). After an install `frozen_` is empty, so a void seal never receives segments. One seal pending, every cell except damage (DU11): fence is terminal (`fenced_` is only ever set, group.hh:2022), and close takes `checkpoints_` before its teardown sets `closed_` (group.hh:449). | as cited | - | One seal pending | "" |
+| DU16 | no | gap | Q4: a cancel reaches only the publication. The token's one use is `driver().checkpoint(..., token)` (group.hh:1398). `seal_built` and both `on_chore_step` calls take none, and `checkpoint()` holds `serial` across `checkpoint_held` (:431-433). `wait-cancels` was killed at e7ba2206 (261215-085626-ba792b: "FAIL [cancel]: the checkpoint waits off the chore: strata::group: cancelled"); its rerun at 06f90d83 (261215-095440-911594) is queued. Damage is the one way the serializer goes without a commit or a void: DU11. | as cited | - | One seal pending | "" |
+
+### Q5, proof
+
+- Mutants with FAIL lines, all at e7ba2206: `item2-claims` 261215-085620-13f739 ("FAIL [checkpoint]:
+  the checkpoint waits for its seal's build"); `wait-any-build` 261215-085623-58dfc8 ("FAIL
+  [later-first]: a later build's end wakes the wait with the seal not ended (23 writes)");
+  `wait-cancels` 261215-085626-ba792b (above). At 06f90d83: `item2-commits-void`
+  261215-093924-9435a4 (DU12).
+- `notifier-in-task` has no FAIL line at any commit: 261215-085630-db049f was cancelled, and its
+  rerun 261215-095444-68382d is queued.
+- group.hh changed after e7ba2206, so the three e7ba2206 kills need their reruns at 06f90d83
+  (56149c, 1f1175, 911594), all queued. Those reruns are titled "mutant -", and the journal lists
+  them as `-=`. Check that each one's command still names its mutant before you rely on it.
+- TSan 261215-093918-3b7772, targeted 261215-093913-a15ffc, verify 261215-094451-92ea19 and gate
+  261215-094221-17c7b4 are all queued, with no result at writing. Assert-on 261215-094220-2bbb15
+  passed at 06f90d83.
+- Pending: the four above, refound 261215-094220-e16337, prospect 261215-094219-80b1f8, the 62
+  queued round-12 mutant reruns, the A5 rows, and this review's probe 261215-101113-480f0a. An
+  exclusive A5 row held the host, with 74 jobs queued.
+
+### Not run
+
+- The DU11 probe had not run at writing (queued). DU11 stands on the code at the lines cited; the
+  probe is how its fix is confirmed. No group-level damage run.
+- No real-thread interleaving of a worker's build with the install's copies (DU14).
+- Session: launched as a subagent of the lead, not a titled session.
