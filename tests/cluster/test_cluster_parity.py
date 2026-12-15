@@ -376,6 +376,32 @@ def test_delete_removed(binary: str, root: Path) -> None:
             p.stop()
 
 
+def test_delete_leader_down(binary: str, root: Path) -> None:
+    """The root leader killed just before a DELETE at another node: the DELETE's root reads and its tombstone wait
+    for the next leader within their budget (an ask of a gone leader is asked again), so it answers 204, not 503."""
+    nodes, solo, cluster = cluster3(binary, root)
+    try:
+        create(nodes, cluster, nodes[0], "l5", 5, 1)
+        fill(nodes, "l5", 10)
+        gone = deleted_answer(solo, "l5")
+        leader = t.root_leader(nodes)
+        check(leader is not None, "leader: a node leads the root")
+        if leader is None:
+            return
+        at = next(p for p in nodes if p is not leader)
+        leader.process.kill()
+        leader.process.wait()
+        st, text, took = timed_delete(at, "l5")
+        check(st == 204 and took < 10.0,
+              f"leader: DELETE at {at.name} with the root leader ({leader.name}) killed answers 204 within 10 s ({st} in {took:.1f} s: {text})")
+        live = [p for p in nodes if p is not leader]
+        for p in live:
+            check(t.until(lambda p=p: total(p, "l5") == gone, 10.0, 0.25), f"leader: {p.name} answers the deleted index as solo ({total(p, 'l5')})")
+    finally:
+        for p in [*nodes, solo]:
+            p.stop()
+
+
 def test_delete_refused(binary: str, root: Path) -> None:
     nodes, solo, cluster = cluster3(binary, root)
     try:
@@ -541,7 +567,8 @@ def test_blob(binary: str, root: Path) -> None:
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
-             "delete_refused": test_delete_refused, "delete_removed": test_delete_removed, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers}
+             "delete_refused": test_delete_refused, "delete_removed": test_delete_removed, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers,
+             "delete_leader_down": test_delete_leader_down}
     root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
     print(case, flush=True)
     try:

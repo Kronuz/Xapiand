@@ -125,10 +125,10 @@ struct Server::Impl {
 	// The identity, not a liveness: node 1 with no `open` marker is its own root, a closed cluster of one, before,
 	// during and after its stop; false from its first token's marker on.
 	std::atomic<bool> closed{false};
-	// Whether `cluster`'s root can be read, for root() alone: set once the node started; cleared under the swap's
-	// exclusive hold by quiesce (an open node, whose root closes there) or unbind (the closed node, before its own
-	// root closes), and by open_port before the closed node stops.
-	std::atomic<bool> readable{false};
+	// The node whose root can be read, published for root() alone: set once the node started; cleared under the
+	// swap's exclusive hold by quiesce (an open node, whose root closes there) or unbind (the closed node, before its
+	// own root closes), and by open_port before the closed node stops. Null: no node's root is read here.
+	std::atomic<Node*> readable{nullptr};
 	// M7: the boot's admission outcome, set on the home loop and awaited by start().
 	std::mutex admission_mutex;
 	std::condition_variable admission_changed;
@@ -286,7 +286,7 @@ struct Server::Impl {
 	void start_node() {
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
 		cluster->start();
-		readable = true;
+		readable = cluster.get();
 		admitted();
 		if (cluster->closed()) {
 			log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " holds the root records, its cluster port closed");
@@ -574,7 +574,7 @@ struct Server::Impl {
 		replace_marker();
 		std::unique_lock hold(swap);
 		closed = false;   // under the hold: a reader that saw the closed node answered as it, as before the token
-		readable = false;
+		readable = nullptr;
 		if (cluster) {
 			cluster->stop();
 			cluster.reset();
@@ -583,10 +583,10 @@ struct Server::Impl {
 		start_node();
 	}
 
-	// Whether the root can be read here, decided in this one place under one hold of the swap: through the open
-	// node, at this node's own root (the closed node, until unbind closes it), or unknown (no node: starting, being
-	// replaced, stopped). Without `keep`, for a request's path (maybe a loop), a try-lock that never waits: a node
-	// being replaced answers unknown. With `keep`, a chore waits for the hold and keeps it for its call.
+	// Whether the root can be read here, decided in this one place from the published node: through the open node, at
+	// this node's own root (the closed node, until unbind closes it), or unknown (no node: starting, being replaced,
+	// stopped). Without `keep`, for a request's path (maybe a loop), it takes no lock: a held swap is never unknown.
+	// With `keep`, a chore waits for the swap's shared hold and keeps it for its call.
 	struct Root {
 		enum class State { unknown, open, own };
 		State state = State::unknown;
@@ -596,13 +596,12 @@ struct Server::Impl {
 		std::shared_lock<std::shared_mutex> hold(swap, std::defer_lock);
 		if (keep != nullptr) {
 			hold.lock();
-		} else if (!hold.try_lock()) {
+		}
+		Node* node = readable.load();
+		if (node == nullptr) {
 			return {};
 		}
-		if (!cluster || !readable.load()) {
-			return {};
-		}
-		const Root out{closed.load() ? Root::State::own : Root::State::open, cluster.get()};
+		const Root out{node->closed() ? Root::State::own : Root::State::open, node};
 		if (keep != nullptr) {
 			*keep = std::move(hold);
 		}
@@ -614,7 +613,7 @@ struct Server::Impl {
 	void unreadable(bool own) {
 		std::unique_lock hold(swap);
 		if (own || !closed.load()) {
-			readable = false;
+			readable = nullptr;
 		}
 		running = nullptr;
 	}
@@ -739,6 +738,11 @@ void Server::start() {
 void Server::stop() {
 	quiesce();
 	unbind();
+}
+
+void Server::exclusive_for_test(const std::function<void()>& f) {
+	std::unique_lock hold(impl_->swap);
+	f();
 }
 
 void Server::quiesce() {

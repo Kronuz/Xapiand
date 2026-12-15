@@ -32,6 +32,7 @@
 #include <iterator>                        // for std::istreambuf_iterator
 #include <optional>                        // for std::optional
 #include <set>                             // for std::set
+#include <string>                          // for std::string
 #include <utility>                         // for std::exchange, std::move
 
 #include "cluster/server.h"                // for cluster::Server
@@ -530,6 +531,22 @@ unanswered(const std::string& path, std::string_view what)
 	throw engine::Error(engine::errc::not_available, strings::format("The root did not answer {} of index {}", what, repr(path)));
 }
 
+// The text of the exception in flight, for a leave that only logs its failure: engine::Error, which a leave raises when
+// the root does not answer, is deliberately no std::exception.
+std::string
+failure_text()
+{
+	try {
+		throw;
+	} catch (const engine::Error& error) {
+		return error.description();
+	} catch (const std::exception& exc) {
+		return exc.what();
+	} catch (...) {
+		return "an unknown failure";
+	}
+}
+
 // The local half of a delete: its gate, its intent, each replica of the index's shards, its settings documents and
 // caches. `leave`: a holder's, which leaves the record to the root's tombstone.
 // `groups`, one per key, keys the drop: a replica of another group there is left alone (0: any).
@@ -627,8 +644,8 @@ nudge(DatabasePool& pool, cluster::Server& server, const std::string& path, cons
 			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
 				try {
 					co_await leave(pool, server, path);
-				} catch (const std::exception& exc) {
-					L_INFO("This node's leave of index {} did not finish: {}", repr(path), exc.what());
+				} catch (...) {
+					L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 				}
 			}(pool, server, path));
 		} else if (server.up(node)) {
@@ -727,8 +744,8 @@ index_delete::met(DatabasePool& pool, const std::string& path, const std::vector
 	pool.run_detached([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
 		try {
 			co_await leave(pool, server, path);
-		} catch (const std::exception& exc) {
-			L_INFO("This node's leave of index {} did not finish: {}", repr(path), exc.what());
+		} catch (...) {
+			L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 		}
 		std::lock_guard<std::mutex> lk(leaving_mtx);
 		leaving.erase(path);
@@ -771,9 +788,9 @@ index_delete::reconcile(DatabasePool& pool)
 			try {
 				co_await leave(pool, *server, path);
 				L_INFO("Left the deleted index {}", repr(path));
-			} catch (const std::exception& exc) {
+			} catch (...) {
 				all = false;
-				L_INFO("The leave of the deleted index {} did not finish: {}", repr(path), exc.what());
+				L_INFO("The leave of the deleted index {} did not finish: {}", repr(path), failure_text());
 			}
 		}
 		if (all) {

@@ -170,9 +170,17 @@ private:
 	using Record = std::optional<strata::placement::namespace_record>;
 	using Answer = std::optional<rpc::PlacementAnswer>;
 	bool leads() const;
-	// From any thread: the operation at the root leader; `done` runs on the home loop.
+	// From any thread: the operation at the root leader, asked again while none is known or an ask failed in a way
+	// `again_after` allows, until `lookup_budget` passes; `done` runs on the home loop, nullopt when none answered.
+	static constexpr std::chrono::seconds lookup_budget{6};
 	void lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
-	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const;
+	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+					  std::function<void(Answer)> done) const;
+	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
+			 std::chrono::milliseconds backoff, std::function<void(Answer)> done) const;
+	// Home loop: `request` asked again after `backoff`, or nullopt when that passes `until`.
+	void again(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+			   std::function<void(Answer)> done) const;
 	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t version, std::uint64_t generation) const;
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.

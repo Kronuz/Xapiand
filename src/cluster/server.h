@@ -134,6 +134,8 @@ class Server {
 	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent.
 	void quiesce();
 	void unbind();
+	// Tests only: runs `f` under the exclusive hold a node's replacement or stop takes.
+	void exclusive_for_test(const std::function<void()>& f);
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 

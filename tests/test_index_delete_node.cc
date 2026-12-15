@@ -43,6 +43,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -497,6 +498,56 @@ void test_the_leaves_end_at_the_server_stop() {
 	CHECK(seconds < 3.0);
 }
 
+// ---- N22 ----
+
+// A leave whose root stops answering at its ack (the ack reads the root unknown): the DELETE, whose tombstone
+// committed, answers 204, its own leave logged as unfinished; a detached leave (met) on a root that does not answer
+// ends logged too, never aborting the process. unanswered() raises engine::Error, which is no std::exception.
+void test_a_leave_the_root_does_not_answer_ends_logged() {
+	auto* manager = XapiandManager::manager().get();
+	CHECK(manager->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone its holders leave
+	auto& server = *manager->cluster_server;
+	write_old("unasked");
+	std::atomic<int> ackings{0};
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "acking" && ackings++ == 0) {
+			std::thread([&] { server.quiesce(); }).join();   // the open node's root reads unknown from here
+		}
+		co_return;
+	};
+	const auto deleted = call("DELETE", "/unasked/");
+	show("delete", deleted);
+	CHECK_EQ(ackings.load(), 1);
+	CHECK_EQ(deleted.status, 204);
+	index_delete::step = nullptr;
+	auto& pool = *manager->database_pool;
+	index_delete::met(pool, "unasked", {server.node()});
+	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+}
+
+// A request's root read takes no lock: under the swap's exclusive hold (held while a node is replaced or stopped) a
+// closed cluster of one reads its own root as closed, never unknown.
+void test_a_root_read_under_the_swap_hold_answers_the_root() {
+	auto& server = *XapiandManager::manager()->cluster_server;
+	using Outcome = cluster::membership::RootRead::Outcome;
+	CHECK(server.closed());
+	Outcome read{}, record{};
+	cluster::IndexShards::Outcome shards{};
+	std::optional<std::vector<std::string>> tombstones;
+	server.exclusive_for_test([&] {
+		std::thread([&] {
+			read = engine::sync_wait(server.read("x")).outcome;
+			record = engine::sync_wait(server.record("x")).outcome;
+			shards = engine::sync_wait(server.shards("x")).outcome;
+			tombstones = engine::sync_wait(server.tombstones());
+		}).join();
+	});
+	CHECK(read == Outcome::closed);
+	CHECK(record == Outcome::closed);
+	CHECK(shards == cluster::IndexShards::Outcome::closed);
+	CHECK(tombstones.has_value() && tombstones->empty());
+}
+
 // ---- R6 ----
 
 // Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
@@ -843,6 +894,8 @@ int main(int argc, char** argv) {
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
+		{"test_a_leave_the_root_does_not_answer_ends_logged", [] { in_node(test_a_leave_the_root_does_not_answer_ends_logged, "index_delete_unasked_data", true); }},
+		{"test_a_root_read_under_the_swap_hold_answers_the_root", [] { in_node(test_a_root_read_under_the_swap_hold_answers_the_root, "index_delete_swap_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},

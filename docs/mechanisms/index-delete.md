@@ -60,13 +60,16 @@ node under its gate, as below, with an `index.` intent.
 ### The root read's states
 
 Every root read through `cluster::Server` (`read`, `record`, and `shards` as an `IndexShards`) answers one of four
-states, and no caller infers one from another. Whether the root can be read is decided in one place, under one hold
-of the node swap: `Server::Impl::root()` answers the open node, this node's own root, or unknown, and the four reads,
+states, and no caller infers one from another. Whether the root can be read is decided in one place, from the node
+the swap publishes (set at its start, cleared under the swap's exclusive hold): `Server::Impl::root()` answers the
+open node, this node's own root, or unknown. A request's path takes no lock, so a held swap is never read as unknown;
+a chore (`at_node`) waits for the swap's shared hold and keeps it for its call. The four reads,
 `tombstones`, the pool's `IndexRecords` (`record_index`, `read_index`, `drop_index`, `index_paths`, `place_index`) and
 `serving()` all go through it. Closed is the server's identity (node 1 with no `open` marker, `Server::closed`); its
 own root is readable from the node's start until `Server::unbind`, after the HTTP drain, so a request admitted
 before the stop (a write, a create, a DELETE) completes there. An open node's root closes at `Server::quiesce`: its
-reads answer unknown from then on.
+reads answer unknown from then on. A delete's or a start's leave that ends unanswered (engine::Error, which is no
+std::exception) is logged and left to the next start or request: the DELETE whose tombstone committed answers 204.
 
 | State | When | `run` (DELETE) | `leave` | write gate (`pass_gates`) | schemas (`ClusterSchemas::read`) | `shards`: resolve, fan-out |
 |---|---|---|---|---|---|---|

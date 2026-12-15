@@ -1719,6 +1719,8 @@ DatabasePool::wake_index(std::string path)
 		auto pinned = co_await catalog(path).pin_request(path, false, strata::open_intent::open);
 	} catch (const std::exception& exc) {
 		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), exc.what());
+	} catch (const engine::Error& error) {   // no std::exception: a detached task lets nothing escape
+		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), error.description());
 	}
 }
 

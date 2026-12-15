@@ -263,31 +263,91 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 }
 
 
+namespace {
+
+// Whether a failed ask of the root leader is asked again: a read always; a write (create, drop, attributes) only when
+// the root certainly did not take it (not sent, not started, refused by a node that does not lead), never after a
+// timeout, whose outcome is unknown.
+bool
+again_after(rpc::PlacementRequest::Op op, const std::optional<rpc::Failure>& failure)
+{
+	using Op = rpc::PlacementRequest::Op;
+	if (op == Op::record || op == Op::paths || op == Op::tombstones) {
+		return true;
+	}
+	if (!failure) {
+		return false;
+	}
+	switch (failure->fault) {
+		case rpc::Fault::expired:
+		case rpc::Fault::not_connected:
+		case rpc::Fault::not_processed:
+		case rpc::Fault::overloaded:
+			return true;
+		case rpc::Fault::status:
+			return failure->status == rpc::Status::not_leader;
+		default:
+			return false;
+	}
+}
+
+}  // namespace
+
+
 void
 ShardMap::lookup(rpc::PlacementRequest request, std::function<void(Answer)> done) const
 {
-	asio::post(home_, [this, request = std::move(request), done = std::move(done)]() mutable {
+	lookup_until(std::move(request), rpc::Clock::now() + lookup_budget, std::chrono::milliseconds(100), std::move(done));
+}
+
+
+void
+ShardMap::lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+					   std::function<void(Answer)> done) const
+{
+	asio::post(home_, [this, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
 		if (leads()) {
 			answer(std::move(request), std::move(done));
 			return;
 		}
-		const NodeId to = remote_.leader ? remote_.leader() : 0;
-		if (!remote_.client || !to || to == self_) {
-			done(std::nullopt);
+		if (!remote_.client) {
+			done(std::nullopt);   // no transport: no root is asked from here
 			return;
 		}
-		ask(std::move(request), to, false, std::move(done));
+		const NodeId to = remote_.leader ? remote_.leader() : 0;
+		if (!to || to == self_) {
+			again(std::move(request), until, backoff, std::move(done));   // an election: the next leader answers
+			return;
+		}
+		ask(std::move(request), to, false, until, backoff, std::move(done));
 	});
 }
 
 
 void
-ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::function<void(Answer)> done) const
+ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+				std::function<void(Answer)> done) const
+{
+	if (rpc::Clock::now() + backoff >= until) {
+		done(std::nullopt);
+		return;
+	}
+	auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
+	timer->async_wait([this, timer, request = std::move(request), until, backoff, done = std::move(done)](const std::error_code&) mutable {
+		lookup_until(std::move(request), until, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(done));
+	});
+}
+
+
+void
+ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
+			  std::chrono::milliseconds backoff, std::function<void(Answer)> done) const
 {
 	auto bytes = request.encode();
 	asked_.fetch_add(1, std::memory_order_relaxed);
-	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, rpc::Clock::now() + std::chrono::seconds(2),
-		[this, request = std::move(request), to, redirected, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
+	const auto deadline = std::min(rpc::Clock::now() + std::chrono::seconds(2), until);
+	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, deadline,
+		[this, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
 			if (!failure) {
 				try {
@@ -295,11 +355,15 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, std::fu
 				} catch (const rpc::Malformed&) {
 				}
 			}
-			asio::post(home_, [this, request = std::move(request), to, redirected, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+			asio::post(home_, [this, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
 				// One redirect, to the leader the asked node names (D8's bound on forwards).
 				if (failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
 					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
-					ask(std::move(request), failure->leader, true, std::move(done));
+					ask(std::move(request), failure->leader, true, until, backoff, std::move(done));
+					return;
+				}
+				if (!a && again_after(request.op, failure)) {
+					again(std::move(request), until, backoff, std::move(done));
 					return;
 				}
 				done(std::move(a));
