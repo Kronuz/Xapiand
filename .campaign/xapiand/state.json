@@ -12165,6 +12165,19 @@
       "id": "msg-1026",
       "notice": "skill landed 0f9e62b54e09ecfd7fc7781aac49c4aa79fab625",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:0f9e62b campaign: land quest-prs (#54)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T17:51:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T17:51:21",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: quest-prs installed",
+      "id": "msg-1027",
+      "notice": "skill installed 0f9e62b54e09ecfd7fc7781aac49c4aa79fab625",
+      "text": "campaign skill: agent-campaign:0f9e62b installed here, 1 commit: agent-campaign:0f9e62b campaign: land quest-prs (#54)"
     }
   ],
   "pins": [
