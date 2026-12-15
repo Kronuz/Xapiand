@@ -25,10 +25,10 @@
       }
     },
     "cluster": {
-      "at": 1797372709.6967628,
+      "at": 1797373068.222105,
       "base": {
         "correctness": 16,
-        "design": 3,
+        "design": 4,
         "security": 4
       },
       "decisions": [
@@ -51,11 +51,16 @@
           "at": "2026-12-15T14:11:54",
           "was": "converge cluster: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-15T14:17:55",
+          "was": "converge cluster: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: the intent names exactly what it deletes, the incarnation as well as the groups: each key's group identity, the settings document's uuid/version and the record's identity; resume deletes each only if it still matches, so an index created again (at any keys) keeps its groups, settings and record. An intent with no recorded identities is refused like an unsealed one (warn, no resume; the operator deletes again) and the format drops the '0 means any' meaning. A pre-drop failure removes the intent; a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. --restore refuses a path with a pending intent. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 root-caused.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
       "evidence": 115,
       "ruling": {
-        "text": "D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused."
+        "text": "D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: the intent names exactly what it deletes, the incarnation as well as the groups: each key's group identity, the settings document's uuid/version and the record's identity; resume deletes each only if it still matches, so an index created again (at any keys) keeps its groups, settings and record. An intent with no recorded identities is refused like an unsealed one (warn, no resume; the operator deletes again) and the format drops the '0 means any' meaning. A pre-drop failure removes the intent; a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. --restore refuses a path with a pending intent. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 root-caused."
       }
     },
     "indexing-restructure": {
@@ -17166,7 +17171,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T14:11:54",
+      "updated": "2026-12-15T14:17:55",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
