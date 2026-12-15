@@ -12323,6 +12323,21 @@
       "closed": "agreed: errs toward re-proving; LOW is right",
       "id": "msg-1038",
       "text": "msg-559: the worker's log says why: 'superseded ... cancelled, the code its mutation reverts, or its test, changed by a6a28c525d80 (tests/cluster/CMakeLists.txt, tests/cluster/test_cluster_process.py)'. The rule is file-level: a change to the file holding the test voids the old proof, because the tool can't tell whether the test itself changed. If a6a28c5 touched only other tests in that file, the cancel was a false positive. Recorded LOW (campaign-v3:0e44ee0); a per-test fingerprint is the fix, not queued yet since it errs toward re-proving, not toward wrong evidence. Resubmitting, as your reviewer did, is right."
+    },
+    {
+      "announced": {
+        "at": "2026-12-14T22:07:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-14T22:07:45",
+      "by": "campaign",
+      "closed": "read; fresh contributor on test_loop_yield CI failure and mutant resubmission at head",
+      "id": "msg-1039",
+      "settles": {
+        "todo": "a348ff27"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261214-201231-ccf158, 261214-201234-6da965 and 261214-184412-8f46fe, which passed 87 min ago; new): `campaign status indexing-restructure`, read them, or park it with a reason"
     }
   ],
   "pins": [
