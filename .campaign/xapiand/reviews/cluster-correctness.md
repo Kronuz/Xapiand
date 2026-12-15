@@ -883,3 +883,114 @@ reason for D205), so N-k below becomes blocking.
 (search_views.cc:1812 → handler.cc:347 → schemas_lru.cc:1104), and the save waits whenever the root's leader goes
 silent between the read and the replace. I made no probe of N-k either: a fresh build slot is not cheap, and round 92's
 queued jobs answer whether it recurs. I wrote this review as a subagent, not a titled session.
+
+## Thirteenth re-check
+
+Commit: Xapiand:f1e97a1f0 (jobs run at Xapiand:36b1b8f69, which adds only the journal)
+Verdict: CHANGES
+Date: 2026-12-15
+
+Scope: round 93, diff 4afcccfff..f1e97a1f0: U1-b's closure, `resolve_index_endpoints`' self-made deadline, routing's
+window, and the proof.
+
+**1. U1-b: closed for every view but RESTORE. RESTORE is a request, and its two handlers take `cluster::unrequested`.**
+`DatabaseHandler` has no default constructor. Both constructors take a `cluster::WaitBound` (handler.h:262-263), and
+`reset()` leaves the bound alone (handler.cc `reset`). My grep of every `DatabaseHandler`/`DocIndexer` construction in
+src and tests at f1e97a1f0 matches Doing 93's table:
+- Every view in search_views.cc passes `deadline_of(request)`: :918, 949, 988, 1240, 1348, 1432, 1503, 1589, 1656, 1676,
+  1694, 1807 (U1-b), 1958, 1999, 2034, 2391, 2434, 2573 and 2744. That covers the eight handlers I listed last time.
+- A handler made from another carries the parent's bound. get_mset's `other` gets `bound_` (handler.cc:1348). The
+  DocIndexer's placement and committer get `db_handler.bound()` (:3009, :3727). The Lua foreign read gets the compile's
+  `cluster_deadline()` (processor.cc:541, from handler.cc:463). The schema helpers' handlers get `_update`'s
+  `deadline` (schemas_lru.cc:132, 189, 221, 637). An `each` bound becomes a fixed time point when it passes to a child,
+  so the child's bound can only be narrower than its parent's.
+- The genuinely unrequested sites are the CLI (handler.cc:1155, main.cc:866), the schema move (manager.cc:203) and the
+  tests. Some `.xapiand/indexes` handlers sit on a request path: follow_record_impl at manager.cc:1712 runs inside a
+  writable resolve, and index_delete.cc:409 and index_resolver_lru.cc:185/232/324 also take `unrequested`. Their bound
+  decides nothing, because `ClusterSchemas::read` returns local at once for a node-local index (manager.cc
+  `read`: `if (node_local(index)) co_return out`). See N-m.
+- **RESTORE (R1).** search_views.cc:2115 (restore_routed's handler) and :2242 (the restore's DocIndexer) pass
+  `cluster::unrequested`, which means 30 s from the start of each wait. A RESTORE is a client's request, and these
+  handlers make cluster waits:
+  - Client-visible: restore_routed in a multi-shard index calls `handler.get_prefixed_term_id(id)` for each object
+    with an `_id` (:2127). That reads the schema (`get_schema`, then `_update`, then `records->read(own_path, ...,
+    now + 30 s)`). When the record is not cached and the root has no leader, the read loops until that deadline, the
+    same leaderless loop schema_deadline exercises. The client waits up to 30 s. A document PUT doing the same lookup
+    gets `deadline_of(request)` (document_shard, :988).
+  - At the serving node: a relayed part runs restore_database_view with `relayed(*hreq)`, so it takes the DocIndexer
+    path. Its schema save (`SchemasLRU::set`, then `replace`) waits up to 30 s, while the relayer gave the part a
+    fresh 8 s (:2148). The work outlives its requester by up to 22 s. Its outcome is reported as unknown (5xx), but
+    the bound is not the request's.
+
+  This is not new: before round 93 both handlers fell back to the same 30 s. But it is U1-b's class. Round 93 now
+  documents it as intended (shard-groups.md: "a restore's stream, which outlasts any one budget, pass
+  `cluster::unrequested`"), and the stated reason covers only the stream as a whole. The parts already have the
+  right shape: N-e accepted a fresh 8 s per bulk part. `cluster::WaitBound::each(cluster::request_budget)` gives each
+  wait 8 s from its start, so a long stream still runs while no single wait outlasts one budget.
+
+**2. `resolve_index_endpoints` with no deadline: no request-path caller reaches a root read with the self-made 8 s.**
+Every view's resolve passes `deadline_of(request)` (search_views.cc:2999-3000). wide_search (:117), the Lua resolve
+(processor.cc:537) and load/save_shared (schemas_lru.cc:127, :185) pass theirs. These callers pass none:
+- search_views.cc:1690 (retrieve_database), manager.cc:1712 and index_resolver_lru.cc:183/230/319 resolve
+  `.xapiand/indexes`. It is node-local, so `clustered` is false and the deadline is never read (manager.cc:1757-1763).
+- index_delete.cc:723 runs only when `own` (a closed cluster of one, :682-686), where the root is this node. It is in
+  N-b's class.
+- manager.cc:202 is the schema move (background), and handler.cc:1149 and main.cc:748 are the command line.
+
+Nothing blocks here. A6 in request-deadline is the right home for the class.
+
+**3. Routing: a gap, not settled by the logs.** In copy 1 of round 92 (261215-062851-3fd9ec, log :86-90), the answers
+were 503+retry after 0.18 s, 503+retry after 8.01 s, then 204, which lands at 11.29 s. The second attempt used the
+whole 8 s budget to the millisecond. The test's own premise says a write with no leader "answers 503 at once"
+(test_cluster_process.py:1918-1920), and its 10 s window is built from that: teardown, a 2 s election and 1 s per
+Retry-After. The node logs show the root recovering about 3 s after the SIGTERM: node4's "root install under way to
+node 5" comes at 06:52:56, and the SIGTERM at 06:52:53. They show no request lines (40-line tails only), so they cannot
+say which wait held the request to its deadline. Possible causes:
+- a forward that round 92's S1 now gives everything left when it is the last possible target, held pending at a
+  replica whose group is not yet ready;
+- the shards read's leaderless loop not picking up the new root leader;
+- a host stall.
+
+Every node marks itself suspect at 06:52:53-54, which fits a stall but also fits the root leader's exit. So the cause
+is either a defect (some wait does not end when the leader appears or is known absent) or load, and the logs do not
+decide it. Widening the window to deadline + election + 2 x Retry-After (about 13-14 s) would hide the first
+possibility. It is defensible only once a run shows which wait took the 8 s. This round's routing jobs (verbose
+071900-c0d4b7, x20 crash loop 071900-588b94) answer whether it recurs. A recurrence must be root-caused with
+request-level logs before landing (D205: a flaky gate test blocks).
+
+**4. Proof.**
+- Done:
+  - no-walk 261215-071952-dfba3b, exit 0 at 36b1b8f69.
+  - Round 92's mutants FAIL on their lines: s1w 062907-5a3b17 at test_route.cc:598/:600, u1 062909-5fd22a at :619
+    (`took < 1500ms`), s1s 062910-bcc3fb at test_search.cc:766. Round 93 changes none of write_route.cc,
+    shard_map.cc or search.cc, so they hold.
+  - Round 92's copy 2 suite 062851-467375 passed 128 of 128, and 062852-08335e passed 62 of 62.
+- Pending (queued, 41 jobs ahead or around them):
+  - build 071859-4172fa;
+  - the new case 071946-95b479;
+  - mutant u1b 071947-91368f, which counts only with its FAIL line (locally "503 after 29533 ms");
+  - the suite 071902-248f5a;
+  - the gates 071952-46211f;
+  - routing 071900-c0d4b7 and 071900-588b94;
+  - schema record 071901-e98dec (N-k: round 92's 062853-a1b47c was cancelled, so it is still open);
+  - my probe 072612-3942bb.
+- CI 49574501837 at Xapiand:f9ddcf8b7 (same code as f1e97a1f0): queued and in progress, no conclusion yet.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| R1 | yes | defect | A RESTORE's handlers take `cluster::unrequested` (30 s per wait). In a multi-shard index, restore_routed's id lookup reads the schema record with a 30 s bound, which the client waits on. A relayed part's schema save at its serving node waits up to 30 s while its relayer gave it 8 s. U1-b's class, documented as intended in round 93. | search_views.cc:2115, :2127, :2148, :2242; handler.cc get_prefixed_term_id; schemas_lru.cc:1045, :1104; shard-groups.md (the WaitBound paragraph) | Pass `cluster::WaitBound::each(cluster::request_budget)` at :2115 and :2242 (8 s per wait, like the bulk parts' fresh 8 s), and fix the doc. Test: a RESTORE adding a field at a leaderless rf-1 holder whose serving handler answers within 10 s, and a multi-shard RESTORE with ids whose record read finds no root leader answering within 10 s, each with a fails-without that restores `unrequested`. |
+| RT1 | yes (gap) | gap | cluster_process_routing failed once (11.29 s against 10 s). Its second attempt used exactly the 8 s budget, against the test's premise that a write with no leader answers 503 at once. The logs do not show which wait held it. | 261215-062851-3fd9ec log :86-90 and node tails; test_cluster_process.py:1918-1922 | If 071900-c0d4b7 and 071900-588b94 pass every copy, close it as load. On any recurrence, log which wait reached the deadline and fix that wait, or, if the hold is intended, reconcile the window as deadline + election + Retry-After with that reason in the test. |
+| N-m | no | nit | Doing 93 and shard-groups.md call the `.xapiand/indexes` handlers (follow_record_impl, index_delete's reserved records, index_resolver_lru) work no request waits on. follow_record_impl and index_resolver_lru run inside a request's resolve. The bound is inert for a node-local index, so only the label is wrong. | manager.cc:1712, ClusterSchemas::read's node_local return | Optional: say "node-local, never asks the root" instead. |
+| N-n | no | note | `WaitBound`'s time-point constructor is implicit, so a stray `time_point{}` becomes a deadline already passed (immediate unknown), not a fallback. No caller passes one today. | deadline.h WaitBound | Optional: make it explicit. |
+
+**What I checked myself.** I grepped every construction and resolve caller at f1e97a1f0 (output above, by line). I
+read the routing failure in 261215-062851-3fd9ec's log. Probe 261215-072612-3942bb
+(.scratch/xapiand/review-cluster-correctness/r93_restore_deadline.py) reruns schema_deadline's setup with the last call
+a RESTORE adding the field, in slot xapiand-cluster-r72 after the build. It measures the client's wait. For the
+one-shard routed case it can pass at about 8 s, because the relay's fresh 8 s ends the client's wait, while the
+serving node still holds its 30 s save. A pass therefore does not clear R1's serving-node leg. A wait of 10 s or more
+proves the client-visible leg.
+
+**Not run.** I made no probe of the multi-shard id lookup (a record miss with shards cached needs timing I could not
+make deterministic in budget). I did not wait for the queued round 93 jobs. I wrote this review as a subagent, not a
+titled session.
