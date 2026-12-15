@@ -51,8 +51,13 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      C-wiki cdac9b, C-wiki per_group 2 5b1370, 10k diagnostic bc843d, profile f99ec4; VM (port
      18782) build 73e016, C-logs 072cd3, C-wiki 5e513c. Next: summ.py per row (B/A 1/2/4/8, A/A
      spread, worker busy %, checkpoint p50/p99, log_full, rule-4 claims), docs/perf A5 table.
-     Bench gap: ingest_bench reports checkpoint p50/p99 and rule-4 claims only if summ.py has them;
-     check the logs first.
+     Bench gap (checked): ingest_bench.cc's row line has log_full, busy shares and idle passes, but
+     no checkpoint latency and no JC build count. Next precise: in test/group/ingest_bench.cc time
+     each g.checkpoint() call (steady_clock around the co_await; print cp_p50_ms/cp_p99_ms on the
+     row line) and count "seg-" creates on the main thread through an IO wrapper (rule-4 claims:
+     the lone voter has no pins or releases, and item 2 never claims); add both columns to
+     ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py; commit; `campaign job rerun` the eight
+     A5 ids above (it replaces queued ones); then docs/perf/parallel-ingest.md's A5 table.
    - Detent told: msg to detent (msg-1282 for the lead) on commit latency, log lag, cancel.
    - Rulings I made: (1) N3 by text: installs stay at rotate / item 2 / flush(); the notifier only
      unparks and wakes; install-order evidence is crash past-seal (a range's rotate installs first)
