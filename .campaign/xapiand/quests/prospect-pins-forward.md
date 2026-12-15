@@ -10,7 +10,7 @@ prospect main builds and passes its suite against current strata main, completio
 ## Acceptance criteria
 
 - A1 prospect's pins name current strata, completion and journal main commits, and its whole suite passes at them: the build-test job, tagged `--for A1`.
-- A2 The adaptation keeps behavior: no test is deleted or weakened; each API change (PosixIO construction, FlushMode) is a call-site change with the same durability (a `FlushMode` value that matches the old bool's meaning). The diff, read by the lead, shows it.
+- A2 [manual] The adaptation keeps behavior: no test is deleted or weakened; each API change (PosixIO construction, FlushMode) is a call-site change with the same durability (a `FlushMode` value that matches the old bool's meaning). The diff, read by the lead, shows it.
 - A3 [ci] prospect's GitHub CI green on every platform at the landed commit.
 
 ## Contracts
