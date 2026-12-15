@@ -25,10 +25,10 @@
       }
     },
     "cluster": {
-      "at": 1797350113.357148,
+      "at": 1797372709.6967628,
       "base": {
-        "correctness": 14,
-        "design": 2,
+        "correctness": 16,
+        "design": 3,
         "security": 4
       },
       "decisions": [
@@ -46,11 +46,16 @@
           "at": "2026-12-15T07:55:25",
           "was": "converge cluster: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-15T14:11:54",
+          "was": "converge cluster: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 109,
+      "evidence": 115,
       "ruling": {
-        "text": "Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94."
+        "text": "D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused."
       }
     },
     "indexing-restructure": {
@@ -12851,6 +12856,12 @@
         "todo": "6361086e"
       },
       "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261215-115824-de5bb8, 261215-115829-7f5892, 261215-115722-8e68d5, 261215-115716-026069, 261215-115715-dfc02c, 261215-115716-395792, 261215-115717-32bbf9, 261215-115915-213209 and 261215-115932-269f70, which ended (done, failed) 2 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-15T14:07:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1067"
     }
   ],
   "pins": [
@@ -17125,7 +17136,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T09:47:06",
+      "updated": "2026-12-15T14:11:54",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
