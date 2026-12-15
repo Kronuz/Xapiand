@@ -1,4 +1,4 @@
-State: ready for review at strata:86a2abe8 (round 12, D206 option b; lifecycle table: strata docs/mechanisms/parallel-ingest.md "Item 2's lifecycle").
+State: waiting on jobs 261215-081648-be72d0 261215-081659-4274cb 261215-081700-738694 261215-081701-d59a7a 261215-081702-388c9c (A5 r12) 261215-081710-412be4 (TSan probe) 261215-081714-77e517 (targeted probe) at strata:86a2abe8, pushed; evidence reruns refused until the lead's converge ruling (Blocked on).
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -45,6 +45,16 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      version after the reopen); crash_past_seal 21 cut points (before 22, at 18, after 2);
      parallel_ingest pass; lone voter builds sample (stride 40) ok; refound builds 63 cases ok;
      mutants seal-claims and seal-blocks killed.
+   - Queued at 86a2abe8 (pushed; CI on push): A5 r12 macOS C-logs be72d0, C-wiki 4274cb
+     (exclusive, out dir ~/.scratch/xapiand/strata-parallel-ingest-a5/mac12); VM build 738694,
+     VM C-logs d59a7a, VM C-wiki 388c9c; TSan probe 412be4 (parallel_ingest, flush_memory,
+     group_build_wait 4 modes); targeted probe 77e517 (round 11's df87a9 command).
+   - `campaign job rerun` of round 11's evidence batch (d20868 gate, df87a9, b2e59f, a8f6cb,
+     07d192, 291f10) refused: "converge strata-parallel-ingest: its ruling waits for a design-lens
+     APPROVE". Next once ruled: rerun those six with --for as before, `--fails-without` mutants
+     seal-claims and seal-blocks (`python3 test/parallel_ingest_mutants.py build NAME`, A2),
+     `campaign verify strata-parallel-ingest`; then the A5 table in docs/perf/parallel-ingest.md
+     (summ.py per row: B/A at 1/2/4/8, A/A spread, worker busy %).
 
 -11. A5 round 2 (2026-12-15, contributor A5), strata:08cfb269.
    - Rejection root-caused (local, quiet light): consensus LogFull (reason 3) refused a proposal on
@@ -611,6 +621,10 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Blocked on
 
+- Converge (round 12, 2026-12-15): the tool refuses evidence reruns until the lead rules
+  `campaign converge strata-parallel-ingest` (design-lens APPROVE after it). The class is named:
+  "JC runs a build a worker was meant to take", every site in docs/mechanisms/parallel-ingest.md
+  "Item 2's lifecycle". Recommendation: `--ruling` naming that table, reviewed by design.
 - A5 (2026-12-15): the quest's outcome does not hold in the A5 bench. The checkpoint's item 2
   (group.hh complete_work -> group_access::settle_seal -> settle_builds' claim loop) claims the
   seal's build that item 1 just posted and runs it on JC; at a checkpoint every 1,000 or 10,000
@@ -674,6 +688,17 @@ C-logs, 19k -> 40k on C-wiki (arithmetic on the profile; A5 measures). Next JC l
 Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
+
+- Round 12: item 2 never claims with an executor, not even when nothing is queued behind it:
+  JC idles only with no work; a claim then would make a range arriving next wait one build
+  (the defect, sampled). Latency of the checkpoint is the flush lane's. Without an executor it
+  claims (the serial path).
+- Round 12: the group tests' held executor runs each build as a chore-scheduler task (the
+  test's worker) instead of never: with item 2 never claiming, held builds would hang every
+  checkpoint. Rule 4 claims in those runs become rarer; build_wait and the index tests keep them.
+- Round 12: past-seal crash coverage is index-level (parallel_ingest_crash past-seal: the cut
+  model over the workers' builds, installs and both commits); the group crash run (lone voter
+  builds) passes through the new path without forcing a seal_wait.
 
 - A5 bench (2026-12-15): a LogFull refusal is re-proposed after the next checkpoint, as Xapiand's
   propose_entry does, and the log holds 1,024 entries / 1 MiB between checkpoints (Xapiand: 65,536).
