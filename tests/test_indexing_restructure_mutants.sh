@@ -40,7 +40,7 @@ mutants = {
         "\tif (obj.find(VERSION_FIELD_NAME) != obj.end()) {\n\t\tshard.version = settings_version(endpoint, obj, version_ser);\n\t}\n"),
     # A new id is placed among zero shards (review F7, UBSan); the shards test must fail.
     "shards-unchecked": ("src/database/schema/index.cc",
-        "\tif (n_shards == 0) {\n\t\tTHROW(Error, \"No shard to place a new '{}' in\", ID_FIELD_NAME);\n\t}\n",
+        "\t\t\tif (n_shards == 0) {\n\t\t\t\tTHROW(Error, \"No shard to place a new '{}' in\", ID_FIELD_NAME);\n\t\t\t}\n",
         ""),
 }
 if name not in mutants:
