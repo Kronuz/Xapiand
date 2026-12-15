@@ -24,12 +24,13 @@
 
 #include <algorithm>                       // for std::find, std::sort, std::unique
 #include <charconv>                        // for std::from_chars
-#include <chrono>                          // for std::chrono::seconds, std::chrono::steady_clock
+#include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
 #include <iterator>                        // for std::istreambuf_iterator
+#include <atomic>                          // for std::atomic
 #include <memory>                          // for std::shared_ptr, std::make_shared
 #include <mutex>                           // for std::mutex, std::lock_guard
 #include <optional>                        // for std::optional
@@ -370,39 +371,64 @@ in_chore(DatabasePool& pool, F fn)
 	co_await chores.run(engine::ChoreClass::query, std::move(fn));
 }
 
-// The delete's first step: its first replica's pin, which ends by `bound`'s deadline or `cancel`, and then the delete
-// leaves nothing, its intent included. Once it returns the drop has begun (or found no replica there: false), and the
-// rest (finish_rest) is unrequested work that runs to its end.
+// The delete's first step: its first replica's pin, which ends by `bound`'s deadline or `cancel`. Once it returns the
+// drop has begun (or found no replica there: false), and the rest (finish_rest) is unrequested work that runs to its
+// end. Any failure before that drops nothing: a `fresh` intent (the one this delete wrote) goes with it, so no intent
+// outlives the gate unless a drop began. A resumed intent stays: an earlier run may have dropped part of it.
 task::task<bool>
-begin_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, cluster::WaitBound bound)
+begin_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, cluster::WaitBound bound, bool fresh)
 {
-	co_await at("intent");
-	if (intent.keys.empty()) {
-		co_return false;
-	}
-	std::exception_ptr cancelled;
+	std::exception_ptr failure;
 	try {
+		co_await at("intent");
+		if (intent.keys.empty()) {
+			co_return false;
+		}
 		co_await pool.begin_drop(Endpoint(intent.keys[0]), bound, std::move(cancel), intent.groups.empty() ? 0 : intent.groups[0]);
 		co_return true;
 	} catch (const engine::Error& error) {
 		if (error.kind == engine::errc::not_found) {
 			co_return false;
 		}
-		if (error.kind != engine::errc::not_available || !bound.requested() || std::chrono::steady_clock::now() < bound.deadline()) {
-			throw;
-		}
-		cancelled = std::current_exception();   // the request's deadline passed before any drop: as a cancel
-	} catch (const task::cancelled&) {
-		cancelled = std::current_exception();
+		failure = std::current_exception();
+	} catch (...) {
+		failure = std::current_exception();
 	}
-	co_await in_chore(pool, [&] { remove_intent(intent.file); });
-	std::rethrow_exception(cancelled);
+	if (fresh) {
+		co_await in_chore(pool, [&] { remove_intent(intent.file); });
+	}
+	std::rethrow_exception(failure);
+}
+
+// Whether a key the intent names holds another group than the one it names: the index was created there again after
+// the intent (a failed finish released the gate), so the record and the settings at the path are that index's.
+bool
+created_again(DatabasePool& pool, const index_delete::Intent& intent)
+{
+	for (std::size_t k = 0; k < intent.keys.size() && k < intent.groups.size(); ++k) {
+		if (intent.groups[k] != 0) {
+			const auto group = pool.live_group(intent.keys[k]);
+			if (group != 0 && group != intent.groups[k]) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// What the process caches of the index at `path`: its schemas and settings.
+void
+forget_caches(const std::string& path)
+{
+	XapiandManager::manager(true)->schemas->forget(path);
+	XapiandManager::invalidate_settings(path);
 }
 
 // The delete once its drop has begun, unrequested: the first replica's drop to its end (`first`: begin_holding found
 // it), each later replica, the record (a node that is its own root: `index.` intents), the settings documents, the
 // caches, then the intent. A holder's leave (`leave.`) never touches the record: the root's tombstone holds it. Every
-// step takes "not found" as done, so a start runs it again after a crash anywhere.
+// step takes "not found" as done, so a start runs it again after a crash anywhere. Each drop is keyed by the group
+// its intent names, and an index created again after the intent keeps its record and settings (created_again).
 task::task<bool>
 finish_rest(DatabasePool& pool, const index_delete::Intent& intent, bool first)
 {
@@ -420,11 +446,16 @@ finish_rest(DatabasePool& pool, const index_delete::Intent& intent, bool first)
 		}
 		co_await at("shard");
 	}
-	if (!intent.leave) {
+	bool again = false;
+	co_await in_chore(pool, [&] { again = created_again(pool, intent); });
+	if (again) {
+		L_INFO("The index {} was created again after its delete's intent: its record and settings stay", repr(intent.path));
+	}
+	if (!intent.leave && !again) {
 		co_await pool.drop_record(intent.path, cluster::unrequested);
 	}
 	co_await at("dropped");
-	{
+	if (!again) {
 		std::vector<std::string> ids{intent.path};
 		if (intent.keys.size() > 1) {
 			ids.insert(ids.end(), intent.keys.begin(), intent.keys.end());
@@ -441,43 +472,34 @@ finish_rest(DatabasePool& pool, const index_delete::Intent& intent, bool first)
 		}
 	}
 	co_await at("settings");
-	XapiandManager::manager(true)->schemas->forget(intent.path);
-	XapiandManager::invalidate_settings(intent.path);
+	forget_caches(intent.path);
 	co_await at("forgotten");
 	co_await in_chore(pool, [&] { remove_intent(intent.file); });
 	co_await at("removed");
 	co_return found;
 }
 
-// The whole delete past its intent, inline: a leave's and a resumed intent's.
+// The whole delete past its intent, inline: a leave's (`fresh`) and a resumed intent's.
 task::task<bool>
-finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, cluster::WaitBound bound)
+finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, cluster::WaitBound bound, bool fresh)
 {
-	const bool first = co_await begin_holding(pool, intent, std::move(cancel), bound);
+	const bool first = co_await begin_holding(pool, intent, std::move(cancel), bound, fresh);
 	co_return co_await finish_rest(pool, intent, first);
 }
 
-// A delete's detached finish (D1) and its one waiter, the request: the finish sets the outcome, the request waits for
-// it to its own deadline.
+// A delete's detached finish (D1) and its one waiter, the request: the finish sets the outcome, then `done`, then the
+// event; the request's deadline or cancel sets the event too, and the request reads the outcome only once `done`.
 struct Finishing {
-	std::mutex mtx;
-	bool done = false;
-	bool found = false;
-	std::exception_ptr failure;
-	std::shared_ptr<task::event> wake;   // the waiting request's, under mtx
+	std::atomic<bool> done{false};
+	bool found = false;            // written before `done`
+	std::exception_ptr failure;    // written before `done`
+	task::event finished;
 
-	void end(bool found_, std::exception_ptr failure_) {
-		std::shared_ptr<task::event> w;
-		{
-			std::lock_guard<std::mutex> lk(mtx);
-			done = true;
-			found = found_;
-			failure = std::move(failure_);
-			w = std::move(wake);
-		}
-		if (w) {
-			w->set();
-		}
+	void end(bool found_, std::exception_ptr failure_) noexcept {
+		found = found_;
+		failure = std::move(failure_);
+		done.store(true, std::memory_order_release);
+		finished.set();
 	}
 };
 
@@ -640,7 +662,7 @@ drop_holding(DatabasePool& pool, const std::string& path, std::vector<std::strin
 	intent.groups = std::move(groups);
 	intent.leave = leave;
 	co_await in_chore(pool, [&] { intent.file = index_delete::write_intent(pool.dropped_directory(), intent); });
-	co_return co_await finish_holding(pool, intent, std::move(cancel), bound);
+	co_return co_await finish_holding(pool, intent, std::move(cancel), bound, true);
 }
 
 // The shard paths of `record`'s index at `path`: the index itself for one shard, `.__N` for each of more.
@@ -808,11 +830,26 @@ task::task<bool>
 index_delete::drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound)
 {
 	auto gate = co_await pool.gates().remove(path);
+	// The intent names each key's live group, and only keys with one: a resume drops what was there when the delete
+	// began, never an index created after a failed finish released the gate. This delete's own work takes every key; a
+	// key with no group yet (an open in flight) is dropped by its pin, keyed by none.
 	index_delete::Intent intent;
 	intent.path = path;
 	intent.keys = std::move(keys);
-	co_await in_chore(pool, [&] { intent.file = index_delete::write_intent(pool.dropped_directory(), intent); });
-	const bool first = co_await begin_holding(pool, intent, cancel, bound);
+	co_await in_chore(pool, [&] {
+		index_delete::Intent named;
+		named.path = path;
+		for (const auto& key : intent.keys) {
+			const auto group = pool.live_group(key);
+			intent.groups.push_back(group);
+			if (group != 0) {
+				named.keys.push_back(key);
+				named.groups.push_back(group);
+			}
+		}
+		intent.file = index_delete::write_intent(pool.dropped_directory(), named);
+	});
+	const bool first = co_await begin_holding(pool, intent, cancel, bound, true);
 	auto finishing = std::make_shared<Finishing>();
 	pool.run_detached([](DatabasePool& pool, IndexGates::hold gate, index_delete::Intent intent, bool first, std::shared_ptr<Finishing> finishing) -> task::task<void> {
 		bool found = false;
@@ -823,6 +860,9 @@ index_delete::drop_here(DatabasePool& pool, const std::string& path, std::vector
 			failure = std::current_exception();
 			L_INFO("The delete of index {} did not finish: {}; its intent stays for a retry or the next start", repr(intent.path), failure_text());
 		}
+		if (failure) {
+			forget_caches(intent.path);   // a create after the gate reads the settings anew
+		}
 		gate.release();
 		finishing->end(found, std::move(failure));
 	}(pool, std::move(gate), intent, first, finishing));
@@ -831,22 +871,11 @@ index_delete::drop_here(DatabasePool& pool, const std::string& path, std::vector
 		expiry.emplace(*host, bound.deadline(), cancel);
 		cancel = expiry->token();
 	}
-	auto wake = std::make_shared<task::event>();
-	bool waiting = false;
 	{
-		std::lock_guard<std::mutex> lk(finishing->mtx);
-		if (!finishing->done) {
-			finishing->wake = wake;
-			waiting = true;
-		}
+		task::cancel_callback woken(cancel, [f = finishing.get()] { f->finished.set(); });
+		co_await finishing->finished;
 	}
-	if (waiting) {
-		task::cancel_callback woken(cancel, [w = wake.get()] { w->set(); });
-		co_await *wake;
-	}
-	std::lock_guard<std::mutex> lk(finishing->mtx);
-	if (!finishing->done) {
-		finishing->wake = nullptr;
+	if (!finishing->done.load(std::memory_order_acquire)) {
 		if (expiry && expiry->expired()) {
 			throw engine::Error(engine::errc::timeout, strings::format("The delete of index {} began and did not finish by the request's deadline: it finishes on its own, and a retry finds it deleted", repr(path)));
 		}
@@ -937,7 +966,7 @@ index_delete::finish(DatabasePool& pool, IndexGates::hold gate, Intent intent)
 {
 	L_INFO("Finishing the {} of the index {}", intent.leave ? "leave" : "delete", repr(intent.path));
 	try {
-		co_await finish_holding(pool, intent, {}, cluster::unrequested);   // a resumed intent: no request waits on it
+		co_await finish_holding(pool, intent, {}, cluster::unrequested, false);   // a resumed intent: no request waits on it
 	} catch (...) {
 		L_EXC("The delete of the index {} did not finish: its intent stays for the next start", repr(intent.path));
 	}

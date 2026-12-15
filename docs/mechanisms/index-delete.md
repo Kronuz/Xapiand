@@ -182,11 +182,30 @@ index under the delete.
 
 | Step of `run` | On disk after it | A start that finds it |
 |---|---|---|
-| write `index.<fnv64 of path>` (path and shard keys, sealed, synced) | the intent; the index whole | finishes it |
+| write `index.<fnv64 of path>` (path, each shard key with its live group; sealed, synced) | the intent; the index whole | finishes it |
 | drop each shard (the pool's six steps; step `shard` after each) | the intent; some shards gone | finishes it: a dropped shard is not found |
 | delete the settings documents (any version) | the intent; no index, no settings | finishes it: all not found |
 | forget the caches (below) | (memory only) | (nothing) |
 | remove the intent (synced) | nothing | nothing |
+
+The intent names exactly what it deletes: each shard key with the group of its live marker when the
+intent is written, under the gate (`DatabasePool::live_group`), one `<key>\t<group hex>` line each. A
+key with no live group (an open in flight, a shard never created) is not named: the delete's own pin
+waits for that open and drops what it made, and a resume never touches the key. A resume drops a
+key's replica only when it holds the named group (`drop_local`'s `only_group`); a key holding
+another live group means the index was created again after the intent, so its record and settings
+documents stay (`created_again`) and only the intent goes. A leave's intent names the record's
+groups the same way.
+
+| A kept intent's key, at the resume | The resume |
+|---|---|
+| holds the named group | drops it |
+| holds no live group | nothing: dropped already |
+| holds another live group | nothing; the record and the settings stay too (created again) |
+| named with no group (an intent written before groups were recorded) | drops whatever is there, record and settings included |
+
+An intent written before groups were recorded names keys alone: it is read safely and resumes as
+before, deleting whatever is at its path.
 
 The intent is written as strata's files are, through completion's `PosixIO` with
 `posix_io_options()`, so it follows the flush mode (`--full-flush-ordering`, D177): its bytes go to
@@ -220,16 +239,20 @@ replica, the record, the settings documents, the caches, the intent) is unreques
 detached on the control loop and holds the gate's exclusive hold, moved into it, so requests on the
 path wait at the gate until it ends. The request waits for it to its own deadline.
 
-| State \ event | first pin ends by the deadline or cancel | first pin returns (or no replica) | finish ends | finish fails | request's deadline or cancel |
-|---|---|---|---|---|---|
-| pinning (request holds the gate and the intent) | intent removed, gate released: 503 (or cancelled) | begun | (none) | (none) | ends the pin (first column) |
-| begun (finish detached, holds the gate) | (none) | (none) | gate released, intent removed: 204, or 404 when nothing was there | intent kept, gate released: 504 when a wait went unanswered, else 500 | 504 (outcome unknown), or cancelled; the finish goes on |
-| finished after the request answered | (none) | (none) | as above, no one waits | as above, logged | (none) |
+| State \ event | first pin fails (deadline, cancel, any error) | first pin returns (or no replica) | finish ends | finish fails | request's deadline or cancel | a create at the path | the next start |
+|---|---|---|---|---|---|---|---|
+| pinning (request holds the gate and its fresh intent) | intent removed, gate released: 503 (not_available), cancelled, else the error's answer (500) | begun | (none) | (none) | ends the pin (first column) | waits at the gate | (a crash) resumes the intent |
+| begun (finish detached, holds the gate) | (none) | (none) | gate released, intent removed: 204, or 404 when nothing was there | kept: caches forgotten, gate released; 504 when a wait went unanswered, else 500 | 504 (outcome unknown), or cancelled; the finish goes on | waits at the gate | (a crash) resumes the intent |
+| finished after the request answered | (none) | (none) | as above, no one waits | as above, logged | (none) | as above | as above |
+| kept (the intent on disk, the gate free) | (none) | (none) | (none) | (none) | (none) | a new index, a new group: no intent names it | resumes: drops the named groups only; a later group keeps its record and settings |
 
-A failure once the drop has begun never answers 503, which says nothing was deleted. A retry
+A failure once the drop has begun never answers 503, which says nothing was deleted. A failure
+before it drops nothing and removes the intent the delete wrote, so only a drop that began leaves an
+intent past the gate. A retry
 finds the index deleted (404), or deletes what the failed finish left (204), as every step takes
 "not found" as done; the next start finishes a kept intent. Until then GET may answer the settings
-of an index with no data. A leave runs inline: it acks the tombstone after its drop.
+of an index with no data, and a write may create the index again: the kept intent never deletes it.
+A leave runs inline: it acks the tombstone after its drop.
 
 `set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
 cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending

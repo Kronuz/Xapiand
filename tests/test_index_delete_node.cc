@@ -1056,6 +1056,81 @@ void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
 	std::filesystem::remove_all(crash_dir);
 }
 
+// D2 (D212): a finish fails past its drop (at "dropped": the record gone, the settings not yet), answers 500, keeps its
+// intent and releases the gate; a PUT creates the index again. The process dies with no stop, and the start resumes
+// the intent: it drops only the group it names, so the later index's document, settings and record survive.
+void test_a_resumed_intent_keeps_a_later_group() {
+	const char* dir = "index_delete_later_group_data";
+	const int first = run_child([&] {
+		RunningNode node(dir, false, 1, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		write_old("later");
+		index_delete::step = [](std::string_view step) -> task::task<void> {
+			if (step == "dropped") {
+				throw engine::Error(engine::errc::internal, "the test: the finish fails past its drop");
+			}
+			co_return;
+		};
+		const auto deleted = call("DELETE", "/later/");
+		index_delete::step = nullptr;
+		std::fprintf(stderr, "  DELETE with its finish failing past the drop: %d, intents %d\n", deleted.status, intents_left());
+		CHECK_EQ(deleted.status, 500);
+		CHECK_EQ(intents_left(), 1);
+		const auto put = call("PUT", "/later/7?commit", R"({"user": "new"})");   // the settings documents stay: the same schema
+		show("the PUT after the failed finish", put);
+		CHECK(ok(put));
+		CHECK_EQ(call("GET", "/later/7").status, 200);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);   // a crash: no stop, the intent kept
+	});
+	if (first != 0) {
+		std::fprintf(stderr, "  the first child ended with %d\n", first);
+	}
+	CHECK_EQ(first, 0);
+	const int second = run_child([&] {
+		RunningNode node(dir, true, 1, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		CHECK_TRUE(eventually([] { return intents_left() == 0; }, 20s));
+		Response doc;
+		CHECK(eventually([&] { doc = call("GET", "/later/7"); return doc.status == 200; }, 20s));
+		std::fprintf(stderr, "  after the restart: GET /later/7 %d, intents %d\n", doc.status, intents_left());
+		const auto got = call("GET", "/later/");
+		show("the later index's settings", got);
+		CHECK_EQ(got.status, 200);
+		CHECK_EQ(call("GET", "/later/2").status, 404);   // the deleted index's
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);
+	});
+	if (second != 0) {
+		std::fprintf(stderr, "  the restart's child ended with %d\n", second);
+	}
+	CHECK_EQ(second, 0);
+	std::filesystem::remove_all(dir);
+}
+
+// D212: a failure before the drop begins (here at the step after the intent's write) drops nothing and leaves no
+// intent: the DELETE answers the failure, the index serves whole, and no gate is held.
+void test_a_failure_before_the_drop_leaves_no_intent() {
+	write_old("predrop");
+	index_delete::step = [](std::string_view step) -> task::task<void> {
+		if (step == "intent") {
+			throw engine::Error(engine::errc::internal, "the test: the delete fails before its drop");
+		}
+		co_return;
+	};
+	const auto deleted = call("DELETE", "/predrop/");
+	index_delete::step = nullptr;
+	std::fprintf(stderr, "  DELETE failing before its drop: %d, intents %d\n", deleted.status, intents_left());
+	CHECK_EQ(deleted.status, 500);
+	CHECK_EQ(intents_left(), 0);
+	CHECK_EQ(call("GET", "/predrop/1").status, 200);
+	CHECK_EQ(XapiandManager::manager()->database_pool->gates().size(), 0u);
+}
+
 // A node in a child, for a case that runs in it; `open`: its cluster port open.
 void in_node(void (*fn)(), const char* dir, bool open = false) {
 	const int code = run_child([&] {
@@ -1096,6 +1171,8 @@ int main(int argc, char** argv) {
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},
 		{"test_a_closed_cluster_drain_completes_at_its_own_root", test_a_closed_cluster_drain_completes_at_its_own_root},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
+		{"test_a_resumed_intent_keeps_a_later_group", test_a_resumed_intent_keeps_a_later_group},
+		{"test_a_failure_before_the_drop_leaves_no_intent", [] { in_node(test_a_failure_before_the_drop_leaves_no_intent, "index_delete_predrop_data"); }},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

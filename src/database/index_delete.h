@@ -132,7 +132,7 @@ task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitB
 // delete's outcome"): its first pin waits by `bound` or `cancel`, and then nothing is dropped (not_available, or
 // task::cancelled). Once the drop has begun, the rest runs detached and unrequested, holding the gate, and this waits
 // for it to `bound`'s deadline: past it, timeout (504, the outcome unknown); a failure of the rest is never
-// not_available.
+// not_available. Its intent names each key's live group, so a resume never deletes an index created after it.
 task::task<bool> drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound);
 
 // A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
@@ -152,7 +152,7 @@ task::task<void> reconcile(DatabasePool& pool);
 struct Intent {
 	std::string path;
 	std::vector<std::string> keys;
-	std::vector<std::uint64_t> groups;   // per key, the group its drop is keyed by (a leave's); 0: any
+	std::vector<std::uint64_t> groups;   // per key, the group its drop is keyed by; 0: any (an intent written before groups)
 	std::string file;
 	bool leave = false;
 };

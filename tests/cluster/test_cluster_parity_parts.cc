@@ -378,10 +378,50 @@ void test_a_delete_past_its_deadline_finishes_detached() {
 	}
 	hold.changed.notify_all();
 	deleting.join();
-	pool.drop_step = nullptr;
+	// The drop goes on past the 504 and reads drop_step on a worker: it stays installed, a no-op now, until teardown.
 	CHECK_TRUE(eventually([&] { return call("GET", "/" + index + "/") == 404; }, 20s));
 	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 10s));
 	CHECK_EQ(call("GET", "/" + index + "/1"), 404);
+}
+
+
+// D2 (D212): a finish that fails past its drop answers 500, keeps its intent and releases the gate; a PUT then creates
+// the index again. The start's resume of the intent (finish_index_deletes) drops only the group the intent names: the
+// later document and its index's settings stay, and the intent goes.
+void test_a_kept_intent_never_deletes_a_later_write() {
+	RunningNode node("parity_parts_kept_intent_data");
+	REQUIRE(node.ready());
+	auto& pool = *XapiandManager::manager()->database_pool;
+	const std::string index = "pkept";
+	REQUIRE(call("PUT", "/" + index + "/1?commit", R"({"x": 1})") / 100 == 2);
+	index_delete::step = [](std::string_view step) -> task::task<void> {
+		if (step == "settings") {
+			throw engine::Error(engine::errc::internal, "the test: the finish fails past its drop");
+		}
+		co_return;
+	};
+	const int deleted = call("DELETE", "/" + index + "/");
+	index_delete::step = nullptr;
+	const auto kept = index_delete::intents(pool.dropped_directory()).size();
+	const int put = call("PUT", "/" + index + "/3?commit", R"({"z": 3})");
+	std::printf("failed finish: DELETE %d, intents kept %zu, then PUT doc3 %d\n", deleted, kept, put);
+	CHECK_EQ(deleted, 500);
+	CHECK_EQ(kept, 1u);
+	CHECK_EQ(put / 100, 2);
+	CHECK_EQ(call("GET", "/" + index + "/3"), 200);
+	for (auto& intent : index_delete::intents(pool.dropped_directory())) {   // what the next start runs (finish_index_deletes)
+		auto gate = pool.gates().claim(intent.path);
+		pool.run_detached(index_delete::finish(pool, std::move(gate), std::move(intent)));
+	}
+	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 20s));
+	CHECK_TRUE(eventually([&] { return pool.gates().size() == 0; }, 10s));
+	XapiandManager::invalidate_settings(index);   // its settings as stored
+	const int after = call("GET", "/" + index + "/3");
+	const int settings = call("GET", "/" + index + "/");
+	std::printf("after the start's resume: GET doc3 %d, GET index %d\n", after, settings);
+	CHECK_EQ(after, 200);
+	CHECK_EQ(settings, 200);
+	CHECK_EQ(call("GET", "/" + index + "/1"), 404);   // the deleted index's
 }
 
 }  // namespace
@@ -392,6 +432,7 @@ int main(int argc, char** argv) {
 		{"test_a_stale_ask_or_relay_is_refused", test_a_stale_ask_or_relay_is_refused},
 		{"test_a_held_pin_answers_by_its_deadline", test_a_held_pin_answers_by_its_deadline},
 		{"test_a_delete_past_its_deadline_finishes_detached", test_a_delete_past_its_deadline_finishes_detached},
+		{"test_a_kept_intent_never_deletes_a_later_write", test_a_kept_intent_never_deletes_a_later_write},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

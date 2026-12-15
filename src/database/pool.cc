@@ -1037,6 +1037,18 @@ DatabasePool::placed_here(const std::string& path)
 }
 
 
+std::uint64_t
+DatabasePool::live_group(const std::string& path)
+{
+	auto io = marker_io(path);
+	if (!io) {
+		return 0;
+	}
+	const auto marker = read_marker(*io);
+	return marker && marker->state == GroupMarker::State::live ? marker->group : 0;
+}
+
+
 struct DatabasePool::Held {
 	std::unique_ptr<kronuz::journal::IO> io;   // the index's directory; null when it does not exist
 	std::optional<GroupMarker> marker;

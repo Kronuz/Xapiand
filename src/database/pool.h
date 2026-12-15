@@ -703,6 +703,9 @@ public:
 	// Whether `path` holds a live founder's marker: a replica a found placed, whose index its first open creates. A
 	// joiner's marker is not: its index comes from its leader's install (join-leave.md).
 	bool placed_here(const std::string& path);
+	// The group of the live marker at `path`, the replica an index delete's intent names; 0 when none is there (no
+	// directory, no marker, or a tombstone). A torn marker throws. File I/O: off the loop.
+	std::uint64_t live_group(const std::string& path);
 	// Gives the markers another IO (a test's faultfs); set before the first pin.
 	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
 		marker_io_ = std::move(io);

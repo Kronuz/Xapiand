@@ -105,6 +105,7 @@ struct PoolTestAccess {
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
 	static IndexCatalog::handle where(const IndexPin& pin) { return pin.pin_.where(); }
 	static void patience(DatabasePool& pool, std::chrono::milliseconds wait) { pool.patience_ = wait; }
+	static bool dropping(DatabasePool& pool, const std::string& key) { return pool.dropping(key); }
 	// Whether nobody holds the index's turn right now.
 	static bool turn_is_free(ShardEndpoint& entry) {
 		if (!entry.turn.try_lock()) { return false; }
@@ -2058,9 +2059,12 @@ void test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing() {
 		CHECK_LT(took, 3s);
 		CHECK_TRUE(index_delete::intents(pool.dropped_directory()).empty());
 		CHECK_EQ(pool.gates().size(), 0u);
+		CHECK_FALSE(A::dropping(pool, path));   // no drop decided
 		records.elect();
-		auto entry = pin(pool, path);   // nothing dropped: the held open serves it
+		// Nothing dropped: an open that creates nothing finds the index the held create made, and the root was asked once.
+		auto entry = pin(pool, path, DB_OPEN);
 		CHECK(A::group(entry.entry()) != nullptr);
+		CHECK_EQ(records.asked.load(), 1);
 		pool.set_records(nullptr);
 	}
 	records.elect();
