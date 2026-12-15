@@ -67,10 +67,10 @@
       }
     },
     "strata-parallel-ingest": {
-      "at": 1797349295.984103,
+      "at": 1797350077.6235142,
       "base": {
         "correctness": 3,
-        "design": 2,
+        "design": 3,
         "durability": 3
       },
       "decisions": [
@@ -78,11 +78,16 @@
           "at": "2026-12-15T07:41:39",
           "was": "converge strata-parallel-ingest: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-15T07:54:44",
+          "was": "converge strata-parallel-ingest: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge strata-parallel-ingest --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D206/D207, simplest form of (b): checkpoint_held waits off the chore queue for the build notifier (no lost wakeup), then queues item 2 at the back; item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry and for synchronous callers (the five-site sweep in the design ruling check). build_done is the one trigger for installs and item 2, fired on every build end, failures included. Fence, damage and close reach the waiting item 2 (DR1): a lifecycle table of item 2's states x every event, each cell with a fails-without test. The design's Waits section and D5 items 2-3 restate the bounds (commit latency includes queueing, log lag, bits copies, held merges).; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
       "evidence": 6,
       "ruling": {
-        "text": "D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides."
+        "text": "D206/D207, simplest form of (b): checkpoint_held waits off the chore queue for the build notifier (no lost wakeup), then queues item 2 at the back; item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry and for synchronous callers (the five-site sweep in the design ruling check). build_done is the one trigger for installs and item 2, fired on every build end, failures included. Fence, damage and close reach the waiting item 2 (DR1): a lifecycle table of item 2's states x every event, each cell with a fails-without test. The design's Waits section and D5 items 2-3 restate the bounds (commit latency includes queueing, log lag, bits copies, held merges)."
       }
     }
   },
@@ -50106,7 +50111,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-15T07:41:39",
+      "updated": "2026-12-15T07:54:44",
       "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
     },
     "strata-pin-catalog": {

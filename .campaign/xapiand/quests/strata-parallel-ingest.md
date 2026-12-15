@@ -25,6 +25,8 @@ D200 (indexing restructure as soon as possible), D198, D196. Detent shares strat
 
 Lead, 2026-12-15 (converge): ruling: D206: the class is JC claiming work a worker was meant to take (checkpoint item 2's settle_builds claim, plus every site in close, freeze and settle found by the sweep). One mechanism ends it: the checkpoint leaves the chore's front, applies continue, and the sealed commit runs when the worker's build lands; a lifecycle table covers each state against build end, apply, next checkpoint, close and a failed build; A5 rerun decides.; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-15 (converge): ruling: D206/D207, simplest form of (b): checkpoint_held waits off the chore queue for the build notifier (no lost wakeup), then queues item 2 at the back; item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry and for synchronous callers (the five-site sweep in the design ruling check). build_done is the one trigger for installs and item 2, fired on every build end, failures included. Fence, damage and close reach the waiting item 2 (DR1): a lifecycle table of item 2's states x every event, each cell with a fails-without test. The design's Waits section and D5 items 2-3 restate the bounds (commit latency includes queueing, log lag, bits copies, held merges).; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 The design once reviewed. Behavior-preserving refactors of JC's apply path with their identity tests.
