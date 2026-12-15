@@ -1303,6 +1303,8 @@ raced, rerun it. The new case 110037-8447b3 runs --after the build.
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 97): run 49660331595 at Xapiand:112067308 (pushed): Build + unit (async_check, A1), Unit TSan
+(cluster_parity_parts race, C2) must go green; the lead checks it.
 CI (round 96): run 49646885605 at Xapiand:dcc8f3307 (pushed): Unit TSan (C1, C2) and Build + unit
 (root_close_in_flight) must go green; the lead checks it.
 CI (round 95b): run 49622025950 at Xapiand:58c572752 (pushed).
