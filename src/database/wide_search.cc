@@ -105,7 +105,7 @@ pins()
 
 
 task::task<std::vector<Endpoint>>
-resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget)
+resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget, std::chrono::steady_clock::time_point deadline)
 {
 	std::vector<Endpoint> resolved;
 	resolved.reserve(paths.size());
@@ -114,7 +114,7 @@ resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* set
 		if (yields != nullptr) {
 			co_await yields->checkpoint();
 		}
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, false, nullptr, deadline);
 		if (endpoints.empty()) {
 			throw engine::Error(engine::errc::network, "Endpoint node not available");
 		}

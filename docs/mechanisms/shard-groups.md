@@ -208,16 +208,18 @@ node never forwards (`serve_forward_write`), so a write takes at most two forwar
 **One request deadline.** A request has one deadline at its receiving node: `request_budget` (8 s, below a client's
 10 s) from its arrival (`Request::begins`), made once by the view (`deadline_of`) and passed down; no callee makes
 another. Every wait on the request's path takes a share of what remains (`cluster::share`: an equal share for the
-waits left in sequence): pass_gates' record reads (half), the shard map's reads (`shards`), the placement (its root
-reads and founds), the schema record read (`DatabaseHandler::deadline`), the forwards, an index view's relays (one
-share per shard) and a search's asks (distributed-search.md, "The request's deadline"). Nothing on the path keeps a
+waits left in sequence): a pattern's prefix reads (a third, `IndexRecords::index_paths`), pass_gates' record reads
+(half), the shard map's reads (`shards`, a search's or count's names through `wide_search::resolve` too), the
+placement (its root reads and founds), the schema record read (`DatabaseHandler::deadline`), a script's foreign
+document read (`Processor::compile`), the forwards, an index view's relays (one share per shard) and a search's asks
+(distributed-search.md, "The request's deadline"). Nothing on the path keeps a
 fixed budget of its own. Each forward takes an equal share of what remains for the attempts left (the first half, the
 second the rest), so a hinted node whose connection never comes up (the transport holds a call to it until its
 deadline) leaves the next replica its turn. Past the deadline the write answers 503 with Retry-After when nothing was
 sent, or 504 unknown outcome when a forward was sent; a search answers its `_shards` account. A client sees an answer,
 never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
 from the body, which may outlast one budget. Work no request waits on keeps its own bounds: a node's own root reads
-(`ShardMap::lookup_budget`, 6 s), elections, reconcile and ticks, and a handler no request made
+(`cluster::lookup_budget`, 6 s), elections, reconcile and ticks, and a handler no request made
 (`cluster::unrequested_budget`, 30 s). The in-place serve at a leader (no forward) has no request deadline: a
 cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
 

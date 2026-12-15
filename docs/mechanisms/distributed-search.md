@@ -137,7 +137,7 @@ loops, implemented by `ShardMap` and served by `cluster::Server::records()`:
 | Index deleted | `DatabasePool::drop`, before the index's files go | `drop`: deletes the record; none there is done | not listed; a nested index's own record stays |
 | Root does not answer a delete | same | nothing | the delete answers 503; its intent runs again at the next start |
 | Start | `XapiandManager::register_indexes`, before the HTTP listeners open | `create` for each index the replica list holds `live` with no record (L7: the list, never a walk of the data directory); retried 30 s while there is no leader | every listed index recorded |
-| Pattern | `expand_paths`, in a query chore | `paths` for each pattern's literal prefix (one read for prefixes that extend another), at most `--max-search-indexes` + 1 names | `index_pattern::expand` matches them; names with a `.` segment (the node's own) are never listed |
+| Pattern | `expand_paths`, in a query chore | `paths` for each pattern's literal prefix (one read for prefixes that extend another), at most `--max-search-indexes` + 1 names; the reads end together by a third of the request's deadline, else 503 | `index_pattern::expand` matches them; names with a `.` segment (the node's own) are never listed |
 
 Every node goes through the root, a cluster of one included: a founder before its first token runs
 a closed node (no cluster port, no announcements) that holds the root as its lone voter, and the
@@ -147,7 +147,8 @@ and a pattern answers 400.
 
 Evidence: `tests/cluster/test_shard_map.cc` `patterns` (master's walk fixture, nested paths, against
 the walk's answers in `tests/cluster/nested_patterns.h`; `tests/test_index_pattern.cc` reads the same
-table over memory) and `drop`; `tests/test_node.cc` `test_a_node_over_the_cap_answers_a_wildcard`
+table over memory) and `drop`; `tests/cluster/test_route.cc` `paths_deadline` (no root leader: a prefix read ends by
+its deadline); `tests/test_node.cc` `test_a_node_over_the_cap_answers_a_wildcard`
 (an index made over HTTP is listed), `test_a_kill_during_create_leaves_the_records_consistent`,
 `test_a_kill_at_each_create_step_is_resumed_by_its_retry` and
 `test_a_kill_during_registration_registers_every_index_after_the_restart`.

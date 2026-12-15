@@ -138,8 +138,9 @@ public:
 	virtual RecordRead read_index(const std::string& index) = 0;
 	// Deletes `index`'s record: true once none is left.
 	virtual bool drop_index(const std::string& index) = 0;
-	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all).
-	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) = 0;
+	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
+	// root did not answer by `deadline`.
+	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;
 };
 
 // The order a search asks a shard's replicas in: this node first when it holds one, then the others

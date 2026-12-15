@@ -491,19 +491,19 @@ void test_the_leaves_end_at_the_server_stop() {
 	server.quiesce();
 	CHECK(server.closed());
 	CHECK(!cluster::open(server));
-	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget)).outcome == Outcome::closed);
+	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome == Outcome::closed);
 	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::closed);
 	CHECK(engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome == cluster::IndexShards::Outcome::closed);
 	const auto quiesced = engine::sync_wait(server.tombstones());
 	CHECK(quiesced.has_value() && quiesced->empty());
-	CHECK(server.records().index_paths("", 0).has_value());
+	CHECK(server.records().index_paths("", 0, cluster::rpc::Clock::now() + cluster::lookup_budget).has_value());
 	server.unbind();
 	CHECK(server.closed());
-	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget)).outcome == Outcome::unknown);
+	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome == Outcome::unknown);
 	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::unknown);
 	CHECK(engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome == cluster::IndexShards::Outcome::unknown);
 	CHECK(!engine::sync_wait(server.tombstones()).has_value());
-	CHECK(!server.records().index_paths("", 0).has_value());
+	CHECK(!server.records().index_paths("", 0, cluster::rpc::Clock::now() + cluster::lookup_budget).has_value());
 	const auto seconds = reconcile_seconds();
 	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
 	CHECK(seconds < 3.0);
@@ -548,7 +548,7 @@ void test_a_root_read_under_the_swap_hold_answers_the_root() {
 	server.exclusive_for_test([&] {
 		std::thread([&] {
 			read = engine::sync_wait(server.read("x")).outcome;
-			record = engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget)).outcome;
+			record = engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + cluster::lookup_budget)).outcome;
 			shards = engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome;
 			tombstones = engine::sync_wait(server.tombstones());
 		}).join();

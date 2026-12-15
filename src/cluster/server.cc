@@ -579,7 +579,7 @@ struct Server::Impl {
 			auto attributes = co_await moves.attributes(path);
 			if (!attributes)
 				throw std::runtime_error("the schema of " + path + " could not be read to move it");
-			const auto stamped = co_await map.stamped(path, rpc::Clock::now() + ShardMap::lookup_budget);
+			const auto stamped = co_await map.stamped(path, rpc::Clock::now() + lookup_budget);
 			if (stamped.outcome != membership::RootRead::Outcome::present)
 				throw std::runtime_error("the root did not answer the record of " + path);
 			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
@@ -728,8 +728,8 @@ struct Server::Impl {
 		void unplaced(const std::function<void(Placement)>& done) const {
 			done({Placement::Outcome::unknown, i.stopped.requested() ? "the cluster's node is stopping" : "the cluster's node is starting or being replaced"});
 		}
-		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
-			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit); });
+		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) override {
+			return at_node(std::optional<std::vector<std::string>>{}, [&](ShardMap& m) { return m.index_paths(prefix, limit, deadline); });
 		}
 	};
 	Records records{*this};

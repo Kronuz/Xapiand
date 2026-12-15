@@ -37,6 +37,7 @@
 //   lookup_deadline  a root lookup with no leader known asks again only until the request's deadline
 //   dead_hint the hinted node is routed but never accepts: its forward takes only its share, the next serves
 //   record_deadline  a read's record reads over 3 indexes with no root leader end by the request's deadline
+//   paths_deadline  a pattern's prefix read with no root leader ends by the request's deadline
 //   xapiand_cluster_test_route [case]
 
 #include "cluster/shard_map.h"
@@ -625,6 +626,32 @@ void test_record_deadline() {
 	loop.join();
 }
 
+// A pattern's prefix read (expand_paths) from a chore with no root leader known ends by the request's deadline, never
+// lookup_budget.
+void test_paths_deadline() {
+	Cluster c;
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	std::thread loop([&io] { io.run(); });
+	{
+		cluster::ShardMap map(nullptr, 1, {}, io.get_executor(), {c.clients[0].get(), [] { return NodeId(0); }});
+		const auto t0 = rpc::Clock::now();
+		const auto found = map.index_paths("a", 0, t0 + 500ms);
+		const auto took = rpc::Clock::now() - t0;
+		CHECK(!found.has_value());
+		CHECK(took < 1500ms);
+		std::printf("paths_deadline: unknown after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+		std::promise<void> stopped;
+		asio::post(io, [&] {
+			map.stop();
+			stopped.set_value();
+		});
+		stopped.get_future().get();
+	}
+	work.reset();
+	loop.join();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -636,7 +663,7 @@ int main(int argc, char** argv) {
 	                      {"quorum", test_quorum},     {"unknown", test_unknown}, {"down", test_down},
 	                      {"bounds", test_bounds}, {"gone", test_gone}, {"deadline", test_deadline},
 	                      {"lookup_deadline", test_lookup_deadline}, {"dead_hint", test_dead_hint},
-	                      {"record_deadline", test_record_deadline}};
+	                      {"record_deadline", test_record_deadline}, {"paths_deadline", test_paths_deadline}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

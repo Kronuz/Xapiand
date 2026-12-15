@@ -48,6 +48,7 @@
 #include "database/flags.h"       // for readable_flags
 #include "database/index_delete.h" // for index_delete::intents, index_delete::finish
 #include "database/shard.h"       // for Shard
+#include "cluster/deadline.h"     // for cluster::lookup_budget
 #include "cluster/groups.h"       // for cluster::Groups
 #include "database/shard_group.h" // for GroupMarker, write_marker
 #include "database/utils.h"       // for unsharded_path
@@ -1947,7 +1948,7 @@ DatabasePool::register_indexes()
 	});
 	std::sort(disk.begin(), disk.end());
 	disk.erase(std::unique(disk.begin(), disk.end()), disk.end());
-	const auto recorded = records->index_paths("", 0);
+	const auto recorded = records->index_paths("", 0, std::chrono::steady_clock::now() + cluster::lookup_budget);
 	if (!recorded) {
 		return false;
 	}

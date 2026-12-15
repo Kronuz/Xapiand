@@ -1863,7 +1863,7 @@ void test_registration_skips_an_index_being_deleted() {
 		std::optional<std::vector<cluster::Founding>> record_index(const std::string& index) override { paths.insert(index); return std::vector<cluster::Founding>(1); }
 		cluster::RecordRead read_index(const std::string&) override { return {}; }
 		bool drop_index(const std::string& index) override { paths.erase(index); return true; }
-		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override {
+		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point) override {
 			std::vector<std::string> out;
 			for (const auto& p : paths) {
 				if (p.starts_with(prefix) && (limit == 0 || out.size() < limit)) {
@@ -1910,7 +1910,7 @@ void test_an_open_founds_only_what_the_record_names() {
 		std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override { ++recorded; return five; }
 		cluster::RecordRead read_index(const std::string&) override { return read; }
 		bool drop_index(const std::string&) override { return true; }
-		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 	};
 	Watchdog watchdog("an open founds what the record names");
 	const auto journal = fresh("journal_shape");

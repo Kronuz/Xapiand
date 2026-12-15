@@ -36,6 +36,8 @@ namespace cluster {
 inline constexpr std::chrono::seconds request_budget{8};
 // The bound of the same waits when no request waits on them (a node's own search, a restore from the command line).
 inline constexpr std::chrono::seconds unrequested_budget{30};
+// A root read no request waits on (a node's own, the pool's registration): asked until this passes from its start.
+inline constexpr std::chrono::seconds lookup_budget{6};
 
 // What the next of `waits` waits in sequence may take of what remains to `deadline`: an equal share, so a wait that
 // never ends leaves the later ones theirs. `deadline` itself once it has passed or for the last wait.

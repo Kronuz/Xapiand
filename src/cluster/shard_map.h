@@ -44,6 +44,7 @@
 
 #include <asio/any_io_executor.hpp>
 
+#include "cluster/deadline.h"           // for lookup_budget
 #include "cluster/membership_root.h"     // for RootRecords
 #include "cluster/rpc_methods.h"         // for rpc::PlacementRequest, rpc::PlacementAnswer
 #include "cluster/shard_map_view.h"      // for ShardMapView, ShardReplicas
@@ -129,15 +130,14 @@ public:
 	// answer.
 	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) const;
 
-	// IndexRecords, waiting at most `wait` for the root's answer. An index the pool creates is
-	// recorded with one shard at rf 1 until the write path places its shards (B4).
-	static constexpr std::chrono::seconds wait{10};
-	// A root read no request waits on (a node's own): asked until this passes from when it starts.
-	static constexpr std::chrono::seconds lookup_budget{6};
+	// How long a blocked caller waits past its read's end for a home loop that is late to answer.
+	static constexpr std::chrono::seconds late_answer{4};
+	// IndexRecords: the root asked until `lookup_budget` (index_paths: until its deadline) passes. An index the pool
+	// creates is recorded with one shard at rf 1 until the write path places its shards (B4).
 	std::optional<std::vector<Founding>> record_index(const std::string& index) override;
 	RecordRead read_index(const std::string& index) override;
 	bool drop_index(const std::string& index) override;
-	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) override;
+	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) override;
 
 	// Home loop: the root epoch moved from `known` to `epoch` (docs/design/shard-group-host/schema-record.md, "Path
 	// invalidation"): the paths `change` names are forgotten, cached and placed, or every record when it is a whole
@@ -187,8 +187,9 @@ private:
 			   std::function<void(Answer)> done) const;
 	void keep(const std::string& index, const strata::placement::namespace_record& r, std::uint64_t version, std::uint64_t generation) const;
 	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
-	// From a thread that is no loop: the root's answer to `request`, nullopt past `wait`.
-	Answer blocking(rpc::PlacementRequest request) const;
+	// From a thread that is no loop: the root's answer to `request`, asked until `until`; nullopt when none answered,
+	// or when the home loop has not answered by `late_answer` past `until`.
+	Answer blocking(rpc::PlacementRequest request, rpc::Clock::time_point until) const;
 	// Home loop, the coordinator's steps 2-3: `found` at every voter of `record`'s shards, read at `root_index`; `done`
 	// once every shard has a quorum of `ok` (a gone voter never holds the write for the deadline), else at the deadline.
 	void found_all(std::string index, const strata::placement::namespace_record& record, std::uint64_t root_index,

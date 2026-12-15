@@ -529,16 +529,17 @@ MsgPack lua_to_msgpack(lua_State* L, int idx, Walk& walk, int depth) {
 }
 
 
-// The object of the document a script's foreign link names.
+// The object of the document a script's foreign link names, its cluster waits ending by the request's `deadline`.
 task::task<MsgPack>
-read_foreign_script(std::string foreign_path, std::string id)
+read_foreign_script(std::string foreign_path, std::string id, std::chrono::steady_clock::time_point deadline)
 {
 	Endpoint endpoint(foreign_path);
-	auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint);
+	auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, false, nullptr, false, nullptr, deadline);
 	if (endpoints.empty()) {
 		THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 	}
 	DatabaseHandler _db_handler(endpoints, DB_OPEN);
+	_db_handler.deadline = deadline;
 	auto doc = co_await _db_handler.get_document(id);
 	co_return co_await doc.get_obj();
 }
@@ -1022,7 +1023,7 @@ Processor::remember_foreign(const std::string& reference, std::shared_ptr<Proces
 
 
 task::task<std::shared_ptr<Processor>>
-Processor::compile(const Script& script)
+Processor::compile(const Script& script, std::chrono::steady_clock::time_point deadline)
 {
 	if (script.get_types()[SPC_FOREIGN_TYPE] != FieldType::foreign) {
 		co_return compile_local(script);
@@ -1039,7 +1040,7 @@ Processor::compile(const Script& script)
 	std::string foreign_id = urldecode(foreign_id_view);
 	MsgPack obj;
 	try {
-		obj = co_await read_foreign_script(foreign_path, foreign_id);
+		obj = co_await read_foreign_script(foreign_path, foreign_id, deadline);
 	} catch (const engine::Error& error) {
 		switch (error.kind) {
 			case engine::errc::doc_not_found: {

@@ -27,7 +27,7 @@
 
 #if XAPIAND_LUA
 
-#include <chrono>            // for std::chrono::milliseconds
+#include <chrono>            // for std::chrono::milliseconds, std::chrono::steady_clock
 #include <cstddef>           // for std::size_t
 #include <memory>            // for std::shared_ptr
 #include <string>
@@ -101,8 +101,9 @@ public:
 	task::task<void> operator()(std::string_view method, MsgPack& doc, const MsgPack& old_doc, const MsgPack& params, task::budget* budget = nullptr);
 
 	// The calling thread's compiled script for `script`; a foreign script's document is read (awaited) on a miss,
-	// and again once a cached one is older than `foreign_revalidation()`, so a rewritten script takes effect.
-	static task::task<std::shared_ptr<Processor>> compile(const Script& script);
+	// and again once a cached one is older than `foreign_revalidation()`, so a rewritten script takes effect. The read's
+	// cluster waits end by `deadline`, the request's.
+	static task::task<std::shared_ptr<Processor>> compile(const Script& script, std::chrono::steady_clock::time_point deadline);
 	// The same for a script with a body of its own: no read, so no wait.
 	static std::shared_ptr<Processor> compile_local(const Script& script);
 

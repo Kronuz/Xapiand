@@ -635,12 +635,12 @@ ShardMap::tombstones(NodeId node) const
 
 
 ShardMap::Answer
-ShardMap::blocking(rpc::PlacementRequest request) const
+ShardMap::blocking(rpc::PlacementRequest request, rpc::Clock::time_point until) const
 {
 	auto answered = std::make_shared<std::promise<Answer>>();
 	auto future = answered->get_future();
-	lookup(std::move(request), [answered](Answer a) { answered->set_value(std::move(a)); });
-	if (future.wait_for(wait) != std::future_status::ready) {
+	lookup_until(std::move(request), until, std::chrono::milliseconds(100), [answered](Answer a) { answered->set_value(std::move(a)); });
+	if (future.wait_until(until + late_answer) != std::future_status::ready) {
 		return std::nullopt;
 	}
 	return future.get();
@@ -650,7 +650,7 @@ ShardMap::blocking(rpc::PlacementRequest request) const
 std::optional<std::vector<Founding>>
 ShardMap::record_index(const std::string& index)
 {
-	const auto record = decoded(blocking({rpc::PlacementRequest::Op::create, index, 1, 1}));
+	const auto record = decoded(blocking({rpc::PlacementRequest::Op::create, index, 1, 1}, rpc::Clock::now() + lookup_budget));
 	if (!record) {
 		return std::nullopt;
 	}
@@ -662,7 +662,7 @@ RecordRead
 ShardMap::read_index(const std::string& index)
 {
 	using Outcome = membership::RootRead::Outcome;
-	const auto r = read_of(blocking({rpc::PlacementRequest::Op::record, index, 0, 0}));
+	const auto r = read_of(blocking({rpc::PlacementRequest::Op::record, index, 0, 0}, rpc::Clock::now() + lookup_budget));
 	switch (r.outcome) {
 		case Outcome::present:
 			if (tombstoned(r.record->attributes)) {
@@ -682,7 +682,7 @@ ShardMap::read_index(const std::string& index)
 bool
 ShardMap::drop_index(const std::string& index)
 {
-	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0});
+	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0}, rpc::Clock::now() + lookup_budget);
 	asio::post(home_, [this, alive = alive_, index] {
 		if (*alive) {
 			forget(index);
@@ -693,9 +693,9 @@ ShardMap::drop_index(const std::string& index)
 
 
 std::optional<std::vector<std::string>>
-ShardMap::index_paths(const std::string& prefix, std::size_t limit)
+ShardMap::index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline)
 {
-	auto a = blocking({rpc::PlacementRequest::Op::paths, prefix, 0, 0, limit});
+	auto a = blocking({rpc::PlacementRequest::Op::paths, prefix, 0, 0, limit}, deadline);
 	if (!a) {
 		return std::nullopt;
 	}

@@ -3019,7 +3019,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		resolved.erase(std::unique(resolved.begin(), resolved.end()), resolved.end());
 		static_cast<std::vector<Endpoint>&>(request.endpoints) = std::move(resolved);
 	} else {
-		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget);
+		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget, deadline_of(request));
 	}
 	L_HTTP("Endpoint: -> {}", request.endpoints.to_string());
 
@@ -3073,8 +3073,11 @@ expand_paths(Request& request, bool patterns)
 				throw task::cancelled{};
 			}
 		};
-		const auto source = [records](const std::string& prefix, std::size_t limit) {
-			auto found = records->index_paths(prefix, limit);
+		// The prefix reads end together by a third of the request's deadline: the record reads, the resolve and the
+		// search take the rest.
+		const auto reads_by = cluster::share(deadline_of(request), 3);
+		const auto source = [records, reads_by](const std::string& prefix, std::size_t limit) {
+			auto found = records->index_paths(prefix, limit, reads_by);
 			if (!found) {
 				throw engine::Error(engine::errc::not_available, "The root did not answer the index names of a pattern; try again shortly");
 			}

@@ -1079,7 +1079,7 @@ void test_placement() {
 		bool all = root.has_value();
 		for (auto* m : nodes) {
 			const bool equal = limit > 0ms ? until([&] { return read(*m, index) == root; }, limit) : read(*m, index) == root;
-			all = all && equal && await(loop, m->node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget)) == await(loop, c[1].node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget));
+			all = all && equal && await(loop, m->node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::lookup_budget)) == await(loop, c[1].node->shard_map().shards(index, cluster::rpc::Clock::now() + cluster::lookup_budget));
 		}
 		return all;
 	};
@@ -1167,7 +1167,7 @@ void test_paths() {
 	const auto before = drops();
 
 	const auto e = epoch(two);
-	const auto stamp = await(loop, c[3].node->shard_map().stamped("x", cluster::rpc::Clock::now() + cluster::ShardMap::lookup_budget));
+	const auto stamp = await(loop, c[3].node->shard_map().stamped("x", cluster::rpc::Clock::now() + cluster::lookup_budget));
 	REQUIRE(stamp.outcome == membership::RootRead::Outcome::present);
 	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A")).outcome ==
 		  membership::AttributesAnswer::Outcome::applied);

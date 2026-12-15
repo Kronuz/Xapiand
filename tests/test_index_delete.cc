@@ -373,7 +373,7 @@ struct RegisterRecords final : cluster::IndexRecords {
 	}
 	cluster::RecordRead read_index(const std::string&) override { return {}; }
 	bool drop_index(const std::string&) override { return true; }
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
 // The indexes a start registers with the root, from its replica list.
@@ -565,7 +565,7 @@ struct ReadRecords final : cluster::IndexRecords {
 		return answer;
 	}
 	bool drop_index(const std::string&) override { return false; }
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::nullopt; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::nullopt; }
 };
 
 // One shard's record naming `group` at incarnation 1 and this node a voter of it (or no voter, with `voter` false).
@@ -1627,7 +1627,7 @@ struct T1Records final : cluster::IndexRecords {
 		}
 		return true;
 	}
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
 void attach(DatabasePool& pool, PowerCut& cut, T1Records& records) {
