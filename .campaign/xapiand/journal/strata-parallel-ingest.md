@@ -40,6 +40,14 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      build/ before refound_mutants.py configures it: "build/cfe.out: No such file"). Mine, fixed
      (~/.scratch/xapiand/strata-parallel-ingest/du6/close_flush_early.sh): 261214-192249-cdc300 at
      strata:0d74c262, 261214-192251-0a2332 at main 4fdfaa23, serial and builds each.
+   - Item 9 (prospect): at prospect@3e7e1e6c's own pins nothing builds against any modern strata:
+     its completion d8b538c6 lacks IO::flush_device, which strata's journal pin 811d0cec (main's
+     and the branch's, the branch changes no pin) calls; locally 13 targets fail, all on that
+     (195 errors). Probe job 261214-193137-0ed1c0 (prospect_engine at own pins vs main 4fdfaa23 and
+     vs the branch). With the newer-of pins, directory_test.cc fails on journal's PosixIO (also
+     strata's pin, prospect does not pin journal): against main too, which never built it (the main
+     arm built prospect_engine only). Fix: both arms built alike (every target, -k 0, and ctest);
+     only failures against the branch alone fail the run; common ones are listed as prospect's.
 
 -6. Round 9 (2026-12-14, new contributor), lead's three items on round 8:
    - Round 8's seven non-zero mutants are kills for the right reason (logs read): sealed-scalars-live
