@@ -1,0 +1,365 @@
+# cluster review: correctness
+
+Commit: Xapiand:f44466cea11eb790bb778c036bbde029c66b5691
+Verdict: CHANGES
+Date: 2026-12-09
+
+APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
+blocking finding's fix and its test pass the suite at the fixed commit; with only nits, an APPROVE.
+REJECT: the approach is wrong; the quest is re-planned.
+
+The branch head moved to Xapiand:8c020ab62 during the review (a master merge and campaign files:
+the quest file, state.json, the journal); `src/` and `tests/` are identical to f44466cea, so every
+finding holds there. Session: a subagent of the lead, not a session of its own, so it carries no
+`xapiand · reviewer cluster correctness` title.
+
+## Evidence I relied on
+
+- The parity checklist (A1): cluster gate 261209-003306-34aef5 and no-walk 261209-003306-0d1f85,
+  both passing at Xapiand:33a804a4b, whose code matches the head. The checklist covers documents,
+  search, count and aggregations. It runs no index-level view, no delete and no node failure during
+  a search, so the findings below sit outside it.
+- Fan-out equality (A3): 261209-004120-92a803 (`cluster_search_*` plus `cluster_process_fanout`) and
+  its fails-without test, 261209-001215-5780d6 (the drop-shard mutant counts 35 of 40). Its asks
+  cover sort, relevance, one window (`_offset` 5, `_limit` 7), partial terms, descending sort, two
+  counts and every aggregation kind, each with `_limit` 1000.
+- Routing (A2): routing 261209-004122-b878f6, multishard 261209-004123-cdb740, schema rows
+  261209-004124-c1ff28, crash loop 261209-004125-df8316.
+- The commit row (A15): 261209-004130-38e6be, and its fails-without test 261209-003304-a004bb at the
+  bare-commit mutant Xapiand:f8fa29c12 (6 of 12 checks fail).
+- I did not rerun any of these. CI at this head is not green (per `campaign brief`: e2e, asan and
+  tsan failed, build-test still running). That belongs to the lead and CI; this review does not
+  answer for it.
+
+## What I checked myself
+
+Scripts are under `.scratch/xapiand/review-cluster-correctness/` in the home checkout. Every job
+ran at f44466cea in slot `review-cluster`, on an ASSERTS RelWithDebInfo build.
+
+- `probe_parity.py`, job 261209-010703-eff8f4. Setup: 3 nodes and a closed cluster of one
+  (`solo`), a 5-shard index at one copy with each node lacking some shard, and 40 documents written
+  in the same order to both sides. It covers:
+  1. Q2's ties and paging: sort by `cat` (10 ties per value) ascending and descending, relevance
+     with equal weights, and `*`. From each node, the full order and the pages of 6 concatenated
+     must equal solo's.
+  2. Every index view from every node against solo.
+  3. Metadata, delete and partial failure. These were cut short when node2 aborted (F5).
+- `probe_parity2.py`, job 261209-011718-606eba. The same setup, with no views table. It covers:
+  1. DELETE at node2, then reads, the shard directories and a re-create.
+  2. node3 killed, then count, search and aggregations from node1, with the time to answer.
+  3. Metadata, run last.
+- `probe_routing.py`, job 261209-011720-ecc178. It covers:
+  1. Stored blobs of 1 MiB and of 16 MiB + 4 KiB, PUT at each node and read at every node.
+  2. Q3's race: concurrent first writes into a 5-shard index with no schema yet, keyword ids
+     `k0..k19` at node1 and numeric ids at node2 and node3. Every acknowledged write must read
+     back at every node, and every node's count must equal the acknowledged writes.
+- Code read for Q4 and Q5:
+  - `ShardEndpoint::commit_blocking` (src/database/shard.cc:533-560), the pool's hooks
+    (src/database/pool.cc:828-837) and strata's catalog at the pin
+    (strata:85c64fba include/strata/core/catalog_transitions.hh:432-665).
+  - `autocommit` and `settle_merges` (shard.cc:678-691, 1897-1925) and the autocommit's stop
+    (src/manager.cc:1516-1521).
+  - Every proposing path's `ensure_ready` (shard.cc:191-214, 851, 959, 1053, 1225-1334).
+
+Results:
+
+1. Ties and paging. All 24 checks pass: 4 orders × 3 nodes, full order and pages. Hits and their
+   order equal one node's.
+2. Pattern and list counts. `GET /p*/:count` and `GET /pa,pb/:count` answer 43 at every node, as
+   solo does. `GET /pa/` routes and equals solo. `GET /pa/:schema` answers 404 everywhere, as solo
+   does.
+3. Partial failure. With node3 SIGKILLed, count, search and aggregations from node1 each answer
+   200 with `_shards` {total 5, successful 4, failed [{pa, shard 2, node 3, "network: shard rpc:
+   expired"}]}, with totals and sums over the 4 live shards. Each takes 30.0 s (F4).
+4. Q3's race. node2's numeric ids set `_id` integer first. node1's `k*` ids then answer 400
+   "cannot be cast to integer", which is the single-node type conflict. All 40 acknowledged writes
+   read back at all 3 nodes, and every node counts 40.
+5. Q4. Every close reaches the ordered close:
+   1. Shutdown: the hook schedules and returns, then `close_payload` runs, then
+      `close_group` -> `group.close_blocking()`.
+   2. Replace: the same sequence.
+   3. Bound close: refused for that pass, then closed after the autocommit's `commit_group`.
+
+   No scheduled commit is lost. Autocommits stop before the pool (manager.cc:1516-1521), and a
+   late autocommit's `pin_chore` uses resident intent, which never reopens a closed index
+   (pool.cc:1971-1987).
+6. Q5. Every write that proposes, set_metadata included, runs `ensure_ready` (a leader check per
+   term) under the turn first. `commit_blocking` no longer takes the turn for an open group. I
+   found no path where two threads hold the write lease or a follower writes. The one direct
+   engine write with a group open is `do_add_spelling`/`do_remove_spelling` (shard.cc:1079-1105),
+   and nothing calls them from HTTP (nit N3).
+
+## Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| F1 | yes | defect | **Index views answer from local shards only.** On a recorded index, 7 index views fail or answer wrong at every node that lacks one of its shards; Q1's other views route. The code puts the 1-shard default (D142 Q9 (b)) at a non-holder on the same path. Failing views: (1) `GET /i/:info` 404 "No such database: pa/.__2"; (2) `GET /i/id:info` 404 (info_view, src/server/search_views.cc:1428, :1462-1464); (3) `HEAD /i/` 404 (database_exists_view :1488, `reopen()` over every endpoint :1507); (4) `COMMIT /i/` 503 "The root placed 'pa/.__2' on other nodes" (commit_database_view :1790, `commit()` :1801); (5) `DUMP /i/` 503 (dump_database_view :1855); (6) `DUMP /i/id` 404 unless the node holds that shard (dump_document_view :1820); (7) `CHECK /i/` 200 with `"Unknown error"` for every shard held elsewhere, a false corruption report (check_database_view :2178). Metadata reads read local shards (retrieve_metadata_view :1291). v0.4.0 served all of these through remote shards, and D196 makes v0.4.0 functionality the release's bar. | probe 261209-010703-eff8f4: every row FAILs at nodes 1-3, and solo answers 200 | Route or fan out each index view as `retrieve_database_view` does: `:info` sums every shard's counts (one stats ask per holder), HEAD answers from the root's record, COMMIT commits each shard at its leader (D8's route), DUMP streams every shard from a holder, CHECK checks each shard at a holder, metadata goes to the first shard's leader. Test: a process test running each view from every node of 3, over a 5-shard index at one copy and a 1-shard index, compared by value with a cluster of one. It fails at this head. |
+| F2 | yes | defect | **DELETE /i/ leaves other nodes' replicas; the deleted documents come back.** DELETE /pb/ at node2 answers 204 but drops the root record and node2's own shard only. Afterwards: (1) shards `.__1 .__2 .__4 .__5` stay on node1 and node3; (2) every node answers `/pb/:count` 200 `{"total":0}`, not 404; (3) a re-create at node3 answers 503 "a shard's founders did not answer in time", 3 times over 33 s, and so does a write; (4) every node then counts 3, the deleted documents. Cause: `index_delete::run` drops each endpoint through `pool.drop` (src/database/index_delete.cc:471-487). That erases the record first, then `drop_local`s only this node's replica (src/database/pool.cc:1708-1727). No group `drop` entry and no RPC reaches the other holders, against B35 (a) ("create and delete go through the root on every node") and D7's order. B43's rule (a replica no record names stays closed, never deleted) then keeps the orphans for good. | probe 261209-011718-606eba: delete rows FAIL, re-create 503, count 3 | Make the delete a group `drop` that every replica commits before the root erases the record (D7). A replica that learns of a committed drop or a tombstone deletes its files. The record goes last, so a re-create at the path founds fresh groups. Test: delete at one node of 3 over a 5-shard index at one and two copies. Every node answers 404, no node keeps a shard directory or live marker, and a re-create lands and counts 0. It fails at this head. |
+| F3 | yes | defect | **A stored blob past 16 MiB is never routed.** A PUT of 16 MiB + 4 KiB (`application/octet-stream`, so streamed, `wants_body_stream` search_views.cc:3771-3780) at a node without the document's shard is refused "The root placed 'blobs/.__5' on other nodes, and writes are not routed to them yet". The answer goes out before the body is read, so the client sees a broken pipe, at all 3 nodes. 1 MiB blobs route and read back everywhere. `routed_elsewhere` returns false for any `body_stream` (:1008), and the journal's routing table defers it to "B38 step 6, streamed forward_write", which the fan-out round did not build. No Decisions row defers it. Master serves stored uploads up to 4 GiB (`pool.h:160-161`), and the shard RPC's `forward_write` streams bodies (A5). | probe 261209-011720-ecc178: big0..big2 FAIL; node logs name the refusal | Route a streamed PUT through `forward_write`'s streamed body to the shard's leader. Test: a process test PUTs a blob past BUFFERED_BODY_CAP at a node lacking its shard and reads it back by digest at every node; it fails at this head. If the owner defers this past the release instead, he records a decision and the refusal says so (not 503 with a pipe reset). |
+| F4 | no | defect | **A search with a shard on a down node takes the full 30 s attempt.** node3 SIGKILLed, then 3 s later count, search and aggregations from node1 each answer 200 with the right `_shards` after 30.0 s. The cause is `FanoutOptions::attempt`, src/cluster/search.h:136. Membership marks a node down within 2 s (A4), but `replica_order` still asks a down node when it is a shard's only replica. With the default of one copy, every search over an index with a shard on a dead node stalls 30 s. A3's words hold (the shard is named), so this is not blocking. | probe 261209-011718-606eba: "answered in 30.0 s" ×3 | Options: (a) a slot whose every replica is `down` (not `suspect`) fails at once, "node down", and a process test bounds the answer under ~3 s with a node killed; (b) keep it and document the stall; (c) a shorter attempt for a sole replica. Recommend (a). |
+| F5 | no | defect | **`PUT /i/:key` aborts the node (pre-existing).** `write_metadata_view` opens with `DB_OPEN` without `DB_WRITABLE` unless `?primary` (search_views.cc:1368-1372), and `Shard::set_metadata` asserts `is_writable()` (shard.cc:1746). node2 died: "Assertion failed: (is_writable()), function set_metadata, file shard.cc, line 1746", in both probes. It is not routed either (F1). The view and the assert are unchanged from master (master's src/database/shard.cc:1597), so the cluster quest did not introduce it. I did not run it on master. | node2.log of 261209-010703-eff8f4 and 261209-011718-606eba | A hunt row: open writable, route to the first shard's leader, and add a process test writing metadata at a node lacking that shard. |
+| F6 | no | gap | **S14 is unproven for an open group.** Round 74's rule (2) skips the merge-output sync in `commit_blocking` while a group is open (shard.cc:537-543). Every production index has a group: the host opens one even for a cluster of one (shard.cc:340-372). The S14 test `test_the_sweeps_close_syncs_a_merges_output` (tests/test_pool.cc:2757-2789) runs on a pool with no group host, so the property (a merge finished after the last commit is synced, so the index demotes and closes) has no test in the production shape. `settle_merges` (shard.cc:678-691) still makes the same bare `index_->commit()` under an open group, which rule (2) calls unsafe; one of the two is wrong. Leaders are covered in practice: the autocommit's `settle_merges` loops while merges are pending. | code | Decide which rule holds and apply it in both places. Add a group-host variant of the S14 test. |
+| N1 | no | nit | A follower's `modified` never turns true: applies only mark `core.pending` (src/engine/strata/shard.cc:1084-1090). So the commit hook schedules nothing for a follower holding applied entries, and its bound or idle close waits for the group's own checkpoint. This predates round 74, which left the `!modified` branch alone. Not probed. | code | Confirm the group's log bound checkpoints followers, or schedule on apply. |
+| N2 | no | nit | A3's equality covers buckets only below the cap: every aggregation in `cluster_process_fanout` uses `_limit` 1000. Capped term and value aggregations send `shard_size` buckets per part (src/aggregations/bucket_base.h:575-590), and a part spans a node's shards. Past the cap the merged counts are approximate and may differ from one node's (as in Elasticsearch). | code | Say so in distributed-search.md, or add a capped row to the fan-out test. |
+| N3 | no | nit | `do_add_spelling`/`do_remove_spelling` write the engine directly with a group open and skip `ensure_ready` (shard.cc:1079-1105). Nothing calls them from HTTP, so a follower cannot reach them today. | code | Route them through `propose` or delete them. |
+
+## Not run
+
+- I did not check the root's schema invalidation under a concurrent schema change and route beyond
+  probe_routing's race. The schema rows job 261209-004124-c1ff28 is the evidence there.
+- Nothing under TSan, ASan or on Linux: those are CI's, and CI is not green at this head.
+- RESTORE split and relayed across shards beyond the multishard evidence, and streamed RESTORE
+  (NDJSON) at a non-holder.
+- Root-causing F2's re-create 503: the probe stops at the symptom. The fix's test covers it.
+- Security findings S1-S7 belong to the security review.
+- The `cluster` gate at 5 nodes, and placements of two shards per node.
+
+## Re-check
+
+Commit: Xapiand:7b3ccdd1b291d5442cebaa85cea6c18c126a9574
+Verdict: CHANGES
+Date: 2026-12-09
+
+A scoped re-check of F1-F6 after task parity-views merged, plus a scan of the merge's new mechanisms where they could
+break parity or lose data. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. The
+quest head moved to Xapiand:b6ca98c2d during the re-check; every job below ran at 7b3ccdd1b.
+
+### Evidence I relied on
+
+- Suite 261209-043229-9238d0 at Xapiand:b06e58892 passed, and its 13 fails-without mutants 261209-043230-aaef19 through
+  261209-043245-d8e9f5 are done (each test fails without its fix). The merge with the quest branch changes only
+  shard_map.cc, shard_map_view.h and manager.cc (the replicas clamp, ruling 75), plus tests. I did not rerun them.
+- The parity `delete` case in that suite compares each node's answer for a deleted index with solo's. Solo answers
+  `GET /i/:count` 200 `{"total":0}`, so my probes' "answers 404" rows expected the wrong value. That is a fault in
+  the probes, not in the code.
+
+### What I checked myself
+
+All jobs ran in slot `review-cluster`, ASSERTS RelWithDebInfo. Scripts are in
+`.scratch/xapiand/review-cluster-correctness/`.
+
+- `probe_parity.py` 261209-050918-e73402: every index view from every node equals solo's. The 3 FAIL rows are the
+  404 expectation above.
+- `probe_parity2.py` 261209-050919-49ce79: the delete leaves no shard on any node; the re-create, the write and the
+  count of 1 pass everywhere; the partial answers come back in 0.0 s. The 4 FAIL rows are the 404 expectation and a
+  metadata GET at node3, which the probe had killed.
+- `probe_routing.py` 261209-063003-8aedb7: passes whole (16 MiB + 4 KiB blobs at every node, the Q3 race).
+- New: `probe_delete_race.py` 261209-063004-d76c35, with three cases on 3 nodes over 5x1 indexes:
+  1. `down`: node3 killed, then a DELETE at node2.
+  2. `twice`: one index deleted at node1 and node2 at once.
+  3. `writers`: writers at every node while a DELETE runs at node2.
+- Code read:
+  - route_stream back-pressure: `StreamedBody`, `serve_forward_write`, `forward_stream`, `ServerCall::payload` and
+    `deliver` (rpc.cc:414-500), and `HttpRelay::run`'s pump. A paused sink holds unconsumed bytes in `held_` with
+    their credit, and `resume` re-installs the sink on the call's loop. I found no lost or duplicated chunk and no
+    lost wakeup.
+  - The statistics round: `get_term_statistics` (handler.cc:2392) and `rebuild_top`/`rebuild_document`, behind
+    `document_terms` and `_similar`. This matches the local sums, and a missing shard answers 503 (ruling 6).
+  - The refound fixes: pool.cc `found` (a `.__N` path only reads the record), shard_map.cc:622 (`placed_` is a
+    follower's cache only; `changed` clears it on a whole change), and `relayed_shard` (search_views.cc:1106) plus
+    the guard in `resolve_index_endpoints`.
+
+### F1-F6
+
+| ID | State | Where |
+|---|---|---|
+| F1 | closed | search_views.cc `fan_view` :1125, `info_view` :1541, `database_exists_view` :1621, `commit_database_view` :1926, `dump_document_view` :1964, `dump_database_view` :2005, `check_database_view` :2333, metadata through `routed_elsewhere(index_shard)`. Every row passes at all 3 nodes (261209-050918-e73402). |
+| F2 | closed as asked | index_delete.cc `drop_elsewhere` :353 then local drops then `drop_record` :435 (record last). No directory is left, and the re-create counts 1 (261209-050919-49ce79). Its new mechanism has two defects (R1, R2). |
+| F3 | closed | search_views.cc:1037 `route_stream` for a streamed body; write_route.cc `forward_stream`/`serve_forward_write` with a declared length. big0-big2 read back everywhere (261209-063003-8aedb7). |
+| F4 | closed, with a regression | search.cc:245 "node down" over node.cc:224 `hints_.reachable`. Answers in 0.0 s (261209-050919-49ce79). The regression is R3. |
+| F5 | closed | search_views.cc:1487 opens writable and routes to the first shard. PUT 204, GET at every node, the node stays up (261209-050918-e73402). |
+| F6 | closed | shard.cc:540 and :687/:701 (ruling 9). Its test is `test_a_groups_merge_output_syncs_through_its_checkpoint`, and mutant F6 261209-043239-dc10a6 fails as required. |
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| R1 | yes | defect | **A refused cluster delete drops other nodes' replicas.** `drop_elsewhere` relays the drop to one node at a time and throws at the first node that does not answer (index_delete.cc:353-392). By then the nodes asked before it have already dropped their replicas, while the record stays and the client gets 503. A relayed DELETE still queued behind a gate runs after its coordinator gives up. `server->up(3)` was still true 3 s after node3's SIGKILL, so the delete waited out the 30 s ask. Results: `down` answered 503 after 30.1 s, and node1's shards lost their 8 documents (15 readable before, 7 after; counts [7, 7]). In `twice`, both deletes failed, then the count dropped from 12 to 4 at every node. The index stays listed, half emptied, until someone retries. | 261209-063004-d76c35 `down`, `twice` | Drop no replica until every node the record names can drop, and do not run a relayed drop whose coordinator has given up. Options: (a) D7's shape: the root marks the index deleting first, so every node refuses new work on it and drops lazily, and the record goes last; (b) a prepare round (every node takes its gate and answers ready), then the drops. Test: `down` and `twice` as process-test rows. A delete with a node down answers 503 at once and every document still reads back. |
+| R2 | yes | defect | **A delete deadlocks with another delete, and with writes relayed between nodes.** The coordinator holds its remove gate (index_delete.cc:539) across `drop_elsewhere`'s asks (:405). Each relayed DELETE waits for its node's remove gate, which waits for that node's write gates. A write holds its gate for its whole request (search_views.cc:2896), including while it is relayed to the coordinator, where it waits for the coordinator's gate. Results: two DELETEs at once both answered 503 after 30.0 s ("Node 1/2 did not drop its replicas ... timed_out"). A DELETE at node2 while every node writes answered 503 ("Node 1 ... timed_out"), and one write answered 504. On one node a delete under writes finishes, because the gates order the two. | 261209-063004-d76c35 `twice`, `writers` | One fix with R1: no node may wait on its own gate while it waits on another node's. For example, the coordinator takes its remove gate only for its local drop, and a node refuses a write it would relay for an index whose record is marked deleting. Test: `twice` (one 204, the other 204 or 404, within 10 s) and `writers` (204, no pre-delete document returns, every write acked after the 204 reads back) as rows of `cluster_parity` delete. |
+| R3 | yes | defect | **After a restart, a node's shards are skipped for good.** The F4 fix makes the shard map's `up` the router's reachability (node.cc:224). A node marked gone is marked heard again only by a write routed to it or by the root leader's keepalive (node.cc:148-159), so a bystander never hears a restarted node again. Every later search there fails that node's shards as "node down" without asking. The lead's cluster-gate replay counted 33 of 40 at node2. | code at 7b3ccdd1b; the failure is in Xapiand:b6ca98c2d's message | Fixed at Xapiand:b6ca98c2d (`on_readmitted` marks the node heard). Its test is `cluster_process_restarted`, and mutant `readmitted-unheard` must fail. Confirm it with that head's suite. I did not run it. |
+| R4 | no | gap | async_check fails at the merge: write_route.cc:354 and :363 are unclassified, and the allowlist row at async_allowlist.tsv:82 is over its count. This is the gate's check, not a behavior defect. | 261209-051712-443d9a (at 5245b707c, same src) | Fixed at Xapiand:b6ca98c2d. Its gate run confirms it. |
+| N4 | no | nit | A recovered delete intent always finishes as coordinator (index_delete.cc `finish` passes `true`). A node that crashed while serving a relayed drop therefore deletes the whole index when it restarts, although the client got 503. The client did ask for the delete; options are to keep this or to record `coordinator` in the intent. | code | Owner's call. |
+| N5 | no | nit | `fan_view` asks the shards one after another, so `:info`, COMMIT, DUMP and CHECK take one relay per shard in series. | code | Ask them concurrently when it matters. |
+| N6 | no | nit | A streamed write's deadline is the attempt plus 1 s per MiB (ruling 8), so a client uploading slower than 1 MiB/s is cut off. | write_route.cc `forward_stream` | Document it, or tie the deadline to progress. |
+
+### Not run
+
+- Nothing at Xapiand:b6ca98c2d: R3's fix and R4's are the lead's to confirm.
+- No TSan, ASan or Linux run. Those are CI's.
+- R1 and R2 with 2-copy indexes, and a delete racing a create. The fix's test should cover both.
+- The `writers` case's "no pre-delete document returns" row is moot at this head: the delete failed (R2), so its
+  documents rightly stay.
+
+## Second re-check (Commit: Xapiand:75bcbb52c)
+
+Commit: Xapiand:75bcbb52cb4d0a64dd68d80e9aa595d1a8ab8540
+Verdict: CHANGES
+Date: 2026-12-14
+
+A scoped re-check of R1, R2 and N4 under the committed-intent model, the delete mechanism as a whole, and the diff from
+Xapiand:6c0818c78 to Xapiand:75bcbb52c. The probes ran at 6c0818c78. The later diff leaves `leave`, `nudge`, `gone`,
+`run` and `pass_gates` as they were, so the probes still apply. Design: routed-write.md "The cluster delete"
+(Xapiand:c4c152363). Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+### Evidence I relied on
+
+- None of round 78's evidence finished. Parity 261214-010047-055f5c timed out (exit 124) during
+  `delete_refused`, after placement and views passed; the worker was down. The cluster tests (b97224) and both mutants
+  (56742e, cff653) were cancelled. The gate check `cluster` 261214-010050-c2428a and `no-walk` fed500 passed. The
+  `delete_*` rows and the mutants drop-before-commit and gate-across-ask are still unproven. The rerun
+  261214-070659-4cc398 is queued.
+- At 901fa9ad4, whose code equals 75bcbb52c, round 79's 261214-070713-61440f fails `test_restore_stream`
+  (3 checks at test_restore_stream.cc:476), and TSan `cluster_route` 261214-070716-1d23ee fails (R7).
+
+### What I checked myself
+
+`probe_delete_race.py` (the old-model version is kept as `probe_delete_race_7b3ccdd1b.py`) ran in slot `review-cluster`
+(ASSERTS RelWithDebInfo), with 3 nodes and 5-shard indexes at one copy:
+
+- Job 261214-011258-5ffdf6 ran every case:
+  - `down`: the DELETE with node3 down answers 204 in 5.0 s, and no pre-delete document reads anywhere.
+  - `twice`: 204 and 404 in 0.1 s, then gone everywhere and re-created.
+  - `writers`: three rounds answer 204 in 0.1 s. In each, every write begun after the tombstone and acked reads back
+    (546, 520 and 571 of them), counts agree and a later write lands.
+  - `stale`: three rounds on a 1-shard index, with 8 writers at its holder and 2 at each other node. 1031, 1005 and
+    1680 acked writes read back, and counts agree.
+  - `never`: shown below. `removed`: fails (R5).
+- Job 261214-074152-2576cf reran `down` (checked by group) and `never` after fixing the probe:
+  - `down`: no live node keeps a deleted group. Node3 started again reads no pre-delete document and drops its
+    deleted groups, and the path is re-created.
+  - `never`, with node3 killed for good: a read answers deleted, the pattern count answers 200 `{"total":0}`, and a
+    create answers 503 in 0.0 s. A write answers 503 in 0.0 s at node1 and 5.0 s at node2 (N8), the same after 35 s.
+    Five writes to another index at node1, while 6 writes wait on the tombstone, take 0.01 to 0.04 s.
+  - Every write waiting on a tombstone awaits the holders' RPC answers and never blocks the reactor. Code:
+    `gone`, index_delete.cc:708-719, and `nudge`, :592-620.
+- Two failed checks are faults in my probe, root-caused:
+  1. 5ffdf6 `down` "node3 drops its replicas": every `x5` directory on the three nodes was born at 07:35:05, when node3
+     started. That is a new index made by the probe's own write at node3 (its relayed leg answered 503 from a stale
+     cached tombstone, N7). The group-aware recheck passes.
+  2. 2576cf `never` TimeoutError: the probe's `y1` was a 5-shard index with `.__3` on the dead node3. The node1 log
+     shows that write at 30004 ms, while the six `x5` writes answered at once.
+- Code read: `index_delete.cc` (`run`, `leave`, `nudge`, `met`, `gone`, `reconcile`, `finish`), `tombstone.h`,
+  `pass_gates`/`resolve_index_endpoints` (search_views.cc:2871-2980), `ShardMap::read`/`stamped`/`replace_attributes`/
+  `changed`, `RootRecords::create`/`paths`/`tombstones`/`drop_index`, `DatabasePool::drop_local`/`drop_record`/
+  `register_indexes`, and the 6c0818c78..75bcbb52c diff (the `stopping()` token, a closed one's empty `tombstones()`,
+  RESTORE's `open_for`, test_route's locked counters).
+
+### R1, R2, N4
+
+| ID | State | Where |
+|---|---|---|
+| R1 | closed in code; proof pending | Nothing is dropped before the root's compare-and-set commits (`run` index_delete.cc:656-664), and an unknown or failed commit answers 503 first (:657-658). `down` and `never` answer 204 with nothing readable after. The `delete_refused` row and mutant drop-before-commit have not run (055f5c timed out, 56742e cancelled). |
+| R2 | closed in code; proof pending | The coordinator holds no gate (`run` :633-666). A holder holds only its own remove gate, across local steps only (`drop_here` :524-534, released before the ack). A write checks tombstones before taking any gate (search_views.cc pass_gates). `twice` answers in 0.1 s, 6 writer rounds answer in 0.1 s, and nothing deadlocks. Mutant gate-across-ask has not run (cff653 cancelled). |
+| N4 | closed | A `leave.` intent finishes local steps only (`finish_holding` :381 skips `drop_record`), and the start's `reconcile` acks. The cluster coordinator writes no intent. Code only: no crash-at-step run of a leave. |
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence |
+|---|---|---|---|---|
+| R5 | yes | defect | **A removed holder holds the path's tombstone for good: the name can never be created again.** With node3 killed, the DELETE answers 204. `node remove 3` then answers "node 3 retired" (exit 0). A create of the path still answers 503 "being deleted" after 31.3 s, and every write too. A retired node never acks, and nothing strips it from tombstones. routed-write.md "Limits" names this and points at D7's leave rows and strata-leave-rows (D192). D192's text does not cover it, and no owner Decision defers it. Fix options: (a) the retire acks for the removed node: the root's `tombstones(node)` scan already lists its paths, so strip it from each and erase the empty ones in the retire. Test: this probe case as a `cluster_parity` row (fails at this head). (b) The owner records a deferral naming its carrier quest. | 261214-011258-5ffdf6 `removed` |
+| R6 | yes | gap | **A stale leave can erase a re-created record, or drop a re-created replica at the same path.** Leaves at one node are not deduplicated: the coordinator's inline leave, a relayed DELETE, `met`, `reconcile`, and every local write's `gone` → `nudge` inline leave (:597-604). Two leaves at the last holder can both read the tombstone naming it alone. The first drops and erases. The second then runs `drop_here` and `server.drop_record(path)` (:571-575), an unconditional `delete_namespace` with no stamp (membership_root.cc:632-636). Its `drop_local` drops whatever group sits at the key (pool.cc `drop_local` takes `pinned.entry().group()` with no check against the tombstoned record's groups), although the design says "the record names the groups". A create that lands in between loses its record and acked writes. Six racing rounds did not hit it: a relayed leave's `gates.pass` and the writers' `gone` waits narrow the window. But a writer whose cache already reads absent creates without waiting, so the window stays open. The ack (a compare-and-set) is safe. | code; not reproduced in 5ffdf6 `writers` ×3, `stale` ×3 |
+| R7 | yes | gap | **At this commit the diff's own tests fail:** `test_restore_stream` (3 checks at :476, the RESTORE `open_for` change) and TSan `cluster_route`. Round 80 (Xapiand:d4f376b0e) is outside this re-check. | 261214-070713-61440f, 261214-070716-1d23ee (at 901fa9ad4, same code) |
+| N7 | no | nit | A write can re-create the path and still answer 503. Node3's write right after its start passed `gone` and created the index (directories born at 07:35:05 on all nodes). Its relayed leg met a stale cached tombstone at the leader's node, and the `relay` branch of pass_gates answered "being deleted". A retry lands. | 5ffdf6 `down` |
+| N8 | no | nit | A node that still counts a dead holder as up waits out the 5 s nudge on every write to the tombstoned path, and on the DELETE itself: 5.0 s each, as F4 was for searches. | 2576cf `never`, node2 |
+| N9 | no | nit | A cluster DELETE that reads the record absent takes the node-local path (`own`, `run` :647-649). Then `resolve_index_endpoints` may find a record created in between and drop only local replicas, or answer 400 for remote shards. This race with a create is narrow. | code |
+
+R6 fix: erase only at the stamp read. Either add a root op that removes the acking holder and erases an emptied
+tombstone in one submit, or a compare-and-delete. Then drop only replicas whose marker's group is one the tombstoned
+record names. Test: a deterministic interleaving through `index_delete::step`. Two leaves run at the last holder; the
+first erases, a create re-founds the path, and the second must leave the new record and replica alone. It fails at
+this head.
+
+### Not run
+
+- Round 78's suite rows and mutants: none finished; the lead's rerun 4cc398 is queued.
+- A crash at each step of a leave (N4 is code-read only).
+- 2-copy indexes, a holder partitioned (up but unanswering) through the delete, and a write that lands in a slow
+  holder's old replica after a 204 sent on the 5 s deadline.
+- TSan, ASan and Linux: CI's.
+
+## Third re-check (Commit: Xapiand:3cbd59751)
+
+Commit: Xapiand:3cbd59751d72
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| R5 | no | defect | **Closed.** `prepare_retired` (membership_root.cc:317-352) strips the retired node from every tombstone and erases each one it empties, in the retire's own command. That command is versioned and `leader_chose`, so a concurrent ack or erase makes strata prepare it again: no ack is lost and no tombstone comes back. Evidence: my `removed` case at this head, 261214-120601-8b52b5 (DELETE 204 in 5.0 s, retire, then a create 204 in 0.1 s and a write lands). The same case at Xapiand:75bcbb52c, 261214-120604-53b456, fails: the create answers 503 "being deleted" after 31.4 s. Suite row `cluster_parity_delete_removed` passes in 261214-105838-4d3ca0. Mutant no-ack-on-remove 261214-105849-026bea fails that row, as required. |
+| R6 | no | defect | **Closed.** `leave` (index_delete.cc:579-624) takes this node's remove gate, reads the root under it, and drops only while the tombstone at that stamp names this node. Only one ack can remove this node, so the path cannot be re-created during the drop. The drop is keyed by the record's groups (`drop_local` `only_group`, pool.cc:1775). The ack and the erase are both one replace at the stamp read (`prepare_erase_at` :299-313, checking the stamp and the tombstone). A stale ack or erase conflicts, and the retry reads again under the gate. The gate covers a root read only, and the root never waits on index gates, so no cycle (R2). Evidence: `test_a_stale_leave_keeps_a_recreated_index` and `test_a_keyed_drop_leaves_another_group` pass at this head (261214-105837-04e52a, -83ff4b). Mutant by-path fails both (261214-105847-f5e88f, 261214-105848-ca5c83). My `writers` ×3 and `stale` ×3 rounds pass in 8b52b5: every write acked after the tombstone reads back, and the counts agree (1058 to 1060 on the stale 1-shard index). |
+| R7 | no | gap | **Closed at this head.** `test_restore_stream` passes in 261214-105837-04e52a. TSan `cluster_route` ×3 passes in 261214-105838-22bec4. |
+| N9 | yes | defect | **A DELETE that reads no record still drops replicas by path.** Upgraded from a nit: it is the one step left in the class this round sweeps. `run` reads the root and gets absent (index_delete.cc:683-686). It then calls `resolve_index_endpoints` (:707), which asks `cluster_server->shards` again (manager.cc:1727). A create that commits between the two reads gives every recorded shard. If every shard is local, `drop_here` drops each one with `only_group` 0 (any group). The local `leave.` intent it writes has no groups, so a crash replays the same unkeyed drop at the next start. The record stays and names groups this node no longer holds, so the create's acked writes are lost. If some shard is remote, the DELETE answers 400. The routed-write.md row "a delete that reads no record (N9)" keys only the record ("not erased by path"), not the replicas. Probe `probe_n9_race.py` 261214-121008-37e83a, 200 rounds of a create raced by a DELETE at each node: every DELETE read the record (204/404), so the window was never reached. This is shown by code, not reproduced. Fix options: (a) take the remove gate and resolve with no root read (orphaned local directories only), and re-run the cluster path when a record appears; (b) key the drop by the local markers' groups that no root record names; (c) answer 404 when the root has no record and leave orphans to the start's sweep. Test: a step seam between the absent read and the resolve (e.g. `at("absent")`). There, a write creates the index on this node; on release, the record, the replica and the document must stay. It fails at this head. |
+| N7 | no | nit | Stands as in the second re-check (pass_gates' `relay` branch, unchanged). |
+| N8 | no | nit | Stands. node2 answers a write on the tombstoned path in 5.0 s, at once and after 35 s (261214-122409-e70a85). |
+| N10 | no | nit | `node remove --force` on a live holder that is mid-leave can strip and erase the tombstone while that node drops under its gate. Its replica drops are group-keyed, but its node-local `.xapiand/indexes` settings document and its caches are dropped by path (`finish_holding` :413-428), so a re-create landing in that window loses them on that node. Needs `--force` on an up node. Options: the retire refuses while the node runs a leave, or the settings delete checks the record. |
+| N11 | no | gap | The read under the gate has no mutant of its own. by-path fails because of its erase, and only_group also guards replicas. Only the read keeps the by-path settings delete and cache forgets off a re-created index. A `read-before-gate` mutant against a two-leave test would cover it: the second leave blocks on the gate, the first erases, a write re-creates, and the new settings must stay. |
+| N12 | no | nit | Graceful `node leave` → `prepare_retire` waits on `held` (:395), whose load counts a tombstoned record's members. A node that has acked stays held until the last holder erases the record, or until a down holder is removed. Code only, not run. Nothing moves a tombstoned record's members at this head (the repair pass plans only the root, :939-960). If a mover is added (group-heal), it must skip tombstoned records, or it founds deleted groups on nodes the tombstone does not name. |
+
+**Every step's key, against the code.**
+
+| Step | Code | Holds |
+|---|---|---|
+| commit | `run` :688-700, replace at `stamp_of(read)`, holders = the record's members | yes |
+| a holder's drop | `leave` :585-608, gate, root read, named, `drop_holding` with the record's groups | yes (N10 with `--force`) |
+| ack / erase | :612-620 → `replace_attributes` :796-814, `prepare_erase_at` | yes |
+| second leave | the gate orders it; if not named it drops nothing; a stale ack conflicts and the retry reads again | yes |
+| reconcile | `tombstones(node)` → `leave` | yes |
+| recovered `leave.` intent | `decode` :317-333, groups per key; the intent is removed before the ack, so while it exists the tombstone names this node | yes for leaves; N9's intent carries no groups |
+| retire | `prepare_retired` | yes |
+| re-create | the root refuses it while a tombstone exists; group ids are never reused | yes |
+| N9 | `run` :683-717 | **no** (N9) |
+
+**Not run.** A crash at each step of a leave (N4 code-read). 2-copy indexes. A holder that is up but partitioned. TSan, ASan and Linux are CI's. The `cluster_process` TSan flake and the RootRecords::close hang are outside this re-check; neither touches the delete's steps. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`. Probe fixes: `never` now picks a 1-shard `y` index with no replica on node3. The old `y1` timeout (8b52b5) was the second re-check's probe fault, root-caused there. At Xapiand:75bcbb52c, 53b456's DELETE answered 503 in 5.0 s ("did not answer the leave's ack") where 5ffdf6 answered 204. That is the old code, recorded only.
+
+## Fourth re-check (Commit: Xapiand:eb0db8bbe)
+
+Commit: Xapiand:eb0db8bbe9fc
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N9 | no | defect | **Closed.** A cluster DELETE whose root read is `absent` awaits `at("absent")` and returns false (404). It does no second read, no resolve, no drop and writes no intent (index_delete.cc:682-684). routed-write.md's N9 row says the same. The test `test_an_absent_delete_keeps_a_create_made_meanwhile` passes at the head in 261214-143716-f74df0. Mutant n9-path-resolve (Xapiand:0c6cef4f8) fails it in 261214-123128-be18dd at :559, :563, :566 and :567: the DELETE answers 204 and the created document reads 404 "No such database". |
+| N13 | yes | defect | **A cluster DELETE whose root read is `nullopt` still drops by path and erases the record by path.** `Server::read` answers nullopt whenever `serving()` is null (server.cc:629-641, :783-787): the cluster is not running, after `Server::stop`, or the swap lock is held. That is not only the closed cluster of one the comment names. `run` takes `!read` as "this node is its own root" (index_delete.cc:672-675), before the `coordinator` check, so a relayed leave takes this path too. It then resolves the path from local settings (`cluster_server->shards` is empty), and `drop_here` drops every local replica with group 0 (any group). It writes an `index.` intent, and `finish_holding` calls `pool.drop_record(path)` (:398-400), which is `ShardMap::drop_index`, an erase by path with no stamp. `join()` stops the cluster before the HTTP drain and says a drain's delete "finds the root unanswered rather than gone" (manager.cc:1450-1451). It does not. Probe `probe_stopped_delete.py` (via `run_stopped_delete.sh`), 261214-145313-5237bc, at this head, in an open cluster of one: `cluster_server->stop()`, then DELETE /late/. The DELETE answers 503 "The root did not delete the record of index 'late': it is not deleted", but the shard files are gone and `index.044cf1ad90502801` is left. On restart the intent replays (no intent left afterwards) and the index is gone: GET /late/1 404 "No such database", `:count` `{"total":0}`. So the client is told "not deleted" and the data goes anyway. In a cluster of several nodes the replay's `drop_index` erases a live record by path, and the other holders' replicas are orphaned (B43). That consequence is read from the code, not run. Fix: in cluster mode, nullopt raises not_available before anything is touched (`unanswered`). Keep the local path only for a node that is its own root, a closed cluster of one, told apart explicitly (a `closed` answer, not nullopt). Test: this probe's case, a DELETE after `cluster_server->stop()`, answers 503, and the shard files, the record and the document stay with no intent left. It fails at this head. |
+| C1 | no | defect | **The close-order fix holds.** The group closes first, and only then do `forget` or `closing` run. This holds on every path that closes a hosted group: `RootRecords::Group::close` (membership_root.cc:558-571), used by `close()` at the stop (:1395) and by `drop()` with erase (:1254), and the shard's `close_group` (`Off`'s destructor, shard.cc:484-495, which runs even when the close throws) and `refuse_opened_group` (:460-468). `Groups::unkeep` and `delete_group` touch only unopened or closed groups. Messages that reach a closed group are dropped: consensus's `Driver::receive` and `transfer` drop when `closing` is set or no row is left (consensus f6bc2785 driver.h:218-244). `closing()` comes after the close, so no wake fires while the group closes. A fetch that runs during or after the close is safe: strata's `serve` answers nullopt once closed, and the teardown waits for `serving_` (strata 85c64fba group.hh:479-491). The forgotten group's serve lambda goes before `erase` and before the group is freed. Evidence: `cluster_process_root_close_in_flight` x3 passes at the head (261214-143728-395849). Mutant forget-first (Xapiand:2cc6e418c) fails in 261214-143731-1e6c98 on "node1 exits 0 within 15 s of SIGTERM (None in 30.3 s)", with the flight held ("ok: node1 stopped with a root install in flight"), as the journal requires. |
+| N10 | no | nit | Stands. This diff does not touch `finish_holding`'s by-path settings delete or the retire. |
+| N11 | no | gap | Stands. No `read-before-gate` mutant was added. |
+| N12 | no | nit | Stands. `held` and the repair pass are unchanged. |
+| N14 | no | nit | groups.cc:290 still says "Held through the read, so forget() waits for it before the group can close". Since the reorder, a read can overlap the close. It is safe (C1), but the comment is stale. |
+| N15 | no | nit | At process stop, `join()` stops the cluster first (Node::stop: root close, transport stop, `unbind`, node.cc:461-490), and only then do the pool's shard groups close. A shard leader with an install flight under way at stop therefore closes with no transport to carry the flight's answer: the case C1 fixes for the root. Code only, not run. Not the out-of-scope learner stall. |
+
+**Every step's key, at the head.** The same rows as the third re-check hold, with N9's row now "no record: 404, nothing touched". One row is new and fails:
+
+| Step | Code | Holds |
+|---|---|---|
+| no answer object (`!read`) in cluster mode, coordinator or relayed | `run` :672-675 → resolve → `drop_here` (group 0) → `drop_record(path)`, and the `index.` intent's replay at the next start | **no** (N13) |
+
+**Evidence relied on.** Round 83 at Xapiand:59437ab3e (code equal to the head): the build 143715-25488f; index_delete_node, restore_stream and mlt in 143716-f74df0; TSan route in 143717-a836da; parity in 143717-aec44a; the `cluster` gate in 143721-7b5fac; root_close_in_flight in 143728-395849, all passing (261214-). I did not rerun any of them. CI 49410674271 was not read.
+
+**Not run.** N13 on several nodes, and its reachability through a real SIGTERM drain: the probe calls `cluster_server->stop()` as `join()` and `test_the_leaves_end_at_the_server_stop` do. N15. TSan, ASan and Linux are CI's. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
+
+## Fifth re-check (Commit: Xapiand:b159c2c03)
+
+Commit: Xapiand:b159c2c0331c
+Verdict: CHANGES
+Date: 2026-12-14
+
+| ID | Blocking | Kind | Finding |
+|---|---|---|---|
+| N13 | no | defect | **Closed for an open cluster.** `Server::read`/`record` answer `closed` only from `running_node` (server.cc:637-642), and `unknown` when no node runs. `run` raises 503 on unknown before any gate, drop or intent, coordinator or relayed (index_delete.cc:666-675). My probe `probe_stopped_delete.py` passes at the head in 261214-161103-e6afed: the DELETE answers 503 "The root did not answer the delete: nothing is deleted", the shard files stay, no intent is left, and after the restart GET /late/1 answers 200 and `:count` `{"total":3}`. At Xapiand:eb0db8bbe it fails in 261214-161109-277c16: the DELETE answers 503, but the files are gone, `index.044cf1ad90502801` is left, and after the restart the index is gone (404, total 0). Suite: `test_a_delete_after_the_cluster_stop_touches_nothing` passes in 261214-155936-08ccb8. Both fails-without jobs fail it at :646, :647 and :654 (261214-155948-5c6bea unavailable-as-own, 261214-155950-f3ddb6 at eb0db8bbe). |
+| N18 | yes | defect | **A closed cluster of one loses `closed` at the quiesce: a write admitted before the stop is lost in the drain.** `closed` is read off a running node (`closed = node != nullptr && node->closed()`, server.cc:640). `Node::quiesce` sets `running_ = false` (node.cc:484), so once `join()` quiesces, a closed cluster of one answers `unknown`. A write admitted before the stop still has to read its schema, and `ClusterSchemas::read` (manager.cc:144-147) now answers unknown, which refuses a writable read. At eb0db8bbe, `served_` false and `Mode::closed` gave the shards' metadata. This is the inference the round removes, run in reverse: the node is its own root whether or not it runs. Evidence: `test_node` `test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time` fails 3 of 3 at the head in 261214-180900-aa898c ("MISSING the write that was waiting at the shutdown: HTTP/1.1 404", test_node.cc:1352). It passes 3 of 3 at Xapiand:eb0db8bbe in 261214-180902-55bc2a. CI 49424858519 "Unit tests under TSan" fails the same check; round 83's CI 49410674271 passed that row. The chain does not run `test_node`. Fix: answer `closed` from the server's identity (node 1 with no `open` marker, known at `make_node`), not from whether the node runs. A quiesced closed node is still its own root. Do the same for `cluster::open` (N17). Test: this existing case, which fails at this head. |
+| N19 | yes | defect | **The async allowlist check fails at this head.** CI 49424858519 "Build + unit + smoke": `async_allowlist.tsv:106: src/cluster/server.cc [mutex] /unique_lock hold\((i\.)?swap\)/ covers 3 hit(s), the row allows 2`. The new hit is `Server::unbind` (server.cc:717). The chain's routing job 261214-155936-91e9da runs `async_check.sh --strict` after ctest with `&&`, so it never ran there. Fix: a row for the unbind hit, with its reason: it runs at the stop on the main thread after Stop 3, and request paths take the swap lock by try-lock only. Or take the swap lock once in `stop()`. Test: the check itself. |
+| N16 | yes | defect | **`Server::shards` still answers "no answer" as "no record", and the fan-out drops that index silently.** server.h:165-166 says so: "empty with no record, no answer from the root, or no cluster port". `ShardMap::shards` takes `record()`'s nullopt for unknown as absent (shard_map.cc:630-634). `slots_of` (search.cc:226-251) makes one slot per returned shard, and failures come only from slots. So at a follower whose cache does not hold an index (LRU eviction, or a fresh start; a root lead change clears every cache, shard_map.cc:152-157), a search during a root without a leader answers 200 with none of that index's hits and an empty `_shards.failed`. A3 says "a dropped partial fails it". The journal's sweep and index-delete.md say `shards` "only routes"; the fan-out shows otherwise. Older than this round, but it is the class this round closes. Shown by code, not run. Fix: `shards` answers the read's state (a `RootRead` beside the replicas, or an optional for unknown). The fan-out names an unknown index in `_shards.failed`, or answers 503 when nothing answered, and the resolve does not fall back to local settings on unknown. Test: a `ShardMapView` whose `shards` answers unknown for one of two indexes. The fan-out must name that index as failed. It fails at this head. |
+| N17 | no | gap | **After the quiesce, a search takes the closed cluster of one's path.** `cluster::open` is `port() != 0` (search_host.cc:713-716), and `Server::quiesce` clears `running`, so `port()` answers 0. `fan_out_server` (handler.cc:1683-1690) then searches the request's local endpoints, which `resolve_index_endpoints` built from local settings because `shards` answered empty. Probe `probe_quiesced.py`, 261214-161103-e6afed, open cluster of one: `port` goes from 62826 to 0 after the quiesce. The DELETE, a write to `late` and a create of `fresh` all answer 503 and touch nothing (no `fresh` files, no intent). GET, `:count` and `:search` answer 200 with all 3 documents, served as a closed cluster's. On one node that answer is right. On several nodes it is local-only, or a 404 for shards this node does not hold, where 503 is the answer. Older than this round (eb0db8bbe's `stop()` cleared `running` too), and read-only. Fix with N18: `open` reads the identity's closed state. |
+| R8 | yes | gap | **`cluster_server_departure_voters` failed in round 84's chain and is not root-caused.** In 261214-155936-91e9da (ctest -j2), it passed 2 of 20 rounds. From round 2 on, the leaves answer "the root did not commit it", `add()` fails at test_cluster_node.cc:622, and later rounds refuse "no node 13/14". The root stopped committing for the rest of the process. It passed every earlier run I found (about 34 s each), and here it ended in 13 s. Rerun 6 of 6 passing at the head (261214-175341-54f5d2) and 6 of 6 at eb0db8bbe (261214-175343-b3bc23), so it does not reproduce alone. The diff does not touch the root's leave or commit path, but a root that stops committing for good is not explained by load. Needed: the failing run's node logs (the test keeps none), or a loaded repeat (-j2 beside the routing set) that reproduces it, then a root cause. |
+| N15 | no | gap | **The reorder is safe as far as code shows; there is no test.** `join()` quiesces before Stop 1, calls `unbind` only after Stop 3's `database_pool->join` returns, and skips it when abandoned (`_Exit` follows) (manager.cc:1445-1572). No shard close can wait on a transport being unbound. Between the two halves, peers' calls are refused at once: `forward_write`, `stats` and `search_partial` fail `unavailable` once `set_writes`/`set_searches` are null (node.cc:274-289). A closed root answers placement asks with its fallback (membership_root.cc:1293-1297, `group_` moved out at close). Each half is idempotent: a second `unbind` finds `transport_` reset. Not run: a shard leader's install flight at the stop (the journal's Next 2). |
+| N14 | no | nit | **Closed** (groups.cc:290). |
+| N10 | no | nit | Stands. |
+| N11 | no | gap | Stands. |
+| N12 | no | nit | Stands. |
+
+**Unknown before any side effect, per mutating path (question 2).** Delete: 503 at `run` before any step (N13 above). Leave: 503 before the drop (index_delete.cc:582-584). Write and restore: `pass_gates` answers 503 on unknown before any gate or resolve (search_views.cc:2916-2920). Restore resolves with `creates`, so it passes the same gate. Create: the gate first, then `place_index` answers unknown with no running node (server.cc:599-606). Schema: `record_schema` refuses a writable non-present read (schemas_lru.cc:398-401), and `replace` maps unknown to unavailable. Settings: `.xapiand/indexes` is node-local; on a create, the settings resolve runs before `place_index`, but only after the gate has read the root. Retire: the control socket stops first in `quiesce`; while running, it is the root's own command. Holds: yes for an open cluster. For a closed cluster of one, refusing is wrong: N18.
+
+**Evidence relied on.** Round 84's chain at Xapiand:e8678b0a7 (code equal to the head), all 261214-: build 155936-130928, index_delete_node + restore_stream + mlt 155936-08ccb8, TSan route 155937-e2bb2d, parity 155937-31b59a, crash loop 155937-9374fd, fan-out 155938-7b8474, multishard 155938-8f1108, schema record 155938-8723b9, test_pool 155939-7292cd, root_close_in_flight ×3 155939-ba2cd4, the gates `cluster` 155940-533e5e and `no-walk` 155940-16eb5a: all pass. The routing job 155936-91e9da fails (R8), so `async_check` did not run there. CI 49424858519: ThreadSanitizer, AddressSanitizer and E2E pass. Build + unit fails (N19). Unit tests under TSan fails (N18). Unit tests under ASan fails: the link ran out of disk space (infra, as in round 83).
+
+**Not run.** N16 on several nodes with the root leaderless. N17 on several nodes. A shard install flight at the stop (N15). Linux and the sanitizers are CI's. Probes: `run_r5_head.sh` (`probe_stopped_delete.py`, `probe_quiesced.py`), `run_stopped_delete.sh`, `run_departure_voters.sh` and `run_late_write.sh` under `.scratch/xapiand/review-cluster-correctness/`. Session: a subagent of the lead, not titled `xapiand · reviewer cluster correctness`.
