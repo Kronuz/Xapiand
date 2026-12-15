@@ -270,3 +270,19 @@ list it as JC's retry site, not an item-2 claim), and a crash at each.
 | RN1 | no | note | - | no | This head's round-12 shape has to be removed in round 12, not kept beside the new one: `seal_wait`, `sealing_`, `work::range` passing the front, the old "Item 2's lifecycle" table, and mutants seal-claims and seal-blocks, which need new targets. | group.hh:654, :667, :1001-1007, :2193; mechanisms/parallel-ingest.md:96-125 | Rewrite the table for the off-queue shape. |
 | RN2 | no | note | - | no | Install items queued by the notifier race item 2's push from another thread. Either order is safe only if both are idempotent: item 2 installs the seal's built buffers itself (`install_ready`), and a late install item finds nothing. | index_flush.hh:256-265 | One sentence in the design, and one test with each order. |
 | RN3 | no | note | - | no | After the wait, item 2 also queues behind the chore's queued ranges. That part is unchanged from today, and consensus's in-flight bound limits it. | group.hh:1356 | Waits states it next to D207's executor queueing. |
+
+## Converge ruling third check
+
+Commit: strata:86a2abe8ef91 (branch quest/xapiand/strata-parallel-ingest; the ruling is a plan for round 12, whose code is not written yet).
+Verdict: APPROVE. The re-ruling (state.json converge ruling text) closes RR1, RR2 and RN1-RN3:
+- RR1: the wait loops on the seal's own `build_job` states. Item 1 takes those handles on the chore, and the wait never reads `builds_finished`. The notifier fires from `run_build`'s end, so a seal build that JC ran (any of the four JC claim sites) wakes it. The table adds the state "woken, seal not ended" and the events "a later build ends first" and "a seal build ends on JC".
+- RR2: a cancel detaches only the caller. The serializer stays held until the seal commits, so at most one seal is ever pending. Cancel is in the table with a test.
+- RN1: the earlier round-12 shape is removed, not kept beside the new one. RN2: install items and item 2's push are idempotent in either order, with a test per order. RN3: Waits states that item 2 also queues behind the chore's ranges.
+
+One case the ruling does not name is safe. `drop_builds` fails a queued seal build without running `run_build`, so the notifier never fires for it. It runs only under close's serializer (index_flush.hh:350-368, group.hh:446), after any waiting checkpoint has finished, so no wait can be stranded on it. The round-12 correctness and durability re-checks should confirm this in code.
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Finding | Evidence | Fix |
+|---|---|---|---|---|---|---|---|
+| RT1 | no | note | JC claims worker work (D206) | no | A build that `drop_builds` fails never goes through `run_build`, so no notifier fires for it. Only close reaches it, under the serializer, after the waiting checkpoint is done. | index_flush.hh:357-368; group.hh:446 | One table cell ("dropped at close: unreachable while a wait is pending"), checked in round 12's durability re-check. |
