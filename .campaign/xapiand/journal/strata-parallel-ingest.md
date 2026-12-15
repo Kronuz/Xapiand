@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: round 9 in progress; probe 261214-173003-cd99ea (roll-cut trace, 32 seeds) pending (Next -6)
+State: ready for review (round 9 at strata:0d74c262)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -46,8 +46,20 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      durable only by sync_dir (plain fsync on macOS: nothing), and finish_commit's retain + reclaim
      follow with no point between: the reclaim's point is the only order there. faultfs can express
      it only by the coin (end 2: rename lost, removal kept); `additions` keeps the reverse.
-   Next: read cd99ea; decide; then one call: gate, prospect, targeted (as f893a3), TSan (as 97cf5f),
-   refound halves (=1), roll-cut mutants if kept; push; State "ready for review".
+   - Probe cd99ea result: trace of the rolling retiring commit: `roll manifest-5`, then retain queues
+     manifest-1 and seg-2.sx with head ordered 0, order_reclaim, remove both (mid-cut: an edit, then
+     queue, order, remove). roll-cut 32 serial: passes unmutated (6816 cases); both mutants killed,
+     "missing file: seg-2.sx" / "no manifest log" at two disks, end 2 (both by the coin), seeds 9, 10, 16.
+     Conclusion: neither mutant is equivalent. The ordering is needed after a rollover: the crash state
+     is the new head's rename lost (plain macOS directory fsync orders nothing) with the dropped
+     segment's or old log's removal kept, so the open finds the old log naming a removed segment, or
+     no log. After an edit it is redundant (sync_data is a barrier on plain macOS, durable elsewhere),
+     which is why mid-cut could not kill them. faultfs expresses the state only through the name coin
+     (no pick keeps removals and drops additions; `additions` is the reverse), hence 32 seeds.
+     strata:0d74c262: roll-cut (default 32 seeds) committed, ctest group_refound_roll-cut and
+     group_refound_builds_roll-cut, both mutants' case `roll-cut 32`.
+   - For the lead (outside the file set): docs/mechanisms/group-close.md row 16's test column names
+     `mid-cut`, `release-cut`; the killing case is `roll-cut`. Hunt row text in the final message.
 
 -5. Round 7 result 261214-133507-6304e6 at strata:0301e8a9: 13 of 15 pass (group_footprint too);
    parallel_ingest identity fails (first failure per run is always "a bare commit over a seal",
