@@ -25,6 +25,24 @@
         "text": "Classes per the quest's converge decisions 1-3. The open class is deadline sourcing: every API that waits takes a required cluster::WaitBound naming its time source (deadline_of(request), a fresh request_budget per relayed part, or cluster::unrequested off request paths); no defaulted or self-made bound. Round 93 made DatabaseHandler's bound required (the compiler lists the sites); round 94 closes RESTORE's sites, the relay and the explicit-constructor gap; resolve_index_endpoints' default moves to request-deadline A6 (D204/D205)."
       }
     },
+    "indexing-restructure": {
+      "at": 1797349445.553112,
+      "base": {
+        "correctness": 1,
+        "design": 2
+      },
+      "decisions": [
+        {
+          "at": "2026-12-15T07:44:08",
+          "was": "converge indexing-restructure: 9 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: No open finding. The evidence rounds since the last decision were reruns forced by harness defects (mutant restore keeping the backup's mtime, fixed at Xapiand:6d985c867; missing corpora env; no build in a fresh slot), not code fixes. Remaining: merge main after cluster lands, accept design and correctness with --confirm on the new jobs, land phase 1.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 9,
+      "ruling": {
+        "text": "No open finding. The evidence rounds since the last decision were reruns forced by harness defects (mutant restore keeping the backup's mtime, fixed at Xapiand:6d985c867; missing corpora env; no build in a fresh slot), not code fixes. Remaining: merge main after cluster lands, accept design and correctness with --confirm on the new jobs, land phase 1."
+      }
+    },
     "strata-parallel-ingest": {
       "at": 1797349295.984103,
       "base": {
@@ -29186,7 +29204,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-15T07:21:36",
+      "updated": "2026-12-15T07:44:08",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
