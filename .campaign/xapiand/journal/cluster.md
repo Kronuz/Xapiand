@@ -1087,27 +1087,30 @@ are answered or closed, kept for the record.
 
 ## Evidence
 
-Round 93's chain at Xapiand:36b1b8f69 (code f1e97a1f0), all 261215-, slot xapiand-cluster-r72 after build
-071859-4172fa unless named, pending: `campaign job rerun` of round 92's set (the suite once) plus round 93's case.
-Earlier rounds' evidence is in this table's git history and cluster.history.md.
+Round 94's chain at Xapiand:adcdbd551 (code dff1d7151), all 261215-, slot xapiand-cluster-r72 after build
+081156-ac1c8c unless named, pending: `campaign job rerun` of round 93's set (the suite once) plus round 94's case.
+Round 93's queued set at 36b1b8f69 was replaced by these reruns. Earlier rounds' evidence is in this table's git
+history and cluster.history.md.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build 071859-4172fa; parity 071901-958b3c; gates cluster 071952-46211f, no-walk 071952-dfba3b |
-| A2 | route cases 071859-4dbcfc; round 91's new cases 071859-2da735; round 92's new cases 071900-52d126; round 93's case schema_deadline 071946-95b479; routing + async_check 071900-c0d4b7; reconcile 071900-a21ab3; crash loop 071900-588b94; multishard 071901-e58847; schema record 071901-e98dec; test_pool 071901-8b2abb; fails-without: u1b 071947-91368f (slot -mutant-t4, own build; counts only with its FAIL line), round 92's s1w 062907-5a3b17, u1 062909-5fd22a, s1s 062910-bcc3fb (done, FAIL lines in Doing 93) |
-| A3 | parity 071901-958b3c; fan-out 071902-7996ad; no-walk 071952-dfba3b |
-| A4 | every cluster test 071902-248f5a; cluster gate 071952-46211f |
+| A1 | build 081156-ac1c8c; parity 081158-1206b0; gates cluster 081223-9f36b6, no-walk 081223-ab9673 |
+| A2 | route cases 081156-be34ad; round 91's new cases 081156-dd9323; round 92's 081157-1d3f91; round 93's schema_deadline 081202-5d8df8; round 94's restore_deadline 081211-065fe2; routing + async_check 081158-50083f (RT1); reconcile 081157-e0b592; crash loop, routing x20 081157-4218f0 (RT1); multishard 081158-dbbc3a; schema record 081159-1ed94d; test_pool 081158-28a84b; fails-without: r1 081218-9ddfcc (slot -mutant-t4, own build at Xapiand:4c97479c0; counts only with its FAIL line), round 93's u1b 071947-91368f (pending, at Xapiand:6a6e66092), round 92's s1w 062907-5a3b17, u1 062909-5fd22a, s1s 062910-bcc3fb (done) |
+| A3 | parity 081158-1206b0; fan-out 081200-348f5e; no-walk 081223-ab9673 |
+| A4 | every cluster test 081159-f02751; cluster gate 081223-9f36b6 |
 | A5 | TSan route x3 041454-2f8ca6 (round 91, passed) |
-| A6 | placement set + async_check 071902-65d422 |
-| A7 | every cluster test 071902-248f5a |
-| A8 | every cluster test 071902-248f5a |
-| A9 | every cluster test 071902-248f5a |
-| A10 | root_close_in_flight x3 071902-d48abd |
-| A11 | admission 071903-6e0560 |
-| A12 | S7 set 071903-9f4c37; every cluster test 071902-248f5a |
-| A13 | m9 071903-88add6; every cluster test 071902-248f5a |
-| A14 | every cluster test 071902-248f5a |
-| A15 | N18 x3 071903-d67695; cluster gate 071952-46211f |
+| A6 | placement set + async_check 081159-f7bcdf |
+| A7 | every cluster test 081159-f02751 |
+| A8 | every cluster test 081159-f02751 |
+| A9 | every cluster test 081159-f02751 |
+| A10 | root_close_in_flight x3 081200-c7343a |
+| A11 | admission 081200-5fadfc |
+| A12 | S7 set 081201-06b507; every cluster test 081159-f02751 |
+| A13 | m9 081201-86b2ed; every cluster test 081159-f02751 |
+| A14 | every cluster test 081159-f02751 |
+| A15 | N18 x3 081201-1d5185; cluster gate 081223-9f36b6 |
+
+The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
 CI (round 93): run 49574501837 at Xapiand:f9ddcf8b7 (pushed).
 CI (round 92): run 49563471267 at Xapiand:5c3b86853; round 91's 49537802949 at Xapiand:47bee9210.
