@@ -92,3 +92,42 @@ ordering, refound and roll-cut are the durability lens's and are not covered her
 - The group's park (C1): reviewed by reading only.
 - Crash ordering, refound and roll-cut (the durability lens).
 - Session: launched as a subagent of the lead, not its own titled session.
+
+## Re-check
+
+Commit: strata:3e1fd3c2408f
+Verdict: APPROVE
+Date: 2026-12-15
+
+Subject: round 10, strata:0d74c262..3e1fd3c2 (c44b906b C4, adfec3bd N1, a8256404 prospect build,
+755da92d seeds, e8353cc9 tests and C5, 3e1fd3c2 the state table). Every blocking finding of the
+first review closes, and the C5 fix is right on every path that drops builds. The diff has no new
+defect. One confirming probe is still queued (below). If it fails, that is a blocking finding.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| C1 | closed | gap | **The group's build wait now has a test, two mutants and a TSan run.** `group_build_wait` runs a lone voter whose builds go to one worker thread. The worker's first build blocks in its create, so `rotate()` answers wait and the item parks. Each case checks every write accepted and every key's last write at its version, by value. kick-lost kills after-park (3 of 22 accepted, close hangs) and checkpoint. park-no-reread kills before-park (3 of 22) and leaves after-park passing, so each case reaches its own half of the protocol. The hook does not change production behavior. It is under `#ifdef STRATA_GROUP_TEST_HOOKS`, which only `group_build_wait_test` defines. `strata::group` is an INTERFACE (header-only) library, so no other TU compiles `drain()` with or without it. The builder bumps `finished` before it calls the notifier (index_flush.hh:241-243), which is the order the park's re-read needs. | build_wait_test.cc; group.hh:43-46, :967-974; CMakeLists.txt:244-250; kick-lost 261214-222709-e49e13, park-no-reread 261214-222716-f69aa3 (FAIL lines); TSan 261214-222259-d98388 (all three cases, no report) | - |
+| C2 | closed | gap | **Seals under threads and the inverting build are under TSan.** `threaded_sealed` (kv, 3 pool workers) seals at random entries and completes them 0-5 entries later while workers build. A reader thread reads published views. Each sealed and plain commit holds the serial commit's files. Per seed it reports 13-17 sealed commits and 228-233 of 273-293 worker builds beside an apply, all under TSan with no report. On prospect's inverting layout, `threaded` adds seals and a reader that searches views (no key twice, every value written). It runs plain (039e81) and under TSan (5a9679, 84-89 worker builds, 84-88 beside an apply, no report). | parallel_ingest_test.cc:1028-1144; prospect_parallel_ingest.cc; 261214-222259-d98388, 261214-222306-039e81, 261214-222309-5a9679 | - |
+| C3 | closed | gap | **Rules 6 and 7 are tested by value and killed by mutants.** In `supersede_frozen`, B1 is frozen, the seal is taken, and B2 replaces B1's keys while a worker holds it. The sealed commit's published view holds each key once with B1's value, and after B2's install once with B2's. rule7-live-view (`build_view()` for the cut) fails it with 0 copies of K0-K3. In `merge_between_seal_and_complete`, a merge finishes inside the window. Its output is not live in the window, is live at the seal's finish, and the sealed and next commits equal a twin whose merge finishes after the complete. The window adds new keys only, so the merge's sources survive, and the test checks the output id is live. rule6-gate-off fails it on three checks. | prospect_parallel_ingest.cc:312-363; parallel_ingest_test.cc:888-983; 261214-222312-37745f, 261214-222723-aa3751 (FAIL lines) | - |
+| C4 | closed | defect | **`install_built` is all or nothing.** Every allocation comes first, on locals and reserved capacity: the landings map built aside, the per-segment bits, the seals' taken entries, `since`, the renames, the new `pending_keys`, the ledger's nodes, and `reserve` on `segs_`, `deleted_since_` and each covered seal's `segs`. Every step after it is no-throw: `adopt` splices `std::map` nodes, `sealed_segment` moves are static_assert'ed noexcept, `index_ranges()` and `settle()` are noexcept. `settle_storage()` can still throw, but only after the install is complete, so a retry does not re-install. The apply_atomic durable case "commit over held builds" (with and without a pending seal) is killed by install-unreserved and landings-partial. | index_flush.hh:376-480; index_ledger.hh:24-33; 261214-222437-6ae57a, 261214-222453-8e5f1e; targeted 261214-222256-a9e4c3 | My sweep is rerun at the head in 261215-020558-95b8be (pending). |
+| C5 | closed | defect | **close() over a queued build: right on every path that drops builds.** `drop_builds()` runs from (1) close: end_merges, then end_builds, then clear_buffer, twice; (2) the destructor: end_merges, once; (3) a checkpoint install: `clear_buffer` inside `guarded`, once, with the build group alive. A build it claims now ends `failed` and is notified, so a second drop sees it not running and does not wait. A running build is still awaited, and a built one's files are removed. Posted work that runs later, after a close or a checkpoint install, has its claim refused, still bumps `finished` and notifies, so a parked chore cannot miss it. Nothing reads the dropped job's error: `frozen_` is cleared right after on every path. On the path the lead named: an error close and a close with a pending seal go through the same close() with no branch, and a group checkpoint drains or settles its builds before the index closes. The quest's `close_with_queued_builds` is killed by drop-keeps-claim (hangs, exit 3). The state table's close column holds every state. | index_flush.hh:342-370; index_open.hh:63-66, :86-96; index_buffer.hh:343-353; index_checkpoint.hh:79; 261214-222730-6bf964 | Confirming probe 261215-020558-95b8be (pending): close over a seal with queued builds, close with a failed (ENOSPC) build at the front, the destructor without close, and the posted work run after the close. Each must return within 30 s and reopen to the last commit. |
+| N6 | no | nit | `drop_builds()` sets the error text "a segment build dropped at close" on the checkpoint-install path too, where nothing reads it. | index_flush.hh:354; index_checkpoint.hh:79 | Name it for both callers, or leave it. |
+| N7 | no | gap | The state table names close but not the other two callers of `drop_builds`: the destructor's single drop, and a checkpoint install with the build group alive, whose later posted work is refused, counted and notified. The `built` row's install cell does not say that the install is all or nothing (C4). | docs/mechanisms/parallel-ingest.md:27-32 | One line each. |
+| N8 | no | gap | The kv reader in `threaded_sealed` checks only that each value read was written for its key. It would not catch a key read twice or a value read out of order. prospect's reader checks "no key twice", and supersede_frozen checks exactly one copy, so this only limits what the kv case alone shows. | parallel_ingest_test.cc:1062-1080 | - |
+
+### Evidence
+
+All at strata:3e1fd3c2: gate 261214-222254-58b58d, targeted 261214-222256-a9e4c3, TSan
+261214-222259-d98388, prospect integration 261214-222302-7fe79e, the inverting layout
+261214-222306-039e81 and its TSan run 261214-222309-5a9679, and rule7-live-view
+261214-222312-37745f. All 37 round-10 mutant jobs, plus rule7-live-view, have a `FAIL: mutant`
+line in their logs. The refound half 1-17 (261214-222316-c9bd5c) fails on close-flush-early. That
+is DU6, which belongs to the durability lens and is not counted here.
+
+Probe 261215-020558-95b8be (`run_recheck_probes.sh` under
+`.scratch/xapiand/review-strata-parallel-ingest-correctness/`, slot xapiand-spi-review-correctness)
+is queued behind 26 jobs. It runs `close_paths_probe.cc` (C5's other paths) and reruns
+`install_alloc_probe.cc` (C4's sweep, both passes). The lead reads it before accepting. If it
+fails, it is a blocking finding.
+
+Session: launched as a subagent of the lead, not its own titled session.
