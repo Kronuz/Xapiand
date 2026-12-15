@@ -52,8 +52,23 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   (143431-0700ce) (lead, msg in round). N15 is not claimed as the stall's cause; the x80 probe reruns at this head.
 - N14: groups.cc reader comment fixed.
 - Parity harness diagnostics (Doing 83 Next 3) committed: Xapiand:9e854c3b4.
+- Round 84 chain at Xapiand:e8678b0a7 (`campaign job rerun` of round 83's set, gates last): build 155936-130928,
+  routing + async_check 155936-91e9da, index_delete_node (N13 test) + restore_stream + mlt 155936-08ccb8, TSan route
+  155937-e2bb2d, parity 155937-31b59a, crash loop 155937-9374fd, fan-out 155938-7b8474, multishard 155938-8f1108,
+  schema record 155938-8723b9, test_pool 155939-7292cd, root_close_in_flight x3 155939-ba2cd4; gates cluster
+  155940-533e5e, no-walk 155940-16eb5a. Fails-without (A15, slot mutant): unavailable-as-own 155948-5c6bea, the
+  test at eb0db8bbe 155950-f3ddb6 (after it). Probes (unversioned, worktree): TSan stall x80 155959-d73f24 (rebuilds
+  build-tsan-stall), learner_stop x30 160000-f3615d (after it) (all 261214-). CI: run 49424858519 at
+  Xapiand:e8678b0a7. Pushed (this journal commit is local: a push would cancel that run).
+- CI run 49410674271 (round 83, Xapiand:59437ab3e): ASan row: the runner's disk filled at link (infra, as before).
+  Build + unit + smoke: 219 of 220; `cluster_process_root_close_in_flight` timed out at ctest's 180 s on Linux: three
+  rounds, each waiting its 60 s for "root install under way" that node1 never logged (no node logs printed on a
+  round that starts over). The test is round 83's (A10); locally it held at round 0-1.
 - Next, precisely:
-  1. Read the round 84 chain (below); the two fails-without jobs count only with the new case's FAIL in the log.
+  1. Read the round 84 chain (above); the two fails-without jobs count only with the new case's FAIL in the log.
+     Read CI 49424858519; if root_close_in_flight times out again on Linux, make a round that sees no install print
+     node1's root lines (joined/admitted/install) and wait at most 20 s, with the ctest TIMEOUT at 300 s, then
+     root-cause why Linux installs no checkpoint (the joiners catching up from the log, or the root not growing).
   2. N15's test: a process case like root_close_in_flight for a shard leader (rf 2 index, its learner SIGSTOPped
      mid-install, SIGTERM the leader, it exits within 15 s); needs a shard install log line like the root's.
 
