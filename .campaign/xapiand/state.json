@@ -12425,6 +12425,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1043"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T04:16:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T04:16:16",
+      "by": "campaign",
+      "closed": "journal State: round 11 in progress",
+      "id": "msg-1043",
+      "settles": {
+        "todo": "dc225995"
+      },
+      "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 2 h: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.; to land: criteria without evidence at 3e1fd3c2408f: A3, A5 (A3: 261214-222316-c9bd5c failed (exit 1) at the code of 3e1fd3c2408f: a commit that changes that code clears it, or the lead's `land --waive 261214-222316-c9bd5c --reason R`; A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`"
     }
   ],
   "pins": [
