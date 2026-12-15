@@ -370,7 +370,8 @@ in_chore(DatabasePool& pool, F fn)
 // The delete past its intent: this node's shards, then the record (a node that is its own root: `index.` intents),
 // then the settings documents, then the caches, then the intent. A holder's leave (`leave.`) never touches the record:
 // the root's tombstone holds it. Every step takes "not found" as done, so a start runs it again after a crash
-// anywhere. `cancel` ends only the first drop's wait for its pin, and then the delete leaves nothing behind.
+// anywhere. `cancel` or `bound`'s deadline ends only the first drop's wait for its pin, and then the delete leaves
+// nothing behind.
 task::task<bool>
 finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::cancel_token cancel, cluster::WaitBound bound)
 {
@@ -381,9 +382,14 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 	for (std::size_t k = 0; k < intent.keys.size(); ++k) {
 		const auto& key = intent.keys[k];
 		try {
-			co_await pool.drop_local(Endpoint(key), dropping ? task::cancel_token{} : cancel, k < intent.groups.size() ? intent.groups[k] : 0);
+			co_await pool.drop_local(Endpoint(key), dropping ? cluster::unrequested : bound, dropping ? task::cancel_token{} : cancel,
+				k < intent.groups.size() ? intent.groups[k] : 0);
 			found = true;
 		} catch (const engine::Error& error) {
+			if (!dropping && error.kind == engine::errc::not_available && bound.requested() && std::chrono::steady_clock::now() >= bound.deadline()) {
+				cancelled = std::current_exception();   // the request's deadline passed before any drop: as a cancel
+				break;
+			}
 			if (error.kind != engine::errc::not_found) { throw; }
 		} catch (const task::cancelled&) {
 			if (dropping) { throw; }

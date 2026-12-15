@@ -1005,7 +1005,7 @@ void test_a_keyed_drop_leaves_another_group() {
 		CHECK_NE(group, 0u);
 		const auto other = engine::sync_wait([](DatabasePool& pool, std::string path, std::uint64_t only) -> task::task<engine::errc> {
 			try {
-				co_await pool.drop_local(Endpoint(path), {}, only);
+				co_await pool.drop_local(Endpoint(path), cluster::unrequested, {}, only);
 			} catch (const engine::Error& error) {
 				co_return error.kind;
 			}
@@ -1014,7 +1014,7 @@ void test_a_keyed_drop_leaves_another_group() {
 		CHECK(other == engine::errc::not_found);
 		CHECK_TRUE(node.pool.groups()->holds(group));
 		CHECK_EQ(doc_count(node.pool, path), 5u);
-		engine::sync_wait(node.pool.drop_local(Endpoint(path), {}, group));
+		engine::sync_wait(node.pool.drop_local(Endpoint(path), cluster::unrequested, {}, group));
 		CHECK_FALSE(node.pool.groups()->holds(group));
 		CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
 	}

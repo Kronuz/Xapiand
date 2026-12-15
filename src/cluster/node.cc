@@ -287,7 +287,7 @@ void Node::start() {
 				call->fail(rpc::Status::unavailable, "no searches served yet");
 				return;
 			}
-			task::spawn(task::scheduler_ref::of(groups_.scheduler(0)), parts->serve(method, std::move(call->envelope())),
+			task::spawn(task::scheduler_ref::of(groups_.scheduler(0)), parts->serve(method, std::move(call->envelope()), WaitBound::rpc_entry(*call)),
 				[call](std::exception_ptr error, std::optional<std::string> answer) {
 					call->post([call, error, answer = std::move(answer)]() mutable {
 						if (call->ended()) {

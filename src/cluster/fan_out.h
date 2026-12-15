@@ -29,7 +29,8 @@
 #include <string_view>  // for std::string_view
 #include <vector>       // for std::vector
 
-#include "cluster/search.h"  // for FanoutResult, StatisticsResult
+#include "cluster/deadline.h"  // for WaitBound
+#include "cluster/search.h"    // for FanoutResult, StatisticsResult
 #include "engine/search.h"   // for engine::SearchRequest
 #include "task.hh"           // for task::task
 
@@ -51,13 +52,13 @@ bool open(Server& server) noexcept;
 
 // Searches `indexes` (in the order one node numbers their shards) through the cluster: `request` as a node's own
 // search would run it; each part opens its shards with `flags`, and reads each hit's document with `slots`' values
-// when `slots` is not empty, by the request's `deadline`. Raises what cluster::search raises.
+// when `slots` is not empty, by the request's `bound` (its own parts' pins too). Raises what cluster::search raises.
 task::task<FanoutResult> fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request,
-	int flags, std::vector<engine::valueno> slots, Clock::time_point deadline);
+	int flags, std::vector<engine::valueno> slots, WaitBound bound);
 
 // The statistics `query` weighs over each of `indexes`, summed over every shard through the cluster (the search's first
-// round alone), each part opening its shards with `flags`, by the request's `deadline`.
+// round alone), each part opening its shards with `flags`, by the request's `bound`.
 task::task<StatisticsResult> fan_out_statistics(Server& server, std::vector<std::string> indexes, const engine::PreparedQuery& query, int flags,
-	Clock::time_point deadline);
+	WaitBound bound);
 
 }  // namespace cluster

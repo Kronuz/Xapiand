@@ -1376,7 +1376,7 @@ DatabasePool::leave_replica(std::uint64_t group, std::uint64_t member)
 	// The leave row's ack (strata-leave-rows) joins drop_files' steps once its pin lands.
 	bool installed = true;
 	try {
-		co_await drop_local(Endpoint(listed->path));
+		co_await drop_local(Endpoint(listed->path), cluster::unrequested);   // a group's leave: no request waits on it
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) {
 			throw;
@@ -1739,7 +1739,7 @@ DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::can
 
 	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
 	try {
-		co_await drop_local(endpoint, std::move(cancel));
+		co_await drop_local(endpoint, bound, std::move(cancel));
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) {
 			throw;
@@ -1769,13 +1769,13 @@ DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
 
 
 task::task<void>
-DatabasePool::drop_local(const Endpoint& endpoint, task::cancel_token cancel, std::uint64_t only_group)
+DatabasePool::drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel, std::uint64_t only_group)
 {
 	const std::string key = endpoint.path;
 	if (!groups_ || index_io_) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs the journal and the index's own directory");
 	}
-	auto pinned = co_await pin(endpoint, DB_OPEN, cluster::unrequested, std::move(cancel));   // the delete's token ends it
+	auto pinned = co_await pin(endpoint, DB_OPEN, bound, std::move(cancel));
 	const auto* shard_group = pinned.entry().group();
 	if (shard_group == nullptr) {
 		throw engine::Error(engine::errc::invalid, "Deleting an index needs its group");

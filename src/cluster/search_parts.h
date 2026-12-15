@@ -29,17 +29,19 @@
 #include <stdexcept>  // for std::runtime_error
 #include <string>     // for std::string
 
-#include "cluster/rpc.h"  // for rpc::Method, rpc::Status, rpc::Failure
+#include "cluster/deadline.h"  // for WaitBound
+#include "cluster/rpc.h"       // for rpc::Method, rpc::Status, rpc::Failure
 #include "task.hh"        // for task::task
 
 namespace cluster {
 
 // D10's parts this node serves (stats, search_partial; docs/mechanisms/distributed-search.md): an ask's envelope in,
-// its answer's envelope out. A refusal throws PartRefused; any other failure answers `internal`.
+// its answer's envelope out, its shards' pins ending by `bound` (the ask's rpc_entry). A refusal throws PartRefused;
+// any other failure answers `internal`.
 class SearchParts {
 public:
 	virtual ~SearchParts() = default;
-	virtual task::task<std::string> serve(rpc::Method method, std::string envelope) = 0;
+	virtual task::task<std::string> serve(rpc::Method method, std::string envelope, WaitBound bound) = 0;
 };
 
 struct PartRefused : std::runtime_error {

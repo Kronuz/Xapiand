@@ -1769,7 +1769,7 @@ DatabaseHandler::match(
 			slots = {(co_await get_schema())->get_slot_field(ID_FIELD_NAME).slot, DB_SLOT_VERSION};
 		}
 		try {
-			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots), cluster_deadline());
+			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots), bound_);
 			auto result = std::move(out.result);
 			fanned = std::move(out);
 			co_return result;
@@ -2406,7 +2406,7 @@ DatabaseHandler::get_term_statistics(std::span<const engine::TermName> terms)
 			leaves.push_back(engine::Query::term(std::string(name.field), std::string(name.term)));
 		}
 		const auto query = engine::prepare(leaves.empty() ? engine::Query::match_all() : engine::Query::combine(engine::Op::OR, std::move(leaves)));
-		const auto out = co_await cluster::fan_out_statistics(*server, fanned_indexes(endpoints), *query, flags, cluster_deadline());
+		const auto out = co_await cluster::fan_out_statistics(*server, fanned_indexes(endpoints), *query, flags, bound_);
 		if (!out.failed.empty()) {
 			const auto& first = out.failed.front();
 			throw engine::Error(engine::errc::not_available, strings::format("No replica of {} shard {} answered its term statistics: {}", first.index, first.shard + 1, first.reason));

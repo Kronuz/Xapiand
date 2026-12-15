@@ -751,13 +751,14 @@ public:
 	// Deletes the index at the endpoint's path (DELETE, docs/mechanisms/index-delete.md): once its holders let go it
 	// closes, and its next open, the drop's own, moves its files out of the path, deletes its group from the journal,
 	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
-	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
-	// only the wait for the first pin: once the close begins, the deletion runs to its end. The root's record goes
-	// after the replica (drop_record).
+	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` and
+	// `bound` end only the wait for the first pin: once the close begins, the deletion runs to its end. The root's
+	// record goes after the replica (drop_record).
 	task::task<void> drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {});
 	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
-	// `only_group` keys it: a replica of another group at the key answers not found.
-	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
+	// `only_group` keys it: a replica of another group at the key answers not found. Its pin's wait ends by `bound`
+	// (not_available) or `cancel`.
+	task::task<void> drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
 	// a pool with no records. Raises not_available when the root does not answer by `bound`'s deadline.
 	task::task<void> drop_record(const std::string& index, cluster::WaitBound bound);

@@ -482,10 +482,11 @@ unpacked(std::string_view bytes)
 
 // A part's shards opened from this node's pool by path (`recorded_endpoints`' names), pinned until the part ends. The
 // asker's flags open read-only (a linearizable read stays one), and no replica at the path, or one of another group or
-// incarnation, is not the asked shard: the part answers that this node does not hold it, so the asker moves on.
+// incarnation, is not the asked shard: the part answers that this node does not hold it, so the asker moves on. Each
+// pin's wait ends by the part's `bound` (D208): the coordinator's request bound in process, rpc_entry at a peer.
 class PoolShards final : public LocalShards {
 public:
-	explicit PoolShards(int flags) : flags_(DB_OPEN | (flags & DB_LINEARIZABLE)) { }
+	PoolShards(int flags, WaitBound bound) : flags_(DB_OPEN | (flags & DB_LINEARIZABLE)), bound_(bound) { }
 
 	task::task<engine::Shard*> shard(const PartShard& part, std::string_view index) override {
 		if (const auto found = open_.find(part.position); found != open_.end()) {
@@ -493,7 +494,7 @@ public:
 		}
 		const auto path = part.shards == 1 ? std::string(index) : strings::format("{}/.__{}", index, part.shard + 1);
 		auto& held = open_[part.position];
-		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_, task::cancel_token{}, cluster::unrequested);   // a part's pin: PoolShards has no part bound yet
+		held.lock.emplace(Endpoint(path, ::Node::get_local_node()), flags_, task::cancel_token{}, bound_);
 		const ShardGroup* group = nullptr;
 		try {
 			co_await held.lock->pin();
@@ -518,6 +519,7 @@ private:
 		engine::Shard* engine = nullptr;
 	};
 	int flags_;
+	WaitBound bound_;
 	std::map<std::size_t, Held> open_;  // by position: each lock stays where it was made
 };
 
@@ -574,7 +576,7 @@ slots_to(const std::vector<engine::valueno>& slots)
 
 // Stats envelope: [shards, names, query, flags]; search envelope: [shards, names, request, statistics, flags, slots].
 task::task<std::string>
-serve_part(rpc::Method method, std::string_view envelope)
+serve_part(rpc::Method method, std::string_view envelope, WaitBound bound)
 {
 	const auto in = unpacked(envelope);
 	const auto shards = shards_from(item(in, 0));
@@ -582,7 +584,7 @@ serve_part(rpc::Method method, std::string_view envelope)
 	try {
 		if (method == rpc::Method::stats) {
 			const auto query = engine::prepare(query_from(item(in, 2)));
-			PoolShards local(static_cast<int>(item(in, 3).as_i64()));
+			PoolShards local(static_cast<int>(item(in, 3).as_i64()), bound);
 			const StatsPart part{query.get(), shards, {}, names};
 			co_return statistics_to(co_await serve_stats(local, part)).serialize();
 		}
@@ -590,7 +592,7 @@ serve_part(rpc::Method method, std::string_view envelope)
 		request_from(item(in, 2), owned);
 		owned.statistics = statistics_from(item(in, 3));
 		owned.request.statistics = owned.statistics;
-		PoolShards local(static_cast<int>(item(in, 4).as_i64()));
+		PoolShards local(static_cast<int>(item(in, 4).as_i64()), bound);
 		const SearchPart part{&owned.request, shards, {}, names};
 		co_return answer_to(co_await search_here(local, part, slots_from(item(in, 5)))).serialize();
 	} catch (const engine::Error& error) {
@@ -624,11 +626,12 @@ private:
 // Its own parts in process, the same function a peer runs; the others' over the shard RPC.
 class ServerNodes final : public Nodes {
 public:
-	ServerNodes(Server& server, int flags, std::vector<engine::valueno> slots) : server_(server), flags_(flags), slots_(std::move(slots)) { }
+	ServerNodes(Server& server, int flags, std::vector<engine::valueno> slots, WaitBound bound) :
+		server_(server), flags_(flags), slots_(std::move(slots)), bound_(bound) { }
 
 	task::task<std::vector<engine::IndexStatistics>> stats(NodeId node, const StatsPart& part) override {
 		if (node == server_.node()) {
-			PoolShards local(flags_);
+			PoolShards local(flags_, bound_);
 			co_return co_await serve_stats(local, part);
 		}
 		MsgPack out = MsgPack::ARRAY();
@@ -641,7 +644,7 @@ public:
 
 	task::task<PartAnswer> search(NodeId node, const SearchPart& part) override {
 		if (node == server_.node()) {
-			PoolShards local(flags_);
+			PoolShards local(flags_, bound_);
 			co_return co_await search_here(local, part, slots_);
 		}
 		MsgPack out = MsgPack::ARRAY();
@@ -677,6 +680,7 @@ private:
 	Server& server_;
 	int flags_;
 	std::vector<engine::valueno> slots_;
+	WaitBound bound_;   // the request's: its own parts' pins end by it
 };
 
 }  // namespace
@@ -719,32 +723,32 @@ open(Server& server) noexcept
 
 task::task<FanoutResult>
 fan_out(Server& server, std::vector<std::string> indexes, const engine::SearchRequest& request, int flags, std::vector<engine::valueno> slots,
-	Clock::time_point deadline)
+	WaitBound bound)
 {
 	ServerMap map(server);
-	ServerNodes nodes(server, flags, std::move(slots));
-	co_return co_await search(map, nodes, indexes, request, deadline);
+	ServerNodes nodes(server, flags, std::move(slots), bound);
+	co_return co_await search(map, nodes, indexes, request, bound.deadline());
 }
 
 
 task::task<StatisticsResult>
 fan_out_statistics(Server& server, std::vector<std::string> indexes, const engine::PreparedQuery& query, int flags,
-	Clock::time_point deadline)
+	WaitBound bound)
 {
 	ServerMap map(server);
-	ServerNodes nodes(server, flags, {});
-	co_return co_await statistics(map, nodes, indexes, query, deadline);
+	ServerNodes nodes(server, flags, {}, bound);
+	co_return co_await statistics(map, nodes, indexes, query, bound.deadline());
 }
 
 
 task::task<std::string>
-PoolParts::serve(rpc::Method method, std::string envelope)
+PoolParts::serve(rpc::Method method, std::string envelope, WaitBound bound)
 {
 	if (reactors_.empty()) {
 		throw PartRefused(rpc::Status::unavailable, "no HTTP reactor serves search parts");
 	}
 	co_await task::schedule_on{task::scheduler_ref::of(*reactors_[next_.fetch_add(1, std::memory_order_relaxed) % reactors_.size()])};
-	co_return co_await serve_part(method, envelope);
+	co_return co_await serve_part(method, envelope, bound);
 }
 
 }  // namespace cluster

@@ -249,7 +249,11 @@ makers, so the compiler, not a grep, rejects a bound a site makes itself:
 | the closed node's schema move (`move_schemas`), the command line, index_resolver_lru.cc's node-local handlers | `cluster::unrequested` |
 | create-open of a missing directory (pool `found` from the catalog's resolve, shard.cc): shared work, one open serves every pin waiting on its key (D208) | `cluster::unrequested` |
 | each pin's wait on that open (`DatabasePool::pin`, from `lock_shard` and `Shard::ready`): a `task::deadline` token on the catalog pin, the open going on for the others | the pinning handler's bound; none for `unrequested`, whose open is bounded by its own waits |
-| a delete's pin (`drop_local`) | `cluster::unrequested`, ended by the delete's own token |
+| a search or stats part's shard pins (`PoolShards`): in process from `fan_out`, at a peer from the ask | the coordinator handler's bound / `rpc_entry(call)` |
+| a delete's first pin (`drop_local`): past its deadline, as a cancel, the delete leaves nothing | the DELETE's bound (`bound_of(request)`, `rpc_entry(call)` for a replica's); its later pins `cluster::unrequested`: once a drop began, the delete runs to its end |
+| a group's leave (`leave_replica`'s `drop_local`) | `cluster::unrequested` |
+| the pins of node-local indexes' handlers (`.xapiand/indexes` at a DELETE, index_resolver_lru.cc): their open never waits on the cluster | `cluster::unrequested` |
+| `Shard(IndexPin, ...)`'s default bound: only tests make a Shard outside `lock_shard` | `cluster::unrequested` |
 | `resolve_index_endpoints` with no bound given | `cluster::unrequested` (request-deadline A6 makes it required) |
 
 

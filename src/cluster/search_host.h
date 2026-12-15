@@ -43,7 +43,7 @@ namespace cluster {
 class PoolParts final : public SearchParts {
 public:
 	explicit PoolParts(std::vector<task::asio_scheduler*> reactors) : reactors_(std::move(reactors)) { }
-	task::task<std::string> serve(rpc::Method method, std::string envelope) override;
+	task::task<std::string> serve(rpc::Method method, std::string envelope, WaitBound bound) override;
 
 private:
 	std::vector<task::asio_scheduler*> reactors_;
