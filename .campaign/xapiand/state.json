@@ -12836,6 +12836,21 @@
       "id": "msg-1066",
       "origin": "campaign-v3",
       "text": "campaign skill installed at agent-campaign:2f7e8b0. 1) verdict-word: a review's 'Verdict: APPROVE. text' reads as APPROVE; 'APPROVE WITH CONDITIONS' still does not. 2) agent-economy: status and brief print at most 60 lines, the to-do list always whole at the end (--full shows all); wait on jobs with a background 'campaign wait' rather than polling; the economy rules are in the skill. 3) CI: a branch's push run and its PR run now share one concurrency group, so only the newest runs; a cancelled twin is not a red. Lead: restart your worker? not needed, it was restarted here."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T14:05:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T14:05:47",
+      "by": "campaign",
+      "closed": "read: round 13 gate/verify fail (group_voters, group_refound, group_repair install paths); round 14 contributor root-causing",
+      "id": "msg-1067",
+      "settles": {
+        "todo": "6361086e"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261215-115824-de5bb8, 261215-115829-7f5892, 261215-115722-8e68d5, 261215-115716-026069, 261215-115715-dfc02c, 261215-115716-395792, 261215-115717-32bbf9, 261215-115915-213209 and 261215-115932-269f70, which ended (done, failed) 2 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
     }
   ],
   "pins": [
