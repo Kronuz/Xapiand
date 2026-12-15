@@ -41986,6 +41986,52 @@
       "title": "Move search into prospect repository",
       "updated": "2026-11-08T15:39:18"
     },
+    "request-deadline": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        },
+        {
+          "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+          "level": "light",
+          "minutes": 90,
+          "name": "cluster"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/**",
+        "tests/cluster/**",
+        "src/server/search_views.cc",
+        "src/database/wide_search.*",
+        "src/lua/processor.*",
+        "src/manager.*",
+        "src/database/schemas_lru.*",
+        "src/engine/search.*",
+        "docs/mechanisms/shard-rpc.md",
+        "docs/mechanisms/distributed-search.md",
+        "docs/mechanisms/request-deadline.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "cluster"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
+      "updated": "2026-12-15T04:27:08"
+    },
     "require-once": {
       "accepted": {},
       "after": [],
