@@ -129,9 +129,9 @@ class Server {
 	void start();
 	void stop();  // quiesce(), then unbind(); idempotent
 	// The process stop's halves (docs/mechanisms/shard-groups.md, "The process stop"): quiesce() stops membership and
-	// closes the root, after which no node runs (an open cluster's root reads answer unknown); the transport still carries the shard
-	// groups the pool hosts, so their closes end, until unbind() drains and unbinds it (quiescing first when no quiesce
-	// ran). Each idempotent. A closed cluster of one stays its own root after its stop: closed() is its identity.
+	// closes an open node's root (its root reads answer unknown after); the transport still carries the shard groups
+	// the pool hosts, so their closes end, until unbind() closes a closed node's own root (open for the drain until
+	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent.
 	void quiesce();
 	void unbind();
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
@@ -139,8 +139,8 @@ class Server {
 
 	std::uint64_t node() const noexcept;
 	std::array<char, 16> cluster() const noexcept;  // the cluster's id, as its markers name it
-	// The root's index records, from any thread that is no loop: unanswered (false, nullopt) before
-	// start() and after stop().
+	// The root's index records, from any thread that is no loop: unanswered (false, nullopt) while the root cannot
+	// be read (before start(), after an open node's quiesce(), after a closed node's unbind()).
 	IndexRecords& records() noexcept;
 	// D5's calls to this node's replicas (found, replica_join, leave) go to `calls` from now on; null refuses them.
 	void set_replicas(ReplicaCalls* calls) noexcept;
@@ -164,8 +164,8 @@ class Server {
 	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
 	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body);
 	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
-	// present, absent, unknown (the root did not answer, or no open node runs: starting, being replaced, stopped), or
-	// closed (closed() below: no read is made).
+	// present, absent, unknown (the root did not answer, or none can be read: starting, being replaced, an open node
+	// quiesced, a closed node unbound), or closed (this node's own root, readable until unbind: no read is made).
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); closed: a cluster of one
 	// resolves its indexes from its own metadata.
 	task::task<IndexShards> shards(std::string index);
@@ -184,7 +184,8 @@ class Server {
 	// nullopt when the root did not answer or no node runs.
 	task::task<std::optional<std::vector<std::string>>> tombstones();
 	// This node is its own root, a cluster of one with its port closed (node 1 with no `open` marker): the server's
-	// identity, the same before, during and after its stop; false from its first token on.
+	// identity, the same before, during and after its stop; false from its first token on. Whether that root can be
+	// read is the reads' answer (closed or unknown), never this.
 	bool closed() const noexcept;
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed, and while no node runs
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'

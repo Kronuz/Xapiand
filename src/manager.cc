@@ -1438,9 +1438,10 @@ XapiandManager::join()
 	const auto deadline = (asked != 0 ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(asked)) : std::chrono::steady_clock::now()) +
 		shutdown_write_bound;
 
-	// The cluster side quiesces first: no keepalive or announcement goes out while the HTTP side drains, and a
-	// drain's create or delete reads the root as unknown (503), never as its own. Its transport carries the shard
-	// groups until they close (Stop 3): a leader's install flight gets its answer.
+	// The cluster side quiesces first: no keepalive or announcement goes out while the HTTP side drains. An open
+	// node's root closes here, so a drain's create or delete reads it as unknown (503); a closed cluster of one
+	// keeps its own root open until unbind (below), so a drain's write, create or delete completes there. The
+	// transport carries the shard groups until they close (Stop 3): a leader's install flight gets its answer.
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
@@ -1567,7 +1568,8 @@ XapiandManager::join()
 		}
 	}
 
-	// The shard groups closed: the cluster's transport drains and unbinds.
+	// The requests drained and the shard groups closed: a closed node's own root closes, then the cluster's
+	// transport drains and unbinds.
 	if (cluster_server && !abandoned_) {
 		cluster_server->unbind();
 	}

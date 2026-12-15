@@ -121,10 +121,14 @@ struct Server::Impl {
 	// token, then replaced by an open one under `swap`'s exclusive hold.
 	std::unique_ptr<Node> cluster;
 	std::shared_mutex swap;
-	std::atomic<Node*> running{nullptr};  // the open node, once it serves its cluster port
+	std::atomic<Node*> running{nullptr};  // the open node, once it serves its cluster port: a liveness only
 	// The identity, not a liveness: node 1 with no `open` marker is its own root, a closed cluster of one, before,
 	// during and after its stop; false from its first token's marker on.
 	std::atomic<bool> closed{false};
+	// Whether `cluster`'s root can be read, for root() alone: set once the node started; cleared under the swap's
+	// exclusive hold by quiesce (an open node, whose root closes there) or unbind (the closed node, before its own
+	// root closes), and by open_port before the closed node stops.
+	std::atomic<bool> readable{false};
 	// M7: the boot's admission outcome, set on the home loop and awaited by start().
 	std::mutex admission_mutex;
 	std::condition_variable admission_changed;
@@ -282,6 +286,7 @@ struct Server::Impl {
 	void start_node() {
 		log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " admitting at the root leader");
 		cluster->start();
+		readable = true;
 		admitted();
 		if (cluster->closed()) {
 			log(ServerOptions::Level::notice, "cluster: node " + std::to_string(identity.node) + " holds the root records, its cluster port closed");
@@ -569,6 +574,7 @@ struct Server::Impl {
 		replace_marker();
 		std::unique_lock hold(swap);
 		closed = false;   // under the hold: a reader that saw the closed node answered as it, as before the token
+		readable = false;
 		if (cluster) {
 			cluster->stop();
 			cluster.reset();
@@ -577,13 +583,50 @@ struct Server::Impl {
 		start_node();
 	}
 
-	// The root's index records, through whichever node runs (closed or open).
+	// Whether the root can be read here, decided in this one place under one hold of the swap: through the open
+	// node, at this node's own root (the closed node, until unbind closes it), or unknown (no node: starting, being
+	// replaced, stopped). Without `keep`, for a request's path (maybe a loop), a try-lock that never waits: a node
+	// being replaced answers unknown. With `keep`, a chore waits for the hold and keeps it for its call.
+	struct Root {
+		enum class State { unknown, open, own };
+		State state = State::unknown;
+		Node* node = nullptr;
+	};
+	Root root(std::shared_lock<std::shared_mutex>* keep = nullptr) {
+		std::shared_lock<std::shared_mutex> hold(swap, std::defer_lock);
+		if (keep != nullptr) {
+			hold.lock();
+		} else if (!hold.try_lock()) {
+			return {};
+		}
+		if (!cluster || !readable.load()) {
+			return {};
+		}
+		const Root out{closed.load() ? Root::State::own : Root::State::open, cluster.get()};
+		if (keep != nullptr) {
+			*keep = std::move(hold);
+		}
+		return out;
+	}
+
+	// The root is read here no more (`own` too: unbind, before the closed node's root closes): under the swap's
+	// exclusive hold, so a chore reading it through root() ends first.
+	void unreadable(bool own) {
+		std::unique_lock hold(swap);
+		if (own || !closed.load()) {
+			readable = false;
+		}
+		running = nullptr;
+	}
+
+	// The root's index records, through root(): the open node's shard map or the closed node's own.
 	struct Records final : IndexRecords {
 		Impl& i;
 		explicit Records(Impl& impl) : i(impl) { }
 		template <class T, class F> T at_node(T fallback, F f) {
-			std::shared_lock hold(i.swap);
-			return i.cluster && i.cluster->running() ? f(i.cluster->shard_map()) : fallback;
+			std::shared_lock<std::shared_mutex> hold;
+			const auto root = i.root(&hold);
+			return root.state != Root::State::unknown ? f(root.node->shard_map()) : fallback;
 		}
 		std::optional<std::vector<Founding>> record_index(const std::string& index) override {
 			auto out = at_node(std::optional<std::vector<Founding>>{}, [&](ShardMap& m) { return m.record_index(index); });
@@ -605,16 +648,13 @@ struct Server::Impl {
 			return at_node(false, [&](ShardMap& m) { return m.drop_index(index); });
 		}
 		void place_index(std::string index, std::size_t shards, std::uint32_t rf, std::function<void(Placement)> done) override {
-			// Called on a request's path, maybe a loop: a node being replaced answers unknown (503) at once.
-			std::shared_lock hold(i.swap, std::try_to_lock);
-			Node* node = hold.owns_lock() && i.cluster && i.cluster->running() ? i.cluster.get() : nullptr;
-			if (node == nullptr) {
-				if (hold.owns_lock()) {
-					hold.unlock();
-				}
-				done({Placement::Outcome::unknown, "the cluster's node is starting or being replaced"});
+			// Called on a request's path, maybe a loop: a node being replaced or stopped answers unknown (503) at once.
+			const auto root = i.root();
+			if (root.state == Root::State::unknown) {
+				done({Placement::Outcome::unknown, i.stopped.requested() ? "the cluster's node is stopping" : "the cluster's node is starting or being replaced"});
 				return;
 			}
+			Node* node = root.node;
 			// The directory is the home loop's; a node counts itself before its first directory applies.
 			asio::post(node->groups()->io(0), [node, local = i.replicas.load(), index = std::move(index), shards, rf, done = std::move(done)]() mutable {
 				const auto nodes = std::max<std::size_t>(node->membership().directory().size(), 1);
@@ -633,16 +673,11 @@ struct Server::Impl {
 	std::atomic<SchemaMoves*> schema_moves{nullptr};
 	std::vector<std::function<void(const std::string&)>> growing;  // the socket's thread: the token creates a move answers
 
-	// The open node for a request's path, maybe a loop: a try-lock that never waits, so a node being replaced (a
-	// cluster of one's first token) answers null. Null for a closed cluster of one (`closed`: it serves the request
-	// here, as its own root) and while no open node runs (starting, being replaced, stopped: a root read answers
-	// unknown).
+	// The open node for a request's path (root(), without waiting), or null: a closed cluster of one serves the
+	// request here, as its own root; no node runs (starting, being replaced, stopped).
 	Node* serving() {
-		if (closed.load()) {
-			return nullptr;
-		}
-		std::shared_lock hold(swap, std::try_to_lock);
-		return hold.owns_lock() && cluster && cluster->running() && !cluster->closed() ? cluster.get() : nullptr;
+		const auto r = root();
+		return r.state == Root::State::open ? r.node : nullptr;
 	}
 
 	void replace_marker() {
@@ -710,16 +745,16 @@ void Server::quiesce() {
 	auto& i = *impl_;
 	i.stopped.request(task::cancel_reason::shutdown);
 	if (i.control)
-		i.control->stop();  // no route runs after: the socket's thread is joined
-	std::unique_lock hold(i.swap);
+		i.control->stop();  // no route runs after: the socket's thread is joined, so no token create replaces `cluster`
+	i.unreadable(false);  // an open node's root reads answer unknown from here; the closed node's own root stays
 	if (i.cluster)
 		i.cluster->quiesce();
-	i.running = nullptr;
 }
 
 void Server::unbind() {
-	quiesce();   // the swap's hold is quiesce()'s: after it no token create runs, so `cluster` stays as it is
+	quiesce();
 	auto& i = *impl_;
+	i.unreadable(true);  // the closed node's drain ended: its own root closes in Node::unbind, read no more
 	if (i.cluster)
 		i.cluster->unbind();
 }
@@ -753,13 +788,13 @@ bool Server::up(NodeId node) noexcept {
 void Server::set_schema_moves(SchemaMoves* moves) noexcept { impl_->schema_moves.store(moves); }
 
 task::task<IndexShards> Server::shards(std::string index) {
-	if (impl_->closed.load())
+	const auto root = impl_->root();
+	if (root.state == Impl::Root::State::own)
 		co_return IndexShards{IndexShards::Outcome::closed};
-	Node* node = impl_->serving();
-	if (node == nullptr)
+	if (root.state == Impl::Root::State::unknown)
 		co_return IndexShards{};
 	impl_->shard_reads.fetch_add(1, std::memory_order_relaxed);
-	co_return co_await node->shards(std::move(index));
+	co_return co_await root.node->shards(std::move(index));
 }
 
 std::uint64_t Server::shard_reads() const noexcept { return impl_->shard_reads.load(std::memory_order_relaxed); }
@@ -779,12 +814,12 @@ task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc:
 }
 
 task::task<membership::RootRead> Server::record(std::string index) {
-	if (impl_->closed.load())
+	const auto root = impl_->root();
+	if (root.state == Impl::Root::State::own)
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
-	Node* node = impl_->serving();
-	if (node == nullptr)
+	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
-	co_return co_await node->shard_map().stamped(std::move(index));
+	co_return co_await root.node->shard_map().stamped(std::move(index));
 }
 
 task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,
@@ -796,21 +831,22 @@ task::task<membership::AttributesAnswer> Server::replace_attributes(std::string 
 }
 
 task::task<membership::RootRead> Server::read(std::string index) {
-	if (impl_->closed.load())
+	const auto root = impl_->root();
+	if (root.state == Impl::Root::State::own)
 		co_return membership::RootRead{membership::RootRead::Outcome::closed};
-	Node* node = impl_->serving();
-	if (node == nullptr)
+	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
-	co_return co_await node->shard_map().read(std::move(index));
+	co_return co_await root.node->shard_map().read(std::move(index));
 }
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones() {
-	if (impl_->closed.load())
+	const auto root = impl_->root();
+	if (root.state == Impl::Root::State::own)
 		co_return std::optional<std::vector<std::string>>(std::in_place);
-	Node* node = impl_->serving();
-	if (node == nullptr)
+	if (root.state == Impl::Root::State::unknown)
 		co_return std::nullopt;
-	co_return co_await node->shard_map().tombstones(node->shard_map().self());
+	auto& map = root.node->shard_map();
+	co_return co_await map.tombstones(map.self());
 }
 
 std::uint64_t Server::root_asks() const noexcept {

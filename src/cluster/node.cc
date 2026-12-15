@@ -479,8 +479,8 @@ void Node::quiesce() {
 			throw std::runtime_error("cluster node: multicast seeds did not drain");
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
-	if (root_)
-		root_->close();  // on the loops, which still run
+	if (root_ && !options_.closed)
+		root_->close();  // on the loops, which still run; the closed node's own root serves its drain until unbind()
 	running_ = false;
 	quiesced_ = true;
 }
@@ -495,6 +495,8 @@ void Node::unbind() {
 		return;
 	}
 	quiesced_ = false;
+	if (root_ && options_.closed)
+		root_->close();  // the closed node's own root, after the drain it served; the loops still run
 	transport_->stop();
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
 		for (int i = 0; ![&] {

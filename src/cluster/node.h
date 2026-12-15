@@ -130,9 +130,11 @@ class Node {
 	// From a thread that is none of its loops: quiesce(), then unbind(). Idempotent.
 	void stop();
 	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
-	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). Idempotent.
+	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
+	// root, its own with no transport, stays open for the drain until unbind(). Idempotent.
 	void quiesce();
-	// The transport drains and unbinds from the groups, which run on, and the node's parts go. Idempotent.
+	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
+	// node's parts go. Idempotent.
 	void unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
@@ -149,7 +151,6 @@ class Node {
 
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }
-	bool running() const noexcept { return running_; }
 	bool closed() const noexcept { return options_.closed; }
 
 	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.

@@ -30,6 +30,8 @@
 // - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
 // - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
 // - A DELETE after the cluster server's stop answers 503 and touches nothing (N13); a read answers 503 (N17).
+// - A closed cluster of one's drain, after its quiesce, reads its own root: a write, a create and a DELETE complete
+//   there, whole after a restart (N20).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -48,6 +50,7 @@
 
 #include <netinet/in.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -468,21 +471,30 @@ void test_a_cluster_of_one_has_no_leaves() {
 }
 
 // The cluster server's stop ends the leaves' retries at once: a node's stop never waits 30 s on a root that is gone.
+// Closed is the server's identity throughout; its own root reads as closed through the quiesce (N18: the drain's
+// schema reads) and as unknown once unbind closed it (N20: root() is the one answer).
 void test_the_leaves_end_at_the_server_stop() {
 	auto& server = *XapiandManager::manager()->cluster_server;
-	server.stop();
-	const auto seconds = reconcile_seconds();
-	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
-	CHECK(seconds < 3.0);
-	// N18: closed is the server's identity: a closed cluster of one stays its own root after its stop.
 	using Outcome = cluster::membership::RootRead::Outcome;
+	server.quiesce();
 	CHECK(server.closed());
 	CHECK(!cluster::open(server));
 	CHECK(engine::sync_wait(server.record("x")).outcome == Outcome::closed);
 	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::closed);
 	CHECK(engine::sync_wait(server.shards("x")).outcome == cluster::IndexShards::Outcome::closed);
-	const auto tombstones = engine::sync_wait(server.tombstones());
-	CHECK(tombstones.has_value() && tombstones->empty());
+	const auto quiesced = engine::sync_wait(server.tombstones());
+	CHECK(quiesced.has_value() && quiesced->empty());
+	CHECK(server.records().index_paths("", 0).has_value());
+	server.unbind();
+	CHECK(server.closed());
+	CHECK(engine::sync_wait(server.record("x")).outcome == Outcome::unknown);
+	CHECK(engine::sync_wait(server.read("x")).outcome == Outcome::unknown);
+	CHECK(engine::sync_wait(server.shards("x")).outcome == cluster::IndexShards::Outcome::unknown);
+	CHECK(!engine::sync_wait(server.tombstones()).has_value());
+	CHECK(!server.records().index_paths("", 0).has_value());
+	const auto seconds = reconcile_seconds();
+	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
+	CHECK(seconds < 3.0);
 }
 
 // ---- R6 ----
@@ -661,6 +673,12 @@ void test_a_delete_after_the_cluster_stop_touches_nothing() {
 		auto& server = *XapiandManager::manager()->cluster_server;
 		CHECK(!server.closed());
 		CHECK(cluster::open(server));
+		// N21: a create's placement after the stop names the stop, not a start or a swap.
+		cluster::Placement placed;
+		server.records().place_index("fresh", 1, 1, [&](cluster::Placement p) { placed = std::move(p); });
+		std::fprintf(stderr, "  a placement after the stop: %s\n", placed.reason.c_str());
+		CHECK(placed.outcome == cluster::Placement::Outcome::unknown);
+		CHECK_EQ(placed.reason, std::string("the cluster's node is stopping"));
 		for (const auto& [method, path] : {std::pair{"GET", "/late/1"}, std::pair{"GET", "/late/:count"}, std::pair{"GET", "/late/:search"}}) {
 			const auto read = call(method, path);
 			std::fprintf(stderr, "  %s %s after the stop: %d %s\n", method, path, read.status, read.body.substr(0, 200).c_str());
@@ -686,6 +704,87 @@ void test_a_delete_after_the_cluster_stop_touches_nothing() {
 		CHECK_EQ(count.status, 200);
 		CHECK(count.body.find("\"total\":3") != std::string::npos || count.body.find("\"total\": 3") != std::string::npos);
 		CHECK_EQ(intents_left(), 0);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);
+	});
+	if (second != 0) {
+		std::fprintf(stderr, "  the restart's child ended with %d\n", second);
+	}
+	CHECK_EQ(second, 0);
+	std::filesystem::remove_all(dir);
+}
+
+// A closed cluster of one's drain after its quiesce (join() quiesces before the HTTP drain): the node is its own root
+// until unbind, so every request reads it so, the reads, a pattern, a write, a create and the DELETE alike. Each
+// mutation completes, or answers non-2xx touching nothing; after a restart the files, the record and the intents
+// agree with the answer. A record drop that reads the root as gone after the delete dropped the files answers 503
+// with the files gone and an intent left, and the index is gone at the next start.
+void test_a_closed_cluster_drain_completes_at_its_own_root() {
+	const char* dir = "index_delete_closed_quiesced_data";
+	struct Outcomes {
+		bool put = false, fresh = false, deleted = false;
+	};
+	auto* outcomes = static_cast<Outcomes*>(::mmap(nullptr, sizeof(Outcomes), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0));
+	CHECK(outcomes != MAP_FAILED);
+	*outcomes = {};
+	const int first = run_child([&] {
+		RunningNode node(dir, false, 1, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		auto& server = *XapiandManager::manager()->cluster_server;
+		CHECK(server.closed());
+		write_old("late");
+		write_old("keep");
+		server.quiesce();
+		for (const auto& [method, path] : {std::pair{"GET", "/late/1"}, std::pair{"GET", "/late/:count"}, std::pair{"GET", "/late/:search?q=user:old"}, std::pair{"GET", "/k*/:count"}}) {
+			const auto read = call(method, path);
+			std::fprintf(stderr, "  %s %s after the quiesce: %d %s\n", method, path, read.status, read.body.substr(0, 200).c_str());
+			CHECK_EQ(read.status, 200);
+		}
+		const auto put = call("PUT", "/keep/9?commit", R"({"user": "new"})");
+		std::fprintf(stderr, "  PUT /keep/9 after the quiesce: %d %s\n", put.status, put.body.substr(0, 200).c_str());
+		outcomes->put = ok(put);
+		const auto fresh = call("PUT", "/fresh/1?commit", R"({"user": "new"})");
+		std::fprintf(stderr, "  PUT /fresh/1 after the quiesce: %d %s\n", fresh.status, fresh.body.substr(0, 200).c_str());
+		outcomes->fresh = ok(fresh);
+		CHECK_EQ(has_files("fresh"), ok(fresh));
+		const auto deleted = call("DELETE", "/late/");
+		std::fprintf(stderr, "  DELETE /late/ after the quiesce: %d %s\n", deleted.status, deleted.body.substr(0, 200).c_str());
+		outcomes->deleted = ok(deleted);
+		CHECK_EQ(has_files("late"), !ok(deleted));   // deleted whole, or touched nothing
+		CHECK_EQ(intents_left(), 0);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);   // no teardown: the data stays as the requests left it
+	});
+	if (first != 0) {
+		std::fprintf(stderr, "  the first child ended with %d\n", first);
+	}
+	CHECK_EQ(first, 0);
+	const Outcomes seen = *outcomes;
+	::munmap(outcomes, sizeof(Outcomes));
+	std::fprintf(stderr, "  after the quiesce: write %s, create %s, delete %s\n", seen.put ? "done" : "refused", seen.fresh ? "done" : "refused", seen.deleted ? "done" : "refused");
+	CHECK(seen.put && seen.fresh && seen.deleted);   // the closed node's own root stays open until unbind
+	const int second = run_child([&] {
+		RunningNode node(dir, true, 1, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		CHECK_EQ(intents_left(), 0);
+		using Read = cluster::RecordRead::Outcome;
+		const auto record = XapiandManager::manager()->cluster_server->records().read_index("late");
+		CHECK(record.outcome == (seen.deleted ? Read::absent : Read::present));
+		Response doc;
+		CHECK(eventually([&] { doc = call("GET", "/late/1"); return doc.status == (seen.deleted ? 404 : 200); }, 20s));
+		show("the deleted index's document after the restart", doc);
+		const auto count = call("GET", "/late/:count");
+		std::fprintf(stderr, "  GET /late/:count after the restart: %d %s\n", count.status, count.body.substr(0, 200).c_str());
+		if (!seen.deleted) {
+			CHECK(count.body.find("\"total\":3") != std::string::npos || count.body.find("\"total\": 3") != std::string::npos);
+		}
+		CHECK_EQ(call("GET", "/keep/9").status, seen.put ? 200 : 404);
+		CHECK_EQ(call("GET", "/keep/1").status, 200);
+		CHECK_EQ(call("GET", "/fresh/1").status, seen.fresh ? 200 : 404);
 		std::fflush(nullptr);
 		std::_Exit(testh::failures == 0 ? 0 : 1);
 	});
@@ -747,6 +846,7 @@ int main(int argc, char** argv) {
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},
+		{"test_a_closed_cluster_drain_completes_at_its_own_root", test_a_closed_cluster_drain_completes_at_its_own_root},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 	};
 	for (const auto& c : cases) {
