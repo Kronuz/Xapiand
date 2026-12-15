@@ -12495,6 +12495,18 @@
         "todo": "896d4f3c"
       },
       "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261215-061717-8ee912, 261215-061719-651953, 261215-061721-d58573, 261215-061723-127ff6, 261215-061814-ed540d, 261215-061737-a29093, 261215-061739-e0cbd2 and 261215-061741-231475, which ended (failed, skipped) 0 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T06:42:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T06:42:34",
+      "by": "lead",
+      "closed": "recorded in one-zstd's Decisions: its compressors pin must be >= 4de3c20, and its packaging check confirms no zstd files in the install",
+      "id": "msg-1049",
+      "text": "compressors:4de3c20 landed on compressors main (library fix): the fetched pinned zstd and lz4 install nothing into a consumer's prefix (EXCLUDE_FROM_ALL on their directories; test compressors_pinned_install). Before it, COMPRESSORS_ZSTD_PINNED=ON put libzstd.a, zstd.h, zstd_errors.h, zdict.h, lib/cmake/zstd and libzstd.pc into the consumer's install. Detent keeps its pin for now (http pins compressors at 54dd2f0b)."
     }
   ],
   "pins": [
