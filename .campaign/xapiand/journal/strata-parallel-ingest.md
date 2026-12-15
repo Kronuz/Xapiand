@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: round 11 in progress (lead, 2026-12-15): correctness and durability re-checks APPROVE at strata:3e1fd3c2 (accepted); strata CI 49478745457 fails 17 tests on the owner_break assertion (Release jobs compile it out); round 11 fixes it, renames close-flush-early's case to checkpoint-cut 16 for A3, adds open-scan-off. A5 after.
+State: ready for review (contributor, 2026-12-15): round 11 at strata:1f727499 fixes CI 49478745457's owner_break aborts (seals dropped off the lease; build records owned by their build), freeze all or nothing, A3 close-flush-early on checkpoint-cut 16, open-scan-off added. Batch: see Next -9.
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +21,52 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-9. Round 11 (2026-12-15, new contributor), strata:1f727499. CI 49478745457 at strata:3e1fd3c2 failed
+   every row (assert-on builds; the campaign's Release jobs compile owner.hh's assert out).
+   - Cause 1 (16 of 17 tests, all owner_break): reproduced in an assert-on build (build-assert,
+     Debug -O1) under lldb: group_lone_voter_test aborts in ~basic_index -> member destruction of
+     `seals_` -> sealed_segment -> deleted_bits::drop on a shared word -> owner_only(), on the main
+     thread after the destructor body's lease_scope ended (index_open.hh:63-80). seals_ is the
+     branch's; its sealed segments hold shares of the live bits, which are owner-only. Not a worker:
+     the work moves under the lease. Fix: close() and ~basic_index clear seals_ under the lease,
+     before segs_ (index_open.hh). Mutant seals-off-lease (assert-on build only).
+   - Cause 2 (apply_atomic, `reserved_ == 0 && frozen_reserved_ == 0` in flush): instrumented
+     (not committed): freeze() threw at `frozen_.push_back` after moving the reservation into the
+     job; the retry froze the same buffer with a zero reservation and the lost one stayed in
+     frozen_reserved_. Fix: freeze() all or nothing (job, frozen_ capacity, newest, ids/identities
+     capacity, drain first; freeze number, ids, bytes and reservation after); apply_pending reserves
+     deleted_since_ and pushes after the bit is set. Test: apply_atomic's retry checks no
+     reservation is held (fails in Release too). Mutant freeze-unreserved.
+   - Sweep, every owner_only() site (owner.hh owner_only/owner_break callers: deleted_bits::share,
+     deleted_bits::drop when shared, ~open_segment) reached from a worker on the branch's paths:
+     1. run_build's catch `j.out.clear()` on a worker, and unwinding in streamed_segment (`seg`)
+        and `j.out.push_back` (a throw after the record is made) -> ~open_segment -> owner_only:
+        reachable on a worker on an allocation or read failure, counted in Release too (the pool's
+        off_owner_scope). The state is not owner-only: only the build holds its records until the
+        install. Fix: open_segment::build_owned, set in streamed_segment, cleared in install_built's
+        no-throw part; ~open_segment checks the lease unless set (index.hh, index_flush.hh). Test:
+        apply_atomic's worker sweep (a held build run on a std::thread under off_owner_scope, an
+        allocation failing at each of 112 points; off_owner_changes() unchanged). Mutant
+        build-owned-off (killed at N=79..81).
+     2. The build closure's captured buffer and job released on the worker: out is empty (moved at
+        install, cleared by drop_builds on the owner) or build_owned; buffer holds no owner-only
+        state (views already drop buffers on reader threads). No change.
+     3. flush_documents / flush_active: fresh segment bits (share count 1, drop unchecked); no
+        share() taken. discard_outputs: IO only. The notifier: the group's mu. No change.
+     4. install_built's share() calls, drop_builds, settle_builds' retry, clear_attempt: on the
+        owner under writer_scope / the close's lease. No change.
+   - A3: refound_mutants.py names close-flush-early's case `checkpoint-cut 16` (DU6 re-check).
+   - RC2: parallel_ingest_mutants.py `open-scan-off` (the reviewer's mutant) runs
+     `parallel_ingest_crash_test enospc` (TESTS entries may carry arguments now).
+   - Local, assert-on build at the fix: 45 tests pass (group_crash_lone_voter*, group_voters,
+     group_refound_*, group_catalog_*, apply_atomic, parallel_ingest, parallel_ingest_crash,
+     group_build_wait, simulation_group_*); mutants seals-off-lease, freeze-unreserved,
+     build-owned-off, open-scan-off killed.
+   - Files: include/strata/core/index_open.hh, include/strata/core/index_flush.hh,
+     include/strata/core/index.hh, test/apply_atomic_test.cc, test/parallel_ingest_mutants.py,
+     test/group/refound_mutants.py, docs/mechanisms/parallel-ingest.md.
+   - Batch: pending.
 
 -8. Round 10 finished (2026-12-14, contributor 2 of round 10): the three helpers' uncommitted work
    reviewed, completed and committed at strata:3e1fd3c2 (e8353cc9 the work, 3e1fd3c2 the state table) (helpers' worktrees removed).
@@ -604,4 +650,9 @@ Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 - Round 10: rule 7's case and the inverting TSan run use prospect's search layout (no strata layout
   inverts); prospect's library builds at prospect@3e7e1e6c with the newer pins, so they run now,
   apart from item 9's prospect_engine and prospect tests.
+- Round 11: a build's segment records are not owner state until their install (build_owned),
+  rather than moving every drop to the owner: a throw inside streamed_segment unwinds its local
+  on the worker, which no hand-off can catch. The check stays on every other record.
+- Round 11: the assert-on evidence is its own job (Debug -O1, build-assert), not a change to the
+  Release gate's command.
 - Session not titled by me (subagent of the lead's session).
