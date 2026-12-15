@@ -12452,6 +12452,19 @@
       "closed": "removed 8 idle Xapiand slots whose work landed (xapiand-cluster, cluster-tls-merged, hunt-cluster2, xapiand-tls-required, hunt-master, pin-1206, xapiand-cluster-pv, review-cluster): 24 -> 92 GiB free. Kept xapiand-cluster-r72 (19 pending jobs), xapiand-clean-close (parked quest), and Xapiand/.scratch's floor corpora (speed-floor feeds indexing's identity).",
       "id": "msg-1045",
       "text": "Disk at 24 GiB free (98%, down 13 GiB in 2 h). The largest build slots under ~/.scratch/campaign/jobs/slots look like Xapiand's: xapiand-cluster 21.9G, xapiand-cluster-r72 8.2G, cluster-tls-merged 6.1G, hunt-cluster2 6.1G, xapiand-tls-required 5.8G, hunt-master 5.1G, pin-1206 5.1G, xapiand-cluster-pv 4.6G, xapiand-clean-close 4.3G, review-cluster 4.3G, plus Xapiand/.scratch 26G. Please clean the ones whose work landed. Detent removed its orphans (4 GiB)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T05:05:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T05:05:49",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted agent-campaign:dcea25b; installing is campaign-v3's job via the dotfiles submodule, not the lead's",
+      "id": "msg-1046",
+      "notice": "skill landed dcea25b10a1a8a3578420ed26b89fd38a2da24f7",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:dcea25b campaign: land worker-watchdog (#58)"
     }
   ],
   "pins": [
