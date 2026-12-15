@@ -1,6 +1,6 @@
 # strata-parallel-ingest: journal
 
-State: round 10 in progress, handed back near the token limit (Next -7): C4, C-N1, item 8 fixed at strata:755da92d; item 9 blocked on prospect pins; C1, C2+C3, DU1+DU2 in forks (r10-c1, r10-c23, r10-du); DU6 probes queued
+State: ready for review (round 10 at strata:3e1fd3c2; batch next)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -21,6 +21,113 @@ Tests: `test/parallel_ingest_test.cc` (identity under held/reordered builds vs t
 for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_mutants.py`.
 
 ## Next
+
+-8. Round 10 finished (2026-12-14, contributor 2 of round 10): the three helpers' uncommitted work
+   reviewed, completed and committed at strata:3e1fd3c2 (e8353cc9 the work, 3e1fd3c2 the state table) (helpers' worktrees removed).
+   - C1 (strata:e8353cc9): `test/group/build_wait_test.cc` (`group_build_wait`), a lone voter whose
+     builds run on one worker thread; the worker's first build blocks in its segment's create
+     (gated IO), so `rotate()` answers wait and the chore parks. Cases: after-park (the build ends
+     once parked: only build_done's kick resumes it), before-park (the build ends and its notifier
+     runs between the item's build_wait answer and the park, via the STRATA_GROUP_TEST_HOOKS hook
+     in group.hh: only the park's count re-read keeps it from parking for good), checkpoint (item 2's
+     settle_seal waits on the blocked build, parks, completes once it ends). Each checks every write
+     accepted and every key's last write at its version, by value. Local: 22/22/2 writes, 1 build
+     wait each. Mutants kick-lost, park-no-reread (group_build_wait_test). In the TSan job.
+   - C2 (strata:e8353cc9): `threaded_sealed` in parallel_ingest_test (kv, 3 pool workers): seals at
+     random entries completed 0-5 entries later on the writer while workers build; a reader thread
+     reads published views (every value read was written for its key); each sealed commit and plain
+     commit holds the serial commit's files (subset: the reader's views keep older files); reports
+     builds beside an apply (local: 273/292/293 worker builds, 178-211 beside an apply, 13-17
+     sealed commits per seed). In the TSan job. Inverting build: `test/prospect_parallel_ingest.cc`
+     (built by `test/prospect_parallel_ingest.sh PROSPECT OUT [tsan]` against prospect's search
+     layout at the newer pins, as prospect_integration.sh): `threaded` with seals and a reader thread
+     on the published views (no key twice, every value written), each commit vs the inline run.
+     The library builds at prospect@3e7e1e6c with the newer pins (prospect_engine and prospect's own
+     tests do not: item 9), so these run now. Its TSan run is a job.
+   - C3 (strata:e8353cc9): rule 7, `supersede_frozen` in prospect_parallel_ingest.cc (B1 frozen, the
+     seal, B2 replacing B1's keys held by a worker; the sealed commit's published view holds each key
+     once with B1's value; after B2's install once with B2's). Rule 6, `merge_between_seal_and_complete`
+     in parallel_ingest_test: a merge started after the seal finishes inside the window; its output is
+     not live in the window, is live at the seal's finish, and the sealed and next commits equal a twin
+     whose merge finishes after the complete (the merge's own unnamed files aside); the window runs the host's check_in after each entry (the chore that would publish it). The helpers' first
+     version compared against the serial run and its sources died whole under random deletes, so the
+     merge was discarded on both sides (its check passed vacuously): the window now adds new keys only,
+     and the test checks the output id is live. Mutants rule6-gate-off (parallel_ingest_test) and
+     rule7-live-view (prospect_parallel_ingest, BUILD_DIR the script's OUT).
+   - DU1, DU2 (strata:e8353cc9): `test/parallel_ingest_crash_test.cc` (`parallel_ingest_crash`, one case
+     by name or all): post_seal_unsynced (the reviewer's probe: a post-seal buffer installed before
+     item 2, the sealed commit, the next commit, a cut losing every unsynced byte; 4 seeds),
+     crash_after_sealed_edit (post_seal_writes' sequence cut at each of 21 mutations of the complete,
+     the next commit and the close, coin and lose-unsynced crashes; reopens 18 before the seal, 22
+     at it, 2 after the next commit), build_enospc_crash (seal_enospc's sequence: the failed build's
+     removal, its retry, the sealed commit and the next commit cut at each of 26 mutations; 32 empty,
+     17 at the seal, 3 after). Each reopen reads one durable state of the serial run by value, then a
+     commit after it reopens with its own document. Mutants unsynced-reset-all, sealed-files-unordered,
+     (parallel_ingest_crash_test). The helper's retry-removal-unsynced and failure-removal-unsynced
+     survive every cut here and are dropped (Rulings).
+   - C5, found by DU2's test, fixed (strata:e8353cc9, 3e1fd3c2 the state table): close() over frozen buffers whose builds never
+     ran deadlocked. end_merges -> end_builds -> drop_builds claims each queued build (queued ->
+     running) and leaves it running; close's clear_buffer then calls drop_builds again, whose claim
+     fails and which waits for `running` forever. Any close with a queued build (a host's close
+     without a checkpoint, a fenced index's close) hung. Introduced (drop_builds is the branch's).
+     Fix: a build drop_builds claims ends `failed` (index_closed error) and notifies. Test:
+     `close_with_queued_builds` (two queued builds, close returns within 30 s, the reopen reads the
+     last commit by value). Mutant drop-keeps-claim (hangs; the test exits 3).
+   - DU6: head probe 261214-192249-cdc300 (strata:0d74c262): close-flush-early survives `crash plain`
+     serially and on the builds path alike; close-cut 16 and checkpoint-cut 16 kill it on both
+     ("the close flushes each device 0 times: journal 1, index 0"). So it is not the builds path.
+     Main's probe 261214-192251-0a2332 (4fdfaa23) is still queued at priority -1 (cancel and resubmit
+     at 1 refused by the permission classifier). If it survives there too, it is pre-existing: hunt
+     row for the lead, "refound close-flush-early survives its own case `crash plain` on strata main
+     4fdfaa23 and on the parallel-ingest branch, serial and builds alike; close-cut 16 and
+     checkpoint-cut 16 kill it; fix: name close-cut 16 as its case in refound_mutants.py, or give
+     crash plain a write in flight during the close's checkpoints". If main kills it, the branch's
+     two-item checkpoint moved the write out of the close serially too, and the case moves to close-cut 16.
+     The refound half 1-17 at the head fails on it until then (expected, named here).
+   - Item 8: main proof 261214-203109-de6641 passed (group_voters and simulation_group_faults_5 at
+     main 4fdfaa23), so both failures in gate 2fe8c1 were the branch's; fixed at strata:755da92d.
+   - Item 9 (prospect integration, A3's row): prospect-pins-forward landed at prospect:e512c5d (the
+     lead, msg in this session); the batch runs prospect_integration.sh at prospect main e512c5d vs
+     strata main 4fdfaa23 and this branch (newer-of pins: prospect's now pins strata main's or newer).
+     The prospect_parallel_ingest cases stay at prospect@3e7e1e6c, where they were run locally.
+   - Local, under quiet light at the head: group_build_wait, parallel_ingest_crash (3 cases),
+     parallel_ingest, apply_atomic, flush_memory pass; prospect_parallel_ingest passes after the
+     plain commit's compare became a subset (the reader's views keep files); mutants drop-keeps-claim, kick-lost,
+     park-no-reread, rule6-gate-off, rule7-live-view, unsynced-reset-all, sealed-files-unordered
+     killed; the full build of every target was stopped at
+     30 of 269 under load 40 (the gate builds them; only group.hh's test hook and drop_builds changed).
+   - Class closure, each finding: the class, every site searched, the test per site.
+     - C1, the chore's park and wake on a build's end. Park: one code path in group.hh's drain loop
+       (the count re-read under mu_) for every item that answers build_wait. Sites that answer it,
+       each with note_builds() read before its rotation call (checked by reading): the apply's
+       flush_owed rotate (group.hh:1038) -> after-park, before-park; item 2's settle_seal (:1278)
+       -> checkpoint; the one-item form's drain_builds (:1261) -> by reading only (it needs a pinned
+       flight or an owed release; the park and wake code it reaches is the same). Wake: build_done
+       clears the park and kicks (kick-lost), and a kick that finds the chore running is covered by
+       the re-read (park-no-reread). All three cases under TSan.
+     - C2, threads touching index state while builds run: kv builds without seals (threaded, TSan
+       since round 6), kv builds with seals and a reader thread (threaded_sealed, TSan), the
+       inverting build with seals and a reader thread (prospect_parallel_ingest threaded, TSan job),
+       the group's park (group_build_wait, TSan).
+     - C3, publications between a seal and its complete: publish_merges' non-waiting callers
+       (index_apply.hh run_chores, index_flush.hh refresh, index_commit.hh commit :19, the finish :47, a stale seal :108) pass the
+       rule 6 gate -> merge_between_seal_and_complete (the host's check_in after each entry, rule6-gate-off);
+       the waiting callers (merge, force_merge, force_merge_deletes, wait_merges) cannot run between a group's seal and
+       complete (the chore holds the writer; a bare commit seals and completes at once); the seal's
+       finish publishes the cut for inverting layouts -> supersede_frozen (rule7-live-view); a stale
+       seal publishes merges only (index_commit.hh:108) -> post_seal_writes' stale case.
+     - DU1, the seal table's per-segment fields reset at the durable step: unsynced
+       (post_seal_unsynced, unsynced-reset-all); deletes_dirty (N5, non-blocking: no mutant yet);
+       attributes and pins unreachable between a group's seal and complete (correctness N5).
+     - DU2, crash points on the new path: the sealed commit and the next (crash_after_sealed_edit),
+       a post-seal install before item 2 (post_seal_unsynced), a failed build's removal, retry,
+       sealed commit and next commit (build_enospc_crash), the rollover (roll-cut, round 9), close
+       with queued builds (close_with_queued_builds, C5).
+     - C5, a claimed build must reach built or failed: start_build's posted work (claim -> run),
+       await_build (claim -> run, or wait on running), settle_builds (claim -> run; the reported
+       retry sets running -> run), drop_builds (claim -> failed, now; wait on running). run_build is
+       noexcept and ends built or failed. Tests: identity and memory_bound (the first three),
+       close_with_queued_builds (drop), flush_memory's close-refuses-workers (drop's wait).
 
 -7. Round 10 (2026-12-14, new contributor), both reviews CHANGES at strata:0d74c262.
    - C4 fixed, strata:c44b906b: install_built all or nothing. Every allocation first (segment bits
@@ -347,13 +454,9 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
 
 ## Blocked on
 
-- Item 9, prospect integration: prospect@3e7e1e6c builds against no strata at main 4fdfaa23 (own
-  pins: completion lacks IO::flush_device, probe 261214-193137-0ed1c0; newer pins: journal's PosixIO
-  constructor in prospect's tools and tests). Options: (1) a prospect quest moves prospect to strata
-  main's pins (recommended; then rerun the integration as is); (2) waive A3's integration row for
-  this quest with 0ed1c0 and the integration job as proof it is pre-existing.
-
-Nothing (the lead widened the file set, 2026-12-09).
+Nothing. Item 9 (A3's prospect integration) was waiting on quest prospect-pins-forward, which
+landed at prospect:e512c5d (pins strata 4fdfaa23, completion 92897966, journal 496f8bea, faultlab
+b3f13880); round 10's batch runs prospect_integration.sh at prospect main against this branch.
 
 ## Evidence
 
@@ -460,4 +563,20 @@ Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
   A5 names its latency.
 - Xapiand's turn held across the checkpoint wait and its double decode are named as Xapiand's,
   not strata changes.
+- Round 10: refound's close-flush-early keeps its case `crash plain` until DU6's main probe
+  (261214-192251-0a2332) says whether its survival there is pre-existing; close-cut 16 and
+  checkpoint-cut 16 kill it on both paths at strata:0d74c262 (261214-192249-cdc300).
+- Round 10: the helper's retry-removal-unsynced (no directory sync between a failed build's removal
+  and its retry) and failure-removal-unsynced (none before the stall reports) survive every cut of
+  build_enospc_crash and are dropped as unobservable by a power cut: the removed names are named by
+  no head, the open takes next_segment above every file on disk, and the edit that names the
+  rebuilt segment orders its file and the directory first. The syncs stay for the space
+  ("A failed build": the partial files' space returns once their removal is durable), which
+  faultfs does not model. For the durability lens.
+- Round 10: the build-wait test hook (`strata::group::before_park`, under STRATA_GROUP_TEST_HOOKS)
+  lives in group.hh and compiles only into group_build_wait_test: the only way to land a build's
+  end between an item's build_wait answer and its park.
+- Round 10: rule 7's case and the inverting TSan run use prospect's search layout (no strata layout
+  inverts); prospect's library builds at prospect@3e7e1e6c with the newer pins, so they run now,
+  apart from item 9's prospect_engine and prospect tests.
 - Session not titled by me (subagent of the lead's session).
