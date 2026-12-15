@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 130227-bac682 130237-5164fa 130240-8ab3fd 130243-cecf77 130246-91c86c 130302-0695c3 130312-cff9d9 130323-bc0891 130327-608d51 130330-c89859 130333-40df32 (round 96 ready for review at Xapiand:757684371; code Xapiand:ef06dedf2; CI 49646885605 at Xapiand:dcc8f3307).
+State: round 97 in progress (contributor 97: D2 per D212, T1, A1, C2). The lead's round 96 reruns at Xapiand:c004115ab, pending: build 133729-1ca991, cases 133729-c607c7, E1 133730-3ce072 and 133730-e8b801, suite 133731-0cd944, C1 133731-3d1e94, routing + async_check 133732-0121a5, mutants m5 133740-849218 and m6 133743-9bf954.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1213,6 +1213,8 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 96 reruns (the lead's, all 261215-, at Xapiand:c004115ab, pending): build 133729-1ca991; D1/T1 cases 133729-c607c7; E1 133730-3ce072, 133730-e8b801; suite 133731-0cd944; C1 + root_close_in_flight 133731-3d1e94; routing + async_check 133732-0121a5; m5 133740-849218 (Xapiand:a153bd1a7), m6 133743-9bf954 (Xapiand:c77e590da). Probe 133711-a770b9 (reviewer): FAIL (D2).
 
 Round 96's set, all 261215-, at Xapiand:757684371 (code Xapiand:ef06dedf2, doc Xapiand:de8a7cf38), slot
 xapiand-cluster-r96 unless named, pending. Build 130227-bac682 (--minutes 120); every test job runs --after it.
