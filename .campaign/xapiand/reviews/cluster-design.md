@@ -237,3 +237,120 @@ remaining budget over the wire. I find no remaining site.
 
 **Not run.** These readings are against the ruling text and the file:line cited. Session: a subagent of the lead, not
 titled `xapiand · reviewer cluster design`.
+
+## Converge ruling fourth check
+
+Commit: Xapiand:8e0ee6fac (D210; code at Xapiand:96f2048c2)
+Verdict: CHANGES
+Date: 2026-12-15
+
+D210 is the right shape: one rule for every wait, local or cluster, checked by a grep gate rather than by the next
+review. D1, G1 and the CI scope are sound (below). But the rule as written does not yet name every wait a request
+reaches. I found three misses at 96f2048c2, and the gate has no stated definition, so it cannot be checked.
+
+**1. The extended rule: three waits it misses, and a gate with no definition.** I grepped `co_await *`, `wait`,
+`wait_for`, `wait_until`, condition variables, semaphores, `take_turn`, pins, `SingleFlight` and `read_applied` in
+src.
+- W1, consensus reads with no bound. `ShardEndpoint::caught_up` (pool.cc:399-403) calls `::caught_up`
+  (shard_group.cc:1069-1075), which runs `group.read_applied` with no token. read_applied is a quorum probe
+  (`driver().read(id, token)`, consensus driver.h:483). Three request paths reach it:
+  - every read with read=linearizable (shard.cc:1236);
+  - the refresh at shard.cc:1608;
+  - the next turn holder after an ack=none write (pool.cc:390-391, set at shard.cc:901, 1463, 1496).
+  This is a cluster wait outside WaitBound, so the type's closure in the fourteenth re-check did not cover it. The
+  driver already takes a token, so the fix is cheap: `caught_up(token)` from the request's bound.
+- W2, `unrequested` work run inline for a request.
+  - Every first resolve of an index joins `settings_loads.run` with no token (index_resolver_lru.cc:650).
+  - The flight's leader runs `load_settings`, whose DatabaseHandler is `cluster::unrequested` (index_resolver_lru.cc:326).
+  - `save_shards` does the same on a PUT that places shards (index_resolver_lru.cc:186; called at :224, :264).
+  - An unrequested pin arms no deadline (pool.cc:2006), so a held `.xapiand/indexes` open blocks these requests
+    without bound. take_turn under them gives 30 s.
+
+  The comment "no wait takes this bound" holds for cluster waits only. Under the extended rule these local waits
+  count. D208's shape fixes it: the load stays unrequested shared work, and each requester, leader or joiner, waits
+  under its own token. Or D210 names these sites as an exclusion and gives the reason.
+- W3, the wide-search pin budget. `wide_search::Pins::take` passes its token to the line lock, but once at the head
+  it awaits `room` with no token (wide_search.cc:56-65). The token is also empty when `budget` is null
+  (handler.cc:1593). The head then waits as long as other requests' batches hold pins.
+- W4, the gate has no definition. "A grep gate lists request-reachable waits" does not say what the gate matches or
+  what it excludes. The gate needs both lists:
+  - It matches: `task::event` awaits, `async_mutex::lock`, condition-variable waits, SingleFlight joins, catalog
+    pins, `read_applied` and driver calls, and RPC deadlines built as time points (`now() +`; N1's shape).
+  - It excludes, by a stated criterion: waits whose holder does only bounded local CPU and I/O. That covers the
+    ReplicaList writer's condition variable (replica_list.cc:410, 453), `run_blocking` off the loop
+    (shard_group.cc:760), and shutdown (pool.cc:1843, 2179; shutdown_wait.h).
+
+  Each match must carry a WaitBound or a token made from one, or a row in the exclusion list. The same applies to
+  take_turn: "bounded" must mean `min(turn_timeout, the request's deadline)`. Today it is bounded by DB_TIMEOUT, 30 s
+  (pool.cc:370, pool.h:78), and two callers pass no cancel token (shard.cc:681, 691). As worded, today's code
+  already meets "pool take_turn bounded".
+
+**2. D1: sound, and better than a bounded retry of the record step.** The intent model already treats an `index.`
+intent as work that any finisher completes:
+- A start's `finish` resumes it (index-delete.md "The delete intent").
+- Every step takes "not found" as done.
+- A crash at any step leaves the intent for the next start.
+
+Finishing detached with `unrequested` is the same finisher run sooner. It matches D208: the shared work is
+unrequested, and the requester waits under its own bound. A 504 at the deadline tells the truth: the outcome is
+unknown, and a retry answers 204.
+
+The alternative, a record step with its own fresh bounded retry run inline, is a self-made bound on a request path.
+The WaitBound class forbids that, and the request would answer past its deadline. Two conditions for the build:
+1. The gate's exclusive hold moves into the detached task (as `run_detached` does for `met`, index_delete.cc:754).
+   Requests on the path then wait at the gate, and under G1 they answer 503 Retry-After until the delete ends.
+2. "Never 503 after files are gone" covers every failure once `dropping` is set, not only the record step:
+   - a later key's `drop_local` (index_delete.cc:385);
+   - the settings deletion.
+
+   Any of these answers 504, or 500, with the intent kept.
+
+The residual risk: if the detached finish fails too, it follows `finish`'s policy. It logs, keeps the intent and
+releases the gate. GET then answers the settings with no data until a retry or the next start (non-blocking DN1).
+
+**3. G1: safe to undo, if the undo mirrors `release`.**
+- `write`, `enter` and `pass` change no count before they acquire (index_delete.cc:111-145, 193-210). A cancelled
+  waiter only drops its shared event.
+- `remove` raises `removers` and `removes_` before it waits (:160-164) and sets `removing` only at acquisition,
+  under `mtx_` (:170-174). A cancelled remove that never acquired must do four things under `mtx_`:
+  1. Decrement `removers`.
+  2. Decrement `removes_`.
+  3. Take `changed(e)` and set it after unlocking. `write` and `pass` wait on `removers == 0`, so without the wake
+     they sleep to their own deadlines and answer a false 503.
+  4. Erase the entry if it is idle. Otherwise `size()`'s invariant breaks: an entry exists only while its path is
+     held or awaited.
+
+  D210 says "undoing its counts" but omits the wake. The fails-without test should be a PUT waiting behind a
+  cancelled remove that proceeds at once, not at its own deadline.
+
+A 503 never follows a committed tombstone. The coordinator's own leave runs inside nudge, which catches every
+failure (index_delete.cc:653-657), and a peer's 503 is only logged (:667-669). A single-node `drop_here` takes the
+gate before its intent (:576), so a 503 there has done nothing.
+
+G1 also adds an event to the gate's state machine. The table in index-delete.md "The index gate" gains a column,
+"a waiting delete's wait ends (deadline or cancel)": draining(n) goes back to writing(n), and the waiters wake.
+
+**4. CI.**
+- C1 is a test bug: test_route.cc:553 writes `world.stall` outside `world.mutex`.
+- C2's "used1 exits 0 on SIGTERM (got None)" and root_close_in_flight ("the root leader stops within 15 s") have
+  one symptom: a node does not stop within its bound. root_close_in_flight has failed every completed CI since
+  round 83, so it is deterministic on that runner, not timing noise. Until the cause is found, treat both as a
+  possible stop-path design issue, a close that waits without a bound. Raising the 15 s or the 300 s CTest
+  TIMEOUT does not close them. D210 already requires the root cause, so this adds no blocker beyond D210.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| W1 | yes | design | Consensus read waits (`caught_up` → `read_applied` → `driver().read`) run with no token on request paths: linearizable reads, refresh, and the turn after an ack=none write. D210 and the WaitBound type do not name them. | pool.cc:390-403; shard_group.cc:1069-1075; shard.cc:1236, 1608, 901; consensus driver.h:483 | `caught_up` takes the request's token (from its WaitBound); D210 names it; test: a linearizable read on a group with no quorum answers by its deadline, with a fails-without. | every request wait ends by its bound | "" |
+| W2 | yes | design | `unrequested` local work runs inline for requests with no request bound: the settings flight's joiner (no token) and leader (`load_settings`), and `save_shards`. An unrequested pin arms no deadline. | index_resolver_lru.cc:650, :326, :186; pool.cc:2006 | D208's shape: the load stays unrequested, and each requester waits under its own token (pass one to `settings_loads.run`; bound the leader's pin and turn). Or D210 lists these as an exclusion, with the reason. | every request wait ends by its bound | "" |
+| W3 | yes | design | `wide_search::Pins::take` waits for room at the head of the line with no token, and its token is empty when `budget` is null. | wide_search.cc:56-65; handler.cc:1593 | Wait for `room` under the token; a wide search always carries a budget. D210 names it. | every request wait ends by its bound | "" |
+| W4 | yes | design | The grep gate has no definition: it says neither what it matches nor what it excludes. take_turn's "bounded" is already true at 30 s, so it says nothing about the request's bound. | D210 text; pool.cc:370; pool.h:78; shard.cc:681, 691 | D210 lists the gate's matched primitives and its exclusion criterion (bounded local CPU and I/O only) with the excluded sites. take_turn waits `min(turn_timeout, bound)` with a token at every caller. | every request wait ends by its bound | "" |
+| DN1 | no | note | If the detached finish of a D1 delete fails, the index answers GET 200 with its settings and no data until a retry or a restart. | index-delete.md "The delete intent" (`finish` keeps the intent) | Optional: a request that resolves a path with a pending `index.` intent finishes it, as a met tombstone does (index_delete.cc:744). Or keep this and state it in the note. | DELETE inline vs run-to-end | "" |
+| GN1 | no | note | The G1 undo must also wake the gate's waiters and erase an idle entry. D210 says only "undoing its counts". | index_delete.cc:160-176, 213-232 | Mirror `release`. Test: a PUT behind a cancelled remove proceeds at once. Add the event's column to the gate table. | gate lifecycle | "" |
+| SN1 | no | note | A streamed write extends its RPC deadline by 1 s per MiB, a time point made on a request path. | write_route.cc:540 | Name it in the call-site table, or derive it from the request's bound. | deadline sourcing | "" |
+| SN2 | no | note | The schema flights' joiners get no token when `budget` is null. | schemas_lru.cc:549, :801 | Covered by W4's gate. | deadline sourcing | "" |
+| CN1 | no | note | C2's SIGTERM miss and root_close_in_flight share one symptom: a node does not stop within its bound. That is deterministic since round 83. | test_cluster_process.py:44, :446; CI 49453413417 onward | Root-cause it before any timeout change; if a close waits without a bound, that is a design fix. | stop latency | unknown |
+
+**Not run.** No jobs. The readings are from code at 96f2048c2 and the consensus and strata headers in .deps. I did not
+show W1-W3 with a probe; each is shown by file:line. W1 depends on how long a leader that lost quorum keeps a read
+pending, which I did not settle; the fix makes that question moot. Session: a subagent of the lead, not titled
+`xapiand · reviewer cluster design`.
