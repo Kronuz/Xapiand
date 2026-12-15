@@ -406,6 +406,7 @@ finish_holding(DatabasePool& pool, const index_delete::Intent& intent, task::can
 		if (intent.keys.size() > 1) {
 			ids.insert(ids.end(), intent.keys.begin(), intent.keys.end());
 		}
+		// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 		DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {

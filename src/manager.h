@@ -217,7 +217,7 @@ private:
 
 	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
 	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded, std::chrono::steady_clock::time_point deadline);
-	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies);
+	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline);
 	void invalidate_settings_impl(const std::string& uri);
 
 	std::string server_metrics_impl();
@@ -290,9 +290,10 @@ public:
 		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings, creates, recorded, deadline);
 	}
 
-	// This node's saved settings of `index` follow the root's record of it: `shards` shards of `copies` copies.
-	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies) {
-		return manager(true)->follow_record_impl(index, shards, copies);
+	// This node's saved settings of `index` follow the root's record of it: `shards` shards of `copies` copies. The
+	// resolve's `deadline` bounds its handler, which never waits on it (`.xapiand/indexes` is node-local).
+	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline) {
+		return manager(true)->follow_record_impl(index, shards, copies, deadline);
 	}
 
 	// Schedules the debounced commit of a shard endpoint's pending writes on the control loop. False when the node

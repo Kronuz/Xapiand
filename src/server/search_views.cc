@@ -165,6 +165,13 @@ deadline_of(const Request& request)
 	return request.begins + cluster::request_budget;
 }
 
+// The bound of a handler the request makes: its deadline.
+static cluster::WaitBound
+bound_of(const Request& request)
+{
+	return cluster::WaitBound{deadline_of(request)};
+}
+
 // The response/transport helpers lifted off HttpClient `this` (Leg 2 stage 3b). The
 // response is formatted from `request` state (content negotiation, serialization) and
 // emitted through the library's ResponseWriter, which frames the bytes and applies the
@@ -915,7 +922,7 @@ document_exists_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN);   // a read creates no index
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a read creates no index
 	db_handler.routed_shard = shard;
 
 	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
@@ -946,7 +953,7 @@ delete_document_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	const auto levels = write_levels(request, query_field);
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
 
 	co_await db_handler.delete_document(document_id, query_field.version, false);
@@ -985,7 +992,7 @@ document_shard(Request& request, const std::vector<cluster::ShardReplicas>& reco
 		if (const auto did = to_docid(id); did != 0) {
 			co_return static_cast<std::size_t>((did - 1) % n);
 		}
-		DatabaseHandler handler(request.endpoints, deadline_of(request), DB_OPEN);
+		DatabaseHandler handler(request.endpoints, bound_of(request), DB_OPEN);
 		co_return id_shard(co_await handler.get_prefixed_term_id(MsgPack(id)), n);
 	}
 	if (const auto k = relayed_shard(request, recorded)) {
@@ -1237,7 +1244,7 @@ write_document_view(Request& request)
 
 	const auto levels = write_levels(request, query_field);
 	const bool placed = has_db_ack_none(levels);   // answered before it applies: no version or docid
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
@@ -1345,7 +1352,7 @@ update_document_view(Request& request)
 	DocumentInfo indexed;
 	const auto levels = write_levels(request, query_field);
 	const bool placed = has_db_ack_none(levels);   // answered before it applies: no version or docid
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE | levels);
 	db_handler.routed_shard = shard;
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
@@ -1429,7 +1436,7 @@ retrieve_metadata_view(Request& request)
 
 	MsgPack response_obj;
 
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	if (query_field.primary) {
 		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
 	} else {
@@ -1500,7 +1507,7 @@ write_metadata_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	// A write: the shard opens writable, as Shard::set_metadata requires.
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
 	db_handler.routed_shard = index_shard(recorded);
 
 	auto key = request.path_parser.get_cmd();
@@ -1586,7 +1593,7 @@ info_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	if (query_field.primary) {
 		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
 	} else {
@@ -1653,7 +1660,7 @@ database_exists_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	if (recorded.empty()) {
-		DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN);
+		DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);
 		co_await db_handler.reopen();  // Ensure it can be opened.
 	}   // else the root's record is the index: it exists
 
@@ -1673,7 +1680,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 	// Get active schema
 	MsgPack schema;
 	{
-		DatabaseHandler db_handler(deadline_of(request));
+		DatabaseHandler db_handler(bound_of(request));
 		if (query_field.writable || query_field.primary) {
 			db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
 		} else {
@@ -1691,7 +1698,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 		Endpoint{".xapiand/indexes"},
 		query_field.writable);
 
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	if (query_field.writable || query_field.primary) {
 		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
 	} else {
@@ -1804,7 +1811,7 @@ write_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE);
 	task::budget script_budget(REQUEST_SLICE, {}, REQUEST_LIGHT_SLICES);   // a script yields its reactor between slices; an admitted write is not cancelled
 	db_handler.budget = &script_budget;
 	db_handler.method = method_name(request.method);
@@ -1955,7 +1962,7 @@ commit_database_view(Request& request)
 			co_return;   // each shard commits at its leader
 		}
 	} else {
-		DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_CREATE_OR_OPEN | DB_WRITABLE);
 		db_handler.routed_shard = part;
 		co_await db_handler.commit();  // Ensure touch.
 	}
@@ -1996,7 +2003,7 @@ dump_document_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);
 	db_handler.routed_shard = shard;
 
 	auto obj = co_await db_handler.dump_document(document_id);
@@ -2031,7 +2038,7 @@ dump_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);
 	db_handler.routed_shard = part;
 
 	auto& ct_type = resolve_ct_type(request);
@@ -2112,7 +2119,9 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 	const auto n = recorded.size();
 	std::vector<std::vector<std::size_t>> at(n);   // each part's items' positions in `out.items`
 	std::vector<MsgPack> parts(n, MsgPack::ARRAY());
-	DatabaseHandler handler(request.endpoints, cluster::unrequested, DB_OPEN);   // a restore stream outlasts one request budget
+	// The stream outlasts one budget, so each wait (an id's schema read) takes the budget from its start, as each part's
+	// relay below does.
+	DatabaseHandler handler(request.endpoints, cluster::WaitBound::each(cluster::request_budget), DB_OPEN);
 	for (auto& obj : batch) {
 		if (out.skipped < query_field.offset) {
 			++out.skipped;
@@ -2144,7 +2153,8 @@ restore_routed(Request& request, const query_field_t& query_field, const std::ve
 		relay.query = unpaged_query(hreq->query);
 		relay.content_type = std::string(MSGPACK_CONTENT_TYPE);
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		// Each part of a bulk has its own deadline: the request's whole body may take longer than one write's budget.
+		// Each part has its own deadline, the budget from its relay: the whole body may outlast one budget. The serving
+		// node bounds the part by the same budget from its arrival (restore_database_view).
 		auto part = co_await relay_shard(recorded[k], false, std::move(relay), parts[k].serialize(), std::chrono::steady_clock::now() + cluster::request_budget);
 		int status = part.status;
 		auto& served = part.served;
@@ -2239,7 +2249,10 @@ restore_database_view(Request& request)
 				routed.emplace();
 				co_return;
 			}
-			indexer.emplace(request.endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
+			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
+			// received here outlasts one budget, so each wait takes the budget from its start.
+			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : cluster::WaitBound::each(cluster::request_budget);
+			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
 		};
 		auto take = [&](std::vector<MsgPack>& batch) -> task::task<void> {
@@ -2388,7 +2401,7 @@ check_database_view(Request& request)
 		}
 		status = MsgPack{{"errors", errors}};
 	} else {
-		DatabaseHandler db_handler(request.endpoints, deadline_of(request), DB_OPEN);   // a check creates no index
+		DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a check creates no index
 		db_handler.routed_shard = part;
 		status = co_await db_handler.check();
 	}
@@ -2431,7 +2444,7 @@ retrieve_document_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	// Open database
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	if (query_field.primary) {
 		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
 	} else {
@@ -2570,7 +2583,7 @@ search_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	// Open database
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	db_handler.budget = &*request.budget;   // the search yields its reactor at window boundaries
 	db_handler.hit_documents = true;        // a fanned-out search reads its hits where it found them
 	try {
@@ -2741,7 +2754,7 @@ count_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	// Open database
-	DatabaseHandler db_handler(deadline_of(request));
+	DatabaseHandler db_handler(bound_of(request));
 	db_handler.budget = &*request.budget;   // the search yields its reactor at window boundaries
 	try {
 		if (request.endpoints.empty()) {

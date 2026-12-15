@@ -221,11 +221,17 @@ sent, or 504 unknown outcome when a forward was sent; a search answers its `_sha
 never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
 from the body, which may outlast one budget. Work no request waits on keeps its own bounds: a node's own root reads
 (`cluster::lookup_budget`, 6 s), elections, reconcile and ticks. A `DatabaseHandler` takes its bound as a constructor
-argument with no default (`cluster::WaitBound`), so every maker states its source of time: a view passes
-`deadline_of(request)`; a handler made from another passes that one's (a search's other indexes, a restore's placement
-and commit, the schema helpers' foreign and metadata handlers); work no request waits on (the schema move,
-`index_delete`'s reserved records, the node-local `.xapiand/indexes`, the command line) and a restore's stream, which
-outlasts any one budget, pass `cluster::unrequested`: `cluster::unrequested_budget` (30 s) from each wait's start. The in-place serve at a leader (no forward) has no request deadline: a
+argument with no default (`cluster::WaitBound`, made from a time point only explicitly), so every maker states its
+source of time: a view passes its request's deadline (`bound_of`); a handler made from another passes that one's (a
+search's other indexes, a restore's placement and commit, the schema helpers' foreign and metadata handlers). A
+RESTORE is a request whose stream outlasts any one budget, so it is bounded as a bulk is, per part: at its receiving
+node each wait (an id's schema read when it splits per shard, a part's relay, the placement and schema save of one
+it serves itself) takes `request_budget` from its start (`WaitBound::each`); a relayed part is one request, which its
+serving node bounds by the budget from its arrival, the one its relayer gave it. A handler of the node-local
+`.xapiand/indexes` never asks the root (`ClusterSchemas::read` answers local at once), so its bound decides nothing:
+inside a resolve it takes the resolve's deadline (`follow_record`), elsewhere `cluster::unrequested`. Work no request
+waits on (the schema move, the command line) passes `cluster::unrequested`: `cluster::unrequested_budget` (30 s) from
+each wait's start. The in-place serve at a leader (no forward) has no request deadline: a
 cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
 
 | Answer from the node asked | Hint | Then |
@@ -266,7 +272,8 @@ no connection, and the bounds; the deadline (`deadline`, `dead_hint`, `rf1_share
 answers 201 needing 700, 1100 or 1500 ms of 2000; `lookup_deadline`, `record_deadline`, `paths_deadline`,
 `attributes_deadline`: a schema save's replace with no root leader is unknown by its deadline);
 `cluster_process_schema_deadline`: an index PUT with `_schema` at an rf-1 shard's holder, the root's other voters
-stopped, answers within the 8 s budget (its handler takes the view's deadline).
+stopped, answers within the 8 s budget (its handler takes the view's deadline). `cluster_process_restore_deadline`:
+a RESTORE adding a field there, the part its holder serves itself, answers within the budget it was relayed with.
 
 ### Where the HTTP side routes
 

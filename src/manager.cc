@@ -1698,7 +1698,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 // The node's metadata follows the root's record (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): a
 // count saved for an index the root has since replaced is removed first, so the record's count is saved in its place.
 task::task<void>
-XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies)
+XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, std::chrono::steady_clock::time_point deadline)
 {
 	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
 	if (local.num_shards == shards && local.saved) {
@@ -1709,7 +1709,8 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 		for (std::size_t n = 1; local.num_shards > 1 && n <= local.num_shards; ++n) {
 			ids.push_back(strings::format("{}/.__{}", index, n));
 		}
-		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
+		// The resolve's bound; `.xapiand/indexes` is node-local, so its schema never asks the root.
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::WaitBound{deadline}, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -1762,7 +1763,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 	}
 	if (writable && !recorded.empty()) {
-		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
+		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), deadline);
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
@@ -1793,7 +1794,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			// Another node's create may have recorded it first, with its own settings: the record answers.
 			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 			if (!recorded.empty()) {
-				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size());
+				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), deadline);
 			}
 		}
 	}

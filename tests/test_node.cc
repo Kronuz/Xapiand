@@ -2503,7 +2503,7 @@ static void create_index(const std::string& name, int shards, const std::string&
 static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	Watchdog watchdog("stale shard count");
 	create_index("stale_count", 3);
-	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1));
+	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, std::chrono::steady_clock::now() + cluster::request_budget));
 	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
 	CHECK_EQ(settings.num_shards, 2u);
 	CHECK_EQ(settings.num_replicas_plus_master, 1u);

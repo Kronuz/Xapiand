@@ -129,7 +129,7 @@ load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
 		// A load never creates: a missing index answers not_found, and the save that follows places it.
-		DatabaseHandler _db_handler(endpoints, deadline, (read_flags & ~engine::DB_ACTION_MASK) | DB_OPEN, context);
+		DatabaseHandler _db_handler(endpoints, cluster::WaitBound{deadline}, (read_flags & ~engine::DB_ACTION_MASK) | DB_OPEN, context);
 		_db_handler.budget = budget;
 		engine::rev version;
 		auto document = co_await _db_handler.get_document(id);
@@ -186,7 +186,7 @@ save_shared(std::string_view id, const MsgPack& schema, engine::rev version, con
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
-		DatabaseHandler _db_handler(endpoints, deadline, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
+		DatabaseHandler _db_handler(endpoints, cluster::WaitBound{deadline}, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
 		// FIXME: Process the subfields instead of ignoring.
 		// Built before the co_await: GCC 13 hits an internal compiler error on an initializer-list temporary inside it.
 		MsgPack patch({
@@ -218,7 +218,7 @@ static task::task<std::string>
 read_metadata(Endpoints endpoints, int read_flags, std::shared_ptr<std::unordered_set<std::string>> context, task::budget* budget, std::chrono::steady_clock::time_point deadline)
 {
 	try {
-		DatabaseHandler db_handler(endpoints, deadline, read_flags, std::move(context));
+		DatabaseHandler db_handler(endpoints, cluster::WaitBound{deadline}, read_flags, std::move(context));
 		db_handler.budget = budget;   // the caller's token ends the read's turn wait
 		co_return co_await db_handler.get_metadata(std::string_view(RESERVED_SCHEMA));
 	} catch (const engine::Error& error) {
@@ -634,7 +634,7 @@ SchemasLRU::_update([[maybe_unused]] const char* prefix, bool writable, const st
 		// If we still need to save the metadata, we save it:
 		if (writable && schema_ptr->get_flags() == 0) {
 			try {
-				DatabaseHandler _db_handler(endpoints, deadline, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
+				DatabaseHandler _db_handler(endpoints, cluster::WaitBound{deadline}, DB_CREATE_OR_OPEN | DB_WRITABLE, context);
 				// Try writing (only if there's no metadata there alrady)
 				if (!local_schema_ptr || (schema_ptr == local_schema_ptr || compare_schema(*schema_ptr, *local_schema_ptr))) {
 					std::string schema_ser;

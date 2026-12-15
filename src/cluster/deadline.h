@@ -40,10 +40,11 @@ inline constexpr std::chrono::seconds unrequested_budget{30};
 inline constexpr std::chrono::seconds lookup_budget{6};
 
 // What a DatabaseHandler's cluster waits end by, stated where the handler is made, with no default: a request's
-// deadline (deadline_of(request)), or `unrequested` below.
+// deadline (bound_of(request)), a budget from each wait's start (`each`, a restore's stream), or `unrequested`.
 class WaitBound {
 public:
-	constexpr WaitBound(std::chrono::steady_clock::time_point deadline) noexcept : deadline_(deadline) {}
+	// Explicit: a stray `time_point{}` would be a deadline already passed, never a fallback.
+	explicit constexpr WaitBound(std::chrono::steady_clock::time_point deadline) noexcept : deadline_(deadline) {}
 	// `budget` from each wait's start.
 	static constexpr WaitBound each(std::chrono::steady_clock::duration budget) noexcept {
 		WaitBound bound{std::chrono::steady_clock::time_point{}};
@@ -59,8 +60,7 @@ private:
 	std::chrono::steady_clock::duration budget_{};
 };
 
-// Work no request's deadline bounds (a node's own, the command line's, a restore's stream, which outlasts any one
-// request budget): each wait takes unrequested_budget from its start.
+// Work no request waits on (a node's own, the command line's): each wait takes unrequested_budget from its start.
 inline constexpr WaitBound unrequested = WaitBound::each(unrequested_budget);
 
 // What the next of `waits` waits in sequence may take of what remains to `deadline`: an equal share, so a wait that

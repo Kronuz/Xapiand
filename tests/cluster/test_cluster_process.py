@@ -33,6 +33,8 @@ routing        a write at a node holding no replica of its single-shard index la
                (D8, R-P1)
 schema_deadline  an index PUT with `_schema` at the holder of a 1-shard rf-1 index, a root follower, the other two
                nodes stopped: it answers within the request budget, its save bounded by the request's deadline
+restore_deadline  schema_deadline's setup, a RESTORE adding a field: the part the holder serves itself answers
+               within the budget it was relayed with, its save bounded by it
 grown_schema   an index created and its schema changed on a cluster of one, then two nodes join: every node reads
                the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
@@ -2360,6 +2362,19 @@ def test_schema_deadline(binary: str, root: Path) -> None:
     and the other two nodes (the root's leader among them) are stopped until the holder sees no leader. A schema PUT
     adding a field at that holder, which serves it from its cached record and shards, answers within the request budget
     (8 s) and the client's 10 s, not by the 30 s bound of work no request waits on."""
+    leaderless_save(binary, root, "schema_deadline", "PUT", '{"_schema":{"late":{"_type":"integer"}}}', "a schema PUT")
+
+
+def test_restore_deadline(binary: str, root: Path) -> None:
+    """schema_deadline's setup, the last call a RESTORE adding a field. The holder relays the part to itself (in place,
+    no forward deadline), so the client waits on the serving node's schema save: bounded by the budget the part was
+    relayed with, not by the 30 s of work no request waits on."""
+    leaderless_save(binary, root, "restore_deadline", "RESTORE", '[{"_id":"r1","late":5}]', "a RESTORE adding a field")
+
+
+def leaderless_save(binary: str, root: Path, label: str, method: str, body: str, what: str) -> None:
+    """At the holder of a 1-shard rf-1 index, a root follower, the other nodes stopped until it sees no root leader:
+    `method` `body`, which saves a new field in the schema, answers within the request budget and the client's 10 s."""
     port1 = free_port()
     one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])
     nodes = [one]
@@ -2432,17 +2447,17 @@ def test_schema_deadline(binary: str, root: Path) -> None:
         check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
         start = time.monotonic()
         try:
-            status, _, text = http_put(
-                holder.http, f"/{index}/", '{"_schema":{"late":{"_type":"integer"}}}', timeout=40.0
-            )
+            status, _, text = http_put(holder.http, f"/{index}/", body, timeout=40.0, method=method)
         except OSError as e:
             status, text = 0, str(e)
         took = time.monotonic() - start
-        print(f"schema_deadline: {status} after {took * 1000:.0f} ms: {text[:300]}", flush=True)
-        check(took > 4.0, f"the PUT reached the schema save, which waits for the root ({status} after {took:.1f} s)")
+        print(f"{label}: {status} after {took * 1000:.0f} ms: {text[:300]}", flush=True)
+        check(
+            took > 4.0, f"the {method} reached the schema save, which waits for the root ({status} after {took:.1f} s)"
+        )
         check(
             took < 10.0,
-            f"a schema PUT whose save finds no root leader answers within the request budget ({status} after "
+            f"{what} whose save finds no root leader answers within the request budget ({status} after "
             f"{took:.1f} s: {text[:160]})",
         )
     finally:
@@ -3242,6 +3257,7 @@ def main() -> int:
         "ready_term": test_ready_term,
         "schema_record": test_schema_record,
         "schema_deadline": test_schema_deadline,
+        "restore_deadline": test_restore_deadline,
         "grown_schema": test_grown_schema,
         "root_close_in_flight": test_root_close_in_flight,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest

@@ -182,6 +182,7 @@ save_shards(const std::string& unsharded_normalized_path, size_t num_replicas_pl
 		Endpoint endpoint(".xapiand/indexes");
 		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
 		assert(!endpoints.empty());
+		// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 		DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 		MsgPack obj({
 			{ RESERVED_IGNORE, SCHEMA_FIELD_NAME },
@@ -229,6 +230,7 @@ save_settings(const std::string& unsharded_normalized_path, IndexSettings& index
 				Endpoint endpoint(".xapiand/indexes");
 				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
 				assert(!endpoints.empty());
+				// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 				DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 				MsgPack obj({
 					{ RESERVED_IGNORE, SCHEMA_FIELD_NAME },
@@ -321,6 +323,7 @@ load_settings(const std::string& unsharded_normalized_path)
 				continue;
 			}
 
+			// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 			DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
 			auto document = co_await db_handler.get_document(unsharded_normalized_path);
 			auto obj = co_await document.get_obj();
