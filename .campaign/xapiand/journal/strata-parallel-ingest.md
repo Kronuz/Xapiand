@@ -1,4 +1,4 @@
-State: round 13 in progress at strata:06f90d83 (uncommitted: L1 wake, L2 seal erase, L3/L4, tests); local build queued under quiet light
+State: ready for review at strata:ef5509e5 (round 13: L1-L4, DU11-DU16)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -47,6 +47,21 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
    - DU12: the redundant `voided` flag is gone (L2). DU13, DU15, DU16: confirmations, no change;
      DU16's one exception (damage) is DU11's fix. DU14: a cut while a worker's build writes
      during the install's copies leaves orphans below the copies' ids only; no case added (note).
+   - Commits strata:9304143b (L1, L2, tests, mutants, docs), 946eb7fc (bench name, summary
+     script), ef5509e5 (ctest: group_install_bundle_seal-damage, group_build_wait_inline).
+   - Local (quiet light): Release: crash install-orphan (seals 0, merges pending 0 both runs, the
+     later merge live), crash install-seal (waiting 18 cuts, built 24), group_build_wait_test
+     inline (all 8 modes), install_bundle seal and seal-damage (3 seeds: item 2 refused with 1 seal
+     pending, image at 10, 1 merge after the repair, 0 pending after the next checkpoint 34),
+     catalog_post_lifetime: pass. Mutants killed: install-leaves-seal (seals 1, merges pending 6,
+     later merge not live), install-leaves-seal-group (1 seal pending, 1 of 1 merge pending),
+     drop-no-notify (the waiting checkpoint never answers). TSan (RelWithDebInfo, build-tsan):
+     inline all modes, checkpoint, catalog_post_lifetime, seal-damage: 0 reports; wake-posts,
+     kick-spawns, deliver-posts each killed by 1 TSan report.
+   - A5 pre-check: B at ef5509e5's sources (946eb7fc's code), 24 runs at 200k C-logs, 1 and 4
+     workers, light: 0 stalls, 0 crashes (before: 2 stalls + 1 SIGBUS in 24, fbf757). Light,
+     indicative only: docs/s median 166k (1w) / 163k (4w), workers 49% busy, cp_p99 median 83 / 90
+     ms, writer-built segment files 7.5 of 36.
 
 -14. Round 12, D209 (2026-12-15, contributor takeover at strata:e7ba2206; msg-2).
    - Mechanism: `install()` (index_checkpoint.hh) marks every pending seal void after its
