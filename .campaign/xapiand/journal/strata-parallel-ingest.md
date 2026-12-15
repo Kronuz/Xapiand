@@ -1,4 +1,4 @@
-State: ready for review at strata:ef5509e5 (round 13: L1-L4, DU11-DU16)
+State: waiting on jobs at strata:ef5509e5, pushed: targeted 261215-115824-de5bb8, TSan 261215-115829-7f5892, verify 261215-115722-8e68d5, gate 261215-115716-026069, assert-on 261215-115715-dfc02c, prospect 261215-115716-395792, refound 261215-115717-32bbf9, 6 new mutants + 49 reruns, A5 chain 261215-115915-213209 .. 261215-115932-269f70 (Next -15)
 Quest: .campaign/xapiand/quests/strata-parallel-ingest.md (the lead's; never edit it)
 
 ## Doing
@@ -62,6 +62,30 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      workers, light: 0 stalls, 0 crashes (before: 2 stalls + 1 SIGBUS in 24, fbf757). Light,
      indicative only: docs/s median 166k (1w) / 163k (4w), workers 49% busy, cp_p99 median 83 / 90
      ms, writer-built segment files 7.5 of 36.
+   - Evidence at strata:ef5509e5 (pushed): targeted A2 261215-115824-de5bb8; TSan A4
+     261215-115829-7f5892; verify build-test 261215-115722-8e68d5; reruns: gate 261215-115716-026069,
+     assert-on 261215-115715-dfc02c, prospect 261215-115716-395792, refound 1-17 261215-115717-32bbf9.
+     New mutants (--fails-without): wake-posts 261215-115834-ea58c8, kick-spawns
+     261215-115839-fb4f20, deliver-posts 261215-115843-cd6a2f (A4, TSan build, slot
+     xapiand-spi-mtsan); install-leaves-seal 261215-115849-8cb2ac, install-leaves-seal-group
+     261215-115854-11adef (A3); drop-no-notify 261215-115859-7b513e (A2). Earlier mutants rerun at
+     ef5509e5 (`campaign job rerun --commit`, criteria kept): item2-commits-void
+     261215-115540-01bf86; 261215-115636-524659 261215-115636-186516 261215-115637-6edfeb 261215-115637-879da4 261215-115638-453740 261215-115638-b9dfb7 261215-115639-a39a98 261215-115639-a0da85 261215-115640-d42014 261215-115640-7f8b3b 261215-115641-08a2fa 261215-115641-c2d7d4 261215-115642-63ea96 261215-115643-43dfd4 261215-115643-58e099 261215-115644-638d2a 261215-115644-9ee284 261215-115645-63dac4 261215-115646-fdbe3d 261215-115646-96bf29 261215-115647-77fc14 261215-115647-1e3982 261215-115648-c6f5f1 261215-115648-72bdf0 261215-115649-de782c 261215-115649-6e1079 261215-115650-eff0b8 261215-115651-ac6479 261215-115651-42e727 261215-115652-714a4d 261215-115652-34c73f 261215-115653-2c0797 261215-115653-8f8fc8 261215-115654-a83185 261215-115655-d0812b 261215-115655-54861f 261215-115656-8ac750 261215-115656-215650 261215-115657-1c2ce9 261215-115657-0c5c16 261215-115658-15b2b9 261215-115659-dc8daf 261215-115659-3708df 261215-115700-4caa49 261215-115700-933af5 261215-115701-0ab9f2 261215-115701-dd2973 261215-115702-083776.
+   - A5 at ef5509e5 (OUT ~/.scratch/xapiand/strata-parallel-ingest-a5/r13, slot xapiand-spi-a5,
+     chained): build 261215-115915-213209 (light; refs prospect e512c5d, main 4fdfaa23); exclusive
+     macOS C-logs 261215-115917-0fc788, C-wiki 261215-115919-8fa41c, 2 builds per index
+     261215-115921-41b129, 10k diagnostic 261215-115923-9efe97, profile 261215-115926-ffcbbd; VM
+     (port 18782) build 261215-115928-e2cb91, C-logs 261215-115930-683e02, C-wiki
+     261215-115932-269f70. Next: `test/group/ingest_bench_summary.py LOG` per row, fill
+     docs/perf/parallel-ingest.md's A5 table (B/A, workers busy, cp p50/p99, writer seg files),
+     push once, State ready for review.
+   - For the lead (never cancel jobs): 15 jobs I submitted first with `$Q` unsplit (zsh) carry
+     no quest and a junk command; they fail at once and count for nothing: 261215-115450-af3c02,
+     115452-7613b0, 115503-78dcdc, 115505-f9be0a, 115507-c4328e, 115509-5d84ec, 115512-a1e099,
+     115514-90bba2, 115740-d5bb0b, 115742-0e06f7, 115744-01d229, 115746-379486, 115748-9698b4,
+     115749-c39782, 115751-dbe057, 115753-7aa0a3, 115754-62b14c. The round-12 A5 rows still queued
+     at 06f90d83 (567af1, c12f46, cd5279, 1990f6, d74e6d, 225b66, aa2d5f) run the stalling binary
+     in the same slot ahead of the r13 chain: cancelling them saves up to 10 exclusive minutes each.
 
 -14. Round 12, D209 (2026-12-15, contributor takeover at strata:e7ba2206; msg-2).
    - Mechanism: `install()` (index_checkpoint.hh) marks every pending seal void after its
@@ -864,6 +888,18 @@ Xapiand's transaction build (75% / 70% of what remains), Xapiand's to fix.
 
 ## Rulings I made
 
+- Round 13: one wake for every off-thread resume, `strata::wake` (executor.hh): post_call where
+  the scheduler has it, else post; a heavy reference keeps its lane through post (asio's heavy
+  post hops to the loop). Scope swept: wakes reached from a worker thread (build_done, kick,
+  catalog deliver). The chore->caller posts in group.hh stay `post`: inline loop and chore are
+  driven by one thread, and Xapiand's chores are blocking/asio schedulers whose post is
+  thread-safe. install.hh's window_awaiter (fetch callbacks) is the same class outside my file
+  set: the lead's.
+- Round 13: L2 by the reviewers' first option (erase at the install; a missing seal is ended),
+  so one path ends a seal with no item 2. commit_sealed keeps only rule 5's stale drop.
+- Round 13: the group damage test lives in group_install_bundle_test (seal-damage), beside the
+  image-install case it extends; the healthy voters checkpoint first so the repair has a bundle
+  past the damaged replica's base.
 - D209: `install()` voids every pending seal, not only those at or below the image: every seal
   the group holds is at or below an image consensus installs (it installs only past the
   replica's applied index), and the install replaces the content each seal describes.
