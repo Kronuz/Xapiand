@@ -39,6 +39,18 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      A 21.2k B 20.0k; at 10k cadence C-wiki 4w A 22.1k B 24.1k. Exclusive rows decide.
    - Queued: macOS C-logs c29b04, C-wiki 458828, C-wiki per_group 2 b662e5, 10k diagnostic
      92c845, profile e9a8d7; VM build f2ebcd, VM C-logs d471f7, VM C-wiki dc8341.
+   - JC's wait located (light probe, instrumented copy ~/.scratch/xapiand/strata-parallel-ingest-a5/dbg/
+     bench-b, uncommitted: counts idle passes while a checkpoint is in flight): 100% of B's idle
+     passes fall inside a checkpoint (C-wiki 4w: 35,393 of 35,393 at 1k cadence, 21,649 of 21,649
+     at 10k; C-logs 2,210 of 2,210). Rotations (rule 4) never stall JC; the checkpoint's item 2
+     (complete_work -> settle_seal: claim queued builds onto JC, park at the chore's front on a
+     running one) holds every later apply until the seal's build ends, so the seal's build is on
+     JC's critical path and only the ~16 in-flight entries overlap it. That is the next limit to
+     name in the doc: builds leave JC's CPU (B's JC CPU 1.47-1.67 s vs A 2.25-2.35 s on C-wiki 50k)
+     but not JC's wall time at a checkpoint. Fix direction (outside this quest's A5): item 2 not
+     blocking applies (commit the seal when its build lands, applies continuing), or checkpoints
+     less often than the buffer rotates.
+   - The exclusive rows wait on others' light holds (r91 routing until ~09:10).
    Next: `python3 ~/.scratch/xapiand/strata-parallel-ingest-a5/summ.py LOG` per row; bucket the
    profiles (prof/{logs,wiki}-{a,b}.txt) for JC's wait; write docs/perf/parallel-ingest.md's A5
    section; push; State by outcome (no win on C-logs = state it, name the next limit).
