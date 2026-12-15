@@ -354,3 +354,67 @@ G1 also adds an event to the gate's state machine. The table in index-delete.md 
 show W1-W3 with a probe; each is shown by file:line. W1 depends on how long a leader that lost quorum keeps a read
 pending, which I did not settle; the fix makes that question moot. Session: a subagent of the lead, not titled
 `xapiand · reviewer cluster design`.
+
+## Converge ruling fifth check
+
+Commit: Xapiand:c004115ab (D211, D212; code at Xapiand:ef06dedf2; round 97's Xapiand:5aeb47510 read only to see how
+the ruling is instantiated)
+Verdict: CHANGES
+Date: 2026-12-15
+
+D212 is the right mechanism and the right place for it: the intent says what it deletes. It gives `drop_here`'s
+`index.` intent the shape a `leave.` intent already has (index_delete.cc:676-680 at c004115ab, groups from the root
+record). One intent shape and one resume rule cover both paths. The ruling has two gaps, though. It names only the
+shards' groups, but a resume also deletes the record and the settings documents. And it does not say what a
+groupless intent does. Round 97 fills both gaps with rules that can still lose an acknowledged write.
+
+**1. Group identity at intent time, local and on peers.**
+- Local (`drop_here`): the key's live marker is read under the exclusive gate (5aeb47510 `DatabasePool::live_group`,
+  pool.cc:1041). Creators hold the gate shared, and the pool's resolve refuses a create while a delete holds the
+  gate, so the marker is stable from the intent to the first pin.
+  - A key with no live marker has nothing to name. Round 97 leaves it out of the intent, so a resume never touches it.
+  - In process, its in-memory 0 lets the delete's own drop take what an in-flight open made under the gate. That is
+    sound.
+- Peers (leave, nudge): the groups come from the root record read at a stamp under the remove gate
+  (index_delete.cc:676-680). The tombstone names this node until it acks, so the root refuses to create the path again
+  before this leave is done. A kept `leave.` intent cannot meet a later placement's write.
+- Re-creation with the same identity: a new local group is a random 63-bit draw (pool.cc:1104), redrawn only against
+  groups the host holds. A repeat is a 2^-63 event, not a path. A cluster group comes from a new record's placement,
+  which the tombstone blocks until every holder leaves. So group identity is enough for the shards.
+
+**2. A resume racing a live PUT after a post-drop failure with the gate released.** No race at the next start.
+`set_journal` claims each pending intent's gate in the manager's constructor, before the loop or any listener
+(index-delete.md, "The delete's outcome"). A PUT reaches the path only after that start's finish ends, and then it
+meets either no index or its own. In process, nothing resumes the kept intent. A retry DELETE replaces it (the same
+`index.<fnv>` name) and names the groups that are live at that moment, so it deletes only what the client is deleting
+now.
+
+**3. An old intent with no recorded groups.** It cannot resume safely as "any". Round 97 documents exactly that rule:
+"drops whatever is there, record and settings included" (index-delete.md:205-208 at 5aeb47510). The intent cannot
+show how it was interrupted:
+- A crash-interrupted intent is safe as "any", because the gate was never released.
+- An intent kept by a failed finish whose process then served a PUT is D2's exact loss. Master's `finish_holding`
+  keeps the intent and releases the gate the same way (master index_delete.cc:350-397, rethrow after a drop).
+
+No tagged release carries `index.` intents (`git tag --contains 84334ce7b` is empty, and alpha.11 is the newest tag).
+So only untagged dev builds can leave one, and formats are open until release. The unsealed-intent rule fits a
+groupless `index.` key line: one warning, no resume, the file left as it is, and the existing remedy (delete again).
+That removes the "0: any" meaning from intents altogether. A `leave.` intent has always recorded groups.
+
+**4. One obvious mechanism, or "keep the path deleting and retry"?** D212 is the simpler one. Holding the path
+deleting would add a state to the gate's table: a failed delete that creates answer 503 against and reads answer
+404 for. It would also need a retry timer, and every gate waiter would need a bound under request-deadline A8's rule.
+A restart drops all that in-memory state, so the start would still need a safe resume. That is safe only because the
+start claims the gate, which is already true without option (b). D212 changes no gate state and reuses the leave's
+keyed drop (`only_group`, pool.cc:1792). The pre-drop rule (remove the intent, answer 503) is option (c) from the
+fifteenth re-check. Round 97 does this with `fresh` in `begin_holding`.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| X1 | yes | design gap | D212 names each key's group. A resume also deletes the record (`drop_record`) and the settings documents (any version), which are not named. Round 97 infers "created again" from the intent's keys' markers (`created_again`), which misses a re-creation at other keys. Example: the deleted index had one shard at `<path>`, and a PUT after the failed finish creates it with two shards at `<path>/.__1`, `.__2`. `<path>` still holds the named group, so `created_again` is false, and the resume drops the new index's settings and record and leaves its shards orphaned. A settings save that lands before the new shard's marker exists is the same shape. | 5aeb47510 index_delete.cc `created_again` (checks only `intent.keys`); `finish_rest`'s `!again` guard on the record and settings; index-delete.md:191-204 | Amend D212: the intent names the index's incarnation too: the settings document's uuid or version, and for a closed root the record's identity. A resume deletes the record and the settings only when they are still that incarnation, compared at the delete. This replaces the `created_again` inference with one rule at the intent. Test: the D2 probe's case with a re-create at another shard count, with a fails-without. | an acknowledged write is never lost to a stale intent | "" |
+| X2 | yes | design gap | D212 does not say what a groupless `index.` intent does. Round 97 resumes it as "any", record and settings included, which is D2's loss for any intent a failed finish kept on a dev build (master has the same keep-and-release shape). | index-delete.md:205-208 at 5aeb47510; master index_delete.cc:350-397; no tag contains 84334ce7b | Rule it: a groupless key line in an `index.` intent is refused like an unsealed intent (warning, no resume, delete again). Drop "0: any" from the intent format. Test: a groupless intent with a later index at its key survives the start. | an acknowledged write is never lost to a stale intent | "" |
+| N1 | no | note | The ruling answers Q2 and Q4 as written. No race at the start (the gate is claimed in the constructor), and D212 is simpler than a deleting path held until a retry. | index-delete.md "The delete's outcome"; pool.cc:1792 | None. | | |
+| N2 | no | note | `--restore` takes no gate (index-delete.md Limits). A restore of the deleted index's backup could bring the named group back before a resume. It is an operator action at start, outside the request path. | index-delete.md "Limits" | Optional: a restore refuses a path with a pending intent. | | |
+
+**Not run.** No jobs (as asked). X1's shard-count case is a code reading, not a probe: the correctness re-check's
+probe for D2 can add it. I wrote this review as a subagent, not a titled session.
