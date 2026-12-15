@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs 261215-000855-fc9005, 261215-000857-0a457c, 261215-000900-984a53 queued (Doing 89).
+State: ready for review: round 89 at Xapiand:05281e543 (N29's case only: a placement resolved across the first token answers unknown; round 88's code f9ec62863 unchanged); passed locally, mutant M5 failed locally; jobs 261215-000855-fc9005, 261215-000857-0a457c, 261215-000900-984a53 queued; CI 49494569081 (Doing 89).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -837,7 +837,7 @@ Round 88's chain (Doing 88); earlier rounds' evidence is in this table's git his
 | A14 | round 88, pending: every cluster test 261214-234904-a96acb |
 | A15 | round 88, pending: N18 x3 261214-234902-dacaed, cluster gate 261214-234906-ab3115 |
 
-CI: run 49491517312 at Xapiand:11e1943a9 (pushed).
+CI: run 49494569081 at Xapiand:c276fbf1e (round 89, pushed); round 88's 49491517312 at Xapiand:11e1943a9.
 
 ## Tasks for other agents
 
