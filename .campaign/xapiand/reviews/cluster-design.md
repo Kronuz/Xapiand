@@ -434,3 +434,33 @@ the identities alone cannot close it.
 | X3 | yes | design gap | After a post-drop failure the gate is released, but the old incarnation keeps its settings and record and stays writable. A failure in the shard loop leaves the record and settings in place, because they are deleted only after every shard (`finish_rest`: the `shard` steps, then `drop_record`, `dropped`, then the settings). Take a two-shard index that fails at the first `shard` step. A PUT routed to shard 1 opens key 1 with create: its open finishes the old drop and creates a new replica under the **old** settings (same uuid). On a closed root that replica even takes the **old group**, from the record's founding (pool.cc:1087-1092 at c004115ab). A write routed to shard 2 lands in the old G2. At the next start the resume compares identities that cannot tell these writes from the original incarnation. The settings uuid still matches, so the settings and record are deleted: shard 1's new replica is orphaned, or on a closed root, dropped as G1. G2 matches, so it is dropped with the write it acknowledged. An acknowledged write is lost to a stale intent, which is D212's own rationale. | index_delete.cc:433-474 at b4b1b4fab (order); pool.cc:1087-1092 at c004115ab (group from the record); D2 probe 261215-133711-a770b9 is the one-shard shape of this. Code reading, not probed. | Decide one rule for writes after the drop is decided: (a) fence the path while a kept intent exists: a write or create answers 503 "being deleted" (the pool's backstop already refuses creates while a delete holds the gate, pool.cc:793), lifted by a retry DELETE or the start's resume; no retry timer. Or (b) make the decision cover the whole incarnation before the gate can release: every key marked dropping and the record and settings deleted at the decision, so any later write is a new incarnation. (a) is smaller; (b) keeps the path writable. Test: the D2 probe on a two-shard index failing at `shard`, with writes to both shards after the 500, and a fails-without. | an acknowledged write is never lost to a stale intent | "" |
 
 Not run: no jobs, as asked. I wrote this as a subagent, not a titled session.
+
+## Converge ruling seventh check
+
+Commit: Xapiand:6b3f15d45 plus the lead's X3 re-ruling (option 1: a kept intent fences its path); code at Xapiand:b4b1b4fab
+Verdict: APPROVE
+Date: 2026-12-15
+
+The fence closes X3. It holds cluster-wide without a new mechanism, because an `index.` intent exists only where no
+other node can reach the index:
+- `drop_here` runs only for a node-local path, or when the root read is `closed`.
+  - `cluster_of` answers no server for a node-local path (index_delete.cc:610-614; `node_local` is any segment
+    starting with `.`, pool.cc:642).
+  - Otherwise `run` reaches `drop_here` only on `Outcome::closed` (index_delete.cc:812-825), and it refuses any
+    endpoint that is not local (:818-822).
+- A node-local index has no root record and no pattern lists it (pool.cc:640). `pass_gates` skips it (search_views.cc,
+  `node_local`), so no other node routes a write to its shards. A closed root is a cluster of one with its port
+  closed: there is no other node.
+- Every index another node can route to has a record, so its delete is the tombstone path. The tombstone is already the
+  cluster-wide fence: `pass_gates` answers 503 to every write while it stays, and the root refuses to create the path
+  again. A leave that fails past its drop keeps its `leave.` intent and sends no ack, so the tombstone keeps naming
+  this node. A write routed through another node to shard 2 meets 503 there.
+
+No blocking findings.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| F1 | no | note | The fence must sit where every local writer passes, not only at the view. That covers `IndexGates::write` and `enter` (foreign schema saves), the pool's resolve with create (the current backstop, pool.cc:793), and a writable pin of an index already open, which never resolves (shard 2's old replica). `.xapiand` paths take no gate (`index_path::internal`), so they need the pool-side check. | index-delete.md "The index gate"; pool.cc:793 | Put the check in the pool's writable pin or resolve, beside the gate, and test a write to an index already open after a failed finish. | an acknowledged write is never lost to a stale intent | "" |
+| F2 | no | note | The fence is in-process state derived from a kept intent, and it must not outlive the intent. A restart already claims the gate and resumes before serving. The fence lifts when that finish removes the intent, or when a retry DELETE does. A finish that fails at the start keeps the intent, so the fence must be set again there. | index-delete.md "The delete's outcome" (`set_journal`) | Derive the fence from the kept intent, the same way at both places it can be kept. | | |
+
+Not run: no jobs, as asked. I wrote this as a subagent, not a titled session.
