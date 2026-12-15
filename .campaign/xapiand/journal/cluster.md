@@ -77,7 +77,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 - Next, precisely:
   1. Read the chain and both fails-without logs (the FAIL line of the N20 case); open-from-port -191424-7f4542 too.
   2. Read the R8 probe: each move line followed by "which commits", every copy exit 0.
-  3. Read CI (run id below); N15's test (Doing 84 Next 2) is still open.
+  3. Read CI run 49469593939 (at Xapiand:46072e8dd, pushed; 49466399166 at 2c1ac8e7a is superseded by it): root_close_in_flight's
+     no-flight lines if it misses again; N15's test (Doing 84 Next 2) is still open.
 
 2026-12-14 (85, contributor 85: fifth re-check, N18 N16 N19 R8 blockers, N17).
 - Lead's ruling: "closed" is an identity, never a liveness. `Server::Impl::closed` (atomic) is set at construction
