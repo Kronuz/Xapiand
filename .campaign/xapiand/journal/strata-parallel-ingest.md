@@ -55,6 +55,18 @@ for byte per commit; memory_bound; build_enospc); mutants `test/parallel_ingest_
      strata:a8256404: both arms built alike, branch-only failures fail; no prospect_engine on
      either arm fails with that named. Blocked on (lead): prospect must move to strata main's pins
      before the integration can compare churn and dump.
+   - Item 8, gate 2fe8c1, both caused by the branch, deterministic, not product defects
+     (strata:755da92d, from r10-gate 8b8d9546; local runs: main 10/10 twice, fixed branch 10/10 twice):
+     group_voters: the sealed checkpoint is two chore items, and which seeds leave a replica behind
+     depends on that count (the test's own comment). Ungated 3-voter seeds 1-80 install at main
+     {3 8 24 25 27 29 45 46 49 51 55 59 60 61 64 69 71 74}, at the branch {3 8 12 16 18 24 25 27 46
+     49 51 55 59 60 61 64 69 73}: 45 dropped out. Seed 25 replaces it (installs on both).
+     simulation_group_faults_5: schedule drift, no fewer writes (data-device mutations over 8 runs
+     1558 main vs 1564 branch at 5 voters); a cut armed at pick(40) mutations landed in its down
+     window once in 14 at main (marginal), none at the branch. Armed within the next five
+     mutations: 7-8 cuts per row at main, 5-7 at the branch. Risk: sim_mutants.py cases may lean on
+     the old arming; the batch runs them. Proof jobs: group_voters and simulation_group_faults_5 at
+     main 4fdfaa23 (pass) and the gate at the head.
    - Round 9 half 2 261214-180002-9c2eb3 at 0d74c262: all 16 killed. Round 9's queued mutant jobs
      are superseded by c44b906b; `campaign job cancel` was refused by the permission classifier.
    - Next, in order: (1) each fork's commits on r10-c1, r10-c23, r10-du, r10-gate (scratch
