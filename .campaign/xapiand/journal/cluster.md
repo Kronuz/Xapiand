@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: waiting on jobs 261215-062851-982478 to 261215-062915-53a918 (Evidence); round 92 ready for review at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205).
+State: ready for review: round 92 at Xapiand:3ca58ad13 + ctest names Xapiand:4afcccfff (S1, U1, ready_term's oracle; D205); waiting on jobs 261215-062851-982478 to 261215-062915-951823 (Evidence); CI 49563471267 at Xapiand:5c3b86853.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1021,7 +1021,8 @@ round 92's cases. Earlier rounds' evidence is in this table's git history and cl
 | A14 | every cluster test 062851-3fd9ec, 062851-467375 |
 | A15 | N18 x3 062854-27b8bc; cluster gate 062915-951823 |
 
-CI: run 49537802949 at Xapiand:47bee9210 (round 91, pushed); round 90's 49522372130 at Xapiand:e6ccefb81.
+CI: run 49563471267 at Xapiand:5c3b86853 (round 92, pushed).
+CI (round 91): run 49537802949 at Xapiand:47bee9210 (round 91, pushed); round 90's 49522372130 at Xapiand:e6ccefb81.
 
 ## Tasks for other agents
 
