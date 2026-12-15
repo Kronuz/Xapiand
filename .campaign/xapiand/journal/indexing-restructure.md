@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: fixing F1-F7 (correctness review CHANGES)
+State: waiting on jobs 261214-161621-b1c133 261214-161633-d2ca89 261214-161637-4583c6 261214-161648-4d5e60 261214-154911-091d47 261214-154912-2ba014
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -32,6 +32,30 @@ The profile script (Xapiand:ef4522391) samples the bench per corpus; its first j
 superseded, resubmitted on step 1d's binary.
 
 ## Next
+
+Session 5 (2026-12-14, correctness review CHANGES at Xapiand:50042cf22, lead ruling: O1 split out of phase 1):
+- F1: O1 reverted (Xapiand:4584e4bdd, a revert of e6471ddd0 and 30d089ef0; goldens back to a7a2f2803^'s). src and
+  tests equal step 1g's (6b16d1dbc). The record test (tests/test_indexing_restructure_version.cc) and mutants
+  `version-stored-general`, `version-stored-plan` stay at Xapiand:e6471ddd0 for the O1 step (revert this revert
+  there), with item 1, F4 and the live-node test.
+- F3 (Xapiand:4d5338ea7): `settings_version` (index_resolver_lru.cc) is the one reader of a settings record's
+  version, for load_settings and load_replicas: `_version`, else DB_SLOT_VERSION, else an inconsistency. Test
+  tests/test_indexing_restructure_replicas.cc; mutant `replicas-record-only` (the old record-only read).
+- F5 (Xapiand:580e32888): six edge documents (31-36) type pu (uuid), pd (date), pt (datetime), pk (keyword), then
+  repeat them plan-eligible with non-canonical uuids, non-ISO dates and epochs, and repeated stored keys. Mutants
+  `repeat-stored-key`, `uuid-stored-raw`, `date-stored-raw`. The edges golden needs re-recording at the base.
+- F6, N2 (Xapiand:80ad1b4de): the `plan && mut_schema` fallback removed for an assert (unreachable: see Rulings);
+  arms and bench scratch in the build and binary directories.
+- Jobs: arms r7 (base, head harness) 261214-161621-b1c133, then goldens r7 261214-161633-d2ca89 into
+  .scratch/xapiand/indexing-restructure/golden-r7; probe identity at head 261214-161637-4583c6 (expected to fail
+  on the edges golden; read its plan walk count); probe replicas test 261214-161648-4d5e60.
+1. When the goldens agree: copy golden-r7/a's edges golden into tests/ (logs and wiki must equal the committed
+   ones), commit, State "ready for review", then in one go: identity `--for A2` (slot xapiand-ir), mutants
+   uncompleted, wrong-prefix, float-as-integer, repeat-stored-key, uuid-stored-raw, date-stored-raw,
+   replicas-record-only (`--for A2 --fails-without`, own slots xapiand-ir-m-NAME), replicas test `--for A2` (slot
+   xapiand-ir-replicas), suite `--for A2` with BUILD_TESTS=ON and `--no-tests=error` (F2; slot
+   xapiand-indexing-restructure, 120 min). Push the branch.
+2. F7: read 091d47 (walk diff) and 2ba014 (ASan+UBSan); a diff or a report is root-caused and fixed.
 
 Session 3 (2026-12-14, contributor taking over):
 - Merged master (Xapiand:24a9a2ff0, site/ and campaign files only).
@@ -79,7 +103,8 @@ Session 3 (2026-12-14, contributor taking over):
 - Step 1g (Xapiand:b61e1d3a5): profile-r4 shows stored_datetime's cost is not a second parse (DatetimeParser
   2.9% of it) but a copy: `value.is_map() ? Cast::cast(value) : value` yields a MsgPack prvalue, so every stored
   date copied its value (71% of stored_datetime, ~2.8% of Schema::index on C-logs). Now parsed in place. Bytes
-  unchanged by construction; the identity test is its proof (no behavior to mutate).
+  unchanged by construction; the identity test is its proof. (Corrected in session 5: dropping date from
+  `stored_differs` changes stored bytes; mutant `date-stored-raw`.)
 - Step 1g **kept** (Xapiand:6b16d1dbc): identity 261214-130310-5a2db0 passed; A/B 261214-130328-c49036 (5 rounds,
   arms r5 261214-130318-67d4c4) C-logs Schema::index 0.950, prepare 0.960 against A/A 1.025 / 1.029; C-wiki 0.992 /
   0.989 inside 0.954 / 0.956. Profile 261214-130335-3296ec: stored_datetime 272 to 78 samples, the MsgPack copy and
@@ -151,6 +176,12 @@ orders, S6 JC applies from entry views. Estimated CPU per document: C-logs 0.150
 to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x gap to Quickwit needs S6 and O2.
 
 ## Rulings I made
+
+- F3's fix is in src/index_resolver_lru.{cc,h}, outside the listed file set: the lead assigned it (session 5).
+  Both settings loads now read the slot each time (one value read on a cache miss) and take the record's
+  `_version` first; a record with neither now throws in load_replicas too, as load_settings already did.
+- F6: the fallback is unreachable. A plan needs `_id` in the plan with a concrete type (plannable), and plan->spc_id
+  is get_data_id() on the same snapshot, so id_type is never empty and neither id switch writes the schema.
 
 - The fast path takes a document whole or not at all: any reserved key, a field not in the plan, or a namespace,
   partial-path, foreign, geo or script field sends the whole document down today's code. Identity by construction.
