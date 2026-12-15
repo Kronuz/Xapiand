@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 86 at Xapiand:4705e7458 (N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21); chain queued (Doing 86).
+State: ready for review: round 86 at Xapiand:64b670715 (code Xapiand:4705e7458: N20 one root accessor `Impl::root()`, the closed node's root open until unbind; N21; root_close_in_flight's round budget); chain queued (Doing 86).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -50,6 +50,17 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   lead's msg). Fails-without unknown-as-absent -191417-860d75 passed as required: FAIL of test_index_delete_node,
   cluster_shard_map_read and cluster_search_unanswered. Open-from-port -191424-7f4542 still queued (mutant slot).
   The superseded gate -191352-530c53 (030fa919d) still ran: my cancel was refused by the permission classifier.
+- CI 49453413417 (round 85, Xapiand:a8de15007): ASan+UBSan, TSan, E2E green; red: Build + unit `cluster_process_root_close_in_flight`
+  Timeout (three rounds, each 60 s with no "root install under way", past ctest's 180 s); TSan unit the same test and
+  `cluster_process_removed` Timeout ("node4 joins" and "the root grows to five voters" failed); ASan unit's build "No
+  space left on device" on the runner (also in 49424858519: the runner's disk, not the code). root_close_in_flight
+  timed out the same way at round 83's CI 49410674271, before round 85's code, and passed at 49424858519: a test
+  that cannot fit its rounds in its timeout on CI runners, not a round 85 regression. Locally it passes (23 s, 18 s).
+  Fix Xapiand:64b670715 (test only): rounds start within 220 s of a 300 s timeout, and a round with no install
+  under way prints who joined and node1's last cluster lines. `removed` under TSan: one CI miss, not reproduced; the
+  chain's routing job and CI rerun it. If CI shows the no-flight diagnosis again, the root grows slowly on CI runners:
+  root-cause from those lines.
+- Superseded (code at a1bbde3e6, before 64b670715): the chain below; rerun at the new head.
 - Round 86 chain at Xapiand:a1bbde3e6 (`campaign job rerun --minutes 60` of round 85's set, gates last), all 261214-:
   build 205121-bcc08f, routing + async_check (N19, departure_voters) 205122-68e2ea, reconcile/restore/mlt 205122-bc46d7,
   TSan route x3 205123-94717e, parity 205124-5afef4, crash loop 205124-b1daf1, fan-out 205125-c8857d, multishard
