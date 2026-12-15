@@ -205,8 +205,18 @@ new learner only once it is known up after that.
      exception (`catch (...)`, engine::Error included) into an `internal` answer and logs it. Host::spawn
      keeps its terminate for unowned tasks, where an escaped error is a bug that must be loud. (N24,
      and the class swept in the eighth re-check)
-  Rounds stop until a design-lens reviewer approves these two; then one implementation round; then
-  one closure-first re-check. If that re-check finds a blocker in either class, the quest splits.
+  Design check (reviews/cluster-design.md, "Converge 2 design check") fixed the shapes, which this
+  decision adopts: (1) libc++ has no lock-free atomic<shared_ptr>, so root() reads one acquire-loaded
+  `atomic<Node*>`-sized word carrying the own/open state (a tag bit, or one of at most two immutable
+  never-freed views), never dereferencing the node; `own` yields no node unless the caller holds the
+  swap; `place_index` resolves the root on the home loop and counts closed-node placements, and
+  `open_port` clears the word, waits (bounded, 503 at the bound) for that count to reach zero, then
+  stops the closed node; the count joins SchemaMoves' hold as one gate. (2) The catch-all goes in
+  `run_detached`'s posted `counted` path as well as `PoolReplicas::answer`; Host::spawn keeps
+  terminate since both its callers then catch everything; `task::cancelled` stays distinguishable from
+  `internal`. Ruling 2 lands first. One implementation round carries the design check's seven listed
+  items; then one closure-first re-check. If that re-check finds a blocker in either class, the quest
+  splits.
 
 ## When done
 
