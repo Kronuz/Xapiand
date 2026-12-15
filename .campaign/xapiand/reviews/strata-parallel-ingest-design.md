@@ -274,7 +274,8 @@ list it as JC's retry site, not an item-2 claim), and a crash at each.
 ## Converge ruling third check
 
 Commit: strata:86a2abe8ef91 (branch quest/xapiand/strata-parallel-ingest; the ruling is a plan for round 12, whose code is not written yet).
-Verdict: APPROVE. The re-ruling (state.json converge ruling text) closes RR1, RR2 and RN1-RN3:
+Verdict: APPROVE
+The re-ruling (state.json converge ruling text) closes RR1, RR2 and RN1-RN3:
 - RR1: the wait loops on the seal's own `build_job` states. Item 1 takes those handles on the chore, and the wait never reads `builds_finished`. The notifier fires from `run_build`'s end, so a seal build that JC ran (any of the four JC claim sites) wakes it. The table adds the state "woken, seal not ended" and the events "a later build ends first" and "a seal build ends on JC".
 - RR2: a cancel detaches only the caller. The serializer stays held until the seal commits, so at most one seal is ever pending. Cancel is in the table with a test.
 - RN1: the earlier round-12 shape is removed, not kept beside the new one. RN2: install items and item 2's push are idempotent in either order, with a test per order. RN3: Waits states that item 2 also queues behind the chore's ranges.
