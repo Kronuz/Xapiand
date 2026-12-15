@@ -46,6 +46,20 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   "round 18: a leave refused at node 1; the root's leader is node 3, which commits" (the old test's exact failure:
   pinned at node 1 it never commits again); "round 15: ... node 1, again (a later term), which commits". The job
   probe reruns it x3 batches at the head.
+- Round 85 chain at Xapiand:030fa919d (`campaign job rerun` of round 84's set, gates last), all 261214-: build
+  191341-6f91c7, routing + async_check (departure_voters in it) 191342-990d94, index_delete_node (N13, N17, N18 value
+  checks) + restore_stream + mlt 191343-91ddb7, TSan route 191344-1f703e, parity 191345-b4d9a9, crash loop
+  191346-0b3a7a, fan-out (cluster_search_unanswered in it) 191347-d0c5ac, multishard 191348-2d2166, schema record
+  191349-9236ea, test_pool 191350-93bd41, root_close_in_flight x3 191351-98f309; gates cluster 191352-530c53, no-walk
+  191353-88d4d9. New: N18 late write x3 191411-354721 (A15); R8 probe 191413-e6bf9a (8 copies x3 batches, prints
+  each leadership move). Fails-without (A3, slot mutant): unknown-as-absent 191417-860d75, open-from-port
+  191424-7f4542 (after it).
+- Next, precisely:
+  1. Read the chain; the fails-without jobs count only with a FAIL of the named cases in the log (unknown-as-absent:
+     cluster_search_unanswered, cluster_shard_map_read and the N13/N17 case; open-from-port: the `cluster::open`
+     check). Read the R8 probe: a move line followed by "which commits" and every copy exit 0.
+  2. Read CI (run id below); the TSan unit row's test_node late write must pass.
+  3. N15's test (Doing 84 Next 2) is still open.
 - Caller table (every reader of the root's state, every running/serving check), on present / absent / unknown /
   closed; "liveness" marks a value no state is derived from:
   | Caller | present | absent | unknown | closed |
