@@ -1,43 +1,60 @@
 # prospect-pins-forward: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/prospect-pins-forward.md (the lead's; never edit it)
-
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, waiting on jobs <ids>,
-ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-<The current step, precisely enough for a fresh contributor to continue it.>
+Code at prospect:e512c5d (pushed). Local build clean; first local ctest 58/60, the two failures
+(format13, fixtures) fixed and re-run green by target; the whole-suite job is the A1 evidence.
 
 ## Next
 
-1. <step>
+1. Read the build-test job (A1) and CI (A3) when they finish.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | build-test job at prospect:e512c5d (submitted with `campaign verify --for A1`) |
+| A2 | diff of prospect:e512c5d, below; no test deleted or weakened |
+| A3 | CI at prospect:e512c5d |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Pins (CMakeLists.txt): strata 4fdfaa23 (main), completion 92897966 (main), journal 496f8bea
+(new override; strata's own pin is 811d0cec), faultlab b3f13880 (main; its faultfs models
+`IO::flush_device`), task 53a6799a and termdict 3f137080 (overrides, now main).
+
+API changes and call sites, each with the same meaning:
+
+1. `PosixIO(dir, PosixIOOptions{flush_mode, follow_root_symlink, allow_shared_directory}, mode)`:
+   the flush mode is required, the options precede the artifact mode. Sites: test/directory_test.cc
+   (all `PosixIO x(dir)` -> `(dir, full_flush)`; `(dir, 0600, {a, b})` -> `(dir, {FlushMode::full, a, b})`;
+   `admit_all`), tools/prospect_engine.cc (`host_io` and 9 constructions), tools/keybench.cc:23.
+   All use `FlushMode::full`: the old call had no mode, and journal's changelog names full as
+   what it promised before; these tests check directory trust, not sync cost.
+2. `IO::flush_device()` is a new pure virtual on completion's IO. The three forwarding wrappers
+   (`flaky_io` in test/index_test.cc, `gate_io` in test/background_merge_test.cc, `wrapper_io` in
+   test/directory_test.cc) forward it to `inner_`, as they do `sync_directory`.
+3. strata's `known_index_attribute` now accepts tag 1 (`turn_group`). test/format13_test.cc:693's
+   "an index attribute this binary lacks" used tag 1; it uses tag 3 (required, unknown), as
+   the install loop below it already does. Same check, same verdict (`unsupported`).
+4. strata `files::pre_freeze` 8 -> 9. test/fixtures/manifest-log.bin re-pinned with
+   PROSPECT_WRITE_FIXTURES (249 bytes, was 247); test/fixtures/pre_freeze.txt records the bump
+   (`files 80000009`); the `.sx` fixtures are unchanged (C17's own mechanism).
+
+No regression found in strata, completion or journal: each break is a documented API or format change.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+1. FlushMode::full everywhere (see 1). plain would also compile; full is the stronger of the two.
+2. tools/prospect_engine.cc and tools/keybench.cc are outside the quest's file set but fail to
+   compile at the new pins; the quest names prospect_engine as a break. Lead: widen the file set
+   or accept.
+3. The faultlab pin is bumped beyond the brief: faultlab:b64102f's `io` cannot compile against
+   completion's `flush_device`; b3f13880 is main and pins completion 92897966.
