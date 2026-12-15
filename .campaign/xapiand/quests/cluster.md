@@ -234,6 +234,8 @@ new learner only once it is known up after that.
   not this quest. One round, then one closure-first re-check; a blocker in this class there splits
   the quest (the deadline work moves to its own quest; cluster lands without the read-path part).
 
+Lead, 2026-12-15 (converge): ruling: Classes per the quest's converge decisions 1-3. The open class is deadline sourcing: every API that waits takes a required cluster::WaitBound naming its time source (deadline_of(request), a fresh request_budget per relayed part, or cluster::unrequested off request paths); no defaulted or self-made bound. Round 93 made DatabaseHandler's bound required (the compiler lists the sites); round 94 closes RESTORE's sites, the relay and the explicit-constructor gap; resolve_index_endpoints' default moves to request-deadline A6 (D204/D205).; the count resets after a design-lens APPROVE reviewed after it.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
