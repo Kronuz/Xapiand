@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review: round 98f (closure; D213 freeze: one red test fixed, test only) at Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915.
+State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI (the lead's).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1296,6 +1296,13 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 98f, all 261215-, at Xapiand:390dae71e (test Xapiand:22dd15ad8, harness Xapiand:748e70915), pending.
+
+| Criterion | Evidence |
+|---|---|
+| A2 | root_close_in_flight x20 160132-db9cd7 (slot xapiand-cluster, own build, --minutes 120); under TSan x3 160139-59bc73 (slot xapiand-cluster-tsan, own build dir, --minutes 120); no mutant (a test-schedule fix, no code) |
+| A15 | C1 at `strict` reruns (the harness fix): plain 200x1 160149-b015ec, plain 512x64 160149-35da26, full 40x1 160149-7bc98e, full 256x64 160149-61919e (--minutes 10: the tool caps a strict job at 10; 120 refused) |
 
 Round 98e, all 261215-, at Xapiand:b4b1b4fab (code Xapiand:5aeb47510), slot xapiand-cluster-r97 after build 141042-3479f1 unless
 named, --minutes 120, pending. Gates last (cluster check dc2715, no-walk cb45bd: slot xapiand-cluster), queued after the rest.
