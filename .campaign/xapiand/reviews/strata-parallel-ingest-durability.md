@@ -271,3 +271,28 @@ index_flush.hh (`run_build`, `start_build`, `drop_builds`, `group_access`), inde
   install), which is the state refuse_damaged leaves.
 - No real-thread interleaving of a worker's build with the install's copies (DU14).
 - Session: launched as a subagent of the lead, not a titled session.
+
+## Round 14 re-check
+
+Commit: strata:0bb64589
+Verdict: APPROVE
+Date: 2026-12-15
+
+Diffed against strata:d62264631e5c. One reviewer for both lenses; L1, L2 and `spawn_from_any` are
+in the correctness file's Round 14 section.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| DU11 | no | closed | The seal stranded by a refused item 2 now ends at the repair's install. `install()` erases every pending seal (index_checkpoint.hh:82), and item 2 reads a missing seal as ended, so it commits and publishes nothing (index_flush.hh:706-708; group.hh:1328-1331). The `voided` flag and its branch in `commit_sealed` are gone (index.hh, index_commit.hh:100-110). After that, `seals_` empties at the install and rule 6's gate in `publish_merges` opens at the next commit. The missing-seal test is unambiguous: `freezes_` only grows (index_flush.hh:114, index_commit.hh:82), and no new seal is taken while the old checkpoint holds `checkpoints_`. DU12's newer-image-wins argument is unchanged: the install's rollover still bumps `edits_`, so an erased seal would have been stale by rule 5 anyway. | Confirming: **261215-145644-6bbfbe** (install-leaves-seal-group on `group_install_bundle_test seal-damage`: "FAIL [seal-damage, seed 77]: the repair's install ends the refused item 2's seal: 1 pending"; the test's group case covers damage during the off-chore wait, item 2 refused, the repair, and then merges publishing at a checkpoint, install_bundle_test.cc:286-340); 261215-145642-0c8beb (install-leaves-seal on crash `install-orphan`: "FAIL: parallel_ingest_crash: 3 checks failed"); both pass in targeted 261215-145025-07b737 and verify 261215-145026-c1be16 | - | A seal ends exactly once: committed, covered, or dropped | round 12 (since the two-item checkpoint) |
+| DU17 | no | gap | `drop-keeps-claim` (C5: close's second drop waits on a build its first drop claimed) no longer applies its text (261215-145632-05d4d5). My retexted run still fails `close_with_queued_builds`, so the invariant is guarded. Only the entry is stale. It is the same item as the correctness file's L5. | probe **261215-184313-aee2d6**; parallel_ingest_mutants.py:106 | Retext the entry, as the probe does. | a mutant per invariant | 0928fa8b |
+
+### Notes
+
+- DU12-DU16 stand as written in round 12. The void path now has one way to end a seal (erasure at the install), as DU11's first option proposed.
+- The crash window around the install is unchanged: `install-orphan` adds the index-level case, a seal with no item 2 and then the install, to the crash cuts DU14 listed.
+
+### Not run
+
+No new crash or TSan run: the jobs above at this head cover DU11.
+
+Session: launched as a subagent of the lead, not its own titled session.
