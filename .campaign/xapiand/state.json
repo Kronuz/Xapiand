@@ -39001,7 +39001,8 @@
         "tests/test_parity_*.cc",
         "harness/parity_*.py",
         "tests/CMakeLists.txt",
-        "docs/release/v0.4.0-parity.md"
+        "docs/release/v0.4.0-parity.md",
+        "CMakeLists.txt"
       ],
       "history": [
         {
@@ -39040,7 +39041,7 @@
       "risk": "normal",
       "status": "active",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T13:58:15",
+      "updated": "2026-12-16T14:48:49",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
