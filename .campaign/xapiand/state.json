@@ -13453,6 +13453,21 @@
         "todo": "fa6873b4"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:23:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:23:41",
+      "by": "campaign",
+      "closed": "lead: clean-close ruling aa402d0ed stands, its merge and evidence are with the contributor, design review follows; memory-floor resumed by a fresh contributor (the old one past 170k stopped)",
+      "id": "msg-1109",
+      "settles": {
+        "todo": "b7b11cb1"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-130305-407011, 261216-130335-87bb4e, 261216-130337-cacc01, 261216-130338-f6cab4, 261216-131532-8f6016 and 261216-131537-519a6f, which ended (done, failed, skipped) 33 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
