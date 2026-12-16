@@ -38889,7 +38889,7 @@
     "parity-rows": {
       "accepted": {},
       "after": [
-        "cluster"
+        "url-parser-no-host"
       ],
       "base": "4d37ab72b8d95919b376165088c90b1ace9584dc",
       "branch": "quest/xapiand/parity-rows",
@@ -38949,7 +38949,7 @@
       "risk": "normal",
       "status": "active",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T12:51:22",
+      "updated": "2026-12-16T13:58:15",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
