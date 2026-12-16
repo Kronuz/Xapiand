@@ -246,6 +246,8 @@ Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class:
 
 Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: a kept intent fences its path: writes and creates at it answer 503 'being deleted' (Retry-After) until a retry DELETE or the start's resume finishes the delete (X3: no write can reach a half-dropped index). The intent names exactly what it deletes, the incarnation and the groups (each key's group identity, the settings uuid/version, the record's identity); resume deletes each only if it still matches. An intent with no recorded identities is refused like an unsealed one (warn, no resume) and the format drops '0 means any'. A pre-drop failure removes the intent; a post-drop failure keeps it (fenced) and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503 after files are gone. --restore refuses a path with a pending intent. Remaining non-class items: T1, A1, C2.; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-16 (converge): extended by 3 rounds: D213.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.

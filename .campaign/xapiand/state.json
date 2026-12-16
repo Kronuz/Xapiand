@@ -25,7 +25,7 @@
       }
     },
     "cluster": {
-      "at": 1797373274.895613,
+      "at": 1797410200.399632,
       "base": {
         "correctness": 16,
         "design": 5,
@@ -61,12 +61,15 @@
           "at": "2026-12-15T14:21:21",
           "was": "converge cluster: its ruling waits for a design-lens APPROVE reviewed after it. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: a kept intent fences its path: writes and creates at it answer 503 'being deleted' (Retry-After) until a retry DELETE or the start's resume finishes the delete (X3: no write can reach a half-dropped index). The intent names exactly what it deletes, the incarnation and the groups (each key's group identity, the settings uuid/version, the record's identity); resume deletes each only if it still matches. An intent with no recorded identities is refused like an unsealed one (warn, no resume) and the format drops '0 means any'. A pre-drop failure removes the intent; a post-drop failure keeps it (fenced) and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503 after files are gone. --restore refuses a path with a pending intent. Remaining non-class items: T1, A1, C2.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "at": "2026-12-16T00:36:48",
+          "was": "converge cluster: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "extended by 3 rounds: D213"
         }
       ],
-      "evidence": 115,
-      "ruling": {
-        "text": "D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: a kept intent fences its path: writes and creates at it answer 503 'being deleted' (Retry-After) until a retry DELETE or the start's resume finishes the delete (X3: no write can reach a half-dropped index). The intent names exactly what it deletes, the incarnation and the groups (each key's group identity, the settings uuid/version, the record's identity); resume deletes each only if it still matches. An intent with no recorded identities is refused like an unsealed one (warn, no resume) and the format drops '0 means any'. A pre-drop failure removes the intent; a post-drop failure keeps it (fenced) and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503 after files are gone. --restore refuses a path with a pending intent. Remaining non-class items: T1, A1, C2."
-      }
+      "evidence": 121,
+      "extend": 3
     },
     "indexing-restructure": {
       "at": 1797349445.553112,
@@ -17348,7 +17351,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-15T14:21:21",
+      "updated": "2026-12-16T00:36:48",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
