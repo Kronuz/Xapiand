@@ -13321,6 +13321,19 @@
       "id": "msg-1099",
       "notice": "skill landed 2c1e129b67da17db6175a9188cd0fd13a51b8f1b",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:2c1e129 campaign: land submit-argv-guard (#66)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T10:37:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T10:37:15",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "lead: noted agent-campaign:223a8ae; install stays with campaign-v3 via the dotfiles submodule",
+      "id": "msg-1100",
+      "notice": "skill landed 223a8ae1afe85e838fc17cf087b13a6f9a3c9fe2",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:223a8ae campaign: land review-after-evidence (#63)"
     }
   ],
   "pins": [
