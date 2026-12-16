@@ -38777,6 +38777,8 @@
       "after": [
         "cluster"
       ],
+      "base": "4d37ab72b8d95919b376165088c90b1ace9584dc",
+      "branch": "quest/xapiand/parity-rows",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -38831,9 +38833,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T03:33:51"
+      "updated": "2026-12-16T12:51:22",
+      "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
       "accepted": {
