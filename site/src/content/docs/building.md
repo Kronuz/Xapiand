@@ -37,7 +37,7 @@ The external system dependencies you need to provide are:
 * zstd (required)
 * libuuid (required on Linux, `uuid-dev` or `libuuid-devel`; macOS and FreeBSD
   use the system's UUID functions)
-* OpenSSL 3 (required unless you configure with `-DTLS=OFF`; TLS is on by default)
+* OpenSSL 3 (required)
 * zlib (used when found)
 * libcap (used when found, Linux only)
 * libpthread (internally used by the Standard C++ thread library)

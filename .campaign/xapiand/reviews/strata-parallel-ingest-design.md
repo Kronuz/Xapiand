@@ -116,3 +116,174 @@ shows anything else, R1 needs another look.
 | R3 | no | nit | Under ENOSPC a group's checkpoint now waits behind the stalled install until `resume()`. Today the same failure inside `sync_and_commit` fences the checkpoint (group.hh:1213-1216, :1246-1248). This is a better behavior, but it is a change. | design :323-331 | Name it in item 5 for Detent. |
 
 Not run: the probe's result, which was still queued when I wrote this (see above). No other jobs: the revision is text.
+
+## Converge ruling check (D206)
+
+Commit: strata:a3c0505c (branch quest/xapiand/strata-parallel-ingest; design text at that head)
+Verdict: CHANGES. Option (b) is consistent with the durability model and is the right shape; the
+design text needs two revisions before round 12's code (DR1, DR2). No jobs: every answer below
+comes from `file:line` at the head; scratch copy of group.hh in Xapiand home
+`.scratch/xapiand/review-strata-parallel-ingest-design/`.
+
+**1. Durability model.** (b) changes the group's scheduling, not the index's data model; the
+design already says "Between the two items JC applies entries above P_b" (design :412), and the
+index side holds it:
+- Checkpoint-cut: item 1 captures b at P_b (group.hh:1209-1223) and seals (group.hh:1250);
+  item 2 syncs b.files and commits at P_b (group.hh:1368-1375). Later applies touch neither.
+- `seals_`: one group seal pending at most, since checkpoints hold `checkpoints_` (group.hh:429,
+  :446, :2159). A later buffer's install snapshots the seal before deletes tagged above it
+  (index_flush.hh:410-420); `commit_sealed` refuses before the seal's buffers install
+  (index_commit.hh:100), drops a seal a bare commit covered (rule 5, :106-110) and reinserts it on a
+  failed write (:114-115). Rule 7's guard (index_commit.hh:35-39) and rule 6's held merges
+  (index_merge.hh:255) cover readers. Index-level tests already run this window with rotates
+  inside it: post_seal_writes, seal_enospc, merge_between_seal_and_complete
+  (parallel_ingest_test.cc:531, :566, :888).
+- The lease, freeze all or nothing, build_owned until install: unchanged. A worker build ending
+  before its install is already the steady state under rule 4.
+What is new is group-level: the window spans a whole build, so states only the index tests reach
+become reachable through the chore (DR1).
+
+**2. Bounds.** Seals in flight: one, by the serializer. JC waiting forever: under (b) JC never waits
+at item 2. It waits only at rule 4 and in the one-item form, each for one running build. A failed
+build bumps `finished` like a built one (index_flush.hh:244-253), so the trigger must be "the
+seal's builds ended", not "landed", for ENOSPC to stall at once. Liveness of a build no worker has
+started rests on the executor contract (executor.hh:31-37: a group's work runs until the group
+ends). The build group ends only in `end_builds` (index_flush.hh:350-353), under the close, which
+holds the serializer. Rule 4 bounds buffer memory in the window (the seal's buffer counts in
+`frozen_bytes_`). It does not bound three things: the consensus log's lag (applies now continue
+while publication waits one build, so LogFull comes sooner; A5 round 2 already met it), the sealed
+bits' copy-on-write copies, and merges that rule 6 holds back. The last two are small and limited
+to one window (N2). The log lag is host-observable (DR2).
+
+**3. Class sweep: sites where JC claims a build.**
+1. Item 2: `complete_work` → `settle_seal` → `settle_builds(false, e)`'s claim loop
+   (group.hh:1279; index_flush.hh:697-700, :336-340). The A5 site; (b) removes it.
+2. The one-item form: `checkpoint_work` → `drain_builds` → `settle_builds(true)` (group.hh:1262;
+   index_flush.hh:284-287). It claims every frozen buffer, not just the seal's. D199 needs it (no
+   apply between commit and release), and pins and releases are rare. Keep it and list it in the table.
+3. Rule 4: `flush_owed` → `rotate` → `settle_builds(false)` under `over_stall` (group.hh:1036-1039;
+   index_flush.hh:332-343). The design's stall. It now fires inside the window (N1).
+4. Resume's retry: `settle_builds` runs a reported failed build on JC (index_flush.hh:314-322), per D6.
+5. Synchronous callers: `flush()` → `await_build`'s claim (index_flush.hh:155-163, :209-224):
+   bare `refresh()`/`commit()`, including the catalog's bare commit if a host runs it on JC.
+Not sites: `drop_builds` claims only to cancel (index_flush.hh:356-368); `seal()` only posts
+(index_commit.hh:78-81).
+
+**4. Simpler shapes.** (a) has the same throughput as today. JC parks for the build's wall time
+instead of running it. At A5's cadence the seal's buffer is the only build (journal: "the buffer
+never rotates between checkpoints"), so (a) frees JC's CPU but not its time: B ≈ A. Checkpointing
+less often is no fix either: the 10k diagnostic stayed at 0% busy. The simplest form of (b) needs
+no "leave the front" reordering and no new step kind. `checkpoint_held` awaits the seal's builds'
+end off the queue: the build notifier, with `note_builds`' no-lost-wakeup read. Then it queues item 2
+at the back, as today. Item 2 then finds its builds ended, installs them and commits; its claim loop
+is left as a guard that never claims. The notifier
+(`build_done`, group.hh:908-913) gets the one job the design already gives it ("installs run as
+chore items, queued by the build notifier", design :405-406; today it only unparks: N3).
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Finding | Evidence | Fix |
+|---|---|---|---|---|---|---|---|
+| DR1 | yes | gap | JC claims worker work (D206) | no | No lifecycle table covers item 2 off the queue. Every chore item is reachable today by fence, close and damage: `push`/`drop` abort queued items (group.hh:870-896), and `refuse_damaged` pops non-install items. An item 2 waiting outside the queue is not reachable that way. If a fence or damage strands it, `checkpoint_held` never resumes, keeps `checkpoints_`, and the close, which takes the serializer (group.hh:429, :446), hangs. The window also reaches states that group-level cuts never hit when only ~16 in-flight entries overlapped. | group.hh:870-896, :921-990, :2024, :1315-1320, :429-452; journal A5 round 2 | Before code, a table of item 2's states (seal's builds queued / running / ended built / ended failed / installed with commit owed / commit failed and reinserted / covered by a bare commit / done). Its events: entry applied (a delete or update naming the seal's frozen buffer, a delete on a sealed installed segment), a freeze above e, a later buffer built and installed before the sealed commit, rule 4 claiming the seal's or a later build, bare refresh or commit, merge finish, pin wanted or release owed, resume, fence, damage, close, crash at each. Each cell names its fails-without test: group-level identity per commit against serial, refound cuts inside the long window, and fence, damage and close with item 2 pending (must answer, never hang). |
+| DR2 | yes | gap | JC claims worker work (D206) | no | (b) withdraws two promises in "Waits" (design :295-301): an idle JC claims queued builds (work-conserving), and a commit's latency never includes executor queueing. A request's commit waits for its checkpoint (Xapiand shard.cc:471-484), so under a busy pool it now waits behind flush-class queueing. Publication waits one build while applies continue, so the consensus log's lag grows. D5 item 3 ("Commit and checkpoint latency", design :448) still states the old behavior. | design :295-317, :448; executor.hh:31-37; index_flush.hh:244-253, :350-353 | Rewrite "Waits" in one place. Item 2 never claims. JC claims only at rule 4, in the one-item form, at resume's retry, and for synchronous callers. Liveness rests on the executor contract (executor.hh:35-37), and the build group ends only under the close's serializer. The trigger fires on any build end, failed included. Update D5 item 3 with the new latency bound (flush-class queueing: workpool runs flush ahead of merges until `merge_age`) and the log lag (one seal build of applies), and tell Detent as for D5. The A5 rerun reports checkpoint latency p50/p99 B vs A and `log_full`. Whether commit latency may include queueing is the owner's call: (i) accept it (recommended, measured in A5); (ii) item 2 claims only when JC idles past a grace period, which can bring back the A5 effect and must be measured. |
+| N1 | no | note | JC claims worker work | no | Rule 4's claim loop takes the first queued buffer in freeze order, possibly newer than a worker's running one (index_flush.hh:337). At `per_group` 1 that is real parallelism, not theft. Under (b) it fires inside the window for the first time in practice. | index_flush.hh:332-343 | A5 rerun counts rule-4 claims on JC. |
+| N2 | no | note | - | no | Memory outside rule 4 in the window: copy-on-write copies of the sealed segments' deleted bits (one pending seal), and finished merges that rule 6 holds back (index_merge.hh:255), for one build. | index_flush.hh:410-420; index_merge.hh:255 | One line in D5 item 2. |
+| N3 | no | note | - | no | The design says the build notifier queues installs as chore items (design :405-406). The code only unparks (`build_done`, group.hh:908-913), and installs happen at `rotate`/`settle_builds`. (b) should make that notifier the one trigger, for installs and item 2 alike. | group.hh:908-913; index_flush.hh:256-265 | Fix text or code together with DR2. |
+| N4 | no | note | JC claims worker work | no | The one-item form drains every frozen buffer on JC (sweep site 2). D199 needs it. | group.hh:1262 | List it in DR1's table; no change. |
+
+## Converge ruling re-check
+
+Commit: strata:86a2abe8ef91 (branch quest/xapiand/strata-parallel-ingest). This head already
+carries an earlier round-12 shape: item 2 keeps the chore's front in `seal_wait` and ranges pass
+it (group.hh:654, :993-1007, :1309-1314, :2193; mechanisms/parallel-ingest.md "Item 2's
+lifecycle"). The ruling replaces that shape. I judged the ruling as a plan against the
+mechanisms at this head. No jobs.
+Verdict: CHANGES. The ruling closes DR2. It closes DR1 except for one state and one event that
+its lifecycle table must have before code (RR1, RR2).
+
+**DR2: closed as a plan.** The plan does five things:
+1. It restates Waits and D5 items 2-3 in one place.
+2. It names the JC claim sites (the five-site sweep).
+3. It fires the trigger on failures too.
+4. It lists the four bounds: queueing, log lag, bits copies and held merges.
+5. It takes D207's default on latency, and the A5 rerun measures it.
+N3 is folded in ("build_done is the one trigger for installs").
+
+**DR1: the table's states and events, checked against the off-queue wait.** The ruling lists
+fence, damage and close. Each one reaches a waiting item 2 for these reasons:
+- Workers keep building after a fence or damage, so the wait ends within one build.
+- Item 2 is then queued, and `push` drops it with `group_fenced` (group.hh:884-899), or
+  `refuse_damaged` takes it.
+- Close takes `checkpoints_` (group.hh:446). It waits behind the held checkpoint and never
+  preempts it.
+- The build group ends only in `end_builds` under that serializer (index_flush.hh:350-353).
+
+Two items are missing:
+
+- **RR1: woken while the seal's builds are still running.** The plan says "waits for the build
+  notifier, then queues item 2". That leaves the wait's condition and its readers undefined:
+  - Off the chore, the only signal at this head is `builds_finished`. It is one counter for
+    every buffer, bumped once per posted task, including a task whose claim failed
+    (index_flush.hh:247-251).
+  - Which builds are "the seal's" lives in JC's `frozen_` (settle_seal, index_flush.hh:699-702),
+    and JC mutates it during the window.
+  - So a later buffer's build ends first, through rule 4's freeze or `freeze_owed` with
+    `per_group` > 1, and wakes the wait. Item 2 then runs while the seal's build still runs.
+  - "Item 2 never claims" leaves `settle_seal` answering `wait`. At this head, `wait` maps to
+    `seal_wait`, which holds the front (the shape the ruling replaces), or to `build_wait`, which
+    parks the whole chore (A5's stall in another form).
+  - The converse also holds. A seal build that JC ran (a rule-4 claim, or a synchronous caller)
+    fires no notifier until its worker's no-op task runs, so "fired on every build end" is false
+    at this head.
+
+  The fix comes before code. Item 1 hands `checkpoint_held` the seal's `build_job` handles, taken
+  on the chore. The off-queue wait reads their atomic states in a loop on the notifier, keeping
+  the no-lost-wakeup read, and queues item 2 only when none is queued or running. The other
+  option: item 2 answers "wait again", and `checkpoint_held` re-waits off the queue. Either way,
+  the notifier fires from `run_build`'s end wherever the build runs, or the plan states the
+  no-op task's queueing as the bound. The table gains three things:
+  - A state, "woken, the seal's builds not all ended".
+  - Two events, "a later buffer's build ends first" and "the seal's build ends on JC".
+  - A fails-without test for each: a held executor that finishes a later build before the seal's
+    build.
+
+- **RR2: the caller cancels during the off-queue wait.** `checkpoint(token)` and
+  `checkpoint_held(token)` take a `cancel_token` (group.hh:428, :1351). Today it reaches only
+  `driver().checkpoint`, and `on_chore_step` ignores it. If the new wait honors the token,
+  `checkpoints_` is released with a seal pending. That breaks "one group seal pending at most"
+  (group.hh:429; index `seals_`), and the next item 1 seals over it. The plan has to state that
+  the wait is not cancellable, or that a cancel only detaches the caller while item 2 still runs
+  under the serializer. The table needs the cell and a test.
+
+Every other DR1 cell carries over from the D206 check: builds that end built or failed,
+installed with the commit owed, the commit failed and reinserted, covered by a bare commit,
+applies and freezes above e, rule 4 claims, pin or release (the one-item form waits behind the
+serializer), merge finish, resume's retry (item 2 reaches it through `settle_builds`, index_flush.hh:313-322;
+list it as JC's retry site, not an item-2 claim), and a crash at each.
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Finding | Evidence | Fix |
+|---|---|---|---|---|---|---|---|
+| RR1 | yes | gap | JC claims worker work (D206) | no | The off-queue wait has no defined "the seal's builds ended" that can be read off the chore. The counter is shared by all buffers and bumped per posted task. A later build's end wakes it early. Item 2, which never claims, then has only the front-holding `seal_wait` or the chore-parking `build_wait`. A seal build that JC ran fires no notifier until its worker's no-op task runs. | index_flush.hh:247-251, :699-702; group.hh:931, :993-1007 | Item 1 hands over the seal's `build_job` handles. The wait loops on their atomic states, with the notifier as the wake and the no-lost-wakeup read; or item 2 answers "re-wait". Fire from `run_build`'s end, or state the bound. Add the table state "woken, seal not ended" and the events "later build ends first" and "seal build ends on JC", each with a fails-without test (a held executor that finishes a later build first). |
+| RR2 | yes | gap | JC claims worker work (D206) | no | The cancel token is missing from the event list. If the new wait honors `checkpoint_held`'s token, the serializer is released with a seal pending, and the next item 1 seals over it. | group.hh:428-430, :1351-1356; index_commit.hh seals_ | State that the wait ignores the token, or that a cancel detaches only the caller. Add the table cell and a test. |
+| RN1 | no | note | - | no | This head's round-12 shape has to be removed in round 12, not kept beside the new one: `seal_wait`, `sealing_`, `work::range` passing the front, the old "Item 2's lifecycle" table, and mutants seal-claims and seal-blocks, which need new targets. | group.hh:654, :667, :1001-1007, :2193; mechanisms/parallel-ingest.md:96-125 | Rewrite the table for the off-queue shape. |
+| RN2 | no | note | - | no | Install items queued by the notifier race item 2's push from another thread. Either order is safe only if both are idempotent: item 2 installs the seal's built buffers itself (`install_ready`), and a late install item finds nothing. | index_flush.hh:256-265 | One sentence in the design, and one test with each order. |
+| RN3 | no | note | - | no | After the wait, item 2 also queues behind the chore's queued ranges. That part is unchanged from today, and consensus's in-flight bound limits it. | group.hh:1356 | Waits states it next to D207's executor queueing. |
+
+## Converge ruling third check
+
+Commit: strata:86a2abe8ef91 (branch quest/xapiand/strata-parallel-ingest; the ruling is a plan for round 12, whose code is not written yet).
+Verdict: APPROVE
+The re-ruling (state.json converge ruling text) closes RR1, RR2 and RN1-RN3:
+- RR1: the wait loops on the seal's own `build_job` states. Item 1 takes those handles on the chore, and the wait never reads `builds_finished`. The notifier fires from `run_build`'s end, so a seal build that JC ran (any of the four JC claim sites) wakes it. The table adds the state "woken, seal not ended" and the events "a later build ends first" and "a seal build ends on JC".
+- RR2: a cancel detaches only the caller. The serializer stays held until the seal commits, so at most one seal is ever pending. Cancel is in the table with a test.
+- RN1: the earlier round-12 shape is removed, not kept beside the new one. RN2: install items and item 2's push are idempotent in either order, with a test per order. RN3: Waits states that item 2 also queues behind the chore's ranges.
+
+One case the ruling does not name is safe. `drop_builds` fails a queued seal build without running `run_build`, so the notifier never fires for it. It runs only under close's serializer (index_flush.hh:350-368, group.hh:446), after any waiting checkpoint has finished, so no wait can be stranded on it. The round-12 correctness and durability re-checks should confirm this in code.
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Finding | Evidence | Fix |
+|---|---|---|---|---|---|---|---|
+| RT1 | no | note | JC claims worker work (D206) | no | A build that `drop_builds` fails never goes through `run_build`, so no notifier fires for it. Only close reaches it, under the serializer, after the waiting checkpoint is done. | index_flush.hh:357-368; group.hh:446 | One table cell ("dropped at close: unreachable while a wait is pending"), checked in round 12's durability re-check. |

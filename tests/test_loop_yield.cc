@@ -772,7 +772,7 @@ static void test_a_restores_writes_share_their_log_entries() {
 		create_index(index, 1);
 		CHECK_EQ(http_call("RESTORE", "/" + index + "/?commit", lines(1, 10, kind), "application/x-ndjson") / 100, 2);   // the schema exists after it
 		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
-		auto pin = engine::sync_wait(XapiandManager::manager()->database_pool->pin(Endpoint(endpoints[0].path), DB_WRITABLE));
+		auto pin = engine::sync_wait(XapiandManager::manager()->database_pool->pin(Endpoint(endpoints[0].path), DB_WRITABLE, cluster::unrequested));
 		auto* group = pin.entry().group();
 		CHECK(group != nullptr);
 		if (group == nullptr) {
@@ -1295,7 +1295,7 @@ static void test_a_restores_results_are_freed_as_one_buffer() {
 	const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("results"), true));
 	query_field_t query_field;
 	std::optional<DocIndexer> indexer;
-	indexer.emplace(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, true, true, query_field, engine::inline_chores());
+	indexer.emplace(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, true, true, query_field, engine::inline_chores());
 	std::vector<MsgPack> batch;
 	for (int i = 1; i <= objects; ++i) {
 		batch.push_back(MsgPack({{"_id", "r" + std::to_string(i)}, {"n", i}}));

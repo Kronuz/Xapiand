@@ -179,6 +179,75 @@ new learner only once it is known up after that.
   `--cancel` and a removed running node learning it is retired are not in A12's words: a
   follow-up row, not blocking. The concurrent-leave size check stays in A12 and needs its own test.
 
+- **Converge decision (lead, 2026-12-14, campaign-v3 interim rule 1; correctness review round 7).**
+  Class: a caller decides root state (open node, own root, unknown, and the record's presence)
+  from something other than the root itself (`running_`, serving(), the port, an empty answer).
+  Rounds 80-85 each closed one instance and the next review found another. The one mechanism
+  that owns it: `Impl::root()`, answering open node, own root or unknown under one hold; every
+  reader (serving(), Records::at_node, Records::place_index, Server::read, record, shards,
+  tombstones, cluster::open, the control socket's routes) goes through it, and no other
+  derivation remains. A closed node's root group stays open until `unbind` (option (a)), so a
+  drained request on a cluster of one completes. The next review checks this closure first:
+  the contributor's list of every site searched and a test per site, then the diff; a mutant
+  where one caller bypasses root() must fail. If that review still finds an instance of the
+  class, the quest splits: what is proven lands, the rest moves to a new quest.
+
+- **Second converge decision (lead, 2026-12-14; eighth re-check N24, N25; the second round in a row
+  whose blocker the previous fix introduced).** Two invariants, one mechanism each, design-reviewed
+  before code:
+  1. *A node's root state and its lifetime are one published value.* `root()` reads an
+     `std::atomic<std::shared_ptr<const RootView>>` (or the equivalent single atomic word) that holds the
+     node handle and its open/own state together; the writer (`open_port`, the stop, unbind) publishes a
+     new view and the old node lives until its last reader drops it. No reader dereferences a raw node
+     pointer it loaded separately; place_index's older window closes with it. (N25)
+  2. *An RPC answered from a detached task answers every failure.* One wrapper, the one every cluster
+     RPC handler's detached run goes through (`PoolReplicas::answer` / `run_detached`), converts any
+     exception (`catch (...)`, engine::Error included) into an `internal` answer and logs it. Host::spawn
+     keeps its terminate for unowned tasks, where an escaped error is a bug that must be loud. (N24,
+     and the class swept in the eighth re-check)
+  Design check (reviews/cluster-design.md, "Converge 2 design check") fixed the shapes, which this
+  decision adopts: (1) libc++ has no lock-free atomic<shared_ptr>, so root() reads one acquire-loaded
+  `atomic<Node*>`-sized word carrying the own/open state (a tag bit, or one of at most two immutable
+  never-freed views), never dereferencing the node; `own` yields no node unless the caller holds the
+  swap; `place_index` resolves the root on the home loop and counts closed-node placements, and
+  `open_port` clears the word, waits (bounded, 503 at the bound) for that count to reach zero, then
+  stops the closed node; the count joins SchemaMoves' hold as one gate. (2) The catch-all goes in
+  `run_detached`'s posted `counted` path as well as `PoolReplicas::answer`; Host::spawn keeps
+  terminate since both its callers then catch everything; `task::cancelled` stays distinguishable from
+  `internal`. Ruling 2 lands first. One implementation round carries the design check's seven listed
+  items; then one closure-first re-check. If that re-check finds a blocker in either class, the quest
+  splits.
+
+- **Third converge decision (lead, 2026-12-15; tenth re-check T1-T3).** *A request carries one
+  deadline, from its arrival, and every wait on any request path takes its share of it.* One
+  `cluster::request_budget` deadline object is created where a request arrives (HTTP handler or RPC
+  entry) and passed down, never re-created (`now + request_budget` inside a callee is the defect);
+  root lookups, pass_gates' record reads, schema reads, placement, write forwards and search fan-out
+  attempts all take a share of what remains. No fixed bound on a request path (FanoutOptions'
+  30 s attempt, pass_gates' per-path 6 s) survives. Past the deadline: 503 Retry-After when nothing
+  was sent, 504 unknown outcome when a write may have applied, and a search answers its parts' state
+  per its contract. Background work (elections, reconcile, ticks) keeps its own bounds. The round
+  lists every request-path wait it found (grep for `steady_clock::now() +`, `seconds(`, `Options`
+  timeouts on request paths) with its verdict; tests cover a dead-but-routed hint on a write (T2)
+  and on a search (T1), and a multi-index read with the root unreachable (T3), each with a mutant.
+  Failing fast on a failed dial belongs to the consensus transport (shared with Detent): a follow-up,
+  not this quest. One round, then one closure-first re-check; a blocker in this class there splits
+  the quest (the deadline work moves to its own quest; cluster lands without the read-path part).
+
+Lead, 2026-12-15 (converge): ruling: Classes per the quest's converge decisions 1-3. The open class is deadline sourcing: every API that waits takes a required cluster::WaitBound naming its time source (deadline_of(request), a fresh request_budget per relayed part, or cluster::unrequested off request paths); no defaulted or self-made bound. Round 93 made DatabaseHandler's bound required (the compiler lists the sites); round 94 closes RESTORE's sites, the relay and the explicit-constructor gap; resolve_index_endpoints' default moves to request-deadline A6 (D204/D205).; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; the only makers are bound_of(request) (a relayed part's serving node uses its own request's deadline), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup (no now + lookup_budget inside a callee; placement via found_replica and create-open via pool found pass the request's bound). WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. resolve_index_endpoints' default moves to request-deadline A6 with these sources. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: the intent names exactly what it deletes, the incarnation as well as the groups: each key's group identity, the settings document's uuid/version and the record's identity; resume deletes each only if it still matches, so an index created again (at any keys) keeps its groups, settings and record. An intent with no recorded identities is refused like an unsealed one (warn, no resume; the operator deletes again) and the format drops the '0 means any' meaning. A pre-drop failure removes the intent; a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. --restore refuses a path with a pending intent. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 root-caused.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: a kept intent fences its path: writes and creates at it answer 503 'being deleted' (Retry-After) until a retry DELETE or the start's resume finishes the delete (X3: no write can reach a half-dropped index). The intent names exactly what it deletes, the incarnation and the groups (each key's group identity, the settings uuid/version, the record's identity); resume deletes each only if it still matches. An intent with no recorded identities is refused like an unsealed one (warn, no resume) and the format drops '0 means any'. A pre-drop failure removes the intent; a post-drop failure keeps it (fenced) and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503 after files are gone. --restore refuses a path with a pending intent. Remaining non-class items: T1, A1, C2.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-16 (converge): extended by 3 rounds: D213.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.

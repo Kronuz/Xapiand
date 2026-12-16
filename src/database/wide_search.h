@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <chrono>                  // for std::chrono::steady_clock
 #include <cstddef>                 // for std::size_t
 #include <memory>                  // for std::shared_ptr
 #include <mutex>                   // for std::mutex
@@ -30,6 +31,7 @@
 #include <utility>                 // for std::exchange
 #include <vector>                  // for std::vector
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "task.hh"                 // for task::task, task::async_mutex, task::event, task::budget
 
 
@@ -103,7 +105,8 @@ Pins& pins();
 
 // Each name to its shards, sorted and without repeats. With a `budget` (a search's or a count's), a list of names
 // yields the loop between its slices and ends when its token is cancelled; without one, or for a single name, the
-// names resolve whole, so a client that leaves does not end a commit or a document view.
-task::task<std::vector<Endpoint>> resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget);
+// names resolve whole, so a client that leaves does not end a commit or a document view. Every name's root reads end
+// by the request's `deadline`.
+task::task<std::vector<Endpoint>> resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget, cluster::WaitBound bound);
 
 }  // namespace wide_search

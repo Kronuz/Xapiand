@@ -27,6 +27,11 @@ No format, wire or API change unless the design names it. Formats stay open unti
   documents are searchable".
 D200 (the owner: as soon as possible), D198 (the floor), D196 (release scope).
 
+- Lead, 2026-12-15: src/index_resolver_lru.* and tests/test_loop_yield.cc are lent to cluster until it lands (its round 93 makes DatabaseHandler take a required deadline: signature-only edits). Re-add both to this quest's files right after cluster lands, then merge main.
+- Lead, 2026-12-15: src/database/schema/index.cc is also lent to cluster until it lands (round 95: a two-line lock_shard bound pass-through); this quest's schema/** glob is enumerated without it meanwhile. Restore `src/database/schema/**` right after cluster lands, then merge main (expect a trivial conflict at the two lock_shard lines).
+
+Lead, 2026-12-15 (converge): ruling: No open finding. The evidence rounds since the last decision were reruns forced by harness defects (mutant restore keeping the backup's mtime, fixed at Xapiand:6d985c867; missing corpora env; no build in a fresh slot), not code fixes. Remaining: merge main after cluster lands, accept design and correctness with --confirm on the new jobs, land phase 1.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 Each phase with its identity test, mutant and measurement. The design doc once its review approves.

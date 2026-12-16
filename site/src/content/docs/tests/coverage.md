@@ -37,7 +37,7 @@ check it, and lists what no request covers, with the reason.
 | `DELETE`, `CLOSE`, `OPEN` of an index (`501`) | [Delete](/Xapiand/reference-guide/indexes/delete-api), [Close](/Xapiand/reference-guide/indexes/close-api) | Docs E2E; `harness/removed_features_check.sh` |
 | `DUMP`, `RESTORE` | [Backups](/Xapiand/reference-guide/indexes/backups) | Docs E2E; [Restore](/Xapiand/tests/restore/restore); `harness/restore_schema_check.sh`, `harness/restore_stream_check.sh`, `harness/cli_roundtrip_check.sh` |
 | Replay after a crash | `docs/mechanisms/journal-durability.md` | `tests/test_journal_replay.cc`, `tests/test_engine_replay.cc`; `harness/journal_replay_check.sh`, `harness/engine_crash_check.sh` |
-| Index patterns over several indexes | [API](/Xapiand/reference-guide/api) | Docs E2E (`SEARCH`, `COUNT`); `tests/test_index_pattern.cc`, `tests/fuzz_index_pattern.cc`, `tests/test_wide_search.cc`; `harness/wide_search_check.py` |
+| Index patterns over several indexes | [API](/Xapiand/reference-guide/api) | Docs E2E (`SEARCH`, `COUNT`); `tests/test_index_pattern.cc`, `tests/fuzz_index_pattern.cc`, `tests/fuzz_index_expand.cc`, `tests/test_wide_search.cc`, `tests/cluster/test_shard_map.cc` (`patterns`, `drop`), `tests/test_node.cc` (`test_a_node_over_the_cap_answers_a_wildcard`); `harness/wide_search_check.py` |
 
 ### The node
 

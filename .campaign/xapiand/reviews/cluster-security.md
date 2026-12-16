@@ -266,3 +266,159 @@ Nothing here blocks. Under the threat model (a trusted cluster, honest faults, a
 | S8 | no | note | A shard-RPC part opens local shards with the open flags the asking peer sends (`search_host.cc:568,576,492`). It also never checks that this node holds the group and incarnation it names: `PoolShards::shard` opens by path, so `held()`'s "does not hold group" branch (`search.cc:59-61`) cannot fire. Under honest faults, a stale map reads whatever copy is still on disk at that path. | code reading | Optional hardening: mask flags to read-only, and check the group and incarnation against this node's hosted groups. Correctness lens to weigh the second. |
 
 Verdict: APPROVE
+
+## Re-check (Commit: Xapiand:42ff25864)
+
+Commit: Xapiand:42ff25864
+Verdict: APPROVE
+Date: 2026-12-15
+
+Scope: only the security questions the delta 6e354b056..42ff25864 raises (src/, 47 files), for the
+four risks the lead named. Threat model: a trusted cluster, an untrusted client, authenticated
+peers that may be faulty. No probe was needed: each answer below is from the code at
+Xapiand:42ff25864 and its pinned libraries (http Kronuz/http:ec273dd4, http_parser
+Kronuz/http-parser:fcdad32f, consensus Kronuz/consensus:f6bc2785).
+
+### 1. Client-reachable resource use past the request deadline
+
+- **Slow streamed bodies (N-f).** The new streamed forward (`route_stream` and `forward_stream`)
+  gives the forward call the request deadline plus 1 s per MiB of the declared length
+  (write_route.cc:525). The length is capped at the receiving node before any byte is routed
+  (search_views.cc:1218, `STORED_UPLOAD_LIMIT`). The lane clamps the serving side to
+  `max_call_deadline`.
+  - The receiving node reads the client's body to its end even after the forward ends
+    (write_route.cc:530-560), at the client's pace. The 60 s inactivity timeout still bounds each
+    gap (manager.cc:1347).
+  - The leader holds at most 4 MiB in `StreamedBody`, and then pauses the call's credit.
+  - A client could hold the same resources by uploading to the leader directly (D12's path, which
+    predates this delta), so the relay adds no amplification. N-f itself stays the owner's call
+    (request-deadline quest).
+  - If the leader's view stops reading, the call does not stall: the server may end its response
+    before it reads the whole request, and the caller then stops sending (consensus
+    docs/design/rpc-lane.md, D4 "early end").
+- **Placement counts and open_port's 15 s drain.** Many requests cannot stall it.
+  - Once open_port sets `closing_bit`, `root()` refuses to count a new placement
+    (server.cc:652). A placement counted concurrently re-reads the word and backs out
+    (server.cc:660).
+  - So only placements already in flight are drained, and each answers by its request deadline.
+  - One request can still outlive the bound (S10 below).
+- **Lua foreign reads.** `read_foreign_script` now takes the request deadline for both its resolve
+  and its document read (processor.cc:534-544, handler.cc:463), so it holds nothing past the
+  request.
+
+### 2. Client-triggered aborts and the root view
+
+- The detached paths in the delta all end in a catch-all that logs:
+  - `counted` and `run_detached` (pool.cc).
+  - `met`'s and `nudge`'s leaves (index_delete.cc:646, :746).
+  - `reconcile`.
+  - `pump`, whose completion ignores its exception (http_relay.cc:172).
+- `wake_index` adds `engine::Error`, which is not a `std::exception`.
+- One spot leans on an invariant instead (S11): `forward_stream` pushes chunks inside a lambda
+  posted to the shard RPC loop (write_route.cc:552), and `Sender::push` throws `logic_error` if the
+  bytes differ from the declared total. Today the totals always match:
+  - http_parser rejects a non-digit, duplicate or chunked-plus-length `Content-Length`.
+  - The http lib frames the body by it.
+  - Only `write_document_view` and `restore_database_view` take a stream (search_views.cc:4134),
+    and `write_document_view` reads nothing from it before `routed_elsewhere`.
+- The root view's word is written only by start, open_port, quiesce and unbind. A client reaches
+  only the placement count, which the closing re-check guards. No client input changes what
+  `root()` reports.
+
+### 3. Error answers and logs
+
+The new client-visible texts are fixed strings:
+
+- "the request's deadline passed before its forward"
+- "streamed writes are not served here"
+- "the cluster's node is stopping", and "starting or being replaced"
+- "Index … is being deleted"
+- the shard failure reasons "node down" and "the root did not answer the index's shards"
+
+They carry node ids and index paths only, as earlier answers did. No peer address, token, or file
+path is added. The new `on_installs` and leave logs name node ids and index paths.
+
+### 4. New peer wire inputs
+
+- `Relayed.streamed` must equal the call's own payload total, or the call is refused bad_request
+  (write_route.cc:365). The view then bounds the body.
+- `PlacementRequest.node` (tombstones) is a plain u64 filter. The op's decode bound now includes
+  `tombstones` (rpc_methods.cc:470).
+- `ReplicaResult`'s status is set locally. A peer's status still decodes through `failure_of`'s
+  range check.
+- `forward_stream` catches `Malformed` from the answer's decode.
+- Statistics answers are checked against the asked count before they are indexed (search.cc:304).
+- `tombstone_holders` rejects a length that is not 1 + 8k (tombstone.h:63).
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| S10 | no | defect | On a closed cluster of one, a single index create holds its placement count until its last local found returns. `found_here` chains the next local found on every `ok`, past the deadline and past `settled` (shard_map.cc:940, :958, :983). A client's create with many shards (up to 9999) keeps founding after its 503. While it runs, the operator's first token answers "try again", and each attempt makes other creates answer 503 for up to 15 s. The refusal is bounded and retryable, and the work past the deadline predates this delta. | code reading: shard_map.cc:930-985; server.cc:600, :664 | Stop chaining at the deadline or once settled (found_at: check `*settled` and the deadline before `local->found`). Test: with `replica_step` holding the second `found` past the deadline, a token create succeeds within `placement_bound`. A candidate for request-deadline's A4. |
+| S11 | no | nit | `forward_stream` assumes the reader yields exactly `length()` bytes. A mismatch throws `logic_error` from `Sender::push` inside an asio handler on the shard RPC loop. That holds today only because of the http framing and the view order above. | write_route.cc:552; rpc.cc:230-236 | Count the bytes in `forward_stream` and cancel the call on a mismatch instead of pushing past or ending short. |
+| S12 | no | nit | `StreamedBody::resume` is cleared at write_route.cc:388 without `mutex_`, while `read()` copies it under `mutex_` (:117). Today this is serialized: the pump runs on the view's reactor, and after `abandon()` its next push returns false. But the class claims to be thread-safe. | write_route.cc:117, :388; http_relay.cc:197; http_body_stream.h push | Clear it through a `StreamedBody` method that takes `mutex_`. |
+| S13 | no | nit | A write that meets a tombstone runs `gone()`, which ignores the request deadline. It costs a fixed 5 s nudge (index_delete.cc:504), an inline leave of this node that the `leaving` set does not dedupe, and a root read. Each such request also sends one forward_write DELETE per holder. Both are bounded by the cluster size and the duration of the delete. | index_delete.cc:639-666, :757 | Belongs to request-deadline's A4 (no fixed bound on a request path). Optionally route the inline leave through `met`'s dedupe. |
+
+S7 and S2 stand as closed at the previous re-check. S8 stays a note.
+
+### Not run
+
+- No probe job: none of the four risks needed one to settle.
+- S10's founding time per shard is not measured. It is non-blocking whatever the time, because the
+  refusal is retryable.
+- Did not re-review the correctness of the root view or the converge (rulings 1 and 2). The
+  correctness lens accepted them.
+- Did not re-check certificate pinning or the TLS setup, which the delta does not touch.
+
+## Closure review (D213)
+
+Commit: Xapiand:838176f9a (code head; the CI head Xapiand:4a23a3500 and the branch head Xapiand:b17befcc9 add only .campaign/ commits)
+Verdict: APPROVE
+Date: 2026-12-16
+
+Scope: the security questions that Xapiand:e7d8c50c6..838176f9a raises, with focus on the rounds after the freeze
+(98h-98k).
+
+Threat model: as at the previous re-check, a trusted cluster, an untrusted client, and authenticated peers that may be
+faulty. Attribution: the mechanisms below (src/cluster/, the replica list, place_replica) do not exist on master
+(Xapiand:718d47b2c) or at the merge base (Xapiand:448494acc), so each row is introduced by the branch unless it says
+otherwise. The correctness lens's closure section lists the evidence relied on (CI 49824089270 green, the 98k jobs,
+mutants 08e251 and bda920).
+
+**What I checked** (code reading at 838176f9a; no probe job was needed):
+- **New peer wire inputs: none.** No src/cluster/rpc* file and no decoder changed in the range: the full-range src diff
+  has no new `decode`, `Malformed` or wire field.
+  - The one peer-facing change is search parts' bound, `WaitBound::rpc_entry(*call)` (node.cc:290).
+  - That bound is the local `request_budget` from arrival (deadline.h:88-92) and ignores any peer-supplied deadline,
+    so a peer cannot stretch a part's waits.
+- **Resource use, per-path placement lock** (pool.cc:1180-1184):
+  - A founder holds one of 64 stripes across its marker, list and directory I/O, on a WorkPool worker only.
+  - Concurrent founds that hash to one stripe queue, each for one found's I/O. The holder waits on nothing that needs
+    another worker (the ReplicaList writer is elected among its callers, replica_list.cc:520-528), so a flood of
+    creates slows founds but cannot wedge the pool.
+  - A peer's `found` founds only when the root's record, read before the lock, names this node at that group and
+    incarnation (pool.cc:1297-1307). A faulty peer cannot drive arbitrary founds.
+- **Resource use, keepalive marking** (membership_node.cc:704-718, node.cc:337-353):
+  - Any node a keepalive misses is now marked, and the probe pings each marked node once a second, at most one
+    ping in flight per node.
+  - Keepalives go only to the leader or to a member or seed-reached node (an authenticated, pinned peer), so the
+    marked set stays within the nodes this node has met.
+- **Error texts and logs:** the range adds one log line, created_again's (index_delete.cc, "was created again after
+  its delete's intent"), naming only the index path. No new client-visible text carries a peer address, token or file
+  path.
+- **Build and CI:** `-gz` compresses debug sections in the ASan job only (ci.yml:100). The TSan-only
+  `STARTUP_SNAPSHOT=false` (manager.cc:124-136) changes nothing in a release build.
+
+| ID | Blocking | Kind | Attribution | Finding | Evidence |
+|---|---|---|---|---|---|
+| S14 | no | note | introduced by the branch | LeaderHints keeps a node's mark until that node answers a ping. It has no forget for a node that leaves the directory for good, so such a node is pinged once a second for the process's life. 0f21909e4 widens which nodes can be marked from the root leader to any keepalive target. The cost is bounded by the nodes this node has met (one ping in flight each), with no amplification. | write_route.h:126-140 (no node forget); node.cc:337-353; membership_node.cc:710-711 |
+| S15 | no | note | introduced by the branch | Under a disk stall, founders on one stripe each hold a WorkPool worker while they wait for the stripe. Before the lock they waited on their own I/O, so they held a worker either way. The lock adds queueing per stripe, not new work, and no request wait sits under it (opens bound their own pins by WaitBound). | pool.cc:1182-1184, :799 |
+| A5-r | no (pending: the land gate needs A5's evidence) | gap | already on master (the toolchain) | fuzz rpc_methods has no passing run at the head. Its build failed on master's Homebrew clang SDK issue (hunt Xapiand:b80da4c95), and rebuild 093704-3bdb08 is running. The decoders it fuzzes did not change in the range. | jobs 070113-acec54, 090617-eb42b5 |
+
+S10-S13 stay as ruled (request-deadline's). No earlier row reopens.
+
+**Not run.**
+- No probe job and no fuzz run: the A5 rerun is the lead's.
+- I did not measure founding under a stalled disk (S15).
+- I did not re-check TLS or certificate pinning, which the range does not touch.
+- I wrote this review as a subagent, not as a session titled `xapiand · reviewer cluster security`.
