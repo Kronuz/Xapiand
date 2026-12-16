@@ -256,8 +256,8 @@ void test_place() {
 
 	// The map over the records: what search reads, liveness from `up`.
 	cluster::ShardMap map(root.records.get(), 1, [](NodeId n) { return n != 2; }, root.io.get_executor());
-	CHECK(root.await(map.shards("a")) == replicas);
-	CHECK(root.await(map.shards("missing")).empty());
+	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))) == (cluster::IndexShards{cluster::IndexShards::Outcome::present, replicas}));
+	CHECK(root.await(map.shards("missing", cluster::rpc::Clock::now() + std::chrono::seconds(6))) == cluster::IndexShards{cluster::IndexShards::Outcome::absent});
 	const auto order = cluster::replica_order(map, replicas.at(1));
 	CHECK_EQ(order.size(), 3u);
 	CHECK_EQ(order.front(), 1u);  // this node first, node 2 (down) last
@@ -333,8 +333,8 @@ void test_restart() {
 	}
 	CHECK(root.paths("") == all);
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(root.await(map.indexes("twitter")) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
-	CHECK(root.await(map.shards("twitter/user")) == cluster::replicas_of(*before[1]));
+	CHECK(root.await(map.indexes("twitter", cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
+	CHECK(root.await(map.shards("twitter/user", cluster::rpc::Clock::now() + std::chrono::seconds(6))).shards == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.
 	const auto next = root.create("later", 1, 1);
 	CHECK(next.has_value());
@@ -355,21 +355,134 @@ void test_read() {
 	Root root;
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	const auto missing = root.await(map.read("a"));
+	const auto missing = root.await(map.read("a", cluster::unrequested));
 	CHECK(missing.outcome == Outcome::absent && missing.index > 0 && !missing.record);
 	const auto created = root.create("a", 1, 1);
 	REQUIRE(created);
-	const auto a = root.await(map.read("a"));
+	const auto a = root.await(map.read("a", cluster::unrequested));
 	CHECK(a.outcome == Outcome::present && a.record == created);
 	CHECK_GT(a.index, missing.index);
-	CHECK(root.await(map.drop("a")));
-	const auto gone = root.await(map.read("a"));
+	CHECK(root.await(map.drop("a", cluster::unrequested)));
+	const auto gone = root.await(map.read("a", cluster::unrequested));
 	CHECK(gone.outcome == Outcome::absent && !gone.record);
 	CHECK_GT(gone.index, a.index);
-	CHECK(root.await(map.read("a/")).outcome == Outcome::unknown);
+	CHECK(root.await(map.read("a/", cluster::unrequested)).outcome == Outcome::unknown);
 	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor());
-	CHECK(root.await(away.read("a")).outcome == Outcome::unknown);
-	CHECK_FALSE(root.await(away.record("a")).has_value());
+	CHECK(root.await(away.read("a", cluster::unrequested)).outcome == Outcome::unknown);
+	CHECK_FALSE(root.await(away.record("a", cluster::unrequested)).has_value());
+	// N16: the shards a search and a resolve read tell no answer from no record.
+	CHECK(root.await(away.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::unknown);
+	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::absent);
+}
+
+// R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
+// shard's group). A stale version is refused naming the current record; a delete and re-create restarts the version,
+// and the old stamp is refused by its group even where the version matches.
+void test_attributes() {
+	using Outcome = membership::AttributesAnswer::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("s", 2, 1));
+	const auto first = root.await(map.stamped("s", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
+	CHECK_GT(first.version, 0u);
+	CHECK(first.record->attributes.empty());
+	const auto applied = root.await(map.replace_attributes("s", first.stamp(), "A", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	CHECK(applied.outcome == Outcome::applied);
+	REQUIRE(applied.current.record);
+	CHECK_EQ(applied.current.record->attributes, std::string("A"));
+	CHECK_GT(applied.current.version, first.version);
+	CHECK(applied.current.record->shards == first.record->shards);  // only the attributes change
+	const auto stale = root.await(map.replace_attributes("s", first.stamp(), "B", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	CHECK(stale.outcome == Outcome::conflict);
+	REQUIRE(stale.current.record);
+	CHECK_EQ(stale.current.record->attributes, std::string("A"));
+	CHECK_EQ(stale.current.version, applied.current.version);
+	const auto now = root.await(map.stamped("s", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(now.version, applied.current.version);
+	CHECK_EQ(now.record->attributes, std::string("A"));
+
+	// Another incarnation: dropped and created again, with no attributes and another group.
+	CHECK(root.await(map.drop("s", cluster::unrequested)));
+	REQUIRE(root.create("s", 2, 1));
+	const auto again = root.await(map.stamped("s", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	REQUIRE(again.outcome == membership::RootRead::Outcome::present);
+	CHECK(again.record->attributes.empty());
+	CHECK_NE(again.stamp().group, first.stamp().group);
+	const auto old = root.await(map.replace_attributes("s", sp::namespace_stamp{first.stamp().group, again.version}, "C", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	CHECK(old.outcome == Outcome::conflict);
+	REQUIRE(old.current.record);
+	CHECK(old.current.record->attributes.empty());
+	CHECK(root.await(map.replace_attributes("s", again.stamp(), "C", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == Outcome::applied);
+	CHECK(root.await(map.replace_attributes("missing", again.stamp(), "C", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == Outcome::conflict);
+	CHECK(root.await(map.stamped("missing", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == membership::RootRead::Outcome::absent);   // absent, not unknown
+	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
+}
+
+// Path invalidation's ring (docs/design/shard-group-host/schema-record.md): at a real root, the paths its commands
+// wrote since an epoch, none for a command that writes no namespace; then the ring's own bounds, fed entries by hand:
+// the floor (none applied, the first applied, a gap past an installed checkpoint, CHANGES overflow) and PATHS.
+void test_changes() {
+	using Whole = cluster::rpc::RootChange::Whole;
+	using cluster::rpc::RootChange;
+	Root root;
+	CHECK(root.add(1));
+	const auto changes = [&](std::uint64_t known, std::uint64_t at) {
+		return root.call<RootChange>([&](auto done) { done(root.records->changes(known, at)); });
+	};
+	// The epochs as the leader reads them (it refreshes every 250 ms): before the creates, then once y's applied.
+	const auto eb = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return e != 0 && changes(e, e).whole == Whole::no; });
+	REQUIRE(root.create("x", 1, 1));
+	REQUIRE(root.create("y", 1, 1));
+	const auto has = [](const RootChange& c, const std::string& path) {
+		return std::find(c.paths.begin(), c.paths.end(), path) != c.paths.end();
+	};
+	const auto e0 = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return has(changes(eb, e), "y"); });
+	CHECK(changes(eb, e0) == (RootChange{Whole::no, {"x", "y"}}));
+	REQUIRE(root.create("twitter/user", 1, 1));
+	CHECK(root.add(2));  // a node record: no namespace path among the changes
+	const auto e1 = root.settled<std::uint64_t>([&] { return root.records->epoch(); }, [&](std::uint64_t e) { return e > e0 + 1; });
+	CHECK_GT(e1, e0 + 1);
+	CHECK(changes(e0, e1) == (RootChange{Whole::no, {"twitter/user"}}));
+	CHECK(changes(e1, e1) == (RootChange{Whole::no, {}}));
+
+	membership::RootChanges ring;
+	const auto erase = [](std::vector<std::string> paths) {
+		sp::command c;
+		for (auto& p : paths)
+			c.writes.push_back(sp::write{sp::write::erase, sp::namespace_key(p), std::nullopt, {}});
+		return sp::encode(c);
+	};
+	CHECK(ring.since(0, 10).whole == Whole::floor);  // none applied here yet
+	ring.applied(5, true, erase({"a"}));
+	CHECK(ring.since(3, 5).whole == Whole::floor);
+	CHECK(ring.since(4, 5) == (RootChange{Whole::no, {"a"}}));
+	ring.applied(6, false, {});
+	ring.applied(7, true, erase({"b", "a/c"}));
+	ring.applied(8, true, erase({"a"}));
+	CHECK(ring.since(4, 8) == (RootChange{Whole::no, {"a", "b", "a/c"}}));  // each path once
+	CHECK(ring.since(6, 7) == (RootChange{Whole::no, {"b", "a/c"}}));       // up to the epoch asked
+	ring.applied(20, true, erase({"d"}));  // a gap: an installed checkpoint, the ring starts over
+	CHECK(ring.since(8, 20).whole == Whole::floor);
+	CHECK(ring.since(19, 20) == (RootChange{Whole::no, {"d"}}));
+
+	// PATHS distinct paths answer them; one more is a whole drop.
+	std::uint64_t at = 20;
+	for (std::size_t i = 1; i != membership::RootChanges::PATHS; ++i)
+		ring.applied(++at, true, erase({"p" + std::to_string(i)}));
+	CHECK_EQ(ring.since(19, at).paths.size(), membership::RootChanges::PATHS);
+	ring.applied(++at, true, erase({"q"}));
+	CHECK(ring.since(19, at).whole == Whole::paths);
+	CHECK(ring.since(20, at).whole == Whole::no);
+
+	// Past CHANGES entries the oldest go and the floor follows them.
+	for (std::size_t i = 0; i != membership::RootChanges::CHANGES; ++i)
+		ring.applied(++at, true, erase({"r"}));
+	CHECK(ring.since(at - membership::RootChanges::CHANGES - 1, at).whole == Whole::floor);
+	CHECK(ring.since(at - membership::RootChanges::CHANGES, at) == (RootChange{Whole::no, {"r"}}));
+	std::printf("changes: the paths since an epoch, the floor and PATHS\n");
 }
 
 void test_drop() {
@@ -377,19 +490,19 @@ void test_drop() {
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(root.add(n));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(map.record_index("twitter"));
-	CHECK(map.record_index("twitter/user"));
-	CHECK(map.record_index("twitter"));  // a create of a recorded index finds it
-	CHECK(map.index_paths("", 0) == (std::vector<std::string>{"twitter", "twitter/user"}));
-	CHECK(map.drop_index("twitter"));
+	CHECK(map.record_index("twitter", cluster::unrequested));
+	CHECK(map.record_index("twitter/user", cluster::unrequested));
+	CHECK(map.record_index("twitter", cluster::unrequested));  // a create of a recorded index finds it
+	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter", "twitter/user"}));
+	CHECK(map.drop_index("twitter", cluster::unrequested));
 	CHECK(!root.at("twitter").has_value());
-	CHECK(map.index_paths("", 0) == (std::vector<std::string>{"twitter/user"}));  // the nested index stays
-	CHECK(map.drop_index("twitter"));  // none left: done
-	CHECK(!map.drop_index("/bad"));
-	CHECK(map.index_paths("twitter", 1) == (std::vector<std::string>{"twitter/user"}));
-	CHECK(map.record_index("a"));
-	CHECK(map.record_index("b"));
-	CHECK(map.index_paths("", 2) == (std::vector<std::string>{"a", "b"}));  // the first `limit` of them
+	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));  // the nested index stays
+	CHECK(map.drop_index("twitter", cluster::unrequested));  // none left: done
+	CHECK(!map.drop_index("/bad", cluster::unrequested));
+	CHECK(map.index_paths("twitter", 1, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));
+	CHECK(map.record_index("a", cluster::unrequested));
+	CHECK(map.record_index("b", cluster::unrequested));
+	CHECK(map.index_paths("", 2, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"a", "b"}));  // the first `limit` of them
 	std::printf("drop: records deleted, nested ones kept\n");
 }
 
@@ -400,9 +513,9 @@ void test_patterns() {
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	for (const auto& index : nested_patterns::recorded)
-		CHECK(map.record_index(index));
+		CHECK(map.record_index(index, cluster::unrequested));
 	const index_pattern::Source source = [&](const std::string& prefix, std::size_t limit) {
-		auto found = map.index_paths(prefix, limit);
+		auto found = map.index_paths(prefix, limit, cluster::rpc::Clock::now() + std::chrono::seconds(6));
 		CHECK(found.has_value());
 		return found ? *found : std::vector<std::string>{};
 	};
@@ -616,7 +729,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};

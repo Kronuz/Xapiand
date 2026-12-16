@@ -39,6 +39,7 @@
 #include "completion/asio_completion.h"   // for kronuz::journal::AsioCompletionDriver
 #include "completion/native_completion.h" // for kronuz::journal::NativeCompletionQueue
 #include "completion/posix.h"             // for kronuz::journal::PosixIO
+#include "engine/sync.h"                  // for engine::BlockingAllowed
 #include "journal/host.h"                 // for kronuz::journal::Host
 #include "strata/group/group.hh"          // for strata::group::loop
 #include "thread.hh"                      // for set_thread_name
@@ -71,7 +72,9 @@ struct Groups::Loop {
 	std::map<GroupId, std::set<NodeId>> gates;
 };
 
-// A task scheduler driven by a thread of its own, named `name`, until it goes.
+// A task scheduler driven by a thread of its own, named `name`, until it goes. It is a device lane, as the work
+// pool's workers are: strata applies, syncs, checkpoints and installs its groups' indexes there, and an install's
+// abandon_merges waits there for the merges in flight (WorkGroup::wait), so its waits are no engine violation.
 struct Groups::Chore {
 	task::blocking_scheduler scheduler;
 	std::atomic<bool> quit{false};
@@ -81,6 +84,7 @@ struct Groups::Chore {
 	explicit Chore(std::string name)
 		: thread([this, name = std::move(name)] {
 			  set_thread_name(name);
+			  const engine::BlockingAllowed lane("a group's chore is a device lane");
 			  scheduler.drive([this] { return quit.load(); }, [] { return true; });
 		  }) {
 		std::promise<void> driving;
@@ -284,7 +288,8 @@ void Groups::options(ct::HostTransportOptions& t) {
 		if (colon == std::string_view::npos || std::from_chars(name.data(), name.data() + colon, group).ptr != name.data() + colon) {
 			return std::nullopt;
 		}
-		// Held through the read, so forget() waits for it before the group can close.
+		// Held through the read, so forget() (after the group's close) waits for it before the serve goes; a read
+		// during the close is answered by strata's serve, which answers nothing once closed.
 		std::lock_guard hold(serves_mutex_);
 		const auto it = serves_.find(group);
 		return it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));
@@ -367,6 +372,16 @@ void Groups::bind(ct::HostTransport& t, const cs::Identity& cluster) {
 					l->strata->driver().receive(group, std::move(*m));
 				}
 				return true;
+			});
+			// The node-pair detector (quiescence.md): a follower at rest under a leader on a gone node elects, and the
+			// router stops picking that node (loop 0's report, once per node).
+			t.on_node_gone(l->index, [this, l](NodeId node) {
+				if (l->strata) {
+					l->strata->driver().leader_gone(node);
+				}
+				if (l->index == 0 && gone_) {
+					gone_(node);
+				}
 			});
 			l->stored.each([&t](GroupId group, NodeId incarnation) {
 				t.store(group, incarnation);  // the groups stored through the last transport, open or closed

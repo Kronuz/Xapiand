@@ -62,7 +62,7 @@ committed yet. The replica keeps (the pending-join row below).
 
 | From | Event | The founder, durable steps first | To |
 |---|---|---|---|
-| absent | `found` call; no marker at the path, no row for G | reads the root (`record`, three outcomes, R1): present naming G and this node a voter at or past the index; then `put pending` (L3), directory chain, marker (founder, member = node id), `create` with the record's voters, store; answers `ok` | open |
+| absent | `found` call; no marker at the path, no row for G | reads the root (`record`, three outcomes, R1): present naming G and this node a voter at or past the index; then directory chain and marker (founder, member = node id), unsynced; `put pending` with the marker (L3, C1); `strata`; `create` with the record's voters, store; answers `ok` | open |
 | absent | `found`; the root answers absent or without this node | refuses `record`; writes nothing | absent |
 | absent | `found`; the root unknown | refuses `unknown`; writes nothing | absent |
 | pending, open, closed (G, m) | `found` again (a retry) | answers `ok` | unchanged |
@@ -81,6 +81,42 @@ A record whose founders never all answered is healed by repair: a founder missin
 whose node holds nothing, and the group's leader reports it as a member that never answers; repair
 replaces it as a lost member (`repair.hh:398-414`). A create retried after a 503 finds its record
 and calls the founders again (idempotent).
+
+### Where the coordinator runs (accepted 2026-12-08 with three test rows; built)
+
+Before it, no create reached this table: `DatabasePool::found` recorded every index with
+`record_index`'s one shard at rf 1 (`shard_map.cc`), indexed the foundings by `.__N` (1-based) where
+they are 0-based, and fell back to a LOCAL group for every shard past the first; no node called
+`found`. Probe 261208-032346-2da5ee showed 5-shard creates at rf 1 and 2 all LOCAL.
+
+The coordinator is `ShardMap::place`, called from `XapiandManager::resolve_index_endpoints_impl`
+(src/manager.cc), the one step every write view takes before it opens a shard, when the node runs a
+cluster, the endpoints are writable and the index is not node-local, with the settings the resolver
+just resolved (`num_shards`, `number_of_replicas + 1`):
+
+| Event | Does | Answers |
+|---|---|---|
+| the index in `placed_` (the home loop's cache of the root's record read placed, kept across root epoch moves that name other paths) | nothing: no root call per write | the endpoints |
+| the root reads a record, this node's own create of it left a voter unfounded (`owed_`) | step 2 with it, whatever the settings | (step 2) |
+| the root reads a record, none owed here (another node's create, or this node's after a restart) | `placed_` takes it: no `found` call (only repair moves voters) | the endpoints |
+| the root reads none, rf above the directory's nodes (v0.4.0's clamp) | step 1 at rf = the node count, one copy a node; a warning names the asked and placed counts | (step 2) |
+| the root reads none | step 1 with the settings, then the record read back for its root index | (step 2) |
+| no root answer | nothing written | 503 with `Retry-After` |
+| step 2, this node a voter | `found_replica` through the node's ReplicaCalls, shard after shard in order (a crash leaves the shards before it whole) | (step 3) |
+| step 2, another voter | the `found` RPC with the record's root index, in parallel | (step 3) |
+| a voter refuses or does not answer | called again after 100 ms, doubling to 1 s, until the 10 s deadline or step 3 | (step 3) |
+| step 3 | every shard has a quorum of `ok`, at the answer that makes it: placed, the voters still owed called no more (this node's next write calls them again: `owed_`); `placed_` once every voter answered `ok` | the endpoints |
+| the deadline, a shard short of its quorum | nothing more | 503, the record stays |
+
+The pool's found at an open reads the record (`record_index`, which answers an existing record) and
+founds shard N from founding N-1 (a plain index from founding 0); `found_replica` reads the same way.
+A record that names other nodes the shard's voters refuses the open (`not_available`, 503), never a
+LOCAL group (R-P1). LOCAL stays for a node with no root (no cluster), for node-local indexes, and for
+a shard the record does not have (an open that no coordinator ran before, none on the write path).
+Every 503 carries `Retry-After: 1`.
+
+R-P1 (the lead's): until the write path routes (B38 steps 3-4), a write at a node holding no voter of
+its shard answers 503 with `Retry-After`. Branch-interim: routing lands in this quest before it does.
 
 ## Join: the joiner's table
 
@@ -132,7 +168,7 @@ longer names this node. It leaves at the next answered scan (D8's `ask` row, or 
 
 | Crash after | The node finds at start | Does |
 |---|---|---|
-| a found's or a join's `put pending` | `pending`, no marker | `erase` (L4); the caller's retry or the next pass calls again |
+| a found's or a join's `put pending` | `pending`, the marker lost or torn | writes it again from the entry, then `live` (L4, C1); the caller's retry or the next pass calls again |
 | a joiner's marker, before `create` | `pending`, the marker, no row | `create` as a joiner: an empty learner the leader installs |
 | a joiner's `create`, before the change commits | `pending` or `live`, a row | keeps; leaves only on positive evidence (1) |
 | a leave's `put dropping` | `dropping`, a live marker | `put live`: nothing decided; the call's retry or the scan leaves again |

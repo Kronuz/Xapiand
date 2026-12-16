@@ -28,6 +28,7 @@
 #include <array>                            // for std::array
 #include <cassert>                          // for assert
 #include <cctype>                           // for tolower
+#include <cmath>                            // for std::llround
 #include <chrono>                           // for std::chrono::steady_clock
 #include <exception>                        // for std::exception
 #include <limits>                           // for std::numeric_limits
@@ -41,6 +42,8 @@
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
 #include "database/command.h"               // for COMMAND_ENTRY_BYTES
+#include "cluster/deadline.h"              // for cluster::WaitBound, cluster::unrequested
+#include "cluster/fan_out.h"               // for cluster::fan_out
 #include "database/lock.h"                  // for lock_shard
 #include "database/schema.h"                // for Schema, required_spc_t
 #include "exception_engine.h"                     // for QueryParserError
@@ -283,8 +286,7 @@ inject_data(Data& data, const MsgPack& obj)
 }
 
 
-// The id an object names: its `_id`, or the `_value` of an `_id` map; undefined when it names none.
-static MsgPack
+MsgPack
 document_id_of(const MsgPack& body)
 {
 	auto f_it = body.find(ID_FIELD_NAME);
@@ -356,16 +358,16 @@ offer_schema(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack> old_sch
  */
 
 
-DatabaseHandler::DatabaseHandler()
-	: flags(0)
-{
-}
+DatabaseHandler::DatabaseHandler(cluster::WaitBound bound)
+	: flags(0),
+	  bound_(bound) { }
 
 
-DatabaseHandler::DatabaseHandler(const Endpoints& endpoints_, int flags_, std::shared_ptr<std::unordered_set<std::string>> context_)
+DatabaseHandler::DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_, std::shared_ptr<std::unordered_set<std::string>> context_)
 	: flags(flags_),
 	  endpoints(endpoints_),
-	  context(std::move(context_)) { }
+	  context(std::move(context_)),
+	  bound_(bound) { }
 
 
 task::task<std::shared_ptr<Schema>>
@@ -408,10 +410,14 @@ DatabaseHandler::check()
 	L_CALL("DatabaseHandler::check()");
 
 	MsgPack errors = MsgPack::MAP();
-	for (auto& endpoint : endpoints) {
+	for (size_t n = 0; n < endpoints.size(); ++n) {
+		if (routed_shard && n != *routed_shard) {
+			continue;   // a routed part checks its shard: the others may be placed on other nodes
+		}
+		auto& endpoint = endpoints[n];
 		try {
 			// The check runs in the index's turn, on the engine the node has open.
-			lock_shard lk_shard(endpoint, flags, turn_token());
+			lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 			co_await lk_shard.pin();
 			auto result = co_await lk_shard->check();
 			if (result.failure.empty()) {
@@ -454,7 +460,7 @@ DatabaseHandler::call_script(const MsgPack& object, const std::string& term_id, 
 	L_INDEX("Script: call({}, {})", doc->to_string(4), old_doc.to_string(4));
 
 	// Compiled and run without a wait between: the processor is this thread's own.
-	auto processor = co_await lua::Processor::compile(script);
+	auto processor = co_await lua::Processor::compile(script, bound_);
 	co_await (*processor)(method, *doc, old_doc, script.get_params(), budget);
 	co_return doc;
 #else
@@ -481,7 +487,7 @@ DatabaseHandler::prepare(const MsgPack& document_id, engine::rev document_ver, c
 	for (int t = SCHEMA_RETRIES; t >= 0; --t) {
 		schema = co_await get_schema(&obj);
 		L_INDEX("Prepare {}: {} using schema {}", repr(document_id.to_string()), obj.to_string(), schema->to_string());
-		prepared = co_await schema->index(obj, document_id, *this, data, seq);
+		prepared = co_await schema->index(obj, document_id, *this, data, mint_seq(seq));
 		if (co_await update_schema()) {
 			break;
 		}
@@ -638,7 +644,7 @@ DatabaseHandler::upload_stored(const MsgPack& document_id, size_t size, BodyChun
 	const auto term_id = co_await get_prefixed_term_id(document_id);
 	const size_t shard_num = id_shard(term_id, endpoints.size());
 
-	lock_shard lk_shard(endpoints[shard_num], flags, turn_token());
+	lock_shard lk_shard(endpoints[shard_num], flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	auto* group = lk_shard->group();
 	if (group == nullptr) {
@@ -675,7 +681,7 @@ DatabaseHandler::index_uploaded(const MsgPack& document_id, engine::rev document
 	if (!blob.upload->finished()) {
 		blob.upload->finish();
 		try {
-			lock_shard lk_shard(endpoints[blob.shard], flags, turn_token());
+			lock_shard lk_shard(endpoints[blob.shard], flags, turn_token(), bound_);
 			co_await lk_shard.pin();
 			if (auto* group = lk_shard->group()) {
 				co_await propose_abort(group_proposer(*group, Proposer::pinned), blob.upload->id());
@@ -1032,9 +1038,11 @@ DatabaseHandler::dump_documents()
 
 	size_t n_shards = endpoints.size();
 
-	size_t shard_num = 0;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (size_t shard_num = 0; shard_num < n_shards; ++shard_num) {
+		if (routed_shard && shard_num != *routed_shard) {
+			continue;   // a routed part dumps its shard: the others may be placed on other nodes
+		}
+		lock_shard lk_shard(endpoints[shard_num], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 
 		engine::docid initial = 1;
@@ -1049,8 +1057,6 @@ DatabaseHandler::dump_documents()
 				initial = page.back().first + 1;
 			}
 		}
-
-		++shard_num;
 	}
 
 	co_return docs;
@@ -1071,7 +1077,7 @@ DatabaseHandler::dump_documents(int fd)
 
 	size_t shard_num = 0;
 	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 
 		engine::docid initial = 1;
@@ -1140,13 +1146,13 @@ DatabaseHandler::restore_documents(const Endpoint& endpoint, int fd)
 			if (!indexer && !batch.empty()) {
 				// Resolved as RESTORE resolves it: writable, the first object as its settings, which saves the
 				// index's settings and shard records in .xapiand/indexes before its documents are written.
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front());
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front(), true);
 				if (endpoints.empty()) {
 					throw engine::Error(engine::errc::network, "Endpoint node not available");
 				}
 				L_INFO("Restoring into: {}", repr(endpoints.to_string()));
 				// The command line's restore has no reactor to free: its prepares run where they are awaited.
-				indexer.emplace(endpoints, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, false, false, query_field, engine::inline_chores());
+				indexer.emplace(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, false, false, query_field, engine::inline_chores());
 			}
 			if (indexer) {
 				co_await indexer->index(batch);
@@ -1339,7 +1345,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 			continue;
 		}
 		try {
-			DatabaseHandler other(Endpoints(endpoints[i]), flags, context);
+			DatabaseHandler other(Endpoints(endpoints[i]), bound_, flags, context);
 			other.budget = budget;
 			co_await check_stop_words_of(other, index);
 		} catch (const StopWordsMismatchError&) {
@@ -1592,7 +1598,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 		if (budget != nullptr) {
 			co_await budget->checkpoint();
 		}
-		shards.emplace_back(endpoints[i], flags, turn_token());
+		shards.emplace_back(endpoints[i], flags, turn_token(), bound_);
 	}
 	{
 		// The batch's pins run together, so its reopens fill the pool's lanes (cheap-reopen D3).
@@ -1672,6 +1678,37 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 }
 
 
+// The cluster a search fans out through (cluster-release D10): an open cluster's, for indexes the root records; null
+// for a closed cluster of one (its indexes have no record) and for the node's own indexes.
+static cluster::Server*
+fan_out_server(const Endpoints& endpoints)
+{
+	auto manager = XapiandManager::manager();
+	auto* server = manager ? manager->cluster_server.get() : nullptr;
+	if (server == nullptr || !cluster::open(*server) || endpoints.empty() || node_local(unsharded_path(endpoints[0].path).first)) {
+		return nullptr;
+	}
+	return server;
+}
+
+
+
+
+// The indexes of `endpoints`, each once, in their order: what the fan-out numbers.
+static std::vector<std::string>
+fanned_indexes(const Endpoints& endpoints)
+{
+	std::vector<std::string> indexes;
+	for (const auto& endpoint : endpoints) {
+		auto index = std::string(unsharded_path(endpoint.path).first);
+		if (indexes.empty() || indexes.back() != index) {
+			indexes.push_back(std::move(index));
+		}
+	}
+	return indexes;
+}
+
+
 task::task<engine::SearchResult>
 DatabaseHandler::match(
 	const engine::PreparedQuery& query,
@@ -1724,6 +1761,25 @@ DatabaseHandler::match(
 			index_of.push_back(index_of.back());
 		}
 	}
+	fanned.reset();
+	if (auto* server = fan_out_server(endpoints)) {
+		auto indexes = fanned_indexes(endpoints);
+		std::vector<engine::valueno> slots;
+		if (hit_documents) {
+			slots = {(co_await get_schema())->get_slot_field(ID_FIELD_NAME).slot, DB_SLOT_VERSION};
+		}
+		try {
+			auto out = co_await cluster::fan_out(*server, std::move(indexes), request, flags, std::move(slots), bound_);
+			auto result = std::move(out.result);
+			fanned = std::move(out);
+			co_return result;
+		} catch (const engine::Error& error) {
+			if (error.kind == engine::errc::syntax) {
+				THROW(ClientError, error.description());
+			}
+			throw;
+		}
+	}
 	co_return co_await engine::search_batched(endpoints.size(), search_batch_indexes(), index_of, run, request);
 }
 
@@ -1774,10 +1830,11 @@ DatabaseHandler::get_metadata_keys()
 
 	assert(!endpoints.empty());
 	std::vector<std::string> keys;
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (auto& endpoint : targets) {
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		try {
 			keys = co_await lk_shard->get_metadata_keys();
@@ -1803,10 +1860,11 @@ DatabaseHandler::get_metadata(const std::string& key)
 	assert(!endpoints.empty());
 	assert(!key.empty());
 	std::string value;
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (auto& endpoint : targets) {
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		try {
 			value = co_await lk_shard->get_metadata(key);
@@ -1839,10 +1897,11 @@ DatabaseHandler::set_metadata(const std::string& key, const std::string& value, 
 
 	assert(!endpoints.empty());
 	assert(!key.empty());
-	auto valid = endpoints.size();
+	const auto targets = metadata_endpoints();
+	auto valid = targets.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (auto& endpoint : targets) {
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		try {
 			co_await lk_shard->set_metadata(key, value, commit);
@@ -1947,9 +2006,10 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 	// Every placement routes by id_shard, so the document is read there first: a hit is one read. Only a document
 	// written under an earlier rule, or straight to a shard, sits elsewhere, so a miss reads the other shards in order.
 	const size_t routed = id_shard(term, n_shards);
-	for (size_t i = 0; i < n_shards; ++i) {
+	const size_t read = routed_shard ? 1 : n_shards;   // a routed index places every id in its shard
+	for (size_t i = 0; i < read; ++i) {
 		const size_t shard_num = i == 0 ? routed : i <= routed ? i - 1 : i;
-		lock_shard lk_shard(endpoints[shard_num], flags, turn_token());
+		lock_shard lk_shard(endpoints[shard_num], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		key_reads.fetch_add(1, std::memory_order_relaxed);
 
@@ -1999,7 +2059,7 @@ DatabaseHandler::delete_document(engine::docid did, engine::rev document_ver, bo
 	size_t shard_num = (did - 1) % n_shards;  // docid in the multi-db to shard number
 	engine::docid shard_did = (did - 1) / n_shards + 1;  // docid in the multi-db to the docid in the shard
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	co_await lk_shard->delete_document(shard_did, commit, expected_of(document_ver));
 }
@@ -2044,7 +2104,7 @@ DatabaseHandler::delete_document_term(const std::string& term, engine::rev docum
 	}
 
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	co_await lk_shard->delete_document_term(term, commit, expected_of(document_ver));
 }
@@ -2053,11 +2113,14 @@ DatabaseHandler::delete_document_term(const std::string& term, engine::rev docum
 task::task<std::pair<size_t, std::uint64_t>>
 DatabaseHandler::least_used_shard()
 {
+	if (routed_shard) {
+		co_return std::make_pair(*routed_shard, std::uint64_t{0});   // its own counter suffices: buckets are per shard
+	}
 	size_t shard_num = 0;
 	std::uint64_t id_high = 0;
 	auto min_doccount = std::numeric_limits<engine::doccount>::max();
 	for (size_t n = 0; n < endpoints.size(); ++n) {
-		lock_shard lk_shard(endpoints[n], flags, turn_token());
+		lock_shard lk_shard(endpoints[n], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		auto node = lk_shard->node();
 		if (node && node->is_active()) {
@@ -2106,7 +2169,7 @@ DatabaseHandler::add_document(engine::Document&& doc, bool commit, bool version)
 	const size_t shard_num = n_shards > 1 ? (co_await least_used_shard()).first : 0;
 
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	auto info = co_await lk_shard->add_document(std::move(doc), commit, version);
 	if (info.did != 0) {   // none before an ack=none write applies
@@ -2127,7 +2190,7 @@ DatabaseHandler::replace_document(engine::docid did, engine::Document&& doc, boo
 	engine::docid shard_did = (did - 1) / n_shards + 1;  // docid in the multi-db to the docid in the shard
 	auto* chunked = uploaded_into(upload, shard_num);
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	auto info = co_await lk_shard->replace_document(shard_did, std::move(doc), commit, version, must_exist, chunked);
 	if (info.did != 0) {   // none before an ack=none write applies
@@ -2172,7 +2235,7 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 
 	auto* chunked = uploaded_into(upload, shard_num);
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	auto info = co_await lk_shard->replace_document_term(term, std::move(doc), commit, version, chunked);
 	if (info.did != 0) {   // none before an ack=none write applies
@@ -2262,12 +2325,57 @@ DatabaseHandler::rebuild_document(std::string_view document_id)
 {
 	L_CALL("DatabaseHandler::rebuild_document({})", repr(document_id));
 
+	if (!routed_shard && to_docid(document_id) == 0 && fan_out_server(endpoints) != nullptr) {
+		// The document's shard may live on another node: a search for its key reads it where it is.
+		auto top = co_await rebuild_top(engine::Query::term(std::string(engine::KEY_FIELD), co_await get_prefixed_term_id(MsgPack(document_id))), 1);
+		if (top.empty()) {
+			throw engine::Error(engine::errc::doc_not_found, "Document not found");
+		}
+		co_return std::move(top.front());
+	}
 	auto document = co_await get_document(document_id);
-	Data data(co_await document.get_data(), co_await document.get_value(DB_SLOT_VERSION));
+	co_return co_await rebuild(Data(co_await document.get_data(), co_await document.get_value(DB_SLOT_VERSION)));
+}
+
+
+task::task<engine::Document>
+DatabaseHandler::rebuild(Data data)
+{
 	auto obj = data.get_obj();
 	obj.erase(VERSION_FIELD_NAME);
 	auto prepared = co_await prepare(document_id_of(obj), UNKNOWN_REVISION, obj, data);
 	co_return std::move(std::get<1>(prepared));
+}
+
+
+task::task<std::vector<engine::Document>>
+DatabaseHandler::rebuild_top(const engine::Query& query, engine::doccount maxitems)
+{
+	L_CALL("DatabaseHandler::rebuild_top({}, {})", query.description(), maxitems);
+
+	const bool asked = hit_documents;
+	hit_documents = true;
+	engine::SearchResult top;
+	try {
+		top = co_await get_mset(query, 0, maxitems);
+	} catch (...) {
+		hit_documents = asked;
+		throw;
+	}
+	hit_documents = asked;
+	std::vector<engine::Document> documents;
+	documents.reserve(top.hits.size());
+	const bool read = fanned && fanned->documents.size() == top.hits.size();
+	for (std::size_t h = 0; h < top.hits.size(); ++h) {
+		if (read) {
+			auto hit = cluster::HitDocument::decode(fanned->documents[h]);
+			const auto version = hit.values.size() > 1 ? std::move(hit.values[1]) : std::string();
+			documents.push_back(co_await rebuild(Data(std::move(hit.data), std::string(version))));
+		} else {
+			documents.push_back(co_await rebuild_document("&" + std::to_string(top.hits[h].did)));
+		}
+	}
+	co_return documents;
 }
 
 
@@ -2290,8 +2398,32 @@ DatabaseHandler::get_term_statistics(std::span<const engine::TermName> terms)
 
 	engine::TermStatisticsResult total;
 	total.terms.resize(terms.size());
+	if (auto* server = fan_out_server(endpoints)) {
+		// A recorded index's shards may live on other nodes: the search's statistics round sums every shard's.
+		std::vector<engine::Query> leaves;
+		leaves.reserve(terms.size());
+		for (const auto& name : terms) {
+			leaves.push_back(engine::Query::term(std::string(name.field), std::string(name.term)));
+		}
+		const auto query = engine::prepare(leaves.empty() ? engine::Query::match_all() : engine::Query::combine(engine::Op::OR, std::move(leaves)));
+		const auto out = co_await cluster::fan_out_statistics(*server, fanned_indexes(endpoints), *query, flags, bound_);
+		if (!out.failed.empty()) {
+			const auto& first = out.failed.front();
+			throw engine::Error(engine::errc::not_available, strings::format("No replica of {} shard {} answered its term statistics: {}", first.index, first.shard + 1, first.reason));
+		}
+		for (const auto& sum : out.sums) {
+			total.doc_count += static_cast<engine::doccount>(sum.documents);
+			for (size_t i = 0; i < terms.size(); ++i) {
+				if (const auto* found = sum.find(terms[i].field, terms[i].term)) {
+					total.terms[i].df += static_cast<engine::doccount>(found->df);
+					total.terms[i].cf += found->cf;
+				}
+			}
+		}
+		co_return total;
+	}
 	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		const auto shard = co_await lk_shard->get_term_statistics(terms);
 		total.doc_count += shard.doc_count;
@@ -2310,9 +2442,8 @@ DatabaseHandler::get_database_info()
 	L_CALL("DatabaseHandler::get_database_info()");
 
 	assert(!endpoints.empty());
-	if (endpoints.size() == 1) {
-		auto& endpoint = endpoints[0];
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	const auto shard_info = [&](const Endpoint& endpoint) -> task::task<MsgPack> {
+		lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		auto stats = co_await (co_await lk_shard->engine_for_read())->stats();
 		co_return MsgPack{
@@ -2327,8 +2458,22 @@ DatabaseHandler::get_database_info()
 			{ RESPONSE_DOC_LEN_UPPER, stats.doclen_upper },
 			{ RESPONSE_HAS_POSITIONS, stats.has_positions },
 		};
+	};
+	if (endpoints.size() == 1 || routed_shard) {
+		co_return co_await shard_info(endpoints[routed_shard.value_or(0)]);   // a routed part answers its shard's
 	}
+	std::vector<MsgPack> infos;
+	infos.reserve(endpoints.size());
+	for (auto& endpoint : endpoints) {
+		infos.push_back(co_await shard_info(endpoint));
+	}
+	co_return merge_database_info(endpoints, infos);
+}
 
+
+MsgPack
+DatabaseHandler::merge_database_info(const Endpoints& endpoints, const std::vector<MsgPack>& infos)
+{
 	MsgPack shards = MsgPack::ARRAY();
 	for (auto& endpoint : endpoints) {
 		shards.append(endpoint.path);
@@ -2344,28 +2489,27 @@ DatabaseHandler::get_database_info()
 	size_t n_shards = endpoints.size();
 
 	size_t shard_num = 0;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
-		co_await lk_shard.pin();
-		auto stats = co_await (co_await lk_shard->engine_for_read())->stats();
-		doc_count += stats.doc_count;
-		engine::docid shard_lastdocid = stats.lastdocid;
+	for (const auto& info : infos) {
+		const auto shard_doc_count = static_cast<engine::doccount>(info.at(RESPONSE_DOC_COUNT).as_u64());
+		doc_count += shard_doc_count;
+		auto shard_lastdocid = static_cast<engine::docid>(info.at(RESPONSE_LAST_ID).as_u64());
 		engine::docid did = (shard_lastdocid - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
 		lastdocid = std::max(lastdocid, did);
-		has_positions = has_positions || stats.has_positions;
+		has_positions = has_positions || info.at(RESPONSE_HAS_POSITIONS).as_boolean();
 		auto old_total_length = total_length;
-		total_length += stats.total_length;
+		total_length += static_cast<std::uint64_t>(std::llround(info.at(RESPONSE_AV_LENGTH).as_f64() * shard_doc_count));   // the shard's average times its count
 		if (total_length < old_total_length) {
 			throw engine::Error(engine::errc::database, "Total document length overflowed!");
 		}
-		engine::termcount shard_doclength_lower_bound = -stats.doclen_lower;
+		const auto shard_doclen_lower = static_cast<engine::termcount>(info.at(RESPONSE_DOC_LEN_LOWER).as_u64());
+		engine::termcount shard_doclength_lower_bound = -shard_doclen_lower;
 		doclength_lower_bound = std::max(doclength_lower_bound, shard_doclength_lower_bound);
-		doclength_upper_bound = std::max(doclength_upper_bound, stats.doclen_upper);
+		doclength_upper_bound = std::max(doclength_upper_bound, static_cast<engine::termcount>(info.at(RESPONSE_DOC_LEN_UPPER).as_u64()));
 		++shard_num;
 	}
-    double average_length = doc_count == 0 ? 0.0 : total_length / double(doc_count);
+	double average_length = doc_count == 0 ? 0.0 : total_length / double(doc_count);
 
-	co_return MsgPack{
+	return MsgPack{
 		{ RESPONSE_ENDPOINT , unsharded_path(endpoints[0].path).first },
 		{ RESPONSE_DOC_COUNT, doc_count },
 		{ RESPONSE_LAST_ID, lastdocid },
@@ -2388,7 +2532,7 @@ DatabaseHandler::storage_get_stored(const Locator& locator, engine::docid did)
 	size_t n_shards = endpoints.size();
 	size_t shard_num = (did - 1) % n_shards;  // docid in the multi-db to shard number
 	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token());
+	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
 	co_return co_await lk_shard->storage_get_stored(locator);
 }
@@ -2403,8 +2547,11 @@ DatabaseHandler::commit()
 	bool ret = true;
 	auto valid = endpoints.size();
 	std::exception_ptr eptr;
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (size_t n = 0; n < endpoints.size(); ++n) {
+		if (routed_shard && n != *routed_shard) {
+			continue;   // a routed handler wrote its shard only: the others may be placed on other nodes
+		}
+		lock_shard lk_shard(endpoints[n], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		try {
 			ret = co_await lk_shard->commit() || ret;
@@ -2424,8 +2571,11 @@ DatabaseHandler::reopen()
 {
 	L_CALL("DatabaseHandler::reopen()");
 
-	for (auto& endpoint : endpoints) {
-		lock_shard lk_shard(endpoint, flags, turn_token());
+	for (size_t n = 0; n < endpoints.size(); ++n) {
+		if (routed_shard && n != *routed_shard) {
+			continue;   // a routed handler touches its shard only: the others may be placed on other nodes
+		}
+		lock_shard lk_shard(endpoints[n], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		co_await lk_shard->reopen();
 	}
@@ -2699,7 +2849,7 @@ struct DocIndexer::Admitted {
 };
 
 
-DocIndexer::DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget) :
+DocIndexer::DocIndexer(const Endpoints& endpoints, cluster::WaitBound bound, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget) :
 	endpoints(endpoints),
 	flags(flags),
 	chores(chores),
@@ -2707,7 +2857,7 @@ DocIndexer::DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool co
 	comments(comments),
 	first(query_field.offset),
 	maxitems(query_field.limit),
-	db_handler(endpoints, flags)
+	db_handler(endpoints, bound, flags)
 {
 	db_handler.budget = budget;
 	db_handler.method = "RESTORE";   // a restore's lines, from a request or the command line
@@ -2830,7 +2980,7 @@ prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::si
 	take_op_type(body);
 	Data data;
 	inject_data(data, body);
-	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, seq));
+	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, placement.mint_seq(seq)));
 	finish_prepared(prepared, data, UNKNOWN_REVISION);
 	return prepared;
 }
@@ -2856,7 +3006,8 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// The handler the prepare chores place new ids with (read only while they run). On a reactor the writes run in
 	// chores, one child per shard and at most `children` at once; the prepares take the pool's other workers but its
 	// reserve, which flushes never take. With no reactor (the CLI) every write takes the serial path.
-	DatabaseHandler placement(endpoints, flags);
+	DatabaseHandler placement(endpoints, db_handler.bound(), flags);
+	placement.routed_shard = db_handler.routed_shard;
 	auto* host = dynamic_cast<engine::AsioHost*>(engine::Host::current());
 	const bool parallel = host != nullptr && &chores != &engine::inline_chores() && !seams.serial.load(std::memory_order_relaxed);
 	const std::size_t n_shards = endpoints.size();
@@ -3047,8 +3198,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		if (n_shards > 1) {
 			std::exception_ptr unavailable;
 			bool missing = false;   // the lookup met a missing index: the rest are placed afresh, as the serial path
-			// Each shard is asked first for the ids routed to it, then, in a second pass, for the ids not found yet.
-			for (std::size_t step = 0; step < 2 * n_shards && !missing; ++step) {
+			// Each shard is asked first for the ids routed to it, then, in a second pass, for the ids not found yet; a
+			// routed index (held) places every id in its shard, so it has no second pass.
+			const std::size_t passes = db_handler.routed_shard ? 1 : 2;
+			for (std::size_t step = 0; step < passes * n_shards && !missing; ++step) {
 				const std::size_t shard = step % n_shards;
 				const bool routed = step < n_shards;
 				std::vector<std::string> ask;
@@ -3063,7 +3216,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 					continue;
 				}
 				try {
-					lock_shard lk_shard(endpoints[shard], flags, db_handler.turn_token());
+					lock_shard lk_shard(endpoints[shard], flags, db_handler.turn_token(), db_handler.bound());
 					co_await lk_shard.pin();
 					DatabaseHandler::key_reads.fetch_add(ask.size(), std::memory_order_relaxed);
 					for (int t = DB_RETRIES; t >= 0; --t) {
@@ -3183,7 +3336,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 				while (at < writes.size()) {
 					bool counted_in = false;
 					try {
-						lock_shard lk_shard(endpoints[shard], flags, db_handler.turn_token());
+						lock_shard lk_shard(endpoints[shard], flags, db_handler.turn_token(), db_handler.bound());
 						co_await lk_shard.pin();
 						counted_in = true;
 						++active;
@@ -3571,7 +3724,8 @@ DocIndexer::commit()
 		co_await take(none, true);
 	}
 	if (_indexed != 0) {
-		DatabaseHandler committer(endpoints, flags);
+		DatabaseHandler committer(endpoints, db_handler.bound(), flags);
+		committer.routed_shard = db_handler.routed_shard;
 		co_await committer.commit();
 	}
 }
@@ -3630,7 +3784,7 @@ Document::serialize()
 	const engine::docid shard_did = where.did;
 	auto& endpoint = endpoints[shard_num];
 
-	lock_shard lk_shard(endpoint, flags, db_handler->turn_token());
+	lock_shard lk_shard(endpoint, flags, db_handler->turn_token(), db_handler->bound());
 	co_await lk_shard.pin();
 
 	for (int t = DB_RETRIES; t >= 0; --t) {
@@ -3672,7 +3826,7 @@ Document::get_value(engine::valueno slot)
 	const engine::docid shard_did = where.did;
 	auto& endpoint = endpoints[shard_num];
 
-	lock_shard lk_shard(endpoint, flags, db_handler->turn_token());
+	lock_shard lk_shard(endpoint, flags, db_handler->turn_token(), db_handler->bound());
 	co_await lk_shard.pin();
 
 	for (int t = DB_RETRIES; t >= 0; --t) {
@@ -3714,7 +3868,7 @@ Document::get_data()
 	const engine::docid shard_did = where.did;
 	auto& endpoint = endpoints[shard_num];
 
-	lock_shard lk_shard(endpoint, flags, db_handler->turn_token());
+	lock_shard lk_shard(endpoint, flags, db_handler->turn_token(), db_handler->bound());
 	co_await lk_shard.pin();
 
 	for (int t = DB_RETRIES; t >= 0; --t) {
@@ -3754,7 +3908,7 @@ Document::validate()
 	const engine::docid shard_did = where.did;
 	auto& endpoint = endpoints[shard_num];
 
-	lock_shard lk_shard(endpoint, flags, db_handler->turn_token());
+	lock_shard lk_shard(endpoint, flags, db_handler->turn_token(), db_handler->bound());
 	co_await lk_shard.pin();
 
 	for (int t = DB_RETRIES; t >= 0; --t) {
@@ -3795,7 +3949,7 @@ Document::get_values()
 	const engine::docid shard_did = where.did;
 	auto& endpoint = endpoints[shard_num];
 
-	lock_shard lk_shard(endpoint, flags, db_handler->turn_token());
+	lock_shard lk_shard(endpoint, flags, db_handler->turn_token(), db_handler->bound());
 	co_await lk_shard.pin();
 
 	for (int t = DB_RETRIES; t >= 0; --t) {

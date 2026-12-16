@@ -41,6 +41,8 @@
 #include <utility>                           // for std::pair
 #include <vector>                            // for std::vector
 
+#include "cluster/deadline.h"               // for cluster::WaitBound
+#include "cluster/search.h"                 // for cluster::FanoutResult
 #include "database/command.h"                // for Command, CommandBytes, COMMAND_ENTRY_BYTES
 #include "database/flags.h"                  // for DB_*
 #include "endpoint.h"                        // for Endpoints
@@ -83,6 +85,9 @@ engine::docid to_docid(std::string_view document_id);
 
 // Whether a document id is given: a missing or null id, an empty string or false is none; a number is one, 0 included.
 bool has_document_id(const MsgPack& document_id);
+
+// The id an object names: its `_id`, or the `_value` of an `_id` map; undefined when it names none.
+MsgPack document_id_of(const MsgPack& body);
 
 // The key of a new document whose numeric id the shard issues: a numeric key always has a value after its 'N'.
 inline constexpr std::string_view NEW_NUMERIC_KEY = "N";
@@ -157,10 +162,26 @@ class DatabaseHandler {
 
 	std::shared_ptr<std::unordered_set<std::string>> context;
 
+	cluster::WaitBound bound_;
+
 public:
 	// The time slice a search of this handler runs in (a request's budget); null runs a search to its end
 	// where it is awaited. Not owned.
 	task::budget* budget = nullptr;
+
+	// What this handler's cluster waits (the schema record's read and save, a script's foreign read, the search's
+	// fan-out) end by: its bound's deadline.
+	std::chrono::steady_clock::time_point cluster_deadline() const { return bound_.deadline(); }
+	// The bound its maker stated: a request's deadline, a part's, an RPC's, or cluster::unrequested.
+	const cluster::WaitBound& bound() const { return bound_; }
+	// A stream's next part: its waits end by `bound` from here on.
+	void part(cluster::WaitBound bound) { bound_ = bound; }
+
+	// In an open cluster a search reads each index's shards where they are (cluster-release D10): `hit_documents`, set
+	// before the search, has each part read its hits' documents (data, `_id` and version), which `fanned` then holds
+	// by hit with the search's `_shards` account; `fanned` is empty for a search of this node's own shards.
+	bool hit_documents = false;
+	std::optional<cluster::FanoutResult> fanned;
 
 	// The budget's token, which the index uses this handler makes pass to their turn waits (empty without one).
 	task::cancel_token turn_token() const { return budget != nullptr ? budget->token() : task::cancel_token{}; }
@@ -171,7 +192,26 @@ public:
 	// Reads of a key in a shard that by-id lookups made, one per key and shard (tests count them).
 	static inline std::atomic<std::uint64_t> key_reads{0};
 
+	// The shard the router chose for the request's document (docs/mechanisms/shard-groups.md, "Write routing"), set
+	// by the views of an index the root records: an id lives in its id's shard, a miss there is a miss, and a new
+	// document goes to this one; an index view's part (info, dump, check, commit, metadata) touches this shard only.
+	// None: no record, every shard is this node's and a miss reads the others.
+	std::optional<size_t> routed_shard;
+
+	// An index's info from its shards' single-shard infos, in shard order: what get_database_info answers for a
+	// multi-shard index, here or merged from the shards' holders.
+	static MsgPack merge_database_info(const Endpoints& endpoints, const std::vector<MsgPack>& infos);
+
+	// Schema::index's `seq` for a document: it mints a new id in shard seq % n (0: the least used), so a routed
+	// document's goes to its routed shard.
+	size_t mint_seq(size_t seq) const { return routed_shard ? *routed_shard + endpoints.size() : seq; }
+
 private:
+	// The shards metadata lives in: every shard, or the routed one (a recorded index keeps it in its first).
+	std::span<const Endpoint> metadata_endpoints() const {
+		return routed_shard ? std::span<const Endpoint>(&endpoints[*routed_shard], 1) : std::span<const Endpoint>(endpoints.data(), endpoints.size());
+	}
+
 #ifdef XAPIAND_LUA
 	static std::mutex documents_mtx;
 	static std::unordered_map<std::string, std::shared_ptr<std::pair<std::string, const Data>>> documents;
@@ -191,12 +231,12 @@ private:
 	// index_uploaded() of a blob streamed through the shard's group: the document is the upload's final entry.
 	task::task<DocumentInfo> index_uploaded_through_group(const MsgPack& document_id, engine::rev document_ver, const ct_type_t& ct_type, const UploadedBlob& blob, bool commit);
 
-	// The docid holding the term, read in the shard its id routes to (id_shard) and, on a miss, in the others, from
-	// the published views or (written) as the writes left them.
+	// The docid holding the term, read in the shard its id routes to (id_shard) and, on a miss with no routed_shard,
+	// in the others, from the published views or (written) as the writes left them.
 	task::task<engine::docid> find_docid_term(const std::string& term, bool written);
 
 	// The active shard with the fewest documents as the writes left them, where a new numeric id goes, and the largest
-	// of the shards' id counters, which the new id goes above.
+	// of the shards' id counters, which the new id goes above; the routed_shard, if any, with no floor.
 	task::task<std::pair<size_t, std::uint64_t>> least_used_shard();
 
 	// Pins the indexes [begin, end) of the endpoints and searches them: one batch of a wide search.
@@ -219,8 +259,10 @@ private:
 	task::task<MsgPack> _dump_document(engine::docid did, const Data& data);
 
 public:
-	DatabaseHandler();
-	DatabaseHandler(const Endpoints& endpoints_, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
+	// `bound`: what its cluster waits end by, which every maker states (docs/mechanisms/shard-groups.md, "One request
+	// deadline"). Without endpoints, reset() gives them.
+	explicit DatabaseHandler(cluster::WaitBound bound);
+	DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
 
 	task::task<std::shared_ptr<Schema>> get_schema(const MsgPack* obj = nullptr);
 
@@ -320,8 +362,15 @@ public:
 	// recomputed through the schema (docs/mechanisms/more-like-this.md); nothing is written.
 	task::task<engine::Document> rebuild_document(std::string_view document_id);
 
+	// The top `maxitems` hits of `query`, each rebuilt as rebuild_document builds it, from where the search found it
+	// (a fanned-out search reads its hits' documents on the nodes holding them).
+	task::task<std::vector<engine::Document>> rebuild_top(const engine::Query& query, engine::doccount maxitems);
+
 	// The document indexing builds for `obj`, as a new document of no id would be; nothing is written.
 	task::task<engine::Document> analyze(const MsgPack& obj);
+
+	// The document indexing builds from a stored document's data and version; nothing is written.
+	task::task<engine::Document> rebuild(Data data);
 
 	// The terms' frequencies and the document count over the handler's shards, as relevance weights read them.
 	task::task<engine::TermStatisticsResult> get_term_statistics(std::span<const engine::TermName> terms);
@@ -500,18 +549,23 @@ class DocIndexer {
 	task::task<void> take(std::vector<MsgPack>& batch, bool close);
 
 public:
+	// A stream's next batch, a part with its own bound (RESTORE, docs/mechanisms/shard-groups.md).
+	void part(cluster::WaitBound bound) { db_handler.part(bound); }
 	// The light slices a body chunk gets for its apply, after its objects are taken (D82).
 	static constexpr unsigned STREAM_SLICES = 4;
 	static inline DocIndexerSeams seams;
 	static inline DocIndexerStats stats;   // every RESTORE's, summed; tests reset it
 	// `chores` runs the prepares (the RESTORE's group); `budget` is the request's time slice (null: the work runs
 	// without yielding).
-	DocIndexer(const Endpoints& endpoints, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget = nullptr);
+	DocIndexer(const Endpoints& endpoints, cluster::WaitBound bound, int flags, bool echo, bool comments, const query_field_t& query_field, engine::Chores& chores, task::budget* budget = nullptr);
 
 	~DocIndexer();
 
 	DocIndexer(const DocIndexer&) = delete;
 	DocIndexer& operator=(const DocIndexer&) = delete;
+
+	// DatabaseHandler::routed_shard for its writes.
+	void route(std::optional<size_t> shard) { db_handler.routed_shard = shard; }
 
 	// Takes the objects of a batch in order (an array is the objects it holds): skips the first `offset`
 	// of the stream, stops after `limit`, prepares and applies the rest, and records a result for each.

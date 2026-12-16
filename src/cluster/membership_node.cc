@@ -130,6 +130,9 @@ void Membership::serve() {
 			// A root replica's leader is fresher than the one this node keepalives to.
 			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_;
 			rpc::KeepaliveAnswer answer{known, version_, leading() ? root_->epoch() : root_epoch_};
+			if (leading()) {
+				answer.change = root_->changes(k.root_known, answer.root_epoch);
+			}
 			auto reply = [call](rpc::KeepaliveAnswer a) { call->post([call, a] { call->reply(a.encode()); }); };
 			if (!leading()) {
 				reply(answer);
@@ -173,7 +176,7 @@ void Membership::serve() {
 			return;
 		}
 		post([this, call] {
-			rpc::DirectoryAnswer answer{version_, {}, root_members_};
+			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}};
 			for (const auto& [node, member] : directory_) {
 				answer.members.push_back(member);
 			}
@@ -449,9 +452,11 @@ void Membership::tick() {
 			});
 		}
 		if (root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
 		}
-		root_moved(root_->epoch());
+		if (const auto epoch = root_->epoch(); epoch != root_epoch_) {
+			root_moved(epoch, root_->changes(root_epoch_, epoch));
+		}
 		// The leader records itself as it records every node it hears.
 		const auto mine = directory_.find(self_);
 		if (mine == directory_.end() || mine->second.peer != options_.peer) {
@@ -460,7 +465,15 @@ void Membership::tick() {
 			}
 		}
 	} else {
-		liveness_.reset();
+		if (liveness_) {
+			// The lead lost: the placement cache was kept by this replica's own ring, which now answers nothing.
+			liveness_.reset();
+			const auto known = root_epoch_;
+			root_epoch_ = 0;
+			if (on_root) {
+				on_root(known, 0, rpc::RootChange{rpc::RootChange::Whole::lead, {}});
+			}
+		}
 		if (leader_ == self_) {
 			set_leader(0);
 		}
@@ -554,6 +567,10 @@ void Membership::dial(PeerAddress seed, std::function<void(NodeId)> done) {
 							if (on_refused) {
 								on_refused(Refusal{seed, "tls", x.what()});
 							}
+						} catch (...) {
+							if (on_refused) {
+								on_refused(Refusal{seed, "tls", "an unknown failure"});
+							}
 						}
 					} else if (node) {
 						found = *node;
@@ -587,8 +604,9 @@ void Membership::keepalive(NodeId to) {
 	rpc::Keepalive k{options_.name, options_.http, options_.peer, options_.boot, 0};
 	k.admitting = presenting();
 	k.number = number_;
+	k.root_known = root_epoch_;
 	client_.unary(to, rpc::Method::keepalive, k.encode(), {}, rpc::Clock::now() + options_.timing.interval,
-				  [this, to](std::optional<rpc::Failure> failure, rpc::Reply reply) {
+				  [this, to, known = k.root_known](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 					  std::optional<rpc::KeepaliveAnswer> answer;
 					  if (!failure) {
 						  try {
@@ -596,10 +614,10 @@ void Membership::keepalive(NodeId to) {
 						  } catch (const rpc::Malformed&) {
 						  }
 					  }
-					  post([this, to, answer] {
+					  post([this, to, answer, known] {
 						  inflight_ = false;
 						  if (answer) {
-							  answered(to, *answer);
+							  answered(to, *answer, known);
 						  } else {
 							  missed(to);
 						  }
@@ -607,10 +625,17 @@ void Membership::keepalive(NodeId to) {
 				  });
 }
 
-void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
+void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer, std::uint64_t known) {
 	if (answer.leader == from) {
 		answered_at_ = Clock::now();
-		root_moved(answer.root_epoch);  // only the root leader's own epoch: another member's may be older
+		if (on_leader_asked) {
+			on_leader_asked(from, true);
+		}
+		// Only the root leader's own epoch (another member's may be older); its paths answer the epoch asked at. A
+		// node that leads the root now follows its own ring.
+		if (!leading()) {
+			root_moved(answer.root_epoch, known == root_epoch_ ? answer.change : rpc::RootChange{});
+		}
 		admission_step(answer.admission, answer.number, from);
 		if (refused_) {
 			return;
@@ -636,11 +661,12 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer) {
 	}
 }
 
-void Membership::root_moved(std::uint64_t epoch) {
+void Membership::root_moved(std::uint64_t epoch, rpc::RootChange change) {
 	if (epoch != root_epoch_) {
+		const auto known = root_epoch_;
 		root_epoch_ = epoch;
 		if (on_root) {
-			on_root(epoch);
+			on_root(known, epoch, change);
 		}
 	}
 }
@@ -676,9 +702,13 @@ void Membership::set_leader(NodeId leader) {
 }
 
 void Membership::missed(NodeId to) {
-	// Another member names the leader it knows, asked at once; with none left, the seeds again.
+	// Another member names the leader it knows, asked at once; with none left, the seeds again. Every miss reports
+	// its node, the leader or not: a miss after the leader was forgot keeps a stopped one marked.
 	if (to == leader_) {
 		set_leader(0);
+	}
+	if (on_leader_asked) {
+		on_leader_asked(to, false);
 	}
 	contact_ = next_member(to).value_or(0);
 	if (contact_) {
@@ -718,7 +748,7 @@ void Membership::fetch(NodeId from, std::uint64_t known) {
 					  post([this, answer = std::move(answer)] {
 						  fetching_ = false;
 						  if (answer && answer->version > version_) {
-							  apply(answer->version, answer->members, answer->root);
+							  apply(answer->version, answer->members, answer->root, answer->retired);
 						  }
 					  });
 				  });
@@ -746,7 +776,8 @@ void Membership::route(const rpc::DirectoryAnswer::Member& m) {
 	});
 }
 
-void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root) {
+void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
+					   const std::vector<NodeId>& retired) {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> next;
 	for (const auto& m : members) {
 		next.emplace(m.node, m);
@@ -763,6 +794,16 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	for (const auto& [node, m] : directory_) {
 		if (node != self_ && !next.count(node)) {
 			asio::post(loops_[transport_.loop_of_node(node)], [this, node = node] { transport_.remove_node(node); });
+			if (liveness_) {
+				liveness_->forget(node);
+			}
+		}
+	}
+	// Every retired node, known here or not: the cluster CA admits any node no pin names, so one retired while this
+	// process was down is refused from here on, not only the ones the last directory held (M5).
+	for (const NodeId node : retired) {
+		if (node != self_ && retired_.insert(node).second) {
+			asio::post(loops_[transport_.loop_of_node(node)], [this, node] { transport_.remove_node(node); });
 			if (liveness_) {
 				liveness_->forget(node);
 			}
@@ -830,7 +871,7 @@ void Membership::record(NodeId node, Root::Record r) {
 		}
 		recording_.erase(node);
 		if (version && running_ && leading() && root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
 		}
 	});
 }

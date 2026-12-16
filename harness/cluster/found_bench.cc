@@ -82,7 +82,7 @@ int run(const std::string& mode, std::size_t n, std::size_t concurrency, int r) 
 					const auto path = root + "/tenant" + std::to_string(i / 100) + "/index" + std::to_string(i % 100);
 					const auto t = clk::now();
 					try {
-						auto pinned = engine::sync_wait(pool.pin(Endpoint(path), CREATE));
+						auto pinned = engine::sync_wait(pool.pin(Endpoint(path), CREATE, cluster::unrequested));  // a bench: no request
 					} catch (const std::exception& exc) {
 						if (failed.fetch_add(1) == 0) {
 							std::fprintf(stderr, "found %s failed: %s\n", path.c_str(), exc.what());

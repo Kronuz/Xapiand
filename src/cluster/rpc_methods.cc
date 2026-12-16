@@ -101,6 +101,7 @@ std::string Relayed::encode() const {
 	m["g"] = group;
 	m["i"] = incarnation;
 	m["h"] = std::uint64_t(hops);
+	m["n"] = streamed;
 	return m.serialize();
 }
 Relayed Relayed::decode(std::string_view bytes) {
@@ -115,6 +116,7 @@ Relayed Relayed::decode(std::string_view bytes) {
 		r.group = u64(at(m, "g"));
 		r.incarnation = u64(at(m, "i"));
 		r.hops = std::uint8_t(u64(at(m, "h"), 255));
+		r.streamed = u64(at(m, "n"));
 		return r;
 	});
 }
@@ -311,6 +313,7 @@ std::string Keepalive::encode() const {
 	m["g"] = groups;
 	m["a"] = std::uint64_t(admitting);
 	m["x"] = number;
+	m["k"] = root_known;
 	return m.serialize();
 }
 Keepalive Keepalive::decode(std::string_view bytes) {
@@ -324,6 +327,8 @@ Keepalive Keepalive::decode(std::string_view bytes) {
 		k.groups = u64(at(m, "g"));
 		k.admitting = u64(at(m, "a")) != 0;
 		k.number = u64(at(m, "x"));
+		if (m.find("k") != m.end())
+			k.root_known = u64(at(m, "k"));
 		return k;
 	});
 }
@@ -335,6 +340,11 @@ std::string KeepaliveAnswer::encode() const {
 	m["r"] = root_epoch;
 	m["a"] = std::uint64_t(admission);
 	m["x"] = number;
+	m["w"] = std::uint64_t(change.whole);
+	MsgPack c = MsgPack::ARRAY();
+	for (const auto& p : change.paths)
+		c.push_back(p);
+	m["c"] = std::move(c);
 	return m.serialize();
 }
 KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
@@ -350,6 +360,15 @@ KeepaliveAnswer KeepaliveAnswer::decode(std::string_view bytes) {
 		}
 		r.admission = Admission(a);
 		r.number = u64(at(m, "x"));
+		if (m.find("w") != m.end()) {
+			const auto w = u64(at(m, "w"));
+			if (w >= RootChange::reasons) {
+				throw Malformed("keepalive answer: root change");
+			}
+			r.change.whole = RootChange::Whole(w);
+			for (const auto& p : array(at(m, "c")))
+				r.change.paths.push_back(str(p));
+		}
 		return r;
 	});
 }
@@ -391,6 +410,11 @@ std::string DirectoryAnswer::encode() const {
 		r.push_back(std::move(e));
 	}
 	m["r"] = std::move(r);
+	MsgPack x = MsgPack::ARRAY();
+	for (const auto node : retired) {
+		x.push_back(node);
+	}
+	m["x"] = std::move(x);
 	return m.serialize();
 }
 DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
@@ -412,6 +436,12 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 				throw Malformed("shard rpc: root members not in ascending incarnation order");
 			r.root.push_back(x);
 		}
+		for (const auto& e : array(at(m, "x"))) {
+			const auto node = u64(e);
+			if (!node || (!r.retired.empty() && node <= r.retired.back()))
+				throw Malformed("shard rpc: retired nodes not in ascending node order");
+			r.retired.push_back(node);
+		}
 		return r;
 	});
 }
@@ -423,17 +453,33 @@ std::string PlacementRequest::encode() const {
 	m["s"] = shards;
 	m["r"] = std::uint64_t(rf);
 	m["m"] = limit;
+	if (op == Op::attributes) {
+		m["v"] = version;
+		m["g"] = group;
+		m["a"] = attributes;
+	}
+	if (op == Op::tombstones) {
+		m["n"] = node;
+	}
 	return m.serialize();
 }
 PlacementRequest PlacementRequest::decode(std::string_view bytes) {
 	return strictly([&] {
 		const auto m = root(bytes);
 		PlacementRequest r;
-		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::drop)));
+		r.op = Op(u64(at(m, "o"), std::uint64_t(Op::tombstones)));
 		r.path = str(at(m, "p"));
 		r.shards = u64(at(m, "s"));
 		r.rf = std::uint32_t(u64(at(m, "r"), std::numeric_limits<std::uint32_t>::max()));
 		r.limit = u64(at(m, "m"));
+		if (r.op == Op::attributes) {
+			r.version = u64(at(m, "v"));
+			r.group = u64(at(m, "g"));
+			r.attributes = str(at(m, "a"));
+		}
+		if (r.op == Op::tombstones) {
+			r.node = u64(at(m, "n"));
+		}
 		return r;
 	});
 }
@@ -449,6 +495,10 @@ std::string PlacementAnswer::encode() const {
 	m["l"] = std::move(a);
 	m["d"] = std::uint64_t(done);
 	m["i"] = root_index;
+	if (record)
+		m["v"] = version;
+	if (conflict)
+		m["c"] = std::uint64_t(1);
 	return m.serialize();
 }
 PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
@@ -462,6 +512,10 @@ PlacementAnswer PlacementAnswer::decode(std::string_view bytes) {
 			r.paths.push_back(str(p));
 		r.done = u64(at(m, "d"), 1) != 0;
 		r.root_index = u64(at(m, "i"));
+		if (r.record)
+			r.version = u64(at(m, "v"));
+		if (m.find("c") != m.end())
+			r.conflict = u64(at(m, "c"), 1) != 0;
 		return r;
 	});
 }

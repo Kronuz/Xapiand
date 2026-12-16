@@ -84,12 +84,15 @@ public:
 	// The request's token: this use's turn waits (a write's, a read's refresh) end when it is requested. Empty for
 	// work that is not cancelled, such as an admitted write (docs/design/phase7c.md D3).
 	task::cancel_token cancel;
+	// The request's bound, as `cancel` is its token: a pin again (after a reopen, or of a missing index) waits until
+	// its deadline (D208). `unrequested` for work no request waits on.
+	cluster::WaitBound bound;
 
 	// `pin` is the use's pin (lock_shard's, taken before any view, x-pool D4).
-	Shard(IndexPin pin, int flags_, task::cancel_token cancel_ = {});
+	Shard(IndexPin pin, int flags_, task::cancel_token cancel_ = {}, cluster::WaitBound bound_ = cluster::unrequested);
 
 	// A use with no pin yet (its index was missing when it pinned): ready() pins it, or raises not_found again.
-	Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_ = {});
+	Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_);
 
 	// The index's entry, under the pin; raises not_found while the index is missing, `closed` while a reopen left
 	// the use with no pin.
@@ -132,6 +135,7 @@ public:
 
 	// Where a write places a document: the engine's written reads (the id holding a key term, 0 for none, and the
 	// live documents) as the writes left them, in the index's turn, refreshing nothing (docs/mechanisms/placement.md).
+	// A write's reads: made where it prepares, at a replica past its ready point; elsewhere they raise NotLeader.
 	task::task<engine::docid> written_key(const std::string& term);
 	// The live documents as the writes left them, and the shard's id counter (docs/design/one-id.md), in one turn.
 	task::task<std::pair<engine::doccount, std::uint64_t>> written_load();

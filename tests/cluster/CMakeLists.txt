@@ -33,9 +33,9 @@ endforeach()
 # Write routing (src/cluster/write_route*): forward_write to the group's leader, over three hosts.
 add_executable(xapiand_cluster_test_route test_route.cc)
 target_include_directories(xapiand_cluster_test_route PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(xapiand_cluster_test_route PRIVATE xapiand_cluster_route)
+target_link_libraries(xapiand_cluster_test_route PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_route)
-foreach(c fresh stale election quorum unknown down bounds)
+foreach(c fresh stale election quorum unknown down bounds gone deadline lookup_deadline found_read_deadline dead_hint record_deadline paths_deadline rf1_share attributes_deadline)
 	add_test(NAME cluster_route_${c} COMMAND xapiand_cluster_test_route ${c})
 	set_tests_properties(cluster_route_${c} PROPERTIES TIMEOUT 120)
 endforeach()
@@ -75,7 +75,7 @@ add_executable(xapiand_cluster_test_server test_cluster_node.cc)
 target_include_directories(xapiand_cluster_test_server PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_server PRIVATE xapiand_cluster_server)
 add_dependencies(check xapiand_cluster_test_server)
-foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave root_leave3 root_leave_early departure_voters standing placement join clusters resolve socket joincap root_id first_token stored_closed stored_set)
+foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave root_leave3 root_leave_early departure_voters standing reachable placement paths placed join clusters resolve socket joincap root_id first_token stored_closed stored_set state_files)
 	add_test(NAME cluster_server_${c} COMMAND xapiand_cluster_test_server ${c})
 	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
@@ -86,18 +86,41 @@ add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURC
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install drop read patterns departure_size departure_race departure_concurrent departure_retire departure_remove)
+foreach(c place join leave restart install drop read patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# The create's coordinator at the root's leader after a delete it did not coordinate (src/cluster/shard_map.cc, place).
+add_executable(xapiand_cluster_test_parity_placement test_cluster_parity_placement.cc)
+target_include_directories(xapiand_cluster_test_parity_placement PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_parity_placement PRIVATE xapiand_cluster_server xapiand_cluster_route)
+add_dependencies(check xapiand_cluster_test_parity_placement)
+add_test(NAME cluster_parity_placement COMMAND xapiand_cluster_test_parity_placement)
+set_tests_properties(cluster_parity_placement PROPERTIES TIMEOUT 120)
+
 # The server's startup running the cluster side (src/manager.cc, src/cluster/server.h), as processes.
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND)
-	foreach(c single tokens http_port_taken three multicast_two rejoin admission leave peers founder_emptied leader_restart cold_lagging journal_layout root_layout)
+	foreach(c single tokens http_port_taken three multicast_two rejoin admission leave removed saved_removed peers founder_emptied leader_restart cold_lagging journal_layout root_layout placement routing multishard fanout restarted paused ready_term schema_record schema_deadline restore_deadline restore_twice grown_schema root_close_in_flight)
 		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
 			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
+	endforeach()
+	set_tests_properties(cluster_process_placement PROPERTIES TIMEOUT 300)  # a founder down past the 10 s deadline, then back
+	set_tests_properties(cluster_process_root_close_in_flight PROPERTIES TIMEOUT 300)  # rounds of up to 60 s until one holds a flight
+	set_tests_properties(cluster_process_routing PROPERTIES TIMEOUT 300)  # four nodes, a leader's host stopped
+	set_tests_properties(cluster_process_multishard PROPERTIES TIMEOUT 300)  # two 5-shard indexes, ~300 reads
+	set_tests_properties(cluster_process_fanout PROPERTIES TIMEOUT 300)  # two 5-shard indexes, 160 writes, 54 compared answers
+	set_tests_properties(cluster_process_restarted PROPERTIES TIMEOUT 300)  # a root leader holding shards killed, then back
+	set_tests_properties(cluster_process_paused PROPERTIES TIMEOUT 300)  # a root leader holding shards stopped, then resumed
+	set_tests_properties(cluster_process_ready_term PROPERTIES TIMEOUT 300)  # up to three leaders stopped and resumed
+	set_tests_properties(cluster_process_schema_record PROPERTIES TIMEOUT 300)  # three nodes, two races of schema changes
+	set_tests_properties(cluster_process_grown_schema PROPERTIES TIMEOUT 300)  # a cluster of one grows to three
+	# The v0.4.0 surface on indexes whose shards live on other nodes (test_cluster_parity.py's cases).
+	foreach(c views delete blob delete_down delete_refused delete_removed delete_twice delete_writers delete_leader_down)
+		add_test(NAME cluster_parity_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_parity.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_parity_${c} PROPERTIES TIMEOUT 300)
 	endforeach()
 endif ()
 
@@ -105,7 +128,7 @@ endif ()
 # shards, against one node's search. It links the server's objects as tests/test_*.cc do, with the
 # server's msgpack and rapidjson definitions back on.
 add_executable(xapiand_cluster_test_search test_search.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
-	"${CLUSTER_SRC}/search.cc" "${CLUSTER_SRC}/shard_map_view.cc")
+	"${CLUSTER_SRC}/shard_map_view.cc")  # src/cluster/search.cc is the server's (XAPIAND_OBJ)
 target_compile_definitions(xapiand_cluster_test_search PRIVATE ${server_definitions})
 target_include_directories(xapiand_cluster_test_search PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(xapiand_cluster_test_search PRIVATE
@@ -123,14 +146,36 @@ target_link_libraries(xapiand_cluster_test_search PRIVATE
 	${ZLIB_LIBRARIES}
 )
 add_dependencies(check xapiand_cluster_test_search)
-foreach(c equal aggregations expansions failover)
+foreach(c equal aggregations expansions failover unanswered deadline rf1_share)
 	add_test(NAME cluster_search_${c} COMMAND xapiand_cluster_test_search ${c})
 	set_tests_properties(cluster_search_${c} PROPERTIES TIMEOUT 300)
 endforeach()
 
+# A search part served from a node's pool for a stale map's ask (src/cluster/search_host.cc): one node in process.
+add_executable(xapiand_cluster_test_parity_parts test_cluster_parity_parts.cc "${PROJECT_SOURCE_DIR}/tests/test_stubs.cc")
+target_compile_definitions(xapiand_cluster_test_parity_parts PRIVATE ${server_definitions})
+target_include_directories(xapiand_cluster_test_parity_parts PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(xapiand_cluster_test_parity_parts PRIVATE
+	XAPIAND_PACKAGE_OBJ
+	XAPIAND_OBJ
+	BOOLEAN_PARSER_OBJ
+	LZ4_OBJ
+	prometheus-cpp::core
+	YAML_OBJ
+	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
+	${CMAKE_THREAD_LIBS_INIT}
+	${UUID_LIBRARIES}
+	${M_LIBRARIES}
+	${DL_LIBRARIES}
+	${ZLIB_LIBRARIES}
+)
+add_dependencies(check xapiand_cluster_test_parity_parts)
+add_test(NAME cluster_parity_parts COMMAND xapiand_cluster_test_parity_parts)
+set_tests_properties(cluster_parity_parts PROPERTIES TIMEOUT 120)
+
 # Under TSan, calls libcrypto makes into intercepted functions are not reported (B9): its lock-free
 # state is invisible to TSan. Our code, OpenSSL's callbacks into it included, still reports.
-foreach(t rpc rpc_methods route membership node server shard_map search)
+foreach(t rpc rpc_methods route membership node server shard_map search parity_parts parity_placement)
 	target_sources(xapiand_cluster_test_${t} PRIVATE tsan_suppressions.cc)
 endforeach()
 

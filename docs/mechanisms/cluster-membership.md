@@ -13,15 +13,29 @@ is what the server runs, and the server's startup does not construct it yet.
 there is no other listener and no plaintext mode. Trust is the cluster CA (D149): a node starts
 with its own pin alone, and consensus's `ClusterCa` policy admits a certificate the CA signed whose
 URI is the local certificate's prefix (`spiffe://<cluster>/xapiand/node/`) and a node id,
-recording its pin at that first join.
+recording its pin at that first join. A retired node is the exception: the directory carries the
+retired ids, every node removes them from its pins when it applies a directory (known to it or
+not) and saves them in its state directory (`removed`), and a start removes the saved ones before
+the transport serves. So a node retired while a member was down is refused once that member
+applies a directory, and one retired before a member's last directory is refused from its start.
+A `directory` answer carries only the retired lists the node applied (the root's, at the leader):
+the saved file drops this node's own pins and is never served on, so a damaged file cannot cut a
+member off at the others (S7). The file holds the saved ids and every applied one, less the applied
+directory's members (retired is final, so a member was never retired), ascending, then a CRC-32C
+seal line; `admission` carries the same seal. A start refuses a file whose seal or lines do not
+check, naming it: the node stops (EX_CONFIG) rather than trust a retired node until its first
+directory; removing the file is the remedy, and the next directory saves it again. A founder's
+`ca.pem` and `ca.key`, which the root records for every member, are checked as a self-signed
+certificate and its key before they are recorded.
 
 | State of a node | Event | What changes |
 |---|---|---|
 | any not leading the root | tick, every 500 ms | a `keepalive` to the node "Whom a node asks" names; the answer names the leader and the directory's version |
-| any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`) |
+| any | answer with a newer version | a `directory` fetch from the answering node; each member's address and pin are admitted on the transport (`admit_node`), members gone are removed (`remove_node`), and so is each retired node not removed yet; the retired set is saved, and served from then on |
 | root leader | a keepalive from node N | `LivenessTable::heard` for N as its certificate authenticated it, never the body; a node first heard, or at a new cluster port, is recorded in the root with the pin of its first join |
 | root leader | sweep, every 250 ms | transitions to `suspect` and `down` go to `on_transition` |
-| root leader | a root version above the applied one | the root's members applied, as any node applies a fetched directory |
+| root leader | a root version above the applied one | the root's members and retired nodes applied, as any node applies a fetched directory |
+| any with a state directory | start | the saved retired nodes are removed from its own pins before the transport serves, not served on; a damaged `removed` or `admission` stops the start (exit 78) naming the file, read when the Node is built: before it binds, admits or serves |
 | root leader | tick, its own entry missing or at another cluster port | records itself, as it records a node it hears |
 | any | a multicast seed announced | `dial()` as for a `--seed`; the node found becomes the contact when there is none |
 
@@ -85,8 +99,8 @@ which every node record write bumps, is the directory's version. Members are the
 |---|---|
 | `open()` | once the loops and `Groups` run, before the cluster port serves: the group recovers what its journal holds and elects itself; the transport stores it and serves its installs; the records are read once, so the first tick answers from them |
 | `record(node)` | prepared at the leader through `strata::group::writer` from the records plus its own pending commands: a new node at its own id, the directory's counter moved past it, with a zero load record; a known one updated in place; a retired one refused; an unchanged one skipped. A full log takes a checkpoint and one more try |
-| every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version |
-| `close()` | while the loops run: the refresh timer goes on the home loop, the transport forgets the group, which closes at a checkpoint covering everything committed, then its index |
+| every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version. At the leader the read also takes the nodes its checkpoint is being installed at (`installs_needed`); each change of that set is logged (`cluster: root install under way to node N`, then `no root install under way`) |
+| `close()` | while the loops run: the refresh timer goes on the home loop, the group closes at a checkpoint covering everything committed, then the transport forgets it, then its index. The transport carries the close: a checkpoint consensus refuses behind a learner's install flight (`Busy`) waits for that flight's answer, which comes only as a frame, so forgetting first left the close waiting for the flight's 60 s timeout, then the next flight's |
 
 Root's calls answer from that copy on the home loop, so a tick never waits on the group.
 
@@ -361,7 +375,7 @@ one step of `plan(nullptr, root_voters(usable), report, nodes_of(view, liveness,
 (`change_membership` or `transfer_leadership`). The keepalive table gives the liveness: down nodes
 by when last heard, and none known up until three intervals past the election. The directory
 answer carries the recorded `root` list; a node named in it with no replica opens one on the writer
-thread, and a node holding one it is not named by drops it there (forget, close, journal rows
+thread, and a node holding one it is not named by drops it there (close, forget, journal rows
 deleted, then the directory, incarnation first). `leader()` is the leader's node, mapped through
 the membership. A leave or remove is refused `root` only for a cluster of one, and a leaving node
 is drained only once the recorded root no longer names it.
@@ -513,8 +527,9 @@ member that just restarted and has not yet heard the root leader never turns a j
 `tests/cluster/test_node.cc` over loopback TLS hosts, one ctest entry per case: `form` (nodes 2 and
 3 seeded with node 1 alone pin and route each other from the directory), `refused` (another
 cluster under the same CA, another CA, and a re-keyed certificate), `retired` (a node the root
-removes is refused and its calls end on every node within 2 s), `down` (a killed node is logged
-`suspect`, then `down`, within 2 s).
+removes is refused and its calls end on every node within three keepalive intervals and the
+directory fetch's deadline: the leader's tick, the member's keepalive and fetch, one of them
+retried), `down` (a killed node is logged `suspect`, then `down`, within 2 s).
 
 `tests/cluster/test_cluster_node.cc` runs `cluster::Node`: `multicast` (three nodes with no seed form
 by announcements), `forged` (another cluster's announcement naming a genuine node and this

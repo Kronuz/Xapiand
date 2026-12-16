@@ -29,9 +29,11 @@
 // catalog opens, wakes, replaces and closes; a request names an index only through an IndexPin. Nothing in it
 // makes a thread wait for another: a pin is awaited as a task, and a turn is an async mutex with a deadline.
 
+#include "cluster/deadline.h"   // for cluster::WaitBound
 #include "config.h"
 
 #include <atomic>               // for std::atomic
+#include <array>                // for std::array
 #include <chrono>               // for std::chrono, std::chrono::steady_clock
 #include <cstddef>              // for size_t
 #include <cstdint>              // for std::uint64_t
@@ -84,7 +86,13 @@ namespace cluster { class Groups; }
 struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
+class GroupChores;
+struct ShardGroupState;
 class ReplicaList;
+
+// Whether an index is the node's own: a segment starts with `.`. The root holds no record of it, and no pattern lists it.
+bool node_local(std::string_view index);
+
 class ChunkedUpload;
 struct CommandWrite;
 
@@ -189,7 +197,14 @@ class ShardEndpoint : public Endpoint
 	// Every write on the index takes this turn: a write's proposal and revision update, a refresh,
 	// a commit. A turn is held only under a pin, so with no pin it is free (the catalog's commit chore).
 	task::async_mutex turn;
-	std::unique_ptr<engine::Chores> chores;  // an IndexChores
+	std::unique_ptr<engine::Chores> chores;  // an IndexChores: the device chores while no group is open
+	// While the group is open, the engine's chores run on the group's chore (journal-durability.md "Who writes the
+	// index"): a replica's apply runs there in no turn.
+	std::unique_ptr<GroupChores> group_chores_;
+	engine::Chores& index_chores() noexcept;
+	// The open group's chores take the engine's (after its open), and hand them back (after its close).
+	void group_chores_on();
+	void group_chores_off() noexcept;
 
 	// The engine shard over the catalog's index and its views' handle, made by the open and never replaced: a
 	// fenced index is replaced by the catalog with a new entry (x-pool D2).
@@ -213,6 +228,15 @@ class ShardEndpoint : public Endpoint
 	// With a group, the counter as the log holds it: a write that moves it past this carries it in its command.
 	std::uint64_t id_high_logged_ = 0;
 	void raise_id_high(std::uint64_t id) noexcept;
+	// The ready point per term (journal-durability.md): the leadership term this replica's ready point ran in (the
+	// log's id counter, open commands aborted), 0 when it never ran (opened at a replica that did not lead). Under
+	// the turn. A write in another term runs it again first; a write at a replica that does not lead is refused
+	// not_leader naming the leader it knows.
+	std::uint64_t ready_term_ = 0;
+	// The ready point's state, read at the leader's barrier: the counter the log holds and the commands left open.
+	void ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high);
+	void raise_to_log(const std::string& high);
+	task::task<void> ensure_ready();
 
 	// The commit in flight, if any: a write at or below `covers` joins it.
 	struct CommitFlight;
@@ -322,8 +346,12 @@ private:
 
 	// The catalog's commit chore (x-pool D7, C24): runs with no pin held, under the chore's lease, at the bound
 	// close, at shutdown, in a replace close and in a demotion that only syncs a merge's output. With nothing
-	// applied since the last commit it makes no revision (C25).
+	// applied since the last commit it makes no revision (C25). An open group's index commits nothing here: its
+	// checkpoint takes the lease this chore holds (D169), so the chore schedules commit_group, and the group's close
+	// commits at shutdown and in a replace (docs/mechanisms/journal-durability.md, "Commit").
 	void commit_blocking();
+	// How commit_blocking schedules an open group's commit: the autocommit when empty (tests replace it).
+	static inline std::function<bool(const Endpoint&)> schedule_group_commit;
 
 	// A worker's writes on the engine, under the turn or with no pin (commit_blocking, a RESTORE's apply slice):
 	// the engine's chores run inline and blocking is allowed while it lives; it restores the entry's chores on every
@@ -432,6 +460,9 @@ class DatabasePool {
 
 	std::atomic_bool finished_;
 
+	// pin()'s wait on the catalog, ended by `cancel`.
+	task::task<IndexPin> pinned(const std::string& key, bool use, strata::open_intent intent, task::cancel_token cancel);
+
 	// The host's workers: one pool for every index, each index a group on it; the catalog's chores and the
 	// indexes' background work run on the executor over it.
 	std::unique_ptr<WorkPool> work_pool_;
@@ -510,11 +541,23 @@ class DatabasePool {
 	// A drop's deletion, in the open of `path` after its close: its `dropping` entry, its tombstone, then the files move
 	// to the dropped directory, and the group, the files, the tombstone and the entry go (docs/mechanisms/index-delete.md).
 	void drop_files(const std::string& path, std::uint64_t group);
-	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. The same replica's live marker
-	// is a retry (the chain made whole); another live marker, or a drop of one not finished, refuses `path`; a row for
-	// the group with no marker refuses `held`; else its `pending` entry is durable before the chain and the marker (L3).
+	// D5's found and join on this node (join-leave.md): the replica `marker` at `path`. A marker the list does not name
+	// there, with no engine directory, is a leftover of a found that never answered, and is replaced. Of a listed one:
+	// the same replica's live marker is a retry (the chain made whole), and with `adopt` (a found's) any listed live
+	// marker is, given back in `marker`; another live marker, or a drop of one not finished, refuses `path`. A row for
+	// the group with no marker refuses `held`. Else the chain and the marker are written, the `pending` entry carrying
+	// the marker's bytes is the found's one durability point, then the engine's directory and the syncs (L3, C1).
 	enum class Placed { written, again, path, held };
-	Placed place_replica(const std::string& path, const GroupMarker& marker);
+	Placed place_replica(const std::string& path, GroupMarker& marker, bool adopt = false);
+	// A path's founders one at a time (an open's found and a placement's): its check and its write are one step.
+	std::array<std::mutex, 64> placing_mtx_;
+	// The marker at `path`, and whether the list names it there; an undecodable one is `torn`. A missing directory
+	// holds none, with no IO built (pool.cc).
+	struct Held;
+	Held held_marker(const std::string& path);
+	// The IO a found writes its marker and syncs its directories through: plain-mode syncs (C1).
+	std::unique_ptr<kronuz::journal::IO> staging_io(const std::string& path);
+	std::optional<dev_t> list_device_;   // the replica list directory's device, read once at set_groups
 	// The steps past the tombstone: the move, then finish_moved.
 	void move_files(const std::string& path, std::uint64_t group);
 	void finish_moved(const std::string& path, std::uint64_t group);
@@ -574,6 +617,12 @@ public:
 	// Test seam: called after each index registers, with its path (a crash test kills the process there). Set before
 	// the node starts.
 	static inline std::function<void(std::string_view path)> register_step;
+	// Test seam: called at each durable step of a create, with the step's name and the replica's path (`recorded`,
+	// `marker`, `pending`, `strata`, `row`); a crash test kills the process there. Set before the node starts.
+	static inline std::function<void(std::string_view step, std::string_view path)> create_step;
+	// Test seam: awaited as a found or a join begins (`found`, `join`), with the replica's path; a test holds the call
+	// there, or throws to fail it.
+	static inline std::atomic<task::task<void> (*)(std::string_view call, std::string path)> replica_step{nullptr};
 
 	// The open indexes the sweep keeps (soft_open): the pool size, at most what the descriptors' soft cap holds (D11).
 	std::size_t soft_open() const noexcept {
@@ -617,7 +666,8 @@ public:
 	void set_replica_io(std::function<std::shared_ptr<kronuz::journal::IO>(const std::string& directory)> io) {
 		replica_io_ = std::move(io);
 	}
-	// At a shard's open, once its group is stored: a replica this process founded is `live` (L3, unwaited).
+	// At a shard's open, once its group is stored: a replica this process founded turns `live` (L3), off the open on
+	// the list's worker, once its marker's file is durable.
 	void listed_live(std::uint64_t group);
 
 	// The log's bound in bytes the groups open with (LOG_BYTES); a test shrinks it before a group opens.
@@ -630,8 +680,8 @@ public:
 
 	// Founds the group of the index at `path` (D3, D5, founders at rf 1): the root's record names its group, else the
 	// node picks one; its `pending` entry is durable before the directory chain, and the marker before any row of it.
-	// A marker already there is the answer.
-	GroupMarker found(const std::string& path);
+	// A marker already there is the answer. The root is asked until `bound`'s deadline.
+	GroupMarker found(const std::string& path, const cluster::WaitBound& bound);
 
 	// D5's join on the joiner (docs/design/shard-group-host/join-leave.md, the joiner's table): the replica (G, m) of
 	// `joining` at `path`, its `pending` entry durable before the directory chain and the marker, then stored closed
@@ -642,7 +692,7 @@ public:
 	// `incarnation` at `path`, once the root's record, read at or past `root_index`, names that group and this node a
 	// voter of the shard; else `record`, or `unknown` with no root answer, and nothing is written. A retry answers ok.
 	enum class FoundAnswer { ok, path, held, record, unknown };
-	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index);
+	task::task<FoundAnswer> found_replica(std::string path, std::uint64_t group, std::uint64_t incarnation, std::uint64_t root_index, cluster::WaitBound bound);
 	task::task<JoinAnswer> join_replica(std::string path, GroupMarker joining, std::uint64_t node, GroupMembership membership);
 	// D5's leave (the removed member's table): this node's replica of `group` leaves when it is `member`, as a drop of
 	// its index without the root's record; a stale member or no replica answers done with nothing changed.
@@ -653,6 +703,12 @@ public:
 
 	// The IO of the index's own directory at `path`, where its marker lives (D3); null when it does not exist.
 	std::unique_ptr<kronuz::journal::IO> marker_io(const std::string& path);
+	// Whether `path` holds a live founder's marker: a replica a found placed, whose index its first open creates. A
+	// joiner's marker is not: its index comes from its leader's install (join-leave.md).
+	bool placed_here(const std::string& path);
+	// The group of the live marker at `path`, the replica an index delete's intent names; 0 when none is there (no
+	// directory, no marker, or a tombstone). A torn marker throws. File I/O: off the loop.
+	std::uint64_t live_group(const std::string& path);
 	// Gives the markers another IO (a test's faultfs); set before the first pin.
 	void set_marker_io(std::function<std::unique_ptr<kronuz::journal::IO>(const std::string& path)> io) {
 		marker_io_ = std::move(io);
@@ -689,7 +745,9 @@ public:
 	// that holds a view and pins fails the view rule (debug builds): a pin may open or wake its index, which a held
 	// view could be keeping from happening. A requested `cancel` ends the wait with task::cancelled (the open it
 	// started goes on); `use` is false for a re-pin within the request, which the closing policy does not count (CT-R31); a pin of a key the task already pins waits for itself while that index is replaced.
-	task::task<IndexPin> pin(const Endpoint& endpoint, int flags, task::cancel_token cancel = {}, bool use = true);
+	// A requested `bound` ends the wait at its deadline with not_available: the open is shared work, unrequested,
+	// and goes on for the pins still waiting (D208; docs/mechanisms/shard-groups.md, "Where a wait's bound comes from").
+	task::task<IndexPin> pin(const Endpoint& endpoint, int flags, const cluster::WaitBound& bound, task::cancel_token cancel = {}, bool use = true);
 
 	// A chore's resident pin (the autocommit, FLUSH): it opens nothing, and an index that is not open gives an
 	// empty pin (one that closed was committed by its close), as does one whose open failed (C25). A requested
@@ -699,11 +757,22 @@ public:
 	// Deletes the index at the endpoint's path (DELETE, docs/mechanisms/index-delete.md): once its holders let go it
 	// closes, and its next open, the drop's own, moves its files out of the path, deletes its group from the journal,
 	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
-	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` ends
-	// only the wait for the first pin: once the close begins, the deletion runs to its end.
-	task::task<void> drop(const Endpoint& endpoint, task::cancel_token cancel = {});
-	// The drop's local steps, the root's record left as it is: a leave's (D5).
-	task::task<void> drop_local(const Endpoint& endpoint, task::cancel_token cancel = {});
+	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` and
+	// `bound` end only the wait for the first pin: once the close begins, the deletion runs to its end. The root's
+	// record goes after the replica (drop_record).
+	task::task<void> drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {});
+	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
+	// `only_group` keys it: a replica of another group at the key answers not found. Its pin's wait ends by `bound`
+	// (not_available) or `cancel`.
+	task::task<void> drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
+	// drop_local's halves. begin_drop: the pin's wait (by `bound` or `cancel`), then the index is handed back marked
+	// dropping, so its next open deletes it: nothing is dropped before it returns, and the drop is decided once it has.
+	// end_drop: waits, unrequested, for that open (the deletion's own) to end.
+	task::task<void> begin_drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
+	task::task<void> end_drop(const std::string& key);
+	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
+	// a pool with no records. Raises not_available when the root does not answer by `bound`'s deadline.
+	task::task<void> drop_record(const std::string& index, cluster::WaitBound bound);
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;

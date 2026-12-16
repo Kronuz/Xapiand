@@ -179,6 +179,75 @@ new learner only once it is known up after that.
   `--cancel` and a removed running node learning it is retired are not in A12's words: a
   follow-up row, not blocking. The concurrent-leave size check stays in A12 and needs its own test.
 
+- **Converge decision (lead, 2026-12-14, campaign-v3 interim rule 1; correctness review round 7).**
+  Class: a caller decides root state (open node, own root, unknown, and the record's presence)
+  from something other than the root itself (`running_`, serving(), the port, an empty answer).
+  Rounds 80-85 each closed one instance and the next review found another. The one mechanism
+  that owns it: `Impl::root()`, answering open node, own root or unknown under one hold; every
+  reader (serving(), Records::at_node, Records::place_index, Server::read, record, shards,
+  tombstones, cluster::open, the control socket's routes) goes through it, and no other
+  derivation remains. A closed node's root group stays open until `unbind` (option (a)), so a
+  drained request on a cluster of one completes. The next review checks this closure first:
+  the contributor's list of every site searched and a test per site, then the diff; a mutant
+  where one caller bypasses root() must fail. If that review still finds an instance of the
+  class, the quest splits: what is proven lands, the rest moves to a new quest.
+
+- **Second converge decision (lead, 2026-12-14; eighth re-check N24, N25; the second round in a row
+  whose blocker the previous fix introduced).** Two invariants, one mechanism each, design-reviewed
+  before code:
+  1. *A node's root state and its lifetime are one published value.* `root()` reads an
+     `std::atomic<std::shared_ptr<const RootView>>` (or the equivalent single atomic word) that holds the
+     node handle and its open/own state together; the writer (`open_port`, the stop, unbind) publishes a
+     new view and the old node lives until its last reader drops it. No reader dereferences a raw node
+     pointer it loaded separately; place_index's older window closes with it. (N25)
+  2. *An RPC answered from a detached task answers every failure.* One wrapper, the one every cluster
+     RPC handler's detached run goes through (`PoolReplicas::answer` / `run_detached`), converts any
+     exception (`catch (...)`, engine::Error included) into an `internal` answer and logs it. Host::spawn
+     keeps its terminate for unowned tasks, where an escaped error is a bug that must be loud. (N24,
+     and the class swept in the eighth re-check)
+  Design check (reviews/cluster-design.md, "Converge 2 design check") fixed the shapes, which this
+  decision adopts: (1) libc++ has no lock-free atomic<shared_ptr>, so root() reads one acquire-loaded
+  `atomic<Node*>`-sized word carrying the own/open state (a tag bit, or one of at most two immutable
+  never-freed views), never dereferencing the node; `own` yields no node unless the caller holds the
+  swap; `place_index` resolves the root on the home loop and counts closed-node placements, and
+  `open_port` clears the word, waits (bounded, 503 at the bound) for that count to reach zero, then
+  stops the closed node; the count joins SchemaMoves' hold as one gate. (2) The catch-all goes in
+  `run_detached`'s posted `counted` path as well as `PoolReplicas::answer`; Host::spawn keeps
+  terminate since both its callers then catch everything; `task::cancelled` stays distinguishable from
+  `internal`. Ruling 2 lands first. One implementation round carries the design check's seven listed
+  items; then one closure-first re-check. If that re-check finds a blocker in either class, the quest
+  splits.
+
+- **Third converge decision (lead, 2026-12-15; tenth re-check T1-T3).** *A request carries one
+  deadline, from its arrival, and every wait on any request path takes its share of it.* One
+  `cluster::request_budget` deadline object is created where a request arrives (HTTP handler or RPC
+  entry) and passed down, never re-created (`now + request_budget` inside a callee is the defect);
+  root lookups, pass_gates' record reads, schema reads, placement, write forwards and search fan-out
+  attempts all take a share of what remains. No fixed bound on a request path (FanoutOptions'
+  30 s attempt, pass_gates' per-path 6 s) survives. Past the deadline: 503 Retry-After when nothing
+  was sent, 504 unknown outcome when a write may have applied, and a search answers its parts' state
+  per its contract. Background work (elections, reconcile, ticks) keeps its own bounds. The round
+  lists every request-path wait it found (grep for `steady_clock::now() +`, `seconds(`, `Options`
+  timeouts on request paths) with its verdict; tests cover a dead-but-routed hint on a write (T2)
+  and on a search (T1), and a multi-index read with the root unreachable (T3), each with a mutant.
+  Failing fast on a failed dial belongs to the consensus transport (shared with Detent): a follow-up,
+  not this quest. One round, then one closure-first re-check; a blocker in this class there splits
+  the quest (the deadline work moves to its own quest; cluster lands without the read-path part).
+
+Lead, 2026-12-15 (converge): ruling: Classes per the quest's converge decisions 1-3. The open class is deadline sourcing: every API that waits takes a required cluster::WaitBound naming its time source (deadline_of(request), a fresh request_budget per relayed part, or cluster::unrequested off request paths); no defaulted or self-made bound. Round 93 made DatabaseHandler's bound required (the compiler lists the sites); round 94 closes RESTORE's sites, the relay and the explicit-constructor gap; resolve_index_endpoints' default moves to request-deadline A6 (D204/D205).; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; the only makers are bound_of(request) (a relayed part's serving node uses its own request's deadline), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup (no now + lookup_budget inside a callee; placement via found_replica and create-open via pool found pass the request's bound). WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. resolve_index_endpoints' default moves to request-deadline A6 with these sources. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: Deadline sourcing closes by type. cluster::WaitBound's constructors are private; four makers: bound_of(request) (HTTP entry; a relayed part's serving node uses its own request's deadline), rpc_entry() (a fresh request_budget from the RPC's arrival, for waits served from an RPC such as FoundRequest's found_step -> found_replica -> read_index; carrying the caller's remaining budget in RPCs stays request-deadline A3), part_of(...) (one time point per relayed part, made once at the relayer) and unrequested (off request paths only; privately 30 s from each wait's start, stated in the mechanism note). Every cluster wait takes a required WaitBound, including IndexRecords::{record_index, read_index, drop_index} and ShardMap::lookup; the local node == self_ path passes the caller's bound. WaitBound::each is removed. Local lock waits (pool take_turn) are outside the class. The call-site table lists DELETE's drop_record inline (request bound) vs resumed intent (unrequested). resolve_index_endpoints' default moves to request-deadline A6 with these makers. Built in cluster's next round on top of round 94.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. The open class is index delete's outcome after a failure: the intent names exactly the groups it deletes (identity/generation per key), resume deletes only those, a pre-drop failure removes the intent, a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 (cluster_process_three under TSan) root-caused.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: the intent names exactly what it deletes, the incarnation as well as the groups: each key's group identity, the settings document's uuid/version and the record's identity; resume deletes each only if it still matches, so an index created again (at any keys) keeps its groups, settings and record. An intent with no recorded identities is refused like an unsealed one (warn, no resume; the operator deletes again) and the format drops the '0 means any' meaning. A pre-drop failure removes the intent; a post-drop failure keeps it and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503. --restore refuses a path with a pending intent. Remaining non-class items: T1's real 'drops nothing' check, A1 async_check classification, C2 root-caused.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-15 (converge): ruling: D211 scope, D212 for its last defect class: cluster keeps only wrong-outcome fixes and CI green; every latency bound is request-deadline A8. Index delete after a failure: a kept intent fences its path: writes and creates at it answer 503 'being deleted' (Retry-After) until a retry DELETE or the start's resume finishes the delete (X3: no write can reach a half-dropped index). The intent names exactly what it deletes, the incarnation and the groups (each key's group identity, the settings uuid/version, the record's identity); resume deletes each only if it still matches. An intent with no recorded identities is refused like an unsealed one (warn, no resume) and the format drops '0 means any'. A pre-drop failure removes the intent; a post-drop failure keeps it (fenced) and releases the gate; the detached finish holds the gate's exclusive hold and answers 504/500, never 503 after files are gone. --restore refuses a path with a pending intent. Remaining non-class items: T1, A1, C2.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-16 (converge): extended by 3 rounds: D213.
+
 ## When done
 
 Runs once, when the feature is complete and before it lands.
@@ -444,3 +513,80 @@ None: wire format and public behavior.
      lands through this quest, since cluster holds that file: port it onto cluster's version of the test.
 - Lead (2026-12-07), msg-682: consensus-seeds-rate-flake-2 landed at consensus:0951180 (journal a2f10bf); it rides the
   same next strata pin move as completion 718aa37, measured there.
+- Lead (2026-12-07), from clean-close's third design re-check (N6): consensus's RFTHARD2 records a group's fixed
+  configuration; cluster's membership changes (D5's join and leave) must respect it. Read RFTHARD2 at consensus
+  f6bc278 before the binding's table.
+- Lead (2026-12-07), campaign-v3 msg-690: until the worker orders a slot's jobs by build, every bench at master runs on
+  its own slot (`--slot xapiand-cluster-bench`), so it never restamps the slot the branch's mutants share (six round-49
+  mutants exited 125 'slot moved' and were rerun).
+- Lead (2026-12-07), on B51's pin head (Xapiand:5db141bd1, 188 of 189): test_group_chunk_group joins the set. Under
+  consensus's lazy NoOp (eca5008) a reopened lone voter appends nothing until its first write, so the stale-chunk
+  cleanup moves to that write (clean-close's named gap). The test writes one entry after the reopen and then asserts
+  both checks as before: the reopened group applied that entry and no open chunked command outlived it. It must still
+  fail with the cleanup removed (a mutant).
+- Lead (2026-12-07), round 51 (Xapiand:3fa467bb2): B51's pin head 5db141bd1 passes 189 of 189 locally. D5's founder
+  marker carries the founding voters (1942f38b0). `members` waits on Detent's committed-membership read in consensus
+  (asked by message), and is never served from the latest configuration meanwhile. C1's master rows are complete
+  (full ×64: 12.7–13.7/s at master against 6.18–6.77/s at head, 2.0×); the cost split decides the fix.
+- Lead (2026-12-07): consensus:70de859 (a lazy leader's change_membership waits for its NoOp, not NotReady) rides the
+  next pin move, with consensus-committed-membership for `members`.
+- Lead (2026-12-07), C1 regression's cause (jobs 261207-110339-1ee296 plain, 261207-110342-7adf7e full, at head): the
+  found's added phases each pay their own sync: replica list put 65 ms, directory chain 44 ms, marker 43 ms in full
+  mode (~152 ms of the ~125 ms p50 gap, 289 vs 165 ms); lock waits ~0. Fix: one durability point per found (the list
+  entry, the marker and the directory chain ordered and flushed together, or riding the found's own sync), never fewer
+  guarantees. A15 needs head within noise of master in all four C1 rows; crash proof (power cut between each pair of
+  steps) shows recovery stays exact. Master needs no split (its totals are measured); the master split probes (4b305b730) are dropped.
+- Lead (2026-12-07): consensus-committed-membership landed (consensus:890b6e6, GroupState::committed_membership and
+  the Worker accessor). After round 52, cluster moves consensus to 890b6e6 (it includes 70de859) and builds `members`
+  on the committed read.
+- Lead (2026-12-07), C1 round 53: after round 52 (Xapiand:74125b8a5) the full rows are within 17-36% of master and the
+  plain rows within 25-44%. The plain split (fbaa2b against master's a2fc02) puts the whole gap in the found's
+  durable steps: list put 0.53 ms, marker 0.33 ms, and 0.2-0.4 ms of overhead. Ruling:
+  (1) The `pending` record carries the marker's bytes, so the marker's sync leaves the found's path. This is a
+  format change (L2, D3), open until release; it needs a fixture, a decode test of the old shape or a refusal, and
+  a power-cut row for it.
+  (2) Fix the unattributed overhead.
+  (3) Ask Detent for a one-barrier journal append (msg to detent's lead).
+  (4) Remaining: one waited put per found is the cost of start reading only the list (L7, no walk). If the rows stay
+  more than ~10% from master after (1)-(3), the lead takes the measured numbers to the owner (start-time win
+  against found cost). `members` is unblocked: consensus:890b6e6 landed (see the decision above).
+- Lead (2026-12-07): Detent plans journal-append-one-barrier (after journal-record-order): one barrier per append in
+  plain and full mode, with recovery checking each batch's header and checksum. Its A4 measures cluster's put
+  against job 261207-143746-fbaa2b. Cluster pins it when it lands, and the C1 rows are remeasured then.
+
+- Security review (CHANGES at Xapiand:15960319e): S1 (a member restarted after `node remove` trusts the removed node's certificate) is fixed in this quest with a test, a fails-without mutant, and the review's probe rerun. S2: node certificates expire after 365 days and nothing renews them (design M8 is in no quest). That is an owner decision, posted 2026-12-07; default: M8 becomes its own quest, cert-renewal, after cluster, required before the first release (accepted here as `--deferred S2`), so cluster lands without it.
+
+- C1 rows at round 53 against master f73f4b937 (exclusive, 3 runs each, medians): plain x1 314 vs 443 founds/s (-29%); plain x64 799 vs 987 (-19%); full x1 4.95 vs 6.02 (-18%, p99 320 vs 183 ms); full x64 8.99 vs 14.36 (-37%). Split (157049, 40fd1f): the waited `put pending` costs 0.47 of 0.90 ms per found in plain mode and 62.5 of 65.8 ms in full mode, nearly all of it the journal append (two barriers in Detent's journal today). Every row is past 10%, so it goes to the owner (2026-12-08); default: land with the cost and pin journal-append-one-barrier when Detent lands it, then remeasure C1.
+
+- Correction to the C1 decision (2026-12-08): the end-to-end attribution (job 224342-756dad, 70 five-shard indexes written and committed, 5 interleaved rounds, medians) puts master at 1.749 s (25.0 ms per PUT), round 51 at 3.494 s, round 53 at 3.437 s (49.1 ms), round 53 with the put not waited at 3.195 s, and with the found's syncs off at 3.189 s. The found's durability explains 0.25 s of the 1.69 s gap (about 15%); the other 1.44 s is elsewhere in cluster's create path. Before the owner rules: profile a five-shard create at the head against master and name the cost (shard-group founding, elections, root record round trips, or something else), with a split job.
+
+- Placement defect (2026-12-08, job 261208-032346-2da5ee): on one node, an implicit create and explicit 5-shard creates with number_of_replicas 0 and 1 all get a root record with one founding (rf 1), and every shard's marker is a LOCAL group. `record_index` proposes shards=1, rf=1 (shard_map.cc:429), `found` indexes foundings by 1-based shard numbers (pool.cc:1025-1040), and explicit `_settings` never reach the root. In a cluster no multi-shard index is placed or replicated. Blocking for landing: fix in this quest with a 3-node test (each shard a root group on rf+1 nodes), a fails-without job, and the reason A6's evidence missed it.
+
+- Lead rulings (2026-12-08): P1 (a), branch-interim: until routing lands, a write at a node holding no voter of its shard answers 503 with Retry-After, never a LOCAL group. Routing (B38 steps 3-4) is part of this quest's outcome and lands before cluster does. The coordinator design ("Where the coordinator runs", join-leave.md) is approved with three test rows: a partial found past the deadline is finished idempotently by the next write; concurrent first writes give one record and one found per voter; explicit `_settings` set the record and implicit creates place the defaults. The C1 decision and the create profile wait for the fix: the measurements so far timed creates that never placed their shards.
+
+- Lead ruling R-P2b (2026-12-08): a multi-shard index's schema lives in the root's index record, beside `_settings`; a schema change is a root proposal conditioned on the schema version. Test rows: concurrent field-adding writes both land (loser re-reads, merges, retries; a type conflict is the single-node 400); a write adding no field makes no root call; a schema change at one node routes at another with no extra hop; the single-node path keeps per-shard schema metadata and its tests unchanged. A field-adding write's root commit is measured once.
+
+- Lead design check (2026-12-08) of docs/design/shard-group-host/schema-record.md: approved, with path invalidation (its option (b)): root answers and keepalives carry the paths changed since an epoch, a bounded list, the whole drop past it. This applies to every root command, creates included, not only schema changes. Test row: a field-adding write to index X leaves another node's cached record of index Y in place (no placement RPC for Y afterwards). A stale shard count in a node's `.xapiand/indexes` is rewritten from the record, never only warned about. A routed request reads the shard map once.
+
+- Lead (2026-12-08, round 60): the hazard the contributor named is blocking for landing: a shard opened while its node led does not rerun its ready point after losing and regaining leadership, so its document id counter can go stale (duplicate or reused ids). Fix with a test that moves leadership away and back and then writes: ids stay unique and increasing. Also owed before landing: value-checking tests for the stale-count rewrite and the single shard-map read, and path invalidation (lifecycle table first, then the row "a field-adding write to X leaves another node's cached Y").
+
+- Lead (2026-12-08): strata-index-attributes' review found the record version restarts at 1 after a delete and re-create (ABA). Its fix conditions `replace_attributes` on (version, first shard's group id). Xapiand's schema cache and R-P2b wiring key a cached record by (path, version, first group id), never (path, version) alone; test row: delete and re-create an index with a different schema at another node, then a write at a node holding the old cached record uses the new schema.
+
+- Lead design check (2026-12-08, Xapiand:4d4b528ef): path invalidation approved with load-bearing caps (CHANGES and PATHS each name their mechanism), a whole-drop metric by reason, and rows for an over-PATHS whole drop and a lower-epoch new root leader; the ready point per term approved, with a mutant that skips the re-run as its fails-without.
+
+- Lead (2026-12-08, failover round): a node's stop clears `placed_`, so every later creating write reruns the create's coordinator (found RPCs) at the receiving and serving nodes. With `found_all` now answering at a founders' quorum this is fast, but it is still per-write work in steady state. Owed before landing: a placed index stays placed across a member's stop (placement changes only by repair), with a test that counts found RPCs across a stop and later writes (zero after the first).
+
+- Lead (2026-12-08): Detent's consensus-transport-budgets landed (consensus:dacab03), changing consensus:rpc-lane: a served fetch reply counts in the serving budget before it is read (a reply that does not fit ends overloaded; a file over fetch_bytes is refused before reading), and a fetch whose connection ends before its Call left is asked again. Cluster's next consensus pin bump builds on it: check install/snapshot fetch sizes against fetch_bytes and that cluster maps "overloaded" to a retryable answer.
+
+- Lead (2026-12-08, round 64): `placed_` is a cache of the root's index record, never a second source. A coordinator that misses it (after a restart, or with a voter down) reads the record; it founds only when no record exists. A restart with a voter down must not found per write: a row counts found RPCs for writes after such a restart (zero). File set widened by `src/metrics.*` for `xapiand_cluster_cache_drops_total{reason}`.
+
+- Lead (2026-12-08, round 66): an index created on a cluster of one keeps its schema in shard metadata; when the cluster grows (the first token), its schema moves into the root's index record once, so every node reads the current schema. Owed before landing, with a row: create an index alone, change its schema, join two nodes, and every node reads the changed schema. A node that grows from one is the v0.4.0 path (parity list, cluster rows).
+
+- Lead (2026-12-08, round 67b): node2 refused connections after routing's single-read check, and node5 timed out a read (probe 261208-122424-c195fa); three later runs did not show it. A crash seen once is not passed by runs that miss it: before landing, a loop of the routing process test (at least 20 runs, light) with `CLUSTER_PROCESS_KEEP=1` and the nodes' logs kept, and either the crash root-caused and fixed with a test, or the loop's clean count recorded with the kept logs.
+
+- Lead (2026-12-08, round 68, ready_term's 504s): option (a). An `aborted` forward has an unknown outcome, so 504 stays (rpc-lane D4 rule 6). The test tells the cases apart by value: every non-2xx is 503 with Retry-After, a client timeout, or 504 `aborted`; no write applied twice, ids one per 201, unique and increasing. Exactly-once across failover (option b: write ids and a per-shard table of recent answers) is not in v0.4.0, so it is a hunt row marked after release (D196), not a quest.
+
+- Lead (2026-12-08, from Detent's strata-close-flush re-review N1, file:line, not probed): a group's commit through the pool (pool.cc:725-727 -> commit_blocking -> do_commit, shard.cc:398-426) is a bare engine commit, with no journal flush for the catalog row, and strata's commit_at then treats manifest().applied_index as flushed (group.hh:1293), so the next checkpoint or close at that head does not repair it. commit_group (shard.cc:484) is the ordered path. Every commit of an open group goes through commit_group (or the group's chore per round 70), with a crash test that fails without it; the cluster review checks it.
+- Lead ruling (2026-12-08, the pool's group commit): x-pool D7's bare commit chore predates shard groups (its "WAL COMMIT line" is the replaced WAL). For an open group, the catalog's commit chore (sweep, bound close, replace close, shutdown) commits through commit_group, the ordered path; a non-group index keeps D7's chore. test_the_catalogs_commit_keeps_a_freed_volume_owed keeps its property (a freed volume stays owed) for both kinds; if commit_group cannot keep it, that is a strata API gap: stop and name it. Proof: a test that a group's catalog commit takes the ordered path and leaves the catalog row flushed (an instrumented IO counting the journal flush, or a power-loss cut where the harness has one), failing without the change; a SIGKILL test alone cannot fail and does not count.
+- Lead ruling (2026-12-09, the commit row, option 1): an open group owns its own durability. With an open group, the catalog's commit hook commits nothing and schedules commit_group; shutdown and replace leave the commit to the group's close (strata's ordered close). Non-group indexes keep x-pool D7. The cost, a bound close of an uncommitted group waiting one sweep period, is accepted. Proof: a test that the hook makes no bare engine commit for an open group and that the scheduled commit_group runs, failing without the change.
+- Lead ruling (2026-12-09, round 75's number_of_replicas, option a): clamp at create as v0.4.0 did (D196 parity): the root's record places min(rf, nodes) copies, the create succeeds, a log line names asked and placed. The docs keep their examples and create-api.md's sentence; cluster_process_placement's "4 copies on 3 nodes" row expects 3 placed, one per node; join-leave.md and shard-groups.md say the same. Growth as nodes join stays with quest 15.

@@ -23,7 +23,8 @@ uses the `/Xapiand/` base path in development and on GitHub Pages.
 
 - Pages and request examples live in `src/content/docs/`.
 - `src/lib/sidebar.mjs` defines navigation and the docs E2E page order.
-- `src/starlightRouteData.ts` supplies the reader preferences and site footer data.
+- `astro.config.mjs` passes the footer, header pill, and build badge to starlight-core's
+  `kronuzDocs()`, which supplies the components, Markdown setup, and reader preferences.
 - `public/assets/` contains examples used by both the site and test harness.
 
 Pushing `site/` changes to `master` runs `.github/workflows/pages.yml`. The

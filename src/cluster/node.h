@@ -33,6 +33,7 @@
 #include <future>      // for std::packaged_task
 #include <memory>      // for std::unique_ptr, std::shared_ptr
 #include <optional>    // for std::optional
+#include <set>         // for std::set
 #include <string>      // for std::string
 #include <thread>      // for std::thread
 #include <vector>      // for std::vector
@@ -41,6 +42,7 @@
 #include <asio/io_context.hpp>
 #include <asio/ip/tcp.hpp>
 #include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
 #include "cluster/departure.h"        // for Departures
@@ -50,7 +52,9 @@
 #include "cluster/joins.h"              // for Joins
 #include "cluster/replica_calls.h"      // for ReplicaCalls
 #include "cluster/rpc.h"              // for rpc::Client, rpc::Service
+#include "cluster/search_parts.h"     // for SearchParts, Asked
 #include "cluster/shard_map.h"        // for ShardMap
+#include "cluster/write_route.h"      // for LeaderHints, LocalWrites, RpcWritePeers, Routed
 
 namespace cluster {
 
@@ -91,6 +95,8 @@ struct NodeOptions {
 	bool found_root = false;             // with no replica in `root`, it founds the root as its lone voter
 	membership::Timing timing;
 	std::chrono::milliseconds dial{2000};
+	// Reachability's probe: each node the router marks unreachable is asked `ping` this often, its deadline the same.
+	std::chrono::milliseconds probe{1000};
 	std::uint64_t boot = 0;  // this process start's random id
 	std::optional<ClusterRecord> founding;  // a founder's record, written once the root leads (M4)
 	JoinOptions joins = join_limits();
@@ -100,13 +106,19 @@ struct NodeOptions {
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
 	std::function<ReplicaCalls*()> replicas;
+	// D8's writes this node serves (forward_write, and its own routed to itself), read at each call; none answers
+	// `unavailable`.
+	std::function<LocalWrites*()> writes;
+	// D10's parts this node serves (stats, search_partial), read at each call; none answers `unavailable`.
+	std::function<SearchParts*()> searches;
 };
 
 class Node {
   public:
-	// Binds the cluster port unless closed; nothing runs until start(). It runs on `groups`' loops
-	// and binds its transport to them; `groups` outlives it and keeps every group it hosts open
-	// when this Node stops (D1).
+	// Reads the state directory's files, then binds the cluster port unless closed; a damaged file
+	// throws before the bind (R96). Nothing runs until start(). It runs on `groups`' loops and binds
+	// its transport to them; `groups` outlives it and keeps every group it hosts open when this Node
+	// stops (D1).
 	Node(Groups& groups, NodeOptions options);
 	~Node();
 	Node(const Node&) = delete;
@@ -115,16 +127,22 @@ class Node {
 	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
 	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
-	// From a thread that is none of its loops: membership and the seeds stop first, so no step
-	// runs after, then the root closes, the transport drains and unbinds from the groups, which run
-	// on. Idempotent.
+	// From a thread that is none of its loops: quiesce(), then unbind(). Idempotent.
 	void stop();
+	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
+	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
+	// root, its own with no transport, stays open for the drain until unbind(). Idempotent.
+	void quiesce();
+	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
+	// node's parts go. Idempotent.
+	void unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
 	std::function<void(const membership::Refusal&)> on_refused;
 	std::function<void(const std::string&)> on_multicast_unavailable;
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	std::function<void(const std::vector<NodeId>&)> on_installs;  // at the root leader: where its checkpoint installs
 	std::function<void()> on_members;  // the directory or the root leader membership() knows changed
 	std::function<void(membership::AdmissionOutcome, std::uint64_t)> on_admission;  // M7: admitted, or stale or duplicate
 	// M7: a boot check's refusal, of `peer`'s hello carrying `boot` (`here`), or of this boot's hello by `peer`.
@@ -133,7 +151,6 @@ class Node {
 
 	std::uint16_t port() const { return port_; }
 	PeerAddress address() const { return {options_.bind, port_}; }
-	bool running() const noexcept { return running_; }
 	bool closed() const noexcept { return options_.closed; }
 
 	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.
@@ -149,6 +166,8 @@ class Node {
 	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// Whether the router may pick `node` by itself (routed-write.md, "Reachability"); from any thread.
+	bool reachable(NodeId node) const { return hints_.reachable(node); }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
 	// founding. `ttl` none never expires; `uses` 0 is unlimited.
 	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
@@ -163,6 +182,21 @@ class Node {
 		departures_->ask({rpc::DepartureRequest::Op::remove, node, force}, std::move(done));
 	}
 	NodeId id() const noexcept { return options_.node; }
+	// Once started, from any thread (D8): routes `request` to the leader of `shard` (the record's, as the request
+	// resolved it), the caller resuming wherever the answer arrives. nullopt when it is served here: this node leads it
+	// as last heard (or is its lone voter), holds a replica of it for a `read`, or nothing is served yet. Answered by
+	// the request's `deadline`.
+	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body,
+		rpc::Clock::time_point deadline);
+	// The same for a write whose body streams (route_stream): read as it is sent, on the caller's scheduler.
+	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
+		rpc::Clock::time_point deadline);
+	// Once started, from any thread: `index`'s shards as the root records them (the shard map's cache, else the root
+	// leader, asked until `deadline`), the caller resuming on its own scheduler: present, absent, or unknown when the
+	// root did not answer.
+	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);
+	// Once started, from any thread: a buffered ask of `node` (D10's parts), the caller resuming where it arrives.
+	task::task<Asked> ask(NodeId node, rpc::Method method, std::string envelope, rpc::Clock::time_point deadline);
 	// Once started: the joins this node's cluster port serves (their pool, refusals and delays).
 	const kronuz::consensus::transport::JoinService& join_service() const { return *transport_->joins(); }
 
@@ -178,6 +212,9 @@ class Node {
 	// The transport's check of a peer's hello (M7), on any loop: the membership answers at home.
 	static task::task<std::uint32_t> check_boot(Node* node, kronuz::consensus::transport::NodeHello peer);
 	void save_peers();
+	void save_removed();
+	// On the home loop: one probe tick (routed-write.md, Reachability), then the next one armed.
+	void probe();
 
 	Groups& groups_;
 	NodeOptions options_;
@@ -186,16 +223,25 @@ class Node {
 	asio::ip::tcp::acceptor acceptor_;
 	std::uint16_t port_ = 0;
 	std::vector<std::string> peers_;  // home loop: the peers last saved
+	std::vector<std::string> saved_peers_;  // the state's `peers` as read at construction
+	std::uint64_t admission_ = 0;            // the state's `admission` as read at construction
+	std::set<NodeId> removed_;        // home loop: the retired nodes saved, or to save (M5)
+	bool removed_saved_ = true;       // home loop: removed_ is the file's (as loaded, or its last save went through)
 	std::unique_ptr<membership::RootRecords> root_;
 	std::unique_ptr<kronuz::consensus::transport::HostTransport> transport_;
 	std::unique_ptr<rpc::Client> client_;
 	std::unique_ptr<rpc::Service> service_;
 	std::unique_ptr<membership::Membership> membership_;
 	std::unique_ptr<ShardMap> shard_map_;
+	LeaderHints hints_;                            // D8: each group's leader as last heard, thread-safe
+	std::unique_ptr<asio::steady_timer> probe_timer_;  // home loop: the probe's tick
+	std::set<NodeId> probing_;                     // home loop: the nodes with a ping in flight
+	std::shared_ptr<bool> probe_alive_;            // false once stopped: a late answer is dropped
+	std::unique_ptr<RpcWritePeers> write_peers_;  // forward_write over client_
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
-	bool started_ = false, running_ = false;
+	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
 };
 
 } // namespace cluster

@@ -235,10 +235,6 @@ StrataDocument::intern(std::size_t field, std::string_view bytes)
 	if (bytes_.size() + bytes.size() > 0xfffffff0u) {
 		throw Error(errc::invalid, "The document's terms are too large");
 	}
-	if (terms_.empty()) {
-		terms_.reserve(192);
-		bytes_.reserve(1024);
-	}
 	auto& added = terms_.emplace_back();
 	added.field = static_cast<std::uint32_t>(field);
 	added.offset = static_cast<std::uint32_t>(bytes_.size());
@@ -280,9 +276,6 @@ StrataDocument::group(Grouped& out) const
 void
 StrataDocument::push_position(DocTerm& term, termpos position)
 {
-	if (nodes_.empty()) {
-		nodes_.reserve(128);
-	}
 	const auto index = static_cast<std::uint32_t>(nodes_.size());
 	nodes_.push_back({position, DocTerm::none});
 	if (term.last == DocTerm::none) {
@@ -347,9 +340,6 @@ StrataDocument::field_of(const Field& field)
 		++index;
 	}
 	if (index == fields_.size()) {
-		if (fields_.empty()) {
-			fields_.reserve(64);
-		}
 		fields_.emplace_back();
 		fields_.back().name = field.name;
 	}

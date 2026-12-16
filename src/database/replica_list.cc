@@ -45,8 +45,9 @@ namespace jl = kronuz::journal;
 
 namespace {
 
-// L2: the journal's identity names the format, so a later one is told apart at recovery.
-constexpr jl::Identity IDENTITY{'X', 'R', 'P', 'L', 1};
+// L2: the journal's identity names the format, so another one is told apart at recovery. Format 2: a `pending` entry
+// carries its marker's bytes.
+constexpr jl::Identity IDENTITY{'X', 'R', 'P', 'L', 2};
 constexpr std::size_t SLOT = 24;
 constexpr std::size_t PUT_HEAD = 20;      // 'P', group, member, state, path length
 constexpr std::size_t ERASE_BYTES = 9;    // 'E', group
@@ -71,6 +72,37 @@ bool valid_state(std::uint8_t state) {
 	return state >= 1 && state <= 3;
 }
 
+// What follows a put's path, in a record and in a checkpoint's paths: a `pending` entry's marker, its length (2)
+// then its bytes; nothing for any other.
+void put_marker(std::string& s, const ReplicaList::Entry& e) {
+	if (e.state == ReplicaList::State::pending) {
+		put_le(s, e.marker.size(), 2);
+		s += e.marker;
+	}
+}
+
+// The bytes a checkpoint's paths hold for `e`: its path, then its marker (put_marker).
+std::size_t stored_bytes(const ReplicaList::Entry& e) {
+	return e.path.size() + (e.state == ReplicaList::State::pending ? 2 + e.marker.size() : 0);
+}
+
+// The marker that follows a path ending at `at` in `bytes` (`end` bounds it), for a `state` entry; `at` moves past it.
+std::string take_marker(std::string_view bytes, std::size_t& at, std::size_t end, ReplicaList::State state, const char* what) {
+	if (state != ReplicaList::State::pending) {
+		return {};
+	}
+	if (end - at < 2) {
+		throw jl::Corruption(what);
+	}
+	const auto len = static_cast<std::size_t>(get_le(&bytes[at], 2));
+	if (len == 0 || end - at - 2 < len) {
+		throw jl::Corruption(what);
+	}
+	std::string marker(bytes.substr(at + 2, len));
+	at += 2 + len;
+	return marker;
+}
+
 void encode_put(std::string& s, const ReplicaList::Entry& e) {
 	s.push_back('P');
 	put_le(s, e.group, 8);
@@ -78,6 +110,7 @@ void encode_put(std::string& s, const ReplicaList::Entry& e) {
 	s.push_back(static_cast<char>(e.state));
 	put_le(s, e.path.size(), 2);
 	s += e.path;
+	put_marker(s, e);
 }
 
 void encode_erase(std::string& s, std::uint64_t group) {
@@ -100,6 +133,7 @@ void replay(std::string_view batch, std::map<std::uint64_t, std::optional<Replic
 			e.state = static_cast<ReplicaList::State>(state);
 			e.path.assign(batch.substr(at + PUT_HEAD, len));
 			at += PUT_HEAD + len;
+			e.marker = take_marker(batch, at, batch.size(), e.state, "a put record's marker is damaged");
 			changes[e.group] = std::move(e);
 		} else if (batch[at] == 'E' && batch.size() - at >= ERASE_BYTES) {
 			changes[get_le(&batch[at + 1], 8)] = std::nullopt;
@@ -138,7 +172,8 @@ Slot decode_slot(const char* s) {
 	return {get_le(s, 8), get_le(s + 8, 8), static_cast<std::uint32_t>(get_le(s + 16, 4)), static_cast<std::size_t>(get_le(s + 20, 2)), static_cast<ReplicaList::State>(state)};
 }
 
-// A whole checkpoint's bytes, checked: its count, its slots in group order, and every path inside its paths.
+// A whole checkpoint's bytes, checked: its count, its slots in group order, and every path and marker inside its
+// paths.
 std::string read_checkpoint(jl::ArtifactReader& reader, std::uint64_t& count) {
 	const auto length = reader.descriptor().length;
 	std::string bytes(length, '\0');
@@ -157,6 +192,8 @@ std::string read_checkpoint(jl::ArtifactReader& reader, std::uint64_t& count) {
 		if ((k != 0 && slot.group <= previous) || std::uint64_t(slot.offset) + slot.length > paths) {
 			throw jl::Corruption("a checkpoint slot is damaged");
 		}
+		std::size_t at = 8 + count * SLOT + slot.offset + slot.length;
+		take_marker(bytes, at, length, slot.state, "a checkpoint's marker is damaged");
 		previous = slot.group;
 	}
 	return bytes;
@@ -164,7 +201,11 @@ std::string read_checkpoint(jl::ArtifactReader& reader, std::uint64_t& count) {
 
 ReplicaList::Entry slot_entry(const std::string& bytes, std::uint64_t count, std::uint64_t k) {
 	const auto slot = decode_slot(bytes.data() + 8 + k * SLOT);
-	return {slot.group, slot.member, slot.state, bytes.substr(8 + count * SLOT + slot.offset, slot.length)};
+	std::size_t at = 8 + count * SLOT + slot.offset;
+	ReplicaList::Entry e{slot.group, slot.member, slot.state, bytes.substr(at, slot.length)};
+	at += slot.length;
+	e.marker = take_marker(bytes, at, bytes.size(), slot.state, "a checkpoint's marker is damaged");
+	return e;
 }
 
 // Every entry of the checkpoint `bytes` with `changes` over it, in group order.
@@ -209,7 +250,7 @@ std::string encode_checkpoint(const std::string& old, std::uint64_t count, const
 	std::vector<ReplicaList::Entry> entries;
 	std::uint64_t path_bytes = 0;
 	merge(old, count, changes, [&](const ReplicaList::Entry& e) {
-		path_bytes += e.path.size();
+		path_bytes += stored_bytes(e);
 		entries.push_back(e);
 	});
 	if (path_bytes > MAX_PATH_BYTES) {
@@ -221,16 +262,17 @@ std::string encode_checkpoint(const std::string& old, std::uint64_t count, const
 	std::uint64_t offset = 0;
 	for (const auto& e : entries) {
 		put_slot(bytes, e.group, e.member, offset, e.path.size(), e.state);
-		offset += e.path.size();
+		offset += stored_bytes(e);
 	}
 	for (const auto& e : entries) {
 		bytes += e.path;
+		put_marker(bytes, e);
 	}
 	return bytes;
 }
 
-// `bytes` (a checkpoint) with `delta` over it in one pass over its slots: a kept slot is copied, its path where it
-// was; a put's path is appended past the old paths. Paths need not follow the slots' order.
+// `bytes` (a checkpoint) with `delta` over it in one pass over its slots: a kept slot is copied, its path and marker
+// where they were; a put's are appended past the old paths. Paths need not follow the slots' order.
 std::string apply_delta(const std::string& bytes, const std::map<std::uint64_t, std::optional<ReplicaList::Entry>>& delta, const std::string& name) {
 	const auto count = get_le(bytes.data(), 8);
 	const auto paths = bytes.size() - 8 - count * SLOT;
@@ -241,6 +283,7 @@ std::string apply_delta(const std::string& bytes, const std::map<std::uint64_t, 
 	const auto put_delta = [&](const ReplicaList::Entry& e) {
 		put_slot(slots, e.group, e.member, paths + extra.size(), e.path.size(), e.state);
 		extra += e.path;
+		put_marker(extra, e);
 		++n;
 	};
 	for (std::uint64_t k = 0; k < count; ++k) {
@@ -303,17 +346,27 @@ ReplicaList::ReplicaList(std::shared_ptr<jl::IO> io, std::string name, Post post
 		}
 	}
 	journal_ = std::make_unique<jl::Journal>(io_, 64u << 20, MAX_ARTIFACT);
+	// Another format is refused before any of its bytes are decoded: a rebuild (Q8) writes the list again.
+	const auto refuse_another = [&](const jl::Identity& identity) {
+		if (identity != IDENTITY) {
+			throw Damaged("The replica list " + name_ + " is of another format (" + std::to_string(static_cast<unsigned>(static_cast<std::uint8_t>(identity[4]))) +
+				", not " + std::to_string(IDENTITY[4]) + "): `xapiand replicas rebuild` writes it again");
+		}
+	};
 	try {
+		std::vector<std::string> batches;   // the tail past the checkpoint, decoded once its format is known
 		const auto frontier = journal_->recover(
-			[&](std::uint64_t, std::string_view batch) { replay(batch, changes_); },
-			[&](const jl::Frontier&, jl::ArtifactReader& checkpoint, std::span<jl::ArtifactReader>) {
+			[&](std::uint64_t, std::string_view batch) { batches.emplace_back(batch); },
+			[&](const jl::Frontier& at, jl::ArtifactReader& checkpoint, std::span<jl::ArtifactReader>) {
+				refuse_another(at.identity);
 				std::uint64_t count = 0;
 				read_checkpoint(checkpoint, count);
 				base_->count = count;
 				base_->reader.emplace(std::move(checkpoint));
 			});
-		if (frontier.identity != IDENTITY) {
-			throw Damaged("The replica list " + name_ + " is of another format");
+		refuse_another(frontier.identity);
+		for (const auto& batch : batches) {
+			replay(batch, changes_);
 		}
 	} catch (const Damaged&) {
 		throw;
@@ -420,6 +473,9 @@ ReplicaList::queue(const Entry* put, std::uint64_t group)
 		if (put->path.size() > MAX_PATH) {
 			throw std::length_error("The replica list " + name_ + " holds paths of at most 65535 bytes");
 		}
+		if ((put->state == State::pending) == put->marker.empty() || put->marker.size() > MAX_PATH) {
+			throw std::invalid_argument("The replica list " + name_ + ": a pending entry carries its marker's bytes, and no other does");
+		}
 		encode_put(queue_, *put);
 		changes_[group] = *put;
 		if (put->state == State::pending) {
@@ -481,16 +537,29 @@ ReplicaList::erase(std::uint64_t group)
 }
 
 
+std::optional<ReplicaList::Entry>
+ReplicaList::owed(std::uint64_t group)
+{
+	std::lock_guard<std::mutex> lk(mtx_);
+	const auto it = owed_.find(group);
+	if (it == owed_.end()) {
+		return std::nullopt;
+	}
+	return it->second;
+}
+
+
 void
-ReplicaList::promote(std::uint64_t group)
+ReplicaList::promote(std::uint64_t group, std::uint64_t member)
 {
 	std::unique_lock<std::mutex> lk(mtx_);
 	const auto it = owed_.find(group);
-	if (it == owed_.end()) {
+	if (it == owed_.end() || it->second.member != member) {
 		return;
 	}
 	auto entry = it->second;
 	entry.state = State::live;
+	entry.marker.clear();
 	queue(&entry, group);
 	maybe_checkpoint(lk);
 }
@@ -527,8 +596,15 @@ ReplicaList::lookup(std::uint64_t group)
 		read_exact(reader, 8 + mid * SLOT, s, SLOT);
 		const auto slot = decode_slot(s);
 		if (slot.group == group) {
+			const auto at = 8 + base_->count * SLOT + slot.offset;
 			Entry e{slot.group, slot.member, slot.state, std::string(slot.length, '\0')};
-			read_exact(reader, 8 + base_->count * SLOT + slot.offset, e.path.data(), slot.length);
+			read_exact(reader, at, e.path.data(), slot.length);
+			if (slot.state == State::pending) {
+				char len[2];
+				read_exact(reader, at + slot.length, len, 2);
+				e.marker.resize(static_cast<std::size_t>(get_le(len, 2)));
+				read_exact(reader, at + slot.length + 2, e.marker.data(), e.marker.size());
+			}
 			return e;
 		}
 		if (slot.group < group) {

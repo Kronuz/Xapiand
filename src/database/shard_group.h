@@ -27,10 +27,12 @@
 #include <cstddef>                 // for std::size_t
 #include <functional>              // for std::function
 #include <cstdint>                 // for std::uint64_t
+#include <exception>               // for std::exception_ptr, std::rethrow_exception
 #include <map>                     // for std::map
 #include <memory>                  // for std::unique_ptr
 #include <mutex>                   // for std::mutex
 #include <optional>                // for std::optional
+#include <stdexcept>               // for std::logic_error
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <thread>                  // for std::thread
@@ -39,6 +41,7 @@
 
 #include "completion/posix.h"      // for kronuz::journal::PosixIOOptions
 #include "database/command.h"      // for Command
+#include "engine/chores.h"         // for engine::Chores, engine::ChoreClass
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::errc
 #include "engine/shard.h"          // for engine::PreparedWrite
@@ -255,8 +258,8 @@ struct ShardGroup {
 			   prospect::index& index, std::size_t log_bytes);
 	~ShardGroup();
 
-	// Blocks the calling thread: once open, the transport stores it and serves its installs (D6); before its close, it
-	// stays stored closed, and a frame for it wakes it.
+	// Blocks the calling thread: once open, the transport stores it and serves its installs (D6); after its close, it
+	// stays stored closed, and a frame for it wakes it. The close runs before closing(): the transport carries its frames.
 	void stored();
 	void closing();
 
@@ -265,17 +268,63 @@ struct ShardGroup {
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.
-	void catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at = {});
+	// Answers the term this replica led in through it; a replica that does not lead raises NotLeader.
+	std::uint64_t catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at = {});
 
 	// Blocks the calling thread until the abort of each chunked command `ids` names is placed (D12, A9): the leader's
 	// ready point ends what its term's earlier proposers left open, so their files are freed.
 	void abort_open(const std::vector<std::uint64_t>& ids);
+
+	// The group's chore: the one thread that applies, installs and checkpoints the index.
+	task::scheduler_ref chore() const;
+};
+
+// The chores of an index whose group is open (journal-durability.md "Who writes the index"): each runs on the
+// group's chore, so the host's writer calls (a refresh, a reclaim, a commit, a check) and its reads outside a view
+// never overlap an apply there, which at a replica that does not lead no turn holds off.
+class GroupChores final : public engine::Chores {
+public:
+	explicit GroupChores(task::scheduler_ref chore) noexcept : chore_(chore) { }
+
+	task::task<void> run(engine::ChoreClass cls, std::function<void()> fn) override;
+
+	// Awaits `t` on the group's chore; resumes on the caller's scheduler, with its result or its throw.
+	template <typename T>
+	task::task<T> within(task::task<T> t) {
+		const auto home = task::current();
+		if (!home) {
+			throw std::logic_error("a group's chore resumes its awaiter on a scheduler: await it from one");
+		}
+		std::optional<T> out;
+		std::exception_ptr failed;
+		co_await task::schedule_on{chore_};
+		try {
+			out.emplace(co_await std::move(t));
+		} catch (...) {
+			failed = std::current_exception();
+		}
+		co_await task::schedule_on{home};
+		if (failed) {
+			std::rethrow_exception(failed);
+		}
+		co_return std::move(*out);
+	}
+
+private:
+	task::scheduler_ref chore_;
 };
 
 // What a proposer holds (T1, docs/mechanisms/journal-durability.md "Who writes the index"): the shard's turn (a
 // document write, a RESTORE's batch, an upload's final entry) or only a pin (an upload's chunks, an abort). A checkpoint
 // writes the index, so it runs in the turn: a pinned proposer takes it for one.
 enum class Proposer { in_turn, pinned };
+
+// A proposal refused at a replica that does not lead (D8): errc::busy (a 503) as any passing refusal, carrying the
+// leader this replica's driver knows (0: none), so a relayed write names it in its not_leader answer.
+struct NotLeader : engine::Error {
+	NotLeader(std::uint64_t leader_, std::string reason) : engine::Error(engine::errc::busy, std::move(reason)), leader(leader_) { }
+	std::uint64_t leader;
+};
 
 // The engine's error for consensus's refusal of a proposal: errc::busy (a 503) for one that passes with time (a full
 // log, busy, not the leader, not ready); errc::internal (a 500) for the rest, a proposer's bug (N11).
@@ -291,6 +340,20 @@ task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::st
 // Awaits, from any scheduler and on the caller's, until the group applied everything committed when it was called: a
 // linearizable read's barrier (D4), and what a write prepared after an `ack=none` write waits for (D3).
 task::task<void> caught_up(ShardGroup& shard_group);
+
+// The term this replica leads its group in (0 when it does not) and the leader its driver knows, read on the loop.
+struct Leadership {
+	std::uint64_t term = 0;
+	std::uint64_t leader = 0;
+};
+task::task<Leadership> leadership(ShardGroup& shard_group);
+
+// The ready point of a leadership term (journal-durability.md, "The ready point per term"), from any scheduler and
+// answered on the caller's: the leader's read barrier with `at` on the chore, then the abort of each chunked command
+// `left_open` names once `at` ran. Answers the term it holds for; raises NotLeader when this replica does not lead or
+// its lead moved during it. Its caller holds the shard's turn.
+task::task<std::uint64_t> ready_point(ShardGroup& shard_group, std::function<void(const ShardGroupState&, prospect::index&)> at,
+	std::function<std::vector<std::uint64_t>()> left_open);
 
 // This leader's next chunked-command id (D12), drawn on the loop from the term it sees now.
 task::task<std::uint64_t> next_chunked_id(ShardGroup& shard_group);

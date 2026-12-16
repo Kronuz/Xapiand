@@ -30,8 +30,10 @@
 #pragma once
 
 #include <array>        // for std::array
+#include <chrono>       // for std::chrono::steady_clock
 #include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint64_t
+#include <functional>   // for std::function
 #include <map>          // for std::map
 #include <optional>     // for std::optional
 #include <set>          // for std::set
@@ -39,6 +41,7 @@
 #include <string_view>  // for std::string_view
 #include <vector>       // for std::vector
 
+#include "cluster/deadline.h"   // for WaitBound
 #include "task.hh"      // for task::task
 
 namespace cluster {
@@ -55,6 +58,16 @@ struct ShardReplicas {
 	bool operator==(const ShardReplicas&) const = default;
 };
 
+// An index's shards as the root answers them (docs/mechanisms/index-delete.md, "The root read's states"): present, in
+// shard order; absent (no record, or a tombstone); unknown (the root did not answer, or no node runs); closed (a cluster
+// of one with its port closed: its own root, whose indexes resolve from their own metadata).
+struct IndexShards {
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, closed };
+	Outcome outcome = Outcome::unknown;
+	std::vector<ShardReplicas> shards;   // present's
+	bool operator==(const IndexShards&) const = default;
+};
+
 class ShardMapView {
 public:
 	virtual ~ShardMapView() = default;
@@ -62,12 +75,12 @@ public:
 	// This node.
 	virtual NodeId self() const = 0;
 
-	// The index's shards in shard order; empty when there is no such index.
-	virtual task::task<std::vector<ShardReplicas>> shards(std::string_view index) const = 0;
+	// The index's shards: present, absent, or unknown when the root did not answer by `deadline`.
+	virtual task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const = 0;
 
 	// The index paths that start with `prefix` (every one for an empty prefix), sorted: an index
 	// pattern's candidates, from the root's records by prefix scan, nested paths included.
-	virtual task::task<std::vector<std::string>> indexes(std::string_view prefix) const = 0;
+	virtual task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const = 0;
 
 	// False for a node the directory holds `down` (cluster-membership); a search asks it last.
 	virtual bool up(NodeId node) const = 0;
@@ -92,25 +105,43 @@ struct Founding {
 // what this node founds of it, or absent, each at the root index read; unknown (no leader, no answer,
 // a corrupt record) changes nothing.
 struct RecordRead {
-	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, deleted };   // deleted: a tombstone (absent's answers)
 	Outcome outcome = Outcome::unknown;
 	std::uint64_t index = 0;      // present, absent: the root index read at
 	std::vector<Founding> shards;  // present's, in shard order
 	bool operator==(const RecordRead&) const = default;
 };
 
+// The create's coordinator's answer (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): every
+// shard has a quorum of founders; the root did not answer (nothing recorded); or a shard's founders did not answer by
+// the deadline (the record stays). `clamped` names the asked and placed copies when the create asked more than nodes.
+struct Placement {
+	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded };
+	Outcome outcome = Outcome::unknown;
+	std::string reason;
+	std::string clamped;
+};
+
 class IndexRecords {
 public:
 	virtual ~IndexRecords() = default;
+	// The create's coordinator: records `index` with `shards` at `rf` unless it is recorded (a record answers itself),
+	// then calls `found` at each voter of each shard until `bound`'s deadline (a local found takes `bound`); `done` runs on another thread. Without a cluster,
+	// nothing is placed.
+	virtual void place_index(std::string /*index*/, std::size_t /*shards*/, std::uint32_t /*rf*/, const WaitBound& /*bound*/,
+							 std::function<void(Placement)> done) {
+		done({Placement::Outcome::placed, {}});
+	}
 	// Records `index`, placed on the active nodes, or finds it recorded: per shard, what this node
-	// founds of it.
-	virtual std::optional<std::vector<Founding>> record_index(const std::string& index) = 0;
+	// founds of it. Each of the three asks the root until `bound`'s deadline.
+	virtual std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) = 0;
 	// Reads `index`'s record, never creating it.
-	virtual RecordRead read_index(const std::string& index) = 0;
+	virtual RecordRead read_index(const std::string& index, const WaitBound& bound) = 0;
 	// Deletes `index`'s record: true once none is left.
-	virtual bool drop_index(const std::string& index) = 0;
-	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all).
-	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit) = 0;
+	virtual bool drop_index(const std::string& index, const WaitBound& bound) = 0;
+	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
+	// root did not answer by `deadline`.
+	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;
 };
 
 // The order a search asks a shard's replicas in: this node first when it holds one, then the others
@@ -127,13 +158,16 @@ public:
 	void set_down(NodeId node, bool down);
 
 	NodeId self() const override { return self_; }
-	task::task<std::vector<ShardReplicas>> shards(std::string_view index) const override;
-	task::task<std::vector<std::string>> indexes(std::string_view prefix) const override;
+	// Present when set, absent otherwise; an index set unknown answers unknown.
+	task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const override;
+	task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const override;
 	bool up(NodeId node) const override { return !down_.contains(node); }
+	void set_unknown(std::string index);
 
 private:
 	NodeId self_;
 	std::map<std::string, std::vector<ShardReplicas>, std::less<>> indexes_;
+	std::set<std::string, std::less<>> unknown_;
 	std::set<NodeId> down_;
 };
 

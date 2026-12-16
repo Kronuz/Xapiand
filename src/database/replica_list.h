@@ -41,8 +41,9 @@
 
 // The node's replica list (docs/design/shard-group-host/start-store.md, L1-L8): for each group this node holds, its
 // member incarnation, a state and the index path, in a journal of its own. A start reads it instead of walking the
-// data directory; a frame for a closed group finds its path in it (L5). The marker stays the replica's truth (D3):
-// an entry is durable before its marker is written and goes after its marker is removed.
+// data directory; a frame for a closed group finds its path in it (L5). The marker stays the replica's truth (D3)
+// once its entry is `live`; a `pending` entry carries the marker's bytes, which a start writes again when a cut lost
+// them (L3), and an entry goes after its marker is removed.
 class ReplicaList {
 public:
 	enum class State : std::uint8_t {
@@ -56,6 +57,7 @@ public:
 		std::uint64_t member = 0;
 		State state = State::pending;
 		std::string path;
+		std::string marker;   // `pending`'s alone: the marker's bytes (L2), which a start writes again (L4)
 		bool operator==(const Entry&) const = default;
 	};
 
@@ -89,11 +91,15 @@ public:
 
 	// Sets (group's) entry. `wait`: returns once it is durable, with every record queued before it in the same batch
 	// (L3: a found's and a drop's barrier). Otherwise it is written with the next durable batch, checkpoint or stop.
+	// A `pending` entry carries its marker's bytes and no other does: std::invalid_argument otherwise.
 	void put(const Entry& entry, bool wait);
 	// Removes `group`'s entry, written as an unwaited put is.
 	void erase(std::uint64_t group);
-	// A replica this process put `pending` turns `live`, unwaited (L3); any other group is left as it is. No IO.
-	void promote(std::uint64_t group);
+	// The `pending` entry this process put for `group` and has not turned `live`. No IO.
+	std::optional<Entry> owed(std::uint64_t group);
+	// The replica (group, member) this process put `pending` turns `live`, unwaited (L3), its marker durable by then;
+	// any other is left as it is. No IO.
+	void promote(std::uint64_t group, std::uint64_t member);
 	// `group`'s entry: the changes past the checkpoint, else a binary search of the checkpoint's slots (L5).
 	std::optional<Entry> lookup(std::uint64_t group);
 	// Every entry, in group order, as of the call. Reads the whole checkpoint once: a start's and a rebuild's pass.

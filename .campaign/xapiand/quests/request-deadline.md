@@ -1,0 +1,77 @@
+# request-deadline: One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines
+
+Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status request-deadline`.
+
+## Outcome
+
+Every request carries one deadline from its arrival, and every wait it causes anywhere in the
+cluster takes a share of it sized by the attempts still possible: a schema save during a write, a
+forwarded request at the serving node, a search's statistics and part rounds and fan-out relays.
+A healthy cluster never answers a needless 503, 504 or partial result for time it reserved for a
+retry that cannot happen. Started from cluster's third converge decision (cluster.md) and the
+eleventh re-check (reviews/cluster-correctness.md); split off by D204.
+
+## Acceptance criteria
+
+Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
+needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
+(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
+(CI green at the landed commit) when no job can show it.
+
+- A1 (moved back to cluster by D205) U1: a write that adds a field saves the schema within the request's deadline (deadline passed
+  through schemas_lru, ClusterSchemas::replace, Server::replace_attributes and
+  ShardMap::replace_attributes into lookup_until); test: replace_attributes with no root leader by
+  t0 + 1 s answers unknown within 1.5 s; a mutant restoring `lookup` fails it.
+- A2 (moved back to cluster by D205) S1: shares count only the attempts still possible (search parts and statistics:
+  `min(2 - attempt, order.size() - at)` plus `later`; write forwards: the targets `untried` can
+  still name); test: a one-replica part needing 700, 1100 and 1500 ms of a 2000 ms budget answers
+  whole each time (the reviewer's probe .scratch/xapiand/review-cluster-correctness/r91_rf1_share.*);
+  a mutant halving the share fails it.
+- A3 N-g, N-h: a forwarded request carries the forwarder's deadline to the serving node, and
+  fan_view shares by the shards still to answer; each with a test and a mutant.
+- A4 No fixed or fresh bound on any request path: a grep table in
+  `docs/mechanisms/request-deadline.md` lists every wait with its source of time (the how-it-works
+  note); a closure-first review checks it.
+- A5 Security delta findings from cluster's last security re-check (reviews/cluster-security.md,
+  Commit Xapiand:42ff25864) that belong to the deadline: S10 (a closed cluster of one keeps founding
+  a many-shard create past its deadline, holding the placement count) and S13 (`gone()`'s fixed 5 s
+  nudge and undeduped inline leave); each with a test on the `replica_step` hook and a mutant. S11
+  and S12 (forward_stream's length assumption, StreamedBody::resume cleared unlocked) are fixed in
+  passing with a test each.
+- A6 No deadline-taking API has a defaulted or self-made bound: `resolve_index_endpoints` still makes
+  its own 8 s deadline when the caller passes none (cluster round 93, Doing 93), the same class as
+  the DatabaseHandler fallback round 93 removed; every such API takes a required `cluster::WaitBound`
+  (`deadline_of(request)` or `cluster::unrequested`), with the call-site table in the mechanism note.
+- A8 (D211) Every wait a request or RPC can reach ends by its WaitBound, cluster or local, with a
+  grep gate defined as in reviews/cluster-design.md "Converge ruling fourth check" W4 (matches event
+  awaits, async_mutex, condition variables, SingleFlight joins, pins, read_applied and driver calls,
+  `now() +` deadlines; excludes only bounded local CPU/I/O holders, each listed). Sites known: IndexGates
+  write/enter/remove/pass (G1: 503 Retry-After past the bound; a cancelled remove decrements removers and
+  removes_, wakes waiters and erases an idle entry under mtx_), nudge's peer ask (N1: min(bound, now + 5 s)),
+  consensus reads via caught_up/read_applied (W1), shared settings loads and save_shards joined with each
+  requester's token (W2, D208's shape), wide_search Pins::take (W3), pool take_turn at min(turn_timeout,
+  bound) with a token at every caller (W4). Each with a fails-without test.
+- A7 [ci] CI green at the landed commit.
+
+## Contracts
+
+Consumes cluster's `cluster/deadline.h` (`request_budget`, `share`, `deadline_of`) as landed. Changes
+no wire format: a forwarded deadline travels as remaining milliseconds in the existing RPC header
+field if one exists, else a design note first.
+
+## Decisions
+
+- D204 (lead): split from cluster; U1 and S1 deferred here from cluster's eleventh re-check.
+- N-f (a slow body upload spends the deadline before the view runs) is the owner's call: default,
+  keep arrival-time start; revisit only on the owner's word.
+- The consensus transport's fail-fast on a failed dial is shared with Detent: a message to its lead,
+  not this quest's code.
+
+## May land early
+
+None.
+
+## Tasks
+
+One contributor, implementation, strong tier, high effort.

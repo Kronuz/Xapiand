@@ -32,13 +32,17 @@
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstddef>     // for std::size_t
 #include <cstdint>     // for std::uint64_t, std::uint32_t
+#include <deque>       // for std::deque
 #include <filesystem>  // for std::filesystem::path
 #include <functional>  // for std::function
 #include <map>         // for std::map
 #include <memory>      // for std::unique_ptr, std::shared_ptr
+#include <mutex>       // for std::mutex
 #include <optional>    // for std::optional
 #include <set>         // for std::set
 #include <string>      // for std::string
+#include <string_view> // for std::string_view
+#include <utility>     // for std::pair
 #include <vector>      // for std::vector
 
 #include <asio/steady_timer.hpp>
@@ -48,6 +52,7 @@
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
 #include "strata/placement/records.hh" // for strata::placement::namespace_record
 #include "strata/placement/repair.hh"  // for strata::placement::liveness
+#include "strata/placement/root.hh"    // for strata::placement::namespace_stamp
 
 namespace cluster {
 class Groups;
@@ -64,25 +69,68 @@ struct RootSnapshot {
 	std::uint64_t version = 0;  // the directory record's version: every node record write bumps it
 	std::uint64_t epoch = 0;    // the root group's applied index the records were read at
 	std::vector<rpc::DirectoryAnswer::Member> members;  // active and leaving nodes, by id
+	std::vector<NodeId> retired;                        // retired nodes, by id: every member refuses them (M5)
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
 	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
+	std::vector<NodeId> installing;  // at the leader: the nodes its checkpoint is being installed at
 	bool local = false;         // no leader: `admissions` is this replica's own applied copy
 };
 
 // A root read that tells absent from unknown (shard-group-host R1, D8): the record present or absent
-// at root index `index`, or unknown (no leader, past its deadline, a corrupt record), which changes nothing.
+// at root index `index`, or unknown (no leader, past its deadline, a corrupt record, no running node), which changes
+// nothing. closed: no read was made, this node is its own root (a cluster of one with its port closed); only
+// cluster::Server's reads answer it.
 struct RootRead {
-	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent, closed };
 	Outcome outcome = Outcome::unknown;
-	std::uint64_t index = 0;                                // present, absent: the root index read at
+	std::uint64_t index = 0;                                // present, absent: the root index read at; 0 from a cache
 	std::optional<strata::placement::namespace_record> record;  // present's
+	std::uint64_t version = 0;                              // present's: the record's version
+	// present's: the stamp an attributes replace is conditioned on (R-P2b), the first shard's group and the version.
+	strata::placement::namespace_stamp stamp() const { return {record->shards.empty() ? 0 : record->shards.front().group, version}; }
 	bool operator==(const RootRead&) const = default;
+};
+
+// An attributes replace at the caller's stamp (R-P2b): applied, or a conflict (the stamp is not the record's), each
+// naming the record as read after it; unknown when nothing was decided (no leader, no answer).
+struct AttributesAnswer {
+	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict };
+	Outcome outcome = Outcome::unknown;
+	RootRead current;
+	bool operator==(const AttributesAnswer&) const = default;
 };
 
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
+
+// The namespace paths the root's commands changed, by the applied index that changed them (docs/design/shard-group-host/
+// schema-record.md, "Path invalidation"). Every root replica keeps the last CHANGES as it applies, so whichever leads
+// answers a keepalive's root_known with the paths changed since, or a whole drop. Fed on the group's chore, read on the
+// home loop.
+class RootChanges {
+  public:
+	// The root log's entry bound (RootRecords' log_entries, 4,096): a namespace command changes one path, so the ring
+	// reaches back as far as the log does; a node further behind than the log is behind a checkpoint.
+	static constexpr std::size_t CHANGES = 4096;
+	// One keepalive answer's paths: each costs the node a forget now and a placement RPC at its next use of the path,
+	// so past 256 a whole drop costs no more, and the answer every node gets each interval stays a small frame.
+	static constexpr std::size_t PATHS = 256;
+
+	// The entry at `index` applied here: a command's namespace keys are appended. An index that does not follow the
+	// last one (the first applied here, or past an installed checkpoint) starts the ring over: its floor is the one
+	// before it.
+	void applied(std::uint64_t index, bool command, std::string_view bytes);
+	// The paths changed in (known, epoch]; `floor` when `known` is behind what the ring holds (or none applied here
+	// yet), `paths` past PATHS of them.
+	rpc::RootChange since(std::uint64_t known, std::uint64_t epoch) const;
+
+  private:
+	mutable std::mutex mtx_;
+	std::deque<std::pair<std::uint64_t, std::string>> ring_;  // oldest first, by applied index
+	std::uint64_t floor_ = 0, last_ = 0;                      // last_ 0: none applied here yet
+};
 
 // strata::placement's view as Root's answer: retired nodes are no members.
 class RootRecords final : public Root {
@@ -122,6 +170,9 @@ class RootRecords final : public Root {
 	// Set before start(), on the home loop: the keepalive table repair reads at the leader; unset,
 	// no repair runs.
 	std::function<strata::placement::liveness()> liveness;
+	// Set before start(), on the home loop: at the leader, the nodes its checkpoint is being installed
+	// at, each time that set changes (empty once the last install ends or the lead is lost).
+	std::function<void(const std::vector<NodeId>&)> on_installs;
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
@@ -131,7 +182,9 @@ class RootRecords final : public Root {
 	NodeId leader() const override { return snapshot_.leader; }
 	std::uint64_t version() const override { return snapshot_.version; }
 	std::uint64_t epoch() const override { return snapshot_.epoch; }
+	rpc::RootChange changes(std::uint64_t known, std::uint64_t epoch) const override;
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
+	std::vector<NodeId> retired() const override { return snapshot_.retired; }
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;
@@ -150,13 +203,20 @@ class RootRecords final : public Root {
 	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
 	void index_at(std::string path, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
-	// `limit` of them (0: all).
+	// `limit` of them (0: all); a tombstoned one (its delete dropping its replicas) is none.
 	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);
+	// The paths whose tombstone (a delete dropping its replicas, src/cluster/tombstone.h) names `node` among the
+	// holders that have not acked; nullopt when this node does not lead or cannot read.
+	void tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done);
 	// Deletes the record at `path` (strata::placement's delete_namespace): true once none is there.
 	void drop_index(std::string path, std::function<void(bool)> done);
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
 	// false when it did not commit.
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
+	// Replaces the application's attributes of the record at `path` (the index's schema, R-P2b) only at the stamp
+	// `read` (version and first shard's group), so a delete and re-create at the same version is refused.
+	void replace_attributes(std::string path, strata::placement::namespace_stamp read, std::string attributes,
+							std::function<void(AttributesAnswer)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);
 
@@ -215,6 +275,7 @@ class RootRecords final : public Root {
 	std::chrono::milliseconds every_;
 	std::unique_ptr<asio::steady_timer> timer_;  // the home loop's; reset there at close()
 	RootSnapshot snapshot_;  // the home loop's
+	std::vector<NodeId> installing_;  // the home loop's: the last set on_installs heard
 	std::vector<NodeId> peers_;  // the home loop's, from the last read
 	std::optional<std::map<NodeId, AdmissionRecord>> copy_;  // the home loop's: the local copy, while asked for
 	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked

@@ -23,11 +23,12 @@
 // Distributed search (src/cluster/search.h) over in-process nodes that hold real strata shards, each
 // placement against one node holding the same shards (engine::search over all of them): hits, their
 // weights to the bit, counts and every aggregation kind equal. Indexes "a" (3, 5 or 6 shards) and
-// "b" (2 shards), with deletes and replaces. Cases: equal, aggregations, expansions, failover.
+// "b" (2 shards), with deletes and replaces. Cases: equal, aggregations, expansions, failover, unanswered, deadline.
 
 #include "test_harness.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -38,6 +39,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,7 @@ using engine::Op;
 using engine::Query;
 using cluster::NodeId;
 using cluster::GroupId;
+using namespace std::chrono_literals;
 
 constexpr engine::valueno AGE = 1001, SCORE = 1002, CAT = 1003;
 
@@ -173,25 +176,39 @@ GroupId group_of(std::size_t index, std::size_t shard) {
 	return 1000 * (index + 1) + shard + 1;
 }
 
+std::string document_of(std::string_view index, std::size_t shard, std::uint64_t docid) {
+	return std::string(index) + "/" + std::to_string(shard) + "/" + std::to_string(docid);
+}
+
 class Node final : public cluster::LocalShards {
 public:
 	std::map<GroupId, engine::Shard*> held;
-	task::task<engine::Shard*> shard(GroupId group, std::uint64_t incarnation) override {
-		const auto found = held.find(group);
-		co_return found != held.end() && incarnation == 1 ? found->second : nullptr;
+	task::task<engine::Shard*> shard(const cluster::PartShard& part, std::string_view) override {
+		const auto found = held.find(part.group);
+		co_return found != held.end() && part.incarnation == 1 ? found->second : nullptr;
 	}
 };
 
 // Nodes in process. A node in `lost_stats` or `lost_search` dies in that round after doing its work: the
-// answer never reaches the coordinator.
+// answer never reaches the coordinator. A `silent` node is routed but never answers: its ask is held until the part's
+// deadline (3 s at most), as the transport holds a call to a peer whose connection never comes up, and then expires.
 class Cluster final : public cluster::Nodes {
 public:
 	std::map<NodeId, Node> nodes;
-	std::set<NodeId> lost_stats, lost_search;
+	std::set<NodeId> lost_stats, lost_search, silent;
+	std::map<NodeId, std::chrono::milliseconds> slow;   // a node's search part takes this long, cut at its deadline
 	std::size_t stats_asks = 0, search_asks = 0;
+
+	void hold(NodeId node, cluster::Clock::time_point deadline) const {
+		if (silent.contains(node)) {
+			std::this_thread::sleep_until(std::min(deadline, cluster::Clock::now() + 3s));
+			throw engine::Error(engine::errc::network, "the call to node " + std::to_string(node) + " expired before it was sent");
+		}
+	}
 
 	task::task<std::vector<engine::IndexStatistics>> stats(NodeId node, const cluster::StatsPart& part) override {
 		++stats_asks;
+		hold(node, part.deadline);
 		auto answer = co_await cluster::serve_stats(nodes.at(node), part);
 		if (lost_stats.contains(node)) {
 			throw engine::Error(engine::errc::network, "the connection to node " + std::to_string(node) + " was lost");
@@ -200,7 +217,21 @@ public:
 	}
 	task::task<cluster::PartAnswer> search(NodeId node, const cluster::SearchPart& part) override {
 		++search_asks;
+		hold(node, part.deadline);
+		if (const auto it = slow.find(node); it != slow.end()) {
+			const auto ready = cluster::Clock::now() + it->second;
+			std::this_thread::sleep_until(std::min(ready, part.deadline));
+			if (ready > part.deadline) {
+				throw engine::Error(engine::errc::network, "the call to node " + std::to_string(node) + " passed its deadline");
+			}
+		}
 		auto answer = co_await cluster::serve_search(nodes.at(node), part);
+		// Each hit's document names where it was read: the coordinator must hand it on with its hit.
+		const auto k = part.shards.size();
+		for (const auto& hit : answer.result.hits) {
+			const auto& at = part.shards[(hit.did - 1) % k];
+			answer.documents.push_back(document_of(part.indexes[at.index], at.shard, (hit.did - 1) / k + 1));
+		}
 		if (lost_search.contains(node)) {
 			throw engine::Error(engine::errc::network, "the connection to node " + std::to_string(node) + " was lost");
 		}
@@ -359,7 +390,7 @@ engine::SearchResult one_node(const World& world, engine::SearchRequest request,
 }
 
 cluster::FanoutResult fan_out(World& world, const engine::SearchRequest& request) {
-	return engine::sync_wait(cluster::search(world.map, world.cluster, world.names, request));
+	return engine::sync_wait(cluster::search(world.map, world.cluster, world.names, request, cluster::Clock::now() + 30s));
 }
 
 std::uint64_t bits(double x) {
@@ -397,6 +428,21 @@ void check_whole(const cluster::FanoutResult& got, const World& world, const std
 	}
 	CHECK_EQ(got.total, total);
 	CHECK_EQ(got.successful, total);
+	// Each hit's document is the one its shard read: position and docid from the hit's id.
+	CHECK_EQ(got.documents.size(), got.result.hits.size());
+	for (std::size_t h = 0; h < got.documents.size() && h < got.result.hits.size(); ++h) {
+		auto position = (got.result.hits[h].did - 1) % total;
+		std::size_t x = 0;
+		while (x < world.indexes.size() && position >= world.indexes[x].shards) {
+			position -= world.indexes[x++].shards;
+		}
+		const auto want = x < world.indexes.size() ? document_of(world.indexes[x].name, position, (got.result.hits[h].did - 1) / total + 1) : std::string();
+		if (got.documents[h] != want) {
+			CHECK_EQ(got.documents[h], want);
+			std::fprintf(stderr, "  DOCUMENT %s: hit %zu\n", label.c_str(), h);
+			break;
+		}
+	}
 	CHECK_TRUE(got.failed.empty());
 	if (!got.failed.empty()) {
 		std::fprintf(stderr, "  FAILED %s: %s shard %zu: %s\n", label.c_str(), got.failed[0].index.c_str(), got.failed[0].shard, got.failed[0].reason.c_str());
@@ -646,12 +692,91 @@ static void test_failover() {
 	world->cluster.lost_stats.clear();
 }
 
+// N16: an index whose shards the root did not answer (a follower's cache without it during a root election) is one
+// failed slot naming it, never dropped silently: the rest answers as the other index alone, and alone it fails whole.
+static void test_unanswered() {
+	auto world = lay_out(placements()[1], "unanswered");
+	const auto match_all = engine::prepare(Query::match_all());
+	const auto names = world->names;
+	world->names = {"a"};
+	const auto want = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_TRUE(want.failed.empty());
+	world->names = names;
+	world->map.set_unknown("b");
+	const auto got = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_TRUE(got.partial());
+	CHECK_EQ(got.total, want.total + 1);
+	CHECK_EQ(got.successful, want.total);
+	CHECK_EQ(got.failed.size(), std::size_t{1});
+	if (got.failed.size() == 1) {
+		std::printf("  b unanswered: failed %s: %s\n", got.failed[0].index.c_str(), got.failed[0].reason.c_str());
+		CHECK_EQ(got.failed[0].index, std::string("b"));
+		CHECK_TRUE(got.failed[0].reason.find("did not answer") != std::string::npos);
+	}
+	CHECK_EQ(got.result.estimated, want.result.estimated);
+	world->names = {"b"};
+	const auto alone = fan_out(*world, make_request(*match_all, Shape{"count", 0, 0}, nullptr, nullptr));
+	CHECK_EQ(alone.total, std::size_t{1});
+	CHECK_EQ(alone.successful, std::size_t{0});
+	CHECK_EQ(alone.failed.size(), std::size_t{1});
+	const auto stats = engine::sync_wait(cluster::statistics(world->map, world->cluster, world->names, *match_all, cluster::Clock::now() + 30s));
+	CHECK_EQ(stats.failed.size(), std::size_t{1});
+}
+
+// The request's deadline (docs/mechanisms/distributed-search.md, "The request's deadline"): a first replica that is
+// routed but never answers holds each ask only for that ask's share of what remains, so the shard's next replica
+// answers within the deadline and the search is whole.
+static void test_deadline() {
+	auto world = lay_out(placements()[1], "deadline");   // 5 nodes, rf 2: node 4 is the first replica of a.3
+	const auto prepared = engine::prepare(Query::combine(Op::OR, t("w0"), Query::wildcard("f", "ap")));
+	const Shape shape{"top 20", 0, 20};
+	const auto want = one_node(*world, make_request(*prepared, shape, nullptr, nullptr));
+	world->cluster.silent = {4};
+	const auto t0 = cluster::Clock::now();
+	const auto got = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t0 + 1s));
+	const auto took = cluster::Clock::now() - t0;
+	CHECK_TRUE(got.failed.empty());
+	check_same(want, got.result, "node 4 silent");
+	CHECK_TRUE(took < 1500ms);
+	std::printf("  node 4 silent: answered whole after %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	// No replica answers: the shards are named failed by the deadline, never an ask's own wait.
+	world->cluster.silent = {4, 5};
+	const auto t1 = cluster::Clock::now();
+	const auto none = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t1 + 1s));
+	const auto late = cluster::Clock::now() - t1;
+	CHECK_TRUE(none.partial());
+	CHECK_TRUE(late < 1500ms);
+	std::printf("  nodes 4 and 5 silent: %zu shards failed after %lld ms\n", none.failed.size(), static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(late).count()));
+	world->cluster.silent.clear();
+}
+
+// S1: a part on a shard's only replica (the default, num_replicas 0) makes no second attempt, so its ask gets everything
+// left of the search round, never half: node 2's part needing 700, 1100 or 1500 ms of a 2000 ms budget answers whole.
+static void test_rf1_share() {
+	auto world = lay_out(placements()[0], "rf1share");   // 3 nodes, rf 1: every shard has one replica
+	const auto prepared = engine::prepare(Query::combine(Op::OR, t("w0"), Query::wildcard("f", "ap")));
+	const Shape shape{"top 20", 0, 20};
+	const auto want = one_node(*world, make_request(*prepared, shape, nullptr, nullptr));
+	for (const auto need : {700ms, 1100ms, 1500ms}) {
+		world->cluster.slow = {{NodeId(2), need}};
+		const auto t0 = cluster::Clock::now();
+		const auto got = engine::sync_wait(cluster::search(world->map, world->cluster, world->names, make_request(*prepared, shape, nullptr, nullptr), t0 + 2s));
+		const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(cluster::Clock::now() - t0).count();
+		std::printf("  node 2 needs %lld ms of a 2000 ms budget: %zu shards failed after %lld ms\n", static_cast<long long>(need.count()), got.failed.size(), static_cast<long long>(took));
+		CHECK_TRUE(got.failed.empty());
+		if (got.failed.empty()) {
+			check_same(want, got.result, "node 2 slow");
+		}
+	}
+	world->cluster.slow.clear();
+}
+
 int main(int argc, char** argv) {
 	struct Case {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}};
+	const Case cases[] = {{"equal", test_equal}, {"aggregations", test_aggregations}, {"expansions", test_expansions}, {"failover", test_failover}, {"unanswered", test_unanswered}, {"deadline", test_deadline}, {"rf1_share", test_rf1_share}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0) {
 			continue;

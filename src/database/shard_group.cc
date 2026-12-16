@@ -763,16 +763,56 @@ run_blocking(task::scheduler_ref scheduler, task::task<void> work)
 	}
 }
 
-task::task<void>
-read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGroupState&, prospect::index&)>& at)
+// On the group's loop: the term this replica leads in (0 when it does not) and the leader its driver knows.
+Leadership
+leadership_here(ShardGroup& shard_group)
 {
 	auto& group = shard_group.group;
-	co_await group.read_applied([&](prospect::index& index) {
-		if (at) {
-			at(group.state(), index);   // on the chore, between two entries
+	Leadership lead;
+	if (const auto state = group.owner().driver().state(group.id())) {
+		lead.leader = std::uint64_t(state->leader);
+		if (state->role == kronuz::consensus::Role::Leader) {
+			lead.term = std::uint64_t(state->term);
 		}
-		return true;
-	});
+	}
+	return lead;
+}
+
+
+// On the group's loop: the ready point's read (the leader's barrier, `at` on the chore), answering the term this
+// replica led in through it. A lead that came or moved during the read (a lone voter's election finishing under it)
+// reads again in the term it leads now, at most `reads` times; a replica that does not lead raises NotLeader.
+task::task<std::uint64_t>
+read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGroupState&, prospect::index&)>& at)
+{
+	namespace cs = kronuz::consensus;
+	constexpr int reads = 3;
+	auto& group = shard_group.group;
+	for (int read = 1;; ++read) {
+		const auto before = leadership_here(shard_group);
+		try {
+			co_await group.read_applied([&](prospect::index& index) {
+				if (at) {
+					at(group.state(), index);   // on the chore, between two entries
+				}
+				return true;
+			});
+		} catch (const cs::rejected& rejected) {
+			// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
+			if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
+				throw NotLeader(leadership_here(shard_group).leader, "The shard's group has no leader here yet");
+			}
+			throw;
+		}
+		co_await task::schedule_on{group.owner().scheduler()};
+		const auto after = leadership_here(shard_group);
+		if (after.term != 0 && after.term == before.term) {
+			co_return after.term;
+		}
+		if (after.term == 0 || read == reads) {
+			throw NotLeader(after.leader, "The shard's leadership moved during its ready point");
+		}
+	}
 }
 
 task::task<void>
@@ -790,10 +830,14 @@ propose_aborts(ShardGroup& shard_group, std::vector<std::uint64_t> ids)
 }  // namespace
 
 
-void
+std::uint64_t
 ShardGroup::catch_up(const std::function<void(const ShardGroupState&, prospect::index&)>& at)
 {
-	run_blocking(group.owner().scheduler(), read_caught_up(*this, at));
+	std::uint64_t term = 0;
+	run_blocking(group.owner().scheduler(), [](ShardGroup& g, const std::function<void(const ShardGroupState&, prospect::index&)>& at, std::uint64_t& term) -> task::task<void> {
+		term = co_await read_caught_up(g, at);
+	}(*this, at, term));
+	return term;
 }
 
 
@@ -876,6 +920,31 @@ ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std
 }
 
 
+task::scheduler_ref
+ShardGroup::chore() const
+{
+	return groups->chore(marker.group);
+}
+
+
+namespace {
+
+task::task<bool>
+call(std::function<void()> fn)
+{
+	fn();
+	co_return true;
+}
+
+}  // namespace
+
+
+task::task<void>
+GroupChores::run(engine::ChoreClass, std::function<void()> fn)
+{
+	(void)co_await within(call(std::move(fn)));
+}
+
 void
 ShardGroup::stored()
 {
@@ -956,6 +1025,9 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		} catch (const cs::rejected& rejected) {
 			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;
+			} else if (rejected.reason == cs::RejectReason::NotLeader) {
+				const auto state = shard_group.group.owner().driver().state(shard_group.group.id());
+				error = std::make_exception_ptr(NotLeader(state ? std::uint64_t(state->leader) : 0, "The shard's group refused the write: not the leader"));
 			} else {
 				error = std::make_exception_ptr(engine::Error(refusal_kind(rejected.reason), std::string("The shard's group refused the write: ") + reject_reason(rejected.reason)));
 			}
@@ -1010,6 +1082,40 @@ caught_up(ShardGroup& shard_group)
 	if (error) {
 		std::rethrow_exception(error);
 	}
+}
+
+
+task::task<Leadership>
+leadership(ShardGroup& shard_group)
+{
+	const auto home = task::current();
+	co_await task::schedule_on{shard_group.group.owner().scheduler()};
+	const auto lead = leadership_here(shard_group);
+	co_await task::schedule_on{home};
+	co_return lead;
+}
+
+
+task::task<std::uint64_t>
+ready_point(ShardGroup& shard_group, std::function<void(const ShardGroupState&, prospect::index&)> at, std::function<std::vector<std::uint64_t>()> left_open)
+{
+	const auto home = task::current();
+	co_await task::schedule_on{shard_group.group.owner().scheduler()};
+	std::uint64_t term = 0;
+	std::exception_ptr error;
+	try {
+		term = co_await read_caught_up(shard_group, at);
+		co_await propose_aborts(shard_group, left_open ? left_open() : std::vector<std::uint64_t>{});
+	} catch (const kronuz::consensus::closed&) {
+		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
+	} catch (...) {
+		error = std::current_exception();
+	}
+	co_await task::schedule_on{home};
+	if (error) {
+		std::rethrow_exception(error);
+	}
+	co_return term;
 }
 
 

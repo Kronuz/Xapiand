@@ -28,6 +28,8 @@
 // - The journal no longer holds the deleted index's group (Host::delete_group).
 // - A missing index is not found; deleting a parent index leaves a nested one readable; a shard's directories go.
 // - A drop waits for the index's holders, and a request that wants the index after it gets a new one.
+// - A leave's drop keyed by a group leaves a replica of another group at the key; a leave intent keeps each key's
+//   group (R6).
 // - No index is created at a nested `strata` path; the gates order an index's writes and its delete.
 // - A delete's intent is written under the flush mode (full flushes of the file and its directory under
 //   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
@@ -85,6 +87,7 @@ using namespace std::chrono_literals;
 struct PoolTestAccess {
 	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
+	static void wake(DatabasePool& pool, std::uint64_t group) { pool.wake(group); }
 };
 
 namespace {
@@ -140,7 +143,7 @@ engine::Document make(const std::string& key, const std::string& data) {
 }
 
 IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
-	return engine::sync_wait(pool.pin(Endpoint(path), flags));
+	return engine::sync_wait(pool.pin(Endpoint(path), flags, cluster::unrequested));
 }
 
 Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
@@ -148,7 +151,7 @@ Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
 }
 
 void drop(DatabasePool& pool, const std::string& path) {
-	engine::sync_wait(pool.drop(Endpoint(path)));
+	engine::sync_wait(pool.drop(Endpoint(path), cluster::unrequested));
 }
 
 template <typename F>
@@ -364,13 +367,13 @@ void test_a_start_keeps_going_past_an_index_removed_by_hand() {
 // The root's records a start's registration writes, by index.
 struct RegisterRecords final : cluster::IndexRecords {
 	std::set<std::string> paths;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string& index, const cluster::WaitBound&) override {
 		paths.insert(index);
 		return std::vector<cluster::Founding>(1);
 	}
-	cluster::RecordRead read_index(const std::string&) override { return {}; }
-	bool drop_index(const std::string&) override { return true; }
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
 // The indexes a start registers with the root, from its replica list.
@@ -556,13 +559,13 @@ void test_an_uncommitted_join_keeps_until_a_membership_passes_it() {
 struct ReadRecords final : cluster::IndexRecords {
 	cluster::RecordRead answer;
 	int reads = 0;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override { return std::nullopt; }
-	cluster::RecordRead read_index(const std::string&) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override { return std::nullopt; }
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override {
 		++reads;
 		return answer;
 	}
-	bool drop_index(const std::string&) override { return false; }
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::nullopt; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override { return false; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::nullopt; }
 };
 
 // One shard's record naming `group` at incarnation 1 and this node a voter of it (or no voter, with `voter` false).
@@ -593,7 +596,7 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 		Server node(journal);
 		ReadRecords records;
 		node.pool.set_records(&records);
-		const auto found = [&] { return engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5)); };
+		const auto found = [&] { return engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)); };
 		const auto nothing_written = [&] {
 			return !node.pool.replicas()->lookup(JOINED).has_value() && !marker_at(node.pool, path).has_value() && !node.pool.groups()->holds(JOINED);
 		};
@@ -632,8 +635,247 @@ void test_a_found_writes_nothing_until_the_record_names_it() {
 		CHECK_EQ(records.reads, reads);
 		// Another group's found at the same path: refused, the first kept.
 		records.answer = present_at(7, JOINED + 1);
-		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED + 1, 1, 7)) == FoundAnswer::path);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED + 1, 1, 7, cluster::unrequested)) == FoundAnswer::path);
 		CHECK_EQ(marker_at(node.pool, path)->group, JOINED);
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
+// A founded replica (its entry `pending`, its index not yet made) opens for whatever reaches it first: a voter's frame
+// (the wake) or a read's open, neither of which creates. Its first open makes the index, opens the group with the
+// record's voters and turns the entry `live`; else the voters never elect and every write answers not_leader. A
+// joiner's pending replica opens by its leader's install only.
+void test_a_founded_replica_opens_for_a_frame_or_a_read() {
+	const auto journal = fresh("journal_founded_open");
+	const auto woken = fresh("founded_woken");
+	const auto read = fresh("founded_read");
+	const auto joined = fresh("joined_pending");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		const auto live_within = [&](std::uint64_t group) {
+			for (int i = 0; i < 200; ++i) {
+				if (const auto e = node.pool.replicas()->lookup(group); e && e->state == ReplicaList::State::live) {
+					return true;
+				}
+				std::this_thread::sleep_for(50ms);
+			}
+			return false;
+		};
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(woken, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
+		records.answer = present_at(5, JOINED + 1);
+		CHECK(engine::sync_wait(node.pool.found_replica(read, JOINED + 1, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
+		CHECK_TRUE(node.pool.replicas()->lookup(JOINED)->state == ReplicaList::State::pending);
+
+		PoolTestAccess::wake(node.pool, JOINED);
+		CHECK_TRUE(live_within(JOINED));
+
+		{
+			auto entry = pin(node.pool, read, DB_OPEN);
+			auto* group = PoolTestAccess::group(entry.entry());
+			CHECK_TRUE(group != nullptr && group->marker.group == JOINED + 1);
+			CHECK_TRUE(group != nullptr && group->marker.voters == std::vector<std::uint64_t>({NODE, 8, 9}));
+		}
+		CHECK_TRUE(live_within(JOINED + 1));
+
+		// A joiner's pending replica is its leader's install to make: neither a frame nor a read creates it.
+		CHECK(engine::sync_wait(node.pool.join_replica(joined, joiner(JOINED + 2, 4), NODE, GroupMembership{1, {{1, 5}}, 4})) == JoinAnswer::ok);
+		PoolTestAccess::wake(node.pool, JOINED + 2);
+		std::this_thread::sleep_for(500ms);
+		bool refused = false;
+		try {
+			auto entry = pin(node.pool, joined, DB_OPEN);
+		} catch (...) {
+			refused = true;
+		}
+		CHECK_TRUE(refused);
+		const auto still = node.pool.replicas()->lookup(JOINED + 2);
+		CHECK_TRUE(still && still->state == ReplicaList::State::pending && still->member == 4);
+		const auto engine_dir = fs::path(joined) / "strata";
+		CHECK_TRUE(!fs::exists(engine_dir) || fs::is_empty(engine_dir));
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(woken);
+	fs::remove_all(read);
+	fs::remove_all(joined);
+}
+
+// C1 (start-store.md L3's crash rows): a marker no entry names, with no engine directory, is a found's leftover, cut
+// before its entry's put returned. A found at its path replaces it, a live marker of another group or bytes that do
+// not decode alike, and makes the engine's directory only once the entry is listed. An unlisted marker beside an
+// engine directory refuses `path`; a listed replica's marker that does not decode fails closed.
+void test_a_marker_no_entry_names_is_replaced() {
+	const auto journal = fresh("journal_leftover");
+	const auto path = fresh("leftover");
+	const auto torn = fresh("leftover_torn");
+	const auto built = fresh("leftover_engine");
+	const auto leftover = [](const std::string& at, const std::string& bytes) {
+		fs::create_directories(at);
+		kronuz::journal::PosixIO io(at, engine::strata::posix_io_options());
+		write_file(io, GROUP_MARKER, bytes);
+	};
+	GroupMarker other;
+	other.cluster = LOCAL_CLUSTER;
+	other.group = JOINED + 1;
+	other.incarnation = 1;
+	other.member = NODE;
+	other.voters = {NODE};
+	leftover(path, encode_marker(other));
+	leftover(torn, "not a marker");
+	leftover(built, encode_marker(other));
+	fs::create_directories(fs::path(built) / "strata");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
+		const auto marker = marker_at(node.pool, path);
+		CHECK_TRUE(marker && marker->group == JOINED && marker->member == NODE);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::pending);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 1).has_value());
+		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));
+		records.answer = present_at(6, JOINED + 2);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6, cluster::unrequested)) == FoundAnswer::ok);
+		CHECK_EQ(marker_at(node.pool, torn)->group, JOINED + 2);
+		CHECK_TRUE(fs::is_directory(fs::path(torn) / "strata"));
+		records.answer = present_at(7, JOINED + 3);
+		CHECK(engine::sync_wait(node.pool.found_replica(built, JOINED + 3, 1, 7, cluster::unrequested)) == FoundAnswer::path);
+		CHECK_EQ(marker_at(node.pool, built)->group, JOINED + 1);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED + 3).has_value());
+		// The listed replica's marker damaged: its found refuses to read past it.
+		records.answer = present_at(6, JOINED + 2);
+		{
+			kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
+			write_file(io, GROUP_MARKER, "damaged");
+		}
+		CHECK(error_kind([&] { engine::sync_wait(node.pool.found_replica(torn, JOINED + 2, 1, 6, cluster::unrequested)); }) == engine::errc::corrupt);
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+	fs::remove_all(torn);
+	fs::remove_all(built);
+}
+
+// C1 (start-store.md L2, L4's `pending` rows): a found's `pending` entry carries its marker's bytes, so the marker
+// is written unsynced and the entry's put is the found's one durability point: when its batch is written the marker
+// exists and the engine's directory does not. A cut that lost the marker with its whole chain, or tore it, leaves the
+// entry: the next start writes the marker again from it, the chain too, and lists the replica `live`; a found after
+// it is a retry.
+void test_a_start_writes_a_lost_marker_again_from_its_entry() {
+	const auto journal = fresh("journal_lost");
+	const auto root = fresh("lost");
+	const auto lost = root + "/a/b";
+	const auto torn = fresh("lost_torn");
+	std::string bytes;
+	int batches = 0;
+	bool marker_first = true, engine_after = true;
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		node.pool.replicas()->step = [&](std::string_view step) {
+			if (step == "batch" && batches++ == 0) {
+				marker_first = fs::exists(fs::path(lost) / GROUP_MARKER);
+				engine_after = !fs::exists(fs::path(lost) / "strata");
+			}
+		};
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
+		node.pool.replicas()->step = nullptr;
+		CHECK_GT(batches, 0);
+		CHECK_TRUE(marker_first);
+		CHECK_TRUE(engine_after);
+		records.answer = present_at(6, JOINED + 1);
+		CHECK(engine::sync_wait(node.pool.found_replica(torn, JOINED + 1, 1, 6, cluster::unrequested)) == FoundAnswer::ok);
+		const auto marker = marker_at(node.pool, lost);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(marker && listed && listed->state == ReplicaList::State::pending && listed->marker == encode_marker(*marker));
+		bytes = marker ? encode_marker(*marker) : std::string();
+		node.pool.set_records(nullptr);
+	}
+	// The cut: one marker gone with its chain, the other torn.
+	fs::remove_all(root);
+	{
+		kronuz::journal::PosixIO io(torn, engine::strata::posix_io_options());
+		write_file(io, GROUP_MARKER, "torn");
+	}
+	{
+		Server node(journal);
+		for (const auto& [path, group] : {std::pair{lost, JOINED}, std::pair{torn, JOINED + 1}}) {
+			const auto marker = marker_at(node.pool, path);
+			const auto listed = node.pool.replicas()->lookup(group);
+			CHECK_TRUE(marker && marker->group == group && marker->member == NODE && marker->state == GroupMarker::State::live);
+			CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::live && listed->marker.empty());
+			CHECK_TRUE(node.pool.groups()->stored(group));
+		}
+		CHECK_TRUE(marker_at(node.pool, lost) && encode_marker(*marker_at(node.pool, lost)) == bytes);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = {};
+		CHECK(engine::sync_wait(node.pool.found_replica(lost, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);   // a retry: nothing read
+		CHECK_EQ(records.reads, 0);
+		node.pool.set_records(nullptr);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(root);
+	fs::remove_all(torn);
+}
+
+// C1 (L3): `strata` exists only once the found's entry is listed, so an open that finds it never founds. A cut at the
+// entry's batch, as the process dies (every byte it wrote kept, the worst a filesystem may persist), leaves the
+// marker and no `strata`: after a restart, the retried found replaces the unlisted marker and founds. Had `strata`
+// come before the put, the unlisted marker beside it would refuse `path`.
+void test_a_cut_before_the_put_leaves_no_engine_directory() {
+	const auto journal = fresh("journal_cut_put");
+	const auto path = fresh("cut_put");
+	{
+		Server node(journal);
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		node.pool.replicas()->step = [](std::string_view step) {
+			if (step == "batch") {
+				throw std::runtime_error("power cut at the entry's batch");
+			}
+		};
+		bool cut = false;
+		try {
+			engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested));
+		} catch (const std::exception&) {
+			cut = true;   // the found never answered
+		}
+		CHECK_TRUE(cut);
+		node.pool.replicas()->step = nullptr;
+		CHECK_TRUE(fs::exists(fs::path(path) / GROUP_MARKER));
+		CHECK_FALSE(fs::exists(fs::path(path) / "strata"));
+		node.pool.set_records(nullptr);
+	}
+	{
+		Server node(journal);
+		CHECK_FALSE(node.pool.replicas()->lookup(JOINED).has_value());
+		ReadRecords records;
+		node.pool.set_records(&records);
+		records.answer = present_at(5, JOINED);
+		CHECK(engine::sync_wait(node.pool.found_replica(path, JOINED, 1, 5, cluster::unrequested)) == FoundAnswer::ok);
+		const auto listed = node.pool.replicas()->lookup(JOINED);
+		CHECK_TRUE(listed && listed->path == path && listed->state == ReplicaList::State::pending);
+		CHECK_TRUE(fs::is_directory(fs::path(path) / "strata"));
 		node.pool.set_records(nullptr);
 	}
 	fs::remove_all(journal);
@@ -744,6 +986,37 @@ void test_a_drop_waits_for_its_holders() {
 		CHECK_TRUE(dropped.load());
 		CHECK_FALSE(node.pool.groups()->holds(old));
 		check_new(node.pool, path, old);
+	}
+	fs::remove_all(journal);
+	fs::remove_all(journal + ".deleted");
+	fs::remove_all(journal + ".replicas");
+	fs::remove_all(path);
+}
+
+// A leave's drop keyed by the deleted record's group answers not found for a replica of another group at the key,
+// which keeps its documents; keyed by its own group, it drops it (R6: a stale leave never drops a re-created index).
+void test_a_keyed_drop_leaves_another_group() {
+	const auto journal = fresh("journal_keyed");
+	const auto path = fresh("keyed");
+	{
+		Server node(journal);
+		fill(node.pool, path);
+		const auto group = group_of(node.pool, path);
+		CHECK_NE(group, 0u);
+		const auto other = engine::sync_wait([](DatabasePool& pool, std::string path, std::uint64_t only) -> task::task<engine::errc> {
+			try {
+				co_await pool.drop_local(Endpoint(path), cluster::unrequested, {}, only);
+			} catch (const engine::Error& error) {
+				co_return error.kind;
+			}
+			co_return engine::errc::internal;   // dropped
+		}(node.pool, path, group + 1));
+		CHECK(other == engine::errc::not_found);
+		CHECK_TRUE(node.pool.groups()->holds(group));
+		CHECK_EQ(doc_count(node.pool, path), 5u);
+		engine::sync_wait(node.pool.drop_local(Endpoint(path), cluster::unrequested, {}, group));
+		CHECK_FALSE(node.pool.groups()->holds(group));
+		CHECK(error_kind([&] { pin(node.pool, path, OPEN); }) == engine::errc::not_found);
 	}
 	fs::remove_all(journal);
 	fs::remove_all(journal + ".deleted");
@@ -1115,6 +1388,25 @@ void test_a_torn_intent_is_refused() {
 	fs::remove_all(dropped);
 }
 
+// A leave intent reads back with each key's group (0: any), so a start's finish drops only the deleted groups.
+void test_a_leave_intent_keeps_its_groups() {
+	const std::string dropped = "index_delete_groups.deleted";
+	fs::remove_all(dropped);
+	index_delete::Intent written{"grouped/index", {"grouped/index/.__0", "grouped/index/.__1"}, {0x1a2b3c4d5e6f7081, 0}};
+	written.leave = true;
+	const auto file = index_delete::write_intent(dropped, written);
+	const auto found = index_delete::intents(dropped);
+	CHECK_EQ(found.size(), 1u);
+	if (found.size() == 1) {
+		CHECK_EQ(found[0].path, written.path);
+		CHECK(found[0].keys == written.keys);
+		CHECK(found[0].groups == written.groups);
+		CHECK_TRUE(found[0].leave);
+		CHECK_EQ(found[0].file, file);
+	}
+	fs::remove_all(dropped);
+}
+
 // A pool whose start posts the deletes it finds to its control loop, as a node's does.
 struct StartingServer {
 	ControlLoop loop;
@@ -1317,7 +1609,7 @@ struct PowerCut {
 struct T1Records final : cluster::IndexRecords {
 	std::uint64_t group = 42;
 	bool recorded = false;
-	std::optional<std::vector<cluster::Founding>> record_index(const std::string&) override {
+	std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override {
 		recorded = true;
 		cluster::Founding f;
 		f.group = group;
@@ -1327,15 +1619,15 @@ struct T1Records final : cluster::IndexRecords {
 		f.voters = {1};
 		return std::vector<cluster::Founding>{f};
 	}
-	cluster::RecordRead read_index(const std::string&) override { return {}; }
-	bool drop_index(const std::string&) override {
+	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
+	bool drop_index(const std::string&, const cluster::WaitBound&) override {
 		if (recorded) {
 			recorded = false;
 			++group;
 		}
 		return true;
 	}
-	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t) override { return std::vector<std::string>{}; }
+	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
 void attach(DatabasePool& pool, PowerCut& cut, T1Records& records) {
@@ -1389,9 +1681,10 @@ void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, co
 }
 
 // T1 (shard-group-host D3, R6; the crash table's found, create, close and drop rows): a power cut at each marker and
-// directory step of a create, a close and a drop, then a power loss. The marker is durable with its whole directory
-// chain before the group's row, so the retried create founds the record's group, and a committed write survives
-// the close; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
+// directory step of a create, a close and a drop, then a power loss. The entry, carrying the marker's bytes, is
+// durable before the group's row (C1): a cut before it leaves a marker no entry names, which the retried create
+// replaces, so it founds the record's group and lists it; a cut past it may lose the marker or its chain, which the
+// start writes again from the entry; a write committed before the cut survives it; a drop's tombstone outlives its files, so a create after it founds the record's new group, never the
 // deleted one. A cut between the tombstone and the move leaves a drop the next start finishes from its note (D8's
 // tombstone row): the index is gone, and the client's retried drop finds it done.
 void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
@@ -1411,13 +1704,15 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.index = path;
 		T1Records records;
 		bool cut_off = false;
+		bool committed = false;
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			cut.fs->power_off_after(at);
 			try {
 				Shard shard = use(node.pool, path);
 				engine::sync_wait(shard.add_document(make("K0", "committed")));
-				CHECK_TRUE(engine::sync_wait(shard.commit()));
+				committed = engine::sync_wait(shard.commit());
+				CHECK_TRUE(committed);
 			} catch (const engine::Error&) {
 			} catch (const std::exception&) {
 			}
@@ -1426,10 +1721,10 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.crash();
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
-			check_listed(node.pool, cut, path, "create", at);
 			const auto [group, docs] = found_at(node.pool, path, "create", at);
+			check_listed(node.pool, cut, path, "create", at);
 			CHECK_EQ(group, 42u);
-			if (!cut_off) {
+			if (committed || !cut_off) {
 				CHECK_EQ(docs, 1u);
 			}
 		}
@@ -1509,12 +1804,14 @@ int main(int argc, char** argv) {
 		{"test_deleting_a_parent_keeps_its_nested_index", test_deleting_a_parent_keeps_its_nested_index},
 		{"test_a_sharded_index_leaves_no_directory", test_a_sharded_index_leaves_no_directory},
 		{"test_a_drop_waits_for_its_holders", test_a_drop_waits_for_its_holders},
+		{"test_a_keyed_drop_leaves_another_group", test_a_keyed_drop_leaves_another_group},
 		{"test_a_nested_strata_index_is_not_created", test_a_nested_strata_index_is_not_created},
 		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
 		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
+		{"test_a_leave_intent_keeps_its_groups", test_a_leave_intent_keeps_its_groups},
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
@@ -1522,6 +1819,10 @@ int main(int argc, char** argv) {
 		{"test_a_stale_leave_after_a_rejoin_keeps_the_new_member", test_a_stale_leave_after_a_rejoin_keeps_the_new_member},
 		{"test_an_uncommitted_join_keeps_until_a_membership_passes_it", test_an_uncommitted_join_keeps_until_a_membership_passes_it},
 		{"test_a_found_writes_nothing_until_the_record_names_it", test_a_found_writes_nothing_until_the_record_names_it},
+		{"test_a_founded_replica_opens_for_a_frame_or_a_read", test_a_founded_replica_opens_for_a_frame_or_a_read},
+		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
+		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
+		{"test_a_cut_before_the_put_leaves_no_engine_directory", test_a_cut_before_the_put_leaves_no_engine_directory},
 	};
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {

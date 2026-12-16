@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <cstddef>      // for std::size_t
 #include <cstdint>      // for std::uint8_t, std::uint16_t, std::uint64_t
 #include <map>          // for std::map
 #include <optional>     // for std::optional
@@ -53,6 +54,7 @@ struct Relayed {
 	std::string verb, path, query, content_type, accept;
 	std::uint64_t group = 0, incarnation = 0;  // the group the sender believes serves it; 0: by path
 	std::uint8_t hops = 0;                     // relays so far; a node relays at most twice (D8)
+	std::uint64_t streamed = 0;                // the body's length when it streams; 0: buffered
 	std::string encode() const;
 	static Relayed decode(std::string_view bytes);
 	bool operator==(const Relayed&) const = default;
@@ -136,9 +138,23 @@ struct Keepalive {
 	std::uint64_t groups = 0;      // groups this node holds
 	bool admitting = false;        // M7: the boot presents `number`, not yet admitted (or refreshing)
 	std::uint64_t number = 0;
+	std::uint64_t root_known = 0;  // the root epoch this node's placement cache is at (schema-record.md, path invalidation)
 	std::string encode() const;
 	static Keepalive decode(std::string_view bytes);
 	bool operator==(const Keepalive&) const = default;
+};
+// What a placement cache at one root epoch forgets on reaching another (docs/design/shard-group-host/schema-record.md,
+// "Path invalidation"): the namespace paths the root's commands changed in between, or every record, and why: the
+// epoch it is at is behind what the root leader's ring holds (`floor`, a new leader's empty ring too), more than
+// RootChanges::PATHS paths changed (`paths`), the new epoch is lower (`back`: a new leader that applied less), or
+// this node stopped leading the root (`lead`).
+struct RootChange {
+	enum class Whole : std::uint8_t { no = 0, floor, paths, back, lead };
+	static constexpr std::size_t reasons = 5;
+	static constexpr const char* names[reasons] = {"no", "floor", "paths", "back", "lead"};  // the metric's labels
+	Whole whole = Whole::floor;
+	std::vector<std::string> paths;  // with `no`
+	bool operator==(const RootChange&) const = default;
 };
 struct KeepaliveAnswer {
 	std::uint64_t leader = 0;  // the root leader the answering node knows, 0 when none
@@ -149,6 +165,8 @@ struct KeepaliveAnswer {
 	enum class Admission : std::uint8_t { none = 0, offer, admitted, stale, duplicate };
 	Admission admission = Admission::none;
 	std::uint64_t number = 0;
+	// From the root leader: what changed in (the keepalive's root_known, root_epoch]; absent on the wire, a whole drop.
+	RootChange change;
 	std::string encode() const;
 	static KeepaliveAnswer decode(std::string_view bytes);
 	bool operator==(const KeepaliveAnswer&) const = default;
@@ -176,6 +194,7 @@ struct DirectoryAnswer {
 	std::uint64_t version = 0;
 	std::vector<Member> members;  // by node, each once, never node 0
 	std::vector<RootMember> root;  // by incarnation, each once
+	std::vector<std::uint64_t> retired;  // retired nodes, ascending: every member refuses them (M5)
 	std::string encode() const;
 	static DirectoryAnswer decode(std::string_view bytes);
 	bool operator==(const DirectoryAnswer&) const = default;
@@ -185,12 +204,18 @@ struct DirectoryAnswer {
 // (docs/mechanisms/shard-groups.md, "The shard map from any node"). A node that does not lead
 // answers not_leader naming the leader it knows.
 struct PlacementRequest {
-	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3 };
+	enum class Op : std::uint8_t { record = 0, paths = 1, create = 2, drop = 3, attributes = 4, tombstones = 5 };
 	Op op = Op::record;
-	std::string path;              // record, create and drop: the index; paths: the prefix
+	std::string path;              // record, create, drop and attributes: the index; paths: the prefix (live indexes)
 	std::uint64_t shards = 0;      // create's
 	std::uint32_t rf = 0;          // create's
 	std::uint64_t limit = 0;       // paths': at most this many, 0 for all
+	// attributes': the record's stamp the caller read (version, first shard's group) and the new attributes; the
+	// root replaces them only at that stamp (strata::placement::replace_attributes).
+	std::uint64_t version = 0;
+	std::uint64_t group = 0;
+	std::string attributes;
+	std::uint64_t node = 0;        // tombstones': the paths whose tombstone names this holder
 	std::string encode() const;
 	static PlacementRequest decode(std::string_view bytes);
 	bool operator==(const PlacementRequest&) const = default;
@@ -201,6 +226,8 @@ struct PlacementAnswer {
 	std::vector<std::string> paths;     // paths': sorted as strings
 	bool done = false;                  // drop's: no record is left at the path
 	std::uint64_t root_index = 0;       // record's: the root index the record was read at, present or absent
+	std::uint64_t version = 0;          // the record's version, with `record`
+	bool conflict = false;              // attributes': refused at the caller's stamp; `record` is the current one
 	std::string encode() const;
 	static PlacementAnswer decode(std::string_view bytes);
 	bool operator==(const PlacementAnswer&) const = default;

@@ -100,6 +100,7 @@ directory and index (strata's group-catalog, D169):
    commands still open and the id counter's metadata. The ready point then proposes an abort for each open
    command (A9): a reopen that resumed its term with no election would otherwise leave an earlier proposer's
    upload open, its volume never freed.
+   The ready point belongs to a leadership term: see "The ready point per term" below.
 3. **Writes.** Under the index's turn, `ShardEndpoint::write_document` prepares on the engine, encodes the
    prepared write as a command (`command_write`) and proposes it on the group's loop at the write's `ack` level,
    chunked past the entry limit with an id of the term the loop sees; at `quorum` the answer's verdict is the
@@ -134,24 +135,31 @@ directory and index (strata's group-catalog, D169):
 6. **Commit.** A request's commit (`COMMIT`, a RESTORE's closing commit, the autocommit) awaits the group's
    checkpoint (`commit_group`): its bundle covers what the writes before it applied, and the group truncates its
    log behind it; the engine's view is then refreshed past anything applied since the capture. The catalog's
-   commit hook stays a plain strata commit (D169: its chore holds the index's lease, which the checkpoint takes).
+   commit hook commits nothing while the group is open: its chore holds the index's lease, which the checkpoint
+   takes (D169), so it schedules commit_group through the autocommit and returns. A bound close of an uncommitted
+   group is refused for that pass and closes on a later one. At shutdown and in a replace, the group's close
+   commits. An index with no open group keeps x-pool D7's plain strata commit.
 7. **Close.** Every catalog close runs `close_payload` before the index's close: the group checkpoints until
    its bundle covers what it committed, and the process keeps its closed record, so a reopen resumes its term
-   with no election. The catalog's commit hook stays a plain strata commit.
+   with no election.
 
 ## The replica list
 
 `src/database/replica_list.{h,cc}` (docs/design/shard-group-host/start-store.md, L1-L8). Every group this node holds
 has one entry in `<journal>.replicas` (`.xapiand/groups.replicas`): its member incarnation, a state and the index
 path, in a `kronuz::journal::Journal` of its own on a `PosixIO` with the flush mode above. Batches carry `put` and
-`erase` records; a checkpoint carries the whole list, sorted by group. The marker stays the replica's truth: the list
-never misses one.
+`erase` records; a checkpoint carries the whole list, sorted by group. A `pending` entry also carries its marker's
+bytes (format 2; the journal's identity names the format, and a list of another is refused at start, naming
+`xapiand replicas rebuild`). The marker is the replica's truth once its entry is `live`: the list names every marker
+whose found answered, and a marker it does not name is a found's leftover, replaced by the next found or join at its
+path.
 
 | Step | Waits | Why |
 |---|---|---|
-| a found's `put pending`, before the directory chain and the marker | yes | the marker never exists unlisted |
+| a found's `put pending` with the marker's bytes, after its directory chain and marker (written, unsynced) and before the engine's `strata` directory | yes | the found's one durability point: a start writes a lost or torn marker again from the entry, with its chain; the found answers once it is durable, and an open that finds `strata` never founds |
+| the found's directory syncs, past `strata`: each made directory's parent, then the index's own (the marker's name and `strata`) | yes (plain syncs) | before any commit of the engine's: on macOS full the engine's first `F_FULLFSYNC` flushes them |
 | a drop's `put dropping`, before the tombstone | yes | a tombstone never sits behind `live`, which start keeps unread |
-| `put live` once the group is stored; `erase` after the marker and the empty directories | no | a lost one leaves `pending` or `dropping`, which the start checks against the marker |
+| `put live` once the group is stored, on the pool's executor after the marker's file sync (on macOS full off the list's device, the index's flush too); `erase` after the marker and the empty directories | no | the marker is durable before `live`, which start keeps unread; a lost one leaves `pending` or `dropping`, which the start checks against the marker |
 
 Concurrent waited puts share a batch: the one that writes takes every record queued meanwhile. A start
 (`set_groups`, `start_replicas`) reads the list once: a `live` entry is stored in the transport (`Groups::keep`)
@@ -166,12 +174,22 @@ every call into the journal or the checkpoint's reader holds the list's one owne
 list's own lock, never while holding it). A lookup that misses the changes waits for at most one batch's barrier, or one
 checkpoint's publish, verification and swap; a waited put's batch waits for a read in flight, an unwaited put or an
 erase for none.
+The found's power cuts (C1): before the put returns, any part of the chain and the marker (its bytes too) may survive
+with no entry. Start reads only the list, so it sees none of it; the retried found, or the next found or
+join at the path, reads the marker, finds no entry naming that path for its group (an undecodable marker: one pass over
+the list) and no `strata` directory, and writes its own over it. An unlisted marker beside a `strata` directory is a
+replica the list never named (a data directory from before the list, which `xapiand replicas rebuild` lists) and
+refuses `path`. The `strata` directory exists only past the put, so an open never creates an
+index under an unlisted marker. Past the put, a cut may lose the chain or the marker, or tear the marker, until the
+marker's file sync before `live`: start writes it again from the `pending` entry (the chain made and synced, the
+marker through a temporary file, synced and renamed) and lists it `live`. A listed `live` marker that does not decode
+fails closed, as a tombstone does.
 A damaged list (an acknowledged record or the checkpoint that does not decode) stops the start naming it; a torn
 last batch is cut by the journal's recovery. A new list is made in `<dir>.tmp` and renamed into place, so a crash
 during its creation leaves none or a whole one.
 
 D5's replica side (docs/design/shard-group-host/join-leave.md) uses the same order. `join_replica` (G, m) puts
-`pending` (waited), makes the chain, writes the joiner's marker and stores the group closed (`Groups::keep`), so the
+`pending` after the chain and the joiner's marker (place_replica, the found's steps), and stores the group closed (`Groups::keep`), so the
 leader's first frame wakes it and its open creates the row; a retry finds its own marker and answers `ok`. When the
 node holds G as another member m0, the join goes on only when the membership the caller read attests m0 gone
 (`member_gone`: `next_incarnation > m0` and no (m0, this node)), after m0's leave; else it refuses `member`.
@@ -192,21 +210,31 @@ or a second path naming a group already listed, is left out and printed.
 
 ## Who writes the index
 
-The shard's turn (`ShardEndpoint::turn`) is the index's one writer: strata lets a thread read the index outside a
-view (`find_key`, the buffers, the field table) only while no other thread writes it (x-pool D5). Every path that
-reads or writes the index outside a view runs in the turn, or on the group's chore while a turn's holder awaits it:
+The shard's turn (`ShardEndpoint::turn`) orders the host's users of the index among themselves: strata lets a thread
+read the index outside a view (`find_key`, the buffers, the field table) only while no other thread writes it (x-pool
+D5), and lets one thread at a time hold its write lease. A replica's apply is no turn's: a replica that does not lead
+applies its leader's entries whenever they commit. So while the group is open, each host use of the index outside a
+view has one owner for every moment it can be called: the engine's chores, which any replica runs, go through
+`GroupChores` (`ShardEndpoint::index_chores`) to the group's chore, the thread that applies, installs and
+checkpoints it, between its items, and the turn's holder awaits them; a write's own uses (its prepare and its
+written reads) run only at a replica that leads past its ready point, whose turn is the index's one writer once it
+caught up, so its holder runs them and they never wait behind the chore's applies and syncs (an `ack=none` write
+answers at its placement, D4). The chore's thread outlives the group: `cluster::Groups` goes after the pool.
 
 | Path | Thread | Held off by |
 |---|---|---|
-| prepare, `written_key`, `written_count`, a refresh before a read, a transaction, a commit without a group, the check-in at a turn's end | the holder's, or an index chore | the turn |
-| a command's apply | the group's chore | `quorum`: its proposer, in the turn, awaits it; `none`: the turn's next holder awaits it first (`caught_up`) |
-| a checkpoint: its capture, `sync_and_commit`, `on_checkpoint` (the engine's refresh) | the group's chore | the turn, held by the checkpoint's caller: a COMMIT, a pressed proposer in the turn, or a proposer at a full log (a pinned one takes it) |
-| the catalog's commit hook | a catalog worker | no pin, so no turn; strata's lease holds the group's writes off |
-| the open's catch-up, the close's checkpoint | the group's chore | nothing else holds the index then (before the open answers, after the last pin) |
+| a command's apply, an install, a checkpoint (its capture, `sync_and_commit`, `on_checkpoint`), the open's catch-up, the close's checkpoint | the group's chore | the chore: one item at a time, no lease held across a suspension |
+| the engine's chores (a read's refresh, a reclaim, a commit, a check, a transaction), `settle_merges` | the group's chore, awaited in the turn | the chore, between its items; the turn among the host's users |
+| prepare and the written reads (`written_key`, `written_count`, a RESTORE slice's prepares) | the turn's holder | the turn and the ready point (`ensure_ready`): only at a leader past its ready point, whose applies are its own proposals, each awaited in the turn (`quorum`) or by the turn's next holder (`none`, `caught_up`); a replica that does not lead raises `NotLeader` before it reads |
+| the check-in at a turn's end; the catalog's commit, demotion and wake | the turn's holder; a catalog worker | strata's `chore_scope`: it takes the lease only when free, and an apply waits for it |
+| a merge | a work pool worker | nothing: it holds no lease (`off_owner_scope`); a refresh or a check-in publishes it |
+| the index's close, after the group's close | an index chore (`IndexChores`) | no pin: the group's chores were handed back at its close |
 | a read through a view | any | nothing: views are published (D5) |
 
-A checkpoint thus runs only for a pinned task in the turn: none starts in the background, so the catalog never
-closes or demotes an index under one, and the close waits for nothing of its own.
+The group's chore is a device lane, as the work pool's workers are: strata syncs there, and an install's
+`abandon_merges` waits there for the merges in flight (`WorkGroup::wait`), so `cluster::Groups` lets its chore threads
+block (`engine::BlockingAllowed` for their life). A checkpoint runs only for a pinned task in the turn: none starts in
+the background, so the catalog never closes or demotes an index under one, and the close waits for nothing of its own.
 
 ## The log's bound
 
@@ -381,3 +409,30 @@ landing meanwhile marks it again, and set again on a failure.
   command applied at its final entry, an upload into its own volume, a higher term retiring open commands,
   entries outside their id's term applying nothing, an abort retiring its upload's volume, the state's bytes, and
   `place_stored`'s two flushes: each leaves the locators viewing the bytes it built, never the ones it replaced.
+
+## The ready point per term
+
+The ready point (catch-up, A9's aborts, the id counter raised to the log's) is what makes a replica fit to
+propose; it holds for one leadership term. An endpoint keeps `ready_term_`, the term of this replica's leadership
+its ready point ran in (0: none). A follower's applies do not raise the in-memory id counter, so a replica that
+led, lost the lead and won it back must run the ready point again before it issues an id.
+
+| Event | ready at T (this replica led at T) | owed (opened as a follower, or `ready_term_` = 0) |
+|---|---|---|
+| The open, this replica leading at term T | ready point runs; ready at T | - |
+| The open, this replica's lead coming or moving during the ready point's read (a lone voter's election finishing under it) | the read runs again in the term it leads now (at most 3 reads); ready at that term | owed when it still moves |
+| The open, another replica leading or none | - | owed; reads serve what it applied |
+| A write, this replica leading at T | proposes | - |
+| A write, this replica leading at T' != T | the ready point runs again, under the turn, before the write's id or proposal; ready at T' | the ready point runs; ready at T' |
+| A write, this replica not leading | refused not_leader naming the leader it knows (a relay's redirect, else 503 with Retry-After); state kept | as left |
+| The lead moves away and back (T -> T'' > T) | nothing until the next write, which runs it (row 4) | as left |
+
+One ready point at a time: it runs under the index's turn, which every write holds, so two writes in a new term
+run it once. Each run logs a notice naming the index and the term it leads in. Test `cluster_process_ready_term`:
+the leader's host is stopped (SIGSTOP) and resumed after the next leader wrote, until a node leads again with its
+process running throughout; every write answers 2xx (a reused id answers 409) and the ids stay unique and
+increasing. Its mutant `ready-point-once` (harness/cluster/replica_list_mutants.sh) skips the rerun once a term ran.
+`test_pool`'s `test_the_id_counter_is_in_the_log` reopens a lone voter after `kill -9` and reads its id counter
+before any write: under load the voter's election finishes during the open's read, which the read once counted as
+a moved lead, leaving the counter at 0. Its mutant `ready-read-once` reads once again; `harness/cluster/loaded.sh`
+runs the case in four lanes at once, where the mutant fails most runs.

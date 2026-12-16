@@ -26,6 +26,7 @@ the caller as its certificate names it.
 | `0x5853000e` | `replica_join` | a shard replica joined as a learner (D5) |
 | `0x5853000f` | `leave` | a removed shard replica left (D5) |
 | `0x58530010` | `members` | a shard group's committed membership, asked of its leader (D5; not served yet) |
+| `0x58530011` | `ping` | the router's probe of a node it marks unreachable; an empty answer (routed-write.md, Reachability) |
 
 The ids start at `0x58530000` ("XS") so other users of the same transport keep their own.
 
@@ -108,6 +109,16 @@ A server's failure is the lane's `Error` frame with code `256 + Status` and a te
 A deadline set by the caller travels in the `Call` frame; the lane ends both ends at it, the
 caller with `Cancel deadline_exceeded` and the server with `Error deadline_exceeded`, and the
 server's `done` tells its handler, which stops its work. A cancel does the same with `cancelled`.
+
+### Detached answers
+
+A call served by a task nobody awaits (D5's `found`, `replica_join` and `leave`, on the pool's control loop) answers
+every failure. `PoolReplicas::answer` turns an exception of any type (`engine::Error`, which is no `std::exception`,
+included) into `internal`, logged; `task::cancelled` answers `unavailable`, the node stopping. Under it, every task
+`DatabasePool::run_detached` posts runs in `counted`, which catches everything and logs it, as the inline path does:
+an index that does not open is operational, never fatal. `engine::Host::spawn` keeps its terminate for an unowned task
+that skips both wrappers, which is a bug. A task the teardown destroys unrun answers nothing, and its caller's deadline
+ends the call.
 
 ## Threads
 

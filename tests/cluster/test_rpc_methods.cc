@@ -61,10 +61,28 @@ void test_codec() {
 	const rpc::Keepalive k{"node1", "127.0.0.1:8880", "127.0.0.1:9880", max64, 12};
 	CHECK(rpc::Keepalive::decode(k.encode()) == k);
 	CHECK((rpc::KeepaliveAnswer::decode(rpc::KeepaliveAnswer{3, 99, max64}.encode()) == rpc::KeepaliveAnswer{3, 99, max64}));
+	// Path invalidation's fields: the cache's epoch, the paths changed or a whole drop's reason.
+	auto known = k;
+	known.root_known = max64;
+	CHECK(rpc::Keepalive::decode(known.encode()) == known);
+	rpc::KeepaliveAnswer paths{3, 99, max64};
+	paths.change = rpc::RootChange{rpc::RootChange::Whole::no, {"twitter", "twitter/user"}};
+	CHECK(rpc::KeepaliveAnswer::decode(paths.encode()) == paths);
+	paths.change = rpc::RootChange{rpc::RootChange::Whole::lead, {}};
+	CHECK(rpc::KeepaliveAnswer::decode(paths.encode()) == paths);
 	using Op = rpc::PlacementRequest::Op;
 	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0, max64},
 						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::drop, "twitter/user", 0, 0}})
 		CHECK(rpc::PlacementRequest::decode(r.encode()) == r);
+	rpc::PlacementRequest replace{Op::attributes, "twitter", 0, 0};
+	replace.version = max64;
+	replace.group = 0x4a33;
+	replace.attributes = std::string("\x81\xa1x\x01", 4);
+	CHECK(rpc::PlacementRequest::decode(replace.encode()) == replace);
+	rpc::PlacementAnswer conflict{9, std::string("\x01\x03\x00", 3), {}, false, 9};
+	conflict.version = 3;
+	conflict.conflict = true;
+	CHECK(rpc::PlacementAnswer::decode(conflict.encode()) == conflict);
 	const rpc::PlacementAnswer found{max64, std::string("\x01\x03\x00", 3), {}, false, max64}, listed{7, std::nullopt, {"a", "a/b"}},
 		dropped{8, std::nullopt, {}, true}, absent{9, std::nullopt, {}, false, 12};
 	CHECK(rpc::PlacementAnswer::decode(found.encode()) == found);
@@ -98,8 +116,9 @@ void test_codec() {
 	for (const auto o : {Outcome::ok, Outcome::done, Outcome::path, Outcome::held, Outcome::record, Outcome::unknown, Outcome::member})
 		CHECK(rpc::ReplicaAnswer::decode(rpc::ReplicaAnswer{o}.encode()) == rpc::ReplicaAnswer{o});
 	CHECK((rpc::DirectoryRequest::decode(rpc::DirectoryRequest{max64}.encode()) == rpc::DirectoryRequest{max64}));
-	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}};
+	const rpc::DirectoryAnswer d{7, {{1, "127.0.0.1:9880", std::string(32, '\x5a'), 0, "node1"}, {max64, "[::1]:9880", std::string(32, '\0'), max64}}, {}, {2, max64 - 1}};
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()) == d);
+	CHECK((rpc::DirectoryAnswer::decode(d.encode()).retired == std::vector<std::uint64_t>{2, max64 - 1}));  // M5's retired nodes
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[1].boot == max64);  // the admitted boot (M7)
 	CHECK(rpc::DirectoryAnswer::decode(d.encode()).members[0].name == "node1");  // its record's name (`GET /`)
 	CHECK(rpc::DirectoryAnswer::decode(rpc::DirectoryAnswer{3, {}}.encode()).members.empty());
@@ -131,6 +150,8 @@ void test_malformed() {
 		CHECK(malformed<rpc::Relayed>(std::string_view(good).substr(0, n)));
 	CHECK(malformed<rpc::Relayed>(good + "x"));                                   // trailing bytes
 	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 3}, {"p", "a"}, {"s", 1}, {"r", 1}}).serialize()));  // no such operation
+	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 5}, {"p", "a"}, {"s", 1}, {"r", 1}, {"m", 0}}).serialize()));  // no such operation
+	CHECK(malformed<rpc::PlacementRequest>(MsgPack({{"o", 4}, {"p", "a"}, {"s", 0}, {"r", 0}, {"m", 0}}).serialize()));  // attributes' stamp missing
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 4}, {"n", 0}, {"f", 0}}).serialize()));             // no such operation
 	CHECK(malformed<rpc::DepartureRequest>(MsgPack({{"o", 3}, {"n", 2}, {"f", 2}}).serialize()));             // force not 0 or 1
 	CHECK(malformed<rpc::DepartureAnswer>(MsgPack({{"s", 5}, {"g", 0}, {"r", ""}}).serialize()));             // no such state
@@ -159,6 +180,10 @@ void test_malformed() {
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{3, "a:1", std::string(32, 'p')}, {2, "b:1", std::string(32, 'q')}}}.encode()));
 	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {{2, "a:1", std::string(31, 'p')}}}.encode()));
+	// Retired nodes: node 0, a repeated node and descending order are malformed.
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {0}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {3, 3}}.encode()));
+	CHECK(malformed<rpc::DirectoryAnswer>(rpc::DirectoryAnswer{1, {}, {}, {3, 2}}.encode()));
 	// A newer sender's extra key is ignored.
 	auto newer = MsgPack::unserialize(good);
 	newer["zz"] = "later";
@@ -326,7 +351,12 @@ struct Calls final : cluster::ReplicaCalls {
 	std::vector<rpc::ReplicaJoinRequest> joins;
 	std::vector<rpc::LeaveRequest> leaves;
 	std::optional<rpc::ReplicaAnswer::Outcome> next = rpc::ReplicaAnswer::Outcome::ok;
-	void found(rpc::FoundRequest r, Done done) override {
+	// Set under the mutex the served thread reads it under: the reply that orders the two crosses a socket, unseen by TSan.
+	void answer(std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		std::lock_guard hold(mutex);
+		next = outcome;
+	}
+	void found(rpc::FoundRequest r, const cluster::WaitBound&, Done done) override {
 		std::lock_guard hold(mutex);
 		founds.push_back(std::move(r));
 		std::thread([done = std::move(done), a = next] { done(a); }).detach();  // answered from another thread
@@ -370,13 +400,13 @@ void test_replicas() {
 	Calls calls;
 	current = &calls;
 	CHECK(outcome(rpc::Method::found, found.encode()) == O::ok);
-	calls.next = O::record;
+	calls.answer(O::record);
 	CHECK(outcome(rpc::Method::found, found.encode()) == O::record);
-	calls.next = O::member;
+	calls.answer(O::member);
 	CHECK(outcome(rpc::Method::replica_join, join.encode()) == O::member);
-	calls.next = O::done;
+	calls.answer(O::done);
 	CHECK(outcome(rpc::Method::leave, leave.encode()) == O::done);
-	calls.next = std::nullopt;  // the step threw
+	calls.answer(std::nullopt);  // the step threw
 	auto failed = p.unary(rpc::Method::leave, leave.encode());
 	REQUIRE(failed->wait());
 	CHECK(failed->failure && failed->failure->status == rpc::Status::internal);
