@@ -1,6 +1,6 @@
 # deferred-red-cluster: journal
 
-State: waiting on jobs 261216-143758-98dd6f and CI 49922855959, arm64 49922854314
+State: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.
 Quest: .campaign/xapiand/quests/deferred-red-cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -86,7 +86,7 @@ Lead, file set (both outside the set; nothing else of round 1 waits on them):
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test 261216-143758-98dd6f at 7c24507b1 (pending); spawn sites under Result; the root branch runs on FreeBSD after landing (A3) |
-| A2 | arm64 run 49899765073 artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
+| A2 | ci:49899765073 (arm64 run, artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
 | A3 | after landing |
 
 ## Result
