@@ -1,6 +1,6 @@
 # strata-close-join-now: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-close-join-now.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,6 +34,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
     release_since when the close begins (it holds the serializer); (c) a learner's stage fetching
     from its source, which the teardown waits for (bounded by the fetch deadline): reported to
     the lead, not changed here (install mechanism, outside the file set's scope).
+- 2026-12-15 Built as designed (one change from the note: the retry loop keeps its shape and adds
+  `closing_` to the rethrow condition; release_awaiter is done once closing_). Tests in
+  group_close_mode_test.cc: `joined` (two rows: the first close's capture held by close_app's
+  hold_encode; the second started from `group::close_row_hook`, a static test hook, so the test
+  compiles at the pre-fix header and skips that row there) and `busy` (world.hh: 3 voters + a
+  learner whose pin fetch is never answered, 3 writes past the flight's bundle, close(now) on the
+  leader; variants: own checkpoint, a host checkpoint already waiting; seeds 1, 2; a 60 s wall
+  watchdog for a spinning loop). `modes` also runs both (CMakeLists is outside the file set).
+  Local: fixed passes (close returns after 1 ms virtual); pre-fix header fails both (joined row 1:
+  staged, then open after kill -9; busy: still waiting after 1000 ms virtual, all four). Mutants,
+  local: flag, join (joined) and done, wake, catch (busy) FAIL; rethrow spins the loop forever
+  (73,289 Busy retries in seconds), which the watchdog now turns into a FAIL line.
 
 ## Next
 
@@ -65,4 +77,23 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+1. A close whose checkpoint is refused Busy returns normally (not with the Busy): the row closes
+   uncovered, the Store releases the group (no record, its log kept), and the reopen replays. Any
+   Busy reason, not only a flight's: the Store writes a record only when the checkpoint covers
+   the log, so going on is safe whatever refused it.
+2. A host checkpoint() racing a close now answers Busy at once instead of waiting for the flight
+   (it holds the serializer the close needs). Its only other answer was a later publication or
+   `closed`; the host retries checkpoints anyway.
+3. The joined close also covers a failed open's teardown: one `close_row`, the only caller of
+   Driver::close in group.hh. A close(now) racing a failed open is not tested (pre-existing call
+   order, not in the quest's contract).
+4. The window after the Store closed deferred stays (consensus's own, lazy-noop.md "Close
+   modes"): journal has no per-group commit of a staged close, and commit_closes() commits every
+   loop's staged records with no loop running. Documented in group-close.md, Joined closes.
+5. The join's own Driver::close error is the second close's answer, after the first tore down
+   (it used to return at once with no error).
+6. The test hook is a static member of group<App> (under STRATA_GROUP_TEST_HOOKS), unlike the
+   namespace hooks, so the test detects it with a requires-expression and compiles at the
+   pre-fix header for the --fails-without job.
+7. `joined` and `busy` run under the `modes` ctest case: CMakeLists.txt is outside the file set.
+   The lead may register them as their own cases.
