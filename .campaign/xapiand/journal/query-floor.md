@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261208-190748-0a3188 261208-190800-b62a87
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
