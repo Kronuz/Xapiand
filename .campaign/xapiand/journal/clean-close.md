@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: building at Xapiand:1d35e514b (master merged after cluster's landing, 04ccb164d)
+State: ready for review at the merged head (master after cluster, Xapiand:1d35e514b); targeted tests pass locally
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
