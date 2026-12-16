@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-130305-407011 261216-130335-87bb4e 261216-130337-cacc01 261216-130338-f6cab4 261216-131532-8f6016 261216-131537-519a6f
+State: waiting on jobs 261216-142322-385174 261216-142325-984669
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,15 +70,22 @@ Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
 - Lazy-zone prototype msgpack-proto ecced94: msgpack's 11 tests pass under ASan+UBSan (Debug, quiet light, local).
   A/B probe jobs, base build-ninja vs build-mp (FETCHCONTENT_SOURCE_DIR_MSGPACK at the prototype), 3 rounds
   rotated: 261216-131532-8f6016 (C-logs, with the build-mp build) and -131537-519a6f (C-wiki). Script `abp.sh`.
+- Results (docs/perf/memory-floor.md, "At master after cluster, and the msgpack zone"): S/X at master 0.76 C-logs
+  (407011), 1.17 C-wiki (87bb4e). Snapshots (cacc01, f6cab4): sites 2 and 3 are ~35 MB each, both the zone's eager
+  8 KiB chunk. 8f6016/519a6f exited 125 (stamp: the MP ref makes it other code; each job now builds every dir it
+  reads). Resubmitted C-logs 261216-134937-8c4783: lazy 512 B doubling leaves the peak at 103.0 vs 103.3 MiB: the
+  spike falls, but freed small chunks stay dirty and the footprint climbs to 89-94 MiB at the load's end (89%
+  fragmented): not a fix. Its C-wiki row 261216-134939-10cd95 exited 125 (same stamp), not rerun.
+- Variant d14c3b2 (branch proto/memory-floor/lazy-zone-8k): lazy first chunk at the full 8 KiB, today's sizes.
+  Three-arm rows h0 / mp / mp8 (`abp.sh`, every build in each job's --build): 261216-142322-385174 (C-logs),
+  -142325-984669 (C-wiki). Also `timeline.py` (peak time, footprint at fixed times).
 
 ## Next
 
-1. Read 407011, 87bb4e (S/X at master) and the snapshot rows; restate S/X and the remaining sites by owner in
-   docs/perf/memory-floor.md.
-2. Read the lazy-zone A/B (8f6016, 519a6f): if the peak falls past the A/A band (5% C-logs, 12% C-wiki) with
-   docs/s inside it, write the case for a Kronuz/msgpack quest under Blocked on.
-3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
-4. Linux cgroup memory.peak (Open 2) not measured.
+1. Read 385174 and 984669 (h0 / mp / mp8, timelines with timeline.py): if mp8's peak falls past the A/A band (5%
+   C-logs, 12% C-wiki) without a late plateau, write the case for a Kronuz/msgpack quest under Blocked on.
+2. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
+3. Linux cgroup memory.peak (Open 2) not measured.
 
 ## Blocked on
 

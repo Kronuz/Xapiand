@@ -1,6 +1,6 @@
 # memory-floor: where Xapiand on strata's load peak is allocated
 
-> Status: CURRENT (2026-12-08). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
+> Status: CURRENT (2026-12-16). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
 > dry run measured, and A2's first two fixes (sites 1 and 4) measured against it; the other sites are proposals.
 
 ## What ran
@@ -171,6 +171,57 @@ What is left at C-wiki's peak is sites 2, 3, 5 and 6, all in `handler.cc` and `s
 lands) or Kronuz/msgpack. One more fix for StrataDocument fits inside its files: sizing its vectors exactly once the
 document is built, which needs the handler to say when that is. Two field tables per document (Document's and
 StrataDocument's, each copying the names) are one mechanism twice; merging them is a seam change, not done here.
+
+## At master after cluster, and the msgpack zone
+
+Measured at Xapiand:9679ebbe1 (cluster landed, c1 and c2 in), Release with LTO as before, against the same X binary.
+
+### S against X
+
+Plain load, S and X in one job, S first in odd rounds (jobs 261216-130305-407011 C-logs, 261216-130335-87bb4e
+C-wiki; footprint peak in MiB):
+
+| Corpus | S | X | S/X (medians) |
+|---|---|---|---|
+| C-logs 200,000 | 99.5, 102.7, 101.3 | 141.8, 133.5, 130.9 | 0.76 |
+| C-wiki 50,000 | 160.2, 153.6, 146.4 | 131.9, 131.3, 128.6 | 1.17 |
+
+C-logs meets the target; C-wiki misses by 17%. S's docs/s medians (14,011 and 6,330) ran far below its December 8
+rows (22,424 and 9,118), and X's C-wiki rounds spread from 1,071 to 2,295, on a host at load 72 of 16 CPUs with its
+CPU speed limit at 94%: rates here compare arms within one job, never across jobs.
+
+### What the start's spike holds now
+
+Lite snapshot rows at master (261216-130337-cacc01 C-logs from 80 MiB, 261216-130338-f6cab4 C-wiki from 110 MiB;
+`sites.py`, live MB at the highest snapshot):
+
+| Site | C-logs | C-wiki |
+|---|---|---|
+| A msgpack zone per parsed object (`Request::append`, site 3) | 35.5 | 35.0 |
+| The admitted object's default `prepared` tuple (`take_one`, site 2): its MsgPack's zone and its native document | 34.7 | 34.4 |
+| StrataDocument's term table growing (`intern` under `add_posting` and `add_term`) | 3.1 | 26.3 |
+| msgpack's per-map key index (`_init_map` from `document_id_of`, site 5) | 5.3 | 8.8 |
+| Thread stacks | 8.6 | 8.6 |
+
+Sites 2 and 3 are the same allocation: `msgpack::zone` mallocs its first chunk, 8 KiB, when it is constructed
+(Kronuz/msgpack `cpp11_zone.hpp`, `chunk_list(size_t)`; unchanged on msgpack main 38e58a0). A MsgPack that holds
+nil or a scalar never allocates from its zone and still holds 8.2 KiB, and a 135-byte parsed line holds the same.
+
+### The zone's first chunk, deferred: a probe
+
+A prototype (Kronuz/msgpack 1e9aaaf, the pin, plus `ecced94` on a scratch branch) takes the first chunk at the first
+allocation, 512 bytes, and doubles each next one up to 8 KiB. Its library suite passes under ASan and UBSan. On
+C-logs against the same commit's pin (job 261216-134937-8c4783, 3 rounds rotated):
+
+| Arm | Footprint peak | Median | When the peak came | Footprint at the end |
+|---|---|---|---|---|
+| pin | 103.3, 106.8, 100.5 | 103.3 | 1.8-2.3 s, the start's spike | 30-45 MiB |
+| lazy, 512 B doubling | 100.9, 103.0, 109.8 | 103.0 | 13.2-13.6 s, late in the load | 89-94 MiB |
+
+The spike fell (footprint at 2 s: 58-75 MiB against 68-95), but the footprint then climbed through the load: at its
+end `vmmap` counts 9.8 MB allocated and 75.6 MB of dirty free space in the malloc zones (89%), where the pin's run
+has 10.0 MB and 15.7 MB (62%). Small chunks of 0.5-4 KiB, freed among longer-lived blocks of the same size classes,
+stay dirty; the 8 KiB chunks did not. As a change it trades the spike for a plateau of the same height: not a fix.
 
 ## Files the fix needs
 
