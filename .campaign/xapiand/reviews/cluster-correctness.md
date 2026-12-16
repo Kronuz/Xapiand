@@ -1178,3 +1178,94 @@ m6 -133743-9bf954, all queued.
 
 **Not run.** No mutant for T1's vacuous check: the file:line is the evidence. No C2 probe. I wrote this review as a
 subagent, not a titled session.
+
+## Closure review (D213)
+
+Commit: Xapiand:838176f9a (code head; the CI head Xapiand:4a23a3500 and the branch head Xapiand:b17befcc9 add only .campaign/ commits)
+Verdict: APPROVE
+Date: 2026-12-16
+
+Scope: the code range Xapiand:e7d8c50c6..838176f9a, with focus on what changed after the fifteenth re-check (code at
+Xapiand:de8a7cf38): round 97's intent groups (Xapiand:5aeb47510), 98e-98g (Xapiand:748e70915, 22dd15ad8, b429ff365),
+98h (Xapiand:3c707d864, 2775a76d9), 98i (Xapiand:93af71c6c, 0f21909e4), 98j (Xapiand:acad79f62, fc12604ec, ec369ce06)
+and 98k (Xapiand:838176f9a). Rows that D211 moved to request-deadline A8, and D2's residue (X1, X3, drop_here,
+Finishing) that D213 gives quest one-delete, are not raised again. Attribution: none of the mechanisms touched here
+exists on master. Master (Xapiand:718d47b2c) and the merge base (Xapiand:448494acc) have no src/cluster/, no
+replica_list.cc, and no place_replica or placing_mtx_ in pool.cc. Each row below is therefore introduced by the
+branch, unless it says otherwise.
+
+**Evidence I relied on.**
+- CI 49824089270 at Xapiand:4a23a3500 (same code as 838176f9a, `git diff` empty outside .campaign/). All six jobs
+  passed: Build + unit + smoke (RelWithDebInfo, -DASSERTS=ON, async_check --strict), Unit tests under TSan
+  (TSAN_OPTIONS halt_on_error=1, lock-order detection on), Unit tests under ASan + UBSan, both sanitizer builds,
+  Functional E2E.
+- Round 98k jobs at Xapiand:63b37b04e (code = 838176f9a), as `campaign brief cluster` lists them for A1-A4 and A6-A15.
+  Among them, the load loop 261216-070136-7ccc63 passed 90 of 90 runs under 4 hogs.
+- Fails-without for this range's two fixes:
+  - 261216-032557-08e251: place_replica without its path lock, exit 1.
+  - 261216-032608-bda920: only the leader's miss marks, exit 1.
+- T1's m5: 261215-133740-849218 and 261215-152302-c98a15, both exit 1.
+- D1's m6: 261215-133743-9bf954, exit 1.
+
+**What I checked myself** (code reading at 838176f9a; no probe job, because no suspicion was left that a run would
+settle better than the evidence above):
+- **The per-path placement lock** (pool.cc:1180-1184, pool.h:553):
+  - It is a `std::lock_guard` in a synchronous function. Every caller runs it inside a synchronous chore or resolve
+    body: found (pool.cc:1118, from the catalog's resolve at :799), found_replica (:1293, :1321) and join_replica
+    (:1362). No co_await or reactor wait sits inside its scope.
+  - Nothing it calls takes it again. held_marker, the create_index_directory family, ReplicaList lookup, put and
+    erase, and groups_->holds never reach place_replica.
+  - ReplicaList::put(wait) elects a writer among its callers (replica_list.cc:520-528, write_until). Its posted
+    checkpoint is waited on only by ~ReplicaList and checkpoint() (:388, :645), never by lookup or put.
+  - So a founder holding a stripe never waits on a WorkPool task. Workers queued on one stripe cannot starve the
+    holder, and the order stays catalog, then stripe, then list or journal, with no reverse edge.
+  - The assert (pool.cc:1183) is live in CI's ASSERTS=ON unit build and TSan unit job, which run
+    test_two_founders_of_a_replica_both_answer, and neither fired.
+- **Keepalive marking** (membership_node.cc:704-718, node.cc:155-161): every miss now calls `hints_.gone(to)`.
+  - `to` is never the node itself (next_member skips self_).
+  - A mark only reorders routing: write_route.cc:213 skips an unreachable node and tries the next replica. A false
+    mark is a detour of at most two probe intervals, never a wrong answer.
+  - Only the leader is still forgotten (`set_leader(0)`).
+- **The 98k bounds.** I paired every `-`/`+` limit in 838176f9a's diff of test_cluster_node.cc, test_node.cc and
+  test_rpc.cc with hosts.h's values: interval 500 ms, down_after 3, duplicate_window 2 s, sweep 250 ms, dial 1 s,
+  election 500 ms, probe 1 s, announce 300 ms, join_idle 10 s.
+  - Every new limit is greater than or equal to its former one.
+  - The ones that rose: 1500 ms to leader_change 2500, 2 s to leader_change 2500, 2 s to down_latest 2250 (the until
+    and the measured upper bound), 5 s to root_formation 5500, and 5 s to token_issue 6000.
+  - Unchanged: down_earliest = 1000 (the former lower bound), `reach` to membership_change = 2500, and join_idle
+    = 10 s.
+  - None is lowered.
+- **98h's retired bound** (2 s to `reach` 2.5 s) rose too.
+- **98j's stored_closed.** Groups::keep does its work, the transport's store included, on the group loops
+  (groups.cc:467-485), where the test now counts. So the 64 B bound still covers both tables.
+- **Round 97** (intent groups, `fresh`, created_again, Finishing as an atomic plus an event):
+  - Finishing publishes found and failure before `done.store(release)`, and the request reads them after
+    `done.load(acquire)` (index_delete.cc:492-504, :875-879).
+  - The cancel callback holds a raw pointer only inside the block that ends before `finishing` goes out of scope.
+  - X1, the resume dropping a re-created index at other keys, is one-delete's (D213) and is not raised here.
+- **The fifteenth re-check's open rows at this head:**
+  - T1: test_pool.cc:2062-2067 checks `!dropping(path)`, opens with DB_OPEN and checks `asked == 1`, so its "drops
+    nothing" is no longer vacuous.
+  - A1: Finishing has no mutex left, and async_check is green in CI.
+  - R1, C1, C2: green in CI 49824089270, including Build + unit's ctest and Unit TSan.
+  - E1 and RT1: 98k jobs green.
+
+| ID | Blocking | Kind | Attribution | Finding | Evidence | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| T1 | no | (closed) | introduced by the branch | The first-pin test now fails if the 503 delete dropped anything. | test_pool.cc:2062-2067; m5 849218, c98a15 exit 1 | a 503 delete drops nothing | "" |
+| A1 | no | (closed) | introduced by the branch | Finishing's mutex is gone (atomic `done` + `task::event`), so drop_here has no unclassified wait. | index_delete.cc:492-504; CI 49824089270 Build + unit green | CI green | round 96 |
+| R1, C1, C2, E1/RT1 | no | (closed) | introduced by the branch | Green in CI and in the 98k reruns. | CI 49824089270 (all six jobs); 98k jobs at 63b37b04e | CI green | "" |
+| P1 | no | (closed in code) | introduced by the branch (founding is cluster code) | Two founders of one replica (an open's found and a placement's found_replica) both saw no marker, and the second got create_exclusive's EEXIST, a 500. Founders now check and write under a path stripe. There is no await or reentry under it and no reverse lock edge. | pool.cc:1180-1184; mutant 08e251 exit 1; CI TSan unit green | a path's founders check and write as one step | "" |
+| K1 | no | (closed in code) | introduced by the branch | A miss to a contact after the leader was forgotten marked nothing, so a slowly stopping node stayed reachable. Every miss now marks. | membership_node.cc:704-718; mutant bda920 exit 1; reachable x60 98i 050622-98fc1a | a missed keepalive marks its node | "" |
+| B1 | no | (closed) | n/a (tests) | 98k and 98h never lower a limit. Every derived bound is greater than or equal to its former literal, as listed above. | 838176f9a diff; hosts.h:296-352 | a test wait is at or above its mechanism's worst case | "" |
+| N1 | no | note | introduced by the branch | The stripe keys on the lexical path (`comparable_path(path, false)`). Two spellings that one directory aliases (case-insensitive APFS) take different stripes, so the race falls back to its pre-lock outcome: one founder's 500, never two markers (create_exclusive). Index-path aliasing itself is the pool's, not this lock's. | pool.cc:1182, :1247 | a path's founders check and write as one step | round 98i |
+| N2 | no | note | introduced by the branch | Keepalive's deadline is one interval (500 ms). Under load a contact asked once the leader is forgotten may now be marked, until the next probe answer (at most 2 s). Routing then tries the next replica, a detour rather than a wrong answer. The load loop (7ccc63, 90 of 90) did not show it. | membership_node.cc:608, :710-711; write_route.cc:213 | a missed keepalive marks its node | round 98i |
+| A5-r | no (pending: the land gate needs A5's evidence) | gap | already on master (the toolchain) | fuzz rpc_methods has no passing run at the head. 070113-acec54 failed at its build: Homebrew clang with the MacOSX.sdk `-I` under -pedantic-errors, master's hunt Xapiand:b80da4c95. eb42b5 hit the 30-minute cap. Build 093704-3bdb08 is running. No rpc decoder source changed in e7d8c50c6..838176f9a (no src/cluster/rpc* in the diffstat). | campaign job list; Xapiand:b80da4c95 | evidence | "" |
+
+**Not run.**
+- No probe job. Every suspicion was settled by the code reading above, or by CI and mutant jobs at this code.
+- No mutant for the "dropping before the pin" shape that the fifteenth re-check named. The DB_OPEN check
+  (test_pool.cc:2065) makes it fail by reading.
+- No TSan run of test_pool, which CI's sanitizer matrix skips.
+- No macOS case-alias run for N1.
+- I wrote this review as a subagent, not as a session titled `xapiand · reviewer cluster correctness`.
