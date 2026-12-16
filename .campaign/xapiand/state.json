@@ -50198,6 +50198,8 @@
     "strata-later-first": {
       "accepted": {},
       "after": [],
+      "base": "da4eca70a914bafcf5df583cf42ed51eae088835",
+      "branch": "quest/xapiand/strata-later-first",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -50210,6 +50212,7 @@
       "files": [
         "test/group/build_wait_test.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-later-first",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -50217,9 +50220,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "strata build_wait later-first: no timing premise",
-      "updated": "2026-12-16T00:24:58"
+      "updated": "2026-12-16T00:25:04",
+      "worktree": "../strata-wt/xapiand/strata-later-first"
     },
     "strata-leave-rows": {
       "accepted": {
