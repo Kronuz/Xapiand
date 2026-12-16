@@ -13483,6 +13483,27 @@
         "todo": "1e29288b"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: land url-parser-no-host (nothing keeps it from landing; new): `campaign land url-parser-no-host`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:00:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:00:14",
+      "by": "campaign",
+      "closed": "lead: parity-rows has CMakeLists.txt (msg-1 to it); memory-floor's contributor is live and waiting on its own jobs",
+      "id": "msg-1113",
+      "settles": {
+        "todo": "447f7bac"
+      },
+      "text": "to do, critical path first:\ntodo: answer parity-rows (its journal waits on the lead: blocked on lead: file set (root CMakeLists.txt, the url_parser pin line); the jobs under Evidence still run; it asks: The pin bump (Next 1): the root CMakeLists.txt is not in this quest's file set. Everything else for A4 is committed: the test (`harness/parity_rows.py at`; at the old pin it fails: `PUT /a@b/1` stores the document in index `a`, 3 of 7 checks FAIL locally) and the R18 row.; listed 5 min): `campaign status parity-rows`, answer it (`campaign message parity-rows TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-16T14:55:21",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1112"
     }
   ],
   "pins": [
