@@ -1,9 +1,25 @@
 # cluster: journal
 
-State: ready for closure review: evidence-only round 98e at the frozen head Xapiand:b4b1b4fab (code Xapiand:5aeb47510, no code change, D213); every job submitted (Evidence, round 98e), results pending except those under Blocked on. Pushed Xapiand:b4b1b4fab after CI 49660331595 ended (red: see Blocked on).
+State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only) at Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915; jobs submitted (Evidence, round 98f).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (98f, contributor 98f: CI 49660331595's red `cluster_process_root_close_in_flight`, under D213's freeze).
+- Cause (test schedule, not the root-close path): consensus starts an install only from the peer's rejected append
+  (core.h: `peer.lacks_base = peer.next <= base_index_` on the rejection; `replicate()` emits SnapshotNeeded only when
+  `lacks_base || requested`). Round 96's schedule SIGSTOPped node3 at its "admitted node" line, before its root
+  replica opened and answered, so no install to node3 ever began; node2's install ends in ms between node1's 250 ms
+  reports. Every CI attempt (Build + unit, TSan: 3 of 3 each) shows exactly that: the stopped node up -> suspect ->
+  down 1.5 s after admission, no "root install under way", node1 never signalled. The close was never exercised.
+- Attribution: introduced by this branch: the test (Xapiand:e02879c09) and its round-96 schedule exist only here;
+  master has no test_cluster_process.py. Local repro at Xapiand:748e70915 (quiet light, RelWithDebInfo): attempt 0
+  "no install under way in 60 s", attempt 1 passed only by holding node2 (luck of the sampler).
+- Fix (test only, Xapiand:22dd15ad8): node3 stopped at admission, then resumed in slices of 1 to 4 ms, each followed by
+  0.3 s stopped, until node1's latest install report names node3; then the round as before (0.5 s recheck, a root
+  write, SIGTERM, resume). Local: 10 of 10 runs held node3 at attempt 0 after 13-20 slices, node1 exited 0 in 1.5-1.7 s
+  (.scratch/xapiand/cluster-root-close in the worktree).
+- No code change, so no mutant: the fix is in the test's schedule (D213: the freeze holds elsewhere).
 
 2026-12-15 (98e, contributor 98e: evidence-only, no code change; head Xapiand:b4b1b4fab, journal-only over code Xapiand:5aeb47510).
 - Stale criteria rerun at the head. Test-only commands run in slot xapiand-cluster-r97 --after the round-97 build 141042-3479f1 (the
@@ -799,6 +815,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98f: results of its jobs (Evidence, round 98f) and CI at Xapiand:22dd15ad8 (the lead checks it); then the
+  lead's closure review.
 - Round 98e: results of the jobs in Evidence (`campaign wait --quest cluster`); then the lead's closure review. Push of
   Xapiand:b4b1b4fab (journal-only) once CI 49660331595 ends.
 
@@ -817,7 +835,8 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Blocked on
 
-- (98e) CI 49660331595 at Xapiand:112067308 (code Xapiand:5aeb47510) is red in three jobs; the code did not change since. 1. Build + unit + smoke and
+- (98e, closed in 98f: root_close_in_flight fixed in the test; ASan's disk is the runner's; C1's harness fixed by
+  Xapiand:748e70915) CI 49660331595 at Xapiand:112067308 (code Xapiand:5aeb47510) is red in three jobs; the code did not change since. 1. Build + unit + smoke and
   Unit tests under TSan: the same test, `cluster_process_root_close_in_flight` (Failed 282 s and 283 s): "root_close_in_flight: attempt 2: no
   install under way in 60 s; joined ['2', '3']" then "no round left in the budget after 3 rounds", "FAIL: node1 stopped with a root install in
   flight (one of 12 rounds)"; node 2 went up -> suspect -> down at 23:09:36 (a test that passed locally in 29ec49 and a84081, so the CI runner's
