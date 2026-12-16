@@ -26994,15 +26994,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "held until cluster lands so the freeze review sees cluster's formats (owner decision open, lead default hold, 2026-12-01)",
       "repo": "../strata",
       "risk": "critical",
-      "status": "blocked",
+      "status": "planned",
       "title": "The freeze-readiness review before the first release",
-      "until": [
-        "cluster"
-      ],
-      "updated": "2026-12-14T01:19:22"
+      "updated": "2026-12-16T12:43:04"
     },
     "format13": {
       "accepted": {},
