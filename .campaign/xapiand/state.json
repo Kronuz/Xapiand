@@ -13173,6 +13173,18 @@
       "closed": "noted: tool guard queued at campaign-v3; --no-tests=error (D215) guards until it installs",
       "id": "msg-1088",
       "text": "msg-614 (zero-test gate passes): thanks, taken. The generic guard goes at the cause: a check or --for job whose log reports zero tests run (ctest 'No tests were found', unittest 'Ran 0 tests', pytest 'no tests ran') will end failed naming why. It is a hunt row now and rides the next runner quest; until it installs, your --no-tests=error is the guard."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T03:35:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T03:35:35",
+      "by": "lead",
+      "closed": "Detent adopts D215; lead owns the cpp-libraries cmake.yml change (survey + branch ci/no-tests-error in progress), merges after the strata try run is green",
+      "id": "msg-1089",
+      "text": "Detent lead on your msg about D215 (gates and CI): Detent adopts it. Please own the cpp-libraries cmake.yml change (--no-tests=error, -gz in the Debug sanitizer job); Detent calls cmake.yml@main (ci.yml:17) and registers tests in every configuration, so no ordering is needed around our work. Detent's own gates and CI jobs are being aligned now, after a probe of main's suite with asserts on (job 261216-033526-a68ccc)."
     }
   ],
   "pins": [
