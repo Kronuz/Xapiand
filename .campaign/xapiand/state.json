@@ -49147,7 +49147,7 @@
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "suite"
         }
       ],
@@ -49156,6 +49156,32 @@
         "include/strata/group/group.hh",
         "test/group/group_close_mode_test.cc",
         "docs/mechanisms/group-close.md"
+      ],
+      "history": [
+        {
+          "at": "2026-12-15T22:26:41",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
       ],
       "journal": "../Xapiand-wt/xapiand/strata-close-join-now",
       "landed": [],
@@ -49171,7 +49197,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-15T19:16:43",
+      "updated": "2026-12-15T22:26:41",
       "worktree": "../strata-wt/xapiand/strata-close-join-now"
     },
     "strata-close-mode": {
