@@ -147,6 +147,12 @@ socket `control.sock`. `resolve_identity` (`src/cluster/identity.h`) reads it by
 | an identity of the token's cluster | runs | runs, ignoring the token |
 | an identity of another cluster | runs | refused: `cluster`, naming both ids |
 
+A node's name is its own in the cluster (v0.4.0's rule, compared without case; a retired node's name is free). The root
+refuses a join whose `--name` another live node holds, as `refused: name` before the token is spent, so the same token joins
+a node under a free name. A node started without `--name` draws a generated name, and a join the cluster refuses for it draws
+another (up to 16 times, `ServerOptions::rename`); a given name ends the start as `cluster: refused: name (...)`, exit 78, and
+the directory keeps no name (`.xapiand/node` is removed) for the next start's `--name`.
+
 A join refusal ends the start (`EX_CONFIG`) as `the token is refused: <name>`, the name one of
 `malformed`, `version`, `token`, `expired`, `revoked`, `used`, `ca` (the member's CA is not the
 token's pin; the secret never went out) or `cluster`. No message, log line or listing holds a token

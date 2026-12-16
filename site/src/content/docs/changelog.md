@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **v0.4.0's last parity rows**: `icase` (and a sort object's `_icase`) orders a string sort by similarity without case;
+  `GET /index/3..5` searches the ids in the range (the path parser had split it at its last dot and the search
+  ignored it); `_boost` is a term's within-query frequency in the query DSL; a node joining a cluster with a `--name`
+  another node holds is refused (`name`, exit 78) and a generated name is drawn again, so names are unique.
 - **`nearest`, `fuzzy` and `INFO`'s terms are back**, on strata: `?nearest` and `?fuzzy` (with `n_rset`,
   `n_eset`, `n_term`, `field`, `type`) search with the best terms of the query's top hits, as 1.0.0-alpha.10
   did; `INFO` on a document lists its `terms` with `term_freq`, `doc_freq`, `ttf` and `positions`, as
