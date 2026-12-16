@@ -19050,8 +19050,42 @@
           ]
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/compat-strata",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-16T07:48:39",
+          "ci": {
+            "commit": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+            "runs": [
+              49822238682
+            ]
+          },
+          "commit": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+          "criteria": {
+            "A1": "261216-063659-d35e93; fails without: 261216-053852-610d05, 261216-053855-6fe45a, 261216-053858-1f1e59, 261216-053901-fbf3f9, 261216-063702-40a12f, 261216-063705-76f57d",
+            "A2": "261216-063856-6d70be; fails without: 261216-053846-ff0616",
+            "A3": "261216-063856-e08f9b; fails without: 261216-053849-c062b7",
+            "A4": "261216-063711-ef986f"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \"-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -g\" \"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error -j4",
+              "commit": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-063711-ef986f",
+              "level": "light",
+              "seconds": 839.7,
+              "state": "done",
+              "what": "compat-strata check build-test at 898efbf2d6a3"
+            }
+          ],
+          "final": true,
+          "from": "8f3090dfe603a14ebedc4e4e61064913e664826c",
+          "reason": "",
+          "tested": "898efbf2d6a38c2155f820e2511d33010012b5fe"
+        }
+      ],
       "lenses": [
         "durability"
       ],
@@ -19077,10 +19111,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-16T07:46:20",
-      "worktree": "../strata-wt/xapiand/compat-strata"
+      "updated": "2026-12-16T07:48:49",
+      "worktree": ""
     },
     "compat-xapiand": {
       "accepted": {},
