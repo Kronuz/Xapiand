@@ -17084,7 +17084,8 @@
         "tests/test_reactor_requests.cc",
         "tests/pool_support.h",
         "tests/test_blocking_guard.cc",
-        "tests/test_endpoint_uuid.cc"
+        "tests/test_endpoint_uuid.cc",
+        ".github/workflows/ci.yml"
       ],
       "history": [
         {
@@ -17561,7 +17562,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-16T00:36:48",
+      "updated": "2026-12-16T09:39:19",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
