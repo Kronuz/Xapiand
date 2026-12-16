@@ -37661,7 +37661,9 @@
         "docs/design/shard-group-host/routed-write.md",
         "docs/mechanisms/shard-groups.md",
         "docs/mechanisms/cluster-membership.md",
-        "docs/design/one-delete/**"
+        "docs/design/one-delete/**",
+        "src/cluster/shard_map.h",
+        "src/cluster/rpc_methods.h"
       ],
       "landed": [],
       "lenses": [
@@ -37677,7 +37679,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-16T13:50:18",
+      "updated": "2026-12-16T13:50:26",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
