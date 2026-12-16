@@ -57785,14 +57785,14 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "release",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../url-parser",
       "risk": "normal",
       "status": "planned",
       "title": "url-parser: the path parser's @host is deleted",
-      "updated": "2026-12-16T13:57:46"
+      "updated": "2026-12-16T13:58:26"
     },
     "v2-replay": {
       "accepted": {},
