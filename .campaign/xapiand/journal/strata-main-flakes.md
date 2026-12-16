@@ -1,6 +1,6 @@
 # strata-main-flakes: journal
 
-State: ready for review at da4eca70a914
+State: waiting on jobs 261215-221516-8bbbe5 261215-221521-1d91f2 261215-221526-2c48dc 261215-221531-2cffc8 (ready for review at da4eca70a914)
 Quest: .campaign/xapiand/quests/strata-main-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,7 +33,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | fails-without job 261215-221521-1d91f2 at mutant strata:4cd76600 (old after-park wait, new `after-park-slow` case kept) |
+| A2 | fails-without job 261215-221526-2c48dc at mutant strata:5962f5b3 (apply_through = old yield loop, `starved_worker` kept) |
+| A3 | fails-without job 261215-221531-2cffc8 at mutant strata:f8bf31ee (old `written > 0` check, delayed-writer run kept) |
+| A4 | build-test job 261215-221516-8bbbe5 at strata:da4eca70; CI strata run 49733328531 (pushed branch, in progress) |
+
+The three mutant jobs share the quest's slot (a `--slot` resubmit returned the same job: slot is not in a job's identity); the lead may split them if they collide on the build dir.
 
 ## Result
 
