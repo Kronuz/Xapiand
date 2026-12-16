@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: ready for review (F3, N1, N4 at strata:898efbf2)
+State: ready for re-check confirm (F3)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,7 +35,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Jobs at strata:d29b7015 run (ids under Evidence); CI 49809964825. When they pass: `campaign accept compat-strata durability --confirm F1=261216-053838-7a6c44 F2=261216-053838-7a6c44` (the A1 suite job runs t2-log and compat_group_state_*), then the lead's re-check.
+1. Jobs at strata:898efbf2 run (ids under Evidence); CI 49822238682 (pushed). When they pass: `campaign accept compat-strata durability --confirm F3=261216-063659-d35e93 F2=261216-063659-d35e93` (A1 suite job runs compat_group_state_refound and _stage), then the lead's re-check.
 
 ## Fix round 1 (durability review, .campaign/xapiand/reviews/compat-strata-durability.md)
 
@@ -45,7 +45,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | N3 | strata:f7c94667 | `version_window::ordered()` (min_read <= write <= max_read), `static_assert` at all nine constexpr windows; files window notes that min_read becomes the release number at the freeze | compile-time |
 | N2 | strata:205ea0c7 | compatibility.md: key shapes within a known family are closed; a new shape needs a new command format | doc |
 | F2 | strata:b2ecabaf, d29b7015 | group.hh `decode_whole` (bundle then `App::decode`): validate (unsupported fences the learner, validation_failed), activate (fence_local + activation_failed naming it), recovery's restored image (decoded right after `driver.recover` returns), re-found base (before `create_from_capture`); `adopt(b, state)` takes the decoded state | `compat_group_state_test install|recovery` (repair_world replicas of a versioned blob app; newer leader writes state v2, older build reads 1): learner fences naming `unsupported blob state: version 2`, 0 installs, dir byte-identical; rollback restart's open refuses naming it, dir byte-identical, not marked damaged. Mutants `late-state-decode` (install) and `late-state-decode-recovery`: killed locally (FAIL lines: install staged + activated, dir changed; recovery set cut back) |
-| N1 | none | not this round's ask; owner's call (fence vs keep refusing) | n/a |
+| N1 | strata:898efbf2 | lead's ruling (D203): `stage_image` catches `unsupported` from the stage and records it (`group::stage_refusal()`, names the version); the stage is swept and validation_failed answered as before; no fence | `compat_group_state_test stage` (a forged newer log block served as the pin and chunk: refusal names version 2, learner not fenced, no install, nothing staged kept); mutant `stage-refusal-unnamed` |
+| F3 | strata:898efbf2 | none in code (the site already uses decode_whole) | `compat_group_state_test refound` (`compat_group_state_refound`): older build's restart on a newer re-found's marker refused naming the state, marker kept, journal byte-identical but for the turn log (target unfounded), index and set byte-identical, newer build then serves the target; mutant `refound-base-decode-only` (group.hh:314 judged by `decode`) |
+| N4 | strata:898efbf2 | compatibility.md: one sentence, an older build's `refound_finish` leaves the old group before the target's open refuses; safe (the marker is the commit point) | doc |
 
 Local at strata:205ea0c7 (quiet light, not evidence): full build, then ctest -R "compat|manifest_log|retention|format14|group_install|group_refound|root|placement|index_open|fallback" 52/52 pass. No jobs queued, not pushed (lead's order: evidence once, after F2).
 
@@ -71,14 +73,16 @@ Local at strata:d29b7015 (quiet light, not evidence): full build, ctest -R "comp
 
 ## Evidence
 
-Head strata:d29b7015, pushed; CI run 49809964825. Gate per D215 (RelWithDebInfo -O2 -g, --no-tests=error). Plain jobs in the quest slot; mutants at local commits refs/mutants/compat-strata/* (never pushed) in slot compat-mutant, `--fails-without`.
+Head strata:898efbf2, pushed; CI run 49822238682. Gate per D215 (RelWithDebInfo -O2 -g, --no-tests=error). Plain jobs in the quest slot; mutants at local commits refs/mutants/compat-strata/* (never pushed) in slot compat-mutant, `--fails-without`. The four earlier A1 mutants (053852, 053855, 053858, 053901) ran at strata:d29b7015 and are not rerun.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | plain 261216-053838-7a6c44 (compat_t1, compat_t2-*, compat_group_state_install/recovery); mutants fallback-newer-as-damage 261216-053852-610d05 (F1, t2-log), block-version-unchecked 261216-053855-6fe45a (t2-log), late-state-decode 261216-053858-1f1e59 (F2, install), late-state-decode-recovery 261216-053901-fbf3f9 (F2, recovery) |
-| A2 | plain 261216-053841-9c17b6 (compat_root_fence_1-3); mutant unsupported-as-noop 261216-053846-ff0616 |
-| A3 | plain 261216-053843-1e4154 (compat_writers); mutant newer-log-read 261216-053849-c062b7 |
-| A4 | gate build-test 261216-053903-7b942c (full suite) |
+| A1 | plain 261216-063659-d35e93 (compat_t1, compat_t2-*, compat_group_state_install/recovery/refound/stage); mutants fallback-newer-as-damage 261216-053852-610d05, block-version-unchecked 261216-053855-6fe45a, late-state-decode 261216-053858-1f1e59, late-state-decode-recovery 261216-053901-fbf3f9 (d29b7015); F3 refound-base-decode-only 261216-063702-40a12f; N1 stage-refusal-unnamed 261216-063705-76f57d |
+| A2 | plain 261216-063856-6d70be (rerun, group.hh changed); mutant unsupported-as-noop 261216-053846-ff0616 |
+| A3 | plain 261216-063856-e08f9b (rerun); mutant newer-log-read 261216-053849-c062b7 |
+| A4 | gate build-test 261216-063711-ef986f (full suite) |
+
+F3 confirming job: 261216-063659-d35e93 (compat_group_state_refound); its mutant 261216-063702-40a12f.
 
 ## Result
 
@@ -89,6 +93,7 @@ Head strata:d29b7015, pushed; CI run 49809964825. Gate per D215 (RelWithDebInfo 
 - R11 (F2) Recovery's restored image is decoded whole right after `driver.recover` returns, not inside its callback. Inside, a failing decode failed the open before consensus recovered the group, so the teardown no longer closed the row in the open's mode: group_close_mode_modes (landed by strata-close-join-now) failed 3 checks at b2ecabaf and passed at the late-decode mutant (local). After recover, still before adopt changes a byte; every strata recovery failure keeps one teardown.
 - R12 (F2) The re-found base goes through decode_whole before `create_from_capture`; no dedicated test (the helper is the one the install and recovery tests kill mutants on).
 - R13 (F2) validate's unsupported refusal fences in Core too (`fence`, application_failed) before validation_failed: a learner that cannot read the leader's state can never progress; a bundle version this build cannot read takes the same path (formerly silently retried, N1's class).
+- R15 (N1) The refusal is recorded, not fenced (lead's D203 ruling): `stage_refusal()` holds the last unsupported's text; consensus is answered validation_failed as for any stage failure. The test forges the newer log in the fetch answer (block 0's magic digit and header CRC, the pin's CRC for it).
 - R14 Mutant commits are made by .scratch/compat-strata/make_mutants.py from test/compat/mutants.py (refs/mutants/compat-strata/*, local, never pushed).
 
 - R9 (N3) The window check is `min_read <= write <= max_read`, not only `min_read <= max_read`: D2 puts `write` at most `max_read`, and D1 never writes below release 1's version. The runtime `segments` window in `check_readable` takes this binary's own readable_by and gets no assert.
