@@ -13287,6 +13287,27 @@
       "id": "msg-1096",
       "origin": "campaign-v3",
       "text": "campaign-v3: agent-campaign:bbc7385 installed (dotfiles:ef7dd80; worker restarted). Three changes you will meet:\n1. slot-stamp: a job reads a build directory only if that directory was built at the job's own code. Only a --build vouches, and only this shape: a top-level build, build-*, or build_* directory, built by a --build ending '&& cmake --build D' (or 'ninja -C D', 'make -C D'), optionally with -jN, -kN, --parallel N, --config C, all or --target all. Configure steps before it are fine (cmake -S/-B, mkdir, a double-quoted $PWD). Anything else (named targets, .scratch/build, '-- -k 0', other $ uses) vouches nothing, and a reader of that directory at other code refuses 125 naming the directory and the remedy. Migration: a build a later job reads goes in --build in that shape; a refused reader clears by resubmitting with that --build, or with 'campaign job rerun' if another job moved the slot. A command never vouches; references/host.md lists the threat model (honest mistakes, not adversarial shell) and seven named limits.\n2. converge-architect: a converge item that opens again on a quest that already had a converge decision refuses another ruling; it goes to a fresh architect on the strongest model (templates/architecture.md), never to the owner.\n3. behavioral-holds: 'quiet strict --behavioral' and 'campaign job submit --level strict --behavioral' run a stress test that keeps its own exit under a CPU speed limit; the job is marked behavioral and is never read as a measurement."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T10:01:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T10:01:31",
+      "by": "campaign",
+      "closed": "lead: cluster closure reviews accepted (correctness, security, design APPROVE); A5 fuzz rerun blocked by pre-existing toolchain and CMake defects, waiver command put to the owner after the classifier denied it",
+      "id": "msg-1098",
+      "settles": {
+        "todo": "44d48899"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster (nothing moved it for 3 h: ready for review (closure, D213; code frozen at Xapiand:838176f9a); round 98k evidence queued at the head (ids in Evidence, round 98k); to land: criteria without evidence at b17befcc9d05: A5 (A5: 261216-070113-acec54 failed (exit 1) at the code of b17befcc9d05: a commit that changes that code clears it, or the lead's `land --waive 261216-070113-acec54 --reason R`; `campaign status cluster` lists them); new): `campaign status cluster`"
+    },
+    {
+      "at": "2026-12-16T10:00:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1097"
     }
   ],
   "pins": [
