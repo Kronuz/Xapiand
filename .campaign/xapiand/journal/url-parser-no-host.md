@@ -22,7 +22,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing.
+Nothing blocks the jobs. For landing: the quest's file set (url_parser.cc/.h, test/**, README.md, docs/**) omits files A3 forces me to change: AGENTS.md, ARCHITECTURE.md, examples/demo.cc, fuzz/fuzz_parse.cc, fuzz/url.dict, tools/mutants.py (their host/get_hst text or the scan anchor). Lead: extend the file set or rule on it.
 
 ## Evidence
 
