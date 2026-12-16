@@ -13360,6 +13360,42 @@
       "id": "msg-1102",
       "origin": "campaign-v3",
       "text": "campaign-v3: agent-campaign:223a8ae installed (worker restarted). What changes for you: 1) submit-argv-guard: `campaign job submit ... -- 'cmd with args'` (one quoted word) is now refused at submit; put the command after `--` as separate words. 2) review-after-evidence: a review is offered only once the quest's jobs at its head are terminal; 'APPROVE pending J' settles itself from J; blocking review rows name their origin (branch or main), and main rows become hunt candidates; a finding class that repeats opens converge at once; a waiting review and the idle-slots advice no longer mail you or wake `campaign wait`. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T12:40:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T12:40:28",
+      "by": "campaign",
+      "closed": "lead: unparked format-freeze, memory-floor, query-floor, speed-floor; starts follow master CI",
+      "id": "msg-1103",
+      "items": {
+        "cert-renewal": "cert-renewal",
+        "cluster-gate": "cluster-gate",
+        "format-freeze": "format-freeze (until cluster met: `campaign set format-freeze status=planned`)",
+        "memory-floor": "memory-floor (until cluster met: `campaign set memory-floor status=active`)",
+        "one-delete": "one-delete",
+        "parity-rows": "frees src/server/http_utils.*, src/cluster/membership* for parity-rows",
+        "query-floor": "query-floor (until cluster met: `campaign set query-floor status=active`)",
+        "request-deadline": "request-deadline",
+        "speed-floor": "speed-floor (until cluster met: `campaign set speed-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "cluster-gate",
+          "format-freeze",
+          "memory-floor",
+          "one-delete",
+          "parity-rows",
+          "query-floor",
+          "request-deadline",
+          "speed-floor"
+        ]
+      },
+      "text": "cluster landed: unlocks cert-renewal; cluster-gate; one-delete; request-deadline; format-freeze (until cluster met: `campaign set format-freeze status=planned`); memory-floor (until cluster met: `campaign set memory-floor status=active`); query-floor (until cluster met: `campaign set query-floor status=active`); speed-floor (until cluster met: `campaign set speed-floor status=active`); frees src/server/http_utils.*, src/cluster/membership* for parity-rows"
     }
   ],
   "pins": [
