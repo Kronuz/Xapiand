@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for evidence (round 98h): code Xapiand:3c707d864 (retired's bound) + Xapiand:2775a76d9 (D214's -gz); no job queued, the evidence contributor queues the list in Next. CI at the head is the lead's (id below, Doing 98h).
+State: ready for evidence (round 98h): code Xapiand:3c707d864 (retired's bound) + Xapiand:2775a76d9 (D214's -gz); no job queued, the evidence contributor queues the list in Next. CI 49753257812 at Xapiand:7350522db is the lead's.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -29,7 +29,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   named Options::dial, 1 s), used by `until` in test_retired; header and docs/mechanisms/cluster-membership.md
   state the bound by its constants. Local: every test_node case passes once; retired 30/30.
 - D214: Xapiand:901336757 cherry-picked as Xapiand:2775a76d9 (-gz on the ASan + UBSan matrix flags).
-- Pushed with this journal commit; the CI id is in the next journal commit (unpushed: a second push would cancel the run).
+- Pushed at Xapiand:7350522db; CI 49753257812 (the lead checks it). This CI-id commit is unpushed (a second push would cancel the run).
 
 2026-12-15 (98g evidence, contributor: evidence only, no code change; head Xapiand:deee049d5, journal-only over code Xapiand:b429ff365).
 - Round 98g's code is the quest head (Xapiand:b429ff365, pushed: manager.cc skips the startup snapshot under TSan, test check in
