@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for evidence (round 98i): code Xapiand:0f21909e4 (two fixes over the 98h freeze, D213). Nothing queued: the lead queues the list in Next, round 98i.
+State: ready for review (closure, D213; code frozen at Xapiand:0f21909e4)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
