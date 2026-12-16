@@ -17909,7 +17909,90 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-16T12:40:16",
+          "ci": {
+            "commit": "4a23a3500cabbd5355b8dc2ecf10feb2fbcf3f6c",
+            "runs": [
+              49824089270
+            ]
+          },
+          "commit": "04ccb164dbc1eee50e26523f3480d1f7fe7a6da6",
+          "criteria": {
+            "A1": "261216-070142-4d86f9 (the cluster check), 261216-070142-4d86f9, 261216-065958-160a2f, 261216-070142-eecb24, 261216-065740-222b95, 261216-065914-f3de3e, 261216-065913-2c16cb; fails without: 261209-034905-e7d50e, 261209-034907-5d8f08, 261209-034911-aa78b0, 261209-034914-b366ca, 261209-043230-aaef19, 261209-043232-618dff, 261209-043234-28de18, 261209-043235-ece945, 261209-043236-4f86af, 261209-043239-dc10a6, 261214-105849-026bea",
+            "A10": "261216-065916-c9279d, 261216-065917-eace85, 261216-065917-b74ca5, 261216-065917-40339b, 261216-065911-eec3ed, 261216-065911-b0598b, 261216-065912-4bb437, 261216-065930-e86049; fails without: 261201-050031-2c4af2, 261201-050034-9872fc, 261201-050037-ecb254, 261201-050041-36758d, 261201-060554-8408d6, 261201-062328-50eae6, 261201-085806-e393b6, 261201-100335-985b87, 261201-105711-5e3661, 261201-120740-aabe96, 261201-120743-8fd2a8, 261201-120745-0952a6, 261201-211522-afc943, 261214-143731-1e6c98",
+            "A11": "261216-065917-eace85, 261216-065917-40339b; fails without: 261130-223606-53d6a8, 261130-223610-722234, 261130-223614-5f1989, 261130-230408-8b74d2, 261130-230411-a0c9ca, 261130-230416-865425, 261130-230419-adec5f, 261201-120740-aabe96, 261201-120743-8fd2a8, 261201-120745-0952a6",
+            "A12": "261216-065909-23909c, 261216-065911-b0598b, 261216-065912-4bb437; fails without: 261201-000209-abb840, 261201-000215-db5f31, 261201-000222-094a0d, 261201-000224-255781, 261201-000226-eb3df2, 261201-000229-b6e1ae, 261201-000231-9f7176, 261201-000233-ccc422, 261201-060554-8408d6, 261201-162710-6d1c9d, 261201-162713-788ec7, 261201-162717-8b890e",
+            "A13": "261216-065958-ff446a, 261216-065909-23909c",
+            "A14": "261216-065909-23909c; fails without: 261130-213401-d48a9d, 261130-213403-5d25ac, 261130-213406-a45760, 261130-213409-6f75fb, 261130-213412-481af5, 261130-213416-11e0ee",
+            "A15": "261216-070142-4d86f9, 261216-065958-160a2f, 261216-070126-bc7e37, 261216-070126-0fcbdf, 261216-070127-6abae4, 261216-070126-1c7b3d, 261216-065957-fa22a4, 261216-065916-c9279d, 261216-065911-f05c69, 261216-065932-43eb25, 261216-065912-528995, 261216-065938-1ae6f7, 261216-070127-fcaeae, 261216-070127-b97d42, 261216-070128-bf5d7d, 261216-070128-9c0007, 261216-070142-eecb24; fails without: 261202-060453-410160, 261202-060500-277605, 261202-060507-a90fa3, 261202-060521-1a736f, 261202-060528-59e354, 261202-063321-c75218, 261202-114611-1f90b2, 261206-225016-4f5ce9, 261206-225021-ede6e8, 261206-225024-0cf49d, 261206-225028-98f5ad, 261207-002939-bd532c, 261208-205708-fc5e11, 261208-205711-f02e84, 261208-205714-caa18c, 261214-105847-f5e88f, 261214-105848-ca5c83, 261214-123128-be18dd",
+            "A2": "261216-065914-f78ab8, 261216-065909-bc61ea, 261216-065914-339f8f, 261216-065914-8bc1a7, 261216-065812-3e0b12, 261216-070126-a4aad2, 261216-065909-23909c, 261216-065912-d971c3, 261216-065912-7717c0, 261216-065913-164bfc, 261216-065946-5873b6, 261216-070136-7ccc63; fails without: 261130-094109-029984, 261130-154832-be0776, 261130-154834-58aa7c, 261130-154836-6b2dd8, 261209-034916-064bcb, 261209-043241-0d097f, 261214-081822-4948af, 261214-205139-ad1c79, 261214-234931-64710c, 261214-234934-f949cd, 261214-234940-ba3064, 261215-000900-984a53, 261215-024606-54cd24, 261215-024609-8cf19d, 261215-041408-f5dd49, 261215-041411-cda775, 261215-062907-5a3b17, 261215-062909-5fd22a, 261215-062910-bcc3fb, 261215-094452-05a6ad, 261215-094505-236528, 261215-110056-958338, 261215-133740-849218, 261215-133743-9bf954, 261215-152302-c98a15, 261215-152346-95723f, 261215-152420-f9ac00, 261216-032608-bda920, 261216-050710-9d5a5f",
+            "A3": "261216-070142-eecb24 (the no-walk check), 261216-065915-0d729b, 261216-065915-0adeec, 261216-065915-9cc34a, 261216-065916-b77a5c, 261216-065914-f3de3e, 261216-070142-4d86f9, 261216-070142-eecb24; fails without: 261201-193832-c79706, 261209-001215-5780d6, 261209-034915-ab2a63, 261209-043240-72f33a, 261214-191417-860d75, 261214-191424-7f4542",
+            "A4": "261216-070142-4d86f9 (the cluster check), 261216-065909-23909c, 261216-065812-3e0b12, 261216-070142-4d86f9, 261216-070142-eecb24; fails without: 261130-104648-ee5fd4, 261130-104655-9ccea6, 261130-104703-100f57, 261130-104709-fc49d3, 261130-130318-01f64e, 261130-143050-cf9e59, 261130-192559-661c46, 261130-192602-f3f390, 261130-192604-9887d9, 261130-200852-ee8a69, 261130-200854-922c39, 261130-200856-d7bd34, 261130-200858-3520f8, 261130-200901-7f9f82, 261130-200908-c56dd9, 261130-210531-ea0a38, 261130-210533-485237, 261130-210535-204631, 261130-210537-f03b0a, 261130-210539-a40385, 261130-210543-5f1662, 261130-210545-d0e117, 261130-210547-e2c138, 261201-022335-004f2b",
+            "A5": "261216-065916-24fa79, 261216-065812-3e0b12, 261216-065940-28711c, 261216-070059-a79eaf, 261216-070102-cb7cd2; fails without: 261120-095855-16a31d, 261209-034917-46b315, 261209-043242-84fcad",
+            "A6": "261216-065909-419e72, 261216-065910-fbdf42, 261216-065910-de65cd, 261216-065910-a8a573, 261216-070142-4d86f9, 261216-070142-eecb24, 261216-065916-18a798, 261216-065913-259ee9, 261216-065918-8a20a0; fails without: 261201-133447-4b0b43",
+            "A7": "261216-065909-23909c, 261216-065910-24cb3c; fails without: 261216-042919-fbdce1",
+            "A8": "261216-065909-23909c",
+            "A9": "261216-065909-23909c; fails without: 261201-085811-788d9f"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4a23a3500cabbd5355b8dc2ecf10feb2fbcf3f6c",
+              "state": "done"
+            },
+            {
+              "check": "e2e",
+              "ci": "ci:Functional E2E (docs)",
+              "commit": "4a23a3500cabbd5355b8dc2ecf10feb2fbcf3f6c",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "63b37b04e7fde02a5db2d61a07dfbdaf32e1e9fa",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-070142-4d86f9",
+              "level": "light",
+              "seconds": 95.8,
+              "state": "done",
+              "what": "cluster check cluster at 63b37b04e7fd"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:AddressSanitizer",
+              "commit": "4a23a3500cabbd5355b8dc2ecf10feb2fbcf3f6c",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:ThreadSanitizer",
+              "commit": "4a23a3500cabbd5355b8dc2ecf10feb2fbcf3f6c",
+              "state": "done"
+            },
+            {
+              "cmd": "python3 -I harness/cluster/no_walk_check.py",
+              "commit": "63b37b04e7fde02a5db2d61a07dfbdaf32e1e9fa",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-070142-eecb24",
+              "level": "none",
+              "seconds": 2.7,
+              "state": "done",
+              "what": "cluster check no-walk at 63b37b04e7fd"
+            }
+          ],
+          "final": true,
+          "from": "3e8d895029cdb461b1fd8fd9253dc10f8f829e6b",
+          "reason": "",
+          "tested": "b17befcc9d05512346102c1b1a0e77e65a3e52b5",
+          "waived": {
+            "261216-070113-acec54": "Pre-existing toolchain/CMake defects block the vouched FUZZ=ON build (hunt Xapiand:b80da4c95, 34da5d6b2; fuzz_index_pattern lacks index_pattern.cc on master). fuzz_rpc_methods' 7 sources, tests/cluster/CMakeLists.txt and cmake/ pins are byte-identical between Xapiand:638730c34 (261215-171023-1e5b7d, 311102 runs clean) and Xapiand:838176f9a."
+          }
+        }
+      ],
       "lenses": [
         "security",
         "correctness",
@@ -17927,6 +18010,186 @@
           "closed": "checked at quest/xapiand/cluster 4f0f07d86: no Xapiand code sizes buffers or frames from consensus's 76 B control-frame bound and none sets lease_drift (grep src for the bound, control_frame and lease_drift: none); the pin moves to 890b6e6, not fb48238; recheck if read-lease lands before cluster's pin",
           "id": "msg-15",
           "text": "From detent lead, FYI on consensus-read-lease (consensus branch quest/detent/consensus-read-lease, fix head consensus:fb48238, not landed): every append frame carries 32 B of lease fields and every answer 8 B even with lease_drift 0, and the control-frame bound grows from 76 to 108 B for every consumer; wire_version stays 1 (greenfield). Also the Driver now refuses lease_drift (group open throws invalid_argument) until it has a suspend-counting clock. If cluster sizes buffers or frames from the 76 B bound, it changes at the pin move."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T09:52:41",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-11-30T09:52:41",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: B3 is answered: PLAN D149 (owner, 2026-11-20): the cluster CA is the trust anchor; a CA-signed node is admitted and its pin recorded at first join, then checked on every connection; D157/D158 carry the CA fingerprint in the token. Close B3. B4: after master-rows-after-jrw lands, the lead widens cluster's file set to the write-path hook in handler.*/shard_group.* (one small call into route_write); build nothing there before then."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T11:02:12",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-11-30T11:02:11",
+          "by": "xapiand-lead",
+          "id": "msg-2",
+          "text": "Lead (2026-11-30): B5 done: the LeaderHints row is on master (Xapiand:98b62425b); merge master. M4: consensus additions 1-3 already landed on consensus main (consensus:166327d token v2 and DTJN0002, consensus:0dce2e1 saved key 0600, consensus:45f2309 joins on the transport port and boots in the hello, consensus:45bca9f P-256 CSRs); only strata's consensus pin (6e1122cc) predates them. The pin moves to consensus:deb12f7 when strata-journal-behind lands (its branch already pins it). Build the rest of A4 first (multicast seeds, the root group's Root, the server running membership); M4's token join last, against that pin. No consensus quest is needed. B4 still waits for master-rows-after-jrw (in durability review now)."
+        },
+        {
+          "announced": {
+            "at": "2026-11-30T13:14:50",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-11-30T13:14:50",
+          "by": "xapiand-lead",
+          "id": "msg-3",
+          "text": "Lead (2026-11-30): B6 answered: src/manager.* and src/opts.* are in the file set now. Wire cluster::Node into the server's startup and shutdown next round, without waiting for M4 (seeds and pins first; the token join's options join it when strata's consensus pin moves). Keep a single-node server's behavior identical when no cluster options are given, with a test that shows it."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T01:34:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T01:34:21",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "B24 design check passed (lead, 2026-12-01): all six choices accepted (voters 1/3/5 by repair; one cluster::Groups binding, B4 uses it unchanged; peers saved; cold request with admission number; ca.key deleted once the record holds the CA; root timing, one group per cluster). Proof table accepted. Also: A12 evidence a1922a failed at build; rebuild to see the error, resubmit, journal the failure."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T06:37:15",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T06:37:15",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "B4 unblocked: Detent's consensus-replica-delete landed at consensus:901b677 (journal pin cf2bebb). Driver::leave(GroupId) keeps its task<void> signature and deletes a closed or released group; struct not_at_rest is removed. Refusals: EWOULDBLOCK from the Driver's own staged records retries internally; EWOULDBLOCK from an outside Store holding the group fails the leave. A failure before the delete's first commit fails as close_in_doubt until the host reopens; after it, std::system_error(EIO), with the group already deleted (a repeated leave completes). open(id) fails while a leave of that id runs. No rpc-lane frame changes. Contract: consensus docs/DRIVER.md 'Leave and rejoin' and 'Refusals and failures'. B4's pin move goes to consensus:901b677 and journal:cf2bebb."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T07:05:59",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T07:05:58",
+          "by": "lead",
+          "id": "msg-6",
+          "text": "Heads-up, not landed yet (Detent D173, consensus-fetch-off-group-loops): HostTransport(loops, bulk, ...) will need at least one bulk loop; a node's Bulk link, its call table (call, fetch, hold, handle's events), the fetch reader and reply move to bulk_loop_of_node(node). Loop indexes L..L+B-1 are bulk loops in stats; loops() stays L. rpc-lane frames unchanged. Design: consensus docs/mechanisms/host-transport.md at consensus:e8dec2c (quest branch). Don't build against it until it lands; B4 pins consensus:901b677. It should retire B25's fetch-on-a-loop row."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T11:54:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T11:54:06",
+          "by": "lead",
+          "id": "msg-7",
+          "text": "B28 landed: consensus-timeoutnow-reservation at consensus:3a2904c (tests 8671ce3, changelog 6f7d92d); a received TimeoutNow now reserves ballot, no-op and commit. No API, frame or format change. Pin move: consensus 901b677 -> 6f7d92d (or the head containing 3a2904c), then register root_leave_early in the suite's evidence: it must pass (x5) and the full suite with it."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T13:06:44",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T13:06:44",
+          "by": "lead",
+          "id": "msg-8",
+          "text": "Pin move to add (D187: a correctness fix is pinned when it lands): http from eb08b59 to a head containing http:ec273dd, the half-close fix (D126; quick fix Q5 was never pinned). CMakeLists.txt:818 is cluster's file. Fold it into the next pin move, with the suite as evidence."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T13:18:40",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T13:18:40",
+          "by": "lead",
+          "id": "msg-9",
+          "text": "B31 (platform audit, Xapiand .scratch/xapiand/platform-audit/xapiand-prospect.md asymmetry 2; verified by the lead): on Linux the reactors bind the HTTP port with SO_REUSEPORT and http_tries (src/manager.cc:921) is computed but never used, so a second node started on the same port binds silently and the kernel splits connections between the two. src/manager.* is cluster's file. Fix: probe the port with a bind without SO_REUSEPORT before the reactors bind and fail (or try the next port when no port was given, as http_tries intends) on EADDRINUSE; a test that starts two nodes on one port; a --fails-without control. The same check for the cluster port if it binds the same way."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T13:38:20",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T13:38:20",
+          "by": "lead",
+          "id": "msg-10",
+          "text": "Evidence rule until campaign-v3's slot-commit fix lands (msg-506): a slot job --after a separate build job can run another commit's build outputs, because a fails-without mutant rebuilds the slot between them. Give each suite job its own --build (and --force on rerun) instead of --after a separate build in the same slot. Recheck any passing evidence that was submitted that way."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T13:38:22",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T13:38:22",
+          "by": "lead",
+          "id": "msg-11",
+          "text": "Pin move to add (D187, a correctness fix): system b2a874f to system:92a6595 (system-memory-linux landed): Linux total RAM honors cgroup limits and mem_unit; current RAM is read on Linux. Fold it into the same pin move as msg-8's http pin."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T14:21:22",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-01T14:21:22",
+          "by": "lead",
+          "id": "msg-12",
+          "text": "Design check of 'Whom a node asks' (R68): approved for (a) and (b), with C1: the hurried-ask cap covers every 'asked at once' transition, stated once under the table and enforced in one place, plus a test of two nodes naming each other. Check: 'nobody' is reachable only with no other directory member (or before the directory); if not, its tick rotates through members before seeds. Third round on this mechanism: owner informed."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T01:30:14",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-07T01:30:14",
+          "by": "lead",
+          "id": "msg-13",
+          "text": "Lead (2026-12-07): option (a). Q2 and the leave rows are strata-leave-rows (started; design first). This quest starts step 5's design: the start store (R76) lifecycle with measured cost, then D5's join and leave; stop for the design check. Ruling in cluster.md Decisions (Xapiand:7f1d6f55d)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T15:25:35",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-07T15:25:35",
+          "by": "xapiand-lead",
+          "id": "msg-14",
+          "text": "Lead: answered in the quest file's Decisions, 'C1 round 53' (Xapiand:ed60e4acd's successor on master). The marker rides the pending record (format change, open before release), fix the overhead, Detent asked for a one-barrier append; a fresh contributor runs round 53."
+        },
+        {
+          "announced": {
+            "at": "2026-12-09T01:18:20",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "04ccb164dbc1",
+          "at": "2026-12-09T01:18:20",
+          "by": "lead",
+          "id": "msg-16",
+          "text": "Lead: (75) ruled option (a), clamp at create as v0.4.0 did; recorded on the quest file (Xapiand:e1bd561e4). Build it with a test that fails without it, then the final chain once."
         }
       ],
       "milestone": "first-release",
@@ -17943,7 +18206,7 @@
       "repo": ".",
       "risk": "high",
       "scope": "finishing",
-      "status": "review",
+      "status": "landed",
       "tasks": {
         "group-host": {
           "base": "20a61c91470c4fbfdfa6d7608c51a43e7859a2b7",
@@ -17984,7 +18247,7 @@
           ],
           "reason": "merged by hand into quest/xapiand/cluster at Xapiand:7b3ccdd1b (task merge counted superseded iteration probes, msg-343 to campaign-v3); its evidence round at b06e58892 is green and cited in the quest journal",
           "status": "dropped",
-          "worktree": "../Xapiand-wt/xapiand/cluster--parity-views"
+          "worktree": ""
         },
         "search": {
           "base": "a6c06ac27e6eabe5aa24102153bf8d84ab6f9f87",
@@ -18030,7 +18293,7 @@
         }
       },
       "title": "Xapiand in a cluster: shard groups, membership, routing, search, API, migration",
-      "updated": "2026-12-16T09:49:09",
+      "updated": "2026-12-16T12:40:28",
       "worktree": "../Xapiand-wt/xapiand/cluster"
     },
     "cluster-api": {
