@@ -1,6 +1,6 @@
 # url-parser-no-host: journal
 
-State: ready for review
+State: waiting on jobs 261216-140920-207d6a 261216-140929-70b43c 261216-140936-62ec10 261216-140947-7bf0a5
 Quest: .campaign/xapiand/quests/url-parser-no-host.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -13,11 +13,12 @@ One entry (a `-` bullet) per step, newest last; the live part of this journal (S
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - Code done in url-parser worktree (/Users/kronuz/code/Kronuz/url-parser-wt/xapiand/url-parser-no-host): HST/INVALID_HST/off_hst/len_hst/get_hst and the '@' cases deleted; next() is a plain scan to '\0' or ',' (find_byte3<'\0', ',', ','> fast path); model, tests, fuzz, demo, docs, SVG, tools/mutants.py anchors (S3 now skips ',', S5 anchor) updated. test.cc now #undef NDEBUG (its asserts were dead in Release).
-- Local ninja Release build + ctest running under quiet light.
+- Local ninja Release build + ctest: 9/9 passed (incl. next_model, perf_guard, mutants anchors). Committed url-parser:fcf2dc3, pushed quest branch.
+- Jobs: A1 fails-without at base 657f7fe with the new test.cc (261216-140920-207d6a); A1 suite verify build-test (261216-140929-70b43c); A2 fuzz 60 s (261216-140936-62ec10); A3 grep (261216-140947-7bf0a5).
 
 ## Next
 
-1. Commit; push branch; submit A1/A2 jobs (see brief).
+1. `campaign wait` the four jobs; paste `campaign brief` Evidence table; A4 is CI on the pushed branch.
 
 ## Blocked on
 
@@ -34,7 +35,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | jobs 261216-140920-207d6a (fails at base), 261216-140929-70b43c (suite) |
+| A2 | job 261216-140936-62ec10 (fuzz 60 s); next_model in the suite |
+| A3 | job 261216-140947-7bf0a5; `git grep -niE 'hst|host'` leaves only a base64 font line in docs/url-parser.svg:7 |
+| A4 | CI on url-parser:fcf2dc3 |
 
 ## Result
 
