@@ -18396,6 +18396,8 @@
       "after": [
         "strata-journal-behind"
       ],
+      "base": "bf9bb33dbe4dff39a78ea7f7edbfffd270fab951",
+      "branch": "quest/xapiand/cluster-gate",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -18494,9 +18496,10 @@
       "provides": [],
       "repo": ".",
       "risk": "critical",
-      "status": "planned",
+      "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-08T10:59:37"
+      "updated": "2026-12-16T12:44:31",
+      "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
       "accepted": {
