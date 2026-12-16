@@ -34233,7 +34233,7 @@
       "branch": "quest/xapiand/memory-floor",
       "checks": [
         {
-          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
           "minutes": 120,
           "name": "build-test"
@@ -34245,6 +34245,34 @@
         "tests/test_memory_floor*.cc",
         "src/engine/strata/document.cc",
         "src/engine/strata/document.h"
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T03:33:48",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "D215 (owner): stricter, not weaker: tests built and required (--no-tests=error), assertions on; one gate command per repository",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "landed": [
         {
@@ -34272,6 +34300,7 @@
           ],
           "final": false,
           "from": "96f59605189a47b08ba0bc94c0f7d5e231ff11d2",
+          "later": [],
           "reason": "A2's two document fixes measured (peak 29% smaller on C-logs, 16% on C-wiki, docs/s within noise; job 261208-212522-3b5ded), fails-without 3c0baf and fd5465, build-test 49ad0f; May land early allows A1's attribution and each fix with its evidence",
           "tested": "255eab75074821fdf66be423d294ae21813b284d"
         }
@@ -34302,7 +34331,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-14T07:29:27",
+      "updated": "2026-12-16T03:33:48",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "merge-stream": {
