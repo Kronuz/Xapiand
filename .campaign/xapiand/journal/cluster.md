@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for evidence (round 98k): wait bounds derived from the design at Xapiand:838176f9a (tests only, D213's code freeze holds); nothing queued; CI 49824089270 at 4a23a3500
+State: ready for review (closure, D213; code frozen at Xapiand:838176f9a); round 98k evidence queued at the head (ids in Evidence, round 98k)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
