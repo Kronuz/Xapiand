@@ -21,10 +21,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Round 1 jobs (step 1 + D10 at Xapiand:76fe7eb32): node suite, F1 fails-without at mutant/one-delete/d10,
-   D8 fails-without at mutant/one-delete/d8 (plain build; TSan/ASan is CI's), cluster check (A4).
-2. Step 2b: root reads on the own root (D2), `run` with one branch (D3, D9 b), D7 intents, D6 local delete; the
-   A2 tests (D2 probe, X3, restart) on both fixtures.
+1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82): node suite 261216-142856-a967d5, F1 fails-without at
+   mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a (plain
+   build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312. Branch pushed.
+2. Step 2b is written, UNCOMMITTED in the worktree (so round 1's jobs keep their head) and saved at
+   `wip/one-delete/step2b` (Xapiand:d0eddea90): D2 own-root reads, D3 one-branch run, D9 b (memberless record: 500),
+   D6 drop_here inline (name kept: test_pool.cc), D7 one intent kind (groups mandatory; other kinds refused with a
+   warning, no `"index."` literal), DatabasePool::drop/drop_record deleted, A2 tests: X3 (node suite), D2 probe
+   (parity_parts kept intent, with restart), F1 on both fixtures. Compiles. Local run (3 load rounds): pass X3, F1
+   closed+open, resumed intent, killed-at-each-step; FAIL, to fix next:
+   - node: test_the_leaves_end_at_the_server_stop, test_a_failure_before_the_drop_leaves_no_intent (closed node now
+     tombstones: expect 204 and the leave logged), the load test (closed deletes now answer the tombstone's 503: check
+     its Retry-After, or widen `answered_in_place`).
+   - test_index_delete: test_an_intent_needs_its_groups (torn warning count: wrap in `eventually`);
+     test_a_power_cut_at_each_marker_step_keeps_the_marker_first (`group != 42`, x15): check at master first.
+   - parity_parts: not run yet (kept intent rework; the 504 test needs rework to the inline leave: 204 after the hold).
+3. Then: header comments of the reworked tests, index-delete.md rewrite (Q5 codes, node-local guarantees, Q1),
+   the A3 grep gate test (tests/test_index_delete_gate.cc greps src/), M2, the D8 and D2-probe mutants.
 
 ## Blocked on
 
@@ -40,7 +53,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 |---|---|
 | A1 | docs/design/one-delete.md revision 2 at Xapiand:003d5e053; M1 jobs at Xapiand:4e6d1c0b9, each exit 0 RESULT: PASS: F1 261216-134103-c14ca2, F2 261216-134104-17b012, F3 261216-134105-a930ef; round 1 M1 261216-130257-ca48f1; design review CHANGES at 7db6cca1b, fixes awaiting confirmation |
 | A2 | round 1 (step 1, D10) at Xapiand:b82a15c82: node suite 261216-142856-a967d5; F1 fails-without at mutant/one-delete/d10 (Xapiand:2641c9bea) 261216-142904-ddc42a; D8 fails-without at mutant/one-delete/d8 (Xapiand:83852a7f2) 261216-142911-34f58a. Local: all 19 node cases pass (10 load rounds, 101 s) |
-| A3 | T1 (not built) |
+| A3 | step 2b in progress (uncommitted, wip/one-delete/step2b) |
 | A4 | round 1: cluster check 261216-142916-ddc312 (step 2b still to come) |
 | A5 | T1 (not built) |
 
