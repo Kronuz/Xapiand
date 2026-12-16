@@ -43238,15 +43238,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "A2 landed early (c9fde0e36); A1 (counts without scores) changes src/engine/strata/search.cc, cluster's until it lands",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "until": [
-        "cluster"
-      ],
-      "updated": "2026-12-16T03:33:54",
+      "updated": "2026-12-16T12:43:10",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
