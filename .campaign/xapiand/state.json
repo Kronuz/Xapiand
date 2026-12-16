@@ -18493,12 +18493,18 @@
         "journal-replaces-wal",
         "cluster"
       ],
+      "parked": "2026-12-16T12:47:18",
       "provides": [],
+      "reason": "the gate measures the release's cluster code once (D117); one-delete and request-deadline change cluster's delete and deadline paths, so running it now repeats its VM rows",
       "repo": ".",
       "risk": "critical",
-      "status": "active",
+      "status": "blocked",
       "title": "The release's cluster gate",
-      "updated": "2026-12-16T12:44:31",
+      "until": [
+        "one-delete",
+        "request-deadline"
+      ],
+      "updated": "2026-12-16T12:47:18",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
