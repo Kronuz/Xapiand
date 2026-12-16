@@ -13261,6 +13261,19 @@
         "todo": "ee54c771"
       },
       "text": "to do, critical path first:\ntodo: resume cluster (State 'ready for review (closure, D213; code frozen at Xapiand:0f21909e4); jobs queued, ids in Evidence round 98i' was set before the head acad79f62c86: set State at acad79f62c86; new): `campaign status cluster`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T06:41:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T06:41:28",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: agent-campaign:bbc7385 installed (slot-stamp, converge-architect, behavioral-holds)",
+      "id": "msg-1095",
+      "notice": "skill installed bbc738500e5f606a168737d29ab8652fd53ec470",
+      "text": "campaign skill: agent-campaign:bbc7385 installed here, 4 commits: agent-campaign:fc5ad7c campaign: land slot-stamp (#60); agent-campaign:452b44d campaign: land converge-architect (#62); agent-campaign:a45e71b ci: raise the test job timeout to 60 minutes; agent-campaign:bbc7385 campaign: land behavioral-holds (#64)"
     }
   ],
   "pins": [
