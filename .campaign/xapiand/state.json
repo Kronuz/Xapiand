@@ -22992,6 +22992,45 @@
       "updated": "2026-11-20T02:17:14",
       "worktree": ""
     },
+    "deferred-red-cluster": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/**",
+        "tests/test_node.cc",
+        "tests/test_coverage_database*",
+        "tests/test_endpoint_uuid*",
+        "tests/test_index_delete_node*",
+        "tests/test_loop_yield*",
+        "tests/test_lua*",
+        "tests/test_more_like_this*",
+        "tests/test_stopword_search*",
+        "tests/pool_support.h",
+        "tests/test_harness.h",
+        "tests/spawn*",
+        "harness/stall_load.py",
+        "docs/dev/testing.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
+      "updated": "2026-12-16T14:21:01"
+    },
     "delete-intent-sync": {
       "accepted": {
         "correctness": {
