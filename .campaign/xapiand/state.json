@@ -42074,7 +42074,7 @@
       "branch": "quest/xapiand/query-floor",
       "checks": [
         {
-          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
           "minutes": 120,
           "name": "build-test"
@@ -42086,6 +42086,34 @@
         "src/multivalue/range.h",
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md"
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T03:33:54",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "D215 (owner): stricter, not weaker: tests built and required (--no-tests=error), assertions on; one gate command per repository",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "landed": [
         {
@@ -42112,6 +42140,7 @@
           ],
           "final": false,
           "from": "370d782e104e7633f80c87dea2d66daf018744e9",
+          "later": [],
           "reason": "A2 range-source change measured (7-24% less p50 time, 5 strict rounds), identity job 261208-190748-0a3188 and mutant 261208-190800-b62a87; May land early allows each change with its identity test",
           "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
         }
@@ -42128,7 +42157,7 @@
       "until": [
         "cluster"
       ],
-      "updated": "2026-12-08T19:43:30",
+      "updated": "2026-12-16T03:33:54",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
