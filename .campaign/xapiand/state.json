@@ -12978,6 +12978,21 @@
         "todo": "82e25bcd"
       },
       "text": "to do, critical path first:\ntodo: answer compat-strata (its journal waits on the lead: blocked on lead: file-set extension (strata CMakeLists.txt, held by recovery-tooling and track-d; four tests outside the set); it asks: Lead: the file set. The in-set code and tests are committed (strata:ed3a9318); five out-of-set edits are not (saved as a patch, `strata-wt/xapiand/compat-strata/.scratch/compat-strata/out-of-set.patch`, 173 lines): 1. `CMakeLists.txt`: one glob of `test/compat/*.cmake`, beside test/placement's. rec\u2026; new): `campaign status compat-strata`, answer it (`campaign message compat-strata TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T20:23:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T20:23:17",
+      "by": "campaign",
+      "closed": "status=review; durability review launches once its 8 evidence jobs report (reviews after jobs, D213 lesson)",
+      "id": "msg-1075",
+      "settles": {
+        "todo": "eb65f8d1"
+      },
+      "text": "to do, critical path first:\ntodo: review compat-strata (its journal says ready for review (strata:2199a3b3; evidence jobs queued, ids in Evidence); then launch its durability review; new): `campaign set compat-strata status=review`"
     }
   ],
   "pins": [
