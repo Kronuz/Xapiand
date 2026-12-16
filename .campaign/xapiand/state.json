@@ -50504,22 +50504,83 @@
           "weakened": []
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-parallel-ingest",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-15T19:15:01",
+          "ci": {
+            "commit": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+            "runs": [
+              49668804624
+            ]
+          },
+          "commit": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+          "criteria": {
+            "A1": "strata `docs/design/parallel-ingest.md` and `docs/perf/parallel-ingest.md` at strata:5e3e950d (branch quest/xapiand/strata-parallel-ingest); design lens CHANGES at strata:326f2c61, D1-D6 fixed in text, re-check pending",
+            "A2": "261215-145026-c1be16, 261215-145723-451bc8, 261215-145025-66fdf1, 261215-145025-07b737; fails without: 261215-145049-8215cb, 261215-145536-092489, 261215-145537-c1f43e, 261215-145538-8813fb, 261215-145540-bff6f2, 261215-145541-bb2fb2, 261215-145542-e0d152, 261215-145543-54b9a4, 261215-145544-442905, 261215-145545-e53d1c, 261215-145546-d1463b, 261215-145547-fddc29, 261215-145549-be0d09, 261215-145550-428be2, 261215-145551-4eee17, 261215-145552-c99cfb, 261215-145554-0d7387, 261215-145555-034e25, 261215-145556-67606d, 261215-145635-ded36b, 261215-145636-2e9fda, 261215-145637-f75cef, 261215-145639-45f4d4, 261215-145646-de6ed8",
+            "A3": "261215-145029-0b9d81, 261215-145725-424665, 261215-145029-93070c, 261215-145026-c1be16, 261215-145025-da2699; fails without: 261215-145051-b170b6, 261215-145557-621185, 261215-145558-25fb7b, 261215-145605-d1ba44, 261215-145606-84dd06, 261215-145607-e4a462, 261215-145642-0c8beb, 261215-145644-6bbfbe, 261215-145647-5bde38, 261215-145648-aa8275",
+            "A4": "261215-145724-851a4b, 261215-145025-66fdf1, 261215-145028-73cebd, 261215-145042-4c9a2c; fails without: 261215-145045-5e814c, 261215-145608-26cbae, 261215-145610-81253a, 261215-145611-f19baa, 261215-145612-e99f11, 261215-145613-fd0af4, 261215-145615-7c5c1e, 261215-145616-5c5392, 261215-145617-e660c6, 261215-145618-1169e8, 261215-145619-6ea12d, 261215-145620-756f8a, 261215-145622-42ade3, 261215-145623-2b8969, 261215-145624-b2266c, 261215-145625-ed6dc4, 261215-145626-21c3c8, 261215-145628-2ab0d5, 261215-145629-d55657, 261215-145630-41189f, 261215-145631-6846c8, 261215-145634-e2d606, 261215-145640-2d43ba, 261215-145641-296a40",
+            "A5": "round 13 at strata:ef5509e5 (pending): build 261215-115915-213209; macOS C-logs 261215-115917-0fc788, C-wiki 261215-115919-8fa41c, 2 builds per index 261215-115921-41b129, 10k diagnostic 261215-115923-9efe97, profile 261215-115926-ffcbbd; Linux VM build 261215-115928-e2cb91, C-logs 261215-115930-683e02, C-wiki 261215-115932-269f70. Local light pre-check: 24 B runs, 0 stalls (Next -15). Earlier: Next -11"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261215-145026-c1be16",
+              "level": "light",
+              "seconds": 1501.7,
+              "state": "done",
+              "what": "strata-parallel-ingest check build-test at 0bb645895d3b"
+            }
+          ],
+          "final": true,
+          "from": "4fdfaa23c4ee6617cc872aa0041ee9cf2734fec3",
+          "reason": "",
+          "tested": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34"
+        }
+      ],
       "lenses": [
         "correctness",
         "design",
         "durability"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-15T07:37:57",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "0bb645895d3b",
+          "at": "2026-12-15T07:37:57",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "D206: option (b). Item 2 leaves the chore's front; the sealed commit runs when the worker's build lands. Lifecycle table and class sweep first, then tests, TSan and A5 rerun; durability and correctness re-checks after. Round 12 contributor launched."
+        },
+        {
+          "announced": {
+            "at": "2026-12-15T09:04:31",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "0bb645895d3b",
+          "at": "2026-12-15T09:04:30",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "D209 answers Blocked on (image install during a pending seal): the install voids pending seals at or below its position and drops their builds; item 2 wakes, sees the void seal, skips its commit; no install wait on the serializer item 2 holds. Add the image-install row per item-2 state with a fails-without test and crash points. Add checkpoint p50/p99 and the rule-4 claim count to the bench, then run A5 once at the new head."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata ingests in parallel: inversion and segment build off the group's serial apply",
-      "updated": "2026-12-15T18:53:38",
-      "worktree": "../strata-wt/xapiand/strata-parallel-ingest"
+      "updated": "2026-12-15T19:15:08",
+      "worktree": ""
     },
     "strata-pin-catalog": {
       "accepted": {},
