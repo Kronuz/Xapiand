@@ -38,6 +38,7 @@ using cluster_test::Host;
 using cluster_test::NodeId;
 using cluster_test::steady;
 using cluster_test::until;
+namespace bounds = cluster_test::bounds;
 using namespace std::chrono_literals;
 namespace rpc = cluster::rpc;
 

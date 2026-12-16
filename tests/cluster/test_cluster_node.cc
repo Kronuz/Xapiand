@@ -193,14 +193,14 @@ void choose_interface() {
 			a->start();
 			b->start();
 		});
-		const bool heard = until([&] { return loop.at([&] { return !b->seeds().empty(); }); }, 2s);
+		const bool heard = until([&] { return loop.at([&] { return !b->seeds().empty(); }); }, bounds::multicast_heard);
 		why += std::string(why.empty() ? "" : "; ") + (*candidate ? candidate : "default") + ": " +
 			   loop.at([&] { return !a->unavailable().empty() ? a->unavailable() : !b->unavailable().empty() ? b->unavailable() : std::string("nothing heard"); });
 		loop.at([&] {
 			a->stop();
 			b->stop();
 		});
-		until([&] { return loop.at([&] { return a->drained() && b->drained(); }); }, 2s);
+		until([&] { return loop.at([&] { return a->drained() && b->drained(); }); }, bounds::loop_drain);
 		loop.at([&] {
 			a.reset();
 			b.reset();
@@ -282,7 +282,7 @@ struct Cluster {
 		o.tls = certs.context("node" + std::to_string(n));
 		o.name = "node" + std::to_string(n);
 		o.http = "127.0.0.1:" + std::to_string(8880 + n);
-		o.dial = 1s;
+		o.dial = bounds::dial;
 		o.boot = 1000 + n;
 		if (n == 1 || replicas)
 			o.root = dir / ("root" + std::to_string(n));
@@ -314,7 +314,7 @@ struct Cluster {
 	// Formed, and settled: every node applied the root's member list, which the leader's repair
 	// records once its liveness table knows the nodes up (about 2 s), the formation's last record.
 	// Its version, or 0 when that does not happen within `limit`.
-	std::uint64_t settled(std::chrono::milliseconds limit = std::chrono::seconds(10)) {
+	std::uint64_t settled(std::chrono::milliseconds limit = bounds::seeded_formation) {
 		std::uint64_t version = 0;
 		const auto recorded = [&] {
 			version = nodes[0].version();
@@ -352,7 +352,7 @@ struct Cluster {
 void test_multicast() {
 	choose_interface();
 	Cluster c(true);
-	CHECK(until([&] { return c.formed(); }, 10s));
+	CHECK(until([&] { return c.formed(); }, bounds::seeded_formation));
 	for (NodeId n = 1; n <= 3; ++n) {
 		CHECK_EQ(c[n].members(), 3u);
 		CHECK_EQ(c[n].leader(), 1u);
@@ -383,15 +383,15 @@ bool root_is(Cluster& c, const std::set<NodeId>& running, const std::set<NodeId>
 void test_forged() {
 	choose_interface();
 	Cluster c(true, true, 3, true);
-	if (!until([&] { return c.formed(); }, 10s)) {
+	if (!until([&] { return c.formed(); }, bounds::seeded_formation)) {
 		c.dump("forged formation");
 		CHECK(false);
 	}
 	// The root grows to three voters once the leader's table knows the nodes up, each step a
 	// version (the configuration, then its member list recorded): the version from then on.
-	CHECK(until([&] { return root_is(c, {1, 2, 3}, {1, 2, 3}); }, 20s));
+	CHECK(until([&] { return root_is(c, {1, 2, 3}, {1, 2, 3}); }, bounds::root_growth));
 	const auto version = c[1].version();
-	CHECK(until([&] { return c.formed(version); }, 5s));
+	CHECK(until([&] { return c.formed(version); }, bounds::root_formation));
 	// Node 4: a genuine certificate of this cluster's CA; node 5: another CA's.
 	Host genuine(4), rogue(5);
 	genuine.open_alone(c.certs, "node4", cluster_id('X'));
@@ -445,7 +445,7 @@ void test_crossed() {
 	CHECK_EQ(c[3].leader(), 0u);
 	c[1].begin(std::move(o1), c.journal(1));
 	c.port1 = p1;
-	if (!until([&] { return c.formed(); }, 10s)) {
+	if (!until([&] { return c.formed(); }, bounds::seeded_formation)) {
 		c.dump("crossed");
 		CHECK(false);
 	}
@@ -455,7 +455,7 @@ void test_crossed() {
 void test_root() {
 	Cluster c(false);
 	// Formed, and settled: the root's records (nodes and its member list) stop moving.
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	const auto settled = c.settled();
 	CHECK(settled != 0);
 	const auto directory = c[1].node->at_home([&] { return c[1].node->membership().directory(); });
@@ -468,7 +468,7 @@ void test_root() {
 	});
 	CHECK_EQ(version, settled);
 	CHECK_EQ(members, 3u);
-	CHECK(until([&] { return c.formed(settled); }, 5s));
+	CHECK(until([&] { return c.formed(settled); }, bounds::root_formation));
 	CHECK(c[1].node->at_home([&] { return c[1].node->membership().directory(); }) == directory);
 	std::this_thread::sleep_for(1s);
 	for (NodeId n = 1; n <= 3; ++n)  // no node record rewritten (the root's member list may be recorded again)
@@ -519,23 +519,23 @@ void test_root_grow() {
 		return until([&] {
 			const auto v = voters(*running.begin());
 			return v.size() == count && std::includes(running.begin(), running.end(), v.begin(), v.end()) && root_is(c, running, v);
-		}, 20s);
+		}, bounds::root_growth);
 	};
 	c.start(1);
 	c.start(2);
-	CHECK(until([&] { return c[1].members() == 2 && c[2].members() == 2 && c[2].leader() == 1; }, 5s));
+	CHECK(until([&] { return c[1].members() == 2 && c[2].members() == 2 && c[2].leader() == 1; }, bounds::root_formation));
 	CHECK(settled({1, 2}, 1));
 	std::this_thread::sleep_for(2s);  // two nodes: still the lone voter, and no learner
 	CHECK(root_is(c, {1, 2}, {1}));
 	CHECK(!c[2].node->root()->replica());
 	// B42: a member hosting no group yet opens its journal host off the loops once it is listed, so
 	// a learner's open later never waits on the turn logs' preallocation.
-	CHECK(until([&] { return c[2].node->groups()->opened(); }, 5s));
+	CHECK(until([&] { return c[2].node->groups()->opened(); }, bounds::root_formation));
 	c.start(3);
 	CHECK(settled({1, 2, 3}, 3));
 	CHECK(voters(1) == (std::set<NodeId>{1, 2, 3}));
 	c.start(4);
-	CHECK(until([&] { return c[4].members() == 4 && c[4].leader() != 0; }, 5s));
+	CHECK(until([&] { return c[4].members() == 4 && c[4].leader() != 0; }, bounds::root_formation));
 	std::this_thread::sleep_for(2s);  // four nodes: still three voters
 	CHECK(root_is(c, {1, 2, 3, 4}, {1, 2, 3}));
 	CHECK(!c[4].node->root()->replica());
@@ -549,12 +549,12 @@ void test_root_grow() {
 		for (NodeId n = 1; n <= 5 && !(leader && leader->leader); ++n)
 			leader = c[n].node->root()->replica();
 		return leader && leader->leader && leader->voter;
-	}, 5s));
+	}, bounds::root_election));
 	for (NodeId n = 1; n <= 5; ++n) {
 		const bool caught = until([&] {
 			const auto r = c[n].node->root()->replica();
 			return r && r->voter && leader && r->applied >= leader->applied;
-		}, 5s);
+		}, bounds::root_election);
 		CHECK(caught);
 		if (!caught)
 			std::fprintf(stderr, "root_grow: node %llu replica behind\n", static_cast<unsigned long long>(n));
@@ -569,7 +569,7 @@ void test_root_grow() {
 	for (NodeId n = 1; n <= 4; ++n) {
 		if (voters(1).contains(n))
 			continue;
-		const auto dropped = until([&] { return !c[n].node->root()->replica() && !std::filesystem::exists(c.dir / ("root" + std::to_string(n))); }, 10s);
+		const auto dropped = until([&] { return !c[n].node->root()->replica() && !std::filesystem::exists(c.dir / ("root" + std::to_string(n))); }, bounds::replica_drop);
 		CHECK(dropped);
 		std::printf("root_grow: node %llu dropped its replica: %s\n", static_cast<unsigned long long>(n), dropped ? "yes" : "no");
 	}
@@ -581,7 +581,7 @@ void test_root_grow() {
 void test_root_grow_reopened() {
 	Cluster c(false, false, 3, true);
 	c.start(1);
-	CHECK(until([&] { return c[1].leader() == 1; }, 5s));
+	CHECK(until([&] { return c[1].leader() == 1; }, bounds::root_election));
 	c.stop(1);
 	c.start(1);
 	c.start(2);
@@ -614,7 +614,7 @@ void test_root_grow_reopened() {
 	});
 	const bool grown = until([&] {
 		return voters_of(c[1]) == std::set<NodeId>{1, 2, 3} && root_is(c, {1, 2, 3}, {1, 2, 3});
-	}, 20s);
+	}, bounds::root_growth);
 	sampling = false;
 	sampler.join();
 	CHECK(grown);
@@ -628,12 +628,12 @@ void test_root_grow_reopened() {
 		for (NodeId n = 1; n <= 3 && !(leader && leader->leader); ++n)
 			leader = c[n].node->root()->replica();
 		return leader && leader->leader;
-	}, 5s));
+	}, bounds::root_election));
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(until([&] {
 			const auto r = c[n].node->root()->replica();
 			return r && r->voter && leader && r->applied >= leader->applied;
-		}, 5s));
+		}, bounds::root_election));
 }
 
 // A12's concurrent-leave guard over a root of three voters (B24): each leave commits over the
@@ -646,7 +646,7 @@ void test_root_grow_reopened() {
 void test_departure_voters() {
 	using Departure = rpc::DepartureAnswer;
 	Cluster c(false, true, 3, true);
-	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, {1, 2, 3}, voters_of(c[1])); }, 20s));
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, {1, 2, 3}, voters_of(c[1])); }, bounds::root_growth));
 	NodeId lead = 0;
 	const auto leading = [&] {
 		for (NodeId n = 1; n <= 3; ++n) {
@@ -658,7 +658,7 @@ void test_departure_voters() {
 		}
 		return false;
 	};
-	CHECK(until(leading, 10s));
+	CHECK(until(leading, bounds::seeded_formation));
 	const auto add = [&](NodeId n) {
 		membership::Root::Record r{"node" + std::to_string(n), "127.0.0.1:" + std::to_string(8880 + n), "127.0.0.1:9", {}};
 		r.pin.fill(static_cast<unsigned char>(n));
@@ -690,7 +690,7 @@ void test_departure_voters() {
 		const NodeId was = lead;
 		++moves;
 		// A refused add may commit later: each attempt takes a fresh id, and the scan below reads them all.
-		const bool found = until([&] { return leading() && (add(next) || (++next, false)); }, 20s);
+		const bool found = until([&] { return leading() && (add(next) || (++next, false)); }, bounds::root_growth);
 		std::fprintf(stderr, "departure_voters: round %d: %s at node %llu; the root's leader is node %llu, %s\n", round, what,
 					 static_cast<unsigned long long>(was), static_cast<unsigned long long>(lead),
 					 !found ? "and it commits nothing" : lead != was ? "which commits" : "again (a later term), which commits");
@@ -779,9 +779,9 @@ void root_leave_of(NodeId size, bool settled) {
 	}
 	const std::size_t voters_before = size < 5 ? 3 : 5, voters_after = cluster::membership::root_voters(size - 1);
 	if (settled)
-		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, 20s));
+		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
 	else  // every node a member and the root's record naming node 1, while the root still grows
-		CHECK(until([&] { return c[1].members() == size && voters_of(c[1]).contains(1); }, 20s));
+		CHECK(until([&] { return c[1].members() == size && voters_of(c[1]).contains(1); }, bounds::root_growth));
 	const auto before = voters_of(c[1]);
 	// The leader (node 1) leaves: when it is told it retired, the root no longer names it.
 	std::atomic<bool> retired{false};
@@ -807,7 +807,7 @@ void root_leave_of(NodeId size, bool settled) {
 	CHECK(answer.state != rpc::DepartureAnswer::State::refused);
 	if (answer.state == rpc::DepartureAnswer::State::refused)
 		std::fprintf(stderr, "root_leave: refused: %s\n", answer.reason.c_str());
-	CHECK(until([&] { return retired.load(); }, 20s));
+	CHECK(until([&] { return retired.load(); }, bounds::root_growth));
 	if (!retired)
 		for (NodeId n = 1; n <= size; ++n)
 			std::fprintf(stderr, "root_leave: node %llu leader %llu root %s state %s\n", static_cast<unsigned long long>(n),
@@ -835,8 +835,8 @@ void root_leave_of(NodeId size, bool settled) {
 			if (c[n].leader() != leader)
 				return false;
 		return leader != 0 && leader != 1;
-	}, 5s));
-	CHECK(until([&] { return voters_of(c[2]).size() == voters_after && !voters_of(c[2]).contains(1) && root_is(c, rest, voters_of(c[2])); }, 10s));
+	}, bounds::root_election));
+	CHECK(until([&] { return voters_of(c[2]).size() == voters_after && !voters_of(c[2]).contains(1) && root_is(c, rest, voters_of(c[2])); }, bounds::root_shrink));
 	CHECK(before.contains(1));
 }
 
@@ -922,12 +922,12 @@ template <class F> void within(std::chrono::seconds bound, const char* what, F f
 void test_root_id() {
 	Cluster c(false, false, 1);
 	c.start(1);
-	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, bounds::root_election));
 	within(30s, "the group-1 stand-in beside the root", [&] {
 		Standin shard(*c[1].groups, c.dir / "shard", cluster::Groups::legacy_root_group);
 		CHECK(shard.records != nullptr);
 		CHECK(shard.records && shard.write("a"));
-		CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+		CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, bounds::root_election));
 	});
 	within(30s, "the root's stop", [&] { c.stop(1); });
 
@@ -981,7 +981,7 @@ void test_first_token() {
 	const auto replica = shard.records->replica();
 	CHECK(replica && replica->leader && replica->incarnation == 1);
 	CHECK(shard.write("b"));
-	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, bounds::root_election));
 }
 
 // T12 (shard-group-host D6, N1): 1,000,000 closed groups stored in a bound host, each at most 64 B
@@ -1022,7 +1022,7 @@ void test_stored_set() {
 void test_stored_closed() {
 	Cluster c(false, false, 1);
 	c.start(1);
-	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
+	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, bounds::root_election));
 	auto& groups = *c[1].groups;
 	constexpr std::size_t n = 1'000'000;
 	std::vector<std::pair<cluster::Groups::GroupId, NodeId>> closed;
@@ -1051,16 +1051,16 @@ void test_stored_closed() {
 
 void test_standing() {
 	Cluster c(false);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(c[n].standing() == Liveness::up);
 	const auto stopped = steady::now();
 	c.stop(1);
 	for (NodeId n = 2; n <= 3; ++n) {
-		CHECK(until([&] { return c[n].became(Liveness::down, stopped).has_value(); }, 3s));
+		CHECK(until([&] { return c[n].became(Liveness::down, stopped).has_value(); }, bounds::down));
 		const auto suspect = c[n].became(Liveness::suspect, stopped), down = c[n].became(Liveness::down, stopped);
 		CHECK(suspect && down && *suspect <= *down);
-		CHECK(down && *down - stopped <= 2s);
+		CHECK(down && *down - stopped <= bounds::down_latest);
 		if (down)
 			std::printf("standing: node %llu down %lld ms after the root leader stopped\n", static_cast<unsigned long long>(n),
 						static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(*down - stopped).count()));
@@ -1077,7 +1077,7 @@ void test_standing() {
 	const auto restarted = steady::now();
 	c.start(1);
 	for (NodeId n = 2; n <= 3; ++n)
-		CHECK(until([&] { return c[n].became(Liveness::up, restarted).has_value(); }, 5s));
+		CHECK(until([&] { return c[n].became(Liveness::up, restarted).has_value(); }, bounds::root_formation));
 	CHECK(c[1].standing() == Liveness::up);
 	CHECK(!c[1].became(Liveness::suspect, restarted));
 }
@@ -1087,15 +1087,15 @@ void test_standing() {
 // leader by then: the miss forgot it), and the leader's next answer makes it reachable again.
 void test_reachable() {
 	Cluster c(false);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	for (NodeId n = 2; n <= 3; ++n)
 		CHECK(c[n].node->reachable(1));
 	c.stop(1);
 	for (NodeId n = 2; n <= 3; ++n)
-		CHECK(until([&] { return !c[n].node->reachable(1); }, 3s));
+		CHECK(until([&] { return !c[n].node->reachable(1); }, bounds::down));
 	c.start(1);
 	for (NodeId n = 2; n <= 3; ++n)
-		CHECK(until([&] { return c[n].node->reachable(1); }, 5s));
+		CHECK(until([&] { return c[n].node->reachable(1); }, bounds::reachable_again));
 }
 
 // Runs `work` on a loop of the test's own and waits for its value.
@@ -1129,7 +1129,7 @@ void test_placement() {
 	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
 	loop.start();
 	Cluster c(false);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	const auto read = [&](Member& m, const std::string& index) { return await(loop, m.node->shard_map().record(index, cluster::unrequested)); };
 	const auto cached = [&](Member& m) { return m.node->at_home([&] { return m.node->shard_map().cached(); }); };
 	// Each node reads `index` as node 1, the root leader, has it; a cache refills within `limit`.
@@ -1162,7 +1162,7 @@ void test_placement() {
 	CHECK(next != *a);
 	CHECK(at_root<bool>(c[1], [&](auto& root, auto done) { root.replace_index("a", next, done); }));
 	CHECK(read(c[1], "a") == Record(next));
-	CHECK(until([&] { return read(c[2], "a") == Record(next) && read(c[3], "a") == Record(next); }, 3s));
+	CHECK(until([&] { return read(c[2], "a") == Record(next) && read(c[3], "a") == Record(next); }, bounds::record_change));
 	CHECK(agree({&c[2], &c[3]}, "a"));
 	c[2].node->at_home([&] { c[2].node->shard_map().forget("a"); });
 	CHECK_EQ(cached(c[2]), 0u);
@@ -1171,25 +1171,25 @@ void test_placement() {
 	// A join: node 4 takes a shard of the next index, and every node reads it so.
 	Member fourth;
 	fourth.begin(c.options(4), c.journal(4));
-	CHECK(until([&] { return c[1].members() == 4u && fourth.leader() == 1u; }, 5s));
+	CHECK(until([&] { return c[1].members() == 4u && fourth.leader() == 1u; }, bounds::root_formation));
 	const Record b = await(loop, c[3].node->shard_map().create("b", 4, 1, cluster::unrequested));
 	CHECK(b.has_value() && nodes_of(*b).contains(4));
-	CHECK(agree({&c[2], &c[3], &fourth}, "b", 3s));
+	CHECK(agree({&c[2], &c[3], &fourth}, "b", bounds::record_change));
 	CHECK(agree({&fourth}, "a"));
 
 	// A leave: node 4 leaving takes no shard of a later index.
 	CHECK(at_root<bool>(c[1], [&](auto& root, auto done) { root.set_leaving(4, done); }));
 	const Record d = await(loop, c[2].node->shard_map().create("d", 4, 1, cluster::unrequested));
 	CHECK(d.has_value() && !nodes_of(*d).contains(4));
-	CHECK(agree({&c[2], &c[3], &fourth}, "d", 3s));
+	CHECK(agree({&c[2], &c[3], &fourth}, "d", bounds::record_change));
 
 	// The root's restart: no answer while it is gone, none stale after; then equal again.
 	c.stop(1);
 	CHECK(!read(c[2], "never").has_value());
 	c.start(1);
-	CHECK(until([&] { return c[2].leader() == 1u && c[3].leader() == 1u && fourth.leader() == 1u; }, 5s));
+	CHECK(until([&] { return c[2].leader() == 1u && c[3].leader() == 1u && fourth.leader() == 1u; }, bounds::root_formation));
 	for (const char* index : {"a", "b", "d"})
-		CHECK(agree({&c[2], &c[3], &fourth}, index, 3s));
+		CHECK(agree({&c[2], &c[3], &fourth}, index, bounds::record_change));
 	std::printf("placement: a, b and d equal on four nodes; b on node 4, d off it\n");
 	fourth.node.reset();
 }
@@ -1204,7 +1204,7 @@ void test_paths() {
 	Loop loop;
 	loop.start();
 	Cluster c(false);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	auto& two = c[2];
 	auto& map = two.node->shard_map();
 	const auto read = [&](const std::string& index) { return await(loop, map.record(index, cluster::unrequested)); };
@@ -1219,7 +1219,7 @@ void test_paths() {
 	// The root's epoch refreshes every 250 ms: past two refreshes it is at or past y's create, and node 2 with it, so
 	// no later change names x or y.
 	std::this_thread::sleep_for(600ms);
-	CHECK(until([&] { return epoch(two) == epoch(c[1]); }, 3s));
+	CHECK(until([&] { return epoch(two) == epoch(c[1]); }, bounds::record_change));
 	REQUIRE(read("x"));
 	REQUIRE(read("y"));
 	CHECK_EQ(cached(), 2u);
@@ -1230,7 +1230,7 @@ void test_paths() {
 	REQUIRE(stamp.outcome == membership::RootRead::Outcome::present);
 	CHECK(await(loop, c[3].node->shard_map().replace_attributes("x", stamp.stamp(), "A", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome ==
 		  membership::AttributesAnswer::Outcome::applied);
-	CHECK(until([&] { return epoch(two) > e && cached() == 1u; }, 3s));  // x forgotten, y kept
+	CHECK(until([&] { return epoch(two) > e && cached() == 1u; }, bounds::record_change));  // x forgotten, y kept
 	const auto kept = asked();
 	CHECK(read("y").has_value());
 	CHECK_EQ(asked(), kept);  // y from the cache: no root call
@@ -1289,7 +1289,7 @@ void test_placed() {
 	};
 	for (NodeId n = 1; n <= 3; ++n)
 		begin(n);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
 	const auto place = [&](NodeId at, const std::string& index) {
 		std::promise<cluster::Placement::Outcome> p;
 		auto f = p.get_future();
@@ -1303,14 +1303,14 @@ void test_placed() {
 
 	CHECK(place(1, "p") == cluster::Placement::Outcome::placed);  // the create: node 1 founds every voter
 	CHECK_EQ(founds(1), 3u);
-	CHECK(until([&] { return answered() == 3; }, 3s));  // placed at a quorum: the third may answer after
+	CHECK(until([&] { return answered() == 3; }, bounds::record_change));  // placed at a quorum: the third may answer after
 	CHECK(place(2, "p") == cluster::Placement::Outcome::placed);  // the record read: no found
 	CHECK_EQ(founds(2), 0u);
 
 	const auto e1 = epoch(1), e2 = epoch(2);
 	c.stop(3);
 	REQUIRE(await(loop, c[1].node->shard_map().create("q", 1, 1, cluster::unrequested)));
-	CHECK(until([&] { return epoch(1) > e1 && epoch(2) > e2; }, 5s));
+	CHECK(until([&] { return epoch(1) > e1 && epoch(2) > e2; }, bounds::quorum_change));
 	for (int i = 0; i != 3; ++i) {
 		CHECK(place(2, "p") == cluster::Placement::Outcome::placed);
 		CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
@@ -1322,7 +1322,7 @@ void test_placed() {
 	// found nothing.
 	c.stop(1);
 	begin(1);
-	CHECK(until([&] { return epoch(1) != 0; }, 10s));
+	CHECK(until([&] { return epoch(1) != 0; }, bounds::seeded_formation));
 	for (int i = 0; i != 3; ++i) {
 		CHECK(place(1, "p") == cluster::Placement::Outcome::placed);
 	}
@@ -1364,7 +1364,7 @@ void test_join() {
 		o.cluster = id.cluster;
 		o.tls = id.tls;
 		o.name = name;
-		o.dial = 1s;
+		o.dial = bounds::dial;
 		o.boot = 2000 + id.node;
 		return o;
 	};
@@ -1387,7 +1387,7 @@ void test_join() {
 			if (t)
 				issued = std::move(*t);
 			return t.has_value();
-		}, 5s);
+		}, bounds::token_issue);
 		return issued;
 	};
 	const auto mint = [&](std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses) { return issue(ttl, uses).text; };
@@ -1414,7 +1414,7 @@ void test_join() {
 		o.seeds = seeds;
 		two.begin(std::move(o));
 	}
-	CHECK(until([&] { return one.members() == 2u && two.members() == 2u && two.leader() == 1u; }, 5s));
+	CHECK(until([&] { return one.members() == 2u && two.members() == 2u && two.leader() == 1u; }, bounds::root_formation));
 
 	// Refusals, each by name: another secret, an expired token, a one-use token used.
 	auto wrong = ct::decode_join_token(token);
@@ -1446,7 +1446,7 @@ void test_join() {
 		auto o = options(*saved, "two");
 		o.seeds = seeds;
 		two.begin(std::move(o));
-		CHECK(until([&] { return two.members() >= 2u && two.leader() == 1u && two.standing() == Liveness::up; }, 5s));
+		CHECK(until([&] { return two.members() >= 2u && two.leader() == 1u && two.standing() == Liveness::up; }, bounds::root_formation));
 	}
 	std::printf("join: node 2 joined and restarted; token, expired, used, malformed and revoked refused; node 3's retry is node 3\n");
 	two.node.reset();
@@ -1481,7 +1481,7 @@ int hold_slot(const kronuz::consensus::transport::JoinService& pool, const char*
 		::close(fd);
 		return -1;
 	}
-	until([&] { return pool.serving() + pool.busy() > before; }, 2s);
+	until([&] { return pool.serving() + pool.busy() > before; }, bounds::join_accept);
 	return fd;
 }
 
@@ -1512,7 +1512,7 @@ void test_joincap() {
 		o.cluster = founded.identity.cluster;
 		o.tls = founded.identity.tls;
 		o.name = name;
-		o.dial = 1s;
+		o.dial = bounds::dial;
 		o.root = dir / name;
 		o.founding = founded.record;
 		o.found_root = true;
@@ -1520,7 +1520,7 @@ void test_joincap() {
 			o.joins = *joins;
 		m.begin(std::move(o), dir / (std::string(name) + ".journal"));
 	};
-	const auto settle = [](const kronuz::consensus::transport::JoinService& pool, std::size_t n, std::chrono::milliseconds limit = 5s) {
+	const auto settle = [](const kronuz::consensus::transport::JoinService& pool, std::size_t n, std::chrono::milliseconds limit = bounds::join_settle) {
 		return until([&] { return pool.serving() == n; }, limit);
 	};
 	const char* here = "127.0.0.1";
@@ -1538,7 +1538,7 @@ void test_joincap() {
 	CHECK(settle(js, 8));
 	CHECK_EQ(js.delayed(), 0u);  // 8 is within a fresh address's 10 a second
 	const int ninth = hold_slot(js, here, port);
-	CHECK(closed_by_member(ninth, 2s));
+	CHECK(closed_by_member(ninth, bounds::join_accept));
 	::close(ninth);
 	CHECK_EQ(js.busy(), 1u);
 	CHECK_EQ(js.serving(), 8u);
@@ -1546,8 +1546,8 @@ void test_joincap() {
 		CHECK(!closed_by_member(fd, 0ms));
 
 	// Idle slots are freed 10 s after their accept, not before, and their joiners closed.
-	CHECK(until([&] { return js.serving() == 0; }, 13s));
-	CHECK(steady::now() - opened >= 10s);
+	CHECK(until([&] { return js.serving() == 0; }, bounds::join_freed));
+	CHECK(steady::now() - opened >= bounds::join_idle);
 	CHECK_EQ(js.cut(), 8u);
 	for (int fd : held)
 		CHECK(closed_by_member(fd, 1s));
@@ -1596,7 +1596,7 @@ void test_joincap() {
 		CHECK(std::count(held.begin(), held.end(), -1) == 0);
 		CHECK(settle(pool, 64));
 		const int extra = hold_slot(pool, here, two.node->port());
-		CHECK(closed_by_member(extra, 2s));
+		CHECK(closed_by_member(extra, bounds::join_accept));
 		::close(extra);
 		CHECK_EQ(pool.busy(), 1u);
 		CHECK_EQ(pool.serving(), 64u);
@@ -1623,7 +1623,7 @@ void test_joincap() {
 		CHECK(std::count(held.begin(), held.end(), -1) == 0);
 		CHECK(settle(pool, 64));
 		const int extra = hold_slot(pool, "127.0.0.9", p);
-		CHECK(closed_by_member(extra, 2s));
+		CHECK(closed_by_member(extra, bounds::join_accept));
 		::close(extra);
 		CHECK_EQ(pool.busy(), 1u);
 		CHECK_EQ(pool.serving(), 64u);
@@ -1653,7 +1653,7 @@ void test_clusters() {
 		o.cluster = f.identity.cluster;
 		o.tls = f.identity.tls;
 		o.name = root;
-		o.dial = 1s;
+		o.dial = bounds::dial;
 		o.root = dir / root;
 		o.founding = f.record;
 		o.found_root = true;
@@ -1671,7 +1671,7 @@ void test_clusters() {
 			if (t)
 				text = t->text;
 			return t.has_value();
-		}, 5s);
+		}, bounds::token_issue);
 		return text;
 	};
 	const auto ta = mint(one), tb = mint(two);
@@ -1701,7 +1701,7 @@ void test_clusters() {
 	// Each founder applies its directory at a tick after the root records it, which a mint does not wait for: the
 	// directories as the refusals left them, then each holds its founder alone, as do the root's records.
 	std::printf("clusters: directories after the refusals: a %zu, b %zu\n", one.members(), two.members());
-	CHECK(until([&] { return one.members() == 1u && two.members() == 1u; }, 5s));
+	CHECK(until([&] { return one.members() == 1u && two.members() == 1u; }, bounds::root_formation));
 	for (Member* m : {&one, &two}) {
 		const auto [listed, recorded] = m->node->at_home([&] {
 			auto* root = m->node->root();

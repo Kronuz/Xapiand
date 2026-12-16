@@ -40,6 +40,7 @@
 #include <asio/executor_work_guard.hpp>
 #include <asio/io_context.hpp>
 #include <consensus/transport/host_transport.h>
+#include "cluster/membership_liveness.h"  // for cluster::membership::Timing
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509v3.h>
@@ -288,5 +289,66 @@ template <class P> bool until(P done, std::chrono::milliseconds limit) {
 	}
 	return true;
 }
+
+// Each until's limit, derived from the design's constants. An until is a deadline, not a timing
+// assertion: a limit below its mechanism's worst case fails under load, a larger one only slows a
+// failure. `kept` holds a former limit already above its derived worst case: no limit is lowered.
+namespace bounds {
+using ms = std::chrono::milliseconds;
+constexpr ms kept(ms derived, ms former) { return derived > former ? derived : former; }
+
+// The design's constants.
+inline constexpr ms interval = std::chrono::duration_cast<ms>(cluster::membership::Timing{}.interval);  // the keepalive tick
+inline constexpr unsigned down_after = cluster::membership::Timing{}.down_after;  // silent intervals before `down`
+inline constexpr ms duplicate_window = std::chrono::duration_cast<ms>(cluster::membership::Timing{}.duplicate_window);  // M7
+inline constexpr ms sweep = 250ms;     // membership::Options::sweep: the root leader's liveness sweep
+inline constexpr ms dial = 1s;         // every test node's Options::dial: a seed's connect, a directory fetch's deadline
+inline constexpr ms election = 500ms;  // the root group's longest election timeout (membership_root.cc, 250-500 ms)
+inline constexpr ms probe = 1s;        // NodeOptions::probe: an unreachable node's ping period and deadline
+inline constexpr ms join_idle = 10s;   // JoinService: an idle slot is freed this long after its accept
+inline constexpr ms announce = 300ms;  // the tests' SeedOptions: an announcement interval plus its jitter
+
+// Membership: one keepalive is the next tick and its answer within its deadline (one interval); a failed
+// one is retried at the following tick, over a fresh connection within a dial.
+inline constexpr ms exchange = 2 * interval;
+inline constexpr ms retried_exchange = 3 * interval + dial;
+inline constexpr ms membership_change = retried_exchange;  // the leader's tick, a member's keepalive and fetch, one retried
+inline constexpr ms leader_change = retried_exchange;      // the leader a root names, in a member's keepalive answer, one retried
+inline constexpr ms step_down = kept(interval, 2s);        // the root's node leaves or takes the lead at its next tick
+inline constexpr ms formation = kept(dial + exchange + membership_change, 5s);  // a seed's dial, the keepalive recording it, the last record everywhere
+inline constexpr ms refusals = kept(2 * (2 * interval + dial), 5s);  // two seed dials refused, a seed dialed every other tick
+inline constexpr ms first_keepalives = kept(dial + 2 * interval, 5s);  // a seed's dial, then two ticks' keepalives
+inline constexpr ms admission_asked = kept(retried_exchange, 3s);  // a new leader asked at the boot's next keepalive, one retried
+inline constexpr ms admission = kept(duplicate_window + retried_exchange, 8s);  // a `duplicate` window waited out, then the retry
+inline constexpr ms record_change = kept(retried_exchange, 3s);  // a committed record or epoch, at each member's next keepalive, one retried
+
+// Liveness, measured from a kill: the last keepalive was sent at most one interval before it and is heard
+// up to its deadline after; `down` follows down_after silent intervals, judged at the next sweep.
+inline constexpr ms down_earliest = (down_after - 1) * interval;
+inline constexpr ms down_latest = (down_after + 1) * interval + sweep;
+inline constexpr ms down = kept(down_latest, 3s);
+inline constexpr ms reachable_again = kept(2 * probe + dial, 5s);  // the next probe, its ping within its deadline, a reconnect
+
+// The root group: an election (a split vote retried), then the replicas' next tick.
+inline constexpr ms root_election = kept(2 * election + exchange, 5s);
+inline constexpr ms root_formation = kept(election + formation, 5s);  // the root's first election, then the formation
+inline constexpr ms seeded_formation = kept(root_formation + dial + exchange, 10s);  // an announcement or a refused seed redialed first
+inline constexpr ms quorum_change = kept(election + retried_exchange, 5s);  // a commit after a voter stops: its election if it led
+// The leader's repair pass takes one step an interval, each a commit reaching the members: growing to
+// three voters is four steps (two learners added, two promoted), shrinking two (removed, recorded).
+inline constexpr ms root_growth = kept(root_formation + 4 * (interval + retried_exchange), 20s);
+inline constexpr ms root_shrink = kept(2 * (interval + retried_exchange), 10s);
+inline constexpr ms replica_drop = kept(interval + retried_exchange, 10s);  // a removed member's replica closed and deleted
+inline constexpr ms token_issue = kept(root_election + exchange, 5s);  // a token committed at the root's leader
+
+// Transport and joins.
+inline constexpr ms multicast_heard = kept(2 * announce, 2s);  // two announcement periods
+inline constexpr ms join_accept = kept(dial, 2s);              // a joiner's connect and handshake
+inline constexpr ms join_settle = kept(dial + exchange, 5s);   // the joiners' slots served or closed
+inline constexpr ms join_freed = kept(join_idle + dial, 13s);  // idle slots freed after join_idle, their joiners closed
+// A stopped component's or a cancelled call's handlers run out on their loops: no design wait.
+inline constexpr ms loop_drain = 2s;
+inline constexpr ms stream_bytes = 5s;  // 64 KiB of a stream over loopback: no design wait
+} // namespace bounds
 
 } // namespace cluster_test

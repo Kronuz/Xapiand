@@ -135,7 +135,7 @@ void test_streams() {
 	CHECK_EQ(down->received.load(), size);
 	CHECK_EQ(down->mismatched.load(), 0u);
 	// The pools are back to zero on both ends.
-	CHECK(until([&] { return p.one.transport->calling_pool().used() == 0 && p.two.transport->serving_pool().used() == 0; }, 2s));
+	CHECK(until([&] { return p.one.transport->calling_pool().used() == 0 && p.two.transport->serving_pool().used() == 0; }, bounds::loop_drain));
 }
 
 // Every Status reaches the caller with its text and HTTP status; not_leader carries its hint.
@@ -282,7 +282,7 @@ void test_cancel() {
 		call = p.client->call(2, rpc::Method::forward_write, "w", 1u << 30, rpc::Clock::now() + 30s, h);
 		call->push(bytes_at(0, 64 << 10));
 	});
-	REQUIRE(until([&] { return server->received.load() >= (64u << 10); }, 5s));
+	REQUIRE(until([&] { return server->received.load() >= (64u << 10); }, bounds::stream_bytes));
 	p.one.at(2, [&] { call->cancel(); });
 	REQUIRE(o->wait());
 	REQUIRE(server->wait());

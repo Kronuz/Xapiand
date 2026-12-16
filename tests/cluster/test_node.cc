@@ -28,9 +28,9 @@
 //   refused  a node of another cluster (the same CA, another cluster's URI) and one of another CA
 //            are refused by name both ways and never listed; a re-keyed certificate for a listed
 //            node is refused `repinned` by a node that never met that node (the directory's pin)
-//   retired  a node the root removes is refused and its links closed on every node within `reach`
+//   retired  a node the root removes is refused and its links closed on every node within `bounds::membership_change`
 //            (the leader's tick, a member's keepalive and fetch, one of them retried)
-//   down     a killed node is logged suspect, then down, within 2 s of its last keepalive
+//   down     a killed node is logged suspect, then down, between `bounds::down_earliest` and `bounds::down_latest` after the kill
 //   restart_window  M7: a restart answered `duplicate` by one root election, whose retry meets a later
 //            election's 2 s window, waits that window out and is admitted, never refused
 //   xapiand_cluster_test_node [case]
@@ -54,12 +54,6 @@ namespace rpc = cluster::rpc;
 using Member = rpc::DirectoryAnswer::Member;
 
 const std::string uri = "spiffe://c1/xapiand/node/";
-constexpr auto dial = 1s;  // each node's Options::dial: a seed's connect, and a directory fetch's deadline
-
-// A root change reaches every member within the leader's next tick and the member's next keepalive
-// and fetch; a keepalive (deadline: one interval) or fetch (deadline: `dial`) that fails is retried
-// at the next tick, so one retry adds an interval and `dial`.
-const auto reach = std::chrono::duration_cast<std::chrono::milliseconds>(3 * membership::Timing{}.interval + dial);
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
@@ -149,7 +143,7 @@ struct Node {
 		o.peer = "127.0.0.1:" + std::to_string(host.port());
 		o.seeds = std::move(seeds);
 		o.boot = 1000 + host.node;
-		o.dial = dial;
+		o.dial = bounds::dial;
 		if (tune)
 			tune(o);
 		membership = std::make_unique<membership::Membership>(*host.transport, *client, *service,
@@ -229,7 +223,7 @@ struct Three {
 
 void test_form() {
 	Three c;
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	for (NodeId n = 1; n <= 3; ++n) {
 		CHECK_EQ(c[n].leader(), 1u);
 		const auto directory = c[n].home([&] { return c[n].membership->directory(); });
@@ -257,23 +251,23 @@ void test_form() {
 
 void test_refused() {
 	Three c;
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	using kronuz::consensus::transport::PinFault;
 	// Another cluster under the same CA: its certificate names spiffe://c2/.
 	c.certs.issue("other4", "spiffe://c2/xapiand/node/4");
 	Node other(c.certs, 4, "other4", cluster_id('Y'), false);
 	other.begin({c[1].address()});
-	CHECK(until([&] { return other.refused_reasons().size() >= 2; }, 5s));
+	CHECK(until([&] { return other.refused_reasons().size() >= 2; }, bounds::refusals));
 	for (const auto& reason : other.refused_reasons())
 		CHECK_EQ(reason, std::string("cluster"));
-	CHECK(until([&] { return c[1].pins.refused(PinFault::cluster) >= 2; }, 5s));
+	CHECK(until([&] { return c[1].pins.refused(PinFault::cluster) >= 2; }, bounds::refusals));
 	CHECK_EQ(other.members(), 0u);
 	other.end();
 	// Another cluster's CA (D150: each cluster its own): refused before any pin, both ways.
 	c.certs.issue("rogue5", "spiffe://c3/xapiand/node/5", true);
 	Node rogue(c.certs, 5, "rogue5", cluster_id('Z'), false);
 	rogue.begin({c[1].address()});
-	CHECK(until([&] { return rogue.refused_reasons().size() >= 2; }, 5s));
+	CHECK(until([&] { return rogue.refused_reasons().size() >= 2; }, bounds::refusals));
 	for (const auto& reason : rogue.refused_reasons())
 		CHECK(reason == "tls" || reason == "cluster");
 	std::printf("rogue: %s; node 1 unverified %llu\n", rogue.refused_reasons().front().c_str(),
@@ -287,7 +281,7 @@ void test_refused() {
 	Node impostor(c.certs, 3, "rekeyed3", cluster_id('X'), false);
 	const auto before = c[2].pins.refused(PinFault::repinned);
 	impostor.begin({c[2].address()});
-	CHECK(until([&] { return c[2].pins.refused(PinFault::repinned) > before; }, 5s));
+	CHECK(until([&] { return c[2].pins.refused(PinFault::repinned) > before; }, bounds::refusals));
 	CHECK(c[2].pins.pin(3) == std::optional(c.certs.pin("node3")));
 	impostor.end();
 	const auto a = c[2].ask(3);
@@ -296,11 +290,11 @@ void test_refused() {
 
 void test_retired() {
 	Three c;
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	CHECK(c[2].ask(3).has_value());
 	const auto at = steady::now();
 	c[1].home([&] { c[1].root->remove(3); });
-	CHECK(until([&] { return !c[1].pins.contains(3) && !c[2].pins.contains(3); }, reach));
+	CHECK(until([&] { return !c[1].pins.contains(3) && !c[2].pins.contains(3); }, bounds::membership_change));
 	std::printf("retired: refused everywhere in %lld ms\n",
 				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(steady::now() - at).count()));
 	CHECK(!c[2].ask(3).has_value());
@@ -311,7 +305,7 @@ void test_retired() {
 
 void test_down() {
 	Three c;
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	const auto killed = steady::now();
 	c[3].end();
 	CHECK(until(
@@ -319,7 +313,7 @@ void test_down() {
 			std::lock_guard hold(c[1].mutex);
 			return c[1].transitions.size() >= 4;
 		},
-		3s));
+		bounds::down));
 	std::lock_guard hold(c[1].mutex);
 	CHECK_EQ(c[1].transitions.size(), 4u);
 	if (c[1].transitions.size() == 4) {
@@ -329,7 +323,7 @@ void test_down() {
 		CHECK(down.node == 3 && down.from == membership::Liveness::suspect && down.to == membership::Liveness::down);
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(down_at - killed).count();
 		std::printf("down: logged %lld ms after the kill\n", static_cast<long long>(ms));
-		CHECK(ms >= 1000 && ms <= 2000);
+		CHECK(ms >= bounds::down_earliest.count() && ms <= bounds::down_latest.count());
 	}
 	CHECK(c[1].home([&] { return c[1].membership->liveness()->state(2); }) == membership::Liveness::up);
 }
@@ -337,18 +331,18 @@ void test_down() {
 // "Whom a node asks": a leader that answers naming none is left, not asked forever, and followed back.
 void test_leader_none() {
 	Three c;
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	c[1].home([&] { c[1].root->lead(0); });
-	CHECK(until([&] { return c[2].leader() == 0 && c[3].leader() == 0; }, 1500ms));
+	CHECK(until([&] { return c[2].leader() == 0 && c[3].leader() == 0; }, bounds::leader_change));
 	c[1].home([&] { c[1].root->lead(1); });
-	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, 2s));
+	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, bounds::leader_change));
 }
 
 // Two nodes whose stale views name each other: the redirects are hurried asks, at most two a tick
 // beside the tick's own, and the real leader is followed once it answers.
 void test_leaders_crossed() {
 	Three c(true);
-	CHECK(until([&] { return c.formed(); }, 5s));
+	CHECK(until([&] { return c.formed(); }, bounds::formation));
 	c[1].home([&] { c[1].root->lead(3); });  // node 1 names node 3; node 3's root names node 1
 	std::this_thread::sleep_for(500ms);
 	const auto before = c[2].keepalives();
@@ -357,7 +351,7 @@ void test_leaders_crossed() {
 	std::printf("leaders_crossed: node 2 sent %llu keepalives in 2 s\n", static_cast<unsigned long long>(asked));
 	CHECK(asked <= 15);  // three a tick, four ticks and one partial
 	c[1].home([&] { c[1].root->lead(1); });
-	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, 2s));
+	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, bounds::leader_change));
 }
 
 // M7's retry per leader window (cluster-membership.md, the boot's table): node 2 restarts while the root
@@ -381,18 +375,18 @@ void test_restart_window() {
 		return one.home([&] { return one.membership->liveness() ? std::optional(one.membership->liveness()->elected()) : std::nullopt; });
 	};
 	// Node 2 reaches node 1, then the first election: node 2's next keepalive is answered `duplicate`.
-	CHECK(until([&] { return two.keepalives() >= 2; }, 5s));
+	CHECK(until([&] { return two.keepalives() >= 2; }, bounds::first_keepalives));
 	one.home([&] { one.root->lead(1); });
-	CHECK(until([&] { return !asks().empty(); }, 3s));
+	CHECK(until([&] { return !asks().empty(); }, bounds::admission_asked));
 	const auto first = asks().front();
 	const auto e1 = elected();
 	CHECK(e1 && first - *e1 < 1s);
 	// The second election: node 1 steps down for a tick and leads again, its window open from then.
 	std::this_thread::sleep_until(first + 800ms);
 	one.home([&] { one.root->lead(0); });
-	CHECK(until([&] { return !elected(); }, 2s));
+	CHECK(until([&] { return !elected(); }, bounds::step_down));
 	one.home([&] { one.root->lead(1); });
-	CHECK(until([&] { return elected().has_value(); }, 2s));
+	CHECK(until([&] { return elected().has_value(); }, bounds::step_down));
 	const auto e2 = *elected();
 	std::printf("restart_window: second election %lld ms after the first answer\n",
 				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(e2 - first).count()));
@@ -402,7 +396,7 @@ void test_restart_window() {
 			std::lock_guard hold(two.mutex);
 			return !two.outcomes.empty();
 		},
-		8s));
+		bounds::admission));
 	std::lock_guard hold(two.mutex);
 	CHECK_EQ(two.outcomes.size(), 1u);
 	if (!two.outcomes.empty()) {
