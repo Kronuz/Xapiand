@@ -14,6 +14,7 @@ detach    R64: `-d`, `-P` and `-L`: the process leaves its parent, its pid and l
 names     R68: a joining node's `--name` taken in the cluster is refused naming it; a generated name is drawn again
 
   parity_rows.py XAPIAND_BINARY CASE
+  parity_rows.py mutate NAME     takes the fix NAME (icase range boost names) out of the sources, for a fails-without build
 """
 
 from __future__ import annotations
@@ -520,7 +521,30 @@ CASES: dict[str, Callable[[str, Path], None]] = {
 }
 
 
+# Where each fix is and the line that takes it out; a line that is not there once is an error, never a no-op.
+MUTANTS: dict[str, tuple[str, str, str]] = {
+    "icase": ("src/database/handler.cc", "properties[RESERVED_QUERYDSL_ICASE] = true;", "(void)0;"),
+    "range": ("src/server/search_views.cc", "!range_id(request.path_parser).empty())", "false)"),
+    "boost": ("src/query_dsl.cc", "wqf = static_cast<engine::termcount>(value.i64());", "(void)0;"),
+    "names": ("src/cluster/membership_root.cc", "if (taken) {", "if (false) {"),
+}
+
+
+def mutate(name: str) -> int:
+    path, was, becomes = MUTANTS[name]
+    source = Path(__file__).resolve().parent.parent / path
+    text = source.read_text()
+    if text.count(was) != 1:
+        print(f"mutate {name}: {path} holds {text.count(was)} of `{was}`", file=sys.stderr)
+        return 2
+    source.write_text(text.replace(was, becomes))
+    print(f"mutate {name}: {path}: `{was}` is now `{becomes}`")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1] == "mutate":
+        return mutate(sys.argv[2])
     binary, case = sys.argv[1], sys.argv[2]
     root = Path(tempfile.mkdtemp(prefix=f"parity_rows.{case}.", dir=os.getcwd()))
     print(case, flush=True)

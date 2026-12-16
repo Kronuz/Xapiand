@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,9 +24,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Build (build3: xapiand + xapiand_cluster_test_server), run `parity_rows.py names`, the cluster join test; commit code.
-2. Update docs/release/v0.4.0-parity.md rows R4 R31 R35 R44 R52 R56 R64 R65 R68 and the counts.
-3. Submit evidence once: A1 icase (+ fails-without mutant), A2 names (+ mutant), A3 each case, A5 artifact row.
+1. Submit the evidence once (below), set State "waiting on jobs <ids>", push the branch.
+2. A4 waits on the lead (Blocked on).
 
 ## Blocked on
 
@@ -52,10 +51,22 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+R4, R35, R44, R68 were not met (the parity table said present for R4 and R44); all are now, with R31, R52, R56, R64, R65 tested by
+value in `harness/parity_rows.py` (cases icase range boost terms recurse flags options detach names); R68 also in `test_join`.
+Local runs at c5c78816d: every case OK, `xapiand_cluster_test_server join` 19 checks OK. Docs: `docs/release/v0.4.0-parity.md` (every
+non-removed row names a test, counts fixed), `docs/mechanisms/cluster-membership.md` (name uniqueness), site search-api, simple-queries,
+field-types, coverage, changelog. A4 is blocked (below).
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- DSL key `_icase` (boolean) in a sort object, and `icase` passes into it; `sort=f:v` passed `:v` (substr off by one): fixed.
+- R4: `GET /idx/a..b` is a search of `_id:a..b`; `range_id` rejoins the id the path parser split at the range's dot.
+- R44: the row said present; it was not. `_boost` (unsigned) sets the within-query frequency of a term's query (keyword, number, date;
+  text fields ignore wqf in the scorer), a bad value answers 400.
+- R68: the root refuses in `prepare_admit` before the token is spent (a name taken without case by a non-retired node; empty names
+  never collide); a generated name redraws up to 16 times; a given name ends the start (`NameTaken`, EX_CONFIG) and removes `.xapiand/node`;
+  `save_node_name` truncates.
+- R64: `--uid`/`--gid` change identity only for a root start; the test passes the current ids.
+- Files outside the file set touched: src/database/handler.cc, src/server/search_views.cc, src/manager.*, src/cluster/{identity,server,
+  membership_root,tokens}.*, src/reserved/query_dsl.h, tests/cluster/test_cluster_node.cc, docs/mechanisms/cluster-membership.md, site docs
+  (the file set names `src/url_parser.*` and `tests/CMakeLists.txt`, which do not exist/are not needed).
