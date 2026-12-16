@@ -49710,12 +49710,47 @@
           "weakened": []
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-close-join-now",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-16T04:13:11",
+          "ci": {
+            "commit": "8f3090dfe603a14ebedc4e4e61064913e664826c",
+            "runs": [
+              49772402464
+            ]
+          },
+          "commit": "8f3090dfe603a14ebedc4e4e61064913e664826c",
+          "criteria": {
+            "A1": "261215-200649-362d83 (passed at f7b035b4e65a; only 2 merges from main since, none touching its files), 261215-200723-24355b (passed at f7b035b4e65a; only 2 merges from main since, none touching its files); fails without: 261215-200656-bed239, 261215-200701-57f7a1, 261215-200704-2d1192",
+            "A2": "261215-200725-5f8b6f (passed at f7b035b4e65a; only 2 merges from main since, none touching its files)",
+            "A3": "[artifact] `docs/mechanisms/group-close.md` (strata:f7b035b4): \"Joined closes\" (the rule as built, its three arrival cases, the window consensus keeps) and \"A closing group never waits on a peer\"",
+            "A4": "261215-200649-362d83 (passed at f7b035b4e65a; only 2 merges from main since, none touching its files), 261215-200723-24355b (passed at f7b035b4e65a; only 2 merges from main since, none touching its files); fails without: 261215-200659-18fa24, 261215-200706-a608ed, 261215-200709-3a226d, 261215-200711-b4925f, 261215-200714-b243d6"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "f7b035b4e65af86704d05a27b8777880c34d0e6e",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261215-200725-5f8b6f",
+              "level": "light",
+              "seconds": 1245.3,
+              "state": "done",
+              "what": "strata-close-join-now check suite at f7b035b4e65a"
+            }
+          ],
+          "final": true,
+          "from": "643a37c308a05a60afa40d3c5f0459f45eba7371",
+          "reason": "",
+          "tested": "8f3090dfe603a14ebedc4e4e61064913e664826c"
+        }
+      ],
       "lenses": [
         "correctness",
         "durability"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "strata-close-mode"
@@ -49723,10 +49758,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-16T04:12:57",
-      "worktree": "../strata-wt/xapiand/strata-close-join-now"
+      "updated": "2026-12-16T04:13:46",
+      "worktree": ""
     },
     "strata-close-mode": {
       "accepted": {
