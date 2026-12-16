@@ -13120,6 +13120,19 @@
       "id": "msg-1084",
       "notice": "skill landed fc5ad7c2670a7f906928dcb0b031be2713af7c3e",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:fc5ad7c campaign: land slot-stamp (#60)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T02:13:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T02:13:03",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; install is campaign-v3's",
+      "id": "msg-1085",
+      "notice": "skill landed 452b44dbf5b9d6fdd11cd9ecddfa893092db7f04",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:452b44d campaign: land converge-architect (#62)"
     }
   ],
   "pins": [
