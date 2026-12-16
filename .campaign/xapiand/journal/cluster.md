@@ -1528,13 +1528,19 @@ are answered or closed, kept for the record.
 Round 98j, all 261216-, at Xapiand:1f4b0dee8 (journal-only over code Xapiand:ec369ce06, frozen, D213), pending. CI 49802305379 at ec369ce06. Build 050615-7964c2 (rerun
 of 031955-8a9089, slot xapiand-cluster-r97, incremental); every test-only job runs --after it in that slot, --minutes 120: the Next list's reruns, each its 98i job at the new head,
 same command (old id -> new id below). Reds fixed at ec369ce06: 98j red 1 (async_check) = the founder lock's two rows in async_allowlist.tsv (pool.cc and pool.h `placing_mtx_`, 1 each,
-before the `.` rows; the existing counts untouched) plus `assert(!reactor::inside_run())` before its lock_guard; `harness/async_check.py --strict` exits 0 locally. Not rerun: the 98i jobs the Next list
-says stand (process rows 032018-23dd29, parity 032024-b8ad91, 032029-4556b9, 032035-774ac4, 032040-c19386, 032104..032127, 032155-84bc20, 032206..032223, 032626/7/8/9-*, 032630-da700c, gates
-003745-031cf0 and 003746-0d29a2). `campaign brief` at e9fef1261 lists them "ran other code" (reruns offered in its line "evidence jobs ran other code"): the lead rules whether they rerun; T6 mutant
-261216-042919-fbdce1 stands.
+before the `.` rows; the existing counts untouched) plus `assert(!reactor::inside_run())` before its lock_guard; `harness/async_check.py --strict` exits 0 locally. The 98i jobs the Next list said stand were rerun at
+the head by the lead's ruling (below); the old gates 003745-031cf0 and 003746-0d29a2 are replaced by c2dfa5 and ced287.
 
 98j's own rows (--for A2/A6): stored_closed x20 d86b98 (`^cluster_server_stored_closed$` --repeat until-fail:20); single x10 e44447 (`^cluster_process_single$` --repeat until-fail:10, A6);
 fails-without (--commit) at mutant Xapiand:a6fb9d0db (keep reserves its table x4; own build) 9d5a5f. Gates last (`campaign verify cluster`): cluster c2dfa5, no-walk ced287.
+
+Lead's ruling (closure): every 98i job the brief listed "ran other code" reruns at Xapiand:aae63762f (journal-only over code ec369ce06); the table below cites the reruns
+(all 261216-). Test-only reruns (--after 050615-7964c2, slot xapiand-cluster-r97, --minutes 120): process rows 051308-f279c4, parity 051311-446b39, 051313-acda04, 051316-353af2,
+051320-8b671c, 051323-61ad87..051347-5315de (the 98i 0321xx/0322xx rows, same commands), plus the new single 4 in parallel x5 under load 4ef4e1 (--for A6; journal Next item 7).
+Own-build and own-command reruns (`job rerun`): TSan route dc6c6d, rpc f9ab66, root_close x20 cce625, root_close under TSan 6e83cc, strict C1 51454..51456 (plain 512x64 12c793,
+plain 200x1 b1b385, full 40x1 47bf8d, full 256x64 3f609e), m9 survivor 924b27; older rows rerun at the head: 051426-aae75c, 051426-5aef8b, 051427-24c5ac, 051427-6e0030,
+051428-95ab4e (+ its slot build c3124f), 051429-59aa37, 051430-83db92, 051430-c5a159, fuzz rpc_methods e3026b, no-walk (old command) cc4358 (done, exit 0), exclusive C1 (round 53
+commands) f29636, 93a0a5, a851b8, 3937c5. The gates are 98j's c2dfa5 and ced287 (queued by `campaign verify cluster`; not duplicated). T6 mutant 261216-042919-fbdce1 stands.
 
 | Criterion | Evidence |
 |---|---|
@@ -1542,7 +1548,7 @@ fails-without (--commit) at mutant Xapiand:a6fb9d0db (keep reserves its table x4
 | A2 | 050616-2fa1a8 (routing, async_check; 032046-479e51), 050617-5dc895 (server/shard_map/node/rpc; 032052-2e60af), every cluster test 050616-5cccf4 (032058-2be049), stored_closed x20 d86b98, 98i's 050622-98fc1a (reachable x60), 050623-9d089b (reachable 4x15); fails-without: 9d5a5f (a6fb9d0db), the older ones (valid) |
 | A4, A8, A9, A12, A13, A14 | every cluster test 050616-5cccf4; A4 050617-5dc895; gate c2dfa5 |
 | A5 | 050617-5dc895 (032052-2e60af) |
-| A6 | 050619-7ccd5f (032133-4cf94b), 050619-efa619 (032139-114f6d), 050618-dcdb98 (032144-d2bc95), 050617-cf9361 (032149-0f9134), single x10 e44447; cluster check c2dfa5; e2e: CI |
+| A6 | 050619-7ccd5f (032133-4cf94b), 050619-efa619 (032139-114f6d), 050618-dcdb98 (032144-d2bc95), 050617-cf9361 (032149-0f9134), single x10 e44447, single 4 in parallel x5 4ef4e1; cluster check c2dfa5; e2e: CI |
 | A7 | first_token 050618-43d187 (032200-934bf3); every cluster test 050616-5cccf4; fails-without: T6 mutant 261216-042919-fbdce1 (proven) |
 | A10 | 050620-530db2 (root_grow x5), 050620-d8d3f3 (root_leave x5), 050621-dfdb32 (departure_voters x3), cluster_server_root x10 050619-16c5f5 |
 | A15 | tests 050621-8c1124 (032305-13c8b4), 050622-e2e10a (032310-bbab0f); cluster check c2dfa5 |
