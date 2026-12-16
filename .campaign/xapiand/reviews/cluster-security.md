@@ -369,3 +369,56 @@ S7 and S2 stand as closed at the previous re-check. S8 stays a note.
 - Did not re-review the correctness of the root view or the converge (rulings 1 and 2). The
   correctness lens accepted them.
 - Did not re-check certificate pinning or the TLS setup, which the delta does not touch.
+
+## Closure review (D213)
+
+Commit: Xapiand:838176f9a (code head; the CI head Xapiand:4a23a3500 and the branch head Xapiand:b17befcc9 add only .campaign/ commits)
+Verdict: APPROVE
+Date: 2026-12-16
+
+Scope: the security questions that Xapiand:e7d8c50c6..838176f9a raises, with focus on the rounds after the freeze
+(98h-98k).
+
+Threat model: as at the previous re-check, a trusted cluster, an untrusted client, and authenticated peers that may be
+faulty. Attribution: the mechanisms below (src/cluster/, the replica list, place_replica) do not exist on master
+(Xapiand:718d47b2c) or at the merge base (Xapiand:448494acc), so each row is introduced by the branch unless it says
+otherwise. The correctness lens's closure section lists the evidence relied on (CI 49824089270 green, the 98k jobs,
+mutants 08e251 and bda920).
+
+**What I checked** (code reading at 838176f9a; no probe job was needed):
+- **New peer wire inputs: none.** No src/cluster/rpc* file and no decoder changed in the range: the full-range src diff
+  has no new `decode`, `Malformed` or wire field.
+  - The one peer-facing change is search parts' bound, `WaitBound::rpc_entry(*call)` (node.cc:290).
+  - That bound is the local `request_budget` from arrival (deadline.h:88-92) and ignores any peer-supplied deadline,
+    so a peer cannot stretch a part's waits.
+- **Resource use, per-path placement lock** (pool.cc:1180-1184):
+  - A founder holds one of 64 stripes across its marker, list and directory I/O, on a WorkPool worker only.
+  - Concurrent founds that hash to one stripe queue, each for one found's I/O. The holder waits on nothing that needs
+    another worker (the ReplicaList writer is elected among its callers, replica_list.cc:520-528), so a flood of
+    creates slows founds but cannot wedge the pool.
+  - A peer's `found` founds only when the root's record, read before the lock, names this node at that group and
+    incarnation (pool.cc:1297-1307). A faulty peer cannot drive arbitrary founds.
+- **Resource use, keepalive marking** (membership_node.cc:704-718, node.cc:337-353):
+  - Any node a keepalive misses is now marked, and the probe pings each marked node once a second, at most one
+    ping in flight per node.
+  - Keepalives go only to the leader or to a member or seed-reached node (an authenticated, pinned peer), so the
+    marked set stays within the nodes this node has met.
+- **Error texts and logs:** the range adds one log line, created_again's (index_delete.cc, "was created again after
+  its delete's intent"), naming only the index path. No new client-visible text carries a peer address, token or file
+  path.
+- **Build and CI:** `-gz` compresses debug sections in the ASan job only (ci.yml:100). The TSan-only
+  `STARTUP_SNAPSHOT=false` (manager.cc:124-136) changes nothing in a release build.
+
+| ID | Blocking | Kind | Attribution | Finding | Evidence |
+|---|---|---|---|---|---|
+| S14 | no | note | introduced by the branch | LeaderHints keeps a node's mark until that node answers a ping. It has no forget for a node that leaves the directory for good, so such a node is pinged once a second for the process's life. 0f21909e4 widens which nodes can be marked from the root leader to any keepalive target. The cost is bounded by the nodes this node has met (one ping in flight each), with no amplification. | write_route.h:126-140 (no node forget); node.cc:337-353; membership_node.cc:710-711 |
+| S15 | no | note | introduced by the branch | Under a disk stall, founders on one stripe each hold a WorkPool worker while they wait for the stripe. Before the lock they waited on their own I/O, so they held a worker either way. The lock adds queueing per stripe, not new work, and no request wait sits under it (opens bound their own pins by WaitBound). | pool.cc:1182-1184, :799 |
+| A5-r | no (pending: the land gate needs A5's evidence) | gap | already on master (the toolchain) | fuzz rpc_methods has no passing run at the head. Its build failed on master's Homebrew clang SDK issue (hunt Xapiand:b80da4c95), and rebuild 093704-3bdb08 is running. The decoders it fuzzes did not change in the range. | jobs 070113-acec54, 090617-eb42b5 |
+
+S10-S13 stay as ruled (request-deadline's). No earlier row reopens.
+
+**Not run.**
+- No probe job and no fuzz run: the A5 rerun is the lead's.
+- I did not measure founding under a stalled disk (S15).
+- I did not re-check TLS or certificate pinning, which the range does not touch.
+- I wrote this review as a subagent, not as a session titled `xapiand · reviewer cluster security`.
