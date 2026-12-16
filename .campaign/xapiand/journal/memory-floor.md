@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261208-215352-3c0baf 261208-215354-fd5465 261208-215356-49ad0f
+State: waiting on jobs 261216-130305-407011 261216-130335-87bb4e 261216-130337-cacc01 261216-130338-f6cab4
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,18 +45,46 @@ footprint peak median base/c1/c2 C-logs 146.1/116.0/104.3 MiB, C-wiki 178.9/165.
 Evidence round at Xapiand:9a1e666c1: fails-without at mutant c1-reserves 261208-215352-3c0baf and c2-field-table
 261208-215354-fd5465 (build.sh - COMMIT memory_floor, in src/), verify build-test 261208-215356-49ad0f.
 
+Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
+- Round 1's jobs read: fails-without 261208-215352-3c0baf (c1 reverted: StrataDocument holds 11,112 B, bound 4,096)
+  and -215354-fd5465 (c2 reverted: Document 6,328 B, bound 512) failed as they must; build-test -215356-49ad0f
+  passed but ran no tests ("No tests were found", the gap D215 closed). c1+c2 landed as an increment at 255eab750.
+- master merged (fast-forward to Xapiand:9679ebbe1).
+- Where the rest is owned: sites 2, 5, 6 are in handler.cc (one-delete active holds src/database/handler.*);
+  site 3 in search_views.cc (request-deadline planned, split-xapiand-core blocked hold it). indexing-restructure's
+  design (its branch, docs/design/indexing-pipeline.md) plans S1 Xapiand side (decode into the batch's zone: site 3,
+  the per-object zones) and S4/S5 (the prepare ends with bytes, not a live document: site 2's tuple) as its phase 4
+  in search_views.cc and handler.*, and its phase 3 in memory-floor's document.* files. That is why memory-floor is
+  after=indexing-restructure: the same mechanism must not be built twice.
+- Not covered by any quest: every msgpack::zone mallocs an 8 KiB first chunk at construction
+  (Kronuz/msgpack cpp11_zone.hpp, eager `chunk_list(size_t)`, unchanged on msgpack main 38e58a0), so every default,
+  nil or scalar MsgPack (site 2's empty `prepared` MsgPack, the ~20 MsgPack temporaries per document the design
+  counts) and each parsed object (site 3) pays 8.2 KiB. Prototype: lazy first chunk, 512 B, doubling to 8 KiB
+  (branch proto/memory-floor/lazy-zone in the home's `.scratch/xapiand/memory-floor/msgpack-proto`, from the pin
+  1e9aaaf). Its numbers decide whether to propose it as a Kronuz/msgpack quest.
+- Jobs at master 9679ebbe1 (Release LTO, the slot's build-ninja; X = speed-floor's build-X): S vs X rows
+  261216-130305-407011 (C-logs, with the build) and -130335-87bb4e (C-wiki); lite snapshot rows -130337-cacc01
+  (C-logs, from 80 MiB) and -130338-f6cab4 (C-wiki, from 110 MiB). The snapshot jobs name the binary through the
+  worktree's untracked `build-ninja` symlink to the slot's (a submit slip; never committed, removed at the end).
+  Scripts: `sx.sh`, `sx_summary.py` (new: S and X in one job, alternating order).
+
 ## Next
 
-1. Read the three evidence jobs; paste `campaign brief`'s Evidence table. A failing verify: show whether it fails
-   at master's commit too (pre-existing) before touching anything.
-2. A3 (speed-floor's driver, strict, query and indexing classes) is not run yet: the lead's call when.
-3. C-wiki still misses (S/X up to 1.22): the rest is sites 2, 3, 5, 6 in handler.cc / search_views.cc (after
-   cluster lands) and Kronuz/msgpack; inside the set, an exact-size seal of StrataDocument needs a handler call.
+1. Read 407011, 87bb4e (S/X at master) and the snapshot rows; restate S/X and the remaining sites by owner in
+   docs/perf/memory-floor.md.
+2. Lazy-zone prototype: msgpack ASan suite, then an A/B job (base build-ninja vs build-mp with
+   FETCHCONTENT_SOURCE_DIR_MSGPACK at the prototype) on both corpora.
+3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
 4. Linux cgroup memory.peak (Open 2) not measured.
 
 ## Blocked on
 
-Lead: the file-set widening above (A2 starts there), and whether the Outcome's 79.9 MB baseline is restated.
+Lead: sites 2, 3, 5, 6 are outside the file set and held by one-delete (handler.*) and request-deadline /
+split-xapiand-core (search_views.cc); indexing-restructure phase 4 plans the same mechanisms there. Options:
+(a) wait for indexing-restructure (the recorded after=), then measure what is left (recommended: one mechanism);
+(b) widen memory-floor to handler.cc and search_views.cc for site 2 (`prepared` as optional) and site 6 (prepare in
+PENDING_BYTES slices), which indexing-restructure phase 4 does not name; (c) a Kronuz/msgpack quest for the lazy
+zone if its prototype's numbers hold (step 2).
 
 ## Evidence
 
