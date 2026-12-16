@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-142322-385174 261216-142325-984669
+State: waiting on jobs 261216-145451-afc1d1 261216-145503-451232 261216-145506-5c39e9
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -79,10 +79,15 @@ Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
 - Variant d14c3b2 (branch proto/memory-floor/lazy-zone-8k): lazy first chunk at the full 8 KiB, today's sizes.
   Three-arm rows h0 / mp / mp8 (`abp.sh`, every build in each job's --build): 261216-142322-385174 (C-logs),
   -142325-984669 (C-wiki). Also `timeline.py` (peak time, footprint at fixed times).
+- 385174 timed out in its build (exit 124: `--build` runs under light, at most 30 minutes; three Release LTO dirs
+  with configures of 100-260 s at load 33, build-mp8 from scratch reached 229/319); 984669 skipped behind it. A
+  harness limit, not a regression. 8f6016 (exit 125, stamp) was the same kind and 8c4783 its rerun. Split: build job
+  261216-145451-afc1d1 (build-mp8 alone), then rows 261216-145503-451232 (C-logs) and -145506-5c39e9 (C-wiki) after
+  it, each with the three-dir `--build` (now incremental). The slot runs one job at a time, so port 18975 is safe.
 
 ## Next
 
-1. Read 385174 and 984669 (h0 / mp / mp8, timelines with timeline.py): if mp8's peak falls past the A/A band (5%
+1. Read 451232 and 5c39e9 (h0 / mp / mp8, timelines with timeline.py): if mp8's peak falls past the A/A band (5%
    C-logs, 12% C-wiki) without a late plateau, write the case for a Kronuz/msgpack quest under Blocked on.
 2. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
 3. Linux cgroup memory.peak (Open 2) not measured.
