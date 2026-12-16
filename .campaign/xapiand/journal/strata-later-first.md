@@ -1,6 +1,6 @@
 # strata-later-first: journal
 
-State: ready for review
+State: waiting on jobs 261216-003338-9d5dbf 261216-003439-d47713 261216-003402-39086f
 Quest: .campaign/xapiand/quests/strata-later-first.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,6 +20,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. When the jobs end: check them, fill the Evidence rows, record the CI run id. Nothing else.
+2. Cancelled by the tool, not by me: 261216-003349-149917 and 261216-003413-d739d0 (fails-without at strata:510a4322, an ancestor of the head: the revert commit changed the test, so it can no longer hold). Superseded by 261216-003439-d47713 at e43cffb5 (child of the head, never pushed; recorded in ~/.scratch/xapiand/later-first/mutant-commit.txt).
 
 ## Blocked on
 
@@ -36,8 +37,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | JOBS_A1 |
-| A2 | build-test via `campaign verify` (JOBS_A2); strata CI run CIID |
+| A1 | 261216-003338-9d5dbf (passing: later-first and later-first-slow at 3, 30 ms, strata:643a37c3); 261216-003439-d47713 (fails-without at the unpushed mutant e43cffb5: old loop on top of the fix) |
+| A2 | build-test via `campaign verify` (261216-003402-39086f); [ci] strata CI run 49754425672 | |
 
 ## Result
 
