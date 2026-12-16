@@ -36,8 +36,8 @@
 namespace test_utils {
 
 // A TCP port the OS has just handed out, kept bound while the reservation lives, so no other process's bind(0)
-// takes it. Where the node binds with SO_REUSEPORT (the condition in XapiandManager::make_servers) its listener
-// binds beside the reservation; elsewhere the node cannot, so the port is released at once.
+// takes it. Where a second SO_REUSEADDR bind of an unlistened port succeeds (Linux), the node's port claim and its
+// SO_REUSEPORT listener bind beside the reservation; elsewhere the port is released at once.
 class ReservedPort {
 public:
 	ReservedPort() : fd_(::socket(AF_INET, SOCK_STREAM, 0)) {
@@ -47,7 +47,7 @@ public:
 		addr.sin_addr.s_addr = htonl(INADDR_ANY);
 		socklen_t len = sizeof(addr);
 		if (fd_ < 0 || ::setsockopt(fd_, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) != 0
-#if defined(__linux__) || defined(SO_REUSEPORT_LB)
+#if defined(__linux__)
 			|| ::setsockopt(fd_, SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on)) != 0
 #endif
 			|| ::bind(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::getsockname(fd_, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
@@ -55,7 +55,7 @@ public:
 			std::exit(1);
 		}
 		port_ = ntohs(addr.sin_port);
-#if !(defined(__linux__) || defined(SO_REUSEPORT_LB))
+#if !defined(__linux__)
 		release();
 #endif
 	}
