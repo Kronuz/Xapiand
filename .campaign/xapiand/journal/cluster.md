@@ -992,6 +992,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98k evidence: queued at Xapiand:63b37b04e (ids in Evidence, round 98k); `campaign wait --quest cluster`, then the lead's closure review. Pushed once with this journal.
 - Round 98k evidence (the lead queues it; nothing queued by the contributor). Code: Xapiand:838176f9a changes the
   test binaries xapiand_cluster_test_node, _server, _rpc, _rpc_methods, _route (hosts.h, rpc_pair.h) and adds
   tests/cluster/load_loop.sh; src/ is unchanged. Rerun, after a build (rerun of 261216-050615-7964c2, same slot):
@@ -1564,6 +1565,29 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 98k, all 261216-, at Xapiand:63b37b04e (journal-only over code Xapiand:838176f9a, frozen, D213), pending. Build 065740-222b95 (rerun of 050615-7964c2: the plain shape
+`cmake -G Ninja ... -B build-ninja ... && cmake --build build-ninja -j4`, slot xapiand-cluster-r97); every test-only job runs after it in that slot, --minutes 120, by `job rerun`.
+Rows whose old build used `--target` (vouches nothing under slot-stamp) are now test-only after 065740-222b95, same commands: root x10 065930-e86049, 051426's reconcile/shard_map/rpc_methods
+065932-43eb25, test_(replica_list|index_delete|pool|node) 065938-1ae6f7, `^cluster_rpc` 065940-28711c (was `build`, now build-ninja), root_close x20 065946-5873b6; the rest were identical to a
+rerun below (reused). TSan and fuzz rows keep their own dirs with the plain build (no --target): route a79eaf, rpc cb7cd2, fuzz rpc_methods 070113-acec54 (30 min); root_close under TSan
+070126-a4aad2 (build in its command, rerun as is). C1 (cp into tests/ precedes the build, so its --build cannot take the vouching shape) reran as is: exclusive 070126-bc7e37, 1c7b3d,
+0fcbdf, 6abae4; strict 070127-b97d42, fcaeae, 9c0007, bf5d7d: if the tool refuses them (125), they need the lead's ruling on a bench build shape. Own plain build 065957-7abd2c + 065957-fa22a4
+(async_check + node/index_delete/replica_list), no-walk-style 065958-160a2f (expand grep), m9 survivor 065958-ff446a. Mutants stand (9d5a5f, T6 042919-fbdce1). The brief still lists the six old --target rows as ran other code (16c5f5, 59aa37, c5a159, dc6c6d, f9ab66, cce625): their replacements above run the same commands; rerunning them as is would keep the non-vouching --target build. New row (A2): load loop
+`tests/cluster/load_loop.sh build-ninja/bin 10 4` 070136-7ccc63. Gates last (`campaign verify cluster`): cluster 070142-4d86f9, no-walk 070142-eecb24.
+
+| Criterion | Evidence |
+|---|---|
+| A1 | gates 070142-4d86f9, 070142-eecb24; process 065913-2c16cb, parity 065914-f3de3e |
+| A2 | 065909-bc61ea (routing, async_check), 065812-3e0b12 (server/shard_map/node/rpc), every cluster test 065909-23909c, stored_closed x20 065913-164bfc, reachable x60 065912-d971c3, reachable 4x15 065912-7717c0, root_close x20 065946-5873b6, root_close TSan 070126-a4aad2, load loop 070136-7ccc63; fails-without: 9d5a5f and the older ones (valid) |
+| A3 | 065915-0d729b (search), 065915-0adeec (patterns, drop, codec, index_pattern), 065915-9cc34a (node), 065916-b77a5c (pool), parity 065914-f3de3e; no-walk 070142-eecb24 |
+| A4, A8, A9, A12, A13, A14 | every cluster test 065909-23909c; A13 m9 survivor 065958-ff446a; A4 065812-3e0b12; gate 070142-4d86f9 |
+| A5 | 065812-3e0b12, 065916-24fa79 (rpc, membership), 065940-28711c (rpc); TSan x3: rpc 070102-cb7cd2, route 070059-a79eaf; fuzz 070113-acec54 |
+| A6 | 065910-fbdf42, 065910-de65cd, 065910-a8a573, 065909-419e72, single x10 065913-259ee9, single 4 in parallel x5 065918-8a20a0, retired x100 065916-18a798; cluster check 070142-4d86f9; e2e: CI |
+| A7 | first_token 065910-24cb3c; every cluster test 065909-23909c; fails-without: T6 mutant 261216-042919-fbdce1 (proven) |
+| A10 | 065911-eec3ed (root_grow x5), 065911-b0598b (root_leave x5), 065912-4bb437 (departure_voters x3), cluster_server_root x10 065930-e86049, 065916-c9279d, 065917-eace85, 065917-b74ca5, 065917-40339b |
+| A11 | 065916-c9279d, 065917-eace85, 065917-40339b |
+| A15 | 065911-f05c69, 065912-528995, 065932-43eb25, 065938-1ae6f7, 065957-fa22a4; cluster check 070142-4d86f9; C1 at exclusive 070126-bc7e37, 1c7b3d, 0fcbdf, 6abae4, at strict 070127-b97d42, fcaeae, 9c0007, bf5d7d |
 
 Round 98j, all 261216-, at Xapiand:1f4b0dee8 (journal-only over code Xapiand:ec369ce06, frozen, D213), pending. CI 49802305379 at ec369ce06. Build 050615-7964c2 (rerun
 of 031955-8a9089, slot xapiand-cluster-r97, incremental); every test-only job runs --after it in that slot, --minutes 120: the Next list's reruns, each its 98i job at the new head,
