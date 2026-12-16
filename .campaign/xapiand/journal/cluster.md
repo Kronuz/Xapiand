@@ -1,9 +1,32 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:ec369ce06); waiting on jobs 261216-050616-5cccf4 and the round 98j rows (Evidence); CI 49802305379
+State: ready for evidence (round 98k): wait bounds derived from the design at Xapiand:838176f9a (tests only, D213's code freeze holds); nothing queued; CI at the push (Next)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-16 (98k, contributor: end the magic-number wait class; tests only, src/ untouched).
+- Class: an until(cond, N) limit at or below its mechanism's worst case (98h retired 2 s vs 3 ticks + dial; 98j
+  job 261216-050616-5cccf4 leader_none :342 1500 ms vs a retried keepalive's 2.5 s). Sites: every until in
+  tests/cluster: test_node.cc 20, test_cluster_node.cc 57 (+ settled()/settle defaults, agree x3, closed_by_member
+  2 s x3), test_rpc.cc 2. test_route/test_search/parity have no until wait (their `until` is Bounds::until, a WaitBound).
+- Fix (Xapiand:838176f9a): `cluster_test::bounds` in hosts.h beside until: design constants (Timing interval and
+  down_after, duplicate_window, sweep 250 ms, dial 1 s, root election 500 ms, probe 1 s, join idle 10 s) and one
+  named bound per mechanism (exchange, retried_exchange = 3 intervals + dial, membership_change, leader_change,
+  formation, root_formation, seeded_formation, root_election, root_growth, root_shrink, record_change, down, ...),
+  each `kept(derived, former)`: none lowered. Raised to the derived worst case: leader_none 1500 ms -> 2.5 s and
+  2 s -> 2.5 s, leaders_crossed 2 s -> 2.5 s. test_node's local `dial`/`reach` and the four `o.dial = 1s` now
+  bounds::dial / bounds::membership_change.
+- Measured-time assertions (class 2): test_node.cc:332 down-after-kill `1000..2000` -> bounds::down_earliest
+  (1000, kept: proves no early fire) .. bounds::down_latest = (down_after+1)*interval + sweep = 2250 ms (the last
+  keepalive heard up to its deadline after the kill, then the sweep); test_cluster_node.cc:1063 `<= 2s` ->
+  down_latest; :1550 `>= 10s` -> bounds::join_idle. Left as they are (no design constant beyond the request's own
+  budget, listed only): test_route.cc 538/548/563/581/623/648/705/731 `took < 1500ms` and 676 `< 2s` (1 s budgets),
+  test_search.cc 740/748 `< 1500ms` (1 s deadline), test_rpc.cc 252-253 `250 <= ms < 2000` (300 ms deadline),
+  test_cluster_parity_parts.cc 336 `< 3s`, 374 `< 12s`, test_membership.cc 271 `<= 2s` (pure table, fake clock).
+- Load (tests/cluster/load_loop.sh BIN 10 4: node_* x7, server reachable, standing; 10 rounds each beside 4 busy
+  loops, inside `quiet light`): before (ec369ce06 binaries) 88/90, leader_none 8/10 (both FAIL :342 1500 ms);
+  after (838176f9a) 90/90. Also test_rpc 144, rpc_methods 264, route 138 checks OK.
 
 2026-12-16 (98j, contributor: the three reds of round 98i's evidence).
 - Red 1, async_check (jobs 261216-032046-479e51, 261216-032149-0f9134; also CI 49783168448's "Build + unit + smoke"):
@@ -969,6 +992,23 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98k evidence (the lead queues it; nothing queued by the contributor). Code: Xapiand:838176f9a changes the
+  test binaries xapiand_cluster_test_node, _server, _rpc, _rpc_methods, _route (hosts.h, rpc_pair.h) and adds
+  tests/cluster/load_loop.sh; src/ is unchanged. Rerun, after a build (rerun of 261216-050615-7964c2, same slot):
+  1. Failed in 98j: 261216-050616-5cccf4 (every cluster test; leader_none :342).
+  2. Every 98j test-only row (Evidence, round 98j): process 051308-f279c4, parity 051311-446b39, 051313-acda04,
+     051316-353af2, 051320-8b671c, 051323-61ad87..051347-5315de, single x5 under load 4ef4e1, stored_closed x20
+     d86b98, single x10 e44447, root_close x20 cce625; TSan route dc6c6d, TSan rpc f9ab66, root_close TSan 6e83cc;
+     051426-aae75c, 051426-5aef8b, 051427-24c5ac, 051427-6e0030, 051428-95ab4e (+ slot build c3124f),
+     051429-59aa37, 051430-83db92, 051430-c5a159.
+  3. Gates: `campaign verify cluster` (replaces c2dfa5, ced287).
+  4. New row (--for A2), the load loop: `sh -c 'cmake --build build-ninja --target xapiand_cluster_test_node
+     xapiand_cluster_test_server && tests/cluster/load_loop.sh build-ninja/bin 10 4'` (light, --minutes 45).
+  Stand (binaries unchanged): mutant 9d5a5f (never rerun a passed mutant), T6 mutant 042919-fbdce1, fuzz
+  rpc_methods e3026b (fuzz_rpc_methods.cc does not include hosts.h), C1 measurements (12c793, b1b385, 47bf8d,
+  3f609e, f29636, 93a0a5, a851b8, 3937c5) and m9 924b27 (xapiand binary), no-walk cc4358 — unless the tool
+  marks them "other code", then rerun them as they are.
+- Superseded line:
 - Round 98j evidence: queued at Xapiand:1f4b0dee8 (ids in Evidence, round 98j); `campaign wait --quest cluster`, then the lead's closure review. Superseded line:
 - Round 98j evidence (the lead queues it; nothing queued by the contributor). Code: Xapiand:acad79f62 (test_cluster_node.cc,
   the xapiand_cluster_test_server binary: its operator-new family is replaced, so every case of it reruns) and
@@ -1718,6 +1758,11 @@ Not yet.
 
 ## Rulings I made
 
+- (98k) A wait bound is `kept(derived, former)`: a former limit above its derived worst case keeps its value
+  (never lowered), so one mechanism with sites at two former values gets two names (formation 5 s, seeded_formation
+  10 s). loop_drain (2 s) and stream_bytes (5 s) name waits with no design constant: kept, said so in hosts.h.
+- (98k) Request-deadline checks (`took < budget + 50%`) stay: the design gives no constant beyond the budget itself;
+  listed in Doing.
 - (98j) stored_closed counts keep's own bytes on the group loops (a replaced operator-new family in the test binary,
   as test_loop_yield.cc), not the process heap: 64 stays the bound; the old figure varied 50-62 B at both commits.
 - (98j) single's loopback probes wait 12 s: the server's request budget (8 s) bounds its answer; the client's 5 s was
