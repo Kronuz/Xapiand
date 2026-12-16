@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:22dd15ad8, every evidence job reruns there): round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's). Round 98g (CI 49679506812's TSan red) is prepared on local branch prep/xapiand/cluster-r98g, unpushed, off the quest head (Doing).
+State: ready for review (closure, D213; code frozen at Xapiand:b429ff365): round 98g is evidence only (no code change); every evidence job reruns at the frozen code, job ids in Evidence, round 98g; CI at the head is the lead's.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
