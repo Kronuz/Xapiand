@@ -18592,9 +18592,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-15T19:54:11",
+      "updated": "2026-12-15T20:23:21",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
