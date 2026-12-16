@@ -121,6 +121,20 @@
 #define NODE_LABEL "node"
 #define CLUSTER_LABEL "cluster"
 
+// TSan runs a SIGUSR2 handler only at an intercepted call: the startup callstack snapshot never settles there, and on
+// Linux nodes wedged in it before READY (docs/dev/testing.md, "TSan and the startup snapshot").
+#if defined(__SANITIZE_THREAD__)
+static constexpr bool STARTUP_SNAPSHOT = false;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+static constexpr bool STARTUP_SNAPSHOT = false;
+#else
+static constexpr bool STARTUP_SNAPSHOT = true;
+#endif
+#else
+static constexpr bool STARTUP_SNAPSHOT = true;
+#endif
+
 // XAPIAND_LAG_PROBE=0 turns the loop probes off (to profile or measure without them).
 namespace {
 
@@ -1223,8 +1237,10 @@ XapiandManager::setup_node_task()
 		database_pool->run_detached(index_delete::reconcile(*database_pool));
 		make_servers();
 
-		// Once all threads have started, get a callstacks snapshot:
-		traceback::callstacks_snapshot();
+		// Once all threads have started, a callstacks snapshot: the SIGINFO dump shows only the threads busy since.
+		if constexpr (STARTUP_SNAPSHOT) {
+			traceback::callstacks_snapshot();
+		}
 
 		Metrics::metrics({{NODE_LABEL, node_name}, {CLUSTER_LABEL, opts.cluster_name}});
 

@@ -53,6 +53,7 @@ cold_lagging   a cold start checks root voters against their own copies: a backu
 from __future__ import annotations
 
 import json
+import mmap
 import os
 import re
 import secrets
@@ -132,6 +133,15 @@ def hung(proc: Process, why: str) -> None:
 
 
 REPORT = re.compile(r"^(WARNING: ThreadSanitizer|==\d+==ERROR: (Address|Leak|UndefinedBehavior)Sanitizer)")
+
+
+SNAPSHOT = "traceback: cannot take a snapshot of callbacks"  # callstacks_snapshot's line when it does not settle
+
+
+def tsan_build(binary: str) -> bool:
+    """Whether `binary` is a TSan build: it calls __tsan_init."""
+    with open(binary, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        return m.find(b"__tsan_init") != -1
 
 
 def sanitizer_reports(text: str) -> list[str]:
@@ -3302,6 +3312,9 @@ def main() -> int:
     try:
         cases[case](binary, root)
     finally:
+        if tsan_build(binary):  # a TSan node takes no startup snapshot (manager.cc STARTUP_SNAPSHOT)
+            for log in sorted(root.glob("*.log")):
+                check(SNAPSHOT not in log.read_text(errors="replace"), f"{log.name}: no startup snapshot under TSan")
         if FAILURES:
             for threads in HUNG:
                 print(f"--- threads of {threads}")

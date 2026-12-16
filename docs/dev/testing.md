@@ -87,6 +87,16 @@ On Linux the CI sanitizer jobs use gcc-13 and the CMake options (`-DASAN=ON -DUB
 only when `<version>` defines `__cpp_lib_format` (libc++ 19 and later), so Ubuntu 24.04's clang 18 builds with libstdc++ even with
 libc++-18-dev installed; clang 20 with libc++-20-dev uses libc++.
 
+### TSan and the startup snapshot
+
+A node's setup takes a callstack snapshot once its servers exist (`traceback::callstacks_snapshot()`: SIGUSR2 to every
+registered thread, each handler unwinding its own stack), so the SIGINFO dump shows only the threads busy since. A TSan
+build skips it (manager.cc `STARTUP_SNAPSHOT`). TSan runs a signal handler only at an intercepted call, so the snapshot
+never settles there ("traceback: cannot take a snapshot of callbacks" on every Linux TSan node), and on CI's Linux TSan
+row nodes wedged inside it: "Servers listening" logged, neither that line nor "Ready to Rock", the main thread and the
+cluster loops (JL, JB, JC01) at 100% CPU, SIGTERM never handled, while the unregistered threads idled. The macOS TSan
+probes never saw it. `test_cluster_process.py` fails a case whose TSan node logs the snapshot's line.
+
 Then:
 
 ```sh
