@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for evidence (round 98j); red 1 (async_check, the founder lock) blocked on the lead (Blocked on, 98j)
+State: ready for review (closure, D213; code frozen at Xapiand:ec369ce06): round 98j's evidence is being queued
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
