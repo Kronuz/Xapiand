@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only) at Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915; jobs submitted (Evidence, round 98f).
+State: ready for review: round 98f (closure; D213 freeze: one red test fixed, test only) at Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
