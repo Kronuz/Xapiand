@@ -1802,6 +1802,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 				break;
 			case cluster::Placement::Outcome::unknown:
 			case cluster::Placement::Outcome::unfounded:
+			case cluster::Placement::Outcome::deleted:
 				throw engine::Error(engine::errc::not_available, placed.reason);
 		}
 		if (recorded.empty() && cluster_server) {

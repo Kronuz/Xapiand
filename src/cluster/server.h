@@ -135,12 +135,6 @@ class Server {
 	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent.
 	void quiesce();
 	void unbind();
-	// Tests only: runs `f` under the exclusive hold a node's replacement or stop takes.
-	void exclusive_for_test(const std::function<void()>& f);
-	// Test seam: called in the root's read between its load and its answer (a test parks a reader there).
-	static inline std::atomic<void (*)()> root_step{nullptr};
-	// How long a first token's open_port waits for the closed node's placements in flight before it refuses (503).
-	static constexpr std::chrono::seconds placement_bound{15};
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 
@@ -165,16 +159,15 @@ class Server {
 	void set_schema_moves(SchemaMoves* moves) noexcept;
 	// From any thread once started (D8): `request` routed to the leader of `shard` (the record's), the
 	// caller resuming wherever the answer arrives; nullopt when it is served here (Node::route), or on a node with
-	// no cluster port (a cluster of one holds every shard). The running node is replaced only on a cluster of
-	// one's first token, which routes nothing. Answered by the request's `deadline` (request_budget from its arrival).
+	// no cluster port (a cluster of one holds every shard). Answered by the request's `deadline` (request_budget from its arrival).
 	task::task<std::optional<Routed>> route(ShardReplicas shard, bool read, rpc::Relayed request, std::string body,
 		rpc::Clock::time_point deadline);
 	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
 	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
 		rpc::Clock::time_point deadline);
 	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
-	// present, absent, unknown (the root did not answer, or none can be read: starting, being replaced, an open node
-	// quiesced, a closed node unbound), or closed (this node's own root, readable until unbind: no read is made).
+	// present, absent, unknown (the root did not answer, or none can be read: starting, an open node quiesced, a
+	// closed node unbound), or closed (this node's own root, readable until unbind: no read is made).
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); closed: a cluster of one
 	// resolves its indexes from its own metadata. The root is asked until `deadline`.
 	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);

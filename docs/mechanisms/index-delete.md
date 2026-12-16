@@ -60,10 +60,9 @@ node under its gate, as below, with an `index.` intent.
 ### The root read's states
 
 Every root read through `cluster::Server` (`read`, `record`, and `shards` as an `IndexShards`) answers one of four
-states, and no caller infers one from another. Whether the root can be read is decided in one place, from the word
-the swap publishes (shard-groups.md, "The root view"): `Server::Impl::root()` answers the open node, this node's own
-root, or unknown, and never dereferences the node. A request's path takes no lock, so a held swap is never read as
-unknown; a chore (`at_node`) waits for the swap's shared hold and keeps it for its call. The four reads,
+states, and no caller infers one from another. Whether the root can be read is decided in one place, from one atomic
+state (shard-groups.md, "The root view"): `Server::Impl::root()` answers the open node, this node's own root, or
+unknown, with no lock; the node lives from the server's start to its `unbind`. The four reads,
 `tombstones`, the pool's `IndexRecords` (`record_index`, `read_index`, `drop_index`, `index_paths`, `place_index`) and
 `serving()` all go through it. Closed is the server's identity (node 1 with no `open` marker, `Server::closed`); its
 own root is readable from the node's start until `Server::unbind`, after the HTTP drain, so a request admitted
@@ -75,7 +74,7 @@ std::exception) is logged and left to the next start or request: the DELETE whos
 |---|---|---|---|---|---|---|
 | present | the root's record (from the cache for `record` and `shards`) | tombstone at its stamp | drops if named | a tombstone: deleted, or 503 for a write | the record's schema | the record's shards |
 | absent | no record at a root index (`shards`: or a tombstone) | 404, nothing touched | nothing | no tombstone | unknown | local settings (a create places it); no slot |
-| unknown | no leader, no answer, a corrupt record, or `root()` unknown: no node (starting, being replaced), an open node quiesced, a closed node unbound | 503 before any step | 503 | a write: 503; a read goes on | unknown | 503; a failed slot naming the index |
+| unknown | no leader, no answer, a corrupt record, or `root()` unknown: no node (starting), an open node quiesced, a closed node unbound | 503 before any step | 503 | a write: 503; a read goes on | unknown | 503; a failed slot naming the index |
 | closed | `root()` own: a cluster of one with its port closed, its own root open (until unbind, so through the stop's drain); no read made | the node's own delete by path, its record dropped at the own root | nothing (no tombstone) | no tombstone | the shards' metadata | local settings; no fan-out |
 
 `replace_attributes` answers `unknown` with no open running node. `tombstones` answers none when closed and nullopt

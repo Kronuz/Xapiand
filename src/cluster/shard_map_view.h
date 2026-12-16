@@ -116,7 +116,8 @@ struct RecordRead {
 // shard has a quorum of founders; the root did not answer (nothing recorded); or a shard's founders did not answer by
 // the deadline (the record stays). `clamped` names the asked and placed copies when the create asked more than nodes.
 struct Placement {
-	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded };
+	// deleted: the record is a tombstone, its holders leaving; nothing writes it until the last ack erases it.
+	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded, deleted };
 	Outcome outcome = Outcome::unknown;
 	std::string reason;
 	std::string clamped;

@@ -787,6 +787,11 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 			   [this, index, shards, rf, nodes, local, bound, deadline, done = std::move(done)](Answer a) mutable {
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
+					   if (tombstoned(read.record->attributes)) {
+						   // A writer that skips the view's gate (a foreign schema's save, --restore) passes the tombstone here.
+						   done({Placement::Outcome::deleted, "Index " + index + " is being deleted: its holders have not dropped their replicas yet"});
+						   return;
+					   }
 					   if (owed_.contains(index)) {
 						   found_all(std::move(index), *read.record, read.index, local, bound, deadline, std::move(done));
 						   return;

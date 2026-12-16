@@ -35,7 +35,8 @@ namespace cluster {
 
 namespace transport = kronuz::consensus::transport;
 
-Node::Node(Groups& groups, NodeOptions options) : groups_(groups), options_(std::move(options)), acceptor_(groups_.io(0)) {
+Node::Node(Groups& groups, NodeOptions options)
+	: groups_(groups), options_(std::move(options)), acceptor_(groups_.io(0)), closed_(options_.closed) {
 	if (!options_.node || !options_.tls) {
 		throw std::invalid_argument("cluster node: no node id or no TLS context");
 	}
@@ -45,19 +46,50 @@ Node::Node(Groups& groups, NodeOptions options) : groups_(groups), options_(std:
 		saved_peers_ = load_peers(options_.state);
 		admission_ = load_admission(options_.state);
 	}
-	if (options_.closed) {
-		return;
+	if (!options_.closed) {
+		bind(options_.port);
 	}
+}
+
+void Node::bind(std::uint16_t port) {
 	try {
-		const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), options_.port);
+		const asio::ip::tcp::endpoint at(asio::ip::make_address(options_.bind), port);
 		acceptor_.open(at.protocol());
 		acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
 		acceptor_.bind(at);
 		acceptor_.listen();
 		port_ = acceptor_.local_endpoint().port();
 	} catch (const std::exception& e) {
-		throw std::runtime_error("cluster: the cluster port " + options_.bind + ":" + std::to_string(options_.port) + ": " + e.what());
+		asio::error_code ignored;
+		acceptor_.close(ignored);
+		throw std::runtime_error("cluster: the cluster port " + options_.bind + ":" + std::to_string(port) + ": " + e.what());
 	}
+}
+
+void Node::listen(const std::function<void()>& opened) {
+	if (!running_ || !closed_.load()) {
+		throw std::logic_error("cluster node: listen() once, on a closed node that runs");
+	}
+	// The port the closed node's record names (start(), m.peer): joiners dial it.
+	bind(options_.port ? options_.port : default_cluster_port);
+	try {
+		opened();
+	} catch (...) {
+		asio::error_code ignored;
+		acceptor_.close(ignored);
+		port_ = 0;
+		throw;
+	}
+	closed_ = false;
+	at_home([this] {
+		transport_->serve(acceptor_);
+		if (options_.multicast) {
+			multicast();
+		}
+		if (on_members) {
+			on_members();   // its peer is shown from now on
+		}
+	});
 }
 
 Node::~Node() {
@@ -116,9 +148,9 @@ void Node::start() {
 	membership::Options m;
 	m.name = options_.name;
 	m.http = options_.http;
-	// A closed node records the port it opens on (the root's node record needs an address); nobody dials it.
+	// A closed node records the port listen() binds (the root's node record needs an address); nobody dials it before.
 	m.peer = (options_.bind.find(':') == std::string::npos ? options_.bind : "[" + options_.bind + "]") + ":" +
-			 std::to_string(options_.closed ? (options_.port ? options_.port : default_cluster_port) : port_);
+			 std::to_string(options_.closed ? (options_.port ? options_.port : default_cluster_port) : port_.load());
 	m.seeds = options_.seeds;
 	if (!options_.state.empty()) {
 		// The members the last applied directory named (A10): found again with any seed gone.
@@ -319,7 +351,7 @@ void Node::start() {
 	if (root_) {
 		root_->open(options_.found_root);  // before the port serves: the first keepalive answered finds its records
 	}
-	if (!options_.closed) {
+	if (!closed_) {
 		at_home([this] { transport_->serve(acceptor_); });
 	}
 	if (root_) {
@@ -327,7 +359,7 @@ void Node::start() {
 	}
 	at_home([this] { departures_->start(); });  // before admission, which resumes a leave
 	membership_->start();
-	if (options_.multicast) {
+	if (options_.multicast && !closed_) {
 		at_home([this] { multicast(); });
 	}
 	at_home([this] { probe(); });
@@ -427,7 +459,7 @@ void Node::list_tokens(std::function<void(std::optional<std::vector<JoinTokenRec
 // On the home loop: announces the cluster port, and dials each announced one as a seed.
 void Node::multicast() {
 	seeds_ = std::make_unique<transport::Seeds>(groups_.io(0).get_executor(), options_.cluster,
-												std::vector<transport::SeedService>{{seed_service, port_}},
+												std::vector<transport::SeedService>{{seed_service, port_.load()}},
 												std::set<std::string>{seed_service}, *options_.multicast);
 	seeds_->on_unavailable = [this](const std::string& reason) {
 		if (on_multicast_unavailable)
@@ -483,7 +515,7 @@ void Node::quiesce() {
 			throw std::runtime_error("cluster node: multicast seeds did not drain");
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
-	if (root_ && !options_.closed)
+	if (root_ && !closed_)
 		root_->close();  // on the loops, which still run; the closed node's own root serves its drain until unbind()
 	running_ = false;
 	quiesced_ = true;
@@ -499,7 +531,7 @@ void Node::unbind() {
 		return;
 	}
 	quiesced_ = false;
-	if (root_ && options_.closed)
+	if (root_ && closed_)
 		root_->close();  // the closed node's own root, after the drain it served; the loops still run
 	transport_->stop();
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)

@@ -33,8 +33,9 @@
 // - A closed cluster of one's drain, after its quiesce, reads its own root: a write, a create and a DELETE complete
 //   there, whole after a restart (N20).
 // - A replica's call whose step fails answers `internal`, the process alive; a detached task that fails is logged
-//   (N24, C3). A root read parked across the first token never reads the closed node (N25); a placement in flight
-//   holds the first token until it ends (C2); a placement resolved across the first token answers unknown (N29).
+//   (N24, C3).
+// - The first token opens a closed node's port in place under writes, creates and deletes: every answer is 2xx, 404
+//   or 503 with Retry-After, and no acknowledged write is lost (one-delete D8).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -176,7 +177,7 @@ private:
 
 struct Response {
 	int status = 0;
-	std::string body;
+	std::string head, body;
 };
 
 // One request on a connection of its own.
@@ -201,6 +202,7 @@ Response call(const std::string& method, const std::string& path, const std::str
 		out.status = std::atoi(response.substr(9, 3).c_str());
 	}
 	const auto at = response.find("\r\n\r\n");
+	out.head = response.substr(0, at);
 	out.body = at == std::string::npos ? std::string() : response.substr(at + 4);
 	return out;
 }
@@ -340,6 +342,48 @@ void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	CHECK(ok(put));
 	CHECK(whole("fs"));
 	CHECK_EQ(call("GET", "/fa/w1").status, 200);
+}
+
+// A foreign schema's save skips the view's gate and resolves with creates. Into a tombstoned index whose leave failed
+// (its replica whole, its gate free) the placement answers deleted: the save answers 503 and the old incarnation's
+// replica keeps its group. Once the leave ends the save answers 2xx into a new incarnation (one-delete D10, F1).
+void test_a_foreign_save_into_a_tombstoned_index_is_refused() {
+	auto* manager = XapiandManager::manager().get();
+	auto& pool = *manager->database_pool;
+	auto& server = *manager->cluster_server;
+	const auto made = call("PUT", "/fb/", R"({"_schema": {"_type": "foreign/object", "_foreign": "ts/schema1"}})");
+	show("foreign", made);
+	CHECK(ok(made));
+	CHECK(ok(call("PUT", "/fb/seed?commit", R"({"f0": "x"})")));
+	const auto old_group = pool.live_group("ts");
+	CHECK(old_group != 0);
+	index_delete::step = [](std::string_view step) -> task::task<void> {
+		if (step == "intent") {
+			throw engine::Error(engine::errc::database, "the leave fails before its first drop");
+		}
+		co_return;
+	};
+	const auto deleted = call("DELETE", "/ts/");
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);   // the tombstone's commit decided it; the leave failed after
+	const auto refused = call("PUT", "/fb/w1?commit", R"({"f1": "x"})");   // a new field: the schema is saved into ts
+	std::fprintf(stderr, "  the save into the tombstoned index: %d %s\n", refused.status, refused.body.substr(0, 200).c_str());
+	CHECK_EQ(refused.status, 503);
+	CHECK_EQ(pool.live_group("ts"), old_group);   // the old incarnation's replica, still there, kept its group
+	index_delete::step = nullptr;
+	index_delete::met(pool, "ts", {server.node()});
+	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+	CHECK(eventually([&] {
+		return engine::sync_wait(server.read("ts", cluster::unrequested)).outcome == cluster::membership::RootRead::Outcome::absent;
+	}, 10s));
+	const auto saved = call("PUT", "/fb/w2?commit", R"({"f2": "x"})");
+	show("save after the leave", saved);
+	CHECK(ok(saved));
+	const auto new_group = pool.live_group("ts");
+	std::fprintf(stderr, "  ts's group: %llx before, %llx after; GET /ts/schema1 %d\n", static_cast<unsigned long long>(old_group),
+		static_cast<unsigned long long>(new_group), call("GET", "/ts/schema1").status);
+	CHECK(new_group != 0 && new_group != old_group);   // a new incarnation
+	CHECK_EQ(call("GET", "/fb/w2").status, 200);
 }
 
 // A read creates no index: a HEAD or a CHECK of a missing one leaves nothing on disk.
@@ -538,29 +582,6 @@ void test_a_leave_the_root_does_not_answer_ends_logged() {
 	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
 }
 
-// A request's root read takes no lock: under the swap's exclusive hold (held while a node is replaced or stopped) a
-// closed cluster of one reads its own root as closed, never unknown.
-void test_a_root_read_under_the_swap_hold_answers_the_root() {
-	auto& server = *XapiandManager::manager()->cluster_server;
-	using Outcome = cluster::membership::RootRead::Outcome;
-	CHECK(server.closed());
-	Outcome read{}, record{};
-	cluster::IndexShards::Outcome shards{};
-	std::optional<std::vector<std::string>> tombstones;
-	server.exclusive_for_test([&] {
-		std::thread([&] {
-			read = engine::sync_wait(server.read("x", cluster::unrequested)).outcome;
-			record = engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome;
-			shards = engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome;
-			tombstones = engine::sync_wait(server.tombstones(cluster::unrequested));
-		}).join();
-	});
-	CHECK(read == Outcome::closed);
-	CHECK(record == Outcome::closed);
-	CHECK(shards == cluster::IndexShards::Outcome::closed);
-	CHECK(tombstones.has_value() && tombstones->empty());
-}
-
 // ---- N24, C3: every detached failure answered ----
 
 // A replica's found, join and leave whose step raises engine::Error (no std::exception) answer `internal`, logged, and
@@ -620,125 +641,100 @@ void test_a_replica_call_that_fails_answers_internal() {
 	write_old("alive");   // the process serves on
 }
 
-// ---- N25, C2: the root view across the first token ----
-
-std::atomic<bool> reader_parked{false}, reader_go{false};
-thread_local bool park_here = false;
-
-void park_reader() {
-	if (!park_here) {
-		return;
-	}
-	park_here = false;
-	reader_parked = true;
-	while (!reader_go.load()) {
-		std::this_thread::sleep_for(1ms);
-	}
-}
+// ---- D8: the first token opens the port in place ----
 
 cluster::ControlAnswer token_create() {
 	return cluster::control_call(".xapiand/cluster/control.sock", "POST", "/:cluster/tokens");
 }
 
-// A request's root read parked between its load and its answer while the first token replaces the closed node (and
-// frees it): the read answers closed or unknown from what it loaded, never reading the node (ASan: no use after free).
-void test_a_root_read_across_the_first_token_never_reads_the_node() {
+// What a request under the first token may answer: 2xx, 404, or 503 with Retry-After (the schema move's hold).
+bool answered_in_place(const Response& r) {
+	return ok(r) || r.status == 404 || (r.status == 503 && r.head.find("Retry-After:") != std::string::npos);
+}
+
+// Writers, creates and deletes run across the first token on a closed node: the port opens in place, every answer
+// is 2xx, 404 or 503 with Retry-After, and each acknowledged write reads back once the port is open.
+void test_the_first_token_under_load_loses_no_write() {
 	auto& server = *XapiandManager::manager()->cluster_server;
-	using Outcome = cluster::membership::RootRead::Outcome;
 	CHECK(server.closed());
-	cluster::Server::root_step = &park_reader;
-	std::optional<Outcome> read;
-	std::thread reader([&] {
-		park_here = true;
-		read = engine::sync_wait(server.read("x", cluster::unrequested)).outcome;
+	std::atomic<bool> stop{false};
+	std::mutex mutex;
+	std::vector<std::string> acked, wrong;
+	const auto record = [&](const std::string& what, const Response& r, bool keep) {
+		std::lock_guard hold(mutex);
+		if (!answered_in_place(r)) {
+			wrong.push_back(what + ": " + std::to_string(r.status) + " " + r.body.substr(0, 120));
+		} else if (keep && ok(r)) {
+			acked.push_back(what);
+		}
+	};
+	std::vector<std::thread> load;
+	for (int w = 0; w != 2; ++w) {
+		load.emplace_back([&, w] {
+			for (int n = 0; !stop.load(); ++n) {
+				const auto path = "/kept" + std::to_string(w) + "/" + std::to_string(n);
+				record(path, call("PUT", path + "?commit", R"({"user": "kept"})"), true);
+			}
+		});
+	}
+	load.emplace_back([&] {
+		for (int n = 0; !stop.load(); ++n) {
+			const auto path = "/fresh" + std::to_string(n) + "/1";
+			record(path, call("PUT", path + "?commit", R"({"user": "fresh"})"), true);
+		}
 	});
-	CHECK(eventually([] { return reader_parked.load(); }));
+	load.emplace_back([&] {
+		for (int n = 0; !stop.load(); ++n) {
+			const auto index = "/gone" + std::to_string(n % 3) + "/";
+			record(index + "1", call("PUT", index + "1?commit", R"({"user": "gone"})"), false);
+			record("DELETE " + index, call("DELETE", index), false);
+		}
+	});
+	std::this_thread::sleep_for(100ms);
 	const auto token = token_create();
-	std::fprintf(stderr, "  the token create: %d %s\n", token.status, token.body.substr(0, 200).c_str());
-	CHECK_EQ(token.status, 200);
-	CHECK(!server.closed());
-	reader_go = true;
-	reader.join();
-	cluster::Server::root_step = nullptr;
-	CHECK(read == Outcome::closed || read == Outcome::unknown);
-}
-
-std::atomic<bool> found_held{false}, found_go{false};
-
-task::task<void> hold_found(std::string_view call, std::string) {
-	if (call != "found") {
-		co_return;
+	std::this_thread::sleep_for(200ms);
+	stop = true;
+	for (auto& t : load) {
+		t.join();
 	}
-	found_held = true;
-	while (!found_go.load()) {
-		co_await task::sleep_for(5ms);
+	if (token.status != 200) {
+		std::fprintf(stderr, "  the token create: %d %s\n", token.status, token.body.substr(0, 200).c_str());
 	}
-}
-
-// A closed cluster's create, its local found held, and the first token meanwhile: open_port waits for the placement
-// to end before it stops the closed node, then opens; the PUT gets its answer. The schema move is unset, so the token
-// reaches open_port with the placement in flight (the move would read the index being founded).
-void test_a_placement_in_flight_holds_the_first_token() {
-	auto& server = *XapiandManager::manager()->cluster_server;
-	CHECK(server.closed());
-	server.set_schema_moves(nullptr);
-	DatabasePool::replica_step = &hold_found;
-	Response put;
-	std::thread writer([&] { put = call("PUT", "/fresh/1?commit", R"({"user": "new"})"); });
-	CHECK(eventually([] { return found_held.load(); }, 20s));
-	std::atomic<bool> answered{false};
-	cluster::ControlAnswer token;
-	std::thread creator([&] {
-		token = token_create();
-		answered = true;
-	});
-	std::this_thread::sleep_for(500ms);
-	const bool waited = !answered.load();
-	found_go = true;
-	creator.join();
-	writer.join();
-	DatabasePool::replica_step = nullptr;
-	std::fprintf(stderr, "  the token create %s the placement: %d %s\n", waited ? "waited for" : "did not wait for", token.status, token.body.substr(0, 200).c_str());
-	std::fprintf(stderr, "  the PUT: %d %s\n", put.status, put.body.substr(0, 200).c_str());
-	CHECK(waited);
 	CHECK_EQ(token.status, 200);
 	CHECK(!server.closed());
-	CHECK(put.status != 0);
+	CHECK(server.port() != 0);   // bound and listening
+	CHECK_EQ(token_create().status, 200);   // the open node mints at its root
+	for (const auto& line : wrong) {
+		std::fprintf(stderr, "  answered out of place: %s\n", line.c_str());
+	}
+	CHECK(wrong.empty());
+	std::size_t lost = 0;
+	for (const auto& path : acked) {
+		const auto got = call("GET", path);
+		if (got.status != 200) {
+			std::fprintf(stderr, "  lost %s: %d %s\n", path.c_str(), got.status, got.body.substr(0, 120).c_str());
+			++lost;
+		}
+	}
+	CHECK(!acked.empty());
+	CHECK_EQ(lost, 0u);
+	CHECK(ok(call("PUT", "/after/1?commit", R"({"user": "after"})")));
 }
 
-// The home loop's placement parked between its root load and its count while the first token replaces the closed
-// node (open_port then waits in Node::unbind for the home loop): the count's re-check reads the word changed, and the
-// PUT answers 503 at once. Without the re-check it places on the node being stopped and the PUT goes unanswered.
-void test_a_placement_resolved_across_the_first_token_answers_unknown() {
-	auto* manager = XapiandManager::manager().get();
-	auto& server = *manager->cluster_server;
-	CHECK(server.closed());
-	server.set_schema_moves(nullptr);
-	cluster::Server::root_step = &park_reader;
-	asio::post(manager->cluster_groups->io(0), [] { park_here = true; });   // the next root() on the home loop parks
-	std::atomic<bool> answered{false};
-	Response put;
-	std::thread writer([&] {
-		put = call("PUT", "/placed/1?commit", R"({"user": "new"})");
-		answered = true;
-	});
-	CHECK(eventually([] { return reader_parked.load(); }, 20s));
-	cluster::ControlAnswer token;
-	std::thread creator([&] { token = token_create(); });
-	CHECK(eventually([&] { return !server.closed(); }, 20s));
-	const bool unanswered = !answered.load();
-	reader_go = true;
-	const bool at_once = eventually([&] { return answered.load(); }, 5s);
-	writer.join();
-	creator.join();
-	cluster::Server::root_step = nullptr;
-	std::fprintf(stderr, "  the PUT %s: %d %s\n", at_once ? "answered at once" : "did not answer within 5 s", put.status, put.body.substr(0, 200).c_str());
-	std::fprintf(stderr, "  the token create: %d %s\n", token.status, token.body.substr(0, 200).c_str());
-	CHECK(unanswered);
-	CHECK(at_once);
-	CHECK_EQ(put.status, 503);
-	CHECK_EQ(token.status, 200);
-	CHECK(!server.closed());
+void in_node(void (*fn)(), const char* dir, bool open = false);
+
+// The load test over `rounds` closed nodes (INDEX_DELETE_TOKEN_ROUNDS, default 50), each its own child.
+void test_the_first_token_under_load_rounds() {
+	const char* env = std::getenv("INDEX_DELETE_TOKEN_ROUNDS");
+	const int rounds = env != nullptr ? std::atoi(env) : 50;
+	for (int round = 0; round != rounds; ++round) {
+		const int before = testh::failures;
+		in_node(test_the_first_token_under_load_loses_no_write, "index_delete_token_load_data", false);
+		if (testh::failures != before) {
+			std::fprintf(stderr, "  round %d of %d failed\n", round + 1, rounds);
+			return;
+		}
+	}
 }
 
 // ---- Two founders of one replica ----
@@ -1198,7 +1194,7 @@ void test_a_failure_before_the_drop_leaves_no_intent() {
 }
 
 // A node in a child, for a case that runs in it; `open`: its cluster port open.
-void in_node(void (*fn)(), const char* dir, bool open = false) {
+void in_node(void (*fn)(), const char* dir, bool open) {
 	const int code = run_child([&] {
 		RunningNode node(dir, false, 1, open);
 		if (!node.ready()) {
@@ -1223,15 +1219,13 @@ int main(int argc, char** argv) {
 		{"test_a_schema_load_across_a_delete_caches_nothing", [] { in_node(test_a_schema_load_across_a_delete_caches_nothing, "index_delete_schema_data"); }},
 		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
 		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
+		{"test_a_foreign_save_into_a_tombstoned_index_is_refused", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data", true); }},
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_leave_the_root_does_not_answer_ends_logged", [] { in_node(test_a_leave_the_root_does_not_answer_ends_logged, "index_delete_unasked_data", true); }},
-		{"test_a_root_read_under_the_swap_hold_answers_the_root", [] { in_node(test_a_root_read_under_the_swap_hold_answers_the_root, "index_delete_swap_data"); }},
 		{"test_a_replica_call_that_fails_answers_internal", [] { in_node(test_a_replica_call_that_fails_answers_internal, "index_delete_failing_data", true); }},
-		{"test_a_root_read_across_the_first_token_never_reads_the_node", [] { in_node(test_a_root_read_across_the_first_token_never_reads_the_node, "index_delete_token_read_data"); }},
-		{"test_a_placement_in_flight_holds_the_first_token", [] { in_node(test_a_placement_in_flight_holds_the_first_token, "index_delete_token_place_data"); }},
-		{"test_a_placement_resolved_across_the_first_token_answers_unknown", [] { in_node(test_a_placement_resolved_across_the_first_token_answers_unknown, "index_delete_token_resolve_data"); }},
+		{"test_the_first_token_under_load_loses_no_write", test_the_first_token_under_load_rounds},
 		{"test_two_founders_of_a_replica_both_answer", [] { in_node(test_two_founders_of_a_replica_both_answer, "index_delete_two_founders_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
