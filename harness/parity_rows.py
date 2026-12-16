@@ -515,13 +515,13 @@ def test_at(binary: str, root: Path) -> None:
         put(node.http, "/a@b/1", {"v": "one"})
         status, text = cp.http_get(node.http, "/a@b/1")
         check(status == 200 and '"one"' in text, f"GET /a@b/1 answers the document ({status})")
-        status, text = cp.http_get(node.http, "/a@b/")
-        check(status == 200 and ids(json.loads(text)) == ["1"], f"GET /a@b/ lists the document ({status})")
+        status, answer = search(node.http, "a@b", "limit=5")
+        check(status == 200 and ids(answer) == ["1"], f"SEARCH /a@b/ lists the document ({status} {ids(answer)})")
         status, _ = cp.http_get(node.http, "/a/1")
         check(status == 404, f"the index `a` holds nothing ({status})")
         put(node.http, "/a/2", {"v": "two"})
-        status, text = cp.http_get(node.http, "/a@b/")
-        check(status == 200 and ids(json.loads(text)) == ["1"], "a document of `a` is not in `a@b`")
+        status, answer = search(node.http, "a@b", "limit=5")
+        check(status == 200 and ids(answer) == ["1"], "a document of `a` is not in `a@b`")
     finally:
         node.stop()
 
