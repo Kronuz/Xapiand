@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:0f21909e4)
+State: ready for review (closure, D213; code frozen at Xapiand:0f21909e4); jobs queued, ids in Evidence round 98i
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -938,6 +938,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98i evidence: queued at Xapiand:6817582ca (ids in Evidence, round 98i); `campaign wait --quest cluster`, then the lead's closure review.
 - Round 98i evidence (the lead queues it; nothing queued by the contributor). Code Xapiand:0f21909e4 changes
   pool.cc/h and membership_node.cc/h: every round-98h job reruns at the 98i head, after a fresh build in its slot.
   Build 003045-e6902e, then: 003535-a351d8, 003425-8dea2d, 003522-2cffc8, 003525-1a180c, 003527-4ab9bb,
@@ -1457,6 +1458,30 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 98i, all 261216-, at Xapiand:6817582ca (journal-only over code Xapiand:0f21909e4, frozen, D213), pending. Build 031955-8a9089 (rerun of 003045-e6902e,
+slot xapiand-cluster-r97, incremental); every test-only job runs --after it in that slot, --minutes 120 (the rerun of every 98h job at the 98i head, same commands);
+own-build jobs are `job rerun` (their build is in the command); strict C1 keeps its 10-minute cap. Not rerun, as in 98h: the older fails-without jobs (their reverted
+code is unchanged by 98i) and the stale pre-98h duplicates the brief lists as "ran other code" (superseded by their 98h rows). T6 mutant 261215-214952-98fbd9 stays timed
+out (180 min, exit 124; the mutant hangs rather than fails): A7's fails-without is the lead's call, not rerun here.
+
+98i's own rows (--for A2): founder lock x20 032531-a23120 (`^test_index_delete_(node|http)$`, includes test_two_founders_of_a_replica_both_answer); reachable
+`cluster_server_reachable` x60 032534-add5bd; reachable 4 in parallel x15 under load 032536-2f090e; fails-without (--commit): founder mutant Xapiand:d3f13366e (lock
+removed, test kept) 032557-08e251, reach mutant Xapiand:b71567191 (only the leader's miss marks) 032608-bda920; retired x100 032155-84bc20 (the 98h bound, rerun). The ASan
++ UBSan unit job of the push's CI (49783168448) covers test_index_delete_http under ASan.
+
+| Criterion | Evidence |
+|---|---|
+| A1 | process rows `^cluster_process` 032018-23dd29; parity `^cluster_parity` 032024-b8ad91; gates cluster 032644-f28281, no-walk 032644-08b56b; fails-without: the old ones (valid) |
+| A2 | 032029-4556b9 (parity_parts, T1 pool, index_delete), 032035-774ac4 (E1 cases), 032040-c19386 (route_deadline, root_close_in_flight), 032046-479e51 (routing, async_check), 032052-2e60af (server/shard_map/node/rpc), root_close x20 032627-50b97d, under TSan x3 032627-7de50b; every cluster test 032058-2be049; 98i: 032531-a23120, 032534-add5bd, 032536-2f090e; fails-without: m5, m7, m8 and the older ones (valid), 98i mutants 032557-08e251 and 032608-bda920 |
+| A3 | 032104-14c083 (search), 032110-6473b6 (patterns, drop, codec, index_pattern), 032115-21a247 (node), 032122-0280a7 (pool), 032024-b8ad91 (parity); no-walk 032644-08b56b |
+| A4, A8, A9, A12, A13, A14 | every cluster test 032058-2be049; A13 also m9 survivor 032630-da700c; A4 032052-2e60af; gate 032644-f28281 |
+| A5 | 032127-3a17bb (rpc, membership), 032052-2e60af, TSan x3: rpc 032626-d3c588, route 032626-335ba3 |
+| A6 | 032133-4cf94b, 032139-114f6d, 032144-d2bc95, 032149-0f9134; retired x100 032155-84bc20; cluster check 032644-f28281; e2e: CI |
+| A7 | first_token 032200-934bf3; every cluster test 032058-2be049; fails-without: T6 mutant 261215-214952-98fbd9 (timed out twice, see above) |
+| A10 | 032206-613d68, 032211-041447, 032217-f2ea25, 032223-0bbdaf, 032229-5a935c (root_grow x5), 032237-0645cf (root_leave x5), 032243-40f9cf (departure_voters x3), 032249-c70950, cluster_server_root x10 032627-248175 |
+| A11 | 032255-83da5a (membership, admission, cold_lagging x5, m7 model), 032301-7a8133 (admission x20), 032211-041447, 032223-0bbdaf |
+| A15 | tests 032305-13c8b4, 032308-d7beab, 032310-bbab0f, 032313-78776c, 032316-ba8ae8, 032206-613d68, 032249-c70950; C1 at `strict`: plain 200x1 032628-fb3e9a, plain 512x64 032628-70f374, full 40x1 032629-d5a59e, full 256x64 032629-da0a18; cluster check 032644-f28281 |
 
 Round 98h, all 261216-, at head Xapiand:8d34d63de (journal-only over code Xapiand:7350522db), pending. Build 003045-e6902e (rerun of 261215-184049-1f2adb,
 slot xapiand-cluster-r97, incremental); every test-only job runs --after it in that slot, --minutes 120; own-build jobs are `job rerun` (their build is in the
