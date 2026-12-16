@@ -29,7 +29,10 @@ The comment at group.hh:379-381 and docs/mechanisms/group-close.md:34 then descr
 ## Contracts
 
 `group::close(Close::now)` returns with the close committed, whether or not another close of the
-group is in flight. No other caller changes.
+group is in flight, as long as that close's Store has not yet closed. A close(now) that joins after
+the Store closed deferred keeps the Store's mode and returns with the record staged, as consensus's
+joined closes do (lazy-noop.md:127-131); no write is lost (durability review, N1). A close refused
+Busy (A4) returns without a table record and the reopen replays the log. No other caller changes.
 
 ## Decisions
 
