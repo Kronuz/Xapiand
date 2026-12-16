@@ -13396,6 +13396,12 @@
         ]
       },
       "text": "cluster landed: unlocks cert-renewal; cluster-gate; one-delete; request-deadline; format-freeze (until cluster met: `campaign set format-freeze status=planned`); memory-floor (until cluster met: `campaign set memory-floor status=active`); query-floor (until cluster met: `campaign set query-floor status=active`); speed-floor (until cluster met: `campaign set speed-floor status=active`); frees src/server/http_utils.*, src/cluster/membership* for parity-rows"
+    },
+    {
+      "at": "2026-12-16T12:43:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1104"
     }
   ],
   "pins": [
@@ -27038,12 +27044,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T12:51:04",
       "provides": [],
+      "reason": "the freeze review sees the release's final formats; cluster-gate's quest file orders format-freeze after it (D117)",
       "repo": "../strata",
       "risk": "critical",
-      "status": "planned",
+      "status": "blocked",
       "title": "The freeze-readiness review before the first release",
-      "updated": "2026-12-16T12:43:04"
+      "until": [
+        "cluster-gate"
+      ],
+      "updated": "2026-12-16T12:51:04"
     },
     "format13": {
       "accepted": {},
