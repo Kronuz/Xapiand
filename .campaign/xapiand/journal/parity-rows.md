@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: blocked on lead: file set (root CMakeLists.txt, the url_parser pin line); the jobs under Evidence still run
+State: ready for review
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,17 +24,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: set the GIT_TAG of `FetchContent_Declare(url_parser ...)` (CMakeLists.txt:663) from def41f82ee05... to
-   fcf2dc3bbc8cadd5fc707edba727282c46d156a9. Nothing in the Xapiand sources reads the parser's host part.
-2. Then: submit `harness/parity_rows.py at` as A4 evidence (`--for A4`, after the bump) with its fails-without (a `--build` that sets
-   the GIT_TAG back to def41f82ee053b04f7dd2279db60df047060d4d4), and `campaign verify parity-rows` for the gate.
-3. The A1-A3, A5 jobs are queued (Evidence); read them when they end.
+1. Evidence queued once at this head (Evidence): read the jobs when they end; the A1-A3 jobs of the earlier head still stand for their code
+   (unchanged since c5c78816d except the harness and the founder_emptied test).
 
 ## Blocked on
 
-The pin bump (Next 1): the root CMakeLists.txt is not in this quest's file set. Everything else for A4 is committed: the test
-(`harness/parity_rows.py at`; at the old pin it fails: `PUT /a@b/1` stores the document in index `a`, 3 of 7 checks FAIL locally)
-and the R18 row.
+Nothing. A4's pin bump is done (msg-1: CMakeLists.txt joined the file set).
 
 ## Evidence
 
@@ -50,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | plain 261216-135518-666822 (icase case); fails-without 261216-135559-4b07bb (the `_icase` pass-through taken out) |
 | A2 | names process case 261216-135533-c032f3; join test 261216-135537-d338e2; fails-without 261216-135630-4a1e19 (the root's `taken` refusal off) |
 | A3 | cases range flags boost terms recurse options detach 261216-135529-d7dccf; fails-without range 261216-135610-364646, boost 261216-135614-ea5f05 |
-| A4 | blocked on lead: file set (the pin line); test `harness/parity_rows.py at` and the R18 row are committed, the jobs wait for the bump |
+| A4 | `harness/parity_rows.py at` after the pin bump to url-parser:fcf2dc3 (IDS_A4_PLAIN); fails-without at the old pin (IDS_A4_PIN); R18 row in `docs/release/v0.4.0-parity.md` |
 | A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
 
 The four fails-without jobs share one slot (xapiand-parity-rows-mut) built with the four fixes taken out together (`parity_rows.py mutate`);
@@ -61,6 +56,9 @@ emptied directory joins", "it joined as node 6"). Root cause: my A2 rule. That t
 identity under `--name node1` while the root still holds node 1 (not retired) under that name, so `prepare_admit` refuses it (`name`,
 exit 78), as the rule intends; the root has no liveness to tell a replaced node from a live one. Fix: the test starts the emptied node
 as `node1b` (`tests/cluster/test_cluster_process.py`, outside the file set, one line). The gate reruns after the pin bump.
+
+msg-1 (lead): answered: CMakeLists.txt pin set to url-parser fcf2dc3bbc8cadd5fc707edba727282c46d156a9 (bc811309b); the `at` test and
+the R18 row are in; the failed gate job is root-caused above (a node's name stays taken until its node is retired).
 
 ## Result
 
