@@ -47087,15 +47087,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "indexing profile written (Xapiand:dd7f6662e); engine-alone waits for prospect_engine to build against the current journal pin (FlushMode, PosixIO); gate run at the release candidate (D198)",
       "repo": ".",
       "risk": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "until": [
-        "cluster"
-      ],
-      "updated": "2026-12-08T19:37:36",
+      "updated": "2026-12-16T12:43:12",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
