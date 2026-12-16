@@ -50258,18 +50258,51 @@
       "files": [
         "test/group/build_wait_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-later-first",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-16T02:11:33",
+          "ci": {
+            "commit": "643a37c308a05a60afa40d3c5f0459f45eba7371",
+            "runs": [
+              49754425672
+            ]
+          },
+          "commit": "643a37c308a05a60afa40d3c5f0459f45eba7371",
+          "criteria": {
+            "A1": "261216-003338-9d5dbf; fails without: 261216-003439-d47713",
+            "A2": "build-test via `campaign verify` (261216-003402-39086f); [ci] strata CI run 49754425672"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "643a37c308a05a60afa40d3c5f0459f45eba7371",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-003402-39086f",
+              "level": "light",
+              "seconds": 398.5,
+              "state": "done",
+              "what": "strata-later-first check build-test at 643a37c308a0"
+            }
+          ],
+          "final": true,
+          "from": "da4eca70a914bafcf5df583cf42ed51eae088835",
+          "reason": "",
+          "tested": "643a37c308a05a60afa40d3c5f0459f45eba7371"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata build_wait later-first: no timing premise",
-      "updated": "2026-12-16T00:25:04",
-      "worktree": "../strata-wt/xapiand/strata-later-first"
+      "updated": "2026-12-16T02:11:56",
+      "worktree": ""
     },
     "strata-leave-rows": {
       "accepted": {
