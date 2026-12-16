@@ -38,27 +38,47 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. A2's evidence: the identity job 261208-190748-0a3188 (`--for A2`, at Xapiand:2e9c1bb5b, fresh, Debug) must
-   pass. The mutant 261208-190800-b62a87 (`--for A2 --fails-without`, at Xapiand:e29dcf133, local branch
-   `query-floor-mutant-lt`, the head's range.cc with `start <= value` turned to `start < value`) must fail with
-   "mismatch on value" lines. If the mutant job is skipped because the identity job failed, read 0a3188's
-   `--output-on-failure` output first. 261208-190751-ee7890 was cancelled: it would have shared `$Q/deps` with
-   0a3188 at the same time.
-2. A2 is done after that. A1 (counts compute no scores, search.cc) waits for cluster to land and the lead to widen
-   the file set; A3 and A4 are the lead's to schedule. A4's final table is one `exclusive` run.
-3. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor holds the build directories
-   (`build`, `build-test*`, `deps`), binaries, data, `round.sh`, `profile.sh` and `compare.py`. Keep them until the
-   quest lands; then remove them.
+1. Session 2026-12-16: master (cluster) fast-forwarded into the branch (Xapiand:4b7b4692b); `src/multivalue/range.*` and
+   the test are unchanged by it. A2 at the merged head: identity rerun 261216-153217-bfdb13 (of 0a3188); the mutant
+   b62a87 still holds (the tool: the code it reverts is unchanged); gate build-test 261216-153236-3c6e62.
+2. Probe at the merged head: Release build 261216-153540-ecc7fc (`bin/xapiand-S-a36eaf147`), then profile
+   261216-153548-dc4957 (`$Q/profile-a36eaf147/logs/S/r92.sample.txt`): read it for A1's path (exhaustive scan or
+   top-k) and A3's madvise/free share after cluster.
+3. A1 and A3 wait on the file set (Blocked on). A4 needs their changes; its "before" is the profile's binary.
+4. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor: build dirs, binaries, data,
+   `round.sh`, `profile.sh`, `compare.py`. Keep until the quest lands.
 
 ## Blocked on
 
-Nothing.
+- Lead: file set for A1 and A3. The set is `src/multivalue/range.*`, `tests/test_query_floor*.cc`,
+  `docs/perf/query-floor.md`; neither change lies there.
+  - A1, where a count scores: COUNT parses its request with `QUERY_FIELD_SEARCH`, so `limit` defaults to 10
+    (src/server/search_views.cc:3264-3266) and a body's `_limit`/`_offset` still apply
+    (src/database/handler.cc:1386-1403); `count_view` (search_views.cc:2753) answers only `mset.estimated`, yet
+    `run` (src/engine/strata/search.cc:871) asks prospect for k = first + limit hits. Prospect's top-k window and the
+    exhaustive scan's `consider` score each match while k > 0; with k = 0 both only count (`count_task`, no
+    `score()`). search.cc:879-880 (`m.score()` in the visitor) scores only when a sorter, spy or collapse is set,
+    which no harness count has.
+  - Options: (a) recommended: the count asks for no hits: `count_view` runs with offset 0 and limit 0 after the body
+    is read (a `QueryField` flag `count_only` honoured in handler.cc's `get_mset`, which ignores `_limit`/`_offset`
+    then); files src/server/search_views.cc, src/database/handler.cc (+ .h if the flag lives there). Same totals by
+    construction (`options.count` is always exact). (b) An engine flag in `SearchRequest` that zeroes k in
+    search.cc: wider (cluster serializes SearchRequest, src/cluster/search_host.cc), no gain over (a).
+    Test: a DatabaseHandler count against a PostingSource whose `get_weight` counts calls: 0 after, >0 before
+    (tests/test_query_floor_count.cc, in the set's glob).
+  - A3: `Request::unpacker` (src/server/search_views.h:166) builds a msgpack unpacker with a 64 KiB buffer for every
+    request, JSON bodies included; it is read only for a msgpack body (search_views.cc:777). Recommended: construct
+    it on the first msgpack chunk (`std::optional`), so JSON and bodiless requests allocate nothing; files
+    src/server/search_views.h, src/server/search_views.cc. Pending the profile (step 2) to show the share remains.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A2 | identity 261208-190748-0a3188 (pending); fails-without at mutant e29dcf133: 261208-190800-b62a87 (pending); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
+| A1 | <blocked: file set> |
+| A2 | identity at the merged head 261216-153217-bfdb13 (pending); fails-without at mutant e29dcf133: 261208-190800-b62a87 (passed: exit 8, 10 "mismatch on value" lines; holds at the merged head); gate build-test 261216-153236-3c6e62 (pending); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
+| A3 | <blocked: file set> |
+| A4 | <needs A1 and A3> |
 
 ## Result
 
