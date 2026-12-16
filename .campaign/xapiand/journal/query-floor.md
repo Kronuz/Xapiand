@@ -54,10 +54,10 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
   `docs/perf/query-floor.md`; neither change lies there.
   - A1, where a count scores: COUNT parses its request with `QUERY_FIELD_SEARCH`, so `limit` defaults to 10
     (src/server/search_views.cc:3264-3266) and a body's `_limit`/`_offset` still apply
-    (src/database/handler.cc:1386-1403); `count_view` (search_views.cc:2753) answers only `mset.estimated`, yet
+    (src/database/handler.cc:1388-1404); `count_view` (search_views.cc:2754) answers only `mset.estimated`, yet
     `run` (src/engine/strata/search.cc:871) asks prospect for k = first + limit hits. Prospect's top-k window and the
     exhaustive scan's `consider` score each match while k > 0; with k = 0 both only count (`count_task`, no
-    `score()`). search.cc:879-880 (`m.score()` in the visitor) scores only when a sorter, spy or collapse is set,
+    `score()`). search.cc:882 (`m.score()` in the visitor) scores only when a sorter, spy or collapse is set,
     which no harness count has.
   - Options: (a) recommended: the count asks for no hits: `count_view` runs with offset 0 and limit 0 after the body
     is read (a `QueryField` flag `count_only` honoured in handler.cc's `get_mset`, which ignores `_limit`/`_offset`
