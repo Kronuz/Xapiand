@@ -41,11 +41,13 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -739,6 +741,70 @@ void test_a_placement_resolved_across_the_first_token_answers_unknown() {
 	CHECK(!server.closed());
 }
 
+// ---- Two founders of one replica ----
+
+std::atomic<bool> founds_held{false}, founds_go{false};
+
+task::task<void> hold_founds(std::string_view call, std::string) {
+	if (call != "found") {
+		co_return;
+	}
+	founds_held = true;
+	while (!founds_go.load()) {
+		co_await task::sleep_for(5ms);
+	}
+}
+
+// A create's placement founds each shard (found_replica, held), and a second create, told the index is placed, opens
+// a shard and founds it too (the open's found). The open's check of the path finds nothing, releases the placement's
+// founds and waits, 2 s at most, for the placement's found to write the path's marker: then both create it
+// exclusively. Each founder checks and writes under the path's lock, so the placement's found waits for the open's
+// and finds its marker: both writes answer.
+void test_two_founders_of_a_replica_both_answer() {
+	auto& pool = *XapiandManager::manager()->database_pool;
+	CHECK(XapiandManager::manager()->cluster_server->closed());
+	std::mutex mtx;
+	std::condition_variable cv;
+	std::string held;   // the path the open's found checks first
+	bool marked = false, waited_out = false;
+	DatabasePool::create_step = [&](std::string_view step, std::string_view path) {
+		std::lock_guard<std::mutex> lk(mtx);
+		if (step == "marker" && !held.empty() && path == held) {
+			marked = true;
+			cv.notify_all();
+		}
+	};
+	pool.directory_ops.exists = [&](const std::string& path) {
+		std::unique_lock<std::mutex> lk(mtx);
+		if (held.empty() && path.find("twofounders") != std::string::npos && !founds_go.load()) {
+			held = path;
+			const bool there = std::filesystem::exists(path);
+			founds_go = true;
+			waited_out = !cv.wait_for(lk, 2s, [&] { return marked; });
+			return there;
+		}
+		return std::filesystem::exists(path);
+	};
+	DatabasePool::replica_step = &hold_founds;
+	Response first, second;
+	std::thread placer([&] { first = call("PUT", "/twofounders/1?commit", R"({"user": "one"})"); });
+	CHECK(eventually([] { return founds_held.load(); }, 20s));
+	second = call("PUT", "/twofounders/2?commit", R"({"user": "two"})");
+	founds_go = true;
+	placer.join();
+	DatabasePool::replica_step = nullptr;
+	pool.directory_ops.exists = nullptr;
+	DatabasePool::create_step = nullptr;
+	std::fprintf(stderr, "  the open's found checked %s, then %s\n", held.c_str(), waited_out ? "waited 2 s: the placement's found waited for it" : "the placement's found wrote its marker");
+	std::fprintf(stderr, "  the placing PUT: %d %s\n", first.status, first.body.substr(0, 200).c_str());
+	std::fprintf(stderr, "  the opening PUT: %d %s\n", second.status, second.body.substr(0, 200).c_str());
+	CHECK(!held.empty());
+	CHECK(first.status >= 200 && first.status < 300);
+	CHECK(second.status >= 200 && second.status < 300);
+	CHECK_EQ(call("GET", "/twofounders/1").status, 200);
+	CHECK_EQ(call("GET", "/twofounders/2").status, 200);
+}
+
 // ---- R6 ----
 
 // Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
@@ -1166,6 +1232,7 @@ int main(int argc, char** argv) {
 		{"test_a_root_read_across_the_first_token_never_reads_the_node", [] { in_node(test_a_root_read_across_the_first_token_never_reads_the_node, "index_delete_token_read_data"); }},
 		{"test_a_placement_in_flight_holds_the_first_token", [] { in_node(test_a_placement_in_flight_holds_the_first_token, "index_delete_token_place_data"); }},
 		{"test_a_placement_resolved_across_the_first_token_answers_unknown", [] { in_node(test_a_placement_resolved_across_the_first_token_answers_unknown, "index_delete_token_resolve_data"); }},
+		{"test_two_founders_of_a_replica_both_answer", [] { in_node(test_two_founders_of_a_replica_both_answer, "index_delete_two_founders_data"); }},
 		{"test_a_stale_leave_keeps_a_recreated_index", [] { in_node(test_a_stale_leave_keeps_a_recreated_index, "index_delete_stale_leave_data", true); }},
 		{"test_an_absent_delete_keeps_a_create_made_meanwhile", [] { in_node(test_an_absent_delete_keeps_a_create_made_meanwhile, "index_delete_absent_data", true); }},
 		{"test_a_delete_after_the_cluster_stop_touches_nothing", test_a_delete_after_the_cluster_stop_touches_nothing},

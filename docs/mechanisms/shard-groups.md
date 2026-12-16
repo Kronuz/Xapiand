@@ -179,7 +179,11 @@ shard, the others' by RPC in parallel, each retried until the request's deadline
 of `ok`, else 503 and the record stays: the next write calls the founders again, and each that founded
 answers `ok` at once. An index whose every voter answered is remembered on the home loop, so later
 writes make no root call. The open's found then takes shard N from the record's shard N-1 and refuses
-(503) a shard placed on other nodes until writes route there. The table:
+(503) a shard placed on other nodes until writes route there. A second write that reads the record while the
+first's founds run is told the index is placed and opens a shard, so the open's found and the placement's can
+found one replica at once: each checks the path and writes its marker under the path's lock
+(`DatabasePool::place_replica`), and the later one finds the earlier's marker (test
+`test_two_founders_of_a_replica_both_answer`). The table:
 [join-leave.md](../design/shard-group-host/join-leave.md), "Where the coordinator runs".
 
 Tests: `cluster_process_placement` (tests/cluster/test_cluster_process.py): three nodes, explicit

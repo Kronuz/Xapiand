@@ -1179,6 +1179,8 @@ DatabasePool::staging_io(const std::string& path)
 DatabasePool::Placed
 DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool adopt)
 {
+	const auto at = std::hash<std::string>{}(comparable_path(path, false).string()) % placing_mtx_.size();
+	std::lock_guard<std::mutex> placing(placing_mtx_[at]);
 	auto held = held_marker(path);
 	if (held.torn && held.listed) {
 		read_marker(*held.io);   // throws its damage: a listed replica's marker fails closed

@@ -33,6 +33,7 @@
 #include "config.h"
 
 #include <atomic>               // for std::atomic
+#include <array>                // for std::array
 #include <chrono>               // for std::chrono, std::chrono::steady_clock
 #include <cstddef>              // for size_t
 #include <cstdint>              // for std::uint64_t
@@ -548,6 +549,8 @@ class DatabasePool {
 	// the marker's bytes is the found's one durability point, then the engine's directory and the syncs (L3, C1).
 	enum class Placed { written, again, path, held };
 	Placed place_replica(const std::string& path, GroupMarker& marker, bool adopt = false);
+	// A path's founders one at a time (an open's found and a placement's): its check and its write are one step.
+	std::array<std::mutex, 64> placing_mtx_;
 	// The marker at `path`, and whether the list names it there; an undecodable one is `torn`. A missing directory
 	// holds none, with no IO built (pool.cc).
 	struct Held;
