@@ -12941,6 +12941,28 @@
         "todo": "1fde851b"
       },
       "text": "to do, critical path first:\ntodo: land strata-parallel-ingest (nothing keeps it from landing; new): `campaign land strata-parallel-ingest`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T19:15:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T19:15:08",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1073",
+      "items": {
+        "compat-strata": "compat-strata",
+        "strata-close-join-now": "frees include/strata/group/group.hh, test/group/group_close_mode_test.cc for strata-close-join-now"
+      },
+      "settles": {
+        "start": [
+          "compat-strata",
+          "strata-close-join-now"
+        ]
+      },
+      "text": "strata-parallel-ingest landed: unlocks compat-strata; frees include/strata/group/group.hh, test/group/group_close_mode_test.cc for strata-close-join-now"
     }
   ],
   "pins": [
@@ -18512,6 +18534,8 @@
     "compat-strata": {
       "accepted": {},
       "after": [],
+      "base": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+      "branch": "quest/xapiand/compat-strata",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -18535,6 +18559,7 @@
         "docs/design/peer-transport.md",
         "docs/mechanisms/compatibility.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/compat-strata",
       "landed": [],
       "lenses": [
         "durability"
@@ -18547,9 +18572,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-14T01:19:01"
+      "updated": "2026-12-15T19:16:47",
+      "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
       "accepted": {},
