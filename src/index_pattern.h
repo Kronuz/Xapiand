@@ -121,16 +121,15 @@ match(std::string_view pattern, std::string_view name)
 	return match(pattern, name, steps);
 }
 
-// The longest list of patterns (wildcards and exclusions together) a search may name. The walk tests every entry it
-// reads against every pattern, so this bounds the work per entry.
+// The longest list of patterns (wildcards and exclusions together) a search may name. An expansion tests every name it
+// reads against every pattern, so this bounds the work per name.
 inline constexpr std::size_t max_patterns = 32;
 
 // What one expansion may spend. `names` and `visits` are both `--max-search-indexes`: `names` bounds the indexes the
-// patterns name, and `visits` the directory entries the walk reads to find them, in an index directory too, whether or
-// not an entry matches (a pattern and its own exclusion match nothing and still read the tree), so the work has a number
-// whatever the patterns say. `steps` bounds the work of matching (`steps_per_visit` for each entry it may read): a
-// pattern that backtracks over a long name costs the pattern's size times the name's, and 32 of them on every entry of a
-// big tree would hold a thread for minutes.
+// patterns name, and `visits` the recorded names an expansion reads to find them, matching or not (a pattern and its own
+// exclusion match nothing and still read their prefix), so the work has a number whatever the patterns say. `steps`
+// bounds the work of matching (`steps_per_visit` for each name it may read): a pattern that backtracks over a long name
+// costs the pattern's size times the name's.
 inline constexpr std::size_t steps_per_visit = 4096;
 
 struct Bounds {
@@ -141,17 +140,11 @@ struct Bounds {
 	Bounds(std::size_t names_, std::size_t visits_, std::size_t steps_) noexcept : names(names_), visits(visits_), steps(steps_) { }
 };
 
-// Called before each directory entry the walk reads, on the walking thread; it may throw to stop the walk.
-using Checkpoint = std::function<void()>;
-
-// What the walk does with a directory it cannot open: `skip` takes it as empty, as a search's walk does; `fail`
-// throws std::system_error unless it is gone (ENOENT, ENOTDIR), so the names' build never takes a passing fault
-// (EMFILE, EIO, EACCES) for an empty directory (ruling D110).
-enum class Unreadable { skip, fail };
-
-// What each source of names counts as its work, for the 400 that names it.
-inline constexpr const char* walk_work = "directory entries";
+// What an expansion counts as its work, for the 400 that names it.
 inline constexpr const char* names_work = "index names";
+
+// Called before each name an expansion reads; it may throw to stop it.
+using Checkpoint = std::function<void()>;
 
 // The 400s of the bounds: more names than `limit`, or more work (`what`, and the steps it allows) than `limit`.
 [[noreturn]] void too_many(std::size_t limit);
@@ -173,15 +166,20 @@ Items parse(std::span<const std::string> items, const Bounds& bounds, const char
 // The plain names and the names a source `found` for the patterns, sorted with no repeats; past `bounds.names`, a 400.
 std::vector<std::string> merged(Items& parsed, std::vector<std::string>& found, const Bounds& bounds);
 
-// The indexes `items` name under `root` (the node's data directory, ending in `/`): a plain item stands for itself,
-// `_all` and a pattern for the indexes on disk it matches, `-item` removes names. An index is a directory that holds
-// `strata` (an index of one shard) or a shard `.__N`; it may hold other indexes in its other directories, and a
-// directory that holds neither is searched for indexes below it. The walk goes only into the directories a pattern can
-// still match below (`logs/2026/*` reads `logs` and `logs/2026` and no other directory), and carries each pattern's
-// state down with the directory. Equal items count once. One walk finds the indexes of all the patterns, reading
-// directories entry by entry. The names are sorted and have no repeats. It reads the file system and blocks, so it runs
-// off a reactor. Raises errc::invalid (a 400) when a pattern is longer than `max_pattern_size`, there are more than
-// `max_patterns` of them, the names pass `bounds.names` or the walk reads more than `bounds.visits` entries.
-std::vector<std::string> expand(const std::string& root, std::span<const std::string> items, const Bounds& bounds, const Checkpoint& checkpoint = {}, Unreadable unreadable = Unreadable::skip);
+// The literal bytes a pattern's names start with, those before its first wildcard (`_all`: none): the prefix an
+// expansion reads the root's records by.
+std::string literal_prefix(std::string_view pattern);
+
+// Where an expansion reads names: the recorded index paths that start with `prefix`, sorted, at most `limit` of them
+// (docs/mechanisms/distributed-search.md, "Patterns from the root").
+using Source = std::function<std::vector<std::string>(const std::string& prefix, std::size_t limit)>;
+
+// The indexes `items` name: a plain item stands for itself, `_all` and a pattern for the names `source` gives for its
+// literal prefix that it matches, and `-item` removes names. A name with a segment that starts with `.` is never listed
+// by a pattern. Equal items count once, and one read serves every pattern whose prefix extends another's. The names are
+// sorted and have no repeats. Raises errc::invalid (a 400) when a pattern is longer than `max_pattern_size`, there are
+// more than `max_patterns` of them, the names pass `bounds.names`, or the expansion reads more than `bounds.visits`
+// names or spends more than `bounds.steps` matching them.
+std::vector<std::string> expand(std::span<const std::string> items, const Bounds& bounds, const Source& source, const Checkpoint& checkpoint = {});
 
 }  // namespace index_pattern

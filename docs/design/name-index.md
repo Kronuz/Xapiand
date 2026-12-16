@@ -1,5 +1,10 @@
 # The name index: index patterns from an ordered set of names
 
+> Superseded by ruling B35 of quest `cluster` (2026-12-01): an index pattern reads the cluster root's
+> records of the indexes, on every node, a cluster of one included; the name index, the walk and
+> `WalkGate` are deleted. What is built: `docs/mechanisms/distributed-search.md`, "Patterns from the
+> root". The design below is kept as it was written.
+
 > Status: DRAFT (2026-11-17) for quest name-index (carried "Index patterns at scale", wide-search SR1, 2026-11-03).
 > Not reviewed. Builds on X-POOL's catalog (`docs/design/x-pool.md`): its resolve is the one place an index's
 > directory is opened or created.

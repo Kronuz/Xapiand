@@ -28,21 +28,24 @@
 #include <cassert>                               // for assert
 #include <cctype>                                // for isspace
 #include <chrono>                                // for std::chrono, std::chrono::steady_clock
+#include <thread>                                // for std::this_thread
 #include <cstdlib>                               // for size_t, exit
 #include <errno.h>                               // for errno
 #include <exception>                             // for exception
 #include <fcntl.h>                               // for O_CLOEXEC, O_CREAT, O_RD...
 #include <ifaddrs.h>                             // for ifaddrs, freeifaddrs
+#include <limits>                                // for std::numeric_limits
 #include <memory>                                // for std::shared_ptr
 #include <mutex>                                 // for mutex, lock_guard, uniqu...
 #include <net/if.h>                              // for IFF_LOOPBACK
+#include <optional>                              // for std::optional
 #include <netinet/in.h>                          // for sockaddr_in, INET_ADDRST...
 #include <regex>                                 // for std::regex
 #include <signal.h>                              // for SIGTERM, SIGINT
 #include <string>                                // for std::string, std::to_string
 #include <sys/resource.h>                        // for getrlimit, RLIMIT_FSIZE
 #include <sys/socket.h>                          // for AF_INET, sockaddr
-#include <sysexits.h>                            // for EX_IOERR, EX_NOINPUT, EX_SOFTWARE
+#include <sysexits.h>                            // for EX_IOERR, EX_NOINPUT, EX_SOFTWARE, EX_UNAVAILABLE
 #include <unistd.h>                              // for ssize_t
 #include <utility>                               // for std::move
 #include <vector>                                // for std::vector
@@ -51,10 +54,12 @@
 #include "color_tools.hh"                        // for color
 #include "database/handler.h"                    // for DatabaseHandler, committer_commit
 #include "database/pool.h"                       // for DatabasePool
+#include "database/shard_group.h"                // for GroupMarker, GroupMembership
+#include "database/replica_list.h"                // for ReplicaList::Damaged
 #include "engine/host_asio.h"                    // for engine::AsioHost
+#include "engine/strata/io_options.h"            // for engine::strata::posix_io_options
 #include "engine/sync.h"                         // for engine::sync_wait
 #include "database/schemas_lru.h"                // for SchemasLRU
-#include "database/shard_group.h"                // for JOURNAL_DIRECTORY
 #include "database/utils.h"                      // for RESERVED_TYPE, unsharded_path
 #include "epoch.hh"                              // for epoch::now
 #include "error.hh"                             // for error:name, error::description
@@ -71,21 +76,28 @@
 #include "xapiand_namegen.h"                             // for name_generator
 #include "nanosleep.h"                           // for nanosleep
 #include "net.hh"                                // for inet_ntop
+#include "random.hh"                             // for random_int
 #include "package.h"                             // for Package
 #include "reserved/schema.h"                     // for RESERVED_INDEX, RESERVED_TYPE, ...
 #include "serialize.h"                           // for KEYWORD_STR
 #include "serialize_list.h"                      // for StringList
 #include "http_asio.h"                           // Kronuz/http: HttpAsioService (the Asio transport)
-#ifdef XAPIAND_TLS
 #include "http_asio_tls.h"                       // Kronuz/http: the TLS connection factory
 #include "tls.h"                                 // for tls_context
-#endif
 #include "reactor.h"                             // Kronuz/reactor: reactor::Reactor (the control-plane loop)
 #include "reactor_lag.h"                         // Kronuz/reactor: reactor::LagProbe, LagSnapshot
+#include "task.hh"                                // for task::cancel_source, task::sleep_until
 #include "task_asio.hh"                           // for task::await_asio
 #include "reactor_events.h"                      // Kronuz/reactor: Signal (ev::async replacement)
 #include "server/search_service.h"           // for SearchService (the HttpHandler)
+#include "server/http_relay.h"               // for HttpRelay
 #include "control_plane.h"                       // for control::Tasks, Periodic, Debounce
+#include "cluster/groups.h"                      // for cluster::Groups, cluster::LayoutRefused
+#include "cluster/replica_calls.h"               // for cluster::ReplicaCalls
+#include "cluster/search_host.h"                 // for cluster::PoolParts
+#include "cluster/server.h"                      // for cluster::Server
+#include "cluster/tombstone.h"                   // for cluster::tombstoned
+#include "database/index_delete.h"               // for index_delete::reconcile
 #include "compressor_deflate.h"                  // for DeflateCompressData (the deflate coding)
 #include "server/mime_types.h"                   // for preload_mime_types
 #include "shutdown_wait.h"                       // for shutdown_wait::wait
@@ -109,7 +121,241 @@
 #define NODE_LABEL "node"
 #define CLUSTER_LABEL "cluster"
 
+// TSan runs a SIGUSR2 handler only at an intercepted call: the startup callstack snapshot never settles there, and on
+// Linux nodes wedged in it before READY (docs/dev/testing.md, "TSan and the startup snapshot").
+#if defined(__SANITIZE_THREAD__)
+static constexpr bool STARTUP_SNAPSHOT = false;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+static constexpr bool STARTUP_SNAPSHOT = false;
+#else
+static constexpr bool STARTUP_SNAPSHOT = true;
+#endif
+#else
+static constexpr bool STARTUP_SNAPSHOT = true;
+#endif
+
 // XAPIAND_LAG_PROBE=0 turns the loop probes off (to profile or measure without them).
+namespace {
+
+// A cluster's schemas in the root's index records (docs/design/shard-group-host/schema-record.md). A node-local index,
+// or a cluster of one whose root read answers closed (no cluster port), keeps its schema in its shards' metadata; no
+// running node (stopping) answers unknown, never the shards' metadata. A cluster of one's first token holds its
+// metadata saves, moves its schemas into the records (cluster::SchemaMoves) and reads the records after.
+class ClusterSchemas final : public SchemaRecords, public cluster::SchemaMoves {
+public:
+	ClusterSchemas(cluster::Server& server, SchemasLRU& schemas, DatabasePool& pool) : server_(server), schemas_(schemas), pool_(pool) { }
+
+	task::task<Record> read(std::string index, bool writable, std::chrono::steady_clock::time_point deadline) override {
+		Record out;
+		if (node_local(index)) {
+			co_return out;
+		}
+		if (mode_.load() == Mode::holding) {
+			out.state = writable ? Record::State::unknown : Record::State::local;
+			co_return out;
+		}
+		const auto r = co_await server_.record(std::move(index), deadline);
+		if (r.outcome != cluster::membership::RootRead::Outcome::closed) {
+			co_return of(r);   // present, or unknown: absent, unanswered, or no node running
+		}
+		if (writable) {
+			// Counted before the mode is read again: hold() sees this save, or this save sees the hold.
+			saving_.fetch_add(1);
+			out.saving = std::shared_ptr<void>(nullptr, [this](void*) { saved(); });
+			if (mode_.load() != Mode::closed) {
+				out.saving.reset();
+				out.state = Record::State::unknown;
+			}
+		}
+		co_return out;
+	}
+
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes,
+		std::chrono::steady_clock::time_point deadline) override {
+		Replaced out;
+		const auto a = co_await server_.replace_attributes(std::move(index), {group, version}, std::move(attributes), deadline);
+		using Outcome = cluster::membership::AttributesAnswer::Outcome;
+		out.outcome = a.outcome == Outcome::applied ? Replaced::Outcome::applied
+			: a.outcome == Outcome::conflict ? Replaced::Outcome::conflict : Replaced::Outcome::unknown;
+		out.current = of(a.current);
+		co_return out;
+	}
+
+	void run(task::task<void> move, std::function<void(std::exception_ptr)> done) override {
+		pool_.run_detached(ended(std::move(move), std::move(done)));
+	}
+
+	task::task<bool> hold() override {
+		// A save in flight waits at most its index's turn (DB_TIMEOUT) and then saves.
+		const auto until = task::current().now() +
+			std::uint64_t(std::chrono::nanoseconds(std::chrono::milliseconds(static_cast<long long>(DB_TIMEOUT * 1000)) + std::chrono::seconds(5)).count());
+		for (;;) {
+			// Published before the mode: the last save to end while holding sees it (Dekker on the count and the mode).
+			auto drained = std::make_unique<task::cancel_source>();
+			const auto token = drained->token();
+			delete drained_.exchange(drained.release());
+			mode_.store(Mode::holding);
+			if (saving_.load() == 0) {
+				delete drained_.exchange(nullptr);
+				co_return true;
+			}
+			if (co_await task::sleep_until(until, token)) {
+				delete drained_.exchange(nullptr);
+				co_return saving_.load() == 0;
+			}
+		}
+	}
+
+	void release(bool opened) override {
+		mode_.store(opened ? Mode::grown : Mode::closed);
+	}
+
+	task::task<std::optional<std::string>> attributes(std::string index) override {
+		try {
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);   // the schema move: no request waits on it
+			co_return co_await schemas_.metadata_attributes(&handler);
+		} catch (const engine::Error& error) {
+			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), error.description());
+		} catch (const std::exception& exc) {
+			L_WARNING("The schema of {} could not be read to move it into the root's record: {}", repr(index), exc.what());
+		}
+		co_return std::nullopt;
+	}
+
+	~ClusterSchemas() override {
+		delete drained_.exchange(nullptr);
+	}
+
+private:
+	enum class Mode : std::uint8_t { closed, holding, grown };
+
+	static task::task<void> ended(task::task<void> move, std::function<void(std::exception_ptr)> done) {
+		std::exception_ptr failed;
+		try {
+			co_await std::move(move);
+		} catch (...) {
+			failed = std::current_exception();
+		}
+		done(failed);
+	}
+
+	// A metadata save ended: the last one while a hold waits wakes it.
+	void saved() {
+		if (saving_.fetch_sub(1) == 1 && mode_.load() == Mode::holding) {
+			if (auto* drained = drained_.exchange(nullptr)) {
+				drained->request();
+				delete drained;
+			}
+		}
+	}
+
+	static Record of(const cluster::membership::RootRead& r) {
+		Record out;
+		out.state = Record::State::unknown;
+		// A tombstone (the index's delete dropping its replicas) holds no schema: unknown, as no answer.
+		if (r.outcome == cluster::membership::RootRead::Outcome::present && r.record && !r.record->shards.empty() &&
+			!cluster::tombstoned(r.record->attributes)) {
+			out.state = Record::State::present;
+			out.group = r.record->shards.front().group;
+			out.version = r.version;
+			out.attributes = r.record->attributes;
+		}
+		return out;
+	}
+
+	cluster::Server& server_;
+	SchemasLRU& schemas_;
+	DatabasePool& pool_;
+	std::atomic<Mode> mode_{Mode::closed};
+	std::atomic<std::size_t> saving_{0};
+	std::atomic<task::cancel_source*> drained_{nullptr};  // hold()'s wake, owned by whoever exchanges it out
+};
+
+
+// D5's calls to this node's replicas (docs/design/shard-group-host/join-leave.md), each a task on the pool's control
+// loop. `answer` answers every failure (docs/mechanisms/shard-rpc.md, "Detached answers"): a step that throws
+// anything answers the call `internal`, logged; a cancelled one `unavailable`. A step destroyed unrun at teardown
+// answers nothing: its caller's deadline ends the call.
+class PoolReplicas final : public cluster::ReplicaCalls {
+public:
+	using Outcome = cluster::rpc::ReplicaAnswer::Outcome;
+	PoolReplicas(DatabasePool& pool, std::uint64_t self, std::array<char, 16> cluster) : pool_(pool), self_(self), cluster_(cluster) { }
+
+	void found(cluster::rpc::FoundRequest r, const cluster::WaitBound& bound, Done done) override {
+		pool_.run_detached(answer(found_step(pool_, std::move(r), bound), std::move(done)));
+	}
+	void join(cluster::rpc::ReplicaJoinRequest r, Done done) override {
+		pool_.run_detached(answer(join_step(pool_, self_, cluster_, std::move(r)), std::move(done)));
+	}
+	void leave(cluster::rpc::LeaveRequest r, Done done) override {
+		pool_.run_detached(answer(leave_step(pool_, r), std::move(done)));
+	}
+
+private:
+	static task::task<void> answer(task::task<Outcome> step, Done done) {
+		std::optional<Outcome> out;
+		auto failure = cluster::rpc::Status::internal;
+		try {
+			out = co_await std::move(step);
+		} catch (const task::cancelled&) {
+			L_INFO("A shard replica's call was cancelled");
+			failure = cluster::rpc::Status::unavailable;
+		} catch (const engine::Error& error) {
+			L_WARNING("A shard replica's call failed: {}", error.description());
+		} catch (const std::exception& exc) {
+			L_WARNING("A shard replica's call failed: {}", exc.what());
+		} catch (...) {
+			L_WARNING("A shard replica's call failed: an unknown failure");
+		}
+		if (out) {
+			done(*out);
+		} else {
+			done(cluster::ReplicaResult(std::nullopt, failure));
+		}
+	}
+	static task::task<Outcome> found_step(DatabasePool& pool, cluster::rpc::FoundRequest r, cluster::WaitBound bound) {
+		using A = DatabasePool::FoundAnswer;
+		switch (co_await pool.found_replica(std::move(r.path), r.group, r.incarnation, r.root_index, bound)) {
+			case A::ok: co_return Outcome::ok;
+			case A::path: co_return Outcome::path;
+			case A::held: co_return Outcome::held;
+			case A::record: co_return Outcome::record;
+			case A::unknown: break;
+		}
+		co_return Outcome::unknown;
+	}
+	static task::task<Outcome> join_step(DatabasePool& pool, std::uint64_t self, std::array<char, 16> cluster, cluster::rpc::ReplicaJoinRequest r) {
+		using A = DatabasePool::JoinAnswer;
+		GroupMarker joining;
+		joining.role = GroupMarker::Role::joiner;
+		joining.cluster = cluster;
+		joining.group = r.group;
+		joining.incarnation = r.incarnation;
+		joining.member = r.member;
+		GroupMembership membership{r.membership.index, std::move(r.membership.members), r.membership.next_incarnation};
+		switch (co_await pool.join_replica(std::move(r.path), joining, self, std::move(membership))) {
+			case A::ok: co_return Outcome::ok;
+			case A::path: co_return Outcome::path;
+			case A::held: co_return Outcome::held;
+			case A::member: break;
+		}
+		co_return Outcome::member;
+	}
+	static task::task<Outcome> leave_step(DatabasePool& pool, cluster::rpc::LeaveRequest r) {
+		co_await pool.leave_replica(r.group, r.member);
+		co_return Outcome::done;
+	}
+
+	DatabasePool& pool_;
+	std::uint64_t self_;
+	std::array<char, 16> cluster_;
+};
+
+}  // namespace
+
+
 static bool
 lag_probe_enabled()
 {
@@ -183,6 +429,9 @@ struct XapiandManager::Reactors {
 	std::unique_ptr<control::Periodic> shutdown_retry;   // try_shutdown every 5 s once an asap shutdown starts
 	reactor::Signal setup_node_async;
 	reactor::Signal shutdown_async;
+	// The HTTP port, bound without SO_REUSEPORT from make_servers until the reactors bind it: a port
+	// another process holds is refused instead of shared (B31).
+	std::optional<asio::ip::tcp::acceptor> http_claim;
 
 	int sig_pipe[2];                             // [0] read end (watched), [1] write end (signal handler)
 	asio::posix::stream_descriptor sig_reader;
@@ -295,14 +544,20 @@ XapiandManager::XapiandManager(std::chrono::steady_clock::time_point process_sta
 	  atom_sig(0)
 {
 	database_pool->set_control(&_rx->host);
-	// The journal of every index's group (cluster-release D2), in the data directory (the working one, setup()'s).
-	// Its recovery writes (a turn log's segments), so one that fails ends the start before anything is served.
+	// The node's one journal host (docs/design/shard-group-host.md, D1): the root and every index's group, synced per
+	// --full-flush-ordering (D177). It opens once this boot is a member, or at its first group; its recovery writes (a
+	// turn log's segments), so one that fails ends the start before anything is served.
+	cluster_groups = std::make_unique<cluster::Groups>(".xapiand/groups", 1, engine::strata::posix_io_options());
 	try {
-		database_pool->set_journal(JOURNAL_DIRECTORY);
+		database_pool->set_groups(*cluster_groups);
+	} catch (const ReplicaList::Damaged& exc) {
+		// Q8: the node stops naming the list; nothing walks the data directory at a start.
+		L_CRIT("{}: the node does not start", exc.what());
+		throw SystemExit(EX_DATAERR);
 	} catch (const std::exception& exc) {
 		struct rlimit fsize {};
 		const bool limited = ::getrlimit(RLIMIT_FSIZE, &fsize) == 0 && fsize.rlim_cur != RLIM_INFINITY;
-		L_CRIT("The journal in {} cannot be recovered: {}{}", JOURNAL_DIRECTORY, *exc.what() ? exc.what() : "unknown error",
+		L_CRIT("The journal in {} cannot be recovered: {}{}", ".xapiand/groups", *exc.what() ? exc.what() : "unknown error",
 			limited ? strings::format(" (the process's file-size limit is {} bytes)", static_cast<unsigned long long>(fsize.rlim_cur)) : std::string());
 		throw SystemExit(EX_IOERR);
 	}
@@ -502,6 +757,8 @@ XapiandManager::signal_loop()
 			signal_sig_impl();
 		} catch (const std::exception& error) {
 			L_WARNING("Handling signal {} failed: {}", atom_sig.load(), error.what());
+		} catch (...) {
+			L_EXC("Handling signal {} failed", atom_sig.load());
 		}
 	}
 }
@@ -563,6 +820,15 @@ XapiandManager::run_loop()
 		_rx->reactor.run();  // marks this thread reactor::inside_run() for the blocking guard
 	}
 	_running_loop.store(false, std::memory_order_release);
+}
+
+
+// The first stop asked sets the moment the stop's bound counts from (join()); a later one keeps it.
+void
+XapiandManager::stop_asked(std::chrono::steady_clock::time_point at)
+{
+	long long none = 0;
+	_stop_asked.compare_exchange_strong(none, static_cast<long long>(at.time_since_epoch().count()));
 }
 
 
@@ -719,6 +985,9 @@ XapiandManager::shutdown_impl(long long asap, long long now)
 		}
 
 		if (now != 0) {
+			// The stop's bound counts from `now`, when it was asked, not from when the loop ends (join()).
+			const auto ago = std::max<long long>(0, static_cast<long long>(epoch::now<std::chrono::milliseconds>()) - now);
+			stop_asked(std::chrono::steady_clock::now() - std::chrono::milliseconds(ago));
 			// No Worker tree to stop/destroy/detach anymore -- the manager is the sole
 			// remaining runner, so shutting down is exactly "break the control-plane loop".
 			break_loop();
@@ -755,6 +1024,7 @@ XapiandManager::shutdown_checks(long long now)
 		}
 
 		if (now == 0 && ready_to_end(true)) {
+			stop_asked(std::chrono::steady_clock::now());
 			break_loop();
 		}
 	} catch (const SystemExit& exit) {
@@ -834,6 +1104,8 @@ XapiandManager::run()
 
 		_rx->housekeeping = std::make_unique<control::Periodic>(_rx->tasks, housekeeping_period, [this] { housekeeping_tick(); });
 
+		start_cluster();
+
 		setup_node();
 
 		L_MANAGER("Entered manager loop...");
@@ -847,13 +1119,91 @@ XapiandManager::run()
 
 		shutdown_sig(0, false);
 		join();
+		if (cluster_retired.load()) {
+			cluster::erase_retired(".", ".xapiand/cluster");
+			L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
+		}
 
+	} catch (const SystemExit& exc) {
+		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
+		int sig = 0;
+		atom_sig.compare_exchange_strong(sig, -exc.code);
+		shutdown_sig(atom_sig.load(), false);
+		join();
 	} catch (...) {
 		L_EXC("Exception");
 		int sig = 0;
 		atom_sig.compare_exchange_strong(sig, -EX_SOFTWARE);
 		shutdown_sig(atom_sig.load(), false);
 		join();
+	}
+}
+
+
+// The cluster side starts on the main thread before the loop and the HTTP listeners. Its state lives
+// in .xapiand/cluster: an empty one founds a cluster of one, whose cluster port stays closed until
+// `xapiand token create`, or joins with --token (XAPIAND_TOKEN); node 1 holds the root group in
+// .xapiand/root (docs/mechanisms/cluster-membership.md, "The server").
+void
+XapiandManager::start_cluster()
+{
+	auto local_node = Node::get_local_node();
+	const auto address = opts.bind_address.empty() ? inet_ntop(local_node->addr()) : opts.bind_address;
+	cluster::ServerOptions o;
+	o.state = ".xapiand/cluster";
+	o.token = opts.cluster_token;
+	o.stopping = [this] { return atom_sig.load(std::memory_order_relaxed) != 0; };
+	o.bind = address;
+	o.port = static_cast<std::uint16_t>(opts.cluster_port);
+	o.seeds = opts.seeds;
+	o.multicast = opts.multicast;
+	o.name = node_name;
+	o.cluster = opts.cluster_name;
+	o.http = strings::format("{}:{}", address, opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT);
+	o.root = ".xapiand/root";
+	o.groups = cluster_groups.get();
+	o.boot = random_int(1, std::numeric_limits<std::uint64_t>::max());
+	o.log = [](cluster::ServerOptions::Level level, const std::string& line) {
+		if (level == cluster::ServerOptions::Level::warning) {
+			L_WARNING("{}", line);
+		} else {
+			L(-LOG_NOTICE, NOTICE_COL, "{}", line);
+		}
+	};
+	o.on_refused = [](const std::string& line) {
+		L_CRIT("{}", line);
+		sig_exit(-EX_CONFIG);  // another boot of this node was admitted while this one was cut off (M7)
+	};
+	o.on_members = [this](std::vector<cluster::ServerMember> members) {
+		cluster_nodes.store(std::make_shared<const std::vector<cluster::ServerMember>>(std::move(members)));
+	};
+	o.on_retired = [this] {
+		cluster_retired.store(true);
+		sig_exit(SIGTERM);  // a clean stop; run() deletes the data once everything closed (M6)
+	};
+	try {
+		cluster_server = std::make_unique<cluster::Server>(std::move(o));
+		cluster_server->start();
+		database_pool->set_records(&cluster_server->records());
+		replica_calls = std::make_unique<PoolReplicas>(*database_pool, cluster_server->node(), cluster_server->cluster());
+		cluster_server->set_replicas(replica_calls.get());
+		auto cluster_schemas = std::make_unique<ClusterSchemas>(*cluster_server, *schemas, *database_pool);
+		schemas->records(cluster_schemas.get());
+		cluster_server->set_schema_moves(cluster_schemas.get());
+		schema_records = std::move(cluster_schemas);
+	} catch (const cluster::LayoutRefused& exc) {
+		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
+		L_CRIT("{}", exc.what());
+		throw SystemExit(EX_DATAERR);
+	} catch (const cluster::AdmissionRefused& exc) {
+		// Refused before serving (M7): nothing was opened, so the process exits now, without the teardown.
+		L_CRIT("{}", exc.what());
+		Logging::finish();
+		Logging::join();
+		_Exit(EX_CONFIG);
+	} catch (const std::exception& exc) {
+		L_CRIT("{}", exc.what());
+		throw SystemExit(EX_CONFIG);
 	}
 }
 
@@ -882,10 +1232,15 @@ task::task<void>
 XapiandManager::setup_node_task()
 {
 	try {
+		co_await register_indexes();
+		// The deletes committed while this node was away: it leaves each index whose tombstone names it.
+		database_pool->run_detached(index_delete::reconcile(*database_pool));
 		make_servers();
 
-		// Once all threads have started, get a callstacks snapshot:
-		traceback::callstacks_snapshot();
+		// Once all threads have started, a callstacks snapshot: the SIGINFO dump shows only the threads busy since.
+		if constexpr (STARTUP_SNAPSHOT) {
+			traceback::callstacks_snapshot();
+		}
 
 		Metrics::metrics({{NODE_LABEL, node_name}, {CLUSTER_LABEL, opts.cluster_name}});
 
@@ -897,6 +1252,36 @@ XapiandManager::setup_node_task()
 		control_task_failed("The node setup", EX_SOFTWARE);
 	}
 	co_return;
+}
+
+
+// The indexes the replica list holds that the root has no record of register before the node serves
+// (docs/mechanisms/distributed-search.md, "Patterns from the root"), retried while the root has no leader, for 30 s at most.
+task::task<void>
+XapiandManager::register_indexes()
+{
+	if (database_pool->records() == nullptr) {
+		co_return;
+	}
+	IndexChores chores(database_pool->work_pool());
+	co_await chores.run(engine::ChoreClass::merge, [this] {
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		for (;;) {
+			try {
+				if (database_pool->register_indexes()) {
+					return;
+				}
+			} catch (const std::exception& exc) {
+				L_ERR("The replica list could not be read to register its indexes with the root: {}", exc.what());
+				return;
+			}
+			if (std::chrono::steady_clock::now() >= until || atom_sig.load() != 0) {
+				L_WARNING("The root did not record every index on disk; patterns list them once the next start registers them");
+				return;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		}
+	});
 }
 
 
@@ -918,8 +1303,32 @@ XapiandManager::make_servers()
 
 	auto local_node = Node::get_local_node();
 
+	// The reactors bind with SO_REUSEPORT where it balances (Linux), which would share a port another
+	// node listens on: the port is claimed first without it, and the next one tried when none was given.
 	int http_tries = opts.http_port ? 1 : 10;
 	int http_port = opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT;
+	for (;; ++http_port) {
+		const auto ep = opts.bind_address.empty()
+			? asio::ip::tcp::endpoint(asio::ip::tcp::v4(), static_cast<unsigned short>(http_port))
+			: asio::ip::tcp::endpoint(asio::ip::make_address(opts.bind_address), static_cast<unsigned short>(http_port));
+		auto& claim = _rx->http_claim.emplace(_rx->reactor.io());
+		asio::error_code ec;
+		claim.open(ep.protocol(), ec);
+		if (!ec) {
+			claim.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec);
+		}
+		if (!ec) {
+			claim.bind(ep, ec);
+		}
+		if (!ec) {
+			break;
+		}
+		_rx->http_claim.reset();
+		if (ec != asio::error::address_in_use || --http_tries == 0) {
+			L_CRIT("The HTTP port {}:{} cannot be bound: {}", opts.bind_address.empty() ? "0.0.0.0" : opts.bind_address, http_port, ec.message());
+			throw SystemExit(EX_UNAVAILABLE);
+		}
+	}
 
 
 	// Create and initialize servers.
@@ -932,7 +1341,6 @@ XapiandManager::make_servers()
 	// node is set up, just before READY (set_ready_impl).
 	{
 		std::size_t reactors = opts.num_http_servers > 0 ? static_cast<std::size_t>(opts.num_http_servers) : 1;
-		#ifdef XAPIAND_TLS
 		if (tls_context) {
 			// HTTPS (transport-security D1): http's handshake deadline and caps, the connection
 			// bound, and the idle, header, and inactivity timeouts, which plain HTTP leaves off.
@@ -955,7 +1363,6 @@ XapiandManager::make_servers()
 			http_service->set_header_timeout(std::chrono::seconds(30));
 			http_service->set_inactivity_timeout(std::chrono::seconds(60));
 		} else
-#endif
 		http_service = std::make_unique<http::HttpAsioService>(logged_search_service, reactors, 1000);
 		http::AsioBindOptions bind_options;
 		bind_options.address = opts.bind_address;
@@ -972,6 +1379,17 @@ XapiandManager::make_servers()
 			auto& reactor = http_service->reactor(i);
 			auto& host = http_hosts.emplace_back(std::make_unique<engine::AsioHost>(reactor.scheduler()));
 			asio::post(reactor.io(), [host = host.get()] { host->bind_loop_thread(); });
+		}
+		// The writes other nodes relay here run on these reactors (D8).
+		std::vector<task::asio_scheduler*> schedulers;
+		for (std::size_t i = 0; i < http_service->reactors(); ++i) {
+			schedulers.push_back(&http_service->reactor(i).scheduler());
+		}
+		search_parts = std::make_unique<cluster::PoolParts>(schedulers);
+		http_relay = std::make_unique<HttpRelay>(search_service, std::move(schedulers));
+		if (cluster_server) {
+			cluster_server->set_writes(http_relay.get());
+			cluster_server->set_searches(search_parts.get());
 		}
 	}
 	this->http_port = http_port;
@@ -1000,6 +1418,7 @@ XapiandManager::set_ready_impl()
 	assert(local_node->is_active());
 
 	// READY means the listener accepts: start() returns once every reactor's acceptor listens.
+	_rx->http_claim.reset();  // the reactors bind it now
 	if (http_service) {
 		http_service->start(static_cast<unsigned short>(http_port));
 	}
@@ -1048,8 +1467,22 @@ XapiandManager::join()
 	const auto signals_at_join = shutdown_signals.load();
 	const auto insisted = [this, signals_at_join] { return shutdown_signals.load() > signals_at_join; };
 
-	// The stop has one bound (D16): the drains, the HTTP service and the registry's close all end by this time.
-	const auto deadline = std::chrono::steady_clock::now() + shutdown_write_bound;
+	// The stop has one bound (D16), from when it was asked: the loop's end, the cluster's stop, the drains, the HTTP
+	// service and the registry's close all end by this time.
+	const auto asked = _stop_asked.load();
+	const auto deadline = (asked != 0 ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(asked)) : std::chrono::steady_clock::now()) +
+		shutdown_write_bound;
+
+	// The cluster side quiesces first: no keepalive or announcement goes out while the HTTP side drains. An open
+	// node's root closes here, so a drain's create or delete reads it as unknown (503); a closed cluster of one
+	// keeps its own root open until unbind (below), so a drain's write, create or delete completes there. The
+	// transport carries the shard groups until they close (Stop 3): a leader's install flight gets its answer.
+	if (cluster_server) {
+		cluster_server->set_replicas(nullptr);
+		cluster_server->set_writes(nullptr);
+		cluster_server->set_searches(nullptr);
+		cluster_server->quiesce();
+	}
 
 	// The control loop has stopped (break_loop). The tasks that wait end now: the housekeeping, the shutdown
 	// retry, and the signal reader, whose read is cancelled.
@@ -1067,7 +1500,6 @@ XapiandManager::join()
 	// The index registry's tasks that timers start (an idle close, a commit) still go to the control loop, which
 	// the drains run here: run on this thread instead, one could wait for a turn or a commit that a task of that
 	// loop holds, which only this thread resumes. The control is cleared when its scheduler closes (Stop 2).
-	database_pool->stop_names();
 	// This drain leaves the HTTP stop its two graces: a detached task that cannot end (it waits for an index that a
 	// request or a held chore keeps) must not take the requests' time; Stop 2 drains what is left to the deadline.
 	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);
@@ -1171,6 +1603,12 @@ XapiandManager::join()
 		}
 	}
 
+	// The requests drained and the shard groups closed: a closed node's own root closes, then the cluster's
+	// transport drains and unbinds.
+	if (cluster_server && !abandoned_) {
+		cluster_server->unbind();
+	}
+
 	////////////////////////////////////////////////////////////////////
 	if (abandoned_) {
 		// Threads are still inside requests or index work that did not end, and they use the registry and the
@@ -1187,7 +1625,19 @@ XapiandManager::join()
 	http_hosts.clear();
 	http_service.reset();
 
+	// A first token's schema move reads through the pool: it ends, and none starts, before the pool goes.
+	if (cluster_server) {
+		cluster_server->set_schema_moves(nullptr);
+	}
 	database_pool.reset();
+
+	// The cluster's Node runs on the groups' loops: it goes first, the schemas' reads of it before it.
+	if (schemas) {
+		schemas->records(nullptr);
+	}
+	schema_records.reset();
+	cluster_server.reset();
+	cluster_groups.reset();
 
 	schemas.reset();
 
@@ -1243,12 +1693,132 @@ XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, bo
 }
 
 
+// The endpoints of an index's `shards` as the root records them: the index itself for one, `.__n` for each of more,
+// or only `endpoint`'s own shard when it names one.
+static Endpoints
+recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size_t shards)
+{
+	const bool sharded = unsharded_path(endpoint.path).second;
+	const auto local = Node::get_local_node();
+	Endpoints endpoints;
+	for (std::size_t n = 1; n <= shards; ++n) {
+		auto path = shards == 1 ? index : strings::format("{}/.__{}", index, n);
+		if (!sharded || path == endpoint.path) {
+			endpoints.add(Endpoint(path, local));
+		}
+	}
+	return endpoints;
+}
+
+
+// The node's metadata follows the root's record (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): a
+// count saved for an index the root has since replaced is removed first, so the record's count is saved in its place.
+task::task<void>
+XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound)
+{
+	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+	if (local.num_shards == shards && local.saved) {
+		co_return;
+	}
+	if (local.loaded && local.num_shards != shards) {
+		std::vector<std::string> ids{index};
+		for (std::size_t n = 1; local.num_shards > 1 && n <= local.num_shards; ++n) {
+			ids.push_back(strings::format("{}/.__{}", index, n));
+		}
+		// The resolve's bound; `.xapiand/indexes` is node-local, so its schema never asks the root.
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), bound, DB_OPEN | DB_WRITABLE);
+		for (const auto& id : ids) {
+			try {
+				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
+			} catch (const engine::Error& error) {
+				if (error.kind != engine::errc::not_found && error.kind != engine::errc::doc_not_found) { throw; }
+			}
+		}
+		schemas->forget(index);
+		index_settings_resolver->invalidate_settings(index);
+		L_NOTICE("{} had {} shards here and {} at the root: the root's are saved", repr(index), local.num_shards, shards);
+	}
+	const MsgPack follow({
+		{ RESERVED_SETTINGS, {
+			{ "number_of_shards", shards },
+			{ "number_of_replicas", copies > 0 ? copies - 1 : 0 },
+		} },
+	});
+	co_await index_settings_resolver->resolve_index_settings(index, true, &follow, false, false, false);
+}
+
+
+// The shards a resolve follows: the record's; none for absent and for a closed cluster of one (its own metadata names
+// them). Unknown resolves nothing: the root's record, not this node's settings, says where the index lives (503).
+static std::vector<cluster::ShardReplicas>
+recorded_shards(cluster::IndexShards read, const std::string& index)
+{
+	if (read.outcome == cluster::IndexShards::Outcome::unknown) {
+		throw engine::Error(engine::errc::not_available, strings::format("The root did not answer the shards of index {}", repr(index)));
+	}
+	return std::move(read.shards);
+}
+
+
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
-	return index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	const auto deadline = bound.deadline();   // one for the whole resolve
+
+	const auto index = std::string(unsharded_path(endpoint.path).first);
+	auto* records = database_pool ? database_pool->records() : nullptr;
+	const bool clustered = records != nullptr && !node_local(index);
+	// In a cluster the root's record names the shards (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"):
+	// a node that never saw the create resolves what every node does.
+	std::vector<cluster::ShardReplicas> recorded;
+	if (clustered && cluster_server) {
+		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+	}
+	if (writable && !recorded.empty()) {
+		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+	}
+	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	if (creates && clustered) {
+		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
+		// root records the index with the settings just resolved, unless recorded, and each shard's voters found it.
+		// Only a request that creates its index places it: a read or a not-found answer touches nothing.
+		std::size_t shards = recorded.size();
+		auto rf = static_cast<std::uint32_t>(recorded.empty() ? 0 : recorded.front().replicas.size());
+		if (recorded.empty()) {
+			const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+			shards = resolved.num_shards;
+			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
+		}
+		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
+			records->place_index(index, shards, rf, bound, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
+		});
+		if (!placed.clamped.empty()) {
+			L_WARNING("{}", placed.clamped);
+		}
+		switch (placed.outcome) {
+			case cluster::Placement::Outcome::placed:
+				break;
+			case cluster::Placement::Outcome::unknown:
+			case cluster::Placement::Outcome::unfounded:
+				throw engine::Error(engine::errc::not_available, placed.reason);
+		}
+		if (recorded.empty() && cluster_server) {
+			// Another node's create may have recorded it first, with its own settings: the record answers.
+			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+			if (!recorded.empty()) {
+				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+			}
+		}
+	}
+	if (!recorded.empty()) {
+		endpoints = recorded_endpoints(endpoint, index, recorded.size());
+	}
+	if (recorded_out != nullptr) {
+		*recorded_out = std::move(recorded);
+	}
+	co_return endpoints;
 }
 
 
@@ -1278,6 +1848,15 @@ XapiandManager::server_metrics_impl()
 		metrics.xapiand_servers_queue_size.Set(0);
 		metrics.xapiand_servers_pool_size.Set(reactors);
 		metrics.xapiand_servers_capacity.Set(reactors);
+	}
+
+	if (cluster_server) {
+		const auto drops = cluster_server->cache_drops();
+		for (std::size_t reason = 1; reason != drops.size(); ++reason) {
+			metrics.cluster_cache_drops(cluster::rpc::RootChange::names[reason], drops[reason]);
+		}
+		metrics.cluster_root_asks(cluster_server->root_asks());
+		metrics.cluster_shard_reads(cluster_server->shard_reads());
 	}
 
 	// committers: autocommits are tasks on the control loop, not threads; the queue is the keys waiting.

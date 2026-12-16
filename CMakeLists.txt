@@ -51,7 +51,6 @@ option(CPPLINT              "Enable CppLint"                        OFF)
 option(BUILD_TESTS "Build all tests"                                OFF)
 option(DEBUGINFO_EXTERNALIZE "Externalize debug information"        OFF)
 
-option(TLS           "Enable HTTPS for the REST API (needs OpenSSL 3)" ON)
 option(TRACEBACKS    "Enable tracebacks (on by default in Debug)"   OFF)
 option(ASSERTS       "Enable asserts (on by default in Debug)"      OFF)
 option(TRACKED_MEM   "Enable tracked memory allocator"              OFF)
@@ -395,12 +394,10 @@ endif ()
 
 # OpenSSL 3, for TLS: found before reactor is fetched, so reactor builds its TLS layer
 # (reactor::tls) against the same library.
-if (TLS)
-	if (APPLE AND NOT OPENSSL_ROOT_DIR)
-		set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
-	endif ()
-	find_package(OpenSSL 3.0 REQUIRED)
+if (APPLE AND NOT OPENSSL_ROOT_DIR)
+	set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
 endif ()
+find_package(OpenSSL 3.0 REQUIRED)
 
 
 
@@ -455,7 +452,7 @@ include(FetchContent)
 # compressors: the LZ4 and zstd block codecs of the stored blocks, and the deflate codec.
 FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 53a5d46f986eae3c13f9b093a56f15e241a2eed9)
 # Shared libraries that fetched libraries (msgpack, strata, completion, ...) also use.
-FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 07de45d180f23e2552b9504a6b4d506651594d1e)
+FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 51da477219510c1aed1eb395099e644493304841)  # allocators main: completion 9ca83cc's pin
 FetchContent_Declare(atomic_shared_ptr GIT_REPOSITORY https://github.com/Kronuz/atomic-shared-ptr.git GIT_TAG 9af0aa765fea19b4c7d05d6663ad3a7bff7c5530)
 FetchContent_Declare(char_classify GIT_REPOSITORY https://github.com/Kronuz/char-classify.git GIT_TAG 25decb57ef5869e4677c42bf9a00ea25b58d35c0)
 FetchContent_Declare(endian     GIT_REPOSITORY https://github.com/Kronuz/endian.git     GIT_TAG 6b223e2ed87fc398b4320c85d78a08a8fcb66a32)
@@ -599,7 +596,7 @@ add_compile_definitions(FS_TRACE_HEADER="xapiand_fs_trace.h")
 # are compiled into XAPIAND_OBJ below (io/strings deps already on the path, so its own CMake
 # is not processed -- Populate, not MakeAvailable). SYSTEM_TRACE_HEADER wires its logging to
 # Xapiand's real logger (+ error::name/description).
-FetchContent_Declare(system GIT_REPOSITORY https://github.com/Kronuz/system.git GIT_TAG b2a874fb22da70f7a96448a3f68e3d9305559983)
+FetchContent_Declare(system GIT_REPOSITORY https://github.com/Kronuz/system.git GIT_TAG 92a65954bb28c965ef1086f298bc918fba35700b)  # system main: cgroup-aware total RAM, current RAM on Linux
 FetchContent_MakeAvailable(system)
 include_directories("${system_SOURCE_DIR}")
 add_compile_definitions(SYSTEM_TRACE_HEADER="xapiand_system_trace.h")
@@ -734,7 +731,7 @@ option(TASK_COUNT_FRAMES "Count live task frames for the teardown tests" OFF)
 if (TASK_COUNT_FRAMES)
 	add_compile_definitions(TASK_COUNT_FRAMES=1)
 endif ()
-FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 95798a02f68c86f070401329a05c78d326ac2579)  # task main: blocking_scheduler, which strata::group's journal and consensus drive
+FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin strata 7c6f95e2, consensus f6bc278 and journal a2f10bf build with
 FetchContent_MakeAvailable(task)
 
 # varint: the LEB128 and serialize_length codec strata consumes; pinned here so one copy builds.
@@ -754,13 +751,20 @@ if(NOT (ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR))
 endif()
 include_directories("${ZSTD_INCLUDE_DIR}")
 
+# consensus (strata pins it for strata::group) also carries the cluster's node-to-node calls (src/cluster)
+# over its transport, which needs reactor and OpenSSL 3: switched on before strata makes consensus
+# available, with reactor declared here so Xapiand's pin wins. The server links it through src/cluster.
+FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
+set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
+
 # prospect: the search layout on the strata segment core, behind the strata engine
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
 # strata and the libraries strata links.
-# journal and completion ahead of strata's pins: the flush mode PosixIO requires (journal-sync-mode, D177).
-FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG b4600a82a8d30d4f63541d9c322a4ac5eceaee95)  # completion main: PosixIOOptions{FlushMode::plain|full}
-FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG fc5c59b492ff8275ab8be4aa9599c6ca2ae97859)  # journal main: a Host follows its IO's flush mode
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 7a4284c4cdb2511d9a69613acd73ed6be36b8335)  # strata main: file-set seals stream their CRC32C (file-set-seal-streaming)
+# strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 85c64fbaa3d9a85ee10a01088302c1c4a01f8d21)  # strata main: the namespace record's attributes, replace_attributes on (version, group)
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG f6bc2785c1a04bacb9a856ef65f79a0012dde6b4)  # consensus main: strata 7c6f95e2's pin; bulk loops (7731ae4), RFTHARD2
+FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG a2f10bfd152f569299509105a96814d8d7ca884d)  # journal main: consensus f6bc278's pin
+FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 9ca83cca400ee5318f74aa480b56a4b9d4ff48ec)  # completion main: consensus f6bc278's pin
 FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
 FetchContent_MakeAvailable(prospect)
 
@@ -814,8 +818,7 @@ include_directories("${http_parser_SOURCE_DIR}")
 # stdlib-only, so putting the repo root on the include path is enough for now. The
 # connection/dispatcher headers used at the transport swap additionally pull in
 # Kronuz/queue + Kronuz/compressors; those get wired at that step.
-FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
-FetchContent_Declare(http_lib GIT_REPOSITORY https://github.com/Kronuz/http.git GIT_TAG eb08b59e6aa2086a1ebaac665b8475f32e80d230)  # http main: q-values parsed without libc
+FetchContent_Declare(http_lib GIT_REPOSITORY https://github.com/Kronuz/http.git GIT_TAG ec273dd4d37e46a4c206c8307200eab35ab5e448)  # http main: a half-closed client keeps its response (D126)
 FetchContent_MakeAvailable(http_lib)
 include_directories("${http_lib_SOURCE_DIR}")
 
@@ -1105,6 +1108,8 @@ file(GLOB XAPIAND_SRC_LIST
 	"${PROJECT_SOURCE_DIR}/src/server/*.c*" "${PROJECT_SOURCE_DIR}/src/server/*.h*"
 	"${PROJECT_SOURCE_DIR}/src/utils/*.c*" "${PROJECT_SOURCE_DIR}/src/utils/*.h*"
 )
+# The search fan-out's coordinator and its server side (cluster-release D10) build with the server's definitions.
+list(APPEND XAPIAND_SRC_LIST "${PROJECT_SOURCE_DIR}/src/cluster/search.cc" "${PROJECT_SOURCE_DIR}/src/cluster/search_host.cc")
 list(REMOVE_ITEM XAPIAND_SRC_LIST
 "${PROJECT_SOURCE_DIR}/src/main.cc"
 "${PROJECT_SOURCE_DIR}/src/package.cc"
@@ -1205,10 +1210,10 @@ target_include_directories(XAPIAND_OBJ PUBLIC
 	${UUID_INCLUDE_DIRS}
 )
 
-if (TLS)
-	target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
-	target_compile_definitions(XAPIAND_OBJ PUBLIC XAPIAND_TLS=1)
-endif ()
+target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
+# The cluster side (src/cluster/server.h): its node runs over consensus's TLS transport.
+add_subdirectory(src/cluster)
+target_link_libraries(XAPIAND_OBJ PUBLIC xapiand_cluster_run)
 target_link_libraries(XAPIAND_OBJ PUBLIC
 	md5::md5
 	sha256::sha256
@@ -1916,10 +1921,14 @@ if (BUILD_TESTS)
 			add_dependencies(check "${PROJECT_TEST}")
 		endforeach ()
 
+		# The cluster's tests (src/cluster) need consensus's transport, hence OpenSSL 3.
+		add_subdirectory(tests/cluster)
+
 		# faultlab's faultfs, the crash model test_pool runs its indexes on; it reuses strata's completion target.
-		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 83fbde73c008e15e64ea7aa73c4c3b9b94e0599c)  # faultlab main: plain and full syncs, journal's pin
+		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 0d1d33d663ad17e1b5c1c22dcc3072eb33fb3dc9)  # faultlab main: flush_device (completion 9ca83cc), strata 7c6f95e2's pin
 		FetchContent_MakeAvailable(faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
+		target_link_libraries(${PROJECT_NAME}_test_index_delete PRIVATE faultlab::faultlab)   # T1's power cuts
 
 		# Loop-lag bounds hold only without parallel neighbors.
 		set_tests_properties(test_control_plane PROPERTIES RUN_SERIAL TRUE)

@@ -69,8 +69,15 @@
 #include "database/lock.h"
 #include "engine/query.h"
 #include "database/pool.h"
+#include "database/replica_list.h"
+#include "completion/posix.h"
+#include "engine/strata/io_options.h"
 #include "database/schemas_lru.h"
+#include "reserved/schema.h"        // for RESERVED_SCHEMA
+#include "xapiand_strings.hh"       // for strings::format
 #include "database/shard.h"
+#include "cluster/deadline.h"       // for std::chrono::seconds(6)
+#include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
 #include "database/utils.h"
 #include "database/wide_search.h"
@@ -84,7 +91,6 @@
 #include "engine/error.h"
 #include "engine/sync.h"
 #include "http_asio.h"
-#include "index_pattern.h"
 #include "index_resolver_lru.h"
 #include "manager.h"
 #include "opts.h"
@@ -507,6 +513,38 @@ Endpoints endpoints_of(const std::string& path) {
 	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), true));
 }
 
+// A series of a /:metrics text; -1 when it is not there.
+double metric_of(const std::string& text, const std::string& name) {
+	std::size_t at = 0;
+	while (at < text.size()) {
+		auto end = text.find('\n', at);
+		if (end == std::string::npos) {
+			end = text.size();
+		}
+		const auto line = text.substr(at, end - at);
+		if (line.rfind(name, 0) == 0 && line.size() > name.size() && (line[name.size()] == '{' || line[name.size()] == ' ')) {
+			return std::strtod(line.c_str() + line.rfind(' ') + 1, nullptr);
+		}
+		at = end + 1;
+	}
+	return -1;
+}
+
+// The autocommits armed and running; -1 when the node does not report them.
+double autocommits_in_flight() {
+	const auto text = XapiandManager::server_metrics();
+	const auto armed = metric_of(text, "xapiand_committers_queue_size");
+	const auto running = metric_of(text, "xapiand_committers_running");
+	return armed < 0 || running < 0 ? -1 : armed + running;
+}
+
+// Applies a write and leaves it unrefreshed, so that a read of the index takes its turn to refresh it. It waits for
+// the autocommits that earlier writes armed: one that ran before the turn is held would refresh the write.
+void apply_unrefreshed(Shard& shard, const std::string& key) {
+	CHECK(eventually([] { return autocommits_in_flight() == 0; }));
+	engine::sync_wait(shard.add_document(make(key)));
+}
+
 }  // namespace
 
 
@@ -519,16 +557,17 @@ static void test_concurrent_first_uses_of_a_schema_load_it_once() {
 	auto entry = pin_index(*manager()->database_pool, endpoints[0].path, WRITE);
 	// A write applied and not yet refreshed: a read of the index takes its turn to refresh first.
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));
+	apply_unrefreshed(shard, "K1");
 	const auto loads_before = manager()->schemas->loads();
 	std::atomic<int> done{0};
 	std::vector<std::shared_ptr<const MsgPack>> got(N);
 	std::vector<std::thread> threads;
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&, i] {
-				DatabaseHandler handler(endpoints, DB_OPEN);
+				DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 				auto result = engine::sync_wait(manager()->schemas->get(&handler, nullptr));
 				got[i] = std::get<0>(result);
 				++done;
@@ -574,7 +613,7 @@ static void a_call_paused_before_its_claim_loads_nothing(const char* name, const
 	std::vector<std::thread> threads;
 	for (int i = 0; i < N; ++i) {
 		threads.emplace_back([&, i] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			auto result = engine::sync_wait(schemas.get(&handler, nullptr));
 			got[i] = std::get<0>(result);
 			++done;
@@ -610,12 +649,13 @@ static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("settings_once_marker")));   // so that a read of the index takes its turn
+	apply_unrefreshed(shard, "settings_once_marker");
 	const auto loads_before = manager()->index_settings_resolver->loads();
 	std::atomic<int> done{0};
 	std::vector<std::thread> threads;
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&] {
 				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once"));
@@ -672,14 +712,247 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 static void test_a_cached_schema_is_not_loaded_again() {
 	Watchdog watchdog("cached schema");
 	const auto endpoints = endpoints_of("schema_cached");
-	DatabaseHandler handler(endpoints, WRITE);
+	DatabaseHandler handler(endpoints, cluster::unrequested, WRITE);
 	engine::sync_wait(manager()->schemas->get(&handler, nullptr));
 	const auto loads = manager()->schemas->loads();
 	for (int i = 0; i < 5; ++i) {
-		DatabaseHandler again(endpoints, DB_OPEN);
+		DatabaseHandler again(endpoints, cluster::unrequested, DB_OPEN);
 		engine::sync_wait(manager()->schemas->get(&again, nullptr));
 	}
 	CHECK_EQ(manager()->schemas->loads(), loads);
+}
+
+
+// A root's index records for the schemas (R-P2b, docs/design/shard-group-host/schema-record.md): the indexes it
+// holds are a cluster's, every other index local. `before_replace` runs once, ahead of the next replace's check: another
+// node's change landing first.
+class RecordsFake final : public SchemaRecords {
+public:
+	explicit RecordsFake(std::map<std::string, Record> held) : held_(std::move(held)) {
+		manager()->schemas->records(this);
+	}
+	~RecordsFake() override { manager()->schemas->records(nullptr); }
+
+	task::task<Record> read(std::string index, bool, std::chrono::steady_clock::time_point) override {
+		std::function<void()> hook;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			if (held_.contains(index) && ++reads == read_hook_at) {
+				hook = std::move(on_read);
+				on_read = nullptr;
+			}
+		}
+		if (hook) {
+			hook();
+		}
+		std::lock_guard<std::mutex> lk(mtx_);
+		const auto it = held_.find(index);
+		co_return it == held_.end() ? Record{} : it->second;
+	}
+	task::task<Replaced> replace(std::string index, std::uint64_t group, std::uint64_t version, std::string attributes,
+		std::chrono::steady_clock::time_point) override {
+		std::function<void()> first;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			++replaces;
+			first = std::move(before_replace);
+			before_replace = nullptr;
+		}
+		if (first) {
+			first();
+		}
+		std::lock_guard<std::mutex> lk(mtx_);
+		Replaced out;
+		auto& r = held_.at(index);
+		if (r.group != group || r.version != version) {
+			out.outcome = Replaced::Outcome::conflict;
+		} else {
+			out.outcome = Replaced::Outcome::applied;
+			++r.version;
+			r.attributes = std::move(attributes);
+		}
+		out.current = r;
+		co_return out;
+	}
+	Record at(const std::string& index) {
+		std::lock_guard<std::mutex> lk(mtx_);
+		return held_.at(index);
+	}
+	void set(const std::string& index, Record r) {
+		std::lock_guard<std::mutex> lk(mtx_);
+		held_[index] = std::move(r);
+	}
+
+	std::function<void()> before_replace;
+	std::function<void()> on_read;  // runs at the read_hook_at-th read of a held index: the record moved in between
+	int read_hook_at = 0;
+	int reads = 0;
+	int replaces = 0;
+
+private:
+	std::mutex mtx_;
+	std::map<std::string, Record> held_;
+};
+
+static SchemaRecords::Record present(std::uint64_t group, std::uint64_t version, std::string attributes = {}) {
+	SchemaRecords::Record r;
+	r.state = SchemaRecords::Record::State::present;
+	r.group = group;
+	r.version = version;
+	r.attributes = std::move(attributes);
+	return r;
+}
+
+static bool names_field(const std::string& attributes, const char* field) {
+	return !attributes.empty() && MsgPack::unserialize(attributes).to_string().find(strings::format("\"{}\"", field)) != std::string::npos;
+}
+
+static void change_schema(const char* index, const MsgPack& fields) {
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
+	engine::sync_wait(handler.update_schema(fields));
+}
+
+static std::shared_ptr<const MsgPack> read_schema(const char* index) {
+	DatabaseHandler handler(Endpoints{Endpoint(index)}, cluster::unrequested, DB_OPEN);
+	return std::get<0>(engine::sync_wait(manager()->schemas->get(&handler, nullptr)));
+}
+
+// R-P2b: a cluster's schema change at any node is a replace of the root's record at its stamp; the index's shards
+// are never written (a non-leader's local save answered 503 forever).
+static void test_a_cluster_schema_change_replaces_the_record_not_the_shards() {
+	Watchdog watchdog("schema in the record");
+	RecordsFake records({{"rec_save", present(7, 1)}});
+	change_schema("rec_save", MsgPack({{"f", {{"_type", "integer"}}}}));
+	CHECK_EQ(records.replaces, 1);
+	const auto r = records.at("rec_save");
+	CHECK_EQ(r.version, 2u);
+	CHECK(names_field(r.attributes, "f"));
+	CHECK(names_field(read_schema("rec_save")->serialize(), "f"));
+	bool created = true;
+	try {
+		DatabaseHandler shards(Endpoints{Endpoint("rec_save")}, cluster::unrequested, DB_OPEN);
+		created = !engine::sync_wait(shards.get_metadata(std::string_view(RESERVED_SCHEMA))).empty();
+	} catch (const engine::Error& error) {
+		created = !engine::is_missing(error.kind);
+	}
+	CHECK_FALSE(created);   // no shard holds it
+}
+
+// R-P2b row 1: two field-adding changes at one stamp: the one refused re-reads the record, merges and replaces again,
+// so both fields land; a type the other change gave a field first answers the single node's 400.
+static void test_concurrent_cluster_schema_changes_both_land() {
+	Watchdog watchdog("schema changes race");
+	RecordsFake records({{"rec_race", present(9, 1)}, {"rec_race_b", present(10, 1)}, {"rec_race_e", present(15, 1)}});
+	change_schema("rec_race_b", MsgPack({{"b", {{"_type", "integer"}}}}));
+	change_schema("rec_race_e", MsgPack({{"e", {{"_type", "integer"}}}}));
+	const auto with_b = records.at("rec_race_b").attributes;
+	const auto with_e = records.at("rec_race_e").attributes;
+	records.replaces = 0;
+	records.before_replace = [&] { records.set("rec_race", present(9, 2, with_b)); };
+	change_schema("rec_race", MsgPack({{"c", {{"_type", "integer"}}}}));
+	const auto r = records.at("rec_race");
+	CHECK_EQ(records.replaces, 2);   // the refused one, the merged one
+	CHECK_EQ(r.version, 3u);
+	CHECK(names_field(r.attributes, "b"));
+	CHECK(names_field(r.attributes, "c"));
+
+	records.before_replace = [&] { records.set("rec_race", present(9, 4, with_e)); };
+	bool refused = false;
+	try {
+		change_schema("rec_race", MsgPack({{"e", {{"_type", "text"}}}, {"d", {{"_type", "integer"}}}}));
+	} catch (const ClientError&) {
+		refused = true;
+	}
+	CHECK(refused);
+	CHECK_EQ(records.replaces, 3);
+	CHECK_EQ(records.at("rec_race").version, 4u);   // the winner's record stands
+	CHECK_FALSE(names_field(records.at("rec_race").attributes, "d"));
+}
+
+// A change merged from a schema read before the record moved (the node's cache refreshed between its read and its
+// replace) is merged again from the record, never replaced at the new stamp over the other node's fields.
+static void test_a_cluster_schema_change_read_before_the_record_moved_merges_again() {
+	Watchdog watchdog("schema base moved");
+	RecordsFake records({{"rec_base", present(16, 1)}, {"rec_base_b", present(17, 1)}});
+	change_schema("rec_base_b", MsgPack({{"b", {{"_type", "integer"}}}}));
+	const auto with_b = records.at("rec_base_b").attributes;
+	records.replaces = 0;
+	records.reads = 0;
+	records.read_hook_at = 2;   // the change's first read is its merge's base; the second, its replace's stamp
+	records.on_read = [&] { records.set("rec_base", present(16, 2, with_b)); };
+	change_schema("rec_base", MsgPack({{"c", {{"_type", "integer"}}}}));
+	const auto r = records.at("rec_base");
+	CHECK_EQ(r.version, 3u);
+	CHECK(names_field(r.attributes, "b"));
+	CHECK(names_field(r.attributes, "c"));
+
+	// The other change gave the field a type first: merged again from the record, the single node's 400, never a
+	// merge of the stale change over it.
+	RecordsFake typed({{"rec_base_t", present(19, 1)}, {"rec_base_text", present(20, 1)}});
+	change_schema("rec_base_text", MsgPack({{"c", {{"_type", "text"}}}}));
+	const auto with_text = typed.at("rec_base_text").attributes;
+	typed.reads = 0;
+	typed.read_hook_at = 2;
+	typed.on_read = [&] { typed.set("rec_base_t", present(19, 2, with_text)); };
+	bool refused = false;
+	try {
+		change_schema("rec_base_t", MsgPack({{"c", {{"_type", "integer"}}}}));
+	} catch (const ClientError&) {
+		refused = true;
+	}
+	CHECK(refused);
+	CHECK_EQ(typed.at("rec_base_t").version, 2u);
+	CHECK_EQ(MsgPack::unserialize(typed.at("rec_base_t").attributes).at("c").at("_type").str_view(), std::string_view("text"));
+}
+
+// The incarnation row: a cached schema is keyed by its record's stamp, so an index deleted and created again (its
+// version restarted under a new group id) reads its new schema, never the one cached at the same version.
+static void test_a_recreated_index_reads_its_new_schema() {
+	Watchdog watchdog("schema incarnation");
+	RecordsFake records({{"rec_inc", present(11, 1)}, {"rec_inc_b", present(12, 1)}});
+	change_schema("rec_inc", MsgPack({{"old", {{"_type", "integer"}}}}));
+	change_schema("rec_inc_b", MsgPack({{"new", {{"_type", "integer"}}}}));
+	CHECK(names_field(read_schema("rec_inc")->serialize(), "old"));
+	records.set("rec_inc", present(13, 2, records.at("rec_inc_b").attributes));   // version 2 as before, another group
+	const auto schema = read_schema("rec_inc")->serialize();
+	CHECK(names_field(schema, "new"));
+	CHECK_FALSE(names_field(schema, "old"));
+}
+
+// R-P2b row 2: a write adding no field reads the record and replaces nothing.
+static void test_a_cluster_write_adding_no_field_replaces_nothing() {
+	Watchdog watchdog("schema unchanged");
+	RecordsFake records({{"rec_same", present(14, 1)}});
+	change_schema("rec_same", MsgPack({{"f", {{"_type", "integer"}}}}));
+	change_schema("rec_same", MsgPack({{"f", {{"_type", "integer"}}}}));
+	read_schema("rec_same");
+	CHECK_EQ(records.replaces, 1);
+	CHECK_EQ(records.at("rec_same").version, 2u);
+}
+
+// A PUT's schema (DatabaseHandler::write_schema) merges into the record as a single node's schema document does: the
+// fields it does not name stay, and a field it retypes takes its type (a single node's PUT answers 204 there).
+static void test_a_cluster_schema_put_keeps_the_records_other_fields() {
+	Watchdog watchdog("schema put merges");
+	RecordsFake records({{"rec_put", present(18, 1)}});
+	const auto put = [](const MsgPack& fields) {
+		DatabaseHandler handler(Endpoints{Endpoint("rec_put")}, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
+		engine::sync_wait(handler.write_schema(fields));
+	};
+	const auto type_of = [&](const char* field) {
+		const auto o = MsgPack::unserialize(records.at("rec_put").attributes);
+		return o.find(field) == o.end() ? std::string() : std::string(o.at(field).at("_type").str_view());
+	};
+	put(MsgPack({{"a", {{"_type", "keyword"}}}}));
+	put(MsgPack({{"f", {{"_type", "integer"}}}}));
+	CHECK_EQ(records.at("rec_put").version, 3u);
+	CHECK_EQ(type_of("a"), std::string("keyword"));
+	CHECK_EQ(type_of("f"), std::string("integer"));
+	put(MsgPack({{"f", {{"_type", "text"}}}}));
+	CHECK_EQ(records.at("rec_put").version, 4u);
+	CHECK_EQ(type_of("a"), std::string("keyword"));
+	CHECK_EQ(type_of("f"), std::string("text"));
+	CHECK_EQ(read_schema("rec_put")->at("f").at("_type").str_view(), std::string_view("text"));
 }
 
 
@@ -770,14 +1043,15 @@ static void test_the_control_loop_is_free_during_a_schema_load() {
 	const auto endpoints = endpoints_of("slow_schema");
 	auto entry = pin_index(*manager()->database_pool, endpoints[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied and not refreshed: the schema read takes the turn
+	apply_unrefreshed(shard, "K1");   // the schema read takes the turn
 	std::atomic<bool> loaded{false};
 	std::atomic<int> sentinels{0};
 	const auto before = manager()->control_lag().snapshot();
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](const Endpoints& endpoints, std::atomic<bool>& loaded) -> task::task<void> {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			co_await manager()->schemas->get(&handler, nullptr);
 			loaded = true;
 		}(endpoints, loaded));
@@ -1025,6 +1299,7 @@ static void test_a_shutdown_abandons_what_it_cannot_finish_within_its_bound() {
 	CHECK_GE(stopped_in, 0);
 	CHECK_LT(stopped_in, spec.bound.count() + 800);
 	if (stopped_in >= spec.bound.count() + 800) {
+		std::fprintf(stderr, "  stopped in %lld ms, bound %lld ms\n", stopped_in, static_cast<long long>(spec.bound.count()));
 		std::fprintf(stderr, "%s\n", log.c_str());   // the timeline of the stop
 	}   // one bound (and the log flush), where two bounds took more than twice the bound
 	CHECK(log.find("Shutdown abandoned the indexes that are still in use") != std::string::npos);
@@ -1259,10 +1534,16 @@ static const test_utils::ReservedPort half_close_list_port;
 	const auto reserved = endpoints_of(".xapiand/indexes");
 	auto entry = pin_index(pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
+	if (!eventually([] { return autocommits_in_flight() == 0; })) {
+		std::_Exit(6);
+	}
 	engine::sync_wait(shard.add_document(make("hcl_marker")));   // so that a read of the index takes its turn
 	auto& resolver = *manager()->index_settings_resolver;
 	const auto loads = resolver.loads();
 	std::optional<HoldTurn> hold(std::in_place, entry.entry(), WRITE);
+	if (!entry.entry().engine().dirty()) {
+		std::_Exit(7);   // an autocommit refreshed the marker: the settings load would not wait
+	}
 	const int fd = test_utils::connect_to(half_close_list_port.port());
 	if (fd < 0) {
 		std::_Exit(3);
@@ -1300,7 +1581,7 @@ static const test_utils::ReservedPort half_close_list_port;
 	if (!node.ready()) {
 		std::_Exit(2);
 	}
-	const auto hits = engine::sync_wait(DatabaseHandler(endpoints_of("hcl_kept"), DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto hits = engine::sync_wait(DatabaseHandler(endpoints_of("hcl_kept"), cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	if (hits != 1) {
 		std::fprintf(stderr, "MISSING the write the half-closed commit committed: %zu hits\n", hits);
 		std::_Exit(10);
@@ -1325,10 +1606,37 @@ static void test_a_half_closed_commit_of_a_list_commits_durably() {
 	}
 }
 
-// ---- a kill during create, and the names after the restart (docs/design/name-index.md, D8) ----
+// ---- a kill during create, and the root's records after the restart (B35 (a), (d)) ----
+
+// The indexes under a data directory as the pool lays them out: a directory holding `strata` or `.__1`, nested ones too.
+static std::vector<std::string> indexes_on_disk(const std::string& dir) {
+	std::vector<std::string> out;
+	for (auto it = std::filesystem::recursive_directory_iterator(dir); it != std::filesystem::recursive_directory_iterator(); ++it) {
+		const auto name = it->path().filename().string();
+		if (!it->is_directory() || name.starts_with('.') || name == "strata") {
+			if (it->is_directory()) {
+				it.disable_recursion_pending();
+			}
+			continue;
+		}
+		if (std::filesystem::is_directory(it->path() / "strata") || std::filesystem::is_directory(it->path() / ".__1")) {
+			out.push_back(std::filesystem::relative(it->path(), dir).string());
+		}
+	}
+	std::sort(out.begin(), out.end());
+	return out;
+}
 
 static const test_utils::ReservedPort names_crash_port;
 static const char* const names_crash_dir = "node_names_crash_data";
+
+// The create of `name` over HTTP: every third name (ending in `/s`) is an index of two shards, whose directory holds
+// `.__1` and `.__2`, not `strata`; the others are made by their first document, {"n":1} at id 1.
+static std::string create_request(int port, const std::string& name) {
+	return name.ends_with("/s")
+		? http_call(port, "PUT", "/" + name + "/", R"({"_settings":{"number_of_shards":2,"number_of_replicas":0}})")
+		: http_call(port, "PUT", "/" + name + "/1", R"({"n":1})");
+}
 
 // The child: creates indexes one after another, nested and sharded ones among them, until it is killed. The name of
 // each whose PUT answered is appended to `done_path` once it has.
@@ -1342,10 +1650,7 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	}
 	for (int i = 0;; ++i) {
 		const auto name = "crash/r" + std::to_string(round) + "/t" + std::to_string(i / 3) + (i % 3 == 1 ? "/u" : i % 3 == 2 ? "/s" : "");
-		// Every third one has two shards: its directory holds `.__1` and `.__2`, not `strata`.
-		const auto response = i % 3 == 2
-			? http_call(names_crash_port.port(), "PUT", "/" + name + "/", R"({"_settings":{"number_of_shards":2,"number_of_replicas":0}})")
-			: http_call(names_crash_port.port(), "PUT", "/" + name + "/1", R"({"n":1})");
+		const auto response = create_request(names_crash_port.port(), name);
 		if (response.rfind("HTTP/1.1 2", 0) == 0) {
 			if (FILE* file = std::fopen(done.c_str(), "a")) {
 				std::fprintf(file, "%s\n", name.c_str());
@@ -1355,25 +1660,33 @@ static const char* const names_crash_dir = "node_names_crash_data";
 	}
 }
 
-// The restart: the names, once built, list exactly what the walk lists over what the kills left, every index whose
-// create answered among them.
-[[noreturn]] static void names_crash_restart_child(const char* log_path, const char* done_path) {
+// The restart: the root records every index the kills left on disk, every index whose create answered among them. A
+// record with nothing on disk is a create killed past its record and before its replica (D5: the record comes first),
+// which never answered, at most one per killed round; start leaves it (D8: nothing on disk creates or erases a
+// record), and its retried create founds it, after which the records are the disk's.
+[[noreturn]] static void names_crash_restart_child(const char* log_path, const char* done_path, int rounds) {
 	std::freopen(log_path, "w", stderr);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	const auto done = read_file(done_path);
+	const auto data = std::filesystem::absolute(names_crash_dir).string();   // the node runs inside it
 	RunningNode node(names_crash_dir, std::to_string(names_crash_port.port()), true);
 	if (!node.ready()) {
 		std::_Exit(2);
 	}
-	auto& names = manager()->database_pool->names();
-	manager()->database_pool->build_names(Endpoint::cwd);
-	if (!eventually([&] { return names.complete(); }, 30s)) {
+	auto* records = manager()->database_pool->records();
+	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6)) : std::nullopt;
+	if (!recorded) {
 		std::_Exit(3);
 	}
-	const index_pattern::Bounds big(1000000, 1000000);
-	const auto walked = index_pattern::expand(Endpoint::cwd, std::vector<std::string>{"**"}, big);
-	if (names.expand(std::vector<std::string>{"**"}, big) != walked) {
-		std::fprintf(stderr, "THE NAMES DIFFER from the walk's %zu names\n", walked.size());
+	const auto walked = indexes_on_disk(data);
+	if (!std::includes(recorded->begin(), recorded->end(), walked.begin(), walked.end())) {
+		std::fprintf(stderr, "AN INDEX ON DISK IS NOT RECORDED: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
+		std::_Exit(4);
+	}
+	std::vector<std::string> unplaced;
+	std::set_difference(recorded->begin(), recorded->end(), walked.begin(), walked.end(), std::back_inserter(unplaced));
+	if (unplaced.size() > static_cast<std::size_t>(rounds)) {
+		std::fprintf(stderr, "%zu RECORDS WITH NOTHING ON DISK, past one per killed round (%d)\n", unplaced.size(), rounds);
 		std::_Exit(4);
 	}
 	std::size_t created = 0;
@@ -1388,27 +1701,46 @@ static const char* const names_crash_dir = "node_names_crash_data";
 		}
 		++created;
 	}
-	for (const char* pattern : {"crash/*", "crash/*/*", "crash/**/u", "crash/r1/t1*", "crash/r?/*/s", "**/t?"}) {
-		const std::vector<std::string> items{pattern};
-		if (names.expand(items, big) != index_pattern::expand(Endpoint::cwd, items, big)) {
-			std::fprintf(stderr, "PATTERN %s differs\n", pattern);
-			std::_Exit(6);
+	const auto listed = http_call(names_crash_port.port(), "COUNT", "/crash/**/");
+	if (listed.rfind("HTTP/1.1 200", 0) != 0) {
+		std::fprintf(stderr, "PATTERN crash/** answered %s\n", listed.substr(0, listed.find('\n')).c_str());
+		std::_Exit(6);
+	}
+	for (const auto& name : unplaced) {
+		const auto response = create_request(names_crash_port.port(), name);
+		if (response.rfind("HTTP/1.1 2", 0) != 0) {
+			std::fprintf(stderr, "THE RETRIED CREATE OF %s answered %s\n", name.c_str(), response.substr(0, response.find('\n')).c_str());
+			std::_Exit(8);
+		}
+		if (!name.ends_with("/s")) {
+			const auto got = http_call(names_crash_port.port(), "GET", "/" + name + "/1");
+			if (got.rfind("HTTP/1.1 200", 0) != 0 || got.find("\"n\"") == std::string::npos) {
+				std::fprintf(stderr, "THE RETRIED CREATE OF %s does not read back: %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+				std::_Exit(10);
+			}
 		}
 	}
-	std::fprintf(stderr, "NAMES %zu, created %zu\n", walked.size(), created);
+	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
+	if (!after || *after != indexes_on_disk(data)) {
+		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
+		std::_Exit(9);
+	}
+	std::fprintf(stderr, "NAMES %zu, created %zu, resumed %zu\n", walked.size(), created, unplaced.size());
 	std::_Exit(created == 0 ? 7 : 0);
 }
 
-// A5: a kill during create leaves the names consistent with the data directory after the restart. Three rounds of
-// creates are each killed while they run; then a node restarts on what they left and its names are the walk's.
-static void test_a_kill_during_create_leaves_the_names_consistent() {
+// B35 (a), (d): a kill during create leaves the root's records consistent with the data directory after the restart.
+// Three rounds of creates are each killed while they run; then a node restarts on what they left: every index on disk
+// is recorded, and a record a kill left before its replica is founded by the create's retry.
+static void test_a_kill_during_create_leaves_the_records_consistent() {
 	const char* log_path = "node_names_crash.log";
 	const char* done_path = "node_names_crash.done";
 	std::filesystem::remove_all(names_crash_dir);
 	std::filesystem::remove(log_path);
 	std::filesystem::remove(done_path);
 	std::mt19937 rng(20261117);
-	for (int round = 0; round < 3; ++round) {
+	constexpr int rounds = 3;
+	for (int round = 0; round < rounds; ++round) {
 		std::fflush(nullptr);
 		const pid_t pid = ::fork();
 		if (pid == 0) {
@@ -1428,11 +1760,205 @@ static void test_a_kill_during_create_leaves_the_names_consistent() {
 		::waitpid(pid, &status, 0);
 		CHECK(WIFSIGNALED(status));
 	}
-	const auto restart = run_child([&] { names_crash_restart_child("node_names_crash_restart.log", done_path); }, 90s);
+	const auto restart = run_child([&] { names_crash_restart_child("node_names_crash_restart.log", done_path, rounds); }, 90s);
 	CHECK(restart.exited);
 	CHECK_EQ(restart.code, 0);
 	if (restart.code != 0) {
 		std::fprintf(stderr, "%s\n", read_file("node_names_crash_restart.log").c_str());
+	}
+}
+
+// ---- a kill at each step of a create (docs/design/shard-group-host/start-store.md, crash points) ----
+
+static const char* const create_steps_dir = "node_create_steps_data";
+static constexpr std::string_view create_steps[] = {"recorded", "marker", "pending", "strata", "row"};
+
+// The index each case creates: `steps/plain/at_<step>` (made by its first document) or `steps/sharded/at_<step>/s`
+// (two shards, killed at the second's step, the first whole). The prefix keeps `strata`, a reserved segment, out.
+static std::string create_step_name(std::string_view step, bool sharded) {
+	return std::string(sharded ? "steps/sharded/at_" : "steps/plain/at_") + std::string(step) + (sharded ? "/s" : "");
+}
+
+// The child: creates the case's index and is killed at `step` of its replica (of its shard `.__2` when sharded).
+[[noreturn]] static void create_step_child(const char* log_path, std::string_view step, bool sharded) {
+	std::freopen(log_path, "a", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	const auto name = create_step_name(step, sharded);
+	const auto target = sharded ? name + "/.__2" : name;
+	DatabasePool::create_step = [&](std::string_view at, std::string_view path) {
+		if (at == step && path.ends_with(target)) {
+			std::_Exit(9);
+		}
+	};
+	RunningNode node(create_steps_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto response = create_request(names_crash_port.port(), name);
+	std::fprintf(stderr, "NOT KILLED at %s of %s: %s\n", std::string(step).c_str(), name.c_str(), response.substr(0, response.find('\n')).c_str());
+	std::_Exit(3);
+}
+
+// The restart, for every case: the root records each index (its record precedes every step) and every index on disk;
+// a plain index is on disk from `strata` on (an earlier kill leaves no engine directory, its entry, when listed, turns
+// `live`), a sharded one by its first shard; no document was written. The retried create of each answers, after which
+// the records are the disk's, both shards are made and the document reads back.
+[[noreturn]] static void create_steps_restart_child(const char* log_path) {
+	std::freopen(log_path, "w", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	const auto data = std::filesystem::absolute(create_steps_dir).string();   // the node runs inside it
+	RunningNode node(create_steps_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto port = names_crash_port.port();
+	auto* records = manager()->database_pool->records();
+	const auto recorded = records != nullptr ? records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6)) : std::nullopt;
+	if (!recorded) {
+		std::_Exit(3);
+	}
+	const auto walked = indexes_on_disk(data);
+	if (!std::includes(recorded->begin(), recorded->end(), walked.begin(), walked.end())) {
+		std::fprintf(stderr, "AN INDEX ON DISK IS NOT RECORDED: %zu recorded, %zu on disk\n", recorded->size(), walked.size());
+		std::_Exit(4);
+	}
+	int failed = 0;
+	for (const bool sharded : {false, true}) {
+		for (const auto step : create_steps) {
+			const auto name = create_step_name(step, sharded);
+			const bool on_disk = sharded || step == "strata" || step == "row";
+			if (!std::binary_search(recorded->begin(), recorded->end(), name)) {
+				std::fprintf(stderr, "%s: NOT RECORDED\n", name.c_str());
+				++failed;
+			}
+			if (std::binary_search(walked.begin(), walked.end(), name) != on_disk) {
+				std::fprintf(stderr, "%s: on disk %d, expected %d\n", name.c_str(), !on_disk, on_disk);
+				++failed;
+			}
+			if (!sharded) {
+				const auto got = http_call(port, "GET", "/" + name + "/1");
+				if (got.rfind("HTTP/1.1 404", 0) != 0) {
+					std::fprintf(stderr, "%s: a document the killed create never wrote answered %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+					++failed;
+				}
+			}
+			const auto response = create_request(port, name);
+			if (response.rfind("HTTP/1.1 2", 0) != 0) {
+				std::fprintf(stderr, "%s: THE RETRIED CREATE answered %s\n", name.c_str(), response.substr(0, response.find('\n')).c_str());
+				++failed;
+				continue;
+			}
+			if (sharded) {
+				for (const char* shard : {"/.__1/strata", "/.__2/strata"}) {
+					if (!std::filesystem::is_directory(data + "/" + name + shard)) {
+						std::fprintf(stderr, "%s: no %s after the retried create\n", name.c_str(), shard);
+						++failed;
+					}
+				}
+			} else {
+				const auto got = http_call(port, "GET", "/" + name + "/1");
+				if (got.rfind("HTTP/1.1 200", 0) != 0 || got.find("\"n\"") == std::string::npos) {
+					std::fprintf(stderr, "%s: the retried create does not read back: %s\n", name.c_str(), got.substr(0, got.find('\n')).c_str());
+					++failed;
+				}
+			}
+		}
+	}
+	const auto after = records->index_paths("", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
+	if (!after || *after != indexes_on_disk(data)) {
+		std::fprintf(stderr, "THE RECORDS DIFFER after the retried creates: %zu recorded, %zu on disk\n", after ? after->size() : 0, indexes_on_disk(data).size());
+		++failed;
+	}
+	std::_Exit(failed == 0 ? 0 : 10 + std::min(failed, 50));
+}
+
+// Every step of a create, killed there: the restart finds what the crash table names, and the create's retry resumes
+// it (the found's resume: a record founds, a listed marker is kept, an unlisted one replaced).
+static void test_a_kill_at_each_create_step_is_resumed_by_its_retry() {
+	std::filesystem::remove_all(create_steps_dir);
+	const char* log_path = "node_create_steps.log";
+	std::filesystem::remove(log_path);
+	for (const bool sharded : {false, true}) {
+		for (const auto step : create_steps) {
+			const auto killed = run_child([&] { create_step_child(log_path, step, sharded); }, 90s);
+			CHECK(killed.exited);
+			CHECK_EQ(killed.code, 9);
+			if (killed.code != 9) {
+				std::fprintf(stderr, "%s (%s)\n%s\n", std::string(step).c_str(), sharded ? "sharded" : "plain", read_file(log_path).c_str());
+			}
+		}
+	}
+	const auto restart = run_child([&] { create_steps_restart_child("node_create_steps_restart.log"); }, 90s);
+	CHECK(restart.exited);
+	CHECK_EQ(restart.code, 0);
+	if (restart.code != 0) {
+		std::fprintf(stderr, "%s\n", read_file("node_create_steps_restart.log").c_str());
+	}
+}
+
+// B35 (d), L7: indexes the replica list holds and the root lacks (both made by hand here) register at the start, from
+// the list. The first start is killed after its fifth registration; the restart registers the rest, each once, and the
+// root then records them all.
+static const char* const register_dir = "node_register_data";
+
+[[noreturn]] static void register_child(const char* log_path, int kill_after, const char* count_path) {
+	std::freopen(log_path, "a", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	int registered = 0;
+	const auto counted = std::filesystem::absolute(count_path).string();
+	const auto data = std::filesystem::absolute(register_dir).string();   // the node runs inside it
+	DatabasePool::register_step = [&](std::string_view) {
+		++registered;
+		if (FILE* file = std::fopen(counted.c_str(), "w")) {
+			std::fprintf(file, "%d\n", registered);
+			std::fclose(file);
+		}
+		if (registered == kill_after) {
+			std::_Exit(9);   // a crash in the middle of the registration
+		}
+	};
+	RunningNode node(register_dir, std::to_string(names_crash_port.port()), true);
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto recorded = manager()->database_pool->records()->index_paths("reg/", 0, std::chrono::steady_clock::now() + std::chrono::seconds(6));
+	if (!recorded || *recorded != indexes_on_disk(data)) {
+		std::fprintf(stderr, "RECORDS %zu, on disk %zu\n", recorded ? recorded->size() : 0, indexes_on_disk(data).size());
+		std::_Exit(4);
+	}
+	std::_Exit(0);
+}
+
+static void test_a_kill_during_registration_registers_every_index_after_the_restart() {
+	std::filesystem::remove_all(register_dir);
+	{
+		const auto list_dir = std::string(register_dir) + "/.xapiand/groups.replicas";
+		std::filesystem::create_directories(list_dir);
+		ReplicaList list(std::make_shared<kronuz::journal::PosixIO>(list_dir, engine::strata::posix_io_options()), list_dir);
+		std::uint64_t group = 1;
+		for (int i = 0; i < 20; ++i) {
+			const auto index = "reg/i" + std::to_string(i);
+			std::filesystem::create_directories(std::string(register_dir) + "/" + index + "/strata");
+			list.put({group++, 1, ReplicaList::State::live, index}, false);
+			if (i % 4 == 0) {
+				std::filesystem::create_directories(std::string(register_dir) + "/" + index + "/sub/.__1/strata");
+				list.put({group++, 1, ReplicaList::State::live, index + "/sub/.__1"}, false);
+			}
+		}
+		list.flush();
+	}
+	const char* count_path = "node_register.count";
+	std::filesystem::remove(count_path);
+	const auto killed = run_child([&] { register_child("node_register.log", 5, count_path); }, 90s);
+	CHECK(killed.exited);
+	CHECK_EQ(killed.code, 9);
+	CHECK_EQ(read_file(count_path), std::string("5\n"));
+	const auto restart = run_child([&] { register_child("node_register_restart.log", 0, count_path); }, 90s);
+	CHECK(restart.exited);
+	CHECK_EQ(restart.code, 0);
+	CHECK_EQ(read_file(count_path), std::string("20\n"));   // 25 on disk, 5 recorded before the kill: 20 registered once
+	if (restart.code != 0) {
+		std::fprintf(stderr, "%s\n", read_file("node_register_restart.log").c_str());
 	}
 }
 
@@ -1450,6 +1976,7 @@ static void test_a_registry_that_cannot_close_ends_the_stop_at_the_bound() {
 	CHECK_GE(stopped_in, spec.bound.count() - 100);   // it waited for the indexes
 	CHECK_LT(stopped_in, spec.bound.count() + 800);
 	if (stopped_in >= spec.bound.count() + 800) {
+		std::fprintf(stderr, "  stopped in %lld ms, bound %lld ms\n", stopped_in, static_cast<long long>(spec.bound.count()));
 		std::fprintf(stderr, "%s\n", log.c_str());   // the timeline of the stop
 	}
 	CHECK(log.find("Shutdown abandoned the indexes that are still in use") != std::string::npos);
@@ -1540,7 +2067,7 @@ static void test_a_node_on_a_taken_port_ends_the_process() {
 	const char* log_path = "node_taken.log";
 	const auto result = run_child([&] { taken_port_child(log_path); }, 60s);
 	CHECK(result.exited);
-	CHECK_EQ(result.code, 70);   // EX_SOFTWARE
+	CHECK_EQ(result.code, 69);   // EX_UNAVAILABLE: the port is unavailable
 	CHECK_LT(result.took, 15s);
 	const auto log = read_file(log_path);
 	CHECK(log.find("Address already in use") != std::string::npos);
@@ -1556,12 +2083,13 @@ static void test_the_control_loop_is_free_during_a_settings_load() {
 	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("slow_settings_marker")));   // so that a read of the index takes its turn
+	apply_unrefreshed(shard, "slow_settings_marker");
 	std::atomic<bool> resolved{false};
 	std::atomic<int> sentinels{0};
 	const auto before = manager()->control_lag().snapshot();
 	{
 		HoldTurn hold(entry.entry(), WRITE);
+		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](std::atomic<bool>& resolved) -> task::task<void> {
 			co_await XapiandManager::resolve_index_settings("slow_settings");
 			resolved = true;
@@ -1600,7 +2128,7 @@ static void test_a_search_batch_skips_a_missing_index() {
 	}
 	const auto missing = endpoints_of("batch_missing");
 	endpoints.add(missing[0]);
-	DatabaseHandler handler(endpoints, DB_OPEN);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 	const auto result = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));   // its batches
 	CHECK_EQ(result.hits.size(), 1u);
 	CHECK_FALSE(std::filesystem::exists(missing[0].path));
@@ -1627,7 +2155,7 @@ static void test_a_search_batch_pins_its_indexes_together() {
 	}
 	const auto saved = opts.concurrent_search_indexes;
 	opts.concurrent_search_indexes = 8;   // batches of 8 pins
-	DatabaseHandler handler(endpoints, DB_OPEN);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 	const auto result = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body"), 0, 2 * N));
 	opts.concurrent_search_indexes = saved;
 	CHECK_EQ(result.hits.size(), static_cast<size_t>(N));
@@ -1640,7 +2168,7 @@ static void test_a_search_batch_pins_its_indexes_together() {
 static void test_a_write_to_a_missing_index_is_not_found() {
 	Watchdog watchdog("a write to a missing index is not_found");
 	const auto endpoints = endpoints_of("write_missing");
-	DatabaseHandler handler(endpoints, DB_OPEN | DB_WRITABLE);
+	DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN | DB_WRITABLE);
 	engine::errc kind = engine::errc::internal;
 	try {
 		engine::sync_wait(handler.set_metadata(std::string("foo"), std::string("bar")));
@@ -1663,7 +2191,7 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 	Shard shard = use_index(entry, WRITE_QUIET);
 	engine::sync_wait(shard.add_document(make("K1")));
 	engine::sync_wait(shard.commit());
-	const auto once = engine::sync_wait(DatabaseHandler(endpoints, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto once = engine::sync_wait(DatabaseHandler(endpoints, cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	Endpoint again = endpoints[0];
 	again.node_name += "_again";
 	endpoints.add(again);
@@ -1677,12 +2205,13 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 		return std::uint64_t{0};
 	};
 	const auto before = pins();
-	engine::sync_wait(shard.add_document(make("K2")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K2");   // the search's read takes the turn
 	std::size_t twice = 0;
 	{
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
+		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			twice = engine::sync_wait(handler.get_mset(engine::Query::term("f", "body"))).hits.size();
 		});
 		CHECK(eventually([&] { return pins() > before; }, 3s));
@@ -1691,7 +2220,7 @@ static void test_a_search_batch_pins_a_repeated_index_once() {
 		hold.release();
 		search.join();
 	}
-	const auto after = engine::sync_wait(DatabaseHandler(endpoints_of("batch_repeated"), DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
+	const auto after = engine::sync_wait(DatabaseHandler(endpoints_of("batch_repeated"), cluster::unrequested, DB_OPEN).get_mset(engine::Query::term("f", "body"))).hits.size();
 	CHECK_EQ(once, 1u);
 	CHECK_EQ(twice, 2 * after);
 }
@@ -1705,13 +2234,14 @@ static void test_a_cancelled_search_stops_waiting_for_its_index() {
 	const auto endpoints = endpoints_of("cancelled_search");
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K1");   // the search's read takes the turn
 	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	CHECK(entry.entry().engine().dirty());
 	task::cancel_source cancel;
 	task::budget budget(std::chrono::milliseconds(10), cancel.token());
 	std::atomic<bool> ended{false}, cancelled{false};
 	std::thread search([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		handler.budget = &budget;
 		try {
 			engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
@@ -1753,7 +2283,7 @@ static void test_a_wide_batch_counts_a_repeated_index_once() {
 	auto endpoints = endpoints_of("wide_repeated");
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: the search's read takes the turn
+	apply_unrefreshed(shard, "K1");   // the search's read takes the turn
 	Endpoint again = endpoints[0];
 	again.node_name += "_again";
 	endpoints.add(again);
@@ -1763,8 +2293,9 @@ static void test_a_wide_batch_counts_a_repeated_index_once() {
 	const auto before = pins.held();
 	{
 		HoldTurn hold(entry.entry(), WRITE_QUIET);
+		CHECK(entry.entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
 		});
 		CHECK(eventually([&] { return pins.held() > before; }, 3s));
@@ -1790,7 +2321,7 @@ static void test_a_cancelled_wide_search_gives_its_count_back() {
 	for (const auto& endpoint : endpoints) {
 		entries.push_back(pin_index(pool, endpoint.path, WRITE_QUIET));
 		Shard shard = use_index(entries.back(), WRITE_QUIET);
-		engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: a read takes the turn
+		apply_unrefreshed(shard, "K1");   // a read takes the turn
 	}
 	auto& pins = wide_search::pins();
 	const auto before = pins.held();
@@ -1800,8 +2331,10 @@ static void test_a_cancelled_wide_search_gives_its_count_back() {
 	{
 		HoldTurn first(entries[0].entry(), WRITE_QUIET);
 		HoldTurn second(entries[1].entry(), WRITE_QUIET);
+		CHECK(entries[0].entry().engine().dirty());
+		CHECK(entries[1].entry().engine().dirty());
 		std::thread search([&] {
-			DatabaseHandler handler(endpoints, DB_OPEN);
+			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 			handler.budget = &budget;
 			try {
 				engine::sync_wait(handler.get_mset(engine::Query::term("f", "body")));
@@ -1835,7 +2368,7 @@ static void test_a_cancelled_request_stops_waiting_for_its_index() {
 	task::cancel_source cancel;
 	std::atomic<bool> ended{false}, cancelled{false};
 	std::thread request([&] {
-		lock_shard lk_shard(endpoints[0], WRITE_QUIET, cancel.token());
+		lock_shard lk_shard(endpoints[0], WRITE_QUIET, cancel.token(), cluster::unrequested);
 		try {
 			engine::sync_wait(lk_shard.pin());
 		} catch (const task::cancelled&) {
@@ -1963,6 +2496,39 @@ static void create_index(const std::string& name, int shards, const std::string&
 	const auto settings = R"({"_settings":{"number_of_shards":)" + std::to_string(shards) + R"(,"number_of_replicas":0})";
 	CHECK(success(call("PUT", "/" + name + "/", settings + (schema.empty() ? "" : R"(,"_schema":)" + schema) + "}")));
 	CHECK_EQ(static_cast<int>(endpoints_of(name).size()), shards);
+}
+
+// A stale shard count (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"): the settings a node saved for an
+// index the root records with another count are rewritten to the record's, never only warned about.
+static void test_a_stale_shard_count_is_rewritten_from_the_record() {
+	Watchdog watchdog("stale shard count");
+	create_index("stale_count", 3);
+	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, cluster::unrequested));
+	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
+	CHECK_EQ(settings.num_shards, 2u);
+	CHECK_EQ(settings.num_replicas_plus_master, 1u);
+	CHECK(settings.saved);
+	CHECK_EQ(endpoints_of("stale_count").size(), 2u);
+	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", false, nullptr, true));
+	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
+}
+
+// Growing from one (docs/design/shard-group-host/schema-record.md): the attributes a cluster of one's index moves into
+// its record are the schema its metadata holds after a change, its default `.xapiand/indexes` link resolved inline.
+static void test_metadata_attributes_hold_the_changed_schema() {
+	Watchdog watchdog("metadata attributes");
+	create_index("moved_schema", 1, R"({"_type":"object","a":{"_type":"keyword"}})");
+	change_schema("moved_schema", MsgPack({{"b", {{"_type", "integer"}}}}));
+	DatabaseHandler handler(Endpoints{Endpoint("moved_schema")}, cluster::unrequested, DB_OPEN);
+	const auto attributes = engine::sync_wait(manager()->schemas->metadata_attributes(&handler));
+	CHECK(names_field(attributes, "a"));
+	CHECK(names_field(attributes, "b"));
+	CHECK(MsgPack::unserialize(attributes).to_string().find(".xapiand/indexes") == std::string::npos);
+	create_index("unchanged_schema", 1);
+	DatabaseHandler initial(Endpoints{Endpoint("unchanged_schema")}, cluster::unrequested, DB_OPEN);
+	const auto unchanged = engine::sync_wait(manager()->schemas->metadata_attributes(&initial));
+	CHECK_FALSE(names_field(unchanged, "a"));   // its own schema, never another index's
+	CHECK(MsgPack::unserialize(unchanged.empty() ? MsgPack().serialize() : unchanged).to_string().find(".xapiand/indexes") == std::string::npos);
 }
 
 // Holds the turn of every shard of an index from threads of their own until released.
@@ -2318,10 +2884,10 @@ static void test_an_existing_id_written_again_lands_on_its_shard() {
 	create_index(index, shards);
 	CHECK_EQ(call("PUT", path + "seed?commit", R"({"n":"seed"})").status, 204);   // the ids are keywords
 	const auto endpoints = endpoints_of(index);
-	DatabaseHandler db(endpoints, WRITE);
+	DatabaseHandler db(endpoints, cluster::unrequested, WRITE);
 	const auto holds = [&](std::size_t shard, const std::string& term) {
 		try {
-			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), DB_OPEN).get_docid_term(term)) != 0;
+			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0;
 		} catch (const engine::Error& error) {
 			CHECK(engine::is_missing(error.kind));
 			return false;
@@ -2383,7 +2949,7 @@ struct OffHashId {
 	// The id's document with `n`, prepared for a write.
 	std::tuple<std::string, engine::Document, MsgPack> prepare(const std::string& n) const {
 		auto obj = MsgPack{{"_id", id}, {"n", n}};
-		return engine::sync_wait(DatabaseHandler(endpoints, WRITE).prepare_document(obj, 0));
+		return engine::sync_wait(DatabaseHandler(endpoints, cluster::unrequested, WRITE).prepare_document(obj, 0));
 	}
 
 	// Writes the id's document with `n` on `shard` by its key, committed: its shard docid.
@@ -2402,7 +2968,7 @@ struct OffHashId {
 
 	bool holds(std::size_t shard) const {
 		try {
-			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), DB_OPEN).get_docid_term(term)) != 0;
+			return engine::sync_wait(DatabaseHandler(Endpoints(endpoints[shard]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0;
 		} catch (const engine::Error& error) {
 			CHECK(engine::is_missing(error.kind));
 			return false;
@@ -2502,7 +3068,7 @@ static void test_a_replace_by_term_of_an_id_erased_since_its_lookup_places_it_af
 	auto use = use_index(erasing, WRITE_QUIET);
 	auto hold = std::make_unique<HoldTurn>(entry.entry(), WRITE);
 	ParkHost host;
-	DatabaseHandler db(x.endpoints, WRITE_QUIET);
+	DatabaseHandler db(x.endpoints, cluster::unrequested, WRITE_QUIET);
 	auto prepared = x.prepare("stale");
 	auto replace = host.start(db.replace_document_term(x.term, std::move(std::get<1>(prepared)), true));
 	CHECK(eventually([&] { return host.idle(); }));
@@ -2536,7 +3102,7 @@ static void test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document
 	auto erase = host.start(use.delete_document_term(x.term, false));
 	CHECK(eventually([&] { return host.idle(); }));
 	CHECK_FALSE(erase.done());   // the erase waits on the turn
-	DatabaseHandler db(x.endpoints, WRITE);
+	DatabaseHandler db(x.endpoints, cluster::unrequested, WRITE);
 	const MsgPack id(x.id);   // a string, not the one-element array that braces make
 	rapidjson::Document rdoc;
 	json_load(rdoc, R"([{"op":"add","path":"/p","value":"patched"}])");
@@ -2591,7 +3157,7 @@ static std::size_t holder_of(const Endpoints& endpoints, const std::string& term
 	std::size_t holder = endpoints.size();
 	for (std::size_t s = 0; s < endpoints.size(); ++s) {
 		try {
-			if (engine::sync_wait(DatabaseHandler(Endpoints(endpoints[s]), DB_OPEN).get_docid_term(term)) != 0) {
+			if (engine::sync_wait(DatabaseHandler(Endpoints(endpoints[s]), cluster::unrequested, DB_OPEN).get_docid_term(term)) != 0) {
 				CHECK_EQ(holder, endpoints.size());   // on one shard only
 				holder = s;
 			}
@@ -3041,7 +3607,7 @@ static void test_ids_route_by_bucket() {
 		create_index(index, shards);
 		CHECK_EQ(call("PUT", path + "seed?commit", R"({"n":"seed"})").status, 204);   // the ids are keywords
 		const auto endpoints = endpoints_of(index);
-		DatabaseHandler db(endpoints, WRITE);
+		DatabaseHandler db(endpoints, cluster::unrequested, WRITE);
 		for (const std::string id : {"a", "b", "c", "zeta", "1025"}) {
 			CHECK_EQ(call("PUT", path + id + "?commit", R"({"n":"kw"})").status, 204);
 			auto obj = MsgPack{{"_id", id}, {"n", "kw"}};
@@ -3204,26 +3770,13 @@ static void test_versioned_writers_match_a_sequential_model() {
 
 // A series of the node's /:metrics; -1 when it is not there.
 static double metric(const std::string& name) {
-	const auto text = http_call(node_port.port(), "GET", "/:metrics");
-	std::size_t at = 0;
-	while (at < text.size()) {
-		auto end = text.find('\n', at);
-		if (end == std::string::npos) {
-			end = text.size();
-		}
-		const auto line = text.substr(at, end - at);
-		if (line.rfind(name, 0) == 0 && line.size() > name.size() && (line[name.size()] == '{' || line[name.size()] == ' ')) {
-			return std::strtod(line.c_str() + line.rfind(' ') + 1, nullptr);
-		}
-		at = end + 1;
-	}
-	return -1;
+	return metric_of(http_call(node_port.port(), "GET", "/:metrics"), name);
 }
 
 // A search on `index` whose client leaves while it waits for the index's turn frees its reactor at once (T9): the
-// client's EOF requests its token, its turn wait ends, and its admission is let go while the turn is still held. The
-// cancel is counted in /:metrics. With `cached`, a search first loads the schema, so the wait is the search's own;
-// without, it is the schema's first load.
+// client's reset requests its token, its turn wait ends, and its admission is let go while the turn is still held.
+// The cancel is counted in /:metrics. With `cached`, a search first loads the schema, so the wait is the search's
+// own; without, it is the schema's first load. A leave is a reset: a FIN alone is a half-close, which is answered.
 static void client_leaves_a_search(const std::string& index, bool cached) {
 	create_index(index, 1);
 	if (cached) {
@@ -3233,10 +3786,11 @@ static void client_leaves_a_search(const std::string& index, bool cached) {
 	const auto endpoints = endpoints_of(index);
 	auto entry = pin_index(pool, endpoints[0].path, WRITE_QUIET);
 	Shard shard = use_index(entry, WRITE_QUIET);
-	engine::sync_wait(shard.add_document(make("K1")));   // applied, not refreshed: a read takes the turn
+	apply_unrefreshed(shard, "K1");   // a read takes the turn
 	const auto before = metric("xapiand_http_requests_cancelled");
 	CHECK_GE(before, 0.0);
 	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	CHECK(entry.entry().engine().dirty());
 	const int fd = test_utils::connect_to(node_port.port());
 	CHECK_GE(fd, 0);
 	const std::string request = "SEARCH /" + index + "/?volatile HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
@@ -3245,6 +3799,8 @@ static void client_leaves_a_search(const std::string& index, bool cached) {
 	std::this_thread::sleep_for(200ms);
 	CHECK_EQ(requests_inflight(), 1u);   // the search waits for the held turn
 	const auto left = std::chrono::steady_clock::now();
+	const linger reset{1, 0};   // close() sends a reset, not a FIN
+	::setsockopt(fd, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset));
 	::close(fd);
 	CHECK(eventually([] { return requests_inflight() == 0; }, 2s));
 	const auto freed = std::chrono::steady_clock::now() - left;
@@ -3262,6 +3818,46 @@ static void test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted()
 static void test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled() {
 	Watchdog watchdog("a search whose client leaves in its first schema load", 60s);
 	client_leaves_a_search("left_cold_search", false);
+}
+
+// A count whose client half-closes while it waits for the index's turn is answered once the turn is free: the
+// FIN ends reading and cancels nothing, and /:metrics counts no cancel. A count, since K1's raw data is no object.
+static void test_a_count_whose_client_half_closes_is_answered() {
+	Watchdog watchdog("a count whose client half-closes", 60s);
+	const std::string index = "half_closed_count";
+	create_index(index, 1);
+	CHECK(success(call("SEARCH", "/" + index + "/?volatile", "{}")));
+	auto& pool = *manager()->database_pool;
+	auto entry = pin_index(pool, endpoints_of(index)[0].path, WRITE_QUIET);
+	Shard shard = use_index(entry, WRITE_QUIET);
+	apply_unrefreshed(shard, "K1");   // a read takes the turn
+	const auto before = metric("xapiand_http_requests_cancelled");
+	CHECK_GE(before, 0.0);
+	HoldTurn hold(entry.entry(), WRITE_QUIET);
+	CHECK(entry.entry().engine().dirty());
+	const int fd = test_utils::connect_to(node_port.port());
+	CHECK_GE(fd, 0);
+	const std::string request = "COUNT /" + index + "/?volatile HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+	::send(fd, request.data(), request.size(), 0);
+	CHECK(eventually([] { return requests_inflight() == 1; }));
+	::shutdown(fd, SHUT_WR);
+	std::this_thread::sleep_for(300ms);   // the server reads the EOF while the count waits for its turn
+	CHECK_EQ(requests_inflight(), 1u);
+	hold.release();
+	timeval timeout{10, 0};
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	std::string response;
+	char buf[4096];
+	ssize_t n;
+	while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+		response.append(buf, static_cast<std::size_t>(n));
+	}
+	::close(fd);
+	std::fprintf(stderr, "  the half-closed count was answered: %s\n", response.substr(0, response.find('\r')).c_str());
+	CHECK_EQ(response.substr(0, 12), "HTTP/1.1 200");
+	CHECK(response.find("\"total\":1") != std::string::npos);
+	CHECK(eventually([] { return requests_inflight() == 0; }, 2s));
+	CHECK_EQ(metric("xapiand_http_requests_cancelled"), before);
 }
 
 // Both admission peaks rise under load and /:metrics shows them (T8): writers that wait for a held turn fill the
@@ -3514,13 +4110,13 @@ static void test_a_claim_between_flight_end_and_store_is_served_by_the_publicati
 	std::shared_ptr<const MsgPack> got_a;
 	std::shared_ptr<const MsgPack> got_b;
 	std::thread b([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		got_b = std::get<0>(engine::sync_wait(schemas.get(&handler, nullptr)));
 		b_done = true;
 	});
 	CHECK(eventually([&] { return b_paused.load(); }, 20s));
 	std::thread a([&] {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		got_a = std::get<0>(engine::sync_wait(schemas.get(&handler, nullptr)));
 	});
 	CHECK(eventually([&] { return a_after.load(); }, 20s));   // a's flight has ended; a has not stored
@@ -3929,8 +4525,8 @@ static void test_numeric_text_with_white_space_is_no_number() {
 }
 
 
-// A4: a node with more indexes than --max-search-indexes answers a narrow wildcard from its names, where the walk
-// alone reads past the cap; an index made after the build is listed through the catalog's resolve.
+// A4, B35 (a): a node with more indexes than --max-search-indexes answers a narrow wildcard from the root's records
+// of its prefix, and an index made over HTTP is recorded, so the next pattern lists it.
 static void test_a_node_over_the_cap_answers_a_wildcard() {
 	Watchdog watchdog("a node over the cap answers a wildcard", 120s);
 	for (int i = 0; i < 30; ++i) {
@@ -3938,10 +4534,6 @@ static void test_a_node_over_the_cap_answers_a_wildcard() {
 	}
 	const auto saved = opts.max_search_indexes;
 	opts.max_search_indexes = 20;
-	auto& names = manager()->database_pool->names();
-	call("COUNT", "/over_cap/i10*/?q=n:1");   // a pattern starts the build
-	CHECK(eventually([&] { return names.complete(); }, 30s));
-	CHECK_THROW(index_pattern::expand(Endpoint::cwd, std::vector<std::string>{"over_cap/i10*"}, {20, 20}), engine::Error);
 	auto reply = call("COUNT", "/over_cap/i10*/?q=n:1");
 	CHECK_EQ(reply.status, 200);
 	CHECK_EQ(field_of(reply, "total").as_u64(), 10u);
@@ -3983,7 +4575,9 @@ int main(int argc, char** argv) {
 		{"test_a_second_signal_ends_the_shutdowns_wait", test_a_second_signal_ends_the_shutdowns_wait},
 		{"test_a_put_whose_client_half_closes_completes_durably", test_a_put_whose_client_half_closes_completes_durably},
 		{"test_a_half_closed_commit_of_a_list_commits_durably", test_a_half_closed_commit_of_a_list_commits_durably},
-		{"test_a_kill_during_create_leaves_the_names_consistent", test_a_kill_during_create_leaves_the_names_consistent},
+		{"test_a_kill_during_create_leaves_the_records_consistent", test_a_kill_during_create_leaves_the_records_consistent},
+		{"test_a_kill_at_each_create_step_is_resumed_by_its_retry", test_a_kill_at_each_create_step_is_resumed_by_its_retry},
+		{"test_a_kill_during_registration_registers_every_index_after_the_restart", test_a_kill_during_registration_registers_every_index_after_the_restart},
 	};
 	for (const auto& f : forked) {
 		if (std::getenv("SKIP_FORKED") != nullptr || !wanted(f.name)) {
@@ -4015,6 +4609,14 @@ int main(int argc, char** argv) {
 		{"test_concurrent_first_uses_of_index_settings_load_them_once", test_concurrent_first_uses_of_index_settings_load_them_once},
 		{"test_a_call_paused_before_claiming_the_settings_load_loads_nothing", test_a_call_paused_before_claiming_the_settings_load_loads_nothing},
 		{"test_a_cached_schema_is_not_loaded_again", test_a_cached_schema_is_not_loaded_again},
+		{"test_a_cluster_schema_change_replaces_the_record_not_the_shards", test_a_cluster_schema_change_replaces_the_record_not_the_shards},
+		{"test_concurrent_cluster_schema_changes_both_land", test_concurrent_cluster_schema_changes_both_land},
+		{"test_a_recreated_index_reads_its_new_schema", test_a_recreated_index_reads_its_new_schema},
+		{"test_a_cluster_schema_change_read_before_the_record_moved_merges_again", test_a_cluster_schema_change_read_before_the_record_moved_merges_again},
+		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
+		{"test_a_cluster_schema_put_keeps_the_records_other_fields", test_a_cluster_schema_put_keeps_the_records_other_fields},
+		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
+		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},
 		{"test_the_control_loop_is_free_during_a_schema_load", test_the_control_loop_is_free_during_a_schema_load},
@@ -4048,6 +4650,7 @@ int main(int argc, char** argv) {
 		{"test_ids_route_by_bucket", test_ids_route_by_bucket},
 		{"test_a_dump_and_restore_keeps_every_id", test_a_dump_and_restore_keeps_every_id},
 		{"test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted", test_a_search_whose_client_leaves_frees_its_reactor_and_is_counted},
+		{"test_a_count_whose_client_half_closes_is_answered", test_a_count_whose_client_half_closes_is_answered},
 		{"test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled", test_a_search_whose_client_leaves_in_its_first_schema_load_is_cancelled},
 		{"test_the_admission_peaks_rise_under_load", test_the_admission_peaks_rise_under_load},
 		{"test_ack_quorum_answers_once_applied", test_ack_quorum_answers_once_applied},
