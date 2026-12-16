@@ -13396,6 +13396,33 @@
         ]
       },
       "text": "cluster landed: unlocks cert-renewal; cluster-gate; one-delete; request-deadline; format-freeze (until cluster met: `campaign set format-freeze status=planned`); memory-floor (until cluster met: `campaign set memory-floor status=active`); query-floor (until cluster met: `campaign set query-floor status=active`); speed-floor (until cluster met: `campaign set speed-floor status=active`); frees src/server/http_utils.*, src/cluster/membership* for parity-rows"
+    },
+    {
+      "at": "2026-12-16T12:43:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1104"
+    },
+    {
+      "at": "2026-12-16T12:50:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1105"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T12:51:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T12:51:14",
+      "by": "campaign",
+      "closed": "lead: one-delete (design) and parity-rows started, memory-floor resumed; cluster-gate parked until one-delete, request-deadline; format-freeze until cluster-gate; speed-floor until memory-floor, query-floor; cert-renewal next",
+      "id": "msg-1106",
+      "settles": {
+        "todo": "b579c6b4"
+      },
+      "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 6 min): `campaign start format-freeze`, or park it with a reason\ntodo: resume memory-floor (its journal waits on jobs 261208-215352-3c0baf, 261208-215354-fd5465 and 261208-215356-49ad0f, which passed 182 h ago; listed 6 min): `campaign status memory-floor`, read them, or park it with a reason\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 186 h ago; 261208-182859-7ff98d: its build failed, the measurement never ran; listed 6 min): `campaign status speed-floor`, read them, or park it with a reason\ntodo: start parity-rows (launchable; listed 6 min): `campaign start parity-rows`, or park it with a reason"
     }
   ],
   "pins": [
@@ -18396,6 +18423,8 @@
       "after": [
         "strata-journal-behind"
       ],
+      "base": "bf9bb33dbe4dff39a78ea7f7edbfffd270fab951",
+      "branch": "quest/xapiand/cluster-gate",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -18491,12 +18520,19 @@
         "journal-replaces-wal",
         "cluster"
       ],
+      "parked": "2026-12-16T12:47:18",
       "provides": [],
+      "reason": "the gate measures the release's cluster code once (D117); one-delete and request-deadline change cluster's delete and deadline paths, so running it now repeats its VM rows",
       "repo": ".",
       "risk": "critical",
-      "status": "planned",
+      "status": "blocked",
       "title": "The release's cluster gate",
-      "updated": "2026-12-08T10:59:37"
+      "until": [
+        "one-delete",
+        "request-deadline"
+      ],
+      "updated": "2026-12-16T12:47:18",
+      "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
       "accepted": {
@@ -27029,12 +27065,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T12:51:04",
       "provides": [],
+      "reason": "the freeze review sees the release's final formats; cluster-gate's quest file orders format-freeze after it (D117)",
       "repo": "../strata",
       "risk": "critical",
-      "status": "planned",
+      "status": "blocked",
       "title": "The freeze-readiness review before the first release",
-      "updated": "2026-12-16T12:43:04"
+      "until": [
+        "cluster-gate"
+      ],
+      "updated": "2026-12-16T12:51:04"
     },
     "format13": {
       "accepted": {},
@@ -30887,7 +30928,10 @@
         "src/serialize_exact.cc",
         "src/engine/document.h",
         "src/engine/document.cc",
-        "src/database/schema/plan.*"
+        "src/database/schema/plan.*",
+        "src/database/schema/index.cc",
+        "src/index_resolver_lru.*",
+        "tests/test_loop_yield.cc"
       ],
       "history": [
         {
@@ -30944,7 +30988,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-16T03:33:46",
+      "updated": "2026-12-16T13:51:39",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
@@ -37512,8 +37556,83 @@
       "updated": "2026-11-08T13:25:10"
     },
     "one-delete": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-16T13:50:18",
+          "base": "b5309c7a5ff78bd5458e773409b0b2386a5a9ed6",
+          "blobs": {
+            "docs/design/one-delete.md": "100644:f7ab780d3214a7ea1490ee075121ee934fa4e082",
+            "docs/design/one-delete/model.py": "100644:9bfbde71edab8e247c1aeb0bb9fbcb973a87a429"
+          },
+          "by": "review",
+          "commit": "a7cc23c41a72bb7d2b946dcc3cadd1d9f8499c12",
+          "criteria": "d486309ead838ac8",
+          "diffs": {
+            "docs/design/one-delete.md": "9f1912d22bb0b53d",
+            "docs/design/one-delete/model.py": "bdd08bcf8a5cada3"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F1",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134103-c14ca2",
+                  "level": "light",
+                  "seconds": 3.1,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F1 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F2",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134104-17b012",
+                  "level": "light",
+                  "seconds": 2.9,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F2 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F3": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F3",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134105-a930ef",
+                  "level": "light",
+                  "seconds": 3.7,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F3 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "99aa8ce35fbe43d0a7a8d5ac3473eac978439d35",
+          "reviewed": "",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
+      "base": "b5309c7a5ff78bd5458e773409b0b2386a5a9ed6",
+      "branch": "quest/xapiand/one-delete",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -37535,11 +37654,19 @@
         "src/database/handler.*",
         "src/manager.*",
         "src/cluster/node.*",
-        "src/cluster/root*",
         "tests/test_index_delete*",
         "tests/cluster/**",
         "docs/mechanisms/index-delete.md",
-        "docs/design/one-delete.md"
+        "docs/design/one-delete.md",
+        "src/cluster/server.*",
+        "src/cluster/shard_map.cc",
+        "src/cluster/shard_map_view.h",
+        "docs/design/shard-group-host/routed-write.md",
+        "docs/mechanisms/shard-groups.md",
+        "docs/mechanisms/cluster-membership.md",
+        "docs/design/one-delete/**",
+        "src/cluster/shard_map.h",
+        "src/cluster/rpc_methods.h"
       ],
       "landed": [],
       "lenses": [
@@ -37553,9 +37680,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-15T14:54:26"
+      "updated": "2026-12-16T13:50:26",
+      "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
       "accepted": {},
@@ -38748,6 +38876,8 @@
       "after": [
         "cluster"
       ],
+      "base": "4d37ab72b8d95919b376165088c90b1ace9584dc",
+      "branch": "quest/xapiand/parity-rows",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -38802,9 +38932,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T03:33:51"
+      "updated": "2026-12-16T12:51:22",
+      "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
       "accepted": {
@@ -44509,12 +44640,17 @@
       "needs": [
         "cluster"
       ],
+      "parked": "2026-12-16T13:23:22",
       "provides": [],
+      "reason": "both write src/cluster/ (server, membership_node, shard_map); one writer per file set, and one-delete is first on the release path (D213)",
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "blocked",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-15T04:27:08"
+      "until": [
+        "one-delete"
+      ],
+      "updated": "2026-12-16T13:23:22"
     },
     "require-once": {
       "accepted": {},
@@ -47122,12 +47258,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T12:51:18",
       "provides": [],
+      "reason": "speed-floor measures D198's ratios on the release code once; its last job (261208-182859-7ff98d) failed to build at Dec 8 code, and the floors' fixes change what it measures",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-16T12:43:12",
+      "until": [
+        "memory-floor",
+        "query-floor"
+      ],
+      "updated": "2026-12-16T12:51:18",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
