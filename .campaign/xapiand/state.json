@@ -13023,6 +13023,12 @@
         "todo": "9e7eb24e"
       },
       "text": "to do, critical path first:\ntodo: resume strata-close-join-now (its journal waits on jobs 261215-200649-362d83, 261215-200656-bed239, 261215-200659-18fa24, 261215-200701-57f7a1, 261215-200704-2d1192, 261215-200706-a608ed, 261215-200709-3a226d, 261215-200711-b4925f, 261215-200714-b243d6, 261215-200723-24355b and 261215-200725-5f8b6f, which passed 4 min ago; new): `campaign status strata-close-join-now`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-15T23:04:36",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1078"
     }
   ],
   "pins": [
@@ -50312,18 +50318,53 @@
           ]
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-main-flakes",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-15T23:04:27",
+          "ci": {
+            "commit": "da4eca70a914bafcf5df583cf42ed51eae088835",
+            "runs": [
+              49733328531
+            ]
+          },
+          "commit": "da4eca70a914bafcf5df583cf42ed51eae088835",
+          "criteria": {
+            "A1": "261215-230315-8d376b; fails without: 261215-221521-1d91f2",
+            "A2": "261215-230315-8d376b; fails without: 261215-221526-2c48dc",
+            "A3": "261215-230315-8d376b; fails without: 261215-221531-2cffc8",
+            "A4": "261215-221516-8bbbe5"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "da4eca70a914bafcf5df583cf42ed51eae088835",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261215-221516-8bbbe5",
+              "level": "light",
+              "seconds": 904.5,
+              "state": "done",
+              "what": "strata-main-flakes check build-test at da4eca70a914"
+            }
+          ],
+          "final": true,
+          "from": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+          "reason": "",
+          "tested": "da4eca70a914bafcf5df583cf42ed51eae088835"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata main green: three flaky test premises fixed",
-      "updated": "2026-12-15T22:02:40",
-      "worktree": "../strata-wt/xapiand/strata-main-flakes"
+      "updated": "2026-12-15T23:04:35",
+      "worktree": ""
     },
     "strata-nospace-position": {
       "accepted": {},
