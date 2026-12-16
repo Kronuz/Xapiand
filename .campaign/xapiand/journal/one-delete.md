@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: design fixes ready: F1=261216-134103-c14ca2 F2=261216-134104-17b012 F3=261216-134105-a930ef
+State: ready for review
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,33 +9,37 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- T0 design, round 1: docs/design/one-delete.md (D1-D9, two lifecycle tables, crash table, deleted
-  mechanisms with sites, the tombstone-fence class and its sites, criterion -> test map, Q1-Q4, steps)
-  and model M1 docs/design/one-delete/model.py, at Xapiand:95c6665f0. Read at 09dbe9027 (cluster
-  landed at 04ccb164d). No code built, as assigned.
-
-- T0 design, round 2: folded design review CHANGES at Xapiand:7db6cca1b (F1-F3 blocking, N1-N6)
-  into the design (revision 2) and M1 at Xapiand:003d5e053. No code built.
+- T0 design accepted at Xapiand:a7cc23c41 (F1-F3 confirmed by jobs). D216 rulings: Q5 (a) (state the new codes in
+  index-delete.md), Q2 and Q1 and Q3 out of scope, Q4 file set extended (membership_root.*, membership_node.*,
+  tests/CMakeLists.txt still out: parity-rows holds them).
+- T1 round 1 (implementation), master merged at 70db06896:
+  - Step 1 (D1, D8): `Node::listen` opens the closed node's port in place; the swap, the tagged word,
+    `Placements`, `root_step`, `exclusive_for_test`, `placement_bound` deleted; the four swap tests replaced by
+    `test_the_first_token_under_load_loses_no_write` (50 rounds); shard-groups.md "The root view" rewritten.
+  - Step 2a (D10): `ShardMap::place` answers `Placement::Outcome::deleted` for a tombstoned record (503);
+    `test_a_foreign_save_into_a_tombstoned_index_is_refused` (open fixture now; closed fixture after step 2b).
 
 ## Next
 
-1. Lead: confirm F1-F3 by their jobs (`campaign accept one-delete design --confirm ...`); rule Q1,
-   Q3, Q4; take Q2 and Q5 to the owner.
-2. After APPROVE: T1 builds steps 1-3 in the doc's order (port in place first, D1).
+1. Round 1 jobs (step 1 + D10 at Xapiand:76fe7eb32): node suite, F1 fails-without at mutant/one-delete/d10,
+   D8 fails-without at mutant/one-delete/d8 (plain build; TSan/ASan is CI's), cluster check (A4).
+2. Step 2b: root reads on the own root (D2), `run` with one branch (D3, D9 b), D7 intents, D6 local delete; the
+   A2 tests (D2 probe, X3, restart) on both fixtures.
 
 ## Blocked on
 
-Lead: confirm F1-F3 by job and re-review (lens `design`); Q1, Q3; Q4 (still lacks
-membership_root.h/.cc, shard_map.h, rpc_methods.h for N1 and RootRead::closed; tests/CMakeLists.txt;
-membership_node.* only if D8 needs it; schemas_lru.* NOT needed: F1's fix is in shard_map.cc).
-Owner via lead: Q2 (document DELETE creates its index), Q5 (closed node's status-code changes, N5).
+- Lead, for step 2b: `tests/test_pool.cc` calls `index_delete::drop_here` (:2054); deleting drop_here (A3) needs it
+  in the set. `RootRead::Outcome::closed` (membership_root.h:86) and `RootRecords::drop_index` / `Group::drop_index`
+  (membership_root.*, N1) need the membership files (parity-rows). Everything else of step 2b goes first.
+- Lead: harness/async_allowlist.tsv rows 108-113 (server.cc's swap and Placements) are stale now ("shrunk", 0 hits;
+  async_check passes). Drop them when the allowlist is free.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/one-delete.md revision 2 at Xapiand:003d5e053; M1 jobs at Xapiand:4e6d1c0b9, each exit 0 RESULT: PASS: F1 261216-134103-c14ca2, F2 261216-134104-17b012, F3 261216-134105-a930ef; round 1 M1 261216-130257-ca48f1; design review CHANGES at 7db6cca1b, fixes awaiting confirmation |
-| A2 | T1 (not built) |
+| A2 | round 1 (step 1, D10): jobs pending |
 | A3 | T1 (not built) |
 | A4 | T1 (not built) |
 | A5 | T1 (not built) |
@@ -76,5 +80,13 @@ Design only (T0). Q-answers by id: no msg-N listed by `campaign brief` at start.
 - D10 (F1): fence at `place` rather than ClusterSchemas reading the root while closed: one site covers
   the save, --restore and the views, stays in the file set, and leaves the schema home to Q3.
 - M1 per-finding jobs run without `--for A1`: the tool refuses `--for` on an [artifact] criterion.
+- T1 D8: a closed node with `--cluster-port 0` binds 9880 at its first token (the port its record already names);
+  "0 picks one" there needs a peer setter in membership_node.* (out of the set). Every test passes a port.
+- T1 D8: move_schemas skips an index deleted between its list and its read (absent); the load test found the token
+  answering 503 otherwise (master's race too).
+- T1 F1 test: the leave fails at `intent` (nothing dropped, gate free) on a one-shard index rather than at the first
+  `shard` of two: the same class, and the fails-without does not depend on which shard the schema id routes to.
+- T1 D8 test: the cluster port is checked by `Server::port()` and a second token create (200, the open node mints),
+  not a connect: the port binds the node's address, not 127.0.0.1.
 
 Session note: this contributor ran as a subagent, not a titled `xapiand · contributor one-delete` session.
