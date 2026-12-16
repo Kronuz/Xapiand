@@ -13107,6 +13107,19 @@
         "todo": "89e76b29"
       },
       "text": "to do, critical path first:\ntodo: resume strata-later-first (its journal waits on jobs 261216-003338-9d5dbf, 261216-003439-d47713 and 261216-003402-39086f, which passed 36 min ago; new): `campaign status strata-later-first`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T02:03:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T02:03:33",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; install is campaign-v3's (dotfiles submodule move after CI), not the lead's",
+      "id": "msg-1084",
+      "notice": "skill landed fc5ad7c2670a7f906928dcb0b031be2713af7c3e",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:fc5ad7c campaign: land slot-stamp (#60)"
     }
   ],
   "pins": [
