@@ -50182,6 +50182,34 @@
       "updated": "2026-12-08T23:12:47",
       "worktree": ""
     },
+    "strata-main-flakes": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:ci",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/group/build_wait_test.cc",
+        "test/parallel_ingest_test.cc",
+        "test/group/group_catalog_test.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "planned",
+      "title": "strata main green: three flaky test premises fixed",
+      "updated": "2026-12-15T22:02:13"
+    },
     "strata-nospace-position": {
       "accepted": {},
       "after": [
