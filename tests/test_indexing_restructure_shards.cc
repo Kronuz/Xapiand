@@ -40,7 +40,7 @@ namespace {
 // Indexes one object with no shards; a schema change becomes the snapshot.
 void index(std::shared_ptr<const MsgPack>& snapshot, const MsgPack& body, size_t seq) {
 	Schema schema(snapshot, nullptr, "");
-	DatabaseHandler no_shards;
+	DatabaseHandler no_shards{Endpoints{}, cluster::unrequested};
 	Data data;
 	const auto id = body.find(ID_FIELD_NAME) != body.end() ? body.at(ID_FIELD_NAME) : MsgPack();
 	(void)engine::sync_wait(schema.index(body, id, no_shards, data, seq));
