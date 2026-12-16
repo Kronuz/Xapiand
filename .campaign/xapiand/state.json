@@ -18736,7 +18736,7 @@
       "branch": "quest/xapiand/compat-strata",
       "checks": [
         {
-          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \"-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -g\" \"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error -j4",
           "level": "light",
           "minutes": 120,
           "name": "build-test"
@@ -18787,6 +18787,32 @@
           "reason": "",
           "voided": [],
           "weakened": []
+        },
+        {
+          "at": "2026-12-16T03:34:05",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \"-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -g\" \"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "D215 (owner): stricter, not weaker: tests built and required (--no-tests=error), assertions on; one gate command per repository",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
         }
       ],
       "journal": "../Xapiand-wt/xapiand/compat-strata",
@@ -18804,7 +18830,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-15T22:55:30",
+      "updated": "2026-12-16T03:34:05",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
