@@ -1,9 +1,35 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:b429ff365): round 98g, evidence only, no code change; waiting on jobs 261215-184049-1f2adb (build), 184331-e7df2c, 184334-47a768, 184338-c11d18, 184341-f23a33, 184345-6a1199, 184349-f8c389, 184354-5f27b9, 184358-67c85e, 184402-1f8354, 184406-89e7fe, 184410-77710a, 184415-1ecff2, 184421-e2030c, 184426-e23521, 184430-0bd21b, 184434-a6cb1a, 184439-7fcc34, 184443-94e188, 184447-b6ac69, 184452-1544ce, 184456-b05318, 184500-c42a5b, 184505-ec375c, 184510-d5691d, 184515-4ded01, 184520-217257, 184525-7a5dde, 184529-d94e72, 184533-ba0c93, 184538-a3bbd2, 184542-222d5d, 184547-a55837, 184604-510acd, 184613-2e481a, 184620-97d9f1, 184626-36af22, 184631-d41125, 184639-69c1c9, 184657-718797, 184703-905154, 184708-01c069, 184714-1d935b, 184719-8aa64d, 184723-bc46e5, gates 184730-91bae3 (cluster) and 184731-f9cf3e (no-walk) (Evidence, round 98g; all 261215-). CI at the head is the lead's.
+State: ready for evidence (round 98h): code Xapiand:3c707d864 (retired's bound) + Xapiand:2775a76d9 (D214's -gz); no job queued, the evidence contributor queues the list in Next. CI at the head is the lead's (id below, Doing 98h).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-16 (98h, contributor: `cluster_node_retired` intermittent under D213's freeze).
+- Failures: 261215-215001-263a2e (13 passes, then 1 fail) and 261215-184358-67c85e, both "refused everywhere in 2001 ms" with
+  :299-302 failing: node 2 still linked to node 3 and at the old directory. The poller ran to exactly 2001 ms both times,
+  so the process was not stalled as a whole (a SIGSTOP of 2.5 s after the removal fails at 2508 ms, not 2001).
+- Mechanism (membership_node.cc): no push. The leader applies a root version above its own only on its tick
+  (`tick`, every Timing::interval = 500 ms); a member learns it from its next keepalive's answer (`epoch` > version)
+  and fetches the directory (deadline Options::dial, 1 s in the test), then `apply` removes the node from its pins.
+  Fault-free reach: two intervals + 2 RTT = 1 s. A keepalive (deadline one interval) or fetch (deadline dial) that
+  fails is retried at the next tick: one retry reaches 3 intervals + dial = 2.5 s. The test allowed 2 s.
+- Measured (local, quiet light, ~/.scratch/xapiand/cluster-retired): 1560 runs, 0 failures; propagation min 485,
+  p50 491, p99 500, max 997 ms (200 serial, 400 x4 parallel instrumented, 240 x4 of the slot's own binary,
+  480 x16 parallel). Node 2 applies in the same ms as node 1 (its tick follows the leader's), one keepalive (k2=1)
+  in 478 of 480. No record of the removed node after removal (records +0 in 480), no leader change.
+  Hypotheses refuted: a removed node's keepalive re-recorded between apply and remove_node (forced with node 3 at
+  10 ms keepalives and with node 1's loop held 700 ms over its tick: 0 of 20 each); a whole-process stall (above).
+- Cause, as far as the evidence goes: on the job host (loaded: 67c85e ran beside cluster_process_three/single and
+  rpc_methods_malformed) one exchange of the chain missed its deadline, which the mechanism retries at the next tick;
+  2 s sits between the fault-free reach (1 s) and the one-retry reach (2.5 s). Not reproduced locally, so which
+  exchange was late is not shown. Attribution: this branch (membership_node.cc and tests/cluster/test_node.cc are
+  not on master).
+- Fix (test bound, no code): Xapiand:3c707d864. `reach` = 3 * membership::Timing{}.interval + `dial` (the test's
+  named Options::dial, 1 s), used by `until` in test_retired; header and docs/mechanisms/cluster-membership.md
+  state the bound by its constants. Local: every test_node case passes once; retired 30/30.
+- D214: Xapiand:901336757 cherry-picked as Xapiand:2775a76d9 (-gz on the ASan + UBSan matrix flags).
+- Pushed with this journal commit; the CI id is in the next journal commit (unpushed: a second push would cancel the run).
 
 2026-12-15 (98g evidence, contributor: evidence only, no code change; head Xapiand:deee049d5, journal-only over code Xapiand:b429ff365).
 - Round 98g's code is the quest head (Xapiand:b429ff365, pushed: manager.cc skips the startup snapshot under TSan, test check in
@@ -880,6 +906,18 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98h evidence (a contributor; nothing queued yet). Rerun at the 98h head every 98g job of the old State
+  list: build 184049-1f2adb, then 184331-e7df2c, 184334-47a768, 184338-c11d18, 184341-f23a33, 184345-6a1199,
+  184349-f8c389, 184354-5f27b9, 184358-67c85e, 184402-1f8354, 184406-89e7fe, 184410-77710a, 184415-1ecff2,
+  184421-e2030c, 184426-e23521, 184430-0bd21b, 184434-a6cb1a, 184439-7fcc34, 184443-94e188, 184447-b6ac69,
+  184452-1544ce, 184456-b05318, 184500-c42a5b, 184505-ec375c, 184510-d5691d, 184515-4ded01, 184520-217257,
+  184525-7a5dde, 184529-d94e72, 184533-ba0c93, 184538-a3bbd2, 184542-222d5d, 184547-a55837, 184604-510acd,
+  184613-2e481a, 184620-97d9f1, 184626-36af22, 184631-d41125, 184639-69c1c9, 184657-718797, 184703-905154,
+  184708-01c069, 184714-1d935b, 184719-8aa64d, 184723-bc46e5 (T6, --minutes 120), 225042-b3c760, 214952-98fbd9
+  (T6 mutant), gates 184730-91bae3 and 184731-f9cf3e last (all 261215-). Fails-without jobs stand (their reverted
+  code is unchanged).
+- 98h's own rows: A6 `ctest --test-dir build-ninja -R "^cluster_node_retired$" --repeat until-fail:100` (the fix);
+  67c85e's rerun above runs every node case once. No mutant: a bound change, not a code fix.
 - Round 98f: results of its jobs (Evidence, round 98f) and CI at Xapiand:22dd15ad8 (the lead checks it); then the
   lead's closure review.
 - Round 98e: results of the jobs in Evidence (`campaign wait --quest cluster`); then the lead's closure review. Push of
@@ -1489,6 +1527,9 @@ Not yet.
 
 ## Rulings I made
 
+- (98h) retired's bound is the mechanism's one-retry reach (3 intervals + dial = 2.5 s), not a margin: 2 s was
+  below it. A failure past 2.5 s needs a second missed exchange or a stall: the instrumented probe in
+  ~/.scratch/xapiand/cluster-retired (instrument.py) prints each node's apply time, node 2's keepalives and versions.
 - (97) D2: a failed detached finish forgets the index's caches before it releases the gate, so a create after it
   reads the settings anew (they may be deleted already). A delete's key with no live group when the intent is
   written is left out of the intent: the live delete still drops what its pin finds there; a resume never does.
