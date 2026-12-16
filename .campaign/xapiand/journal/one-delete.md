@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: ready for review
+State: waiting on jobs 261216-142856-a967d5 261216-142904-ddc42a 261216-142911-34f58a 261216-142916-ddc312
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,9 +39,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/one-delete.md revision 2 at Xapiand:003d5e053; M1 jobs at Xapiand:4e6d1c0b9, each exit 0 RESULT: PASS: F1 261216-134103-c14ca2, F2 261216-134104-17b012, F3 261216-134105-a930ef; round 1 M1 261216-130257-ca48f1; design review CHANGES at 7db6cca1b, fixes awaiting confirmation |
-| A2 | round 1 (step 1, D10): jobs pending |
+| A2 | round 1 (step 1, D10) at Xapiand:b82a15c82: node suite 261216-142856-a967d5; F1 fails-without at mutant/one-delete/d10 (Xapiand:2641c9bea) 261216-142904-ddc42a; D8 fails-without at mutant/one-delete/d8 (Xapiand:83852a7f2) 261216-142911-34f58a. Local: all 19 node cases pass (10 load rounds, 101 s) |
 | A3 | T1 (not built) |
-| A4 | T1 (not built) |
+| A4 | round 1: cluster check 261216-142916-ddc312 (step 2b still to come) |
 | A5 | T1 (not built) |
 
 Model M1 (job 261216-130257-ca48f1, PASS): tombstone never loses (1262 states, 1 failure + 1 crash;
