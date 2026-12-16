@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: ready for review (strata:bfcfabe7; evidence jobs queued, ids in Evidence)
+State: blocked on lead: F2 needs group.hh (held by strata-close-join-now); F1, N2, N3 committed at strata:205ea0c7, evidence held until F2
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,11 +35,29 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Wait on the Evidence jobs (`campaign wait <ids>`); on a red one, read its log and fix by the mutant's name. Then the durability review.
+1. Once strata-close-join-now lands and the lead resumes: merge main into the quest branch (`git -C <wt> merge main`), implement F2 per the plan under Blocked on, then queue all evidence once (A1-A4 plain tests, the four existing mutants plus fallback-newer-as-damage and F2's mutants with `--fails-without`, `campaign verify compat-strata --for A1`), and `campaign accept compat-strata durability --confirm F1=<suite job> F2=<suite job>`.
+
+## Fix round 1 (durability review, .campaign/xapiand/reviews/compat-strata-durability.md)
+
+| Finding | Commit | Fix | Test |
+|---|---|---|---|
+| F1 | strata:acb80a42 | index_open.hh fallback open: `catch (const unsupported&) { throw; }` ahead of the generic catch | compat_test t2-log case "an open to an older generation past a log of the next files version" (refused, no log above the newer one, tree byte-identical); mutant `fallback-newer-as-damage` restores the swallow, killed locally (3 FAIL lines) |
+| N3 | strata:f7c94667 | `version_window::ordered()` (min_read <= write <= max_read), `static_assert` at all nine constexpr windows; files window notes that min_read becomes the release number at the freeze | compile-time |
+| N2 | strata:205ea0c7 | compatibility.md: key shapes within a known family are closed; a new shape needs a new command format | doc |
+| F2 | pending | plan under Blocked on | plan under Blocked on |
+| N1 | none | not this round's ask; owner's call (fence vs keep refusing) | n/a |
+
+Class of F1 (unsupported is never damage or skipped). Sites with a catch a newer version reaches in core: the fallback open (fixed). The reviewer read every `catch` in include/strata/core and found no other; the group's swallows (validate, activate, stage_image) are N1 and F2's, in group.hh.
+
+Class of F2 (refuse before any byte changes): validate, activate/adopt, recovery restore, re-found base: all in group.hh, all in the F2 plan.
 
 ## Blocked on
 
-None. The lead ruled the file set (five out-of-set edits applied and committed as strata:2199a3b3; local: build plus ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log" 44/44 pass).
+- **F2 (lead resumes after strata-close-join-now lands; group.hh is its file).** Plan:
+  1. One helper in group.hh: `std::pair<bundle, state_type> decode_whole(std::string_view bytes)` = `decode(bytes)` then `app_->decode(b.state)`; every site that decodes a bundle uses it, so the application state is judged before anything is staged, activated or recovered.
+  2. Sites: `validate` (:626) and `activate` (:639) decode through it and let `strata::unsupported` out of their `catch (...)` as a named refusal (fence the learner, `group_fenced` naming the error; N1's naming comes with it for this family); recovery's restore lambda (:328); the re-found marker's base (:313) before `create_from_capture`; `adopt` (:1582) takes the decoded state from its caller instead of calling `app_->decode` at :1605 after `resume` and `files_.recover`.
+  3. Test in test/compat/ (in set): `compat_group_test` on test/group/world.hh with an application whose `decode` throws `strata::unsupported` on a state starting with a marker byte. Cases: (a) install: a learner given a bundle with the marked state refuses naming it, its directory byte-identical; (b) recovery: a replica whose journal image holds the marked state refuses at open naming it, byte-identical; (c) re-found base with the marked state refuses before the found. Each with a mutant restoring the late decode (`--fails-without`).
+- Earlier: the lead ruled the file set (five out-of-set edits applied and committed as strata:2199a3b3; local: build plus ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log" 44/44 pass). The lead ruled the file set (five out-of-set edits applied and committed as strata:2199a3b3; local: build plus ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log" 44/44 pass).
 
 ## Evidence
 
@@ -59,6 +77,9 @@ Local before queuing: 44/44 of ctest -R "compat_|placement_root|fuzz_placement_r
 <pending>
 
 ## Rulings I made
+
+- R9 (N3) The window check is `min_read <= write <= max_read`, not only `min_read <= max_read`: D2 puts `write` at most `max_read`, and D1 never writes below release 1's version. The runtime `segments` window in `check_readable` takes this binary's own readable_by and gets no assert.
+- R10 (F1) The F1 case lives in `compat_test t2-log` beside the plain-open newer-log case; no new ctest name.
 
 - R1 `tests/compat/**` in the file set is strata's `test/compat/**` (strata has no `tests/`).
 - R2 One mechanism: `version_window` and `strata::unsupported` live in core `files.hh` (no new header outside the set); format.hh includes it. Bundle, pin and marker throw the base `unsupported`; existing named types (`unsupported_index`, `unsupported_segment`) and the new `unsupported_record` derive from it.
