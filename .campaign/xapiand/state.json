@@ -49189,7 +49189,30 @@
       "updated": "2026-12-08T08:07:05"
     },
     "strata-close-join-now": {
-      "accepted": {},
+      "accepted": {
+        "durability": {
+          "at": "2026-12-15T23:08:38",
+          "base": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+          "blobs": {
+            "docs/mechanisms/group-close.md": "100644:f6fa0f81ba5e2f29387f59372041e7684b3211ae",
+            "include/strata/group/group.hh": "100644:91d9dea1b189327389cd9173fb9dd10c36b59199",
+            "test/group/group_close_mode_test.cc": "100644:3a27c9cfb9fca8e25d482e65c797518a9f6617de"
+          },
+          "by": "review",
+          "commit": "f7b035b4e65af86704d05a27b8777880c34d0e6e",
+          "criteria": "57bc02ec70bf74bb",
+          "diffs": {
+            "docs/mechanisms/group-close.md": "768a0e46dd2d1c8b",
+            "include/strata/group/group.hh": "6eb2aa6d7a985a7f",
+            "test/group/group_close_mode_test.cc": "135e6087e047f618"
+          },
+          "findings": {},
+          "note": "",
+          "review": "bd23261ae9aa712b8273e0283c3a3b43c35c10a3",
+          "reviewed": "f7b035b4e65af86704d05a27b8777880c34d0e6e",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-parallel-ingest"
       ],
@@ -49238,7 +49261,8 @@
       "journal": "../Xapiand-wt/xapiand/strata-close-join-now",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "durability"
       ],
       "milestone": "first-release",
       "needs": [
@@ -49249,7 +49273,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-15T22:54:40",
+      "updated": "2026-12-15T23:08:38",
       "worktree": "../strata-wt/xapiand/strata-close-join-now"
     },
     "strata-close-mode": {
