@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review
+State: ready for review (A4 test corrected)
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
