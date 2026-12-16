@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review
+State: waiting on jobs 261216-135518-666822 261216-135529-d7dccf 261216-135533-c032f3 261216-135537-d338e2 261216-135559-4b07bb 261216-135610-364646 261216-135614-ea5f05 261216-135630-4a1e19
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,7 +47,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | plain 261216-135518-666822 (icase case); fails-without 261216-135559-4b07bb (the `_icase` pass-through taken out) |
+| A2 | names process case 261216-135533-c032f3; join test 261216-135537-d338e2; fails-without 261216-135630-4a1e19 (the root's `taken` refusal off) |
+| A3 | cases range flags boost terms recurse options detach 261216-135529-d7dccf; fails-without range 261216-135610-364646, boost 261216-135614-ea5f05 |
+| A4 | blocked on the lead (Blocked on): the `@` is in the pinned url-parser library |
+| A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
+
+The four fails-without jobs share one slot (xapiand-parity-rows-mut) built with the four fixes taken out together (`parity_rows.py mutate`);
+each case concerns only its own fix. The cases terms, recurse, flags, options, detach cover behavior that already existed (no mutant).
 
 ## Result
 
