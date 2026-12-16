@@ -13227,6 +13227,25 @@
         "todo": "b340886b"
       },
       "text": "to do, critical path first:\ntodo: answer compat-strata (its journal waits on the lead: blocked on lead: F2 needs group.hh (held by strata-close-join-now); F1, N2, N3 committed at strata:205ea0c7, evidence held until F2; it asks: - **F2 (lead resumes after strata-close-join-now lands; group.hh is its file).** Plan: 1. One helper in group.hh: `std::pair<bundle, state_type> decode_whole(std::string_view bytes)` = `decode(bytes)` then `app_->decode(b.state)`; every site that decodes a bundle uses it, so the application state i\u2026; new): `campaign status compat-strata`, answer it (`campaign message compat-strata TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T04:43:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T04:43:49",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; install is campaign-v3's",
+      "id": "msg-1093",
+      "notice": "skill landed bbc738500e5f606a168737d29ab8652fd53ec470",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bbc7385 campaign: land behavioral-holds (#64)"
+    },
+    {
+      "at": "2026-12-16T04:21:48",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1092"
     }
   ],
   "pins": [
