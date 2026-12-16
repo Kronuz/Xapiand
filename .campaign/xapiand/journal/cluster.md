@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's).
+State: ready for review (closure, D213; code frozen at Xapiand:22dd15ad8, every evidence job reruns there): round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
