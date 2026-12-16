@@ -13133,6 +13133,21 @@
       "id": "msg-1085",
       "notice": "skill landed 452b44dbf5b9d6fdd11cd9ecddfa893092db7f04",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:452b44d campaign: land converge-architect (#62)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T02:50:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T02:50:38",
+      "by": "campaign",
+      "closed": "jobs read: 45 green; reds test_index_delete_http 500 (ASan CI) and cluster_server_reachable; round 98i contributor root-causing",
+      "id": "msg-1086",
+      "settles": {
+        "todo": "a3b885ee"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (its jobs ended: waiting on jobs (round 98h evidence, all 261216-): ready for review (closure, D213; code frozen at Xapiand:7350522db). Build 003045-e6902e; gates cluster 003745-031cf0, no-walk 003746-0d29a2; the rest in Evidence, round 98h.; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
