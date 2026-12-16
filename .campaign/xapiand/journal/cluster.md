@@ -1,9 +1,23 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:b429ff365): round 98g is evidence only (no code change); every evidence job reruns at the frozen code, job ids in Evidence, round 98g; CI at the head is the lead's.
+State: ready for review (closure, D213; code frozen at Xapiand:b429ff365): round 98g, evidence only, no code change; waiting on jobs 261215-184049-1f2adb (build), 184331-e7df2c, 184334-47a768, 184338-c11d18, 184341-f23a33, 184345-6a1199, 184349-f8c389, 184354-5f27b9, 184358-67c85e, 184402-1f8354, 184406-89e7fe, 184410-77710a, 184415-1ecff2, 184421-e2030c, 184426-e23521, 184430-0bd21b, 184434-a6cb1a, 184439-7fcc34, 184443-94e188, 184447-b6ac69, 184452-1544ce, 184456-b05318, 184500-c42a5b, 184505-ec375c, 184510-d5691d, 184515-4ded01, 184520-217257, 184525-7a5dde, 184529-d94e72, 184533-ba0c93, 184538-a3bbd2, 184542-222d5d, 184547-a55837, 184604-510acd, 184613-2e481a, 184620-97d9f1, 184626-36af22, 184631-d41125, 184639-69c1c9, 184657-718797, 184703-905154, 184708-01c069, 184714-1d935b, 184719-8aa64d, 184723-bc46e5, gates 184730-91bae3 (cluster) and 184731-f9cf3e (no-walk) (Evidence, round 98g; all 261215-). CI at the head is the lead's.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (98g evidence, contributor: evidence only, no code change; head Xapiand:deee049d5, journal-only over code Xapiand:b429ff365).
+- Round 98g's code is the quest head (Xapiand:b429ff365, pushed: manager.cc skips the startup snapshot under TSan, test check in
+  test_cluster_process.py). The lead cancelled the stale queue at 638730c34; every criterion's evidence is queued again at the head.
+  Test-only commands: slot xapiand-cluster-r97, --after the build 184049-1f2adb (incremental over the slot's build-ninja), --minutes 120.
+  Jobs with their own build were `job rerun` (their build is in the command); the strict C1 rows keep their cap. No bare rerun of a test-only job.
+- 98g's own rows: A1 `^cluster_process` (every process case, which checks the TSan snapshot line) 184604-510acd; A1/A3 `^cluster_parity` 184345-6a1199;
+  every cluster test 184547-a55837. The 98g mutant (Xapiand:a8ca1f8e1, snapshot taken under TSan) discriminates only on Linux TSan: no local job;
+  CI's `Unit tests under TSan` green at the head stands in for it (cluster_process cases must pass the new check), and the mutant's own CI run
+  is the lead's. Not claimed from a local run.
+- Not rerun (superseded by a criterion's newer job, as in 98e): A5's build-cluster, ASan and fuzz jobs, the `build`-dir rpc runs, the older A10/A11 loops,
+  parity-views script 9238d0, stale gate jobs. A2/A3/A5/A15 fails-without jobs: the old ones, valid while their reverted code is unchanged;
+  the A7 T6 mutant timed out twice (45 min), rerun at --minutes 120 (184723-bc46e5).
+- Gates last: `campaign verify cluster --for A1,A3,A4,A6,A15` queued the cluster check and no-walk.
 
 2026-12-15 (98g, contributor 98g: CI 49679506812's red `cluster_process_restarted` under TSan; prepared, unpushed).
 - Round 98g (prepared, unpushed). The 503 is downstream. The first FAIL is "node2 joins": node2 logged "Servers
@@ -1354,6 +1368,22 @@ are answered or closed, kept for the record.
 - B3 closed (msg-1, PLAN D149). B1 and B2 closed: B1 answered (CMake in the file set); B2 landed as consensus `node-admission`.
 
 ## Evidence
+
+Round 98g, all 261215-, at Xapiand:deee049d5 (code Xapiand:b429ff365), pending. Build 184049-1f2adb (slot xapiand-cluster-r97, incremental);
+every test-only job runs --after it; own-build jobs are reruns; --minutes 120 except strict (cap 10).
+
+| Criterion | Evidence |
+|---|---|
+| A1 | process rows `^cluster_process` 184604-510acd; parity `^cluster_parity` 184345-6a1199; gates cluster 184730-91bae3, no-walk 184731-f9cf3e; fails-without: the old ones (valid) |
+| A2 | 184529-d94e72 (parity_parts, T1 pool, index_delete), 184533-ba0c93 (E1 cases), 184538-a3bbd2 (route_deadline, root_close_in_flight), 184542-222d5d (routing, async_check), 184354-5f27b9 (server/shard_map/node/rpc), root_close x20 184626-36af22, under TSan x3 184631-d41125 (CI TSan green at the head stands in for the 98g mutant, which needs Linux TSan); every cluster test 184547-a55837; fails-without: m5, m7, m8 and the older ones (valid) |
+| A3 | 184331-e7df2c (search), 184334-47a768 (patterns, drop, codec, index_pattern), 184338-c11d18 (node), 184341-f23a33 (pool), 184345-6a1199 (parity); no-walk 184731-f9cf3e |
+| A4, A8, A9, A12, A13, A14 | every cluster test 184547-a55837; A13 also m9 survivor 184719-8aa64d; A4 184354-5f27b9; gate 184730-91bae3 |
+| A5 | 184349-f8c389 (rpc, membership), 184354-5f27b9, TSan x3: rpc 184613-2e481a, route 184620-97d9f1 |
+| A6 | 184358-67c85e, 184402-1f8354, 184406-89e7fe, 184410-77710a; cluster check 184730-91bae3; e2e: CI |
+| A7 | first_token 184415-1ecff2; every cluster test 184547-a55837; fails-without: T6 mutant rerun 184723-bc46e5 (Xapiand:491dac9e0, --minutes 120) |
+| A10 | 184421-e2030c, 184426-e23521, 184430-0bd21b, 184434-a6cb1a, 184439-7fcc34 (root_grow x5), 184443-94e188 (root_leave x5), 184447-b6ac69 (departure_voters x3), 184452-1544ce, cluster_server_root x10 184639-69c1c9 |
+| A11 | 184456-b05318 (membership, admission, cold_lagging x5, m7 model), 184500-c42a5b (admission x20), 184426-e23521, 184434-a6cb1a |
+| A15 | tests 184505-ec375c, 184510-d5691d, 184515-4ded01, 184520-217257, 184525-7a5dde, 184421-e2030c, 184452-1544ce; C1 at `strict`: plain 200x1 184657-718797, plain 512x64 184703-905154, full 40x1 184708-01c069, full 256x64 184714-1d935b; cluster check 184730-91bae3 |
 
 Round 98f, all 261215-, at Xapiand:390dae71e (test Xapiand:22dd15ad8, harness Xapiand:748e70915), pending.
 
