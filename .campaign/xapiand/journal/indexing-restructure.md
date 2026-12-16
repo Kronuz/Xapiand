@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs (lead, 2026-12-16): master merged at Xapiand:4de3d9669; the harness's placement handler fixed for cluster's DatabaseHandler (the merge broke test_indexing_restructure.cc:247); evidence reruns at the head. Mutants stand. Then the design-lens review of the converge ruling (42cb9b08a) and accept with --confirm.
+State: ready for review (lead, 2026-12-16): master merged at Xapiand:4de3d9669; both harnesses' handlers fixed for cluster's DatabaseHandler (39501fed1, b758a1931); evidence reruns at this head. Mutants stand. Then the design-lens review of the converge ruling (42cb9b08a) and accept with --confirm.
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
