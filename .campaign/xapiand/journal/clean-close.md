@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review at the merged head (master after cluster, Xapiand:1d35e514b); targeted tests pass locally
+State: waiting on jobs 261216-142353-15f384 261216-142844-47b763 261216-142438-5b2fdb 261216-142440-cecd5e 261216-142440-16df15 261216-142441-1b0976 261216-142442-a272ae 261216-142443-3fb328 261216-142444-2c2b69 261216-142444-0cf16e
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -14,11 +14,20 @@ History: clean-close.history.md (older Doing, Next, re-check, review rounds, Mes
   close); clean-close's cf44692fd passes `Close::deferred` once the pool finishes. Kept both: Off as master's, the
   close takes the mode. `refuse_opened_group` stays master's (a refused open closes now).
 - tests/test_loop_yield.cc no longer differs from master.
+- Local, quiet light at 1d35e514b (RelWithDebInfo, Ninja, -j4): `xapiand_test_pool` clean_close 59 checks,
+  dirty_close 49, staged_close 6, the whole binary 2858 checks, all pass. Pushed at aeb905d60 (CI runs there and at
+  b272dcfaa). `campaign verify clean-close` queued nothing (build-test is CI's).
+- Evidence at Xapiand:b272dcfaa (State "ready for review"): A1/A2 plain 261216-142353-15f384 (replaces 8040c9; its
+  own --build ends `cmake --build build -j4`); A2 fails-without 261216-142844-47b763 (the brief asked for a mutant at
+  the head: 2dfa52 and 5c2795 no longer count); A3's six t10_lua_asan runs rerun with their slot builds: builds
+  261216-142438-5b2fdb (head ASan), 261216-142440-cecd5e (base d44135cf6), runs 261216-142440-16df15,
+  261216-142441-1b0976, 261216-142442-a272ae, 261216-142443-3fb328, 261216-142444-2c2b69, 261216-142444-0cf16e.
 
 ## Next (for whoever resumes)
 
-1. Build `xapiand xapiand_test_pool` (quiet light, Ninja, -j4) and run the four A1/A2 cases.
-2. Push; `campaign verify clean-close`; rerun the ran-other-code evidence jobs once; State "waiting on jobs".
+1. When the jobs end: fill Evidence's A1-A3 rows with them (A3's stop pairs at 25a342d42 stay the timing
+   evidence; the t10 runs are the 6-of-6 clause). The lead launches the design-lens review of the ruling.
+2. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
 
 ## Messages
 
@@ -49,9 +58,9 @@ set (`git diff --name-only master -- . ':!.campaign'` lists every changed path).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
-| A2 | 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
-| A3 | Stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
+| A1 | pending at Xapiand:b272dcfaa: 261216-142353-15f384 (plain). Before the merge: 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
+| A2 | pending at Xapiand:b272dcfaa: 261216-142353-15f384 (plain), 261216-142844-47b763 (fails-without). Before the merge: 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
+| A3 | pending at Xapiand:b272dcfaa (t10_lua_asan x6, light, with builds 261216-142438-5b2fdb and 261216-142440-cecd5e): 261216-142440-16df15, 261216-142441-1b0976, 261216-142442-a272ae, 261216-142443-3fb328, 261216-142444-2c2b69, 261216-142444-0cf16e. Before the merge: stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
@@ -66,6 +75,9 @@ after the PUT): a 0.93 s tick wait and a log finish that ends 1 s after Stop 1, 
 
 ## Rulings I made
 
+- A1/A2's plain job builds the whole tree in the slot's existing `build` (`... && cmake --build build -j4`, no
+  target) instead of a fresh `build-ninja`: the same rule (the job's own build, no --target), an incremental build
+  under the 30 min --build cap; `job rerun` of 8040c9 would have carried its targeted build.
 - A3 (lead, mid-task, no id: Release, not ASan; light build, then strict runs on the bench slot): the t10 script
   (Xapiand:7dd56690e) builds Release with LTO off (the stop's cost is closes and syncs, not code generation; LTO's link
   would eat the build job), BUILD_ONLY=1 for the light build, and BASE=<checkout> interleaves a run of the before
