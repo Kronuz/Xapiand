@@ -31,13 +31,13 @@ creates its index; user-visible).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/one-delete.md at Xapiand:95c6665f0; model job (below); design-lens review pending |
+| A1 | docs/design/one-delete.md at Xapiand:95c6665f0; model M1 job 261216-130257-ca48f1 (exit 0, RESULT: PASS, at b1f2d23b2); design-lens review pending |
 | A2 | T1 (not built) |
 | A3 | T1 (not built) |
 | A4 | T1 (not built) |
 | A5 | T1 (not built) |
 
-Model M1, run locally before the job (0.5 s): tombstone never loses (1262 states, 1 failure + 1 crash;
+Model M1 (job 261216-130257-ca48f1, PASS): tombstone never loses (1262 states, 1 failure + 1 crash;
 648 states, 2 crashes), every state completes; drop_here loses (X3: fail at the second shard, write
 founds key 0 with the record's G1, the resume drops it); local loses only with a failure injected;
 `unfenced` mutant loses; `by_path` mutant never loses on one node (D5).
@@ -54,3 +54,5 @@ Design only (T0). Q-answers by id: no msg-N listed by `campaign brief` at start.
   `unfenced` mutant shows the loss otherwise. IndexShards::closed stays (step 3's).
 - D5: A2's fails-without is the fence mutant, not "the leave drops by path" (M1: undetectable on one node).
 - D7: `index.` intents refused like torn ones (no tag carries them); groups mandatory in the one format.
+
+Session note: this contributor ran as a subagent, not a titled `xapiand · contributor one-delete` session.
