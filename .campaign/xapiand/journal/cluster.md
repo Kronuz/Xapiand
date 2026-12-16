@@ -33,6 +33,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
   Fix Xapiand:0f21909e4: missed() reports every missed node (on_leader_asked(to, false)); only the leader is forgotten.
   routed-write.md "Reachability" table row and note. Local: reachable 0 of 60 (4 in parallel); ctest
   ^cluster_(server|node|membership|route)_ 56/56.
+- Pushed at Xapiand:ae72f012b; CI 49783168448 (the lead checks it). This CI-id commit is unpushed (a second push would cancel the run).
 - Mutants (local, never pushed): mutant/xapiand/cluster-r98i-founder Xapiand:d3f13366e (lock removed, test kept);
   mutant/xapiand/cluster-r98i-reach Xapiand:b71567191 (only the leader's miss marks).
 
