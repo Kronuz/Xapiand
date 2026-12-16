@@ -37625,7 +37625,7 @@
       ],
       "checks": [
         {
-          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
           "minutes": 120,
           "name": "build-test"
@@ -37642,6 +37642,34 @@
         "tests/CMakeLists.txt",
         "docs/release/v0.4.0-parity.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-16T03:33:51",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "D215 (owner): stricter, not weaker: tests built and required (--no-tests=error), assertions on; one gate command per repository",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -37651,7 +37679,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-08T11:00:07"
+      "updated": "2026-12-16T03:33:51"
     },
     "perf-watch-peek": {
       "accepted": {
