@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: waiting on jobs 261216-142856-a967d5 261216-142904-ddc42a 261216-142911-34f58a 261216-142916-ddc312
+State: ready for review
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,34 +18,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
     `test_the_first_token_under_load_loses_no_write` (50 rounds); shard-groups.md "The root view" rewritten.
   - Step 2a (D10): `ShardMap::place` answers `Placement::Outcome::deleted` for a tombstoned record (503);
     `test_a_foreign_save_into_a_tombstoned_index_is_refused` (open fixture now; closed fixture after step 2b).
+- T1 round 2 (step 2b) at Xapiand:5809a2908: D2 (own-root reads), D3 (one branch), D6 (drop_here node-local only,
+  inline), D7 (one intent kind, groups mandatory), D9 b, DatabasePool::drop/drop_record deleted; move_schemas skips a
+  concurrently deleted index and re-reads on conflict; allowlist rows 108-113 dropped (async_check --strict exit 0).
+  Tests: X3, D2 probe (restart), restart row (root read before any request; committed..acking), F1 on both
+  fixtures, predrop on a recorded and a `.` path, held-drop DELETE 204. Local (quiet light): node suite exit 0 (20
+  load rounds), parity_parts exit 0, test_index_delete exit 0.
 
 ## Next
 
-1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82): node suite 261216-142856-a967d5, F1 fails-without at
-   mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a (plain
-   build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312. Branch pushed.
-2. Step 2b is written, UNCOMMITTED in the worktree (so round 1's jobs keep their head) and saved at
-   `wip/one-delete/step2b` (Xapiand:d0eddea90): D2 own-root reads, D3 one-branch run, D9 b (memberless record: 500),
-   D6 drop_here inline (name kept: test_pool.cc), D7 one intent kind (groups mandatory; other kinds refused with a
-   warning, no `"index."` literal), DatabasePool::drop/drop_record deleted, A2 tests: X3 (node suite), D2 probe
-   (parity_parts kept intent, with restart), F1 on both fixtures. Compiles. Local run (3 load rounds): pass X3, F1
-   closed+open, resumed intent, killed-at-each-step; FAIL, to fix next:
-   - node: test_the_leaves_end_at_the_server_stop, test_a_failure_before_the_drop_leaves_no_intent (closed node now
-     tombstones: expect 204 and the leave logged), the load test (closed deletes now answer the tombstone's 503: check
-     its Retry-After, or widen `answered_in_place`).
-   - test_index_delete: test_an_intent_needs_its_groups (torn warning count: wrap in `eventually`);
-     test_a_power_cut_at_each_marker_step_keeps_the_marker_first (`group != 42`, x15): check at master first.
-   - parity_parts: not run yet (kept intent rework; the 504 test needs rework to the inline leave: 204 after the hold).
-3. Then: header comments of the reworked tests, index-delete.md rewrite (Q5 codes, node-local guarantees, Q1),
-   the A3 grep gate test (tests/test_index_delete_gate.cc greps src/), M2, the D8 and D2-probe mutants.
+1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82), results stand: node suite 261216-142856-a967d5, F1 fails-without
+   at mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a
+   (plain build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312 (done, 0).
+2. Round 2 (step 2b at Xapiand:5809a2908): its jobs, then review.
+3. Then: index-delete.md rewrite (Q5 codes, node-local guarantees, Q1), the A3 grep gate test
+   (tests/test_index_delete_gate.cc greps src/), M2. Last, after clean-close and parity-rows land: drop_here's
+   test_pool.cc caller, RootRead::Outcome::closed and the root's drop_index (membership_root.*).
 
 ## Blocked on
 
-- Lead, for step 2b: `tests/test_pool.cc` calls `index_delete::drop_here` (:2054); deleting drop_here (A3) needs it
-  in the set. `RootRead::Outcome::closed` (membership_root.h:86) and `RootRecords::drop_index` / `Group::drop_index`
-  (membership_root.*, N1) need the membership files (parity-rows). Everything else of step 2b goes first.
-- Lead: harness/async_allowlist.tsv rows 108-113 (server.cc's swap and Placements) are stale now ("shrunk", 0 hits;
-  async_check passes). Drop them when the allowlist is free.
+- blocked on lead: test_pool.cc (lent to clean-close): `index_delete::drop_here`'s caller (:2054) keeps the name
+  until it lands; deleting drop_here (A3) waits for it.
+- blocked on lead: membership_root.* / membership_node.* (parity-rows): `RootRead::Outcome::closed` (membership_root.h:86)
+  and `RootRecords::drop_index` / `Group::drop_index` (N1) go once it lands.
+- `campaign brief` flags src/manager.cc outside the file set (the lead lent it: kept, as told).
 
 ## Evidence
 
@@ -99,6 +95,17 @@ Design only (T0). Q-answers by id: no msg-N listed by `campaign brief` at start.
   answering 503 otherwise (master's race too).
 - T1 F1 test: the leave fails at `intent` (nothing dropped, gate free) on a one-shard index rather than at the first
   `shard` of two: the same class, and the fails-without does not depend on which shard the schema id routes to.
+- T1 r2: the first token's schema move does not hold deletes (the load test refused the token 1 round in 40 with
+  "the root did not take the schema of gone0": a tombstone commit between its read and its replace). It skips an
+  index tombstoned or erased meanwhile and re-reads on a conflict (16 attempts). No mutant job: the race fires about
+  1 round in 40, too rare for a fails-without; the D8 load job (50 rounds) covers it.
+- T1 r2: test_a_power_cut_at_each_marker_step's drop erases the test's record after drop_local (`drop_whole`), as
+  the leave's ack does: DatabasePool::drop's record step is gone.
+- T1 r2: the deadline test (was ..._finishes_detached, 504) is `test_a_delete_whose_drop_is_held_answers_its_commit`:
+  the drop held past request_budget, the DELETE answers 204 after it (the inline leave waits for a begun drop), per
+  D3 and Q5's table. The ack past the deadline is left to the next request that meets the tombstone.
+- T1 r2: the D212 case runs on a recorded index (204, leave logged, the next GET leaves it) and on `.predrop`
+  (500, serves whole): A3's node-local row.
 - T1 D8 test: the cluster port is checked by `Server::port()` and a second token create (200, the open node mints),
   not a connect: the port binds the node's address, not 127.0.0.1.
 
