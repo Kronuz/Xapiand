@@ -1,9 +1,60 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:22dd15ad8, every evidence job reruns there): round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's).
+State: ready for review (closure, D213; code frozen at Xapiand:22dd15ad8, every evidence job reruns there): round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's). Round 98g (CI 49679506812's TSan red) is prepared on local branch prep/xapiand/cluster-r98g, unpushed, off the quest head (Doing).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-15 (98g, contributor 98g: CI 49679506812's red `cluster_process_restarted` under TSan; prepared, unpushed).
+- Round 98g (prepared, unpushed). The 503 is downstream. The first FAIL is "node2 joins": node2 logged "Servers
+  listening (HTTP)" at 00:34:46 and nothing after but its own "up -> suspect -> down" (00:35:14). It was not ready
+  after 30 s, and 30 s after SIGTERM it had logged no "Signal received". node2 holds the founders of .__2 and .__5.
+  The create's found_all therefore settles `unfounded` at the request's deadline, not at the `unrequested` 30 s:
+  PUT d0's two 503s are 9 s apart inside the test's 15 s `landed` retry. The 503 is the designed answer, but a
+  client retry cannot help while node2 stays wedged, so a test-only retry is no fix.
+- Cause: the startup callstack snapshot under Linux TSan. manager.cc setup_node_task runs make_servers ("Servers
+  listening"), housekeeping start, `traceback::callstacks_snapshot()`, Metrics, then set_ready_impl. That last step
+  starts the HTTP reactors and logs "Ready to Rock".
+  1. The snapshot always logs "traceback: cannot take a snapshot of callbacks" on a Linux TSan node: node3 did here,
+     and so did every live node in the round 82 logs. Its own loops are time-bounded (about 1.2 s).
+  2. node2 logged neither that line nor Ready, and had no HTTP reactor threads, so it never left the snapshot.
+  3. The /proc dump (25ae34670's, first CI capture) shows MAIN (the main thread, the control loop that runs the
+     snapshot) at 100% CPU in both samples. JB and JC01 were at 100% in both, and JL had joined them by the
+     second sample. Every thread at 100% is a registered SIGUSR2 recipient. The unregistered threads (the other
+     MAIN-named threads, the second JL) idled in epoll or futex.
+  4. SIGTERM goes to the busy main thread, which TSan queues to an intercepted call that never comes. This refutes
+     round 82's futex hypothesis: the main thread was running, not parked.
+  So the main thread is inside its own SIGUSR2 handler (TSan runs it at pthread_kill's interceptor exit), and the
+  busy cluster threads are inside theirs. The handler calls glibc `backtrace()` (the libgcc unwinder) on x86_64.
+  The exact spinning instruction is not proven: the dump has thread states, not stacks.
+- Same class as round 82's "class 1" and round 96's C2, all in this window: cold_lagging, rejoin, grown_schema,
+  restarted (49317586524), parity delete_refused (49385839701), three (49622025950), and restarted here. The macOS
+  TSan probes never reproduced it: 0 startup stalls in 160 starts (89bb43, 78acc2) plus x80 at 9a034d. On macOS,
+  backtrace walks frame pointers, and the snapshot settles (1 "cannot take" line in 90 node logs in
+  learner-stop-r83). No local Linux exists (Docker's daemon is down; Detent's VMs are off-limits), so there was no
+  local repro. The normal build was not looped under load: the window is TSan-only.
+- Attribution: master. Master has the same call (master:src/manager.cc:888) and the same traceback pin (5783f169).
+  The branch exposes it: about 30 multi-node process cases run under Linux TSan, and the branch's cluster loops
+  (JL, JB, JC*) are registered threads.
+- Fix, prepared (code), Xapiand:b6135c14d on local branch `prep/xapiand/cluster-r98g` (parent 638730c34, the quest
+  head; kept off the quest branch so the 77 queued jobs keep their head). manager.cc `STARTUP_SNAPSHOT` is false
+  under TSan (`__SANITIZE_THREAD__`, or clang's `__has_feature(thread_sanitizer)`), so the snapshot is skipped there.
+  Other builds keep it for the SIGINFO dump's busy-thread view (changelog: "INFO signal showing busy threads").
+  docs/dev/testing.md gains "TSan and the startup snapshot".
+- Test (same commit): test_cluster_process.py fails a case whose TSan node logs the snapshot's line. `tsan_build`
+  looks for `__tsan_init` in the binary: True on build-tsan-stall, False on build. The gate was checked with clang
+  -fsanitize=thread (skipped) and plain clang (taken); GCC defines `__SANITIZE_THREAD__`.
+  Local, normal build (quiet light): restarted x2 and three, OK.
+- Mutant: `mutant/xapiand/cluster-r98g-snapshot` (Xapiand:a8ca1f8e1, local, never pushed) takes the snapshot under
+  TSan again. It discriminates only on Linux TSan, where every node logs the line. macOS TSan settles the snapshot,
+  so a local `--fails-without` would pass at the mutant: not evidence.
+- Jobs once pushed (the lead's batch): CI's "Unit tests under TSan" row at the fix (every cluster_process case passes
+  the new check), plus a CI TSan run of the mutant branch, where cluster_process cases must FAIL on the check. Local
+  jobs: rerun `cluster_process` (A1's process rows) and the parity cases at the new head. Their code changed only in
+  manager.cc, so every other evidence row stays as queued.
+- Not fixed (library, out of the freeze): traceback's x86_64 handler calls glibc `backtrace()` from signal context.
+  aarch64 walks frame records instead. The operator's SIGUSR1/SIGINFO dump still broadcasts SIGUSR2 in every build.
+  See Blocked on (98g).
 
 2026-12-15 (98f, contributor 98f: CI 49660331595's red `cluster_process_root_close_in_flight`, under D213's freeze).
 - Cause (test schedule, not the root-close path): consensus starts an install only from the peer's rejected append
@@ -834,6 +885,13 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (98g) traceback's SIGUSR2 handler unwinds with glibc `backtrace()` on x86_64 Linux, which is not async-signal-safe.
+  Under TSan it wedged startup (round 98g; gated off there). Options: (a) keep the TSan gate, which loses nothing
+  because the snapshot never settles under TSan; (b) after release, traceback walks frame records on x86_64 too
+  (needs frame pointers in the build), and the gate goes; (c) drop the startup snapshot in every build (the SIGINFO
+  dump then prints every thread, a visible change). Recommendation: (a) now, (b) as a traceback finding for its
+  owner. The lead's call: whether 98g joins the frozen batch (it changes code, so A1's process rows rerun).
 
 - (98e, closed in 98f: root_close_in_flight fixed in the test; ASan's disk is the runner's; C1's harness fixed by
   Xapiand:748e70915) CI 49660331595 at Xapiand:112067308 (code Xapiand:5aeb47510) is red in three jobs; the code did not change since. 1. Build + unit + smoke and
