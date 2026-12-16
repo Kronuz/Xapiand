@@ -50195,6 +50195,32 @@
       "updated": "2026-11-24T00:35:39",
       "worktree": "../strata-wt/xapiand/strata-journal-pin"
     },
+    "strata-later-first": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "test/group/build_wait_test.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "planned",
+      "title": "strata build_wait later-first: no timing premise",
+      "updated": "2026-12-16T00:24:58"
+    },
     "strata-leave-rows": {
       "accepted": {
         "correctness": {
