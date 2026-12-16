@@ -50185,6 +50185,8 @@
     "strata-main-flakes": {
       "accepted": {},
       "after": [],
+      "base": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+      "branch": "quest/xapiand/strata-main-flakes",
       "checks": [
         {
           "cmd": "ci:ci",
@@ -50199,6 +50201,7 @@
         "test/parallel_ingest_test.cc",
         "test/group/group_catalog_test.cc"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-main-flakes",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -50206,9 +50209,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "strata main green: three flaky test premises fixed",
-      "updated": "2026-12-15T22:02:13"
+      "updated": "2026-12-15T22:02:34",
+      "worktree": "../strata-wt/xapiand/strata-main-flakes"
     },
     "strata-nospace-position": {
       "accepted": {},
