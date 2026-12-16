@@ -49620,6 +49620,28 @@
     },
     "strata-close-join-now": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-16T04:12:57",
+          "base": "643a37c308a05a60afa40d3c5f0459f45eba7371",
+          "blobs": {
+            "docs/mechanisms/group-close.md": "100644:f6fa0f81ba5e2f29387f59372041e7684b3211ae",
+            "include/strata/group/group.hh": "100644:91d9dea1b189327389cd9173fb9dd10c36b59199",
+            "test/group/group_close_mode_test.cc": "100644:3a27c9cfb9fca8e25d482e65c797518a9f6617de"
+          },
+          "by": "review",
+          "commit": "8f3090dfe603a14ebedc4e4e61064913e664826c",
+          "criteria": "57bc02ec70bf74bb",
+          "diffs": {
+            "docs/mechanisms/group-close.md": "768a0e46dd2d1c8b",
+            "include/strata/group/group.hh": "6eb2aa6d7a985a7f",
+            "test/group/group_close_mode_test.cc": "135e6087e047f618"
+          },
+          "findings": {},
+          "note": "",
+          "review": "6bac27ea0ee7f19543a055c9e764cd5839b92ec6",
+          "reviewed": "8f3090dfe603a14ebedc4e4e61064913e664826c",
+          "verdict": "APPROVE"
+        },
         "durability": {
           "at": "2026-12-15T23:08:38",
           "base": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
@@ -49703,7 +49725,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-15T23:08:38",
+      "updated": "2026-12-16T04:12:57",
       "worktree": "../strata-wt/xapiand/strata-close-join-now"
     },
     "strata-close-mode": {
