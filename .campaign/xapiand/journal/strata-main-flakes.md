@@ -1,6 +1,6 @@
 # strata-main-flakes: journal
 
-State: working
+State: ready for review at da4eca70a914
 Quest: .campaign/xapiand/quests/strata-main-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,18 +9,18 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 code is strata:da4eca70 (tests only, three files): A1 `after-park-slow` run in build_wait_test (gate_delay_ms 20 in gated_io); A2 `apply_through` in parallel_ingest_test plus `starved_worker` (test-local held_io, first worker seg- create held 1.5 s); A3 attach runs twice, second with the writer's first write 250 ms late, opens wait for first_write(), check `written > before`.
+- Local: all three pass at da4eca70 (build under quiet light, ./build in the strata worktree); each mutant fails locally (A1 `write 4 answers before the build blocks`, A2 CHECK mismatches, A3 `5, 0 then 0 writes`).
+- Mutants are local branches in the strata worktree, never pushed: scratch-mutant-a1 strata:4cd76600, scratch-mutant-a2 strata:5962f5b3, scratch-mutant-a3 strata:f8bf31ee (each = da4eca70 + the old test logic, the new case kept).
+- A3 extends the existing `attach` case (CMakeLists.txt is outside the file set, so no new ctest name).
 
 ## Next
 
-1. <step>
+1. Wait for the jobs below; then the lead reviews and lands (strata CI at the pushed head is A4's second half).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
