@@ -988,7 +988,7 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
      (mkdir -p s$p && cd s$p && CLUSTER_TEST_SERVER=../bin/xapiand_cluster_test_server python3 ../../tests/cluster/
      test_cluster_process.py ../bin/xapiand single > out.$r 2>&1 || echo FAIL >> ../fails.txt) & done; wait; done;
      ! test -s fails.txt'`. No mutant (a bound).
-  The T6 mutant 261216-042919-fbdce1 is the lead's.
+  The T6 mutant 261216-042919-fbdce1 is the lead's. Pushed at Xapiand:dd2c39867: CI 49801539503 (its async_check step stays red until red 1's ruling).
 - Round 98i evidence: queued at Xapiand:6817582ca (ids in Evidence, round 98i); `campaign wait --quest cluster`, then the lead's closure review.
 - Round 98i evidence (the lead queues it; nothing queued by the contributor). Code Xapiand:0f21909e4 changes
   pool.cc/h and membership_node.cc/h: every round-98h job reruns at the 98i head, after a fresh build in its slot.
