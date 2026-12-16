@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: waiting on jobs 261216-135518-666822 261216-135529-d7dccf 261216-135533-c032f3 261216-135537-d338e2 261216-135559-4b07bb 261216-135610-364646 261216-135614-ea5f05 261216-135630-4a1e19
+State: waiting on jobs 261216-135651-6588df 261216-135518-666822 261216-135529-d7dccf 261216-135533-c032f3 261216-135537-d338e2 261216-135559-4b07bb 261216-135610-364646 261216-135614-ea5f05 261216-135630-4a1e19
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
