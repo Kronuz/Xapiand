@@ -37553,7 +37553,80 @@
       "updated": "2026-11-08T13:25:10"
     },
     "one-delete": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-16T13:50:18",
+          "base": "b5309c7a5ff78bd5458e773409b0b2386a5a9ed6",
+          "blobs": {
+            "docs/design/one-delete.md": "100644:f7ab780d3214a7ea1490ee075121ee934fa4e082",
+            "docs/design/one-delete/model.py": "100644:9bfbde71edab8e247c1aeb0bb9fbcb973a87a429"
+          },
+          "by": "review",
+          "commit": "a7cc23c41a72bb7d2b946dcc3cadd1d9f8499c12",
+          "criteria": "d486309ead838ac8",
+          "diffs": {
+            "docs/design/one-delete.md": "9f1912d22bb0b53d",
+            "docs/design/one-delete/model.py": "bdd08bcf8a5cada3"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F1",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134103-c14ca2",
+                  "level": "light",
+                  "seconds": 3.1,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F1 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F2",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134104-17b012",
+                  "level": "light",
+                  "seconds": 2.9,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F2 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F3": {
+              "jobs": [
+                {
+                  "cmd": "python3 -I docs/design/one-delete/model.py F3",
+                  "commit": "4e6d1c0b9d739d19ac516d86479f759f7629bc0e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-134105-a930ef",
+                  "level": "light",
+                  "seconds": 3.7,
+                  "state": "done",
+                  "what": "python3 -I docs/design/one-delete/model.py F3 at 4e6d1c0b9d73"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "99aa8ce35fbe43d0a7a8d5ac3473eac978439d35",
+          "reviewed": "",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "b5309c7a5ff78bd5458e773409b0b2386a5a9ed6",
       "branch": "quest/xapiand/one-delete",
@@ -37604,7 +37677,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-16T13:23:37",
+      "updated": "2026-12-16T13:50:18",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
