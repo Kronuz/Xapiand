@@ -18607,7 +18607,8 @@
         "test/placement/root_records_test.cc",
         "test/placement/root_fuzz.cc",
         "test/placement/root_group_test.cc",
-        "test/group/refound_test.cc"
+        "test/group/refound_test.cc",
+        "include/strata/core/index_open.hh"
       ],
       "history": [
         {
@@ -18650,7 +18651,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-15T22:26:35",
+      "updated": "2026-12-15T22:55:30",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
