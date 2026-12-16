@@ -85,3 +85,101 @@ Answers to the lead's questions:
 - I did not run a crash model: the quest changes no write ordering. Its refusals sit before the
   open's first write, except at F1 and F2.
 - This reviewer ran as a subagent, not a titled session.
+
+## Re-check
+
+Commit: strata:d29b7015
+Verdict: CHANGES
+Date: 2026-12-16
+
+### Evidence I relied on
+
+The contributor's round at strata:d29b7015 (journal, Evidence): A1 261216-053838-7a6c44
+(compat_t1, compat_t2-*, compat_group_state_install and _recovery); the mutants
+fallback-newer-as-damage 261216-053852-610d05 (F1), block-version-unchecked 261216-053855-6fe45a,
+late-state-decode 261216-053858-1f1e59 (F2 install) and late-state-decode-recovery
+261216-053901-fbf3f9 (F2 recovery); the suite 261216-053903-7b942c. All at strata:d29b7015: A1
+passed 6/6, the suite passed (exit 0), and each mutant fails its test (below). CI 49809964825 was
+still queued when I wrote this.
+
+### What I checked myself
+
+Read: acb80a42, f7c94667, 205ea0c7, b2ecabaf, d29b7015 and `test/compat/group_state_test.cc`;
+group.hh's open (`:290-400`), validate and activate (`:647-686`), `decode_whole` (`:695`),
+`recover` and `adopt`; consensus `Driver::recover` (driver.h:391) and DRIVER.md "Recover gate";
+`refound.hh` (`refound`, `refound_finish`, `leave_old`).
+
+Probe: `state_reopen_probe.cc`, run by `run_state_probe.sh CASE:SEED ...` in
+`.scratch/xapiand/review-compat-strata-durability/` (it builds compat_group_state_test in the slot
+and compiles the probe with its flags; `--mutate refound-site` compiles it against a mutated copy
+of group.hh, the checkout untouched). The versioned blob application of group_state_test: a newer
+build writes state version 2, the older reads 1 only.
+
+- 261216-055739-94002b, at strata:d29b7015, cases recovery, voters, refound, refound-killed, seeds
+  1-3: all 12 runs pass.
+  - recovery: a lone voter's older-build restart is refused twice naming `unsupported blob state:
+    version 2`, the index and file set byte-identical each time, not marked damaged. The journal
+    gains only the new process's own turn log (`l...-turns-N`, 16 KiB), as a control boot that
+    opens no group does too. The newer build then reopens, leads, is not damaged, applied 15 (it had
+    11), reads k0..k9 at version 1, writes three more and checkpoints.
+  - voters: one follower of three refused the same way, the other two writing on. Its journal
+    gains the turn log and its host-table record changes (`groups-...`, 77 to 217 bytes). Back on
+    the newer build it rejoins and applies what the leader applied (11).
+  - refound: the newer build re-founds (marker written, old group left), then the older build's
+    restart (refound_finish, then the target's open) is refused naming the state with the index,
+    set and journal byte-identical but for the turn log, and the marker kept. The newer build
+    then serves the target at the marker's base and reads every key.
+  - refound-killed: the marker written and the old group closed but not left, as a kill leaves
+    it. The older build's `refound_finish` leaves the old group (its artifacts and table entry go)
+    before the target's open refuses; the newer build then serves the target. See N4.
+- 261216-055740-12be53, `--mutate refound-site` (`group.hh:314` judges the marker's bundle with
+  `decode` alone, state `state_type{}`), refound seed 1: fails 4 checks, as it must. The older
+  build's open succeeds ("refuses naming the newer state: no error") with an empty application
+  state, founds the target (`+g...9-artifact-*`, `+groups-826-*`) and removes the marker (`-rf`).
+  No suite test fails on that mutation (F3).
+
+Answers to the lead's questions:
+
+1. F1 is closed: `index_open.hh:374` rethrows `unsupported` ahead of the generic catch, and t2-log's
+   case is the probe I ran in round 1. F2 is closed at every site in the code: install (validate
+   refuses before `stage_image`; the test checks the learner's directory), recovery
+   (`group.hh:339`, before `recover`/`adopt`; the test checks index and set), and re-found
+   (`group.hh:314`, before `create_from_capture`; my probe checks index, set and journal). The
+   re-found site has no test (F3).
+2. R11. Between recover's return and the decode nothing runs: `group.hh:339` follows the
+   `co_await driver.recover` with no suspension, so no staged close, table record, journal append
+   or rename. Inside recover the one write is the journal's reopen of a closed entry (DRIVER.md,
+   Recover gate), and after the refusal the open's teardown closes the row (`close_row(teardown)`,
+   `:379`); neither touches strata's index or file set, and `hold_` keeps every delivered range
+   unapplied. The half-recovered state is safe to reopen: the probe's lone voter (twice refused)
+   and follower reopen on a build that reads version 2, not damaged, with every write and its
+   value.
+3. Yes. Each mutant commit differs from strata:d29b7015 by exactly the mutation it names, and each
+   fails its test with FAIL lines: fallback-newer-as-damage 261216-053852-610d05, compat_t2-log,
+   3 (refused as unsupported, no log above the newer one, directory byte-identical);
+   block-version-unchecked 261216-053855-6fe45a, compat_t2-log, 2 (STRLOG02 mid-log refused as
+   unsupported); late-state-decode 261216-053858-1f1e59, compat_group_state_install, 2 (no install
+   activated, directory byte-identical); late-state-decode-recovery 261216-053901-fbf3f9,
+   compat_group_state_recovery, 1 (index and set byte-identical).
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| F1 | no | defect | Closed: the fallback open rethrows `unsupported`; refused with the tree byte-identical. | `include/strata/core/index_open.hh:374`; t2-log case; mutant 261216-053852-610d05 | none | unsupported is never damage or skipped | "" |
+| F2 | no | defect | Closed in code at validate, activate, recovery and the re-found base, all through `decode_whole`; install and recovery tested, re-found probed. | `include/strata/group/group.hh:314`, `:339`, `:656`, `:674`; 261216-053838-7a6c44; 261216-055739-94002b | none | refuse before any byte changes | "" |
+| F3 | yes | gap | The re-found base, one of F2's four sites, has no test (R12). The F2 mutants mutate `decode_whole` itself, so a change at `group.hh:314` alone (the base judged by `decode`) passes the suite, and then an older build restarting on a newer re-found's marker opens with an empty application state, founds the target and deletes the marker: the state is lost, not refused. | probe 261216-055740-12be53 (`--mutate refound-site`); `include/strata/group/group.hh:314` | Add the probe's `refound` case to compat_group_state_test (`compat_group_state_refound`): refused naming the state, index, set and journal byte-identical but for the turn log, marker kept, and the newer build then serves the target. A mutant that judges `:314` with `decode` alone fails it. | refuse before any byte changes | "" |
+| N4 | no | gap | In a re-found killed after its marker, the older build's `refound_finish` leaves the old group before the target's open judges the state, so the journal changes before the refusal. Safe: the marker is the re-found's commit point and holds the bundle, and the newer build serves the target from it (probe refound-killed). Worth one line in compatibility.md, beside F2's paragraph. | `include/strata/group/refound.hh:109-116`; probe 261216-055739-94002b | Document it, or judge the marker's state in `refound_finish` (it has no App today). Owner's call. | refuse before any byte changes | "" |
+| N5 | no | gap | `activate`'s `unsupported` branch is reached by no test: validate judges the same bytes first with the same pure `App::decode`, so an install with an unreadable state fences there. | `include/strata/group/group.hh:671-679`; compat_group_state_install | None needed while validate and activate share `decode_whole`. | refuse before any byte changes | "" |
+| N1 | no | gap | Carried from round 1: the learner's refusal of an unreadable bundle state is now named (R13 fences it); a newer staged log in `stage_image` still becomes an unnamed `validation_failed`. | `include/strata/group/group.hh:2011` (`stage_image`) | Owner's call, as in round 1. | named refusal | "" |
+
+### Not run
+
+- CI 49809964825 (queued at writing): its result is the lead's to read before accepting.
+- Locally (quiet light, ~/.scratch/xapiand/recheck-compat-strata, not evidence) I built
+  compat_test, compat_group_state_test and the probe once, and ran the four mutants against the
+  same tree: the same FAIL lines as the jobs.
+- No crash model: the round changes no write ordering. The recovery refusal under a power cut was
+  not probed; the refusal writes nothing to the index or set.
+- Install on a newer build after the learner's refusal (a fenced learner rejoining) was not probed.
+- This reviewer ran as a subagent, not a titled session.
