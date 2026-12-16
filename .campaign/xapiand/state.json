@@ -57767,6 +57767,8 @@
     "url-parser-no-host": {
       "accepted": {},
       "after": [],
+      "base": "657f7fe09a79b5c5ce3a829adcaeab6994068767",
+      "branch": "quest/xapiand/url-parser-no-host",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -57783,6 +57785,7 @@
         "README.md",
         "docs/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/url-parser-no-host",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -57790,9 +57793,10 @@
       "provides": [],
       "repo": "../url-parser",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "url-parser: the path parser's @host is deleted",
-      "updated": "2026-12-16T13:58:26"
+      "updated": "2026-12-16T13:58:38",
+      "worktree": "../url-parser-wt/xapiand/url-parser-no-host"
     },
     "v2-replay": {
       "accepted": {},
