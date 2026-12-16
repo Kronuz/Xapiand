@@ -56,21 +56,22 @@
 #include "test_harness.h"
 
 #ifdef __APPLE__
-#include <malloc/malloc.h>  // for malloc_zone_statistics
+#include <malloc/malloc.h>  // for malloc_size
 #else
-#include <malloc.h>  // for mallinfo2
+#include <malloc.h>  // for malloc_usable_size
 #endif
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
 #include <cmath>      // for std::floor
 #include <set>        // for std::set
-#include <cstdlib>    // for std::getenv, std::exit
+#include <cstdlib>    // for std::getenv, std::exit, std::malloc, std::free
 #include <cstring>    // for std::strcmp
 #include <fstream>    // for std::ifstream, std::ofstream
 #include <future>     // for std::promise
 #include <iterator>   // for std::istreambuf_iterator
 #include <map>        // for std::map
 #include <mutex>      // for std::mutex
+#include <new>        // for std::align_val_t, std::nothrow_t, std::bad_alloc
 #include <random>     // for std::random_device
 #include <sys/stat.h>  // for stat
 #include <unistd.h>   // for getpid, geteuid
@@ -82,6 +83,66 @@
 
 #include <asio/ip/multicast.hpp>
 #include <asio/ip/udp.hpp>
+#include <asio/post.hpp>
+
+// The net bytes a thread allocates while its `counting` is set (T12: keep's own, on the group loops; the
+// process's heap would count every other thread's allocations too). The whole family is replaced, so every
+// block pairs with the free that releases it.
+namespace {
+thread_local bool counting = false;
+std::atomic<std::int64_t> counted{0};
+std::int64_t usable(void* p) noexcept {
+#ifdef __APPLE__
+	return std::int64_t(malloc_size(p));
+#else
+	return std::int64_t(malloc_usable_size(p));
+#endif
+}
+void* allocated(void* p) noexcept {
+	if (p != nullptr && counting) {
+		counted += usable(p);
+	}
+	return p;
+}
+void* alloc(std::size_t size) noexcept { return allocated(std::malloc(size != 0 ? size : 1)); }
+void* alloc_aligned(std::size_t size, std::size_t align) noexcept {
+	void* p = nullptr;
+	return ::posix_memalign(&p, align < sizeof(void*) ? sizeof(void*) : align, size != 0 ? size : 1) == 0 ? allocated(p) : nullptr;
+}
+void* alloc_or_throw(void* p) {
+	if (p == nullptr) {
+		throw std::bad_alloc();
+	}
+	return p;
+}
+void release(void* p) noexcept {
+	if (p != nullptr && counting) {
+		counted -= usable(p);
+	}
+	std::free(p);
+}
+}  // namespace
+
+void* operator new(std::size_t size) { return alloc_or_throw(alloc(size)); }
+void* operator new[](std::size_t size) { return alloc_or_throw(alloc(size)); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return alloc(size); }
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return alloc(size); }
+void* operator new(std::size_t size, std::align_val_t a) { return alloc_or_throw(alloc_aligned(size, static_cast<std::size_t>(a))); }
+void* operator new[](std::size_t size, std::align_val_t a) { return alloc_or_throw(alloc_aligned(size, static_cast<std::size_t>(a))); }
+void* operator new(std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept { return alloc_aligned(size, static_cast<std::size_t>(a)); }
+void* operator new[](std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept { return alloc_aligned(size, static_cast<std::size_t>(a)); }
+void operator delete(void* p) noexcept { release(p); }
+void operator delete[](void* p) noexcept { release(p); }
+void operator delete(void* p, std::size_t) noexcept { release(p); }
+void operator delete[](void* p, std::size_t) noexcept { release(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { release(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { release(p); }
+void operator delete(void* p, std::align_val_t) noexcept { release(p); }
+void operator delete[](void* p, std::align_val_t) noexcept { release(p); }
+void operator delete(void* p, std::size_t, std::align_val_t) noexcept { release(p); }
+void operator delete[](void* p, std::size_t, std::align_val_t) noexcept { release(p); }
+void operator delete(void* p, std::align_val_t, const std::nothrow_t&) noexcept { release(p); }
+void operator delete[](void* p, std::align_val_t, const std::nothrow_t&) noexcept { release(p); }
 
 namespace {
 
@@ -923,17 +984,6 @@ void test_first_token() {
 	CHECK(until([&] { auto r = c[1].node->root()->replica(); return r && r->leader; }, 5s));
 }
 
-// Bytes the allocator holds for the process.
-std::size_t heap_in_use() {
-#ifdef __APPLE__
-	malloc_statistics_t st{};
-	malloc_zone_statistics(nullptr, &st);
-	return st.size_in_use;
-#else
-	return mallinfo2().uordblks;
-#endif
-}
-
 // T12 (shard-group-host D6, N1): 1,000,000 closed groups stored in a bound host, each at most 64 B
 // across Groups' table and the transport's; none opens; a frame for one would wake it, not open it.
 // The stored set against a model: ids inserted, restored as another incarnation and erased at
@@ -979,11 +1029,19 @@ void test_stored_closed() {
 	closed.reserve(n);
 	for (std::size_t g = 1; g <= n; ++g)
 		closed.emplace_back(cluster::Groups::GroupId(g), NodeId(1));
-	const auto before = heap_in_use();
+	// Counted on each group loop from before keep's work there to after it: keep's own bytes, no other thread's.
+	const auto count_on_loops = [&](bool on) {
+		for (std::uint32_t l = 0; l != groups.loops(); ++l) {
+			std::promise<void> set;
+			asio::post(groups.io(l), [&] { counting = on; set.set_value(); });
+			set.get_future().wait();
+		}
+	};
 	const auto stored_before = groups.stored_count();
+	count_on_loops(true);
 	groups.keep(closed);
-	const auto after = heap_in_use();
-	const double per = double(after - before) / double(n);
+	count_on_loops(false);
+	const double per = double(counted.load()) / double(n);
 	std::printf("stored_closed: %zu groups, %.1f B each\n", n, per);
 	CHECK_EQ(groups.stored_count(), stored_before + n);
 	CHECK(per <= 64.0);
