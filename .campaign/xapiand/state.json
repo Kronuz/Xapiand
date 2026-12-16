@@ -18554,10 +18554,15 @@
         "include/strata/group/refound_marker.hh",
         "include/strata/placement/records.hh",
         "include/strata/placement/root.hh",
-        "tests/compat/**",
         "docs/PLAN.md",
         "docs/design/peer-transport.md",
-        "docs/mechanisms/compatibility.md"
+        "docs/mechanisms/compatibility.md",
+        "test/compat/**",
+        "CMakeLists.txt",
+        "test/placement/root_records_test.cc",
+        "test/placement/root_fuzz.cc",
+        "test/placement/root_group_test.cc",
+        "test/group/refound_test.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/compat-strata",
       "landed": [],
@@ -18574,7 +18579,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-15T19:16:47",
+      "updated": "2026-12-15T19:54:11",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
