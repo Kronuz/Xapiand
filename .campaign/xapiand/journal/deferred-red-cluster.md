@@ -14,7 +14,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   (its census row stays red until the A2 names and ALLOW land: it proves the arm64 ctest of the
   cluster scripts through the helper). Helper's root branch exercised with root simulated
   (geteuid/getpwnam/setgroups patched): exit 0, 1, SystemExit(77), exception -> 0, 1, 77, 1, the
-  parent never runs the case (~/.scratch/xapiand/deferred-red-cluster/fork_check.py).
+  parent never runs the case (~/.scratch/xapiand/deferred-red-cluster/fork_check.py). The local
+  quiet-light run of the cluster cases waited in the queue behind 5 light holds and was stopped
+  unrun: the gate's ctest runs every cluster case.
 
 ## Next
 
