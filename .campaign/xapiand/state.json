@@ -57764,6 +57764,36 @@
       "updated": "2026-11-12T10:15:11",
       "worktree": "../strata-wt/xapiand/unpin-after-kick"
     },
+    "url-parser-no-host": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "url_parser.cc",
+        "url_parser.h",
+        "test/**",
+        "README.md",
+        "docs/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "release",
+      "needs": [],
+      "provides": [],
+      "repo": "../url-parser",
+      "risk": "normal",
+      "status": "planned",
+      "title": "url-parser: the path parser's @host is deleted",
+      "updated": "2026-12-16T13:57:46"
+    },
     "v2-replay": {
       "accepted": {},
       "after": [],
