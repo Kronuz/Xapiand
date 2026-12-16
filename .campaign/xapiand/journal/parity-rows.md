@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (A4 test corrected)
+State: waiting on jobs 261216-150555-ff2afd 261216-150559-686d3d 261216-150603-4152de (new this round); earlier: 261216-135518-666822 261216-135529-d7dccf 261216-135533-c032f3 261216-135537-d338e2 261216-135610-364646 261216-135614-ea5f05 261216-135630-4a1e19 (261216-135559-4b07bb done)
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Evidence queued once at this head (Evidence): read the jobs when they end; the A1-A3 jobs of the earlier head still stand for their code
+1. The gate 261216-150603-4152de reruns the whole suite (founder_emptied fixed). Evidence queued once at this head (Evidence): read the jobs when they end; the A1-A3 jobs of the earlier head still stand for their code
    (unchanged since c5c78816d except the harness and the founder_emptied test).
 
 ## Blocked on
@@ -45,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | plain 261216-135518-666822 (icase case); fails-without 261216-135559-4b07bb (the `_icase` pass-through taken out) |
 | A2 | names process case 261216-135533-c032f3; join test 261216-135537-d338e2; fails-without 261216-135630-4a1e19 (the root's `taken` refusal off) |
 | A3 | cases range flags boost terms recurse options detach 261216-135529-d7dccf; fails-without range 261216-135610-364646, boost 261216-135614-ea5f05 |
-| A4 | `harness/parity_rows.py at` after the pin bump to url-parser:fcf2dc3 (IDS_A4_PLAIN); fails-without at the old pin (IDS_A4_PIN); R18 row in `docs/release/v0.4.0-parity.md` |
+| A4 | `harness/parity_rows.py at` after the pin bump to url-parser:fcf2dc3 261216-150555-ff2afd; fails-without at the old pin 261216-150559-686d3d; R18 row in `docs/release/v0.4.0-parity.md` |
 | A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
 
 The four fails-without jobs share one slot (xapiand-parity-rows-mut) built with the four fixes taken out together (`parity_rows.py mutate`);
