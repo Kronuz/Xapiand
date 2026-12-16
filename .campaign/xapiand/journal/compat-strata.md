@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: blocked on lead: file-set extension (strata CMakeLists.txt, held by recovery-tooling and track-d; four tests outside the set)
+State: ready for review (strata:2199a3b3; evidence jobs queued, ids in Evidence)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,17 +35,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Lead: rule the file-set question under "Blocked on". On a yes: apply `.scratch/compat-strata/out-of-set.patch` in the strata worktree (`git -C <wt> apply`), commit it, rerun `ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install$|manifest_log$"` under quiet light, then set State "ready for review" and queue: build-test (`campaign verify compat-strata --for A1,A4`), `compat_root_fence_test` plain + `--fails-without` with `test/compat/mutants.py build unsupported-as-noop` (A2), `compat_test writers` plain + `--fails-without` with `mutants.py build newer-log-read` (A3); push the branch, record the CI id.
+1. Wait on the Evidence jobs (`campaign wait <ids>`); on a red one, read its log and fix by the mutant's name. Then the durability review.
 
 ## Blocked on
 
-Lead: the file set. The in-set code and tests are committed (strata:ed3a9318); five out-of-set edits are not (saved as a patch, `strata-wt/xapiand/compat-strata/.scratch/compat-strata/out-of-set.patch`, 173 lines):
-1. `CMakeLists.txt`: one glob of `test/compat/*.cmake`, beside test/placement's. recovery-tooling and track-d (both blocked) also hold strata's CMakeLists.txt: an overlap, so I stopped.
-2. `test/placement/root_records_test.cc`: six checks of an unknown format, write kind or key family now expect `unsupported_record` (F8 says it is not a `corrupt_record`), and its byte-flip loop accepts unsupported at byte 0 only.
-3. `test/placement/root_fuzz.cc`: the corpus replay also catches `unsupported_record`.
-4. `test/group/refound_test.cc`: a flipped version byte of the marker, its version 2, and a bundle of version 1 are unsupported, not corrupt.
-5. `test/placement/root_group_test.cc`: its "malformed command answered invalid" case sent `garbage` (format byte 'g'), which now fences by F8; it sends `\x01garbage` (format 1, bad count) instead.
-Recommend: add these five paths to compat-strata's file set (`test/compat/**` too, R1). Without them the branch's suite fails these three tests and the compat tests are not registered.
+None. The lead ruled the file set (five out-of-set edits applied and committed as strata:2199a3b3; local: build plus ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log" 44/44 pass).
 
 ## Evidence
 
