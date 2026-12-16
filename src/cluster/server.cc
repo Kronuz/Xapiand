@@ -553,7 +553,8 @@ struct Server::Impl {
 	}
 
 	// The closed node leads the root alone: with schema writes held, each recorded index's record takes the schema
-	// its shards' metadata holds, at the stamp read; a step that fails throws, and the port stays closed.
+	// its shards' metadata holds, at the stamp read; a step that fails throws, and the port stays closed. A delete is
+	// not held: an index it tombstones or erases meanwhile is skipped, and a conflict reads the record again.
 	static task::task<void> move_schemas(SchemaMoves& moves, const ShardMap& map) {
 		if (!co_await moves.hold())
 			throw std::runtime_error("a schema write in flight did not end; try again");
@@ -561,21 +562,39 @@ struct Server::Impl {
 		if (!paths)
 			throw std::runtime_error("the root did not list its indexes to move their schemas");
 		for (const auto& path : *paths) {
-			auto attributes = co_await moves.attributes(path);
-			if (!attributes)
-				throw std::runtime_error("the schema of " + path + " could not be read to move it");
-			const auto stamped = co_await map.stamped(path, unrequested.deadline());
-			if (stamped.outcome == membership::RootRead::Outcome::absent)
-				continue;   // deleted since the list: no schema to move
-			if (stamped.outcome != membership::RootRead::Outcome::present)
-				throw std::runtime_error("the root did not answer the record of " + path);
-			if (stamped.record->attributes == *attributes || tombstoned(stamped.record->attributes))
-				continue;   // the same, or a delete's tombstone, which no schema replaces
-			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes),
-				unrequested.deadline());
-			if (a.outcome != membership::AttributesAnswer::Outcome::applied)
+			if (!co_await move_schema(moves, map, path))
 				throw std::runtime_error("the root did not take the schema of " + path);
 		}
+	}
+
+	// One index's schema moved, or none to move (the same, deleted, or tombstoned); false when the root kept refusing.
+	static task::task<bool> move_schema(SchemaMoves& moves, const ShardMap& map, const std::string& path) {
+		for (int attempt = 0; attempt < 16; ++attempt) {
+			const auto stamped = co_await map.stamped(path, unrequested.deadline());
+			if (stamped.outcome == membership::RootRead::Outcome::absent)
+				co_return true;   // deleted since the list: no schema to move
+			if (stamped.outcome != membership::RootRead::Outcome::present)
+				throw std::runtime_error("the root did not answer the record of " + path);
+			if (tombstoned(stamped.record->attributes))
+				co_return true;   // a delete's tombstone, which no schema replaces
+			auto attributes = co_await moves.attributes(path);
+			if (!attributes) {
+				const auto again = co_await map.stamped(path, unrequested.deadline());
+				if (again.outcome == membership::RootRead::Outcome::absent ||
+					(again.outcome == membership::RootRead::Outcome::present && tombstoned(again.record->attributes)))
+					co_return true;   // a delete took its shards meanwhile
+				throw std::runtime_error("the schema of " + path + " could not be read to move it");
+			}
+			if (stamped.record->attributes == *attributes)
+				co_return true;
+			const auto a = co_await map.replace_attributes(path, stamped.stamp(), std::move(*attributes),
+				unrequested.deadline());
+			if (a.outcome == membership::AttributesAnswer::Outcome::applied)
+				co_return true;
+			if (a.outcome != membership::AttributesAnswer::Outcome::conflict)
+				co_return false;
+		}
+		co_return false;
 	}
 
 	// A founder's first token opens its cluster port in place: the `open` marker is written once the port is bound, so
@@ -808,8 +827,6 @@ task::task<std::optional<Routed>> Server::route_stream(ShardReplicas shard, rpc:
 
 task::task<membership::RootRead> Server::record(std::string index, rpc::Clock::time_point deadline) {
 	const auto root = impl_->root();
-	if (root.state == Impl::Root::State::own)
-		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
 	co_return co_await root.node->shard_map().stamped(std::move(index), deadline);
@@ -817,16 +834,14 @@ task::task<membership::RootRead> Server::record(std::string index, rpc::Clock::t
 
 task::task<membership::AttributesAnswer> Server::replace_attributes(std::string index,
 	strata::placement::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline) {
-	Node* node = impl_->serving();
-	if (node == nullptr)
+	const auto root = impl_->root();
+	if (root.state == Impl::Root::State::unknown)
 		co_return membership::AttributesAnswer{};
-	co_return co_await node->shard_map().replace_attributes(std::move(index), read, std::move(attributes), deadline);
+	co_return co_await root.node->shard_map().replace_attributes(std::move(index), read, std::move(attributes), deadline);
 }
 
 task::task<membership::RootRead> Server::read(std::string index, WaitBound bound) {
 	const auto root = impl_->root();
-	if (root.state == Impl::Root::State::own)
-		co_return membership::RootRead{membership::RootRead::Outcome::closed};
 	if (root.state == Impl::Root::State::unknown)
 		co_return membership::RootRead{};
 	co_return co_await root.node->shard_map().read(std::move(index), bound);
@@ -834,8 +849,6 @@ task::task<membership::RootRead> Server::read(std::string index, WaitBound bound
 
 task::task<std::optional<std::vector<std::string>>> Server::tombstones(WaitBound bound) {
 	const auto root = impl_->root();
-	if (root.state == Impl::Root::State::own)
-		co_return std::optional<std::vector<std::string>>(std::in_place);
 	if (root.state == Impl::Root::State::unknown)
 		co_return std::nullopt;
 	auto& map = root.node->shard_map();

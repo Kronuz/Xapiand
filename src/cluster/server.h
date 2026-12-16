@@ -165,30 +165,27 @@ class Server {
 	// A write whose body streams past the buffered bound (Node::route_stream); nullopt when it is served here.
 	task::task<std::optional<Routed>> route_stream(ShardReplicas shard, rpc::Relayed request, BodyReader& body,
 		rpc::Clock::time_point deadline);
-	// The root reads below answer one of four states (docs/mechanisms/index-delete.md, "The root read's states"):
-	// present, absent, unknown (the root did not answer, or none can be read: starting, an open node quiesced, a
-	// closed node unbound), or closed (this node's own root, readable until unbind: no read is made).
+	// The root reads below answer present, absent or unknown (docs/mechanisms/index-delete.md, "The root read's
+	// states"): unknown when the root did not answer, or none can be read (starting, an open node quiesced, a closed
+	// node unbound). A closed cluster of one reads its own root, readable until unbind.
 	// From any thread once started: `index`'s shards as the root records them (Node::shards); closed: a cluster of one
 	// resolves its indexes from its own metadata. The root is asked until `deadline`.
 	task::task<IndexShards> shards(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started (R-P2b, docs/design/shard-group-host/schema-record.md): `index`'s record with its
-	// version, from the shard map's cache or the root (a closed cluster of one keeps its schemas in its shards'
-	// metadata). The root is asked until `deadline`.
+	// version, from the shard map's cache or the root. The root is asked until `deadline`.
 	task::task<membership::RootRead> record(std::string index, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s attributes replaced at `read` (strata::placement::replace_attributes),
-	// routed to the root's leader, asked until `deadline`; unknown when no open node runs (a closed cluster of one keeps
-	// no schema there).
+	// routed to the root's leader (a closed cluster of one's own root), asked until `deadline`.
 	task::task<membership::AttributesAnswer> replace_attributes(std::string index,
 		strata::placement::namespace_stamp read, std::string attributes, rpc::Clock::time_point deadline);
 	// From any thread once started: `index`'s record read at the root's leader, never a cache.
 	task::task<membership::RootRead> read(std::string index, WaitBound bound);
 	// From any thread once started: the paths whose tombstone names this node among its holders (the cluster delete,
-	// src/cluster/tombstone.h); none with no cluster port (a cluster of one deletes its own indexes, no tombstone);
-	// nullopt when the root did not answer or no node runs.
+	// src/cluster/tombstone.h); nullopt when the root did not answer or no node runs.
 	task::task<std::optional<std::vector<std::string>>> tombstones(WaitBound bound);
 	// This node is its own root, a cluster of one with its port closed (node 1 with no `open` marker): the server's
 	// identity, the same before, during and after its stop; false from its first token on. Whether that root can be
-	// read is the reads' answer (closed or unknown), never this.
+	// read is the reads' answer, never this.
 	bool closed() const noexcept;
 	std::uint16_t port() const noexcept;  // 0 while a cluster of one keeps its port closed, and while no node runs
 	// From any thread: the placement RPCs this node's shard map asked the root's leader (/:metrics'

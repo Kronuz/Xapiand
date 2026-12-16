@@ -139,7 +139,7 @@ static constexpr bool STARTUP_SNAPSHOT = true;
 namespace {
 
 // A cluster's schemas in the root's index records (docs/design/shard-group-host/schema-record.md). A node-local index,
-// or a cluster of one whose root read answers closed (no cluster port), keeps its schema in its shards' metadata; no
+// or a closed cluster of one (Server::closed, no cluster port), keeps its schema in its shards' metadata; no
 // running node (stopping) answers unknown, never the shards' metadata. A cluster of one's first token holds its
 // metadata saves, moves its schemas into the records (cluster::SchemaMoves) and reads the records after.
 class ClusterSchemas final : public SchemaRecords, public cluster::SchemaMoves {
@@ -155,9 +155,8 @@ public:
 			out.state = writable ? Record::State::unknown : Record::State::local;
 			co_return out;
 		}
-		const auto r = co_await server_.record(std::move(index), deadline);
-		if (r.outcome != cluster::membership::RootRead::Outcome::closed) {
-			co_return of(r);   // present, or unknown: absent, unanswered, or no node running
+		if (!server_.closed()) {
+			co_return of(co_await server_.record(std::move(index), deadline));   // present, or unknown: absent, unanswered, or no node running
 		}
 		if (writable) {
 			// Counted before the mode is read again: hold() sees this save, or this save sees the hold.

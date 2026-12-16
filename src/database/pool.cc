@@ -1748,42 +1748,6 @@ DatabasePool::wake_index(std::string path)
 
 
 task::task<void>
-DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel)
-{
-	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
-
-	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
-	try {
-		co_await drop_local(endpoint, bound, std::move(cancel));
-	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::not_found) {
-			throw;
-		}
-		missing = std::current_exception();
-	}
-	co_await drop_record(std::string(unsharded_path(endpoint.path).first), bound);
-	if (missing) {
-		std::rethrow_exception(missing);
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
-{
-	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
-	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
-		bool dropped = false;
-		IndexChores chores(*work_pool_);
-		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index, bound); });
-		if (!dropped) {
-			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
-		}
-	}
-}
-
-
-task::task<void>
 DatabasePool::drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel, std::uint64_t only_group)
 {
 	co_await begin_drop(endpoint, bound, std::move(cancel), only_group);
@@ -1987,7 +1951,7 @@ DatabasePool::register_indexes()
 			continue;
 		}
 		if (gates_.deleting(index)) {
-			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
+			continue;   // a start's pending delete drops its files; recording it again would outlive them
 		}
 		if (!records->record_index(index, cluster::unrequested)) {
 			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.

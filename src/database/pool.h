@@ -759,20 +759,14 @@ public:
 	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` and
 	// `bound` end only the wait for the first pin: once the close begins, the deletion runs to its end. The root's
-	// record goes after the replica (drop_record).
-	task::task<void> drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {});
-	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
-	// `only_group` keys it: a replica of another group at the key answers not found. Its pin's wait ends by `bound`
-	// (not_available) or `cancel`.
+	// record is the delete's (index_delete::run), never touched here. `only_group` keys it: a replica of another group
+	// at the key answers not found.
 	task::task<void> drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	// drop_local's halves. begin_drop: the pin's wait (by `bound` or `cancel`), then the index is handed back marked
 	// dropping, so its next open deletes it: nothing is dropped before it returns, and the drop is decided once it has.
 	// end_drop: waits, unrequested, for that open (the deletion's own) to end.
 	task::task<void> begin_drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	task::task<void> end_drop(const std::string& key);
-	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
-	// a pool with no records. Raises not_available when the root does not answer by `bound`'s deadline.
-	task::task<void> drop_record(const std::string& index, cluster::WaitBound bound);
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;

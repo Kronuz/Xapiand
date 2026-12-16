@@ -25,9 +25,9 @@
 //
 // - A write during a delete waits for it, and then makes a new index with its settings and its own schema (F2).
 // - A schema load, and a settings load, that read before a delete and insert after it cache nothing (F4).
-// - A kill -9 at each step of a delete leaves it whole after the restart: no documents, no settings, a recreate
-//   typed anew, no intent left (F3).
-// - The start's leaves (index_delete::reconcile) end at once on a cluster of one, and at the cluster server's stop.
+// - A kill -9 at each step of a delete leaves it whole after the restart: the start alone erases its record, and no
+//   documents, no settings, a recreate typed anew, no intent left (F3; one-delete A2).
+// - The start's leaves (index_delete::reconcile) end at once with no tombstone to leave, and at the server's stop.
 // - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
 // - A DELETE after the cluster server's stop answers 503 and touches nothing (N13); a read answers 503 (N17).
 // - A closed cluster of one's drain, after its quiesce, reads its own root: a write, a create and a DELETE complete
@@ -486,13 +486,23 @@ const char* const crash_dir = "index_delete_crash_data";
 	std::_Exit(deleted.status == 204 ? 0 : 4);
 }
 
-// The restart: the delete is whole.
+int intents_left();
+
+// The restart: the delete is whole. The start alone finishes it (its reconcile): before any request the record reads
+// absent at the node's own root, and no intent is left.
 [[noreturn]] void restart_child() {
 	RunningNode node(crash_dir, true, 2);
 	if (!node.ready()) {
 		std::fprintf(stderr, "  the restarted node never became ready\n");
 		std::_Exit(2);
 	}
+	auto& records = XapiandManager::manager()->cluster_server->records();
+	const auto erased = eventually([&] { return records.read_index("crash", cluster::unrequested).outcome == cluster::RecordRead::Outcome::absent; }, 10s);
+	if (!erased) {
+		std::fprintf(stderr, "  the start left the record\n");
+	}
+	CHECK(erased);
+	CHECK_EQ(intents_left(), 0);
 	CHECK_EQ(call("GET", "/crash/1").status, 404);
 	CHECK_EQ(call("GET", "/crash/2").status, 404);
 	const auto again = call("DELETE", "/crash/");
@@ -521,7 +531,7 @@ double reconcile_seconds() {
 	return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
 }
 
-// A cluster of one deletes its own indexes and holds no tombstone: its leaves end at once, never retried for 30 s.
+// A cluster of one with no tombstone pending: its leaves end at once, never retried for 30 s.
 void test_a_cluster_of_one_has_no_leaves() {
 	const auto seconds = reconcile_seconds();
 	std::fprintf(stderr, "  the reconcile took %.1f s\n", seconds);
@@ -529,16 +539,16 @@ void test_a_cluster_of_one_has_no_leaves() {
 }
 
 // The cluster server's stop ends the leaves' retries at once: a node's stop never waits 30 s on a root that is gone.
-// Closed is the server's identity throughout; its own root reads as closed through the quiesce (N18: the drain's
-// schema reads) and as unknown once unbind closed it (N20: root() is the one answer).
+// Closed is the server's identity throughout; its own root is read through the quiesce (N18: the drain's schema
+// reads; one-delete D2) and reads unknown once unbind closed it (N20: root() is the one answer).
 void test_the_leaves_end_at_the_server_stop() {
 	auto& server = *XapiandManager::manager()->cluster_server;
 	using Outcome = cluster::membership::RootRead::Outcome;
 	server.quiesce();
 	CHECK(server.closed());
 	CHECK(!cluster::open(server));
-	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == Outcome::closed);
-	CHECK(engine::sync_wait(server.read("x", cluster::unrequested)).outcome == Outcome::closed);
+	CHECK(engine::sync_wait(server.record("x", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == Outcome::absent);
+	CHECK(engine::sync_wait(server.read("x", cluster::unrequested)).outcome == Outcome::absent);
 	CHECK(engine::sync_wait(server.shards("x", cluster::rpc::Clock::now() + cluster::request_budget)).outcome == cluster::IndexShards::Outcome::closed);
 	const auto quiesced = engine::sync_wait(server.tombstones(cluster::unrequested));
 	CHECK(quiesced.has_value() && quiesced->empty());
@@ -1100,7 +1110,7 @@ void test_a_closed_cluster_drain_completes_at_its_own_root() {
 }
 
 void test_a_delete_killed_at_each_step_is_whole_after_a_restart() {
-	for (const char* step : {"intent", "shard", "dropped", "settings", "forgotten", "removed", "(none)"}) {
+	for (const char* step : {"committed", "intent", "shard", "dropped", "settings", "forgotten", "removed", "acking", "(none)"}) {
 		const int killed = run_child([&] { crash_child(step); });
 		if (killed != (std::string(step) == "(none)" ? 0 : -SIGKILL)) {
 			std::fprintf(stderr, "  the killed child ended with %d\n", killed);
@@ -1136,9 +1146,10 @@ void test_a_resumed_intent_keeps_a_later_group() {
 			co_return;
 		};
 		const auto deleted = call("DELETE", "/later/");
+		CHECK(eventually([] { return XapiandManager::manager()->database_pool->detached() == 0; }, 20s));
 		index_delete::step = nullptr;
-		std::fprintf(stderr, "  DELETE with its finish failing past the drop: %d, intents %d\n", deleted.status, intents_left());
-		CHECK_EQ(deleted.status, 500);
+		std::fprintf(stderr, "  DELETE with its leave failing past the drop: %d, intents %d\n", deleted.status, intents_left());
+		CHECK_EQ(deleted.status, 204);   // the tombstone's commit decided it
 		CHECK_EQ(intents_left(), 1);
 		const auto put = call("PUT", "/later/7?commit", R"({"user": "new"})");   // the settings documents stay: the same schema
 		show("the PUT after the failed finish", put);
@@ -1174,10 +1185,95 @@ void test_a_resumed_intent_keeps_a_later_group() {
 	std::filesystem::remove_all(dir);
 }
 
+// X3 (one-delete A2): a two-shard index on a closed node whose leave fails after its first shard's drop, the second
+// shard's replica left. While the leave fails, a write to either shard answers 503 (the tombstone fences the path);
+// once it is cleared each write is acknowledged into a new incarnation, and after a restart every one reads 200, the
+// old groups are gone and no intent is left.
+void test_a_write_after_a_failed_leave_is_never_dropped() {
+	const char* dir = "index_delete_x3_data";
+	const int ids = 10;   // enough documents to reach both shards
+	const int first = run_child([&] {
+		RunningNode node(dir, false, 2, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		auto& pool = *XapiandManager::manager()->database_pool;
+		for (int i = 0; i != ids; ++i) {
+			CHECK(ok(call("PUT", "/x3/old" + std::to_string(i) + "?commit", R"({"user": "old"})")));
+		}
+		const auto g1 = pool.live_group("x3/.__1"), g2 = pool.live_group("x3/.__2");
+		CHECK(g1 != 0 && g2 != 0);
+		static std::atomic<int> shards{0};
+		index_delete::step = [](std::string_view step) -> task::task<void> {
+			if (step == "shard" && shards.fetch_add(1) == 0) {
+				throw engine::Error(engine::errc::internal, "the test: the leave fails after its first shard");
+			}
+			co_return;
+		};
+		const auto deleted = call("DELETE", "/x3/");
+		CHECK_EQ(deleted.status, 204);
+		CHECK_EQ(pool.live_group("x3/.__1"), 0u);   // the first shard dropped
+		CHECK_EQ(pool.live_group("x3/.__2"), g2);   // the second left
+		index_delete::step = [](std::string_view step) -> task::task<void> {
+			if (step == "shard") {
+				throw engine::Error(engine::errc::internal, "the test: the leave still fails");
+			}
+			co_return;
+		};
+		int fenced = 0;
+		for (int i = 0; i != ids; ++i) {
+			const auto put = call("PUT", "/x3/new" + std::to_string(i) + "?commit", R"({"user": "new"})");
+			fenced += put.status == 503;
+			if (put.status != 503) {
+				std::fprintf(stderr, "  a write while the leave fails: %d %s\n", put.status, put.body.substr(0, 200).c_str());
+			}
+		}
+		CHECK_EQ(fenced, ids);
+		CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+		index_delete::step = nullptr;
+		for (int i = 0; i != ids; ++i) {
+			const auto put = call("PUT", "/x3/new" + std::to_string(i) + "?commit", R"({"user": "new"})");
+			show("a write after the leave", put);
+			CHECK(ok(put));
+		}
+		const auto n1 = pool.live_group("x3/.__1"), n2 = pool.live_group("x3/.__2");
+		std::fprintf(stderr, "  groups: %llx %llx before, %llx %llx after\n", static_cast<unsigned long long>(g1), static_cast<unsigned long long>(g2),
+			static_cast<unsigned long long>(n1), static_cast<unsigned long long>(n2));
+		CHECK(n1 != 0 && n1 != g1 && n1 != g2);
+		CHECK(n2 != 0 && n2 != g1 && n2 != g2);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);   // a crash: no stop
+	});
+	CHECK_EQ(first, 0);
+	const int second = run_child([&] {
+		RunningNode node(dir, true, 2, false);
+		if (!node.ready()) {
+			std::_Exit(2);
+		}
+		CHECK_TRUE(eventually([] { return intents_left() == 0; }, 20s));
+		CHECK(eventually([] { return XapiandManager::manager()->database_pool->detached() == 0; }, 20s));
+		int read = 0;
+		for (int i = 0; i != ids; ++i) {
+			read += call("GET", "/x3/new" + std::to_string(i)).status == 200;
+			CHECK_EQ(call("GET", "/x3/old" + std::to_string(i)).status, 404);
+		}
+		std::fprintf(stderr, "  after the restart: %d of %d acknowledged writes read\n", read, ids);
+		CHECK_EQ(read, ids);
+		std::fflush(nullptr);
+		std::_Exit(testh::failures == 0 ? 0 : 1);
+	});
+	CHECK_EQ(second, 0);
+	std::filesystem::remove_all(dir);
+}
+
 // D212: a failure before the drop begins (here at the step after the intent's write) drops nothing and leaves no
-// intent: the DELETE answers the failure, the index serves whole, and no gate is held.
+// intent. A recorded index's DELETE commits its tombstone first: it answers 204, its leave logged as unfinished, and
+// the next request that meets the tombstone leaves it. A node-local index's DELETE answers the failure and serves
+// whole. Neither holds a gate after.
 void test_a_failure_before_the_drop_leaves_no_intent() {
+	auto& pool = *XapiandManager::manager()->database_pool;
 	write_old("predrop");
+	write_old(".predrop");
 	index_delete::step = [](std::string_view step) -> task::task<void> {
 		if (step == "intent") {
 			throw engine::Error(engine::errc::internal, "the test: the delete fails before its drop");
@@ -1185,12 +1281,18 @@ void test_a_failure_before_the_drop_leaves_no_intent() {
 		co_return;
 	};
 	const auto deleted = call("DELETE", "/predrop/");
+	const auto local = call("DELETE", "/.predrop/");
 	index_delete::step = nullptr;
-	std::fprintf(stderr, "  DELETE failing before its drop: %d, intents %d\n", deleted.status, intents_left());
-	CHECK_EQ(deleted.status, 500);
+	std::fprintf(stderr, "  DELETE failing before its drop: %d, node-local %d, intents %d\n", deleted.status, local.status, intents_left());
+	CHECK_EQ(deleted.status, 204);
+	CHECK_EQ(local.status, 500);
 	CHECK_EQ(intents_left(), 0);
-	CHECK_EQ(call("GET", "/predrop/1").status, 200);
-	CHECK_EQ(XapiandManager::manager()->database_pool->gates().size(), 0u);
+	CHECK(eventually([&] { return pool.detached() == 0; }));
+	CHECK_EQ(pool.gates().size(), 0u);
+	CHECK_EQ(call("GET", "/.predrop/1").status, 200);
+	CHECK(eventually([&] { return call("GET", "/predrop/1").status == 404; }));   // the tombstone met: left
+	CHECK(eventually([&] { return pool.detached() == 0; }));
+	CHECK_EQ(intents_left(), 0);
 }
 
 // A node in a child, for a case that runs in it; `open`: its cluster port open.
@@ -1219,7 +1321,8 @@ int main(int argc, char** argv) {
 		{"test_a_schema_load_across_a_delete_caches_nothing", [] { in_node(test_a_schema_load_across_a_delete_caches_nothing, "index_delete_schema_data"); }},
 		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
 		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
-		{"test_a_foreign_save_into_a_tombstoned_index_is_refused", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data", true); }},
+		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (closed)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data"); }},
+		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (open)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data", true); }},
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
@@ -1233,6 +1336,7 @@ int main(int argc, char** argv) {
 		{"test_a_closed_cluster_drain_completes_at_its_own_root", test_a_closed_cluster_drain_completes_at_its_own_root},
 		{"test_a_delete_killed_at_each_step_is_whole_after_a_restart", test_a_delete_killed_at_each_step_is_whole_after_a_restart},
 		{"test_a_resumed_intent_keeps_a_later_group", test_a_resumed_intent_keeps_a_later_group},
+		{"test_a_write_after_a_failed_leave_is_never_dropped", test_a_write_after_a_failed_leave_is_never_dropped},
 		{"test_a_failure_before_the_drop_leaves_no_intent", [] { in_node(test_a_failure_before_the_drop_leaves_no_intent, "index_delete_predrop_data"); }},
 	};
 	for (const auto& c : cases) {
