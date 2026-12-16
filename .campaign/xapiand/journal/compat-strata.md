@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: working: F2 (strata main merged at strata:03a84a7a; decode_whole in group.hh, compat_group_state_test)
+State: ready for review
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,7 +44,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | F1 | strata:acb80a42 | index_open.hh fallback open: `catch (const unsupported&) { throw; }` ahead of the generic catch | compat_test t2-log case "an open to an older generation past a log of the next files version" (refused, no log above the newer one, tree byte-identical); mutant `fallback-newer-as-damage` restores the swallow, killed locally (3 FAIL lines) |
 | N3 | strata:f7c94667 | `version_window::ordered()` (min_read <= write <= max_read), `static_assert` at all nine constexpr windows; files window notes that min_read becomes the release number at the freeze | compile-time |
 | N2 | strata:205ea0c7 | compatibility.md: key shapes within a known family are closed; a new shape needs a new command format | doc |
-| F2 | pending | plan under Blocked on | plan under Blocked on |
+| F2 | strata:b2ecabaf, d29b7015 | group.hh `decode_whole` (bundle then `App::decode`): validate (unsupported fences the learner, validation_failed), activate (fence_local + activation_failed naming it), recovery's restored image (decoded right after `driver.recover` returns), re-found base (before `create_from_capture`); `adopt(b, state)` takes the decoded state | `compat_group_state_test install|recovery` (repair_world replicas of a versioned blob app; newer leader writes state v2, older build reads 1): learner fences naming `unsupported blob state: version 2`, 0 installs, dir byte-identical; rollback restart's open refuses naming it, dir byte-identical, not marked damaged. Mutants `late-state-decode` (install) and `late-state-decode-recovery`: killed locally (FAIL lines: install staged + activated, dir changed; recovery set cut back) |
 | N1 | none | not this round's ask; owner's call (fence vs keep refusing) | n/a |
 
 Local at strata:205ea0c7 (quiet light, not evidence): full build, then ctest -R "compat|manifest_log|retention|format14|group_install|group_refound|root|placement|index_open|fallback" 52/52 pass. No jobs queued, not pushed (lead's order: evidence once, after F2).
@@ -52,6 +52,10 @@ Local at strata:205ea0c7 (quiet light, not evidence): full build, then ctest -R 
 Class of F1 (unsupported is never damage or skipped). Sites with a catch a newer version reaches in core: the fallback open (fixed). The reviewer read every `catch` in include/strata/core and found no other; the group's swallows (validate, activate, stage_image) are N1 and F2's, in group.hh.
 
 Class of F2 (refuse before any byte changes): validate, activate/adopt, recovery restore, re-found base: all in group.hh, all in the F2 plan.
+
+Class of F2 (refuse before any byte changes; invariant: no site acts on a bundle whose state is unjudged). Sites: validate, activate, recovery restore, re-found base: all through decode_whole. Tests per site: install (validate; activate unreachable once validate fences), recovery. Re-found base: same helper, no separate test (R12).
+
+Local at strata:d29b7015 (quiet light, not evidence): full build, ctest -R "compat|group|placement|refound|install|repair|index_open|fallback" 90/90; both F2 mutants killed; seeds 2-4 of both cases pass.
 
 ## Messages
 
@@ -83,6 +87,11 @@ Local before queuing: 44/44 of ctest -R "compat_|placement_root|fuzz_placement_r
 <pending>
 
 ## Rulings I made
+
+- R11 (F2) Recovery's restored image is decoded whole right after `driver.recover` returns, not inside its callback. Inside, a failing decode failed the open before consensus recovered the group, so the teardown no longer closed the row in the open's mode: group_close_mode_modes (landed by strata-close-join-now) failed 3 checks at b2ecabaf and passed at the late-decode mutant (local). After recover, still before adopt changes a byte; every strata recovery failure keeps one teardown.
+- R12 (F2) The re-found base goes through decode_whole before `create_from_capture`; no dedicated test (the helper is the one the install and recovery tests kill mutants on).
+- R13 (F2) validate's unsupported refusal fences in Core too (`fence`, application_failed) before validation_failed: a learner that cannot read the leader's state can never progress; a bundle version this build cannot read takes the same path (formerly silently retried, N1's class).
+- R14 Mutant commits are made by .scratch/compat-strata/make_mutants.py from test/compat/mutants.py (refs/mutants/compat-strata/*, local, never pushed).
 
 - R9 (N3) The window check is `min_read <= write <= max_read`, not only `min_read <= max_read`: D2 puts `write` at most `max_read`, and D1 never writes below release 1's version. The runtime `segments` window in `check_readable` takes this binary's own readable_by and gets no assert.
 - R10 (F1) The F1 case lives in `compat_test t2-log` beside the plain-open newer-log case; no new ctest name.
