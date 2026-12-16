@@ -57867,18 +57867,53 @@
         "fuzz/**",
         "tools/mutants.py"
       ],
-      "journal": "../Xapiand-wt/xapiand/url-parser-no-host",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-16T14:34:47",
+          "ci": {
+            "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+            "runs": [
+              49917231850
+            ]
+          },
+          "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+          "criteria": {
+            "A1": "261216-140929-70b43c; fails without: 261216-140920-207d6a",
+            "A2": "261216-140936-62ec10",
+            "A3": "261216-140947-7bf0a5",
+            "A4": "CI green at fcf2dc3bbc8c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-140929-70b43c",
+              "level": "light",
+              "seconds": 61.1,
+              "state": "done",
+              "what": "url-parser-no-host check build-test at fcf2dc3bbc8c"
+            }
+          ],
+          "final": true,
+          "from": "657f7fe09a79b5c5ce3a829adcaeab6994068767",
+          "reason": "",
+          "tested": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../url-parser",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "url-parser: the path parser's @host is deleted",
-      "updated": "2026-12-16T14:16:55",
-      "worktree": "../url-parser-wt/xapiand/url-parser-no-host"
+      "updated": "2026-12-16T14:34:50",
+      "worktree": ""
     },
     "v2-replay": {
       "accepted": {},
