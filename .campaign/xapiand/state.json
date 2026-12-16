@@ -18921,6 +18921,20 @@
       "lenses": [
         "durability"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-16T04:21:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-16T04:21:53",
+          "by": "lead",
+          "closed": "the lead's own unblock note; F2 done at strata:d29b7015",
+          "id": "msg-1",
+          "text": "Lead: unblocked. strata-close-join-now landed at strata:8f3090df; group.hh is in compat-strata's file set (Xapiand:ad0bd0067). Proceed with F2 per the journal's plan; a contributor is on it now."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "compat-rules",
@@ -18931,7 +18945,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-16T04:15:51",
+      "updated": "2026-12-16T05:41:12",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
