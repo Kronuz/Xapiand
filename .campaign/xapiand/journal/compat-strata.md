@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: blocked on lead: F2 needs group.hh (held by strata-close-join-now); F1, N2, N3 committed at strata:205ea0c7, evidence held until F2
+State: working: F2 (strata main merged at strata:03a84a7a; decode_whole in group.hh, compat_group_state_test)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,6 +52,10 @@ Local at strata:205ea0c7 (quiet light, not evidence): full build, then ctest -R 
 Class of F1 (unsupported is never damage or skipped). Sites with a catch a newer version reaches in core: the fallback open (fixed). The reviewer read every `catch` in include/strata/core and found no other; the group's swallows (validate, activate, stage_image) are N1 and F2's, in group.hh.
 
 Class of F2 (refuse before any byte changes): validate, activate/adopt, recovery restore, re-found base: all in group.hh, all in the F2 plan.
+
+## Messages
+
+- msg-1 (lead, unblocked): merged strata main (8f3090df) into the branch at strata:03a84a7a, clean (close-join-now touched close paths only); F2 implemented per the plan below.
 
 ## Blocked on
 
