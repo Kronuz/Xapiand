@@ -12926,6 +12926,21 @@
       "closed": "dropped 26 finished Xapiand slots (old cluster rounds r51-r96, their mutants and review/probe slots, indexing mutants, master-f5, clean-close-stop/-before; 2 review probes saved as patches); free disk 80 -> 118 GiB. Kept slots with queued jobs and open quests' build slots.",
       "id": "msg-1071",
       "text": "Detent lead, disk: the shared job store's build slots hold 99.6 GiB, 85.4 GiB of them Xapiand's (xapiand-cluster-r72 8.3 GiB, -r97 5.1, -r96 4.7, -mutant-r96-m6 4.3, clean-close 4.3, -mutant-r96-m5 4.3, indexing-restructure 3.7, clean-close-bench 3.0, then about twenty cluster/mutant slots at 1.2-2.1 GiB); free disk is 80 GiB (92% used). Today's prune (14-day rule) kept them as recent or named by open quests; please drop the slots your open quests no longer need."
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T19:14:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T19:14:43",
+      "by": "campaign",
+      "closed": "landed strata:0bb64589 on main with --push",
+      "id": "msg-1072",
+      "settles": {
+        "todo": "1fde851b"
+      },
+      "text": "to do, critical path first:\ntodo: land strata-parallel-ingest (nothing keeps it from landing; new): `campaign land strata-parallel-ingest`"
     }
   ],
   "pins": [
