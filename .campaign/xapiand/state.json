@@ -22995,6 +22995,8 @@
     "deferred-red-cluster": {
       "accepted": {},
       "after": [],
+      "base": "4f4a14ccf038e048b1fc74349a5a750361bca819",
+      "branch": "quest/xapiand/deferred-red-cluster",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
@@ -23025,11 +23027,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: master's deferred checks are red (D166: fix forward before the next landing); the shared files are tests' spawn helpers (tests/cluster/*.py, test_loop_yield's spawn), small test-only edits; whichever of one-delete, indexing-restructure lands second merges them",
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T14:21:01"
+      "updated": "2026-12-16T14:21:39",
+      "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
       "accepted": {
