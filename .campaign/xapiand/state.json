@@ -57798,7 +57798,12 @@
         "url_parser.h",
         "test/**",
         "README.md",
-        "docs/**"
+        "docs/**",
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "examples/**",
+        "fuzz/**",
+        "tools/mutants.py"
       ],
       "journal": "../Xapiand-wt/xapiand/url-parser-no-host",
       "landed": [],
@@ -57810,7 +57815,7 @@
       "risk": "normal",
       "status": "active",
       "title": "url-parser: the path parser's @host is deleted",
-      "updated": "2026-12-16T13:58:38",
+      "updated": "2026-12-16T14:16:55",
       "worktree": "../url-parser-wt/xapiand/url-parser-no-host"
     },
     "v2-replay": {
