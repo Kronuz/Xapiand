@@ -97,7 +97,7 @@ jobs:
           - name: ASan + UBSan
             key: test-asan-ubsan
             skip: ^test_pool$
-            flags: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS
+            flags: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS -gz
           - name: TSan
             key: test-tsan
             # test_lua: gcc-13 TSan segfaults in its own MutexPreLock once Lua _longjmps out of a runaway __lt.
