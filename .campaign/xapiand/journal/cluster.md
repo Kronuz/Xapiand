@@ -1,9 +1,40 @@
 # cluster: journal
 
-State: ready for review (closure, D213; code frozen at Xapiand:0f21909e4); jobs queued, ids in Evidence round 98i
+State: ready for evidence (round 98j); red 1 (async_check, the founder lock) blocked on the lead (Blocked on, 98j)
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-16 (98j, contributor: the three reds of round 98i's evidence).
+- Red 1, async_check (jobs 261216-032046-479e51, 261216-032149-0f9134; also CI 49783168448's "Build + unit + smoke"):
+  pool.cc [mutex] 6 > 5, pool.h [mutex] 2 > 1 = 93af71c6c's `placing_mtx_` (lock_guard in place_replica, the array in
+  pool.h). Where it is held: place_replica is a plain function (no co_await), called only on WorkPool workers: the
+  open's found inside the catalog's resolve hook (IndexCatalog::host::resolve, run in strata's open chore), and
+  found_replica's/join_replica's IndexChores query chores. Never on a reactor thread, never across an await. But it IS
+  held across the founding's I/O (held_marker's read, mkdirs, the marker's write, replicas_->put synced, the syncs) and
+  groups_->holds (an on_loop round trip). So it is not "a short map operation": by the lead's rule it gets no row.
+  The async per-path gate (IndexGates' shape: map + event under a short mutex, waiters co_await) fits found_replica and
+  join_replica, which are coroutines, but not the open's found: strata's catalog calls resolve synchronously inside its
+  open chore (strata/core/catalog.hh, outside this file set and repo), so that founder cannot park. Blocked on the
+  lead (see Blocked on, 98j). No code change; async_check stays red until the ruling.
+- Red 2, cluster_server_stored_closed 67.7 B > 64 (job 261216-032058-2be049). Measured, 10 runs each, under quiet light
+  (.scratch/cluster/98j/results.txt): 7350522db 50.3-62.2 B (median 57.8), 0f21909e4 54.6-61.5 B
+  (median 57.3). Same distribution: not 98i. Cause: the figure was the process heap's growth across keep, so every
+  other thread's allocations in the window counted (the one-node cluster's loops, journal, timers); 67.7 under the
+  suite's -j4 load, 84.3 once before (261202-063321-c75218). Fix Xapiand:acad79f62 (test only): the test binary
+  replaces the operator-new family (test_loop_yield.cc's shape) and counts the net bytes a thread allocates while its
+  flag is set; the flag is set on each group loop (posted through groups.io(l)) around keep. Exact: 40.4 B in 10 of
+  10 runs; 64 kept. Mutant (local branch mutant/xapiand/cluster-r98j-stored, Xapiand:a6fb9d0db, keep reserves its
+  table x4): 72.4 B, FAIL :1047, 3 of 3.
+- Red 3, cluster_process_single TimeoutError at 28.49 s (job 261216-032058-2be049): the client's 5 s on
+  `DELETE /:cluster/tokens/1` (test_single :438). That DELETE is a document delete, DB_CREATE_OR_OPEN (master too):
+  on the branch it founds `:cluster/tokens`' 5 shards (solo log: "leads its group in term 1" x5, then 404). First DELETE
+  on a fresh solo node, 6 starts each: 7350522db 0.17-0.39 s and one 2.9 s; 0f21909e4 0.18-0.37 s. Later DELETEs 2-6 ms.
+  20 of 20 local runs pass at head (4 parallel, 15.4 s each; the red run took 28.5 s: a loaded host). Attribution: not
+  98i; the branch's founding cost under the suite's load (the 261201 failures were other checks of the same case,
+  also load). Fix Xapiand:fc12604ec (test only): the three loopback probes wait 12 s, past the server's request
+  budget (8 s, deadline.h), so a slow answer reads as its status. No mutant: a bound, as 98h's. Data:
+  .scratch/cluster/98j/probe2.txt, single/.
 
 2026-12-16 (98i, contributor: two reds under D213's freeze, root-caused and fixed in code).
 - Red 1, CI 49753257812 ASan unit job, test_index_delete_http "foreign-schema writers racing a DELETE" -> 500
@@ -938,6 +969,26 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98j evidence (the lead queues it; nothing queued by the contributor). Code: Xapiand:acad79f62 (test_cluster_node.cc,
+  the xapiand_cluster_test_server binary: its operator-new family is replaced, so every case of it reruns) and
+  Xapiand:fc12604ec (test_cluster_process.py, test_single only). Red 1 has no code yet: its async_check rows wait for
+  the lead's ruling; 032046-479e51 and 032149-0f9134 rerun after it (with (a), the two rows are the whole change).
+  Rerun, all 261216-, after a build (rerun of 031955-8a9089) in the slot:
+  1. Failed in 98i: 032058-2be049 (every cluster test), 032046-479e51 and 032149-0f9134 (after red 1's ruling).
+  2. Passed, but their test binary changed: 032052-2e60af (server/shard_map/node/rpc), 032144-d2bc95 (root_id),
+     032200-934bf3 (first_token), 032627-248175 (cluster_server_root x10).
+  3. Passed, running test_single: 032133-4cf94b, 032139-114f6d.
+  4. Still pending at 98i's head and running the server binary, if the tool marks them "other code": 032229-5a935c,
+     032237-0645cf, 032243-40f9cf, 032305-13c8b4 (includes stored_closed), 032310-bbab0f, 032534-add5bd, 032536-2f090e.
+  Every other 98i job stands (its code is unchanged by 98j). New rows (--for A2):
+  5. `ctest --test-dir build-ninja -R "^cluster_server_stored_closed$" --repeat until-fail:10 --output-on-failure`.
+  6. Fails-without (--commit) at mutant Xapiand:a6fb9d0db (local branch mutant/xapiand/cluster-r98j-stored, keep
+     reserves x4): `build-ninja/bin/xapiand_cluster_test_server stored_closed` (72.4 B, FAIL :1047 locally, 3 of 3).
+  7. single 4 in parallel x5 under load: `sh -c 'cd build-ninja && for r in 1 2 3 4 5; do for p in 1 2 3 4; do
+     (mkdir -p s$p && cd s$p && CLUSTER_TEST_SERVER=../bin/xapiand_cluster_test_server python3 ../../tests/cluster/
+     test_cluster_process.py ../bin/xapiand single > out.$r 2>&1 || echo FAIL >> ../fails.txt) & done; wait; done;
+     ! test -s fails.txt'`. No mutant (a bound).
+  The T6 mutant 261216-042919-fbdce1 is the lead's.
 - Round 98i evidence: queued at Xapiand:6817582ca (ids in Evidence, round 98i); `campaign wait --quest cluster`, then the lead's closure review.
 - Round 98i evidence (the lead queues it; nothing queued by the contributor). Code Xapiand:0f21909e4 changes
   pool.cc/h and membership_node.cc/h: every round-98h job reruns at the 98i head, after a fresh build in its slot.
@@ -989,6 +1040,20 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 | master's 7c rows | `master-rows-after-jrw` active | this quest lands after it |
 
 ## Blocked on
+
+- (98j) The founder lock (93af71c6c) and async_check. Held across the founding's I/O, only on WorkPool workers, never
+  on a reactor or across an await (Doing, 98j). The async gate cannot hold the open's found: strata's catalog calls
+  resolve synchronously in its open chore. Options: (a) keep the striped std::mutex with two rows of its own
+  (pool.cc `placing_mtx_` 1, pool.h `placing_mtx_` 1): "a path's founders one at a time: held across one founding's
+  I/O, only on WorkPool workers (the open's found in the catalog's open chore; found_replica's and join_replica's
+  query chores), never on a reactor thread nor across an await; a waiter blocks one worker for at most one founding";
+  (b) an IndexGates-shaped async gate for found_replica and join_replica, plus a creating pin taking it before the
+  catalog's open: every create-capable pin pays a map op, and a resolve that would found still cannot wait, so (b)
+  needs (c); (c) strata's catalog gains an async resolve (another repo's change). Recommendation: (a); the rule's
+  "short map op" premise was a reactor path, which this is not. The lead's call: (a) is the row the brief forbade.
+- (98j) A document DELETE on a missing index creates it (DB_CREATE_OR_OPEN, as on master) and here founds every
+  shard, to answer 404. User-visible; recommendation: open it DB_OPEN, as a read does (search_views.cc:933), so a
+  delete of a missing index answers 404 and creates nothing. Not changed (the lead's call; fc12604ec only waits).
 
 - (98g) traceback's SIGUSR2 handler unwinds with glibc `backtrace()` on x86_64 Linux, which is not async-signal-safe.
   Under TSan it wedged startup (round 98g; gated off there). Options: (a) keep the TSan gate, which loses nothing
@@ -1622,6 +1687,10 @@ Not yet.
 
 ## Rulings I made
 
+- (98j) stored_closed counts keep's own bytes on the group loops (a replaced operator-new family in the test binary,
+  as test_loop_yield.cc), not the process heap: 64 stays the bound; the old figure varied 50-62 B at both commits.
+- (98j) single's loopback probes wait 12 s: the server's request budget (8 s) bounds its answer; the client's 5 s was
+  below it, so a slow create read as a client timeout, not a status.
 - (98i) The founder lock is striped (64) by lexical path, not one mutex: creates stay parallel across paths
   (many-indexes workload); a collision only serializes two creates' few syncs. found_replica's retry check reads the
   marker outside the lock (a read; place_replica re-reads under it).
