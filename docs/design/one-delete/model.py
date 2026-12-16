@@ -13,17 +13,34 @@ of a delete step, one crash with its start, and a retried DELETE, under three de
   local      a node-local (`.`) path: no record; the gate held inline to its end, a `leave.`-shaped intent keyed
              by group; a failure past the drop releases the gate and keeps the intent.
 
-Two mutants of tombstone: unfenced (pass_gates reads no tombstone on a closed node: `Server::record` answering
-`closed`, as today) and by_path (the leave and its resume drop whatever group is at a key).
+A write comes through one of two fences. A view's write passes `pass_gates`, which reads the record
+(`search_views.cc:2956`). A save (a foreign schema's save, `schemas_lru.cc:184-189`, and `--restore`,
+`handler.cc:1149`) skips `pass_gates` and resolves with `creates`, so through `ShardMap::place`, which refuses a
+tombstoned record (the F1 fix). Behind both, the pool's `found` refuses a missing replica of a tombstoned record
+(`pool.cc:1075-1077`; a plain path's `create_index`, `membership_root.cc:715-717`).
+
+Mutants of tombstone:
+  unfenced     pass_gates reads no tombstone on a closed node (`Server::record` answering `closed`, as today).
+  placed       `place` answers `placed` for a tombstoned record (`shard_map.cc:789-800`, as today): a save skips it.
+  by_path      the leave and its resume drop whatever group is at a key.
+  noreconcile  the start runs no `reconcile` (`manager.cc:1237`): a tombstone waits for a request.
+  droprec      the start's finish erases the record by path (`drop_record` kept in `finish`).
 
 Safety, at every reachable state: a write acknowledged after the last delete decision it could have preceded is
 never lost (`lost`: no replica holds it and no delete was decided after its ack). Completion, from every reachable
 state: running the pending work alone (steps, a request that meets a tombstone, a start for a kept intent) ends with
 no intent, no tombstone, and no replica of a deleted incarnation's groups.
 
-Exits 0 when the expected outcome holds: tombstone never loses and always completes; drop_here loses (X3, the
-fails-without); local loses only with a failure injected, never with crashes alone (Q1); unfenced
-loses (the fence is what A2's mutant removes); by_path never loses on one node (keying is not load-bearing there).
+Restart, at every reachable state: a crash and the start's own work, with no request, ends the delete (A2's restart
+row reads the root before any request).
+
+Usage: model.py [base|F1|F2|F3] (default: all rows). Exits 0 when every selected row's expected outcome holds:
+  base  tombstone never loses, always completes and restarts; drop_here loses (X3); local loses only with a failure
+        injected (Q1); by_path never loses on one node (keying is not load-bearing there).
+  F1    placed loses only with a failed leave that left a replica; tombstone, with saves, never does.
+  F2    unfenced never loses without a failure (found refuses): its loss needs a failed leave with a replica left.
+  F3    noreconcile leaves a tombstone a restart alone does not finish (the restart test's mutant is caught);
+        droprec does not (the old mutant is not).
 """
 
 from __future__ import annotations
@@ -178,7 +195,7 @@ def resume_step(design: str, s: S) -> S:
         return replace(drop(s, r - 1, group), resume=r + 1)
     again = any(rep is not None and g and rep[0] != g for rep, g in zip(s.reps, intent))
     if r == 3:
-        if design == "drop_here" and not again:
+        if design == "droprec" or (design == "drop_here" and not again):
             s = replace(s, rec=None)
         keep = design == "drop_here" and again
         return replace(s, settings=s.settings if keep else None, resume=4)
@@ -189,18 +206,19 @@ def resume_step(design: str, s: S) -> S:
 
 def reconcile(design: str, s: S) -> int | None:
     """The start's leaves: a tombstone naming this node starts its leave."""
+    if design == "noreconcile":
+        return None
     return 0 if design in TOMBSTONE and s.rec is not None and s.rec[1] else None
 
 
-TOMBSTONE = {
-    "tombstone",
-    "unfenced",
-    "by_path",
-}  # the mutants: no write fence; a leave that drops by path
+TOMBSTONE = {"tombstone", "unfenced", "placed", "by_path", "noreconcile", "droprec"}
 STEPS: dict[str, Callable[[S], S]] = {
-    "unfenced": tombstone_step,
-    "by_path": lambda s: tombstone_step(s, keyed=False),
     "tombstone": tombstone_step,
+    "unfenced": tombstone_step,
+    "placed": tombstone_step,
+    "noreconcile": tombstone_step,
+    "droprec": tombstone_step,
+    "by_path": lambda s: tombstone_step(s, keyed=False),
     "drop_here": drop_here_step,
     "local": local_step,
 }
@@ -245,7 +263,10 @@ def events(design: str, s: S) -> Iterator[tuple[str, S]]:
             if any(d == doc for d, _ in s.acked):
                 continue
             for k in range(KEYS):
-                yield from write(design, replace(s, writes=s.writes - 1), doc, k)
+                for via in VIAS if design in TOMBSTONE else VIAS[:1]:
+                    yield from write(
+                        design, replace(s, writes=s.writes - 1), doc, k, via
+                    )
 
 
 def delete(design: str, s: S) -> Iterator[tuple[str, S]]:
@@ -268,12 +289,25 @@ def delete(design: str, s: S) -> Iterator[tuple[str, S]]:
     yield "DELETE", replace(t, pc=0)
 
 
-def write(design: str, s: S, doc: str, k: int) -> Iterator[tuple[str, S]]:
+VIAS = (
+    "view",
+    "save",
+)  # pass_gates' writers; the writers that skip it and resolve with `creates`
+
+
+def write(
+    design: str, s: S, doc: str, k: int, via: str = "view"
+) -> Iterator[tuple[str, S]]:
     rec = s.rec
-    if design in TOMBSTONE - {"unfenced"} and rec is not None and rec[1]:
+    tombstoned = design in TOMBSTONE and rec is not None and rec[1]
+    if tombstoned and via == "view" and design != "unfenced":
         if s.pc is None and s.resume is None:
             yield f"write {doc}@{k}: 503 (meets the tombstone: leave)", replace(s, pc=0)
         return
+    if tombstoned and via == "save" and design != "placed":
+        return  # place refuses a tombstoned record: 503, nothing touched
+    if tombstoned and s.reps[k] is None:
+        return  # found refuses a missing replica of a tombstoned record: 503
     groups: tuple[int, ...]
     if design == "local":
         if s.settings is None:
@@ -292,9 +326,7 @@ def write(design: str, s: S, doc: str, k: int) -> Iterator[tuple[str, S]]:
         )
         s = replace(s, next_group=s.next_group + KEYS)
     else:
-        groups = rec[
-            2
-        ]  # a closed root founds a missing replica with the record's group
+        groups = rec[2]  # a live record founds a missing replica with its group
     rep = s.reps[k]
     rep = (groups[k], frozenset({doc})) if rep is None else (rep[0], rep[1] | {doc})
     s = replace(
@@ -302,7 +334,7 @@ def write(design: str, s: S, doc: str, k: int) -> Iterator[tuple[str, S]]:
         reps=s.reps[:k] + (rep,) + s.reps[k + 1 :],
         acked=s.acked | {(doc, s.decided)},
     )
-    yield f"write {doc}@{k}: acked", s
+    yield f"write {doc}@{k} ({via}): acked", s
 
 
 # ---- checks ----
@@ -338,16 +370,39 @@ def completes(design: str, s: S) -> bool:
     )
 
 
-def explore(design: str, fails: int, crashes: int) -> tuple[int, list[str] | None, int]:
+def restarts(design: str, s: S) -> bool:
+    """A crash here, then the start's own work alone (no request), ends the delete: no intent, no tombstone."""
+    s = replace(s, pc=None, fails=0, crashes=0, writes=0, deletes=0)
+    s = (
+        replace(s, resume=1)
+        if s.intent is not None
+        else replace(s, resume=None, pc=reconcile(design, s))
+    )
+    for _ in range(64):
+        if s.pc is not None:
+            s = STEPS[design](s)
+        elif s.resume is not None:
+            s = resume_step(design, s)
+        else:
+            break
+    return s.intent is None and not (s.rec is not None and s.rec[1])
+
+
+Explored = tuple[int, list[str] | None, int, int]
+
+
+def explore(design: str, fails: int, crashes: int) -> Explored:
     start = initial(design, fails, crashes)
     parent: dict[S, tuple[S, str] | None] = {start: None}
     queue = deque([start])
     first: list[str] | None = None
-    stuck = 0
+    stuck = unstarted = 0
     while queue:
         s = queue.popleft()
         if not completes(design, s):
             stuck += 1
+        if not restarts(design, s):
+            unstarted += 1
         if lost(s) and first is None:
             trace, at = [], s
             while parent[at] is not None:
@@ -359,35 +414,93 @@ def explore(design: str, fails: int, crashes: int) -> tuple[int, list[str] | Non
             if t not in parent:
                 parent[t] = (s, label)
                 queue.append(t)
-    return len(parent), first, stuck
+    return len(parent), first, stuck, unstarted
 
 
-def main() -> int:
+# (design, failures, crashes): (loses an acknowledged write, every state completes, every state's restart completes);
+# `need` is a label every first loss must hold (F2: the loss needs a failed leave).
+Row = tuple[str, int, int]
+ROWS: dict[str, dict[Row, tuple[bool, bool, bool]]] = {
+    "base": {
+        ("tombstone", 1, 1): (False, True, True),
+        ("tombstone", 0, 2): (False, True, True),
+        ("drop_here", 1, 1): (True, True, True),
+        ("local", 1, 1): (True, True, True),
+        ("local", 0, 2): (False, True, True),
+        ("by_path", 1, 1): (False, True, True),
+    },
+    "F1": {
+        ("tombstone", 1, 1): (
+            False,
+            True,
+            True,
+        ),  # saves included: place refuses the tombstone
+        ("placed", 0, 2): (False, True, True),  # found alone refuses a missing replica
+        ("placed", 1, 1): (
+            True,
+            True,
+            True,
+        ),  # a failed leave left a replica: the save lands in it
+    },
+    "F2": {
+        ("unfenced", 0, 2): (
+            False,
+            True,
+            True,
+        ),  # D2's window is unreachable: found refuses
+        ("unfenced", 1, 1): (
+            True,
+            True,
+            True,
+        ),  # X3: a failed leave left a replica; the safety fails-without
+    },
+    "F3": {
+        ("tombstone", 1, 1): (False, True, True),
+        ("noreconcile", 1, 1): (
+            False,
+            True,
+            False,
+        ),  # a restart leaves the tombstone: the test catches it
+        ("noreconcile", 0, 2): (False, True, False),
+        ("droprec", 1, 1): (
+            False,
+            True,
+            True,
+        ),  # the old mutant: nothing tells it apart on one node
+        ("droprec", 0, 2): (False, True, True),
+    },
+}
+NEED = {("placed", 1, 1): "fail at", ("unfenced", 1, 1): "fail at"}
+
+
+def main(argv: list[str]) -> int:
+    chosen = argv or list(ROWS)
     ok = True
-    # (design, failures, crashes): (loses an acknowledged write, every state completes)
-    expect = {
-        ("tombstone", 1, 1): (False, True),
-        ("tombstone", 0, 2): (False, True),
-        ("drop_here", 1, 1): (True, True),
-        ("local", 1, 1): (True, True),
-        ("local", 0, 2): (False, True),
-        ("unfenced", 0, 1): (True, False),  # the fence is load-bearing: A2's mutant
-        ("by_path", 1, 1): (False, True),  # keying the leave's drop is not, on one node
-    }
-    for (design, fails, crashes), (loses, done) in expect.items():
-        states, first, stuck = explore(design, fails, crashes)
-        verdict = "loses" if first else "never loses"
-        good = (first is not None) == loses and (stuck == 0) == done
-        ok &= good
-        print(
-            f"{design:9} fails={fails} crashes={crashes}: {states} states, {verdict}, {stuck} not completing"
-            f" [{'as expected' if good else 'UNEXPECTED'}]"
-        )
-        if first:
-            print("    first loss: " + "; ".join(first))
+    for name in chosen:
+        print(f"[{name}]")
+        for (design, fails, crashes), (loses, done, restart) in ROWS[name].items():
+            states, first, stuck, unstarted = explore(design, fails, crashes)
+            need = NEED.get((design, fails, crashes))
+            good = (
+                (first is not None) == loses
+                and (stuck == 0) == done
+                and (unstarted == 0) == restart
+                and (
+                    need is None
+                    or (first is not None and any(need in step for step in first))
+                )
+            )
+            ok &= good
+            verdict = "loses" if first else "never loses"
+            print(
+                f"  {design:11} fails={fails} crashes={crashes}: {states} states, {verdict}, {stuck} not completing,"
+                f" {unstarted} not finished by a restart alone [{'as expected' if good else 'UNEXPECTED'}]"
+            )
+            if first:
+                print("      first loss: " + "; ".join(first))
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

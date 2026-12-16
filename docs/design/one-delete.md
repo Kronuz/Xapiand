@@ -6,14 +6,16 @@ gate. This design deletes the second path. A cluster of one commits the same tom
 like any holder, its port opens in place at the first token, and D2's residue (X1, X3) closes because the stores it
 races no longer exist.
 
-- Status: revision 1, 2026-12-16, for the design lens; nothing is built. Quest `one-delete` (T0), ruling D213.
+- Status: revision 2, 2026-12-16, for the design lens; nothing is built. Quest `one-delete` (T0), ruling D213.
+  Revision 2 folds the design review (`reviews/one-delete-design.md`, CHANGES at Xapiand:7db6cca1b): F1 is D10 and the
+  class table, F2 is D2's loss and the X3 row, F3 is the restart row's mutant, and N1-N6 are answered in place.
 - Read at Xapiand:09dbe9027 (cluster landed at Xapiand:04ccb164d). Line numbers below are at that commit.
 - Inputs: the outside diagnosis (campaign-v3 `.scratch/campaign-v3/cluster-architecture/report.md`, sections 2.1 and
   3.1-3.5); reviews `cluster-design.md` (fifth to seventh checks: X1, X2, X3, F1, F2) and `cluster-correctness.md`
   (fifteenth re-check, D2; closure review); `docs/design/shard-group-host/routed-write.md`, "The cluster delete"
   (this design changes its last row); `docs/mechanisms/index-delete.md` (rewritten by T1).
 - Model M1: `docs/design/one-delete/model.py`, the delete on a cluster of one as an exhaustive state search
-  (`python3 -I docs/design/one-delete/model.py`, 0.5 s, exit 0 = PASS).
+  (`python3 -I docs/design/one-delete/model.py [base|F1|F2|F3]`, under 1 s, exit 0 = PASS).
 
 ## Ownership
 
@@ -42,11 +44,14 @@ and `tombstones` read the closed node's shard map, as `IndexRecords::at_node` al
 (`membership_root.h:86`) is deleted with its cases (`index_delete.cc:781`, `shard_map.cc:675`, `manager.cc:159`).
 - Lost: the diagnosis's literal step 1, which changes `read`, `replace_attributes` and `tombstones` only.
   `pass_gates` fences writes with `record` (`search_views.cc:2956`), so the tombstone would be invisible to writes on
-  a closed node. M1's `unfenced` mutant shows the loss: a write between the leave's gate release and its ack is
-  acknowledged and then dropped.
+  a closed node. The loss needs a leave that failed with a replica left: it keeps its intent and releases its gate, a
+  write lands in that replica and is acknowledged, and the leave's resume drops it (M1 `unfenced` at one failure and
+  one crash, the X3 case). Without a failed leave the mutant never loses: a write to a dropped replica reaches
+  `found`, which refuses a tombstoned record (`pool.cc:1075-1077`; a plain path's `create_index`,
+  `membership_root.cc:715-717`), so it answers 503 (M1 `unfenced` at two crashes).
 - `ClusterSchemas::read` (`manager.cc:149-172`) picks the shards' metadata from `Server::closed()`, the identity,
   instead of the `closed` outcome. It reads no root while closed, as today, and the schema home stays as it is
-  (one-schema-home's, Q3).
+  (one-schema-home's, Q3). A foreign schema's save is fenced at its placement instead (D10).
 - `IndexShards::Outcome::closed` (`shard_map_view.h:65`) stays. A closed node resolves from local settings and fans
   out nothing (`manager.cc:1754-1777`, `search_host.cc:720`). Changing it changes every request's resolve, which is
   step 3's measurement. The root-read table then has three states for the delete and the fence, and `shards` keeps
@@ -79,7 +84,9 @@ The DELETE still answers 204: the commit decided it. The leave is finished by:
 
 The tombstone fences the path the whole time:
 - `pass_gates` answers a read as deleted and a write 503;
-- the root refuses a create (`record_index` and placement on a tombstone);
+- `ShardMap::place` refuses a tombstoned record (D10), which fences every write that resolves with `creates`;
+- `found` refuses a missing replica of a tombstoned record (`pool.cc:1075-1077`), and the root's `create_index`
+  refuses a tombstone (`membership_root.cc:715-717`);
 - `register_indexes` skips a tombstoned record (`pool.cc:1985-1995`).
 
 What this replaces:
@@ -118,6 +125,8 @@ Every intent is a holder's local delete, and none touches a record.
 - An `index.`-named file found at a start is refused the same way: one warning, no resume, the file left, and the
   remedy is to delete again. On a closed node that DELETE commits a tombstone, because round 97 drops the record
   last.
+- A refused `index.` intent keeps its replicas. If round 97 had already dropped the record, `register_indexes`
+  (`pool.cc:1964-1995`) may record them again; the same remedy applies.
 - No tag carries `index.` intents: `git tag --contains 84334ce7b` is empty, and formats stay open until release.
 - `created_again` goes. The record and the settings are never deleted by a resume: the leave never touched the
   record, and on a node-local path X1's settings case stays part of Q1's residue.
@@ -135,6 +144,14 @@ Then it sets the membership's peer to the bound port and serves; membership's sw
 (`membership_node.cc:462-464`). Multicast starts last. `Node::closed()` becomes an atomic read by `quiesce` and
 `unbind`. `Server::open_port` keeps `move_schemas` (step 3's) and then calls `listen()`, `closed = false`,
 `running = node`.
+- A crash inside `listen()` (`server.cc:544-567`, `:597-618`):
+
+  | Crash after | On disk | The start | The token create |
+  |---|---|---|---|
+  | (before the bind) or the bind | no `open` marker | starts closed | never answered: the caller retries |
+  | the marker | `open` marker | starts open and binds at the start | never answered: a retry finds the node open |
+  | the serve | `open` marker | as above | answered once `open_port` returns, as today |
+
 - Lost: binding at start and serving at the token. It reserves the port earlier and leaves a listening socket that
   never accepts on every single node, a user-visible change for no gain.
 - Lost: keeping the swap. Its lifetime defects (N25, N26, N29-N31, N34, N35) are the reason for the quest.
@@ -148,6 +165,26 @@ Then it sets the membership's peer to the bound port and serves; membership's sw
   memberless record's delete with 500 rather than erasing it.
 - (c) `founding` and `found_root` (`server.cc:191-192`) keep the first start's values across an in-place open.
 
+**D10. Placement refuses a tombstoned record** (the review's F1). `ShardMap::place` answers `placed` for any present
+record, tombstoned or not (`shard_map.cc:789-800`); only the root's `create_index` refuses a tombstone, and `place`
+never reaches it for a present record. Every write that skips `pass_gates` and resolves with `creates` therefore
+writes the old incarnation's replica after a failed leave: a foreign schema's save (`schemas_lru.cc:184-189`, which
+then pins an existing replica with no root read) and `--restore` (`handler.cc:1149`). `place` reads the record first
+already, so it checks `cluster::tombstoned(record->attributes)` (`tombstone.h:41`) before the `owed_` and `placed_`
+branches and answers a new `Placement::Outcome::deleted` (`shard_map_view.h:119`); the resolve maps it to 503 with
+"index is being deleted" (`manager.cc:1800-1806`), as `pass_gates` answers a write. It starts no leave: the next
+view request or the start does.
+- One site fences every creates-resolve: the PUT, POST, PATCH and document DELETE resolves (also fenced by
+  `pass_gates`), the foreign save and `--restore`. It is in `src/cluster/shard_map.cc` and `shard_map_view.h`, in the
+  quest's set; `src/database/schemas_lru.*` (request-deadline's set) needs no change.
+- A follower's `placed_` cache is erased by the tombstone's change (`shard_map.cc:144-146`) and `place` reads the
+  record again. A follower that has not yet applied the change answers from the cache: that is the open cluster's
+  follower window, which the cluster quest owns (the review's "Not run"); a closed node leads and has no cache.
+- Lost: `ClusterSchemas::read` reading the root for a writable read while closed. It fences only the schema read on
+  a closed node, not `--restore`, and it moves the closed node's schema home toward one-schema-home (Q3).
+- M1's `placed` mutant (`place` as today) loses with one failed leave and one crash; with crashes alone it never
+  does, because `found` refuses a dropped replica.
+
 ## Lifecycle: a recorded index's delete (a cluster of one, and many)
 
 H is the tombstone's holders: on a closed node, this node alone. "Leaving" is a holder's leave under its remove gate,
@@ -156,7 +193,7 @@ from the record read to the intent's removal. Cells name what the event bumps, t
 | State \ event | DELETE | write (`pass_gates`) | read | create / placement | leave step fails or passes its bound | crash | start | first token (D8) |
 |---|---|---|---|---|---|---|---|---|
 | live | commit: record → tombstone(H), stamp bumped; then nudge H: tombstoned. Unknown: 503, nothing touched | served (the gate shared) | served | the record answers | (none) | the start serves it | register_indexes records it if missing | port opens in place; root unchanged |
-| tombstoned(H), not leaving here | nudge H; 404 | met → leave (detached); gone → leave inline: gone ⇒ served as a create; else 503 | deleted (404, patterns skip) | refused at the root | (none) | (nothing on disk) | reconcile: leave | port opens; joiners see the tombstone |
+| tombstoned(H), not leaving here | nudge H; 404 | met → leave (detached); gone → leave inline: gone ⇒ served as a create; else 503 | deleted (404, patterns skip) | `place` answers `deleted`: 503 (D10); `found` refuses | (none) | (nothing on disk) | reconcile: leave | port opens; joiners see the tombstone |
 | leaving here (gate held, `leave.` intent) | its nudge waits at the gate behind this leave, then reads it without this node | 503 at `pass_gates`, before any gate | deleted | refused | intent kept, gate released: tombstoned(H), not leaving; the next met, gone or start leaves | intent on disk, tombstone at the root | the intent's local steps under the claimed gate, then reconcile's leave acks | waits for nothing: the node is the same |
 | tombstoned(H less this node) | nudge the rest; 404 | gone waits for the rest (5 s each), else 503 | deleted | refused | (none) | (nothing here) | (nothing here) | (none) |
 | gone (the last ack erased the record) | 404, nothing touched | a create: new record, new groups | 404 | new groups (ids never reused) | (none) | (none) | (none) | (none) |
@@ -197,13 +234,14 @@ second leave at this node reads the tombstone without it and drops nothing (rout
 | `created_again`, the record step of a resume | `index_delete.cc:405-417`, `:449-458` | 2 |
 | the `index.` intent kind, `Intent::leave`, groupless key lines | `index_delete.cc:254`, `:301-302`, `:596`; `index_delete.h:155-157` | 2 |
 | `DatabasePool::drop_record`, `IndexRecords::drop_index`, `DatabasePool::drop` if only tests call them | `pool.cc:1751-1783`; `server.cc:704-706`; `test_index_delete.cc:154` | 2 |
+| the root's record erase with no tombstone: `PlacementRequest::Op::drop` and its handler, `ShardMap::drop_index`, `IndexRecords::drop_index`, `RootRecords::drop_index`, `Group::drop_index` (the review's N1; wire ops stay open until release) | `rpc_methods.h:207`; `shard_map.cc:257-261`, `:683-692`; `shard_map.h:139`; `shard_map_view.h:141`; `server.cc:704-706`; `membership_root.h:212`; `membership_root.cc:723-735`, `:1346` | 2 |
 | the "delete's outcome" section and the root read's fourth row | `docs/mechanisms/index-delete.md:60-84`, `:231-262` | 2 |
 
 Not deleted here (one-schema-home's, Q3): `Server::closed()`, `IndexShards::Outcome::closed`, `SchemaMoves`,
 `move_schemas`, `ClusterSchemas`' modes.
 
 Grep gate (A3), a ctest that greps `src/`:
-`drop_here|Finishing|failed_past_drop|created_again|own_bit|closing_bit|Placements|exclusive_for_test|begin_holding|finish_rest|"index\."|Outcome::closed\b`
+`drop_here|Finishing|failed_past_drop|created_again|own_bit|closing_bit|Placements|exclusive_for_test|begin_holding|finish_rest|"index\."|Outcome::closed\b|Op::drop\b|drop_index\b|drop_record\b`
 must be empty, except `IndexShards::Outcome::closed` until one-schema-home.
 
 ## The class this closes, and its sites
@@ -214,22 +252,33 @@ value-checking test on a closed node and on an open cluster of one.
 | Site | Passes it by | Test |
 |---|---|---|
 | a view's write (PUT, POST, PATCH, DELETE of a document, COMMIT) | `pass_gates` reads `record` (`search_views.cc:2956`) | a write to each shard after a failed leave: 503, then served once the leave ends |
-| a create from a resolve | placement at the root refuses a tombstone | a PUT to a new document while tombstoned: 503, no record change |
+| a create from a resolve (PUT, POST, PATCH, document DELETE) | `pass_gates` first; then `ShardMap::place` answers `deleted` for a tombstoned record (D10) | covered by the view row: `pass_gates` answers first, so this row's test is the save's |
 | the pool's open with create (`found`) | `record_index`/`read_index` answer the tombstone (`pool.cc:1069-1093`) | a shard opened with create while tombstoned is refused |
-| a foreign schema's save into a tombstoned index (`schemas_lru.cc:184`) | on a closed node the metadata path: it passes no root read today | T1 traces it. If it writes the old shards, it is fenced through `ClusterSchemas::read` answering unknown for a tombstone (`ClusterSchemas::of`, `manager.cc:254-266`, already answers a tombstone so for an open node) |
+| a foreign schema's save into a tombstoned index (`schemas_lru.cc:184-189`): skips `pass_gates`, resolves with `creates`, pins an existing replica | `place` answers `deleted` (D10); today it answers `placed` and the save writes the old incarnation | `test_a_foreign_save_into_a_tombstoned_index_is_refused`: index A (two shards) whose leave failed at the first `shard`, key 1 left; a PUT to index B whose schema is foreign in A, with the schema document's id routed to A's key 1, answers 503, and A's key 1 is unchanged (document count and group on its marker). Once A's leave ends, the save answers 2xx and A is a new incarnation (new groups). On both fixtures (closed and open). Fails without: `place` as at `shard_map.cc:789-800` (the save answers 2xx into A's old group) |
 | `register_indexes` at a start | skips a tombstoned record (`pool.cc:1985-1995`) | a start with a kept `leave.` intent does not record the index again |
-| `--restore` | takes no gate (index-delete.md, Limits) | unchanged; noted as a limit |
+
+The writers that skip `pass_gates` and write no recorded index's documents: the foreign reload (`schemas_lru.cc:126`,
+a read), the flushes at `pool.cc:2181` and `shard.cc:1931`, and the node-local writes to `.xapiand/indexes`
+(`index_resolver_lru.cc:186`, `:234`, `:327`; `manager.cc:1729`).
+
+The droppers of a recorded index after this quest: the leave (`index_delete.cc:685-732`) and its resume
+(`finish_index_deletes`, `pool.cc:950`). Kept beside them, as a different mechanism: `leave_replica`
+(`pool.cc:1385-1394`), a replica's retire keyed by the replica list's group with `only_group` 0, which no closed node
+reaches. Deleted: `drop_here`, `finish`'s record step, `DatabasePool::drop` and `drop_record` (`pool.cc:1751-1783`),
+and the root's `Op::drop` (N1).
+| `--restore` (`handler.cc:1149`, `creates`) | `place` answers `deleted` (D10); it still takes no gate (index-delete.md, Limits) | a restore into a tombstoned index fails with 503 and writes nothing; shares D10's fails-without |
 
 ## Tests: each criterion and its proof
 
 | Criterion | Test (value-checking) | Fails without |
 |---|---|---|
-| A1 | this doc; M1 as a job (`python3 -I docs/design/one-delete/model.py`): PASS, with `drop_here` and `local` losing and `tombstone` not | M1 is its own control: `unfenced` must lose |
-| A2 (D2 probe) | `test_a_kept_intent_never_deletes_a_later_write` (`test_cluster_parity_parts.cc:389`) reworked as r96 probe (b) on a closed node. The leave fails at `settings`: DELETE answers 204, the tombstone stays. A PUT while the seam still fails answers 503. Then the seam is cleared: a PUT runs `gone`, finishes the leave and creates; doc3 answers 200 and keeps answering 200 after a restart (finish and reconcile); doc1 answers 404 | `Server::record` answering as today on a closed node: the PUT is acknowledged into the old group, and doc3 is 404 after the restart |
-| A2 (X3) | a two-shard index on a closed node, the leave failing at the first `shard`. A write routed to each shard answers 503 while the seam fails. After it is cleared, each write is acknowledged into a new incarnation (new groups, checked on the markers). After a restart both documents read 200, the old groups' files are gone, and no intent is left | the same mutant: a write lands in the old G2 and is lost at the restart |
-| A2 (restart) | `test_a_delete_killed_at_each_step_is_whole_after_a_restart` (`test_index_delete_node.cc:1106`) over `committed`, `intent`, `shard`, `settings`, `forgotten`, `removed`, `acking` on a closed node: after the restart the record is gone, there is no intent, a second DELETE answers 404, and a PUT then survives a second restart | resume deleting the record by path (`drop_record` kept in `finish`): the PUT after the restart is lost |
+| A1 | this doc; M1 as a job (`python3 -I docs/design/one-delete/model.py`): PASS. `base`: `drop_here` and `local` lose, `tombstone` never does, completes, and every restart alone finishes it. `F1`, `F2`, `F3`: each review finding's rows | M1 is its own control: `unfenced` and `placed` must lose with a failed leave, `noreconcile` must leave a restart unfinished |
+| A2 (D2 probe) | `test_a_kept_intent_never_deletes_a_later_write` (`test_cluster_parity_parts.cc:389`) reworked as r96 probe (b) on a closed node. The leave fails at `settings`: DELETE answers 204, the tombstone stays. A PUT while the seam still fails answers 503. Then the seam is cleared: a PUT runs `gone`, finishes the leave and creates; doc3 answers 200 and keeps answering 200 after a restart (finish and reconcile); doc1 answers 404 | a liveness failure, not a lost write: `Server::record` answering as today on a closed node. The leave dropped every shard before `settings`, so the PUT reaches `found`, which refuses the tombstone (503, M1 `unfenced` at two crashes never loses); no request meets the tombstone, so nothing finishes the leave and doc3 stays 503 until a restart. The safety fails-without is X3's row |
+| A2 (X3) | a two-shard index on a closed node, the leave failing at the first `shard`. A write routed to each shard answers 503 while the seam fails. After it is cleared, each write is acknowledged into a new incarnation (new groups, checked on the markers). After a restart both documents read 200, the old groups' files are gone, and no intent is left | the safety fails-without (M1 `F2`, `unfenced` at one failure and one crash): with `Server::record` answering as today on a closed node, the write to key 0 answers 503 (`found`), the write to key 1 is acknowledged into the old G2, and the restart's finish drops it: its document is 404 |
+| A2 (restart) | `test_a_delete_killed_at_each_step_is_whole_after_a_restart` (`test_index_delete_node.cc:1106`) over `committed`, `intent`, `shard`, `settings`, `forgotten`, `removed`, `acking` on a closed node. After the restart, before any HTTP request, the test reads the record through the node's own root (`IndexRecords::read_index`) until it is absent, within 10 s, and finds no intent. Then a second DELETE answers 404, and a PUT survives a second restart | the start without `reconcile` (`manager.cc:1237`): the tombstone stays, since only a request would meet it, and the root read times out (M1 `F3`, `noreconcile`). The old mutant, `drop_record` kept in `finish`, is not caught: on one node nothing tells its erase from the ack (M1 `droprec`; the review's P4) |
 | A2 (one suite, two fixtures) | `test_index_delete_node.cc`'s cases run under both `in_node(..., open=false)` and `open=true` (`:1201`). A case that needs one mode to pass is a finding | (none: a parity harness) |
-| A2 / D8 | the first token under load: writers, creates and deletes run across `token create`, 50 times, under TSan and ASan. Every answer is 2xx, 404, or 503 with Retry-After, and no acknowledged write is lost. It replaces the swap tests (`test_index_delete_node.cc:543`, `:645`, `:681`, `:712`) | reverting `listen()` to the remake: TSan reports the request's node read against the swap |
+| A2 / D8 | the first token under load: writers, creates and deletes run across `token create`, 50 times, under TSan and ASan. Every answer is 2xx, 404, or 503 with Retry-After, and no acknowledged write is lost. It replaces the swap tests (`test_index_delete_node.cc:543`, `:645`, `:681`, `:712`) | the remake with the swap deleted (`open_port` destroying and remaking the node, no `swap` lock): TSan or ASan reports the request's `Node*` read against the destruction |
+| A2 (F1, D10) | the foreign save's test in the class table, on both fixtures | `place` as at `shard_map.cc:789-800` (M1 `F1`, `placed`) |
 | A3 | the grep gate above as a ctest; `docs/mechanisms/index-delete.md` rewritten: one delete, node-local's guarantees and Q1's ruling stated | (none: a gate) |
 | A3 (node-local) | `.`-path cases: a crash at each step resumes once (M1 `local`, 0 failures); a first pin past the bound drops nothing and leaves no intent (`test_a_failure_before_the_drop_leaves_no_intent`, `:1183`, on a `.` path) | removing the start's gate claim: a write lands before the finish and is lost |
 | A4 | `campaign verify one-delete --for A4`: the `cluster` check at 3 and 5 nodes, and the `^cluster_` suite | (none) |
@@ -272,24 +321,40 @@ code that exists (`move_schemas`). It reads today's format and needs no reindex,
 surface 1. Recommendation: one-schema-home after the release, its measurement first (diagnosis 3.5), unless that
 measurement or a format change says otherwise.
 
-**Q4 (lead): the file set.** The quest's set lacks:
-- `src/cluster/server.*` (D1, D2, D8);
-- `src/cluster/membership_root.h` and `src/cluster/shard_map.cc` (the `closed` outcome);
-- `src/cluster/membership_node.*` (the peer update, D8);
-- `src/cluster/shard_map_view.h` (comments);
+**Q4 (lead): the file set.** At Xapiand:646f3f0d3 the set gained `src/cluster/server.*`, `shard_map.cc`,
+`shard_map_view.h` and the three docs. It still lacks:
+- `src/cluster/membership_root.h` (`RootRead::Outcome::closed`, D2; `RootRecords::drop_index`, N1) and
+  `membership_root.cc` (`Group::drop_index` and `RootRecords::drop_index`, N1);
+- `src/cluster/shard_map.h` (`ShardMap::drop_index`, N1) and `src/cluster/rpc_methods.h` (`Op::drop`, N1);
 - `tests/CMakeLists.txt` (the grep gate);
-- `docs/design/shard-group-host/routed-write.md` (its last row);
-- `docs/mechanisms/shard-groups.md` ("The root view" describes the tagged word);
-- `docs/mechanisms/cluster-membership.md` (the first token).
+- `src/cluster/membership_node.*`, only if T1 finds the sweep does not re-record a changed peer (D8).
 
-`src/cluster/root*` matches no file. `src/server/search_views.cc` needs no change for this design, only for Q2.
+D10 (F1's fix) needs no file outside the set: it is in `shard_map.cc` and `shard_map_view.h`, and
+`src/database/schemas_lru.*` (request-deadline's set) stays untouched. `src/server/search_views.cc` needs no change
+for this design, only for Q2.
+
+**Q5 (owner, user-visible): a closed node's status codes change** (the review's N5). They are this design's outcome,
+listed here for the owner, not decided here:
+
+| Request on a closed node | Round 97 (master) | After this quest |
+|---|---|---|
+| DELETE of an index whose drop passes the request's deadline | 504, the delete finishing detached | 204: the tombstone's commit decided it; the leave finishes after |
+| DELETE of an index whose finish fails past the first drop | 500, the `index.` intent kept | 204, the leave logged; the tombstone keeps the path fenced |
+| a write (PUT, POST, PATCH, document DELETE, COMMIT) while a failed or slow leave is pending | served, into what is left (X3) | 503 with Retry-After until the leave ends (`pass_gates`) |
+| a foreign schema's save or `--restore` into that index | served into the old incarnation (F1) | 503 (D10) |
+
+An open cluster's DELETE and view writes answer this way today. Node-local (`.`) paths keep master's codes (D6). Options: (a) accept them as
+the quest's outcome and state them in `docs/mechanisms/index-delete.md` when T1 rewrites it; (b) keep 500 for a
+closed node's DELETE whose own leave fails, which answers an applied delete as an error. Recommendation: (a).
 
 ## Steps (T1)
 
 1. **The port opens in place (D1, D8).** `Node::listen()`, `open_port` on it, the swap machinery deleted, and the
    first-token-under-load test. Lands alone: the delete is unchanged.
-2. **The own delete through the tombstone (D2, D3, D4, D7, D9).** Root reads on the own root, `ClusterSchemas` by
-   identity, `run` with one branch, the A2 tests and M2. D9 (a) and (b) are the first jobs.
+2. **The own delete through the tombstone (D2, D3, D4, D7, D9, D10).** D10 first, with the foreign save's test on
+   both fixtures (it lands alone; the open fixture shows whether an open cluster has the same gap today). Then root
+   reads on the own root, `ClusterSchemas` by identity, `run` with one branch, the A2 tests and M2. D9 (a) and (b)
+   are the first jobs after D10.
 3. **Node-local and the deletions (D5, D6, A3).** The local delete inline, the intent format, the table above, the
    grep gate, and the mechanism note rewritten.
 
