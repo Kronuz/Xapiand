@@ -508,7 +508,26 @@ def test_names(binary: str, root: Path) -> None:
             p.stop()
 
 
+def test_at(binary: str, root: Path) -> None:
+    """R18: `@` is an ordinary byte of a path: `a@b` is an index's name, not an index `a` at a host `b`."""
+    node = solo(binary, root)
+    try:
+        put(node.http, "/a@b/1", {"v": "one"})
+        status, text = cp.http_get(node.http, "/a@b/1")
+        check(status == 200 and '"one"' in text, f"GET /a@b/1 answers the document ({status})")
+        status, text = cp.http_get(node.http, "/a@b/")
+        check(status == 200 and ids(json.loads(text)) == ["1"], f"GET /a@b/ lists the document ({status})")
+        status, _ = cp.http_get(node.http, "/a/1")
+        check(status == 404, f"the index `a` holds nothing ({status})")
+        put(node.http, "/a/2", {"v": "two"})
+        status, text = cp.http_get(node.http, "/a@b/")
+        check(status == 200 and ids(json.loads(text)) == ["1"], "a document of `a` is not in `a@b`")
+    finally:
+        node.stop()
+
+
 CASES: dict[str, Callable[[str, Path], None]] = {
+    "at": test_at,
     "icase": test_icase,
     "range": test_range,
     "boost": test_boost,

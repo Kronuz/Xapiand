@@ -968,7 +968,7 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         nodes.clear()
         others = [f"127.0.0.1:{ports[f'node{i}']}" for i in range(2, 6)]
         rest = [start(p.name, token, [seed1], http=p.http) for p in old[1:]]
-        one = start("node1", token, others, http=old[0].http)
+        one = start("node1b", token, others, http=old[0].http)  # the root still holds node 1 and its name
         admitted = re.compile(r"cluster: admitted node (\d+)")
         for p in rest:
             check(p.ready(30.0), f"{p.name} restarts from its state and answers GET /")
