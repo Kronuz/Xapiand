@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for evidence (round 98h): code Xapiand:3c707d864 (retired's bound) + Xapiand:2775a76d9 (D214's -gz); no job queued, the evidence contributor queues the list in Next. CI 49753257812 at Xapiand:7350522db is the lead's.
+State: ready for review (closure, D213; code frozen at Xapiand:7350522db); evidence jobs being submitted at the head (98h).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
