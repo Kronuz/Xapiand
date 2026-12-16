@@ -1,6 +1,6 @@
 # strata-close-join-now: journal
 
-State: ready for review
+State: waiting on jobs 261215-200649-362d83 261215-200656-bed239 261215-200659-18fa24 261215-200701-57f7a1 261215-200704-2d1192 261215-200706-a608ed 261215-200709-3a226d 261215-200711-b4925f 261215-200714-b243d6 261215-200723-24355b 261215-200725-5f8b6f
 Quest: .campaign/xapiand/quests/strata-close-join-now.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -46,11 +46,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   staged, then open after kill -9; busy: still waiting after 1000 ms virtual, all four). Mutants,
   local: flag, join (joined) and done, wake, catch (busy) FAIL; rethrow spins the loop forever
   (73,289 Busy retries in seconds), which the watchdog now turns into a FAIL line.
+- 2026-12-15 Round 1 committed at strata:f7b035b4; jobs queued (Evidence); branch pushed, CI run
+  49715647082 (the lead checks it). The fails-without and mutant jobs run
+  ~/.scratch/xapiand/strata-close-join-now/mutant.sh NAME in the job's checkout (keep it until the
+  quest lands); chained --after one another and the positive job, since each edits group.hh in
+  the slot; TSan after the last of them.
 
 ## Next
 
-1. Implement close_row/join and the Busy rule in group.hh; tests `joined` and `busy` in
-   group_close_mode_test.cc (world.hh for the learner flight); group-close.md.
+1. When the jobs end: paste `campaign brief`'s table, set State "ready for review" if all hold
+   (or fix what failed), and write Result.
 
 ## Blocked on
 
@@ -67,13 +72,22 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261215-200649-362d83 (all cases) queued; 261215-200723-24355b (TSan) queued; fails-without: 261215-200656-bed239 (pre-fix group.hh, joined), 261215-200701-57f7a1 (mutant flag), 261215-200704-2d1192 (mutant join) queued |
+| A2 | 261215-200725-5f8b6f (suite) queued; [ci] CI run 49715647082 at f7b035b4, the lead checks it |
+| A3 | [artifact] `docs/mechanisms/group-close.md` (strata:f7b035b4): "Joined closes" (the rule as built, its three arrival cases, the window consensus keeps) and "A closing group never waits on a peer" |
+| A4 | 261215-200649-362d83 (all cases) queued; 261215-200723-24355b (TSan) queued; fails-without: 261215-200659-18fa24 (pre-fix group.hh, busy), 261215-200706-a608ed (rethrow), 261215-200709-3a226d (done), 261215-200711-b4925f (wake), 261215-200714-b243d6 (catch) queued |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Pending the round's jobs. Built: strata:f7b035b4 (group.hh close_row/join_now, the Busy rule;
+tests `joined`, `busy`; docs/mechanisms/group-close.md). Locally a closing leader with a learner's
+flight held Sending returns after 1 ms virtual, where the pre-fix code still waits at 1,000 ms
+(the world's snapshot_timeout is 3.6 s; 60 s by default).
+
+Left open, for the lead (class "a closing group never waits on a peer", site c): a learner's own
+install stage fetches from its source, and the close's teardown waits for it (chore_idle counts
+install tasks) until the fetch's deadline. Not changed here: cancelling a stage on close is an
+install-mechanism change outside this quest's scope.
 
 ## Rulings I made
 
