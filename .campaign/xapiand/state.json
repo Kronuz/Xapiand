@@ -13408,6 +13408,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1105"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T12:51:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T12:51:14",
+      "by": "campaign",
+      "closed": "lead: one-delete (design) and parity-rows started, memory-floor resumed; cluster-gate parked until one-delete, request-deadline; format-freeze until cluster-gate; speed-floor until memory-floor, query-floor; cert-renewal next",
+      "id": "msg-1106",
+      "settles": {
+        "todo": "b579c6b4"
+      },
+      "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 6 min): `campaign start format-freeze`, or park it with a reason\ntodo: resume memory-floor (its journal waits on jobs 261208-215352-3c0baf, 261208-215354-fd5465 and 261208-215356-49ad0f, which passed 182 h ago; listed 6 min): `campaign status memory-floor`, read them, or park it with a reason\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 186 h ago; 261208-182859-7ff98d: its build failed, the measurement never ran; listed 6 min): `campaign status speed-floor`, read them, or park it with a reason\ntodo: start parity-rows (launchable; listed 6 min): `campaign start parity-rows`, or park it with a reason"
     }
   ],
   "pins": [
