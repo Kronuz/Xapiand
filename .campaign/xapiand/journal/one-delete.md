@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: working
+State: design ready for review
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,38 +9,48 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- T0 design, round 1: docs/design/one-delete.md (D1-D9, two lifecycle tables, crash table, deleted
+  mechanisms with sites, the tombstone-fence class and its sites, criterion -> test map, Q1-Q4, steps)
+  and model M1 docs/design/one-delete/model.py, at Xapiand:95c6665f0. Read at 09dbe9027 (cluster
+  landed at 04ccb164d). No code built, as assigned.
 
 ## Next
 
-1. <step>
+1. Lead: launch the design review (lens `design`) of docs/design/one-delete.md; rule Q1, Q3, Q4;
+   take Q2 to the owner.
+2. After APPROVE: T1 builds steps 1-3 in the doc's order (port in place first, D1).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead: the design review; Q4 (file set lacks src/cluster/server.*, membership_root.h, shard_map.cc,
+membership_node.*, shard_map_view.h, tests/CMakeLists.txt, routed-write.md, shard-groups.md,
+cluster-membership.md; `src/cluster/root*` matches no file). Owner via lead: Q2 (document DELETE
+creates its index; user-visible).
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | docs/design/one-delete.md at Xapiand:95c6665f0; model job (below); design-lens review pending |
+| A2 | T1 (not built) |
+| A3 | T1 (not built) |
+| A4 | T1 (not built) |
+| A5 | T1 (not built) |
+
+Model M1, run locally before the job (0.5 s): tombstone never loses (1262 states, 1 failure + 1 crash;
+648 states, 2 crashes), every state completes; drop_here loses (X3: fail at the second shard, write
+founds key 0 with the record's G1, the resume drops it); local loses only with a failure injected;
+`unfenced` mutant loses; `by_path` mutant never loses on one node (D5).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Design only (T0). Q-answers by id: no msg-N listed by `campaign brief` at start.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- D1: step order reversed from the diagnosis (port in place before the delete moves): with the swap,
+  a request's coroutine cannot hold the closed node across co_await safely.
+- D2: `record` also reads the own root (not only read/replace/tombstones): pass_gates uses it; M1's
+  `unfenced` mutant shows the loss otherwise. IndexShards::closed stays (step 3's).
+- D5: A2's fails-without is the fence mutant, not "the leave drops by path" (M1: undetectable on one node).
+- D7: `index.` intents refused like torn ones (no tag carries them); groups mandatory in the one format.
