@@ -49210,9 +49210,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-15T22:26:41",
+      "updated": "2026-12-15T22:54:40",
       "worktree": "../strata-wt/xapiand/strata-close-join-now"
     },
     "strata-close-mode": {
