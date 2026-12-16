@@ -12,15 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Code done in url-parser worktree (/Users/kronuz/code/Kronuz/url-parser-wt/xapiand/url-parser-no-host): HST/INVALID_HST/off_hst/len_hst/get_hst and the '@' cases deleted; next() is a plain scan to '\0' or ',' (find_byte3<'\0', ',', ','> fast path); model, tests, fuzz, demo, docs, SVG, tools/mutants.py anchors (S3 now skips ',', S5 anchor) updated. test.cc now #undef NDEBUG (its asserts were dead in Release).
+- Local ninja Release build + ctest running under quiet light.
 
 ## Next
 
-1. <step>
+1. Commit; push branch; submit A1/A2 jobs (see brief).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +44,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- test/test.cc gets `#undef NDEBUG`: its asserts compiled out in Release, so A1's by-value check could not fail there.
+- next() simplified to a single scan (no state variable): with no host there is one state.
+- tools/mutants.py S3/S5 anchors follow the scan's new text; S3 now removes ',' from the scan.
