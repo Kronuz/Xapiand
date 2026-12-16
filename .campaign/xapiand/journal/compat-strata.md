@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: ready for review
+State: ready for re-check (F2)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,7 +35,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Once strata-close-join-now lands and the lead resumes: merge main into the quest branch (`git -C <wt> merge main`), implement F2 per the plan under Blocked on, then queue all evidence once (A1-A4 plain tests, the four existing mutants plus fallback-newer-as-damage and F2's mutants with `--fails-without`, `campaign verify compat-strata --for A1`), and `campaign accept compat-strata durability --confirm F1=<suite job> F2=<suite job>`.
+1. Jobs at strata:d29b7015 run (ids under Evidence); CI 49809964825. When they pass: `campaign accept compat-strata durability --confirm F1=261216-053838-7a6c44 F2=261216-053838-7a6c44` (the A1 suite job runs t2-log and compat_group_state_*), then the lead's re-check.
 
 ## Fix round 1 (durability review, .campaign/xapiand/reviews/compat-strata-durability.md)
 
@@ -71,16 +71,14 @@ Local at strata:d29b7015 (quiet light, not evidence): full build, ctest -R "comp
 
 ## Evidence
 
-Pushed at strata:bfcfabe7 (core_includes fix: format.hh includes strata/core/files.hh; local core_includes + compat 11/11); CI run 49726191318. Round-1 jobs were cancelled by the lead. Jobs (quest slot compat-build; plain tests rebuild their targets first, so a mutant's leftover binary never runs):
+Head strata:d29b7015, pushed; CI run 49809964825. Gate per D215 (RelWithDebInfo -O2 -g, --no-tests=error). Plain jobs in the quest slot; mutants at local commits refs/mutants/compat-strata/* (never pushed) in slot compat-mutant, `--fails-without`.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | plain 261215-212447-77503e (compat_t1, compat_t2-*); mutant block-version-unchecked 261215-212449-1a060f (--fails-without); gate build-test 261215-212452-cc8c2f |
-| A2 | plain 261215-212437-3c43d5 (compat_root_fence_*); mutant unsupported-as-noop 261215-212440-65b530 (--fails-without) |
-| A3 | plain 261215-212442-cbf17d (compat_writers); mutant newer-log-read 261215-212445-661350 (--fails-without) |
-| A4 | gate build-test 261215-212452-cc8c2f (full suite); build 261215-212435-d068e6 |
-
-Local before queuing: 44/44 of ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log". Mutants killed locally earlier (round 1).
+| A1 | plain 261216-053838-7a6c44 (compat_t1, compat_t2-*, compat_group_state_install/recovery); mutants fallback-newer-as-damage 261216-053852-610d05 (F1, t2-log), block-version-unchecked 261216-053855-6fe45a (t2-log), late-state-decode 261216-053858-1f1e59 (F2, install), late-state-decode-recovery 261216-053901-fbf3f9 (F2, recovery) |
+| A2 | plain 261216-053841-9c17b6 (compat_root_fence_1-3); mutant unsupported-as-noop 261216-053846-ff0616 |
+| A3 | plain 261216-053843-1e4154 (compat_writers); mutant newer-log-read 261216-053849-c062b7 |
+| A4 | gate build-test 261216-053903-7b942c (full suite) |
 
 ## Result
 
