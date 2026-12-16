@@ -13402,6 +13402,12 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1104"
+    },
+    {
+      "at": "2026-12-16T12:50:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1105"
     }
   ],
   "pins": [
@@ -47145,12 +47151,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T12:51:18",
       "provides": [],
+      "reason": "speed-floor measures D198's ratios on the release code once; its last job (261208-182859-7ff98d) failed to build at Dec 8 code, and the floors' fixes change what it measures",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-16T12:43:12",
+      "until": [
+        "memory-floor",
+        "query-floor"
+      ],
+      "updated": "2026-12-16T12:51:18",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
