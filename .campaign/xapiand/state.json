@@ -24333,7 +24333,6 @@
         "src/engine/strata/shard.cc",
         "src/engine/strata/shard.h",
         "tests/test_engine_strata*.cc",
-        "CMakeLists.txt",
         "docs/dev/strata-fields.md"
       ],
       "history": [
@@ -24380,7 +24379,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-16T03:33:56",
+      "updated": "2026-12-16T14:48:41",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
