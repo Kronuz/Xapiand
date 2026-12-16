@@ -13246,6 +13246,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1092"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T04:49:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T04:49:47",
+      "by": "campaign",
+      "closed": "round 98j in progress (contributor fixing 98i's reds at acad79f62); it sets State when it finishes",
+      "id": "msg-1094",
+      "settles": {
+        "todo": "ee54c771"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster (State 'ready for review (closure, D213; code frozen at Xapiand:0f21909e4); jobs queued, ids in Evidence round 98i' was set before the head acad79f62c86: set State at acad79f62c86; new): `campaign status cluster`, or park it with a reason"
     }
   ],
   "pins": [
