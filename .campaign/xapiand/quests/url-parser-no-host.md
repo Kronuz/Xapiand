@@ -5,32 +5,35 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+`PathParser` (github.com/Kronuz/url-parser) no longer has a host part: the `HST` and `INVALID_HST`
+states, `off_hst`, `len_hst`, `get_hst()` and the `@` cases in `next()` and its byte scan are
+deleted, with their tests, model rows and docs. A `@` in a path is an ordinary path byte. This is
+R18 of Xapiand's v0.4.0 parity (`index@node`), removed under D196/D197 ("remove, not refuse"):
+placement decides where an index lives. Xapiand is the only consumer and reads no host
+(parity-rows A4 bumps the pin).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A path holding `@` parses as path bytes: `a@b/c` gives the same parts as any other byte in
+  that position, checked by value in test/test.cc; a job tagged `--for A1` (the suite) passes, and
+  the same test fails at the base (`--fails-without`).
+- A2 The reference model (test/next_model.cc) and the fuzz target agree with the parser after the
+  change: the suite job runs next_model; the fuzz target runs 60 s clean (`URL_PARSER_FUZZ=ON`,
+  Homebrew clang), a job tagged `--for A2`.
+- A3 No `hst`/`HST`/`@`-host mention is left in code, tests or docs: `git grep -niE 'hst|host'`
+  over the repository shows only unrelated text, quoted in the journal.
+- A4 [ci] The url-parser CI is green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides: `PathParser` without `get_hst()` (a removed public method; the only caller, Xapiand,
+calls none). Xapiand's parity-rows A4 consumes it by moving its pin.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead (2026-12-16, from parity-rows A4): delete in the library rather than record R18 as removed
+  by decision, because the parser still accepting `@` is the refusal-by-ignoring D197 rules out.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one small change.
