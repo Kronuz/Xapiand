@@ -1,6 +1,6 @@
 # cluster: journal
 
-State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI (the lead's).
+State: ready for closure review: round 98f (D213 freeze: one red test fixed, test only, Xapiand:22dd15ad8 over the lead's harness fix Xapiand:748e70915); waiting on jobs 261215-160132-db9cd7, 160139-59bc73, 160149-b015ec, 160149-35da26, 160149-7bc98e, 160149-61919e (Evidence, round 98f) and CI 49679506812 (the lead's).
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
@@ -1368,6 +1368,8 @@ raced, rerun it. The new case 110037-8447b3 runs --after the build.
 
 The reviewer's probe 072612-3942bb (r93_restore_deadline.py) runs at 36b1b8f69, the code before the fix.
 
+CI (round 98f): run 49679506812 at Xapiand:030fdbc55 (pushed): Build + unit and Unit TSan's
+`cluster_process_root_close_in_flight` must go green (ASan's last red was the runner's disk); the lead checks it.
 CI (round 97): run 49660331595 at Xapiand:112067308 (pushed): Build + unit (async_check, A1), Unit TSan
 (cluster_parity_parts race, C2) must go green; the lead checks it.
 CI (round 96): run 49646885605 at Xapiand:dcc8f3307 (pushed): Unit TSan (C1, C2) and Build + unit
