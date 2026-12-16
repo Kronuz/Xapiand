@@ -12993,6 +12993,21 @@
         "todo": "eb65f8d1"
       },
       "text": "to do, critical path first:\ntodo: review compat-strata (its journal says ready for review (strata:2199a3b3; evidence jobs queued, ids in Evidence); then launch its durability review; new): `campaign set compat-strata status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T22:47:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T22:47:15",
+      "by": "campaign",
+      "closed": "durability reviewer launched at strata:bfcfabe7 after its evidence went green (all 8 jobs, CI 49726191318)",
+      "id": "msg-1076",
+      "settles": {
+        "todo": "36458a1d"
+      },
+      "text": "to do, critical path first:\ntodo: finish compat-strata (nothing moved it for 81 min: ready for review (strata:bfcfabe7; evidence jobs queued, ids in Evidence); to land: durability review not accepted: not reviewed yet; launch a durability reviewer; new): `campaign status compat-strata`"
     }
   ],
   "pins": [
